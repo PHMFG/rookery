@@ -26,7 +26,7 @@ A interface não conhece os dados, e os dados não conhecem a interface. Quem un
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-Em construção, ainda sem versão publicada. A ordem é medir a memória no Mac, construir a base e só então começar os apps.
+Em construção, ainda sem versão publicada. As cores, a biblioteca de arquivos e o mosaico já funcionam. A pesquisa, o histórico e a atualização ainda não existem.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/codigo-escuro.svg"><img src="docs/marca/icones/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Rodar no seu Mac
 
@@ -38,6 +38,18 @@ git clone https://github.com/PHMFG/rookery
 
 ```bash
 cd rookery && git config core.hooksPath .githooks && cargo xtask verificar
+```
+
+Para ver as peças com 100 mil imagens de teste:
+
+```bash
+cargo run --release -p galeria
+```
+
+Para medir memória e velocidade no seu Mac:
+
+```bash
+cargo xtask medir
 ```
 
 O livro de regras da interface está em [docs/DESIGN.md](docs/DESIGN.md).

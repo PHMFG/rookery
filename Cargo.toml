@@ -1,11 +1,26 @@
 [workspace]
 resolver = "3"
-members = ["xtask"]
+members = ["rookery-tokens", "rookery-store", "rookery-ui", "galeria", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 publish = false
+repository = "https://github.com/PHMFG/rookery"
+
+[workspace.dependencies]
+rookery-tokens = { path = "rookery-tokens" }
+rookery-store = { path = "rookery-store" }
+rookery-ui = { path = "rookery-ui" }
+blake3 = "1.8.9"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+serde_json = "1.0"
+tempfile = "3.27"
+uuid = { version = "1.29", features = ["v7"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -21,7 +36,13 @@ allow_attributes_without_reason = "deny"
 [profile.release]
 lto = "fat"
 codegen-units = 1
-panic = "abort"
 debug = "line-tables-only"
 split-debuginfo = "packed"
 strip = "symbols"
+
+[profile.rapido]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = false
+strip = false

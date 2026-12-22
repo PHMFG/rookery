@@ -20,7 +20,8 @@ fn main() -> ExitCode {
         "comentarios" => recusar_comentarios(),
         "verificar" => verificar(),
         "testar-apps" => testar_apps(),
-        _ => Err("use: cargo xtask verificar | comentarios | testar-apps".into()),
+        "medir" => medir(),
+        _ => Err("use: cargo xtask verificar | comentarios | testar-apps | medir".into()),
     };
     match resultado {
         Ok(()) => ExitCode::SUCCESS,
@@ -43,6 +44,58 @@ fn verificar() -> Resultado<()> {
         "warnings",
     ])?;
     cargo(&["test", "--workspace"])
+}
+
+fn medir() -> Resultado<()> {
+    cargo(&["build", "--release", "--package", "galeria"])?;
+    let programa = raiz().join("target/release/galeria");
+    let oficina = std::env::temp_dir().join("rookery-galeria");
+    let biblioteca = oficina.join("biblioteca");
+    fs::create_dir_all(&oficina)?;
+    rodar(
+        Command::new(&programa)
+            .arg("--so-criar")
+            .arg("--pasta")
+            .arg(&biblioteca),
+    )?;
+    let app = empacotar(&oficina, &programa)?;
+    let relato = oficina.join("medicao.txt");
+    fs::write(&relato, "")?;
+    rodar(
+        Command::new("open")
+            .args(["-W", "-n", "--stdout"])
+            .arg(&relato)
+            .arg(&app)
+            .args(["--args", "--medir", "--pasta"])
+            .arg(&biblioteca),
+    )?;
+    print!("{}", fs::read_to_string(&relato)?);
+    Ok(())
+}
+
+fn empacotar(oficina: &Path, programa: &Path) -> Resultado<PathBuf> {
+    let app = oficina.join("galeria.app");
+    let conteudo = app.join("Contents");
+    fs::create_dir_all(conteudo.join("MacOS"))?;
+    fs::copy(programa, conteudo.join("MacOS/galeria"))?;
+    fs::copy(
+        raiz().join("galeria/Info.plist"),
+        conteudo.join("Info.plist"),
+    )?;
+    rodar(
+        Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&app),
+    )?;
+    Ok(app)
+}
+
+fn rodar(comando: &mut Command) -> Resultado<()> {
+    if comando.status()?.success() {
+        Ok(())
+    } else {
+        Err(format!("falhou: {comando:?}").into())
+    }
 }
 
 fn cargo(argumentos: &[&str]) -> Resultado<()> {
