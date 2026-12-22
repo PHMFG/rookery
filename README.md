@@ -40,7 +40,7 @@ git clone https://github.com/PHMFG/rookery
 cd rookery && git config core.hooksPath .githooks && cargo xtask verificar
 ```
 
-As regras para mudar o código, para pessoas e agentes de IA, estão em [AGENTS.md](AGENTS.md). O livro de regras da interface está em [docs/DESIGN.md](docs/DESIGN.md).
+O livro de regras da interface está em [docs/DESIGN.md](docs/DESIGN.md).
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/cor-escuro.svg"><img src="docs/marca/icones/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; A marca
 
