@@ -1,0 +1,29 @@
+name: Melhoria
+description: Função nova ou mudança em algo que já existe
+title: "[melhoria] "
+labels: ["melhoria"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Que problema isso resolve
+    validations:
+      required: true
+  - type: textarea
+    id: pronto
+    attributes:
+      label: Está pronto quando
+      placeholder: |
+        - [ ] O filtro por cor aparece na barra
+        - [ ] Funciona pelo teclado
+        - [ ] Filtra 100 mil arquivos em menos de 100 ms
+    validations:
+      required: true
+  - type: textarea
+    id: fora
+    attributes:
+      label: O que fica de fora
+  - type: input
+    id: desenho
+    attributes:
+      label: Link do desenho no Figma
