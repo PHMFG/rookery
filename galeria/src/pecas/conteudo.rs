@@ -1,29 +1,21 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
-use rookery_tokens::{Cor, neutro, raio, texto};
+use rookery_tokens::{Cor, texto};
 use rookery_ui::{
     AmostraDeCor, AreaDeSoltar, BarraDeRolagem, Botao, BotaoDeIcone, CartaoDeItem, CartaoEmEspera,
     ComTema, Divisor, Estado, Etiqueta, Icone, Paleta, Progresso, Propriedade, Rolagem, Texto,
-    Vazio, tinta,
+    Vazio,
 };
 
 use super::{com_largura, grupo, linha};
+use crate::movimentos::fotos::Foto;
 
 const ALTURA_DA_FOTO: f32 = 120.0;
 const ALTURA_DA_AREA: f32 = 280.0;
 
-#[derive(IntoElement)]
-struct Foto;
-
-impl RenderOnce for Foto {
-    fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div()
-            .h(px(ALTURA_DA_FOTO))
-            .rounded(px(raio::CONTROLE))
-            .bg(tinta(neutro::N300))
-    }
-}
+const GRALHA_AZUL: usize = 0;
+const TUIUIU: usize = 1;
 
 #[derive(IntoElement)]
 struct Frases;
@@ -73,7 +65,7 @@ pub(super) fn esperas_e_vazio() -> impl IntoElement {
 
 fn etiquetas() -> Vec<AnyElement> {
     vec![
-        Etiqueta::nova("parada", "PNG").into_any_element(),
+        Etiqueta::nova("parada", "JPG").into_any_element(),
         Etiqueta::nova("filtro", "azul")
             .ao_clicar(|_, _, _| {})
             .into_any_element(),
@@ -123,7 +115,7 @@ fn rolagem() -> AnyElement {
     let lugar = div()
         .relative()
         .h(px(ALTURA_DA_FOTO))
-        .child(Foto)
+        .child(Foto::nova(GRALHA_AZUL, ALTURA_DA_FOTO))
         .child(BarraDeRolagem::nova("barra", rolagem));
     com_largura(lugar)
 }
@@ -149,13 +141,18 @@ fn cartoes() -> Vec<AnyElement> {
         com_largura(acoes(CartaoDeItem::novo(
             "comum",
             "gralha-azul",
-            "PNG",
-            Foto,
+            "JPG",
+            Foto::nova(GRALHA_AZUL, ALTURA_DA_FOTO),
         ))),
         com_largura(acoes(
-            CartaoDeItem::novo("escolhido", "tuiuiú no Pantanal", "MP4", Foto)
-                .selo("0:42")
-                .estado(Estado::Ativo),
+            CartaoDeItem::novo(
+                "escolhido",
+                "tuiuiú no Pantanal",
+                "MP4",
+                Foto::nova(TUIUIU, ALTURA_DA_FOTO),
+            )
+            .selo("0:42")
+            .estado(Estado::Ativo),
         )),
     ]
 }
