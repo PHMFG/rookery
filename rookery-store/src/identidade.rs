@@ -60,6 +60,7 @@ identificador!(ItemId);
 identificador!(PastaId);
 identificador!(EtiquetaId);
 identificador!(ConsultaId);
+identificador!(AnotacaoId);
 identificador!(BibliotecaId);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

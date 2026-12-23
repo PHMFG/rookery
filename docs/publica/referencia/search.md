@@ -76,6 +76,7 @@ pub enum Motivo {
     Nome,
     Etiqueta(String),
     Nota,
+    Anotacao,
     Conteudo,
 }
 

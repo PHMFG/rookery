@@ -1,12 +1,9 @@
-use std::fs::File;
-use std::io::Read;
-
 use super::IMAGENS;
 use crate::{Resultado, raiz};
 
 const TEMAS: [&str; 2] = ["claro", "escuro"];
-const PIXELS_POR_PONTO: u32 = 2;
-const COMECO_DO_PNG: usize = 24;
+const PIXELS_POR_PONTO: usize = 2;
+const FORMATOS: [&str; 2] = ["png", "jpg"];
 
 pub struct Figura {
     pub guia: &'static str,
@@ -90,9 +87,10 @@ pub fn foto(nome: &str, descricao: &str) -> Resultado<String> {
     let imagens: Resultado<Vec<String>> = TEMAS
         .iter()
         .map(|tema| {
-            let (largura, altura) = medida(&format!("{nome}-{tema}.png"))?;
+            let imagem = com_formato(&format!("{nome}-{tema}"))?;
+            let (largura, altura) = medida(&imagem)?;
             Ok(format!(
-                "<img class=\"no-{tema}\" src=\"imagens/{nome}-{tema}.png\" width=\"{largura}\" \
+                "<img class=\"no-{tema}\" src=\"imagens/{imagem}\" width=\"{largura}\" \
                  height=\"{altura}\" loading=\"lazy\" alt=\"{descricao}\">"
             ))
         })
@@ -108,10 +106,11 @@ pub fn movimento(arquivo: &str, nome: &str, frase: &str) -> Resultado<String> {
         .iter()
         .map(|tema| {
             let caminho = format!("movimentos/{arquivo}-{tema}");
-            let (largura, altura) = medida(&format!("{caminho}.png"))?;
+            let imagem = com_formato(&caminho)?;
+            let (largura, altura) = medida(&imagem)?;
             existe(&format!("{caminho}.gif"))?;
             Ok(format!(
-                "<img class=\"no-{tema}\" src=\"imagens/{caminho}.png\" \
+                "<img class=\"no-{tema}\" src=\"imagens/{imagem}\" \
                  data-filme=\"imagens/{caminho}.gif\" width=\"{largura}\" height=\"{altura}\" \
                  loading=\"lazy\" alt=\"\">"
             ))
@@ -126,6 +125,14 @@ pub fn movimento(arquivo: &str, nome: &str, frase: &str) -> Resultado<String> {
     ))
 }
 
+fn com_formato(nome: &str) -> Resultado<String> {
+    FORMATOS
+        .iter()
+        .map(|formato| format!("{nome}.{formato}"))
+        .find(|arquivo| existe(arquivo).is_ok())
+        .ok_or_else(|| format!("{IMAGENS}/{nome}: a imagem não existe").into())
+}
+
 fn existe(nome: &str) -> Resultado<()> {
     if raiz().join(IMAGENS).join(nome).is_file() {
         Ok(())
@@ -134,11 +141,10 @@ fn existe(nome: &str) -> Resultado<()> {
     }
 }
 
-fn medida(nome: &str) -> Resultado<(u32, u32)> {
-    existe(nome)?;
-    let mut comeco = [0; COMECO_DO_PNG];
-    File::open(raiz().join(IMAGENS).join(nome))?.read_exact(&mut comeco)?;
-    let [.., l1, l2, l3, l4, a1, a2, a3, a4] = comeco;
-    let em_pontos = |pixels| u32::from_be_bytes(pixels) / PIXELS_POR_PONTO;
-    Ok((em_pontos([l1, l2, l3, l4]), em_pontos([a1, a2, a3, a4])))
+fn medida(nome: &str) -> Resultado<(usize, usize)> {
+    let medida = imagesize::size(raiz().join(IMAGENS).join(nome))?;
+    Ok((
+        medida.width / PIXELS_POR_PONTO,
+        medida.height / PIXELS_POR_PONTO,
+    ))
 }

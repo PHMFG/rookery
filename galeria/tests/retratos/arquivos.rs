@@ -1,26 +1,51 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::Path;
 
 use gif::{DisposalMethod, Encoder, Frame};
+use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-use image::{Rgba, RgbaImage, imageops};
+use image::{RgbImage, Rgba, RgbaImage, imageops};
 
 const IGUAL_AO_DE_ANTES: Rgba<u8> = Rgba([0, 0, 0, 0]);
 const MAIS_FIEL: i32 = 1;
+const QUALIDADE: u8 = 90;
+const VEZES_MENOR: usize = 2;
 const CENTESIMOS_EM_TRES_BATIDAS: usize = 10;
 
 fn criar(arquivo: &Path) -> BufWriter<File> {
     BufWriter::new(File::create(arquivo).expect("a pasta das imagens aceita escrita"))
 }
 
-pub(crate) fn em_png(imagem: &RgbaImage, arquivo: &Path) {
+pub(crate) fn em_imagem(imagem: &RgbaImage, pasta: &Path, nome: &str) {
+    let imagem = image::DynamicImage::ImageRgba8(imagem.clone()).into_rgb8();
+    let (png, jpg) = (em_png(&imagem), em_jpg(&imagem));
+    let (dados, fim, outro) = if jpg.len() * VEZES_MENOR < png.len() {
+        (jpg, "jpg", "png")
+    } else {
+        (png, "png", "jpg")
+    };
+    let _nao_existia = fs::remove_file(pasta.join(format!("{nome}.{outro}")));
+    fs::write(pasta.join(format!("{nome}.{fim}")), dados)
+        .expect("a pasta das imagens aceita escrita");
+}
+
+fn em_png(imagem: &RgbImage) -> Vec<u8> {
+    let mut dados = Vec::new();
     let gravador =
-        PngEncoder::new_with_quality(criar(arquivo), CompressionType::Best, FilterType::Adaptive);
-    image::DynamicImage::ImageRgba8(imagem.clone())
-        .into_rgb8()
+        PngEncoder::new_with_quality(&mut dados, CompressionType::Best, FilterType::Adaptive);
+    imagem
         .write_with_encoder(gravador)
         .expect("a imagem cabe em PNG");
+    dados
+}
+
+fn em_jpg(imagem: &RgbImage) -> Vec<u8> {
+    let mut dados = Vec::new();
+    imagem
+        .write_with_encoder(JpegEncoder::new_with_quality(&mut dados, QUALIDADE))
+        .expect("a imagem cabe em JPEG");
+    dados
 }
 
 pub(crate) fn em_gif(quadros: &[RgbaImage], arquivo: &Path) {

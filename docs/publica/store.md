@@ -150,7 +150,7 @@ let entradas = leitor.procurar(&gatos)?;
 # Ok::<(), Erro>(())
 ```
 
-O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
+O texto procura em nome, etiqueta, nota e anotação, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
 `Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
@@ -190,11 +190,50 @@ assert!(nomes.quantos() <= 10);
 | Os identificadores de uma pesquisa, na ordem | `identificadores` |
 | A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
 | Quem usa um item | `usos` |
+| As anotações presas à imagem | `anotacoes` |
 | As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `etiquetas` |
 | O que foi feito, por qual app e quando | `historico` |
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 
 `simplificar` tira acento e maiúscula do mesmo jeito que a pesquisa. `Tipo::da_extensao` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Periodo::ler` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `dia_escrito` faz o contrário.
+
+# Anotar em um ponto da imagem
+
+A nota, de `anotar`, vale para o item inteiro. Uma anotação fica presa a um ponto:
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+use rookery_store::Ponto;
+
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let foto = biblioteca.guardar("praia.jpg".as_ref())?.item();
+let (clique, inicio, lado) = ((420.0, 310.0), (100.0, 50.0), (800.0, 600.0));
+let ponto = Ponto::novo((clique.0 - inicio.0) / lado.0, (clique.1 - inicio.1) / lado.1);
+if let Some(ponto) = ponto {
+    let anotacao = biblioteca.criar_anotacao(foto, ponto, "Clarear o céu")?;
+    biblioteca.mudar_anotacao(anotacao, "Clarear só o céu")?;
+}
+for anotacao in biblioteca.leitor()?.anotacoes(foto)? {
+    let x = inicio.0 + anotacao.ponto.x() * lado.0;
+    let y = inicio.1 + anotacao.ponto.y() * lado.1;
+    println!("{} em {x}, {y}", anotacao.texto);
+}
+# Ok::<(), Erro>(())
+```
+
+O `Ponto` é relativo à imagem: `(0, 0)` é o canto de cima, à esquerda, e `(1, 1)`, o de baixo, à direita. Para guardar, divida pelo tamanho da imagem na tela; para mostrar, multiplique. Assim a anotação continua no mesmo lugar com qualquer zoom. Fora da imagem, `Ponto::novo` devolve `None`.
+
+| Para | Função |
+| :- | :- |
+| Escrever em um ponto | `criar_anotacao`, que devolve o `AnotacaoId` |
+| Trocar o texto | `mudar_anotacao` |
+| Levar para outro ponto | `mover_anotacao` |
+| Tirar | `apagar_anotacao` |
+| Ler as de um item, da mais antiga para a mais nova | `anotacoes`, ou o campo `anotacoes` da `Ficha` |
+
+Cada chamada é uma operação, e volta com um `desfazer`. Ao arrastar, chame `mover_anotacao` só quando a pessoa soltar, senão cada passo vira uma operação. Um texto vazio é recusado com `Erro::AnotacaoVazia`: se a pessoa apagar tudo, chame `apagar_anotacao`.
+
+O arquivo original não muda. A anotação acompanha o item: continua no mesmo ponto quando `trocar_conteudo` põe outra versão, e some só quando o item é apagado de vez.
 
 # Achar e juntar repetidos
 
@@ -241,6 +280,7 @@ biblioteca.desfazer()?;
 | Dado | Como é somado |
 | :- | :- |
 | Pastas e etiquetas | As de todos |
+| Anotações | As de todos, nos mesmos pontos, sem repetir |
 | Nota | A de cada um, uma embaixo da outra. A que já está inteira na outra não se repete |
 | Avaliação | A maior |
 | Endereço de onde veio | O próprio. Se estiver vazio, o do outro |
