@@ -11,9 +11,13 @@ const MAIOR_TRILHA: u64 = 256;
 pub(crate) fn da_imagem(caminho: &Path) -> Option<(u32, u32)> {
     let medida = imagesize::size(caminho).ok()?;
     Some((
-        u32::try_from(medida.width).ok()?,
-        u32::try_from(medida.height).ok()?,
+        lado(u32::try_from(medida.width).ok()?),
+        lado(u32::try_from(medida.height).ok()?),
     ))
+}
+
+const fn lado(medida: u32) -> u32 {
+    medida.cast_signed().unsigned_abs()
 }
 
 pub(crate) fn do_video(caminho: &Path) -> Option<(u32, u32)> {

@@ -183,7 +183,7 @@ fn foto_do_iphone_abre_com_a_medida_de_verdade() {
     RgbImage::from_pixel(1200, 400, Rgb([30, 180, 60]))
         .save(&png)
         .unwrap();
-    for tipo in ["heic", "tiff"] {
+    for tipo in ["heic", "tiff", "bmp"] {
         let foto = pasta.path().join(format!("foto.{tipo}"));
         let saida = Command::new("/usr/bin/sips")
             .args(["-s", "format", tipo])

@@ -21,6 +21,7 @@ const OUTROS_DO_SISTEMA: [&str; 17] = [
     "pages", "numbers", "key", "rtf",
 ];
 const QUASE_NADA: u8 = 8;
+const DIFERENCA_ACEITA: f64 = 0.03;
 
 #[derive(Debug)]
 pub struct Desenho {
@@ -112,19 +113,24 @@ impl Desenho {
     }
 
     fn com_medida(self, medida: Option<(u32, u32)>) -> Self {
-        let Some((largura, altura)) = medida else {
-            return self;
+        let (vista_largura, vista_altura) = (self.imagem.width(), self.imagem.height());
+        let combina = |(largura, altura): &(u32, u32)| {
+            let uma = f64::from(*largura) * f64::from(vista_altura);
+            let outra = f64::from(*altura) * f64::from(vista_largura);
+            (uma - outra).abs() <= uma.max(outra) * DIFERENCA_ACEITA
         };
-        let deitada = self.imagem.width() > self.imagem.height();
-        let (largura, altura) = if deitada == (largura > altura) {
-            (largura, altura)
-        } else {
-            (altura, largura)
-        };
-        Self {
-            largura,
-            altura,
-            ..self
+        let certa = medida.and_then(|(largura, altura)| {
+            [(largura, altura), (altura, largura)]
+                .into_iter()
+                .find(combina)
+        });
+        match certa {
+            Some((largura, altura)) => Self {
+                largura,
+                altura,
+                ..self
+            },
+            None => self,
         }
     }
 
