@@ -1,9 +1,11 @@
-use std::io::Cursor;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use gpui::{App, IntoElement, RenderOnce, Styled, Window, canvas, fill, point, px, size};
-use image::{ImageFormat, Rgb, RgbImage};
-use rookery_tokens::Cor;
+use gpui::{
+    App, Bounds, Corners, IntoElement, Pixels, RenderImage, RenderOnce, Styled, Window, canvas,
+    fill, point, px, size,
+};
+use image::{Frame, ImageFormat, RgbaImage};
+use rookery_tokens::{Cor, raio};
 use rookery_ui::{Acervo, Quadro, tinta};
 
 pub(super) const CORES: [Cor; 6] = [
@@ -14,58 +16,74 @@ pub(super) const CORES: [Cor; 6] = [
     Cor::hex(0x6A4A7A),
     Cor::hex(0x2F6F73),
 ];
-const CEU: [Cor; 6] = [
-    Cor::hex(0x9CC4E4),
-    Cor::hex(0xE8C9A8),
-    Cor::hex(0xBFD8B4),
-    Cor::hex(0xF0DDA0),
-    Cor::hex(0xD3BEDD),
-    Cor::hex(0xA9D3D2),
-];
-const NOMES: [&str; 6] = [
-    "gralha-azul.png",
-    "tuiuiu-no-ninho.png",
-    "araucaria.png",
-    "bem-te-vi.png",
-    "beija-flor.png",
-    "martim-pescador.png",
-];
-const PROPORCOES: [f32; 6] = [0.75, 1.2, 1.0, 0.66, 1.3, 0.8];
-const LADO: u32 = 192;
 
-fn no_morro(x: f32, y: f32, qual: usize) -> bool {
-    let pico = 0.3 + 0.12 * (qual % 4) as f32;
-    let altura = 0.75 - 0.45 * (1.0 - (x - pico).abs() * 2.2).max(0.0);
-    y > altura
+const ALTO: f32 = 0.0;
+const MEIO: f32 = 0.5;
+
+struct Ave {
+    nome: &'static str,
+    cor: Cor,
+    foco: f32,
+    jpeg: &'static [u8],
 }
 
-fn no_sol(x: f32, y: f32, qual: usize) -> bool {
-    let meio = 0.78 - 0.1 * (qual % 3) as f32;
-    (x - meio).hypot(y - 0.24) < 0.1
+macro_rules! ave {
+    ($nome:literal, $cor:literal, $foco:expr) => {
+        Ave {
+            nome: concat!($nome, ".jpg"),
+            cor: Cor::hex($cor),
+            foco: $foco,
+            jpeg: include_bytes!(concat!("../../fotos/", $nome, ".jpg")),
+        }
+    };
 }
 
-fn cor_em(x: f32, y: f32, qual: usize) -> Cor {
-    if no_morro(x, y, qual) {
-        CORES[qual % CORES.len()]
-    } else if no_sol(x, y, qual) {
-        CORES[(qual + 3) % CORES.len()]
-    } else {
-        CEU[qual % CEU.len()]
+const AVES: [Ave; 18] = [
+    ave!("gralha-azul", 0x5C6751, MEIO),
+    ave!("tuiuiu", 0x7E6E50, ALTO),
+    ave!("araucaria", 0x9C9B9A, MEIO),
+    ave!("bem-te-vi", 0x918B85, MEIO),
+    ave!("beija-flor", 0x385124, MEIO),
+    ave!("martim-pescador", 0x828C45, MEIO),
+    ave!("tucano-toco", 0x393726, MEIO),
+    ave!("arara-caninde", 0x7A8C8E, MEIO),
+    ave!("joao-de-barro", 0x5B6D8D, MEIO),
+    ave!("guara", 0xC2ADAA, MEIO),
+    ave!("colhereiro", 0x7292C6, MEIO),
+    ave!("canario", 0x5C7EA8, MEIO),
+    ave!("coruja", 0x78716E, MEIO),
+    ave!("garca", 0x636158, MEIO),
+    ave!("quero-quero", 0x6B6C58, MEIO),
+    ave!("sabia", 0x5679B8, MEIO),
+    ave!("cardeal", 0xA5C6DD, MEIO),
+    ave!("saira", 0x807E65, MEIO),
+];
+
+struct Revelada {
+    proporcao: f32,
+    imagem: Arc<RenderImage>,
+}
+
+static REVELADAS: LazyLock<Vec<Revelada>> = LazyLock::new(|| AVES.iter().map(revelar).collect());
+
+fn revelar(ave: &Ave) -> Revelada {
+    let mut pontos = image::load_from_memory_with_format(ave.jpeg, ImageFormat::Jpeg)
+        .map_or_else(|_| RgbaImage::new(1, 1), |foto| foto.into_rgba8());
+    for ponto in pontos.pixels_mut() {
+        ponto.0.swap(0, 2);
+    }
+    Revelada {
+        proporcao: pontos.height() as f32 / pontos.width() as f32,
+        imagem: Arc::new(RenderImage::new(vec![Frame::new(pontos)])),
     }
 }
 
-fn em_png(qual: usize) -> Option<Vec<u8>> {
-    let altura = (LADO as f32 * PROPORCOES[qual % PROPORCOES.len()]) as u32;
-    let foto = RgbImage::from_fn(LADO, altura, |x, y| {
-        let lugar = |posicao: u32, total: u32| posicao as f32 / total as f32;
-        let [vermelho, verde, azul, _] = cor_em(lugar(x, LADO), lugar(y, altura), qual)
-            .rgba()
-            .to_be_bytes();
-        Rgb([vermelho, verde, azul])
-    });
-    let mut dados = Cursor::new(Vec::new());
-    foto.write_to(&mut dados, ImageFormat::Png).ok()?;
-    Some(dados.into_inner())
+fn ave(numero: usize) -> &'static Ave {
+    &AVES[numero % AVES.len()]
+}
+
+fn revelada(numero: usize) -> &'static Revelada {
+    &REVELADAS[numero % AVES.len()]
 }
 
 pub(crate) struct Aves {
@@ -89,61 +107,76 @@ impl Acervo for Aves {
         let numero = self.numeros[indice];
         Quadro {
             largura: 1.0,
-            altura: PROPORCOES[numero % PROPORCOES.len()],
-            cor: CORES[numero % CORES.len()],
+            altura: revelada(numero).proporcao,
+            cor: ave(numero).cor,
         }
     }
 
     fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        em_png(self.numeros[indice])
+        Some(ave(self.numeros[indice]).jpeg.to_vec())
     }
 
     fn nome(&self, indice: usize) -> String {
-        NOMES[self.numeros[indice] % NOMES.len()].to_owned()
+        ave(self.numeros[indice]).nome.to_owned()
     }
 
     fn formato(&self, _indice: usize) -> String {
-        "PNG".to_owned()
+        "JPG".to_owned()
     }
 }
 
 #[derive(IntoElement)]
-pub(super) struct Paisagem {
-    qual: usize,
+pub(crate) struct Foto {
+    numero: usize,
     altura: f32,
+    raio: f32,
 }
 
-impl Paisagem {
-    pub fn nova(qual: usize, altura: f32) -> Self {
-        Self { qual, altura }
+impl Foto {
+    pub fn nova(numero: usize, altura: f32) -> Self {
+        Self {
+            numero,
+            altura,
+            raio: raio::CONTROLE,
+        }
+    }
+
+    pub fn sem_canto(mut self) -> Self {
+        self.raio = 0.0;
+        self
+    }
+
+    pub fn cor(numero: usize) -> Cor {
+        ave(numero).cor
     }
 }
 
-impl RenderOnce for Paisagem {
+impl RenderOnce for Foto {
     fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let qual = self.qual;
+        let foco = ave(self.numero).foco;
+        let Revelada { proporcao, imagem } = revelada(self.numero);
         canvas(
             |_, _, _| (),
             move |area, (), janela, _| {
-                let passo = 4.0;
-                let quantas = |lado| (f32::from(lado) / passo).ceil() as usize;
-                let (colunas, linhas) = (quantas(area.size.width), quantas(area.size.height));
-                for linha in 0..linhas {
-                    for coluna in 0..colunas {
-                        let lugar =
-                            |posicao: usize, total: usize| (posicao as f32 + 0.5) / total as f32;
-                        let cor = cor_em(lugar(coluna, colunas), lugar(linha, linhas), qual);
-                        let canto = point(px(coluna as f32 * passo), px(linha as f32 * passo));
-                        let celula =
-                            gpui::Bounds::new(area.origin + canto, size(px(passo), px(passo)));
-                        janela.paint_quad(fill(celula.intersect(&area), tinta(cor)));
-                    }
-                }
+                let inteira = cobrindo(area, *proporcao, foco);
+                let cantos = Corners::all(px(self.raio));
+                let _sem_espaco_na_gpu =
+                    janela.paint_image(area, inteira, cantos, imagem.clone(), 0, false);
             },
         )
         .w_full()
         .h(px(self.altura))
     }
+}
+
+fn cobrindo(area: Bounds<Pixels>, proporcao: f32, foco: f32) -> Bounds<Pixels> {
+    let largura = area.size.width.max(area.size.height / proporcao);
+    let inteira = size(largura, largura * proporcao);
+    let sobra = point(
+        (inteira.width - area.size.width) / 2.0,
+        (inteira.height - area.size.height) * foco,
+    );
+    Bounds::new(area.origin - sobra, inteira)
 }
 
 const PASSARO: [&str; 16] = [

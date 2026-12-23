@@ -14,7 +14,7 @@ use rookery_ui::{
     trocar_modo,
 };
 
-use super::fotos::{Aves, CORES, Paisagem, Passaro};
+use super::fotos::{Aves, CORES, Foto, Passaro};
 use super::{Cena, Demonstracao, Gatilho};
 
 const VARRER: &str = "varrer";
@@ -253,9 +253,9 @@ fn chegada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
         div().w(px(92.0)).child(
             Chegada::nova(
                 ("foto", qual),
-                CORES[qual],
+                Foto::cor(qual),
                 carga,
-                Paisagem::nova(qual, 72.0),
+                Foto::nova(qual, 72.0),
             )
             .ordem(qual),
         )
@@ -411,7 +411,7 @@ fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElem
         div()
             .flex_1()
             .rounded(px(raio::CONTROLE))
-            .child(Paisagem::nova(qual, 60.0))
+            .child(Foto::nova(qual, 60.0))
     });
     let painel = div()
         .size_full()
@@ -581,7 +581,7 @@ fn eco(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
 fn pouso(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     no_meio(
         div().w(px(180.0)).child(
-            CartaoDeItem::novo("cartao", "gralha-azul.png", "PNG", Paisagem::nova(0, 120.0))
+            CartaoDeItem::novo("cartao", "gralha-azul.jpg", "JPG", Foto::nova(0, 120.0))
                 .estado(Estado::from(demonstracao.ligado))
                 .ao_escolher(cx.listener(|demonstracao, _, _, cx| {
                     demonstracao.ligado = !demonstracao.ligado;
@@ -691,7 +691,7 @@ fn gerar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
 }
 
 fn murmurio(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let imagem = Paisagem::nova(4, 212.0);
+    let imagem = Foto::nova(4, 212.0).sem_canto();
     div()
         .size_full()
         .overflow_hidden()
@@ -831,7 +831,7 @@ fn poleiro(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
 }
 
 fn ninhada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let filhas = (0..4).map(|qual| Paisagem::nova(qual + demonstracao.volta, 80.0));
+    let filhas = (0..4).map(|qual| Foto::nova(qual + demonstracao.volta, 80.0));
     no_meio(
         div()
             .w(px(280.0))

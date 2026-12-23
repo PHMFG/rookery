@@ -90,7 +90,10 @@ fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
 mod testes {
     use std::collections::BTreeSet;
 
+    use rookery_ui::Acervo;
+
     use super::*;
+    use crate::movimentos::fotos::Aves;
 
     fn textos(texto: &str) -> impl Iterator<Item = String> {
         texto.split_whitespace().map(String::from)
@@ -106,6 +109,19 @@ mod testes {
     fn a_biblioteca_de_teste_fica_fora_das_pastas_protegidas() {
         let pedido = ler(textos("")).unwrap();
         assert!(pedido.pasta.starts_with(std::env::temp_dir()));
+    }
+
+    #[test]
+    fn as_fotos_abrem_e_o_quadro_tem_a_forma_delas() {
+        let aves = Aves::novas(0..18);
+        let nomes: BTreeSet<String> = (0..aves.total()).map(|foto| aves.nome(foto)).collect();
+        assert_eq!(nomes.len(), aves.total());
+        for foto in 0..aves.total() {
+            let pontos = image::load_from_memory(&aves.miniatura(foto).unwrap()).unwrap();
+            assert!(pontos.width() >= 480, "{}", aves.nome(foto));
+            let forma = pontos.height() as f32 / pontos.width() as f32;
+            assert_eq!(aves.quadro(foto).altura, forma, "{}", aves.nome(foto));
+        }
     }
 
     #[test]
