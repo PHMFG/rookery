@@ -110,4 +110,4 @@ O código pode ser usado com a licença [MIT](LICENSE-MIT) ou com a [Apache 2.0]
 
 A marca não entra nas licenças: o nome by ph, os nomes e os símbolos dos apps, as aves e as capas continuam reservados.
 
-Os ícones partem do [Pixelarticons](https://pixelarticons.com), de Gerrit Halfmann, licença MIT. A letra é a [Sora](https://github.com/sora-xor/sora-font), licença OFL. Os avisos estão em [terceiros/](terceiros/).
+Os ícones partem do [Pixelarticons](https://pixelarticons.com), de Gerrit Halfmann, licença MIT. A letra é a [Sora](https://github.com/sora-xor/sora-font), licença OFL. As fotos dos exemplos são do [iNaturalist](https://www.inaturalist.org), licença CC0. Os avisos e a origem de cada foto estão em [terceiros/](terceiros/).
