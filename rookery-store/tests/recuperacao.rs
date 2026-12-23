@@ -447,3 +447,30 @@ fn endereco_da_biblioteca_fica_guardado() {
     assert_eq!(endereco.biblioteca, biblioteca.id());
     assert_eq!(endereco.caminho, fs::canonicalize(dentro.path()).unwrap());
 }
+
+#[test]
+fn refazer_todas_da_miniatura_ao_que_antes_nao_tinha_previa() {
+    let cena = cena();
+    let raiz = cena.pasta.path();
+    banco(raiz)
+        .execute(
+            "UPDATE conteudo SET situacao = 1, largura = 0, altura = 0 WHERE extensao = 'png'",
+            [],
+        )
+        .unwrap();
+    let mut biblioteca = abrir(raiz);
+    let visto = biblioteca.leitor().unwrap().ultima_mudanca().unwrap();
+    let feitas = biblioteca
+        .refazer_miniaturas(Quais::Todas, &|_, _| {})
+        .unwrap();
+    assert_eq!(feitas, 1);
+    let leitor = biblioteca.leitor().unwrap();
+    let ficha = leitor.ficha(cena.foto).unwrap();
+    assert_eq!((ficha.situacao, ficha.largura), (Situacao::Inteiro, 800));
+    let mudancas = leitor.mudancas_desde(visto).unwrap();
+    assert_eq!(mudancas.len(), 1);
+    assert_eq!(
+        (mudancas[0].item, mudancas[0].acao),
+        (Some(cena.foto), rookery_store::Acao::Trocou)
+    );
+}

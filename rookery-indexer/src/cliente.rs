@@ -117,6 +117,10 @@ impl Cliente {
         self.fazer(&Pedido::Esquecer(itens.to_vec()))
     }
 
+    pub fn esquecer_descricao(&self, itens: &[Identidade]) -> Result<(), Erro> {
+        self.fazer(&Pedido::EsquecerDescricao(itens.to_vec()))
+    }
+
     pub fn faltam(&self, itens: &[Identidade]) -> Result<Vec<Identidade>, Erro> {
         match self.pedir(&Pedido::Faltam(itens.to_vec()))? {
             Resposta::Itens(itens) => Ok(itens),
@@ -267,6 +271,11 @@ fn tamanho(conteudo: &Conteudo) -> usize {
     match conteudo {
         Conteudo::Imagem(caminho) => caminho.as_os_str().len(),
         Conteudo::Texto { titulo, texto } => texto.len() + titulo.as_ref().map_or(0, String::len),
+        Conteudo::Documento {
+            titulo,
+            texto,
+            arquivo,
+        } => texto.len() + titulo.as_ref().map_or(0, String::len) + arquivo.as_os_str().len(),
     }
 }
 

@@ -67,13 +67,22 @@ Os filtros valem para os três. Sem o modelo instalado, a busca por palavras res
 
 O que fica abaixo de `parecido` vai para `menos_parecidos`, para o app esconder até a pessoa pedir. O que fica abaixo de `pouco_parecido` não aparece.
 
-Sem dizer, os limites são 0,65 e 0,6. Eles saíram de uma medida pequena, com 14 itens e 26 frases em português: o que combinava com a frase ficou entre 0,60 e 0,83, e o que não combinava ficou quase sempre abaixo de 0,62 nas imagens e de 0,65 nos textos. As duas faixas se encostam, então uma busca pelo que não existe ainda pode trazer algo em `menos_parecidos`.
+Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example procurar -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
 
 `parecidos` acha o que se parece com um item, sem trazer o próprio. `porque` diz se o motivo foi o nome, uma etiqueta, a nota ou o conteúdo.
 
 # Manter o índice em dia
 
-`por_em_dia` manda ao índice o que falta ler. Na primeira vez, passe `None`. Depois, passe o número que ela devolveu, e só o que mudou é lido de novo. Renomear uma foto não faz a foto ser lida outra vez.
+`por_em_dia` manda ao índice o que falta ler. Na primeira vez, passe `None`. Depois, passe o número que ela devolveu, e só o que mudou é lido de novo.
+
+Cada item pode ter duas leituras, e vale a que combinar melhor com a busca:
+
+| Leitura | De onde vem | Quando é refeita |
+| :- | :- | :- |
+| A aparência | A foto, um quadro do vídeo, o modelo 3D desenhado, a primeira página do PDF | Quando o arquivo muda |
+| A descrição | O nome, as etiquetas e a nota. De PDF, TXT e Markdown, também o começo do texto | Quando um deles muda, sem ler a imagem de novo |
+
+Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como `IMG_0042` não diz nada.
 
 ```no_run
 # use rookery_search::{Falta, Indice, por_em_dia};
@@ -90,7 +99,7 @@ fn acompanhar(leitor: &Leitor, indice: &impl Indice) -> Result<(), Falta> {
 }
 ```
 
-`Indice` é o contrato com quem lê os significados: `procurar`, `parecidos`, `faltam`, `guardar` e `esquecer`. O `Cliente` do `rookery-indexer` cumpre esse contrato. Nos testes, use um índice de mentira.
+`Indice` é o contrato com quem lê os significados: `procurar`, `parecidos`, `faltam`, `guardar`, `esquecer` e `esquecer_descricao`. O `Cliente` do `rookery-indexer` cumpre esse contrato. Nos testes, use um índice de mentira.
 
 ```no_run
 use rookery_indexer::Cliente;

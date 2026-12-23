@@ -14,6 +14,7 @@ pub trait Indice {
     fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta>;
     fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta>;
     fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta>;
+    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,7 +32,11 @@ pub struct ParaLer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leitura {
     Imagem(PathBuf),
-    Texto { titulo: String, texto: String },
+    Texto {
+        titulo: String,
+        texto: String,
+        arquivo: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug)]

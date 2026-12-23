@@ -173,6 +173,10 @@ impl Balcao {
                 trancar(&self.acervo).esquecer(&itens)?;
                 Ok(Resposta::Feito)
             }
+            Pedido::EsquecerDescricao(itens) => {
+                trancar(&self.acervo).esquecer_descricao(&itens)?;
+                Ok(Resposta::Feito)
+            }
             Pedido::Faltam(itens) => trancar(&self.acervo).faltam(itens).map(Resposta::Itens),
             Pedido::Situacao => trancar(&self.acervo).situacao().map(Resposta::Situacao),
             Pedido::ConferirModelo => {

@@ -1,5 +1,6 @@
 mod arquivos;
 mod camadas;
+mod centros;
 mod pesos;
 mod texto;
 mod visao;
@@ -14,6 +15,7 @@ use objc2::rc::autoreleasepool;
 use crate::imagem::Imagem;
 use crate::{Falha, Leitor, Vetor};
 pub use arquivos::conferir_modelo;
+use centros::{Centros, Origem};
 use pesos::Pesos;
 use texto::{MAIOR_TEXTO, TorreDeTexto};
 use visao::TorreDeVisao;
@@ -31,6 +33,7 @@ pub struct Modelo {
     vocabulario: Vocabulario,
     texto: TorreDeTexto,
     visao: OnceCell<TorreDeVisao>,
+    centros: Centros,
 }
 
 impl Modelo {
@@ -38,6 +41,13 @@ impl Modelo {
         let pesos = arquivos::PESOS.achar(pasta)?;
         let vocabulario = arquivos::VOCABULARIO.achar(pasta)?;
         Ok(autoreleasepool(|_| Self::carregar(&pesos, &vocabulario))?)
+    }
+
+    pub fn sem_centros(pasta: &Path) -> std::result::Result<Self, Falha> {
+        Ok(Self {
+            centros: Centros::NENHUM,
+            ..Self::abrir(pasta)?
+        })
     }
 
     fn carregar(pesos: &Path, vocabulario: &Path) -> Result<Self> {
@@ -49,6 +59,7 @@ impl Modelo {
             vocabulario,
             texto,
             visao: OnceCell::new(),
+            centros: Centros::do_modelo(),
         })
     }
 
@@ -74,6 +85,17 @@ impl Modelo {
         Ok(self.visao.get_or_init(|| visao))
     }
 
+    fn ler(
+        &self,
+        origem: Origem,
+        leitura: impl FnOnce() -> Result<Vec<f32>>,
+    ) -> std::result::Result<Vetor, Falha> {
+        let mut numeros = autoreleasepool(|_| leitura())?;
+        self.centros.tirar(origem, &mut numeros);
+        Vetor::novo(&numeros)
+            .ok_or_else(|| Falha::Ilegivel("o modelo não devolveu um vetor válido".into()))
+    }
+
     fn terminar_e(&self, pausa: &mut dyn FnMut()) -> Result<()> {
         self.pesos.aparelho().synchronize()?;
         pausa();
@@ -84,7 +106,7 @@ impl Modelo {
 impl Leitor for Modelo {
     fn ler_frase(&self, frase: &str) -> std::result::Result<Vetor, Falha> {
         let texto = format!("task: search result | query: {frase}");
-        ler(|| self.texto(&texto, &mut || Ok(())))
+        self.ler(Origem::Frase, || self.texto(&texto, &mut || Ok(())))
     }
 
     fn ler_texto(
@@ -94,7 +116,9 @@ impl Leitor for Modelo {
         pausa: &mut dyn FnMut(),
     ) -> std::result::Result<Vetor, Falha> {
         let texto = format!("title: {} | text: {texto}", titulo.unwrap_or("none"));
-        ler(|| self.texto(&texto, &mut || self.terminar_e(pausa)))
+        self.ler(Origem::Texto, || {
+            self.texto(&texto, &mut || self.terminar_e(pausa))
+        })
     }
 
     fn ler_imagem(
@@ -102,14 +126,10 @@ impl Leitor for Modelo {
         imagem: &Imagem,
         pausa: &mut dyn FnMut(),
     ) -> std::result::Result<Vetor, Falha> {
-        ler(|| self.imagem(imagem, &mut || self.terminar_e(pausa)))
+        self.ler(Origem::Imagem, || {
+            self.imagem(imagem, &mut || self.terminar_e(pausa))
+        })
     }
-}
-
-fn ler(leitura: impl FnOnce() -> Result<Vec<f32>>) -> std::result::Result<Vetor, Falha> {
-    let numeros = autoreleasepool(|_| leitura())?;
-    Vetor::novo(&numeros)
-        .ok_or_else(|| Falha::Ilegivel("o modelo não devolveu um vetor válido".into()))
 }
 
 impl From<Error> for Falha {

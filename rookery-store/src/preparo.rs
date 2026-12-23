@@ -1,19 +1,18 @@
-use std::fs::File;
-use std::io::{BufReader, Cursor};
+use std::io::Cursor;
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits};
+use image::{DynamicImage, ImageError};
+use rookery_preview::Desenho;
 
 use crate::cores::{self, Tom};
 use crate::{Erro, Impressao, Situacao, Tipo, original};
 
 pub const LADO_DA_MINIATURA: u32 = 256;
+const LADO_DO_DESENHO: u32 = 1024;
 const QUALIDADE: u8 = 82;
-const MEMORIA_AO_ABRIR: u64 = 512 * 1024 * 1024;
-const FORMATOS_COM_PREVIA: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 
 #[derive(Debug)]
 pub struct Preparado {
@@ -96,14 +95,12 @@ pub(crate) fn preparar_sem_gravar(origem: &Path) -> Result<Preparado, Erro> {
 }
 
 pub(crate) fn previa(caminho: &Path) -> Previa {
-    match rookery_report::tentar(|| miniatura(caminho)) {
-        Some(Ok(miniatura)) => Previa::Pronta(miniatura),
-        Some(Err(ImageError::Limits(_))) => Previa::Nenhuma,
-        _ if FORMATOS_COM_PREVIA.contains(&original::extensao(caminho).as_str()) => {
-            Previa::Danificada
-        }
-        _ => Previa::Nenhuma,
-    }
+    let desenho = match rookery_preview::abrir(caminho, LADO_DO_DESENHO) {
+        Ok(desenho) => desenho,
+        Err(rookery_preview::Falha::SemPrevia) => return Previa::Nenhuma,
+        Err(rookery_preview::Falha::Danificado(_)) => return Previa::Danificada,
+    };
+    miniatura(&desenho).map_or(Previa::Danificada, Previa::Pronta)
 }
 
 fn nome(origem: &Path) -> String {
@@ -113,33 +110,21 @@ fn nome(origem: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn miniatura(caminho: &Path) -> Result<Miniatura, ImageError> {
-    let mut leitor = ImageReader::open(caminho)?.with_guessed_format()?;
-    let mut limites = Limits::default();
-    limites.max_alloc = Some(MEMORIA_AO_ABRIR);
-    leitor.limits(limites);
-    let imagem = abrir_em_pe(leitor)?;
-    let (largura, altura) = (imagem.width(), imagem.height());
-    let reduzida = if largura.max(altura) > LADO_DA_MINIATURA {
-        imagem.resize(LADO_DA_MINIATURA, LADO_DA_MINIATURA, FilterType::Triangle)
+fn miniatura(desenho: &Desenho) -> Result<Miniatura, ImageError> {
+    let imagem = &desenho.imagem;
+    let maior = imagem.width().max(imagem.height());
+    let reduzida = if maior > LADO_DA_MINIATURA {
+        &imagem.resize(LADO_DA_MINIATURA, LADO_DA_MINIATURA, FilterType::Triangle)
     } else {
         imagem
     };
     Ok(Miniatura {
-        largura,
-        altura,
-        cor: cor_media(&reduzida),
-        tons: cores::principais(&reduzida),
-        dados: comprimir(&reduzida)?,
+        largura: desenho.largura,
+        altura: desenho.altura,
+        cor: cor_media(reduzida),
+        tons: cores::principais(reduzida),
+        dados: comprimir(reduzida)?,
     })
-}
-
-fn abrir_em_pe(leitor: ImageReader<BufReader<File>>) -> Result<DynamicImage, ImageError> {
-    let mut decodificador = leitor.into_decoder()?;
-    let rotacao = decodificador.orientation()?;
-    let mut imagem = DynamicImage::from_decoder(decodificador)?;
-    imagem.apply_orientation(rotacao);
-    Ok(imagem)
 }
 
 fn comprimir(imagem: &DynamicImage) -> Result<Vec<u8>, ImageError> {
@@ -157,14 +142,15 @@ fn comprimir(imagem: &DynamicImage) -> Result<Vec<u8>, ImageError> {
 }
 
 fn cor_media(imagem: &DynamicImage) -> u32 {
-    let imagem = imagem.to_rgb8();
-    let total = u64::from(imagem.width()) * u64::from(imagem.height());
-    let soma = imagem.pixels().fold([0_u64; 3], |mut soma, ponto| {
-        for (canal, valor) in soma.iter_mut().zip(ponto.0) {
-            *canal += u64::from(valor);
+    let imagem = imagem.to_rgba8();
+    let (mut soma, mut total) = ([0_u64; 3], 0);
+    for ponto in imagem.pixels() {
+        let [vermelho, verde, azul, opacidade] = ponto.0.map(u64::from);
+        for (canal, valor) in soma.iter_mut().zip([vermelho, verde, azul]) {
+            *canal += valor * opacidade;
         }
-        soma
-    });
+        total += opacidade;
+    }
     empacotar(soma.map(|canal| (canal / total.max(1)) as u8))
 }
 

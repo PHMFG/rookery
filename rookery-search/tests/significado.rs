@@ -13,7 +13,7 @@ use tempfile::TempDir;
 
 #[derive(Default)]
 struct Falso {
-    lidos: RefCell<BTreeMap<[u8; 16], Leitura>>,
+    lidos: RefCell<BTreeMap<[u8; 16], Vec<Leitura>>>,
     semelhancas: RefCell<BTreeMap<[u8; 16], f32>>,
     enviados: Cell<usize>,
     sem_modelo: bool,
@@ -71,11 +71,21 @@ impl Indice for Falso {
 
     fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta> {
         self.enviados.set(self.enviados.get() + novos.len());
-        self.lidos.borrow_mut().extend(
-            novos
-                .iter()
-                .map(|novo| (novo.item.bytes(), novo.leitura.clone())),
-        );
+        for novo in novos {
+            let mut lidos = self.lidos.borrow_mut();
+            let partes = lidos.entry(novo.item.bytes()).or_default();
+            partes.retain(|parte| e_texto(parte) != e_texto(&novo.leitura));
+            partes.push(novo.leitura.clone());
+        }
+        Ok(())
+    }
+
+    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta> {
+        for item in itens {
+            if let Some(partes) = self.lidos.borrow_mut().get_mut(&item.bytes()) {
+                partes.retain(|parte| !e_texto(parte));
+            }
+        }
         Ok(())
     }
 
@@ -86,6 +96,10 @@ impl Indice for Falso {
         }
         Ok(())
     }
+}
+
+const fn e_texto(leitura: &Leitura) -> bool {
+    matches!(leitura, Leitura::Texto { .. })
 }
 
 const PESQUISA: Pesquisa = Pesquisa {
@@ -283,10 +297,11 @@ fn indice_fica_em_dia_lendo_so_o_que_mudou() {
     assert_eq!(enviados, 1);
     assert_eq!(
         cena.indice.lidos.borrow()[&cena.nota.bytes()],
-        Leitura::Texto {
+        [Leitura::Texto {
             titulo: "Bolo de fubá".into(),
-            texto: String::new()
-        }
+            texto: String::new(),
+            arquivo: Some(cena.leitor().original(cena.nota).unwrap()),
+        }]
     );
     let nova = cena.raiz.path().join("nova.png");
     RgbImage::from_pixel(8, 8, Rgb([1, 2, 3]))
@@ -302,4 +317,32 @@ fn indice_fica_em_dia_lendo_so_o_que_mudou() {
     cena.biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
     let (_, enviados) = em_dia(&cena, Some(ate));
     assert_eq!((enviados, cena.indice.lidos.borrow().len()), (0, 3));
+}
+
+#[test]
+fn etiqueta_em_foto_manda_so_a_descricao_e_tirar_a_etiqueta_a_esquece() {
+    let mut cena = Cena::nova();
+    let ate = por_em_dia(&cena.leitor(), &cena.indice, None).unwrap();
+    let foto = cena.foto.bytes();
+    let partes = |cena: &Cena| cena.indice.lidos.borrow()[&foto].clone();
+    assert!(matches!(partes(&cena)[..], [Leitura::Imagem(_)]));
+    cena.indice.enviados.set(0);
+    cena.biblioteca
+        .etiquetar(&[cena.foto], &["bicho de estimação"])
+        .unwrap();
+    let ate = por_em_dia(&cena.leitor(), &cena.indice, Some(ate)).unwrap();
+    assert_eq!(cena.indice.enviados.get(), 1);
+    assert_eq!(
+        partes(&cena)[1],
+        Leitura::Texto {
+            titulo: "DSC_0042".into(),
+            texto: "bicho de estimação".into(),
+            arquivo: None,
+        }
+    );
+    cena.biblioteca
+        .tirar_etiqueta(&[cena.foto], "bicho de estimação")
+        .unwrap();
+    por_em_dia(&cena.leitor(), &cena.indice, Some(ate)).unwrap();
+    assert!(matches!(partes(&cena)[..], [Leitura::Imagem(_)]));
 }

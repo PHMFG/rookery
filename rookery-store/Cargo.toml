@@ -11,7 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-rookery-report.workspace = true
+rookery-preview.workspace = true
 blake3.workspace = true
 image.workspace = true
 rusqlite.workspace = true

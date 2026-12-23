@@ -424,3 +424,54 @@ fn vetores_apagados_podem_ser_refeitos() {
         .unwrap();
     assert_eq!(esperar_a_fila(&cliente).prontos, 2);
 }
+
+#[test]
+fn a_descricao_ajuda_a_achar_e_sai_sem_levar_a_imagem() {
+    let oficina = Oficina::nova();
+    let cliente = oficina.cliente();
+    cliente
+        .indexar(&[
+            Novo {
+                item: item(1),
+                conteudo: oficina.imagem("azul.png", [10, 10, 200]),
+            },
+            texto(1, "carro"),
+            texto(2, "gato"),
+        ])
+        .unwrap();
+    assert_eq!(esperar_a_fila(&cliente).prontos, 2);
+    let melhor = |frase| {
+        let achados = cliente.pesquisar(frase, 10, Onde::EmTudo).unwrap();
+        assert_eq!(achados.len(), 2);
+        achados[0]
+    };
+    assert_eq!(melhor("automóvel").item, item(1));
+    assert_eq!(melhor("areia").item, item(1));
+    cliente.esquecer_descricao(&[item(1)]).unwrap();
+    assert!(melhor("automóvel").semelhanca < 0.5);
+    assert_eq!(melhor("areia").item, item(1));
+}
+
+#[test]
+fn o_texto_de_dentro_do_arquivo_conta() {
+    let oficina = Oficina::nova();
+    let cliente = oficina.cliente();
+    let arquivo = oficina.pasta.path().join("notas.txt");
+    fs::write(&arquivo, "gato").unwrap();
+    cliente
+        .indexar(&[
+            Novo {
+                item: item(1),
+                conteudo: Conteudo::Documento {
+                    titulo: None,
+                    texto: String::new(),
+                    arquivo,
+                },
+            },
+            texto(2, "carro"),
+        ])
+        .unwrap();
+    esperar_a_fila(&cliente);
+    let achados = cliente.pesquisar("felino", 1, Onde::EmTudo).unwrap();
+    assert_eq!(itens(&achados), [item(1)]);
+}

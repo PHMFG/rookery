@@ -1,13 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-use crate::armazem::conectar;
+use crate::armazem::{Lugar, conectar};
 use crate::{Conteudo, Danificado, Falha, Identidade, Novo};
 
 const MAIS_TENTATIVAS: u32 = 3;
-const IMAGEM: u8 = 1;
-const TEXTO: u8 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Pendente {
@@ -34,23 +32,8 @@ pub(crate) struct Fila {
 
 impl Fila {
     pub fn abrir(biblioteca: &Path) -> Result<Self, Falha> {
-        let conexao = conectar(biblioteca)?;
-        conexao.execute_batch(
-            "CREATE TABLE IF NOT EXISTS pendente (
-                 numero INTEGER PRIMARY KEY AUTOINCREMENT,
-                 item BLOB UNIQUE NOT NULL,
-                 tipo INTEGER NOT NULL,
-                 titulo TEXT,
-                 conteudo TEXT NOT NULL,
-                 tentativas INTEGER NOT NULL DEFAULT 0
-             ) STRICT;
-             CREATE TABLE IF NOT EXISTS danificado (
-                 item BLOB PRIMARY KEY NOT NULL,
-                 motivo TEXT NOT NULL
-             ) STRICT;",
-        )?;
         Ok(Self {
-            conexao,
+            conexao: conectar(biblioteca)?,
             emprestados: Vec::new(),
         })
     }
@@ -60,18 +43,18 @@ impl Fila {
             .conexao
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         for Novo { item, conteudo } in novos {
-            let (tipo, titulo, texto) = match conteudo {
-                Conteudo::Imagem(caminho) => (IMAGEM, None, em_texto(caminho)?),
-                Conteudo::Texto { titulo, texto } => (TEXTO, titulo.as_deref(), texto.as_str()),
-            };
+            conferir_caminho(conteudo)?;
+            let parte = conteudo.parte().codigo();
+            let escrito = serde_json::to_string(conteudo)
+                .map_err(|causa| Falha::Pedido(causa.to_string()))?;
             transacao
-                .prepare_cached("DELETE FROM danificado WHERE item = ?1")?
-                .execute([item.bytes()])?;
+                .prepare_cached("DELETE FROM danificado WHERE item = ?1 AND parte = ?2")?
+                .execute(params![item.bytes(), parte])?;
             transacao
                 .prepare_cached(
-                    "INSERT OR REPLACE INTO pendente (item, tipo, titulo, conteudo) VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT OR REPLACE INTO pendente (item, parte, conteudo) VALUES (?1, ?2, ?3)",
                 )?
-                .execute(params![item.bytes(), tipo, titulo, texto])?;
+                .execute(params![item.bytes(), parte, escrito])?;
         }
         transacao.commit()?;
         Ok(())
@@ -107,7 +90,7 @@ impl Fila {
 
     fn primeiro_livre(&self) -> Result<Option<(Pendente, u32)>, Falha> {
         let mut consulta = self.conexao.prepare_cached(
-            "SELECT numero, item, tipo, titulo, conteudo, tentativas
+            "SELECT numero, item, conteudo, tentativas
              FROM pendente ORDER BY numero DESC LIMIT ?1",
         )?;
         for linha in consulta.query_map([self.emprestados.len() + 1], ler_linha)? {
@@ -171,24 +154,30 @@ impl Fila {
             transacao.execute("DELETE FROM pendente WHERE numero = ?1", [pendente.numero])?;
         if saiu > 0 {
             transacao.execute(
-                "INSERT OR REPLACE INTO danificado (item, motivo) VALUES (?1, ?2)",
-                params![pendente.item.bytes(), motivo],
+                "INSERT OR REPLACE INTO danificado (item, parte, motivo) VALUES (?1, ?2, ?3)",
+                params![
+                    pendente.item.bytes(),
+                    pendente.conteudo.parte().codigo(),
+                    motivo
+                ],
             )?;
         }
         transacao.commit()?;
         Ok(())
     }
 
-    pub fn esquecer(&mut self, itens: &[Identidade]) -> Result<(), Falha> {
+    pub fn esquecer(&mut self, lugares: &[Lugar]) -> Result<(), Falha> {
         let transacao = self
             .conexao
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for item in itens {
+        for lugar in lugares {
             for sql in [
-                "DELETE FROM pendente WHERE item = ?1",
-                "DELETE FROM danificado WHERE item = ?1",
+                "DELETE FROM pendente WHERE item = ?1 AND parte = ?2",
+                "DELETE FROM danificado WHERE item = ?1 AND parte = ?2",
             ] {
-                transacao.prepare_cached(sql)?.execute([item.bytes()])?;
+                transacao
+                    .prepare_cached(sql)?
+                    .execute(params![lugar.item.bytes(), lugar.parte.codigo()])?;
             }
         }
         transacao.commit()?;
@@ -229,32 +218,41 @@ impl Fila {
     }
 }
 
-fn em_texto(caminho: &Path) -> Result<&str, Falha> {
-    caminho
-        .to_str()
-        .filter(|_| caminho.is_absolute())
-        .ok_or_else(|| Falha::Pedido(format!("{} não é um caminho completo", caminho.display())))
+fn conferir_caminho(conteudo: &Conteudo) -> Result<(), Falha> {
+    let caminho = match conteudo {
+        Conteudo::Imagem(caminho)
+        | Conteudo::Documento {
+            arquivo: caminho, ..
+        } => caminho,
+        Conteudo::Texto { .. } => return Ok(()),
+    };
+    if caminho.is_absolute() && caminho.to_str().is_some() {
+        Ok(())
+    } else {
+        Err(Falha::Pedido(format!(
+            "{} não é um caminho completo",
+            caminho.display()
+        )))
+    }
 }
 
 fn ler_linha(linha: &Row<'_>) -> rusqlite::Result<(Pendente, u32)> {
-    let texto: String = linha.get(4)?;
-    let conteudo = match linha.get::<_, u8>(2)? {
-        IMAGEM => Conteudo::Imagem(PathBuf::from(texto)),
-        _ => Conteudo::Texto {
-            titulo: linha.get(3)?,
-            texto,
-        },
-    };
+    let escrito: String = linha.get(2)?;
+    let conteudo = serde_json::from_str(&escrito).map_err(|causa| {
+        rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, causa.into())
+    })?;
     let pendente = Pendente {
         numero: linha.get(0)?,
         item: Identidade::from(linha.get::<_, [u8; 16]>(1)?),
         conteudo,
     };
-    Ok((pendente, linha.get(5)?))
+    Ok((pendente, linha.get(3)?))
 }
 
 #[cfg(test)]
 mod testes {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn novo(numero: u8) -> Novo {

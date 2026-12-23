@@ -4,13 +4,13 @@ use rookery_store::{
     Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Lugar, Ordem, Ordenacao, simplificar,
 };
 
-use crate::sincronia::leitura;
+use crate::sincronia::leituras;
 use crate::{Escrito, Falta, Indice, ParaLer};
 
 const FOLGA: usize = 50;
 const QUANTOS: usize = 200;
-const PARECIDO: f32 = 0.65;
-const POUCO_PARECIDO: f32 = 0.6;
+const PARECIDO: f32 = 0.14;
+const POUCO_PARECIDO: f32 = 0.08;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Modo {
@@ -95,7 +95,7 @@ pub fn parecidos(
     pesquisa: &Pesquisa,
 ) -> Result<Resultado, Falta> {
     let ficha = leitor.ficha(item)?;
-    let Some(leitura) = leitura(&ficha) else {
+    let Some(leitura) = leituras(&ficha).next() else {
         return Ok(Resultado::default());
     };
     let semelhantes = indice.parecidos(&ParaLer { item, leitura }, pesquisa.quantos + FOLGA)?;

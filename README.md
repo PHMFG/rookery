@@ -23,6 +23,8 @@ Rook é a gralha e também a torre do xadrez. Rookery é a colônia onde as gral
 | [`rookery-tokens`](docs/publica/tokens.md) | Cores, raios, espaços e tempos |
 | [`rookery-ui`](docs/publica/ui.md) | As peças da interface e o mosaico |
 | [`rookery-store`](docs/publica/store.md) | Guarda, organiza, desfaz, avisa, copia e conserta |
+| [`rookery-preview`](docs/publica/preview.md) | Abre foto, vídeo, modelo 3D, PDF e fonte como imagem |
+| [`rookery-macos`](docs/publica/macos.md) | O único pacote que chama o macOS direto |
 | [`rookery-search`](docs/publica/search.md) | Entende a busca e junta palavras, filtros e significado |
 | [`rookery-indexer`](docs/publica/indexer.md) | O programa à parte que lê o significado das imagens |
 | [`rookery-update`](docs/publica/update.md) | A atualização com um botão |
@@ -38,7 +40,7 @@ Em construção, ainda sem versão publicada. Todas as partes da tabela acima j�
 
 O que ainda falta:
 
-- Miniatura de HEIC, AVIF, vídeo, 3D e PDF. Esses arquivos entram na biblioteca e são achados pelo nome, sem prévia.
+- Prévia de WebM, MKV, FBX e GLB compactado. Esses arquivos entram na biblioteca e são achados pelo nome, sem imagem.
 - Os movimentos da interface e algumas peças, como o medidor e a área de texto.
 - A atualização com um app aprovado pela Apple. Até lá, ela foi testada com um servidor de mentira.
 - A leitura das imagens leva perto de 0,4 segundo por foto, em segundo plano. Uma biblioteca de 100 mil fotos leva horas na primeira vez.

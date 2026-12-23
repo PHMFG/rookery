@@ -1,7 +1,9 @@
 use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::biblioteca::gravar_cores;
+use crate::conexao::agora;
 use crate::historico::TEXTO_DO_ITEM;
+use crate::leitura::Acao;
 use crate::migracao::GATILHOS_DA_BUSCA;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::preparo::{Preparado, previa};
@@ -67,7 +69,7 @@ impl Biblioteca {
     fn sem_miniatura(&self, quais: Quais) -> Result<Vec<(Impressao, String)>, Erro> {
         let mut consulta = self.conexao.prepare(
             "SELECT impressao, extensao FROM conteudo
-             WHERE situacao IN (0, 2) AND (?1 OR largura > 0)
+             WHERE situacao IN (0, 1, 2) AND (?1 OR largura > 0)
                AND (?1 OR impressao NOT IN (SELECT impressao FROM miniaturas.miniatura))",
         )?;
         let alvos = consulta
@@ -94,6 +96,13 @@ impl Biblioteca {
             transacao
                 .prepare_cached("DELETE FROM cor WHERE impressao = ?1")?
                 .execute([preparado.impressao])?;
+            transacao
+                .prepare_cached(
+                    "INSERT INTO mudanca (item, acao, em)
+                     SELECT item.id, ?2, ?3 FROM item JOIN conteudo USING (impressao)
+                     WHERE impressao = ?1 AND situacao <> 0",
+                )?
+                .execute(params![preparado.impressao, Acao::Trocou.codigo(), agora()])?;
             transacao
                 .prepare_cached(
                     "UPDATE conteudo SET largura = ?2, altura = ?3, cor = ?4, situacao = ?5
