@@ -4,7 +4,7 @@ Para ler o código de um app pequeno, veja o guia `exemplo.md`. O código da gal
 
 `cargo run --release -p galeria` abre a janela. Na primeira vez, cria uma biblioteca de teste com 100 mil itens na pasta temporária do sistema.
 
-- **Mosaico:** a biblioteca inteira, em mosaico ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.
+- **Mosaico:** a biblioteca inteira, em mosaico, em grade ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.
 - **Peças:** cada peça da interface, no claro e no escuro.
 - **Movimentos:** os 32 movimentos do livro, um por quadro. "Repetir" mostra de novo; nos que respondem à mão, o quadro diz o que fazer. `--movimentos` abre direto nessa vista.
 - **Moldura:** a barra lateral, a placa e o inspetor se arrumando pela largura da janela.

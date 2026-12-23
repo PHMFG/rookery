@@ -765,7 +765,7 @@ fn formar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     mudar_mosaico(demonstracao, cx, |mosaico, cx| {
         let outra = match mosaico.vista() {
             Vista::Mosaico => Vista::Lista,
-            Vista::Lista => Vista::Mosaico,
+            Vista::Grade | Vista::Lista => Vista::Mosaico,
         };
         mosaico.trocar_vista(outra, cx);
     });

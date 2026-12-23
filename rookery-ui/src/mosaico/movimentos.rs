@@ -107,7 +107,7 @@ pub(super) fn pintar_foto(
         Some(imagem) => {
             let _sem_espaco_na_gpu = janela.paint_image(
                 foto,
-                imagem.placa_em(foto),
+                imagem.placa_cobrindo(foto),
                 px(raio).into(),
                 imagem.placa.clone(),
                 0,

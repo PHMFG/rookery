@@ -186,6 +186,9 @@ fn main() {
     retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
+    retratar(&pasta, "grade", (640.0, 480.0), |janela, cx| {
+        com_aves(janela, cx, Vista::Grade)
+    });
     retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
         com_aves(janela, cx, Vista::Lista)
     });

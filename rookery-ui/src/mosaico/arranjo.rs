@@ -9,12 +9,26 @@ use crate::movimento::curva::entre;
 pub(super) const MARGEM: f64 = espaco::E12 as f64;
 const LINHA: f32 = altura::CONTROLE_GRANDE;
 const FOTO_NA_LINHA: (f32, f32) = (40.0, 28.0);
+const QUADRADO: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Vista {
     #[default]
     Mosaico,
+    Grade,
     Lista,
+}
+
+impl Vista {
+    fn altura_por_largura(self, acervo: &dyn Acervo, indice: usize) -> f32 {
+        match self {
+            Self::Grade => QUADRADO,
+            Self::Mosaico | Self::Lista => {
+                let quadro = acervo.quadro(indice);
+                quadro.altura / quadro.largura
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,11 +78,9 @@ impl Arranjo {
         let util = f32::from(largura) - 2.0 * espaco::E12;
         let disposicao = match vista {
             Vista::Lista => Disposicao::em_lista(acervo.total(), util, LINHA),
-            Vista::Mosaico => {
-                let proporcoes = (0..acervo.total()).map(|indice| {
-                    let quadro = acervo.quadro(indice);
-                    quadro.altura / quadro.largura
-                });
+            Vista::Mosaico | Vista::Grade => {
+                let proporcoes =
+                    (0..acervo.total()).map(|indice| vista.altura_por_largura(acervo, indice));
                 Disposicao::com_legenda(
                     proporcoes,
                     util,
@@ -95,7 +107,7 @@ impl Arranjo {
         let origem = olhar.area.origin + point(px(lugar.x + espaco::E12), px(topo));
         let inteiro = Bounds::new(origem, size(px(lugar.largura), px(lugar.altura)));
         match self.vista {
-            Vista::Mosaico => {
+            Vista::Mosaico | Vista::Grade => {
                 let com_texto = size(
                     inteiro.size.width,
                     inteiro.size.height + px(self.legenda.altura()),
@@ -116,7 +128,7 @@ impl Arranjo {
 
     pub fn lugar_do_texto(&self, posto: &Posto) -> Bounds<Pixels> {
         match self.vista {
-            Vista::Mosaico => Bounds::new(
+            Vista::Mosaico | Vista::Grade => Bounds::new(
                 point(posto.foto.left(), posto.foto.bottom() + px(espaco::E4)),
                 size(posto.foto.size.width, px(medida::ALTURA_DA_LEGENDA)),
             ),

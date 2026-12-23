@@ -9,3 +9,4 @@ mod movimentos;
 mod novas;
 mod pintor;
 mod texto;
+mod vistas;

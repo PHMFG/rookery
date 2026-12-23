@@ -51,6 +51,9 @@ fn ilustrar_pecas(pasta: &Path) {
     ilustrar_uma(pasta, "mosaico", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
+    ilustrar_uma(pasta, "grade", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
+        com_aves(janela, cx, Vista::Grade)
+    });
     ilustrar_uma(pasta, "lista", (COLUNA_DO_TEXTO, 320.0), |janela, cx| {
         com_aves(janela, cx, Vista::Lista)
     });

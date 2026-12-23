@@ -10,7 +10,7 @@ use rookery_tokens::{Cor, curva, espaco, raio, tempo};
 
 use crate::aparencia::{ComTema, tinta};
 use crate::camada::{Camada, Posicao, suspender};
-use crate::imagem::Miniatura;
+use crate::imagem::{Miniatura, cobrir};
 use crate::movimento::compasso::{agora, no_proximo_quadro, parado};
 use crate::movimento::curva::entre;
 use crate::movimento::marcha::Deslize;
@@ -72,8 +72,12 @@ impl Foto {
     fn pintar(&self, lugar: Bounds<Pixels>, raio: f32, janela: &mut Window) {
         let (placa, imagem) = match &self.imagem {
             Imagem::Nenhuma => return pintar_liso(lugar, raio, self.cor, janela),
-            Imagem::Miniatura(imagem) => (imagem.placa_em(lugar), &imagem.placa),
-            Imagem::Inteira(imagem) => (lugar, imagem),
+            Imagem::Miniatura(imagem) => (imagem.placa_cobrindo(lugar), &imagem.placa),
+            Imagem::Inteira(imagem) => {
+                let medida = imagem.size(0);
+                let proporcao = medida.height.0 as f32 / medida.width.0 as f32;
+                (cobrir(lugar, proporcao), imagem)
+            }
         };
         let _sem_espaco_na_gpu =
             janela.paint_image(lugar, placa, px(raio).into(), imagem.clone(), 0, false);

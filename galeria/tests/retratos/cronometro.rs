@@ -1,3 +1,4 @@
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -15,6 +16,15 @@ use crate::sem_janela;
 const LARGURA: f32 = 1280.0;
 const ALTURA: f32 = 800.0;
 const ITENS: usize = 100_000;
+const QUADROS_ROLANDO: usize = 240;
+const TROCAS: usize = 21;
+const PASSO_DA_ROLAGEM: f64 = 100.0;
+const MEGA: f64 = 1024.0 * 1024.0;
+const VISTAS: [(Vista, &str); 3] = [
+    (Vista::Mosaico, "mosaico"),
+    (Vista::Grade, "grade"),
+    (Vista::Lista, "lista"),
+];
 
 struct Tela {
     mosaico: Entity<Mosaico>,
@@ -53,8 +63,24 @@ impl Prova<'_> {
     }
 
     fn medir(&mut self, nome: &str, batidas: usize) {
+        self.medir_mudando(nome, batidas, |_| {});
+    }
+
+    fn medir_mudando(
+        &mut self,
+        nome: &str,
+        batidas: usize,
+        mut mudar: impl FnMut(&mut HeadlessAppContext),
+    ) {
         let mut tempos: Vec<f64> = (0..batidas)
-            .map(|_| self.quadro().as_secs_f64() * 1000.0)
+            .map(|_| {
+                let inicio = Instant::now();
+                mudar(self.cx);
+                let mudanca = inicio.elapsed();
+                let quadro = self.quadro();
+                self.cx.run_until_parked();
+                (mudanca + quadro).as_secs_f64() * 1000.0
+            })
             .collect();
         tempos.sort_by(f64::total_cmp);
         let ultimo = tempos.len() - 1;
@@ -78,6 +104,53 @@ fn ler_o_ajuste(cx: &mut HeadlessAppContext) {
     });
     let micros = inicio.elapsed().as_secs_f64() * 1e6 / f64::from(vezes);
     println!("ler o ajuste do sistema: {micros:.2} µs por vez");
+}
+
+fn memoria() -> Option<f64> {
+    let saida = Command::new("/usr/bin/footprint")
+        .args(["--format", "bytes", &std::process::id().to_string()])
+        .output()
+        .ok()?;
+    let texto = String::from_utf8_lossy(&saida.stdout).into_owned();
+    let (_, resto) = texto.split_once("phys_footprint:")?;
+    let bytes: f64 = resto.split_whitespace().next()?.parse().ok()?;
+    Some(bytes / MEGA)
+}
+
+fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
+    prova
+        .cx
+        .update(|cx| trocar_movimento(cx, Movimento::Reduzido));
+    for (vista, nome) in VISTAS {
+        prova.cx.update(|cx| {
+            mosaico.update(cx, |mosaico, cx| mosaico.rolar_ate(0.0, cx));
+        });
+        let outra = match vista {
+            Vista::Lista => Vista::Mosaico,
+            _ => Vista::Lista,
+        };
+        let (trocado, mut esta) = (mosaico.clone(), false);
+        prova.medir_mudando(&format!("{nome}: troca de vista"), TROCAS, move |cx| {
+            esta = !esta;
+            let nova = if esta { vista } else { outra };
+            cx.update(|cx| trocado.update(cx, |mosaico, cx| mosaico.trocar_vista(nova, cx)));
+        });
+        let rolado = mosaico.clone();
+        prova.medir_mudando(&format!("{nome}: rolando"), QUADROS_ROLANDO, move |cx| {
+            cx.update(|cx| {
+                rolado.update(cx, |mosaico, cx| {
+                    mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
+                });
+            });
+        });
+        let contagem = prova.cx.update(|cx| mosaico.read(cx).contagem());
+        println!(
+            "{nome}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
+            memoria().unwrap_or_default(),
+            contagem.visiveis,
+            contagem.na_memoria
+        );
+    }
 }
 
 pub(crate) fn cronometrar() {
@@ -111,4 +184,5 @@ pub(crate) fn cronometrar() {
         mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(Vista::Lista, cx));
     });
     prova.medir("formação, com o cálculo de 100 mil itens", 30);
+    rolar_cada_vista(&mut prova, &mosaico);
 }
