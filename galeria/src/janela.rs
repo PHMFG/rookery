@@ -12,8 +12,8 @@ use rookery_cli::contar;
 use rookery_store::{Erro, Leitor};
 use rookery_tokens::{Marca, Modo, espaco, texto};
 use rookery_ui::{
-    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ComTema, Deslizante, Estado, Icone, Mosaico,
-    Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
+    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ColunaDaLista, ComTema, Deslizante, Estado,
+    Icone, Mosaico, Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
 };
 
 use crate::estante::Estante;
@@ -25,6 +25,7 @@ const LARGURA: f32 = 1280.0;
 const ALTURA: f32 = 800.0;
 const LARGURA_DA_BUSCA: f32 = 280.0;
 const LARGURA_DO_DESLIZANTE: f32 = 96.0;
+const LARGURA_DAS_MEDIDAS: f32 = 96.0;
 const LIMITE_DA_ESPERA: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,8 +102,13 @@ impl Galeria {
     ) -> Self {
         let galeria = cx.weak_entity();
         let mosaico = cx.new(|cx| {
-            Mosaico::novo(Arc::new(SemItens), cx)
-                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)])
+            let mut mosaico = Mosaico::novo(Arc::new(SemItens), cx)
+                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)]);
+            mosaico.mostrar_colunas(
+                [ColunaDaLista::nova("Medidas", LARGURA_DAS_MEDIDAS).numero()],
+                cx,
+            );
+            mosaico
         });
         cx.observe(&mosaico, |_, _, cx| cx.notify()).detach();
         if pedido.medir {

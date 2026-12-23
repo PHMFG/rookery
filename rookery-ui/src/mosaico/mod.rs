@@ -1,5 +1,6 @@
 mod acoes;
 mod arranjo;
+mod colunas;
 mod fala;
 mod gestos;
 mod laco;
@@ -18,11 +19,12 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
-    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div,
+    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
 };
-use rookery_tokens::{Cor, curva};
+use rookery_tokens::{Cor, curva, espaco};
 
 pub use arranjo::{Legenda, Vista};
+pub use colunas::ColunaDaLista;
 
 use crate::aparencia::ComTema;
 use crate::disposicao::Lugar;
@@ -38,11 +40,14 @@ use crate::selecao::{Escolha, Selecao};
 
 use acoes::{Acoes, camada_de_acoes, so_o_selo};
 use arranjo::{Arranjo, MARGEM, Olhar, Posto};
+use colunas::cabecalho;
 use fala::{Falados, falar, ouvir_cliques};
 use gestos::{Apertado, ouvir_laco};
 use laco::Laco;
 use movimentos::{Chegadas, Despedida, Mudanca};
-use pintura::{Dizeres, Marca, Pintura, escrever, pintar_item, pintar_laco};
+use pintura::{
+    Dizeres, Marca, Pintura, escrever, formato, pintar_item, pintar_laco, riscar_embaixo,
+};
 use preparo::Preparo;
 use trocas::Sobras;
 
@@ -74,6 +79,10 @@ pub trait Acervo: Send + Sync + 'static {
 
     fn selo(&self, _indice: usize) -> Option<String> {
         None
+    }
+
+    fn dado(&self, _indice: usize, _coluna: usize) -> String {
+        String::new()
     }
 }
 
@@ -130,6 +139,7 @@ pub struct Mosaico {
     arranjo: Option<Arranjo>,
     vista: Vista,
     legenda: Legenda,
+    colunas: Vec<ColunaDaLista>,
     ancora: Option<Ancora>,
     imagens: HashMap<usize, Imagem>,
     sobras: Option<Sobras>,
@@ -176,6 +186,7 @@ impl Mosaico {
             arranjo: None,
             vista: Vista::default(),
             legenda: Legenda::default(),
+            colunas: Vec::new(),
             ancora: None,
             imagens: HashMap::new(),
             sobras: None,
@@ -573,10 +584,7 @@ impl Mosaico {
             .as_ref()
             .map_or(1.0, |mudanca| mudanca.texto(vez, agora));
         let texto = (arranjo.tem_texto() && chegada > 0.0).then(|| {
-            let dizeres = Dizeres {
-                nome: self.acervo.nome(indice).into(),
-                formato: self.acervo.formato(indice).into(),
-            };
+            let dizeres = self.dizeres(indice, arranjo, cx);
             let lugar = arranjo.lugar_do_texto(&Posto { ..posto });
             let mut texto = escrever(dizeres, arranjo.vista, marca, chegada, cx);
             texto.prepaint_as_root(lugar.origin, lugar.size.map(Into::into), janela, cx);
@@ -602,6 +610,23 @@ impl Mosaico {
             texto,
             selo,
         })
+    }
+
+    fn dizeres(&self, indice: usize, arranjo: &Arranjo, cx: &App) -> Dizeres {
+        let nome = self.acervo.nome(indice).into();
+        if self.em_colunas() {
+            Dizeres {
+                nome,
+                ao_lado: self.dados(indice, arranjo.largura_da_linha(), cx),
+                vao: colunas::VAO,
+            }
+        } else {
+            Dizeres {
+                nome,
+                ao_lado: vec![formato(self.acervo.formato(indice), cx)],
+                vao: espaco::E8,
+            }
+        }
     }
 
     fn proxima_batida(&self, agora: Instant) -> Option<Instant> {
@@ -672,10 +697,27 @@ impl Render for Mosaico {
         };
         let barra = BarraDeRolagem::nova("rolagem", rolagem)
             .ao_rolar(cx.processor(|mosaico, posicao: f64, _, cx| mosaico.rolar_ate(posicao, cx)));
+        let em_colunas = self.em_colunas();
+        let encostada = if em_colunas { -espaco::E12 } else { 0.0 };
+        let itens = div()
+            .absolute()
+            .inset_0()
+            .top(px(encostada))
+            .child(tela(mosaico.clone(), a_dizer));
         let area = self
             .com_arrasto(area, cx)
-            .child(tela(mosaico.clone(), a_dizer))
-            .child(barra);
+            .flex()
+            .flex_col()
+            .children(em_colunas.then(|| cabecalho(mosaico.clone())))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(itens)
+                    .child(barra),
+            );
         moldura
             .child(area)
             .children(self.acoes.is_some().then(|| camada_de_acoes(mosaico)))
@@ -721,7 +763,7 @@ fn pedir_quadros(mosaico: &Entity<Mosaico>, janela: &mut Window, cx: &App) {
 fn pintar(mosaico: &Entity<Mosaico>, tela: Tela, janela: &mut Window, cx: &mut App) {
     let (agora, cinza) = (agora(cx), cx.tema().fundo.controle);
     let mosaico = mosaico.read(cx);
-    let vista = mosaico.vista;
+    let (vista, em_colunas) = (mosaico.vista, mosaico.em_colunas());
     if let Some(despedida) = &mosaico.despedida {
         despedida.pintar(mosaico.rolagem, cinza, agora, janela);
         if despedida.esconde_os_novos {
@@ -729,6 +771,9 @@ fn pintar(mosaico: &Entity<Mosaico>, tela: Tela, janela: &mut Window, cx: &mut A
         }
     }
     for mut pintura in tela.pinturas {
+        if em_colunas && pintura.texto.is_some() {
+            riscar_embaixo(pintura.posto.item, janela, cx);
+        }
         pintar_item(&pintura, vista, janela, cx);
         for por_cima in [&mut pintura.texto, &mut pintura.selo]
             .into_iter()

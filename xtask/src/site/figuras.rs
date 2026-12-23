@@ -71,6 +71,7 @@ pub const FIGURAS: [Figura; 9] = [
             ),
             ("grade", "Os mesmos itens em grade, com quadros iguais"),
             ("lista", "Os mesmos itens em lista"),
+            ("colunas", "A lista com as colunas que o app escolheu"),
         ],
     },
     Figura {

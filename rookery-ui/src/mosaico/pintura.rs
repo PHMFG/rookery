@@ -1,8 +1,8 @@
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, IntoElement, ParentElement, Pixels, SharedString, Styled,
-    Window, div, px, quad, transparent_black,
+    Window, div, point, px, quad, size, transparent_black,
 };
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{Cor, altura, raio, texto, traco};
 
 use super::arranjo::{Posto, Vista};
 use super::movimentos::pintar_foto;
@@ -14,7 +14,7 @@ use crate::interruptor::Marcacao;
 use crate::medida;
 use crate::movimento::contorno::Partida;
 use crate::movimento::entrada::surgir;
-use crate::movimento::pintura::{Traco, correr_traco};
+use crate::movimento::pintura::{Traco, correr_traco, pintar_liso};
 use crate::peca::cor_do_anel;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +38,16 @@ pub(super) struct Pintura {
 
 pub(super) struct Dizeres {
     pub nome: SharedString,
-    pub formato: SharedString,
+    pub ao_lado: Vec<AnyElement>,
+    pub vao: f32,
+}
+
+pub(super) fn formato(dizer: String, cx: &App) -> AnyElement {
+    com_estilo(div(), texto::ROTULO_PEQUENO)
+        .flex_none()
+        .text_color(tinta(cx.tema().texto.fraco))
+        .child(gpui::Text::new_inaccessible(dizer.into()))
+        .into_any_element()
 }
 
 pub(super) fn escrever(
@@ -61,10 +70,10 @@ pub(super) fn escrever(
         .size_full()
         .flex()
         .items_center()
-        .justify_between()
-        .gap(px(espaco::E8))
+        .gap(px(dizeres.vao))
         .child(
             div()
+                .flex_1()
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -72,12 +81,7 @@ pub(super) fn escrever(
                 .text_color(tinta(cor_do_nome))
                 .child(gpui::Text::new_inaccessible(dizeres.nome)),
         )
-        .child(
-            com_estilo(div(), texto::ROTULO_PEQUENO)
-                .flex_none()
-                .text_color(tinta(tema.texto.fraco))
-                .child(gpui::Text::new_inaccessible(dizeres.formato)),
-        );
+        .children(dizeres.ao_lado);
     surgir(linha, chegada).into_any_element()
 }
 
@@ -96,13 +100,20 @@ pub(super) fn pintar_item(pintura: &Pintura, vista: Vista, janela: &mut Window, 
         (Vista::Lista, Marca::EmFoco) => contornar_linha(item, 1.0, janela, cx),
         (Vista::Lista, Marca::Escolhido) => {
             contornar_linha(item, pintura.pouso, janela, cx);
-            let caixa = Bounds::centered_at(
-                foto.center(),
-                gpui::size(px(altura::CHIP), px(altura::CHIP)),
-            );
+            let caixa =
+                Bounds::centered_at(foto.center(), size(px(altura::CHIP), px(altura::CHIP)));
             pintar_caixa(caixa, Marcacao::Marcada, pintura.pouso, janela, cx);
         }
     }
+}
+
+pub(super) fn riscar_embaixo(linha: Bounds<Pixels>, janela: &mut Window, cx: &App) {
+    let espessura = px(traco::FINO);
+    let risco = Bounds::new(
+        point(linha.left(), linha.bottom() - espessura),
+        size(linha.size.width, espessura),
+    );
+    pintar_liso(risco, 0.0, cx.tema().borda.sutil, janela);
 }
 
 fn contornar_linha(linha: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {

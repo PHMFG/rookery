@@ -1,6 +1,7 @@
 mod acessibilidade;
 mod apoio;
 mod cantos;
+mod colunas;
 mod comandos;
 mod flutuantes;
 mod janela;

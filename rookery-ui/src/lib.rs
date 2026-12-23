@@ -102,7 +102,8 @@ pub use medidor::Medidor;
 pub use menu::{ComMenu, Entrada, ItemDeMenu, Menu, Natureza};
 pub use moldura::{Coluna, Moldura, Placa, PorCima, Quebra};
 pub use mosaico::{
-    Acervo, Contagem, EventoDoMosaico, ItensArrastados, Legenda, Mosaico, Quadro, Vista,
+    Acervo, ColunaDaLista, Contagem, EventoDoMosaico, ItensArrastados, Legenda, Mosaico, Quadro,
+    Vista,
 };
 pub use movimento::compasso::{Movimento, trocar_movimento};
 pub use movimento::frente::Lado;

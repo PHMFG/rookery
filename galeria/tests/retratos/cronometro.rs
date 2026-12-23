@@ -11,7 +11,7 @@ use rookery_ui::{
 };
 
 use crate::movimentos::fotos::Aves;
-use crate::selos::ComSelos;
+use crate::selos::{ComSelos, colunas};
 use crate::sem_janela;
 
 const LARGURA: f32 = 1280.0;
@@ -65,6 +65,17 @@ impl Prova<'_> {
 
     fn medir(&mut self, nome: &str, batidas: usize) {
         self.medir_mudando(nome, batidas, |_| {});
+    }
+
+    fn rolar(&mut self, nome: &str, mosaico: &Entity<Mosaico>) {
+        let mosaico = mosaico.clone();
+        self.medir_mudando(&format!("{nome}: rolando"), QUADROS_ROLANDO, move |cx| {
+            cx.update(|cx| {
+                mosaico.update(cx, |mosaico, cx| {
+                    mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
+                });
+            });
+        });
     }
 
     fn medir_mudando(
@@ -130,14 +141,22 @@ fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
         })
         .expect("a janela sem tela está aberta");
     prova.cx.run_until_parked();
-    let rolado = mosaico.clone();
-    prova.medir_mudando("mosaico com selos: rolando", QUADROS_ROLANDO, move |cx| {
-        cx.update(|cx| {
-            rolado.update(cx, |mosaico, cx| {
-                mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
-            });
+    prova.rolar("mosaico com selos", mosaico);
+}
+
+fn rolar_em_colunas(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
+    prova.cx.update(|cx| {
+        mosaico.update(cx, |mosaico, cx| {
+            mosaico.mostrar_colunas(colunas(), cx);
+            mosaico.trocar_vista(Vista::Lista, cx);
         });
     });
+    prova.cx.run_until_parked();
+    prova.rolar("lista com quatro colunas", mosaico);
+    println!(
+        "lista com quatro colunas: {:.1} MB",
+        memoria().unwrap_or_default()
+    );
 }
 
 fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
@@ -158,14 +177,7 @@ fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
             let nova = if esta { vista } else { outra };
             cx.update(|cx| trocado.update(cx, |mosaico, cx| mosaico.trocar_vista(nova, cx)));
         });
-        let rolado = mosaico.clone();
-        prova.medir_mudando(&format!("{nome}: rolando"), QUADROS_ROLANDO, move |cx| {
-            cx.update(|cx| {
-                rolado.update(cx, |mosaico, cx| {
-                    mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
-                });
-            });
-        });
+        prova.rolar(nome, mosaico);
         let contagem = prova.cx.update(|cx| mosaico.read(cx).contagem());
         println!(
             "{nome}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
@@ -209,4 +221,5 @@ pub(crate) fn cronometrar() {
     prova.medir("formação, com o cálculo de 100 mil itens", 30);
     rolar_cada_vista(&mut prova, &mosaico);
     rolar_com_selos(&mut prova, &mosaico);
+    rolar_em_colunas(&mut prova, &mosaico);
 }
