@@ -1,0 +1,213 @@
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::accesskit::Live;
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, deferred, div, px,
+};
+use rookery_tokens::{espaco, raio, texto, traco};
+
+use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::botao::{Botao, Destaque};
+use crate::camada::Camada;
+use crate::icone::Icone;
+use crate::medida;
+use crate::progresso::Progresso;
+
+type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Clone)]
+struct Oferta {
+    rotulo: SharedString,
+    acao: Acao,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tom {
+    Comum,
+    Erro,
+    Andamento(f32),
+}
+
+#[derive(Clone)]
+pub struct Aviso {
+    frase: SharedString,
+    tom: Tom,
+    oferta: Option<Oferta>,
+}
+
+impl Aviso {
+    pub fn novo(frase: impl Into<SharedString>) -> Self {
+        Self::com_tom(frase.into(), Tom::Comum)
+    }
+
+    pub fn erro(frase: impl Into<SharedString>) -> Self {
+        Self::com_tom(frase.into(), Tom::Erro)
+    }
+
+    pub fn andamento(frase: impl Into<SharedString>, fracao: f32) -> Self {
+        Self::com_tom(frase.into(), Tom::Andamento(fracao))
+    }
+
+    fn com_tom(frase: SharedString, tom: Tom) -> Self {
+        Self {
+            frase,
+            tom,
+            oferta: None,
+        }
+    }
+
+    pub fn oferecer(
+        mut self,
+        rotulo: impl Into<SharedString>,
+        acao: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.oferta = Some(Oferta {
+            rotulo: rotulo.into(),
+            acao: Rc::new(acao),
+        });
+        self
+    }
+
+    fn duracao(&self) -> Option<Duration> {
+        match (self.tom, &self.oferta) {
+            (Tom::Andamento(_), _) => None,
+            (Tom::Comum | Tom::Erro, Some(_)) => Some(medida::AVISO_COM_DESFAZER),
+            (Tom::Comum | Tom::Erro, None) => Some(medida::AVISO_SIMPLES),
+        }
+    }
+}
+
+pub struct Avisos {
+    atual: Option<Aviso>,
+    foco_da_oferta: FocusHandle,
+    espera: Option<Task<()>>,
+}
+
+impl Avisos {
+    pub fn novos(cx: &mut Context<Self>) -> Self {
+        Self {
+            atual: None,
+            foco_da_oferta: cx.focus_handle().tab_stop(true),
+            espera: None,
+        }
+    }
+
+    pub fn aberto(&self) -> bool {
+        self.atual.is_some()
+    }
+
+    pub fn mostrar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        self.atual = Some(aviso);
+        self.contar(janela, cx);
+        cx.notify();
+    }
+
+    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.foco_da_oferta.is_focused(janela) {
+            janela.blur(cx);
+        }
+        self.atual = None;
+        self.espera = None;
+        cx.notify();
+    }
+
+    fn contar(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        let duracao = self.atual.as_ref().and_then(Aviso::duracao);
+        self.espera = duracao.map(|duracao| {
+            cx.spawn_in(janela, async move |avisos, cx| {
+                cx.background_executor().timer(duracao).await;
+                let _janela_fechou = avisos.update_in(cx, Self::acabou_o_tempo);
+            })
+        });
+    }
+
+    fn acabou_o_tempo(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.foco_da_oferta.is_focused(janela) {
+            self.contar(janela, cx);
+        } else {
+            self.fechar(janela, cx);
+        }
+    }
+
+    fn passar(&mut self, em_cima: &bool, janela: &mut Window, cx: &mut Context<Self>) {
+        if *em_cima {
+            self.espera = None;
+        } else {
+            self.contar(janela, cx);
+        }
+    }
+
+    fn aceitar(&mut self, acao: &Acao, janela: &mut Window, cx: &mut Context<Self>) {
+        self.fechar(janela, cx);
+        let acao = Rc::clone(acao);
+        janela.defer(cx, move |janela, cx| acao(janela, cx));
+    }
+
+    fn cartao(&self, aviso: &Aviso, cx: &mut Context<Self>) -> impl IntoElement {
+        let tema = cx.tema();
+        let papel = match aviso.tom {
+            Tom::Erro => Role::Alert,
+            Tom::Comum | Tom::Andamento(_) => Role::Status,
+        };
+        com_estilo(div(), texto::CORPO_MEDIO)
+            .id("aviso")
+            .role(papel)
+            .aria_label(aviso.frase.clone())
+            .a11y_synthetic_children(|arvore| arvore.parent_node().set_live(Live::Polite))
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(espaco::E8))
+            .h(px(medida::FAIXA))
+            .max_w_full()
+            .pl(px(espaco::E12))
+            .pr(px(match aviso.oferta {
+                Some(_) => espaco::E8,
+                None => espaco::E12,
+            }))
+            .rounded(px(raio::FLUTUANTE))
+            .bg(tinta(tema.fundo.flutuante))
+            .border(px(traco::FINO))
+            .border_color(tinta(tema.borda.sutil))
+            .shadow(medida::flutua())
+            .text_color(tinta(tema.texto.forte))
+            .on_hover(cx.listener(Self::passar))
+            .when(aviso.tom == Tom::Erro, |cartao| {
+                cartao.child(Icone::Aviso.desenhar(tema.sinal.erro))
+            })
+            .child(div().min_w_0().truncate().child(aviso.frase.clone()))
+            .map(|cartao| match aviso.tom {
+                Tom::Andamento(fracao) => {
+                    cartao.child(Progresso::novo("andamento", aviso.frase.clone(), fracao))
+                }
+                Tom::Comum | Tom::Erro => cartao,
+            })
+            .children(aviso.oferta.clone().map(|oferta| {
+                Botao::novo("oferta", oferta.rotulo)
+                    .destaque(Destaque::Fantasma)
+                    .foco(&self.foco_da_oferta)
+                    .ao_clicar(cx.listener(move |avisos, _, janela, cx| {
+                        avisos.aceitar(&oferta.acao, janela, cx);
+                    }))
+            }))
+    }
+}
+
+impl Render for Avisos {
+    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let atual = self.atual.clone();
+        div()
+            .absolute()
+            .left(px(espaco::E16))
+            .right(px(espaco::E16))
+            .bottom(px(espaco::E16))
+            .flex()
+            .justify_center()
+            .children(atual.map(|aviso| {
+                deferred(self.cartao(&aviso, cx)).with_priority(Camada::Aviso as usize)
+            }))
+    }
+}

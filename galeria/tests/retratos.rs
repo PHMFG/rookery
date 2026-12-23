@@ -1,0 +1,135 @@
+#[path = "../src/pecas/mod.rs"]
+mod pecas;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gpui::{
+    AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
+    ParentElement, Render, Styled, Window, div, px, size,
+};
+use rookery_tokens::{Marca, Modo, espaco};
+use rookery_ui::{
+    Aviso, Avisos, Botao, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone, ItemDeMenu,
+    Menu, Natureza, iniciar, tinta,
+};
+
+use pecas::{Exemplo, Pecas};
+
+const PEDIDO: &str = "--retratar";
+const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
+
+struct Fundo {
+    conteudo: AnyView,
+}
+
+impl Render for Fundo {
+    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .bg(tinta(cx.tema().fundo.painel))
+            .child(self.conteudo.clone())
+    }
+}
+
+fn com_menu(janela: &mut Window, cx: &mut App) -> AnyView {
+    let entradas: [Entrada; 4] = [
+        ItemDeMenu::novo("Abrir").atalho("↩").into(),
+        ItemDeMenu::novo("Favorito").marcado(Estado::Ativo).into(),
+        Entrada::Divisor,
+        ItemDeMenu::novo("Apagar")
+            .icone(Icone::Lixeira)
+            .natureza(Natureza::Apagar)
+            .into(),
+    ];
+    let menu = cx.new(|cx| Menu::novo("Ações", entradas, cx));
+    menu.update(cx, |menu, cx| menu.abrir(janela, cx));
+    let ancora = cx.new(|_| Ancora { menu: menu.clone() });
+    ancora.into()
+}
+
+struct Ancora {
+    menu: Entity<Menu>,
+}
+
+impl Render for Ancora {
+    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p(px(espaco::E24))
+            .child(ComMenu::novo(Botao::novo("acoes", "Ações"), &self.menu))
+    }
+}
+
+fn com_dialogo(janela: &mut Window, cx: &mut App) -> AnyView {
+    let nome = cx.new(|cx| Campo::novo("Nome da pasta", cx).com_texto("Pantanal", cx));
+    let primeiro = nome.focus_handle(cx);
+    let dialogo = cx.new(|cx| {
+        Dialogo::novo(
+            "Criar uma pasta?",
+            "Ela aparece na barra lateral.",
+            "Criar",
+            cx,
+        )
+        .conteudo(nome, Some(primeiro))
+    });
+    dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+    dialogo.into()
+}
+
+fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
+    let avisos = cx.new(Avisos::novos);
+    avisos.update(cx, |avisos, cx| {
+        let aviso = Aviso::andamento("Importando 120 de 300.", 0.4).oferecer("Parar", |_, _| {});
+        avisos.mostrar(aviso, janela, cx);
+    });
+    avisos.into()
+}
+
+fn retratar(
+    pasta: &Path,
+    nome: &str,
+    (largura, altura): (f32, f32),
+    montar: fn(&mut Window, &mut App) -> AnyView,
+) {
+    let textos = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(textos, Arc::new(()), || {
+        gpui_platform::current_headless_renderer()
+    });
+    for (modo, sufixo) in NOMES {
+        cx.update(|cx| iniciar(cx, Marca::NEUTRA, modo))
+            .expect("as fontes vêm no pacote");
+        let janela = cx
+            .open_window(size(px(largura), px(altura)), |janela, cx| {
+                let conteudo = montar(janela, cx);
+                cx.new(|_| Fundo { conteudo })
+            })
+            .expect("a janela sem tela abre");
+        cx.run_until_parked();
+        let imagem = cx
+            .capture_screenshot(janela.into())
+            .expect("a placa de vídeo desenha");
+        imagem
+            .save(pasta.join(format!("{nome}-{sufixo}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
+}
+
+fn main() {
+    if !std::env::args().any(|argumento| argumento == PEDIDO) {
+        return println!("para ver as peças em imagem: cargo test --test retratos -- {PEDIDO}");
+    }
+    let pasta: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
+    std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");
+    retratar(&pasta, "pecas", (1100.0, 2100.0), |janela, cx| {
+        cx.new(|cx| Pecas::novas(janela, cx)).into()
+    });
+    retratar(&pasta, "menu", (320.0, 240.0), com_menu);
+    retratar(&pasta, "dialogo", (640.0, 320.0), com_dialogo);
+    retratar(&pasta, "aviso", (640.0, 120.0), com_aviso);
+    for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+        retratar(&pasta, nome, (largura, 420.0), |_, cx| {
+            cx.new(Exemplo::novo).into()
+        });
+    }
+    println!("retratos em {}", pasta.display());
+}

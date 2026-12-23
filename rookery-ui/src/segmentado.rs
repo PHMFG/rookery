@@ -1,0 +1,164 @@
+use std::rc::Rc;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+};
+use rookery_tokens::{altura, espaco, raio, texto};
+
+use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::dica::Dica;
+use crate::icone::Icone;
+use crate::peca::{Peca, Uso};
+use crate::teclado::{Sentido, vizinho};
+
+pub(crate) type AoEscolher = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+struct Opcao {
+    nome: SharedString,
+    icone: Option<Icone>,
+}
+
+#[derive(IntoElement)]
+pub struct Segmentado {
+    id: ElementId,
+    nome: SharedString,
+    escolhida: usize,
+    opcoes: Vec<Opcao>,
+    uso: Uso,
+    ao_escolher: Option<AoEscolher>,
+}
+
+impl Segmentado {
+    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, escolhida: usize) -> Self {
+        Self {
+            id: id.into(),
+            nome: nome.into(),
+            escolhida,
+            opcoes: Vec::new(),
+            uso: Uso::Livre,
+            ao_escolher: None,
+        }
+    }
+
+    pub fn opcao(mut self, nome: impl Into<SharedString>) -> Self {
+        self.opcoes.push(Opcao {
+            nome: nome.into(),
+            icone: None,
+        });
+        self
+    }
+
+    pub fn opcao_com_icone(mut self, icone: Icone, nome: impl Into<SharedString>) -> Self {
+        self.opcoes.push(Opcao {
+            nome: nome.into(),
+            icone: Some(icone),
+        });
+        self
+    }
+
+    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
+        self.uso = Uso::Desativado(motivo.into());
+        self
+    }
+
+    pub fn ao_escolher(mut self, acao: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.ao_escolher = Some(Rc::new(acao));
+        self
+    }
+}
+
+pub(crate) fn com_setas(
+    escolhida: usize,
+    total: usize,
+    ao_escolher: AoEscolher,
+) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
+    move |evento, janela, cx| {
+        if evento.keystroke.modifiers.modified() {
+            return;
+        }
+        let sentido = match evento.keystroke.key.as_str() {
+            "left" | "up" => Sentido::Anterior,
+            "right" | "down" => Sentido::Seguinte,
+            _ => return,
+        };
+        if let Some(nova) = vizinho(Some(escolhida), sentido, total, |_| true) {
+            ao_escolher(nova, janela, cx);
+        }
+        cx.stop_propagation();
+    }
+}
+
+impl RenderOnce for Segmentado {
+    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tema = cx.tema();
+        let acao = self.ao_escolher.filter(|_| self.uso.livre());
+        let total = self.opcoes.len();
+        let escolhida = self.escolhida;
+        let opcoes = self.opcoes.into_iter().enumerate().map(|(indice, opcao)| {
+            let ativa = indice == escolhida;
+            let cor = if ativa {
+                tema.texto_acento
+            } else {
+                tema.texto.medio
+            };
+            let rotulo = match opcao.icone {
+                Some(icone) => icone.desenhar(cor).into_any_element(),
+                None => com_estilo(div(), texto::ROTULO_PEQUENO)
+                    .text_color(tinta(if ativa { tema.texto.forte } else { cor }))
+                    .whitespace_nowrap()
+                    .child(opcao.nome.clone())
+                    .into_any_element(),
+            };
+            let respiro = match opcao.icone {
+                Some(_) => espaco::E4,
+                None => espaco::E8,
+            };
+            div()
+                .id(("opcao", indice))
+                .role(Role::RadioButton)
+                .aria_label(opcao.nome.clone())
+                .aria_toggled(if ativa { Toggled::True } else { Toggled::False })
+                .aria_position_in_set(indice + 1)
+                .aria_size_of_set(total)
+                .when(ativa, |peca| peca.aria_active_descendant())
+                .flex()
+                .flex_none()
+                .items_center()
+                .h_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .min_w(px(altura::CONTROLE))
+                        .h(px(altura::CHIP))
+                        .px(px(respiro))
+                        .rounded(px(raio::CELULA))
+                        .when(ativa, |peca| peca.bg(tinta(tema.fundo.painel)))
+                        .child(rotulo),
+                )
+                .when(opcao.icone.is_some(), |peca| {
+                    peca.tooltip_show_delay(Dica::espera(cx))
+                        .tooltip(Dica::nova(opcao.nome).ao_passar())
+                })
+                .when_some(acao.clone(), |peca, acao| {
+                    peca.on_click(move |_, janela, cx| acao(indice, janela, cx))
+                })
+        });
+        let opcoes: Vec<_> = opcoes.collect();
+        Peca::nova(self.id, Role::RadioGroup, self.nome, raio::CONTROLE)
+            .montar(div(), &self.uso, janela, cx)
+            .flex()
+            .flex_none()
+            .h(px(altura::CONTROLE))
+            .px(px(espaco::E4))
+            .rounded(px(raio::CONTROLE))
+            .bg(tinta(tema.fundo.controle))
+            .children(opcoes)
+            .when_some(acao, |peca, acao| {
+                peca.on_key_down(com_setas(escolhida, total, acao))
+            })
+    }
+}

@@ -1,26 +1,65 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
+use std::panic::Location;
+use std::sync::Arc;
+
+use gpui::{
+    App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Text, Window, div,
+};
 use rookery_tokens::{Cor, Estilo};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Corte {
+    Nenhum,
+    NoFim,
+    NoMeio,
+}
+
 #[derive(IntoElement)]
 pub struct Texto {
+    id: Option<ElementId>,
     conteudo: SharedString,
     estilo: Estilo,
     cor: Option<Cor>,
+    corte: Corte,
 }
 
 impl Texto {
+    #[track_caller]
     pub fn novo(conteudo: impl Into<SharedString>, estilo: Estilo) -> Self {
+        let conteudo = conteudo.into();
+        let lugar = ElementId::CodeLocation(*Location::caller());
         Self {
-            conteudo: conteudo.into(),
+            id: Some(ElementId::NamedChild(Arc::new(lugar), conteudo.clone())),
+            conteudo,
             estilo,
             cor: None,
+            corte: Corte::Nenhum,
         }
+    }
+
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn mudo(mut self) -> Self {
+        self.id = None;
+        self
     }
 
     pub fn cor(mut self, cor: Cor) -> Self {
         self.cor = Some(cor);
+        self
+    }
+
+    pub fn cortado(mut self) -> Self {
+        self.corte = Corte::NoFim;
+        self
+    }
+
+    pub fn cortado_no_meio(mut self) -> Self {
+        self.corte = Corte::NoMeio;
         self
     }
 }
@@ -28,8 +67,19 @@ impl Texto {
 impl RenderOnce for Texto {
     fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let cor = self.cor.unwrap_or_else(|| cx.tema().texto.forte);
-        com_estilo(div(), self.estilo)
-            .text_color(tinta(cor))
-            .child(self.conteudo)
+        let caixa = com_estilo(div(), self.estilo).text_color(tinta(cor));
+        let caixa = match self.corte {
+            Corte::Nenhum => caixa,
+            Corte::NoFim => caixa.min_w_0().truncate(),
+            Corte::NoMeio => caixa
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis_middle(),
+        };
+        caixa.child(match self.id {
+            Some(id) => Text::new(id, self.conteudo),
+            None => Text::new_inaccessible(self.conteudo),
+        })
     }
 }

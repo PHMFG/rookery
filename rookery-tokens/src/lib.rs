@@ -9,5 +9,5 @@ mod tipografia;
 pub use cor::Cor;
 pub use medida::{altura, celula, espaco, raio, traco};
 pub use movimento::{Curva, curva, tempo};
-pub use tema::{Bordas, Chassi, Fundos, Marca, Modo, Sinais, Tema, Textos, neutro};
+pub use tema::{Acento, Bordas, Chassi, Fundos, Marca, Modo, Selo, Sinais, Tema, Textos, neutro};
 pub use tipografia::{Estilo, FAMILIA, texto};

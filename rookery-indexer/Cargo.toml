@@ -1,0 +1,56 @@
+[package]
+name = "rookery-indexer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["programa"]
+programa = [
+    "dep:candle-core",
+    "dep:candle-nn",
+    "dep:image",
+    "dep:objc2",
+    "dep:rusqlite",
+    "dep:sha2",
+]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+candle-core = { workspace = true, optional = true }
+candle-nn = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+objc2 = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+[dev-dependencies]
+image.workspace = true
+rookery-search.workspace = true
+rookery-store.workspace = true
+tempfile.workspace = true
+
+[[bin]]
+name = "rookery-indexer"
+path = "src/main.rs"
+required-features = ["programa"]
+test = false
+doc = false
+
+[[bin]]
+name = "rookery-indexer-falso"
+path = "tests/falso/programa.rs"
+required-features = ["programa"]
+test = false
+doc = false
+
+[[example]]
+name = "medir"
+required-features = ["programa"]

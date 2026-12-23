@@ -1,17 +1,21 @@
 #![doc = include_str!("../../docs/publica/galeria.md")]
 
-mod amostra;
 mod estante;
 mod janela;
 mod medicao;
+mod pecas;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use rookery_store::Erro;
+use janela::Vista;
+use rookery_cli::criar_amostra;
+use rookery_store::{Autor, Biblioteca, Erro};
 
-const USO: &str = "uso: galeria [--medir | --so-criar] [--escuro] [--itens N] [--pasta CAMINHO]";
+const USO: &str =
+    "uso: galeria [--medir | --so-criar | --pecas] [--escuro] [--itens N] [--pasta CAMINHO]";
+const NOME: &str = "galeria";
 const ITENS: usize = 100_000;
 
 pub(crate) struct Pedido {
@@ -19,6 +23,7 @@ pub(crate) struct Pedido {
     pub itens: usize,
     pub medir: bool,
     pub so_criar: bool,
+    pub vista: Vista,
     pub escuro: bool,
 }
 
@@ -38,11 +43,22 @@ fn main() -> ExitCode {
 }
 
 fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Erro> {
-    amostra::criar_se_faltar(&pedido.pasta, pedido.itens)?;
+    preparar(&pedido)?;
     if pedido.so_criar {
         return Ok(());
     }
     janela::abrir(pedido, abertura);
+    Ok(())
+}
+
+fn preparar(pedido: &Pedido) -> Result<(), Erro> {
+    let autor = Autor::tela(NOME);
+    let pronta = Biblioteca::abrir(&pedido.pasta, autor.clone())
+        .and_then(|biblioteca| biblioteca.leitor()?.quantos())
+        .is_ok_and(|guardados| guardados >= pedido.itens);
+    if !pronta {
+        criar_amostra(&pedido.pasta, autor, pedido.itens, &|_, _| {})?;
+    }
     Ok(())
 }
 
@@ -52,12 +68,14 @@ fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
         itens: ITENS,
         medir: false,
         so_criar: false,
+        vista: Vista::Mosaico,
         escuro: false,
     };
     while let Some(argumento) = argumentos.next() {
         match argumento.as_str() {
             "--medir" => pedido.medir = true,
             "--so-criar" => pedido.so_criar = true,
+            "--pecas" => pedido.vista = Vista::Pecas,
             "--escuro" => pedido.escuro = true,
             "--itens" => pedido.itens = argumentos.next()?.parse().ok()?,
             "--pasta" => pedido.pasta = argumentos.next()?.into(),

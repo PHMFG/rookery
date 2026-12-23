@@ -1,11 +1,16 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
-use crate::{Erro, ItemId, Ordem};
-
-const ESPERA: Duration = Duration::from_secs(5);
+use crate::aviso::Vigia;
+use crate::conexao::{Uso, abrir_para_ler, caminho_do_banco, marcar_uso};
+use crate::cores::Tom;
+use crate::preparo::separar;
+use crate::{
+    Avaliacao, BibliotecaId, Consulta, ConsultaId, Erro, EtiquetaId, Gesto, ItemId, Ordem, PastaId,
+    Porta, Situacao, Tipo, migracao, original,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entrada {
@@ -13,6 +18,8 @@ pub struct Entrada {
     pub largura: u16,
     pub altura: u16,
     pub cor: [u8; 3],
+    pub tipo: Tipo,
+    pub situacao: Situacao,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +27,11 @@ pub enum Acao {
     Guardou,
     FoiParaLixeira,
     Voltou,
+    Mudou,
+    Organizou,
+    Apagou,
+    Trocou,
+    Restaurou,
 }
 
 impl Acao {
@@ -28,6 +40,11 @@ impl Acao {
             Self::Guardou => 1,
             Self::FoiParaLixeira => 2,
             Self::Voltou => 3,
+            Self::Mudou => 4,
+            Self::Organizou => 5,
+            Self::Apagou => 6,
+            Self::Trocou => 7,
+            Self::Restaurou => 8,
         }
     }
 
@@ -36,6 +53,11 @@ impl Acao {
             1 => Some(Self::Guardou),
             2 => Some(Self::FoiParaLixeira),
             3 => Some(Self::Voltou),
+            4 => Some(Self::Mudou),
+            5 => Some(Self::Organizou),
+            6 => Some(Self::Apagou),
+            7 => Some(Self::Trocou),
+            8 => Some(Self::Restaurou),
             _ => None,
         }
     }
@@ -44,57 +66,171 @@ impl Acao {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mudanca {
     pub numero: u64,
-    pub item: ItemId,
+    pub item: Option<ItemId>,
     pub acao: Acao,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ficha {
+    pub id: ItemId,
+    pub ordem: Ordem,
+    pub nome: String,
+    pub nota: String,
+    pub avaliacao: Avaliacao,
+    pub endereco: String,
+    pub tipo: Tipo,
+    pub formato: String,
+    pub situacao: Situacao,
+    pub bytes: u64,
+    pub largura: u32,
+    pub altura: u32,
+    pub cores: Vec<Tom>,
+    pub guardado_em: i64,
+    pub guardado_por: String,
+    pub lixeira_em: Option<i64>,
+    pub original: PathBuf,
+    pub etiquetas: Vec<String>,
+    pub pastas: Vec<PastaId>,
+    pub usos: Vec<Referencia>,
+    pub versoes: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Referencia {
+    pub app: String,
+    pub documento: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pasta {
+    pub id: PastaId,
+    pub mae: Option<PastaId>,
+    pub nome: String,
+    pub itens: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Etiqueta {
+    pub id: EtiquetaId,
+    pub nome: String,
+    pub itens: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsultaSalva {
+    pub id: ConsultaId,
+    pub nome: String,
+    pub consulta: Consulta,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operacao {
+    pub numero: u64,
+    pub app: String,
+    pub porta: Porta,
+    pub gesto: Gesto,
+    pub em: i64,
+    pub desfeita: bool,
+    pub itens: usize,
+}
+
 pub struct Leitor {
-    conexao: Connection,
+    pub(crate) conexao: Connection,
+    pasta: PathBuf,
+    uso: Uso,
 }
 
 impl Leitor {
-    pub(crate) fn abrir(pasta: &Path) -> Result<Self, Erro> {
-        let conexao = Connection::open_with_flags(
-            pasta.join("rookery.db"),
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        configurar(&conexao, pasta)?;
-        conexao.execute_batch(
-            "PRAGMA main.cache_size = -512;
-             PRAGMA miniaturas.cache_size = -256;
-             PRAGMA query_only = ON;",
-        )?;
-        Ok(Self { conexao })
+    pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro> {
+        let pasta = pasta.into();
+        if !caminho_do_banco(&pasta).is_file() {
+            return Err(Erro::BibliotecaNaoEncontrada { caminho: pasta });
+        }
+        let uso = marcar_uso(&pasta)?;
+        let conexao = abrir_para_ler(&pasta)?;
+        migracao::exigir_formato_atual(&conexao)?;
+        Ok(Self {
+            conexao,
+            pasta,
+            uso,
+        })
+    }
+
+    pub(crate) fn com_uso(pasta: &Path, uso: Uso) -> Result<Self, Erro> {
+        Ok(Self {
+            conexao: abrir_para_ler(pasta)?,
+            pasta: pasta.to_path_buf(),
+            uso,
+        })
+    }
+
+    pub fn pasta(&self) -> &Path {
+        &self.pasta
+    }
+
+    pub fn id(&self) -> Result<BibliotecaId, Erro> {
+        identidade(&self.conexao)
+    }
+
+    pub fn vigia(&self) -> Result<Vigia, Erro> {
+        Vigia::abrir(&self.pasta, self.id()?, self.uso.clone())
     }
 
     pub fn quantos(&self) -> Result<usize, Erro> {
-        let total = self.conexao.query_row(
-            "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
-            [],
-            |linha| linha.get(0),
-        )?;
+        self.contar(&Consulta::default())
+    }
+
+    pub fn contar(&self, consulta: &Consulta) -> Result<usize, Erro> {
+        let pergunta = consulta.traduzir();
+        let sql = format!(
+            "SELECT count(*) FROM item JOIN conteudo USING (impressao) WHERE {}",
+            pergunta.onde
+        );
+        let total = self
+            .conexao
+            .prepare_cached(&sql)?
+            .query_row(params_from_iter(pergunta.valores), |linha| linha.get(0))?;
         Ok(total)
     }
 
-    pub fn indice(&self) -> Result<Vec<Entrada>, Erro> {
-        let mut entradas = Vec::with_capacity(self.quantos()?);
-        let mut consulta = self.conexao.prepare_cached(
-            "SELECT item.ordem, largura, altura, cor
-             FROM item JOIN conteudo USING (impressao)
-             WHERE lixeira_em IS NULL
-             ORDER BY item.ordem DESC",
+    pub fn procurar(&self, consulta: &Consulta) -> Result<Vec<Entrada>, Erro> {
+        let pergunta = consulta.traduzir();
+        self.entradas(&pergunta.onde, pergunta.ordem, pergunta.valores)
+    }
+
+    pub fn identificadores(&self, consulta: &Consulta) -> Result<Vec<ItemId>, Erro> {
+        let pergunta = consulta.traduzir();
+        let sql = format!(
+            "SELECT item.id FROM item JOIN conteudo USING (impressao) WHERE {} ORDER BY {}",
+            pergunta.onde, pergunta.ordem
+        );
+        let mut busca = self.conexao.prepare_cached(&sql)?;
+        let itens = busca
+            .query_map(params_from_iter(pergunta.valores), |linha| linha.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(itens)
+    }
+
+    pub fn entrada(&self, item: ItemId) -> Result<Option<Entrada>, Erro> {
+        let mut entradas = self.entradas(
+            "item.id = ?",
+            "item.ordem",
+            vec![Value::Blob(item.bytes().to_vec())],
         )?;
-        let mut linhas = consulta.query([])?;
-        while let Some(linha) = linhas.next()? {
-            let [_, vermelho, verde, azul] = linha.get::<_, u32>(3)?.to_be_bytes();
-            entradas.push(Entrada {
-                ordem: linha.get(0)?,
-                largura: linha.get(1)?,
-                altura: linha.get(2)?,
-                cor: [vermelho, verde, azul],
-            });
+        Ok(entradas.pop())
+    }
+
+    pub fn entradas_de(&self, itens: &[ItemId]) -> Result<Vec<(ItemId, Entrada)>, Erro> {
+        let mut presentes = Vec::with_capacity(itens.len());
+        for item in itens {
+            let entrada = self.entradas(
+                "item.id = ? AND item.lixeira_em IS NULL",
+                "item.ordem",
+                vec![Value::Blob(item.bytes().to_vec())],
+            )?;
+            presentes.extend(entrada.first().map(|entrada| (*item, *entrada)));
         }
-        Ok(entradas)
+        Ok(presentes)
     }
 
     pub fn miniatura(&self, ordem: Ordem) -> Result<Option<Vec<u8>>, Erro> {
@@ -109,41 +245,274 @@ impl Leitor {
         Ok(dados)
     }
 
-    pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro> {
-        let mut consulta = self.conexao.prepare_cached(
-            "SELECT numero, item, acao FROM mudanca WHERE numero > ?1 ORDER BY numero",
+    pub fn identificador(&self, ordem: Ordem) -> Result<ItemId, Erro> {
+        self.conexao
+            .prepare_cached("SELECT id FROM item WHERE ordem = ?1")?
+            .query_row([ordem], |linha| linha.get(0))
+            .optional()?
+            .ok_or(Erro::ItemInexistente)
+    }
+
+    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro> {
+        caminho_do_original(&self.conexao, &self.pasta, item)
+    }
+
+    pub fn ficha(&self, item: ItemId) -> Result<Ficha, Erro> {
+        let mut ficha = self
+            .conexao
+            .prepare_cached(
+                "SELECT item.id, item.ordem, nome, nota, avaliacao, endereco, tipo, extensao,
+                        situacao, bytes, largura, altura, guardado_em, origem, lixeira_em, impressao,
+                        (SELECT count(*) FROM item_versao WHERE item = item.ordem)
+                 FROM item JOIN conteudo USING (impressao) WHERE id = ?1",
+            )?
+            .query_row([item], |linha| self.ler_ficha(linha))
+            .optional()?
+            .ok_or(Erro::ItemInexistente)?;
+        ficha.cores = self.cores(item)?;
+        ficha.etiquetas = self.listar(
+            "SELECT etiqueta.nome FROM etiqueta
+             JOIN item_etiqueta ON item_etiqueta.etiqueta = etiqueta.id
+             WHERE item_etiqueta.item = ?1 ORDER BY chave",
+            ficha.ordem,
+            |linha| linha.get(0),
         )?;
-        let linhas = consulta.query_map([numero], |linha| {
-            Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?))
-        })?;
-        let mut mudancas = Vec::new();
-        for linha in linhas {
-            let (numero, item, codigo) = linha?;
-            if let Some(acao) = Acao::do_codigo(codigo) {
-                mudancas.push(Mudanca { numero, item, acao });
-            }
-        }
-        Ok(mudancas)
+        ficha.pastas = self.listar(
+            "SELECT pasta.id FROM pasta JOIN item_pasta ON item_pasta.pasta = pasta.id
+             WHERE item_pasta.item = ?1 AND pasta.lixeira_em IS NULL ORDER BY pasta.nome",
+            ficha.ordem,
+            |linha| linha.get(0),
+        )?;
+        ficha.usos = self.usos(item)?;
+        Ok(ficha)
+    }
+
+    pub fn usos(&self, item: ItemId) -> Result<Vec<Referencia>, Erro> {
+        self.listar(
+            "SELECT app, documento FROM uso WHERE item = ?1 ORDER BY app, documento",
+            item,
+            |linha| {
+                Ok(Referencia {
+                    app: linha.get(0)?,
+                    documento: linha.get(1)?,
+                })
+            },
+        )
+    }
+
+    pub fn pastas(&self) -> Result<Vec<Pasta>, Erro> {
+        self.listar(
+            "SELECT id, mae, nome,
+                    (SELECT count(*) FROM item_pasta JOIN item ON item.ordem = item_pasta.item
+                     WHERE item_pasta.pasta = pasta.id AND item.lixeira_em IS NULL)
+             FROM pasta WHERE lixeira_em IS NULL AND ?1 ORDER BY nome COLLATE alfabetica, id",
+            true,
+            |linha| {
+                Ok(Pasta {
+                    id: linha.get(0)?,
+                    mae: linha.get(1)?,
+                    nome: linha.get(2)?,
+                    itens: linha.get(3)?,
+                })
+            },
+        )
+    }
+
+    pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro> {
+        self.listar(
+            "SELECT id, nome,
+                    (SELECT count(*) FROM item_etiqueta JOIN item ON item.ordem = item_etiqueta.item
+                     WHERE item_etiqueta.etiqueta = etiqueta.id AND item.lixeira_em IS NULL)
+             FROM etiqueta
+             WHERE EXISTS (SELECT 1 FROM item_etiqueta WHERE etiqueta = etiqueta.id) AND ?1
+             ORDER BY chave",
+            true,
+            |linha| {
+                Ok(Etiqueta {
+                    id: linha.get(0)?,
+                    nome: linha.get(1)?,
+                    itens: linha.get(2)?,
+                })
+            },
+        )
+    }
+
+    pub fn consultas_salvas(&self) -> Result<Vec<ConsultaSalva>, Erro> {
+        let linhas: Vec<(ConsultaId, String, String)> = self.listar(
+            "SELECT id, nome, consulta FROM consulta_salva
+             WHERE lixeira_em IS NULL AND ?1 ORDER BY nome COLLATE alfabetica, id",
+            true,
+            |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
+        )?;
+        Ok(linhas
+            .into_iter()
+            .filter_map(|(id, nome, escrita)| {
+                let consulta = serde_json::from_str(&escrita).ok()?;
+                Some(ConsultaSalva { id, nome, consulta })
+            })
+            .collect())
+    }
+
+    pub fn dado(&self, app: &str, chave: &str) -> Result<Option<Vec<u8>>, Erro> {
+        let valor = self
+            .conexao
+            .prepare_cached("SELECT valor FROM dado WHERE app = ?1 AND chave = ?2")?
+            .query_row([app, chave], |linha| linha.get(0))
+            .optional()?;
+        Ok(valor)
+    }
+
+    pub fn historico(&self, limite: usize) -> Result<Vec<Operacao>, Erro> {
+        let linhas: Vec<(Operacao, u8)> = self.listar(
+            "SELECT numero, app, porta, gesto, em, desfeita,
+                    (SELECT count(DISTINCT item) FROM mudanca
+                     WHERE operacao = operacao.numero AND acao <> 5)
+             FROM operacao ORDER BY numero DESC LIMIT ?1",
+            limite,
+            |linha| {
+                let operacao = Operacao {
+                    numero: linha.get(0)?,
+                    app: linha.get(1)?,
+                    porta: Porta::do_codigo(linha.get(2)?),
+                    gesto: Gesto::Guardar,
+                    em: linha.get(4)?,
+                    desfeita: linha.get::<_, u8>(5)? == 1,
+                    itens: linha.get(6)?,
+                };
+                Ok((operacao, linha.get(3)?))
+            },
+        )?;
+        Ok(linhas
+            .into_iter()
+            .filter_map(|(operacao, codigo)| {
+                Gesto::do_codigo(codigo).map(|gesto| Operacao { gesto, ..operacao })
+            })
+            .collect())
+    }
+
+    pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro> {
+        let linhas: Vec<(u64, ItemId, u8)> = self.listar(
+            "SELECT numero, item, acao FROM mudanca WHERE numero > ?1 ORDER BY numero",
+            numero,
+            |linha| Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?)),
+        )?;
+        Ok(linhas
+            .into_iter()
+            .filter_map(|(numero, item, codigo)| {
+                Acao::do_codigo(codigo).map(|acao| Mudanca {
+                    numero,
+                    item: (!matches!(acao, Acao::Organizou | Acao::Restaurou)).then_some(item),
+                    acao,
+                })
+            })
+            .collect())
+    }
+
+    pub fn ultima_mudanca(&self) -> Result<u64, Erro> {
+        let numero =
+            self.conexao
+                .query_row("SELECT ifnull(max(numero), 0) FROM mudanca", [], |linha| {
+                    linha.get(0)
+                })?;
+        Ok(numero)
+    }
+
+    fn entradas(&self, onde: &str, ordem: &str, valores: Vec<Value>) -> Result<Vec<Entrada>, Erro> {
+        let sql = format!(
+            "SELECT item.ordem, largura, altura, conteudo.cor, tipo, situacao
+             FROM item JOIN conteudo USING (impressao) WHERE {onde} ORDER BY {ordem}"
+        );
+        let mut busca = self.conexao.prepare_cached(&sql)?;
+        let entradas = busca
+            .query_map(params_from_iter(valores), |linha| {
+                Ok(Entrada {
+                    ordem: linha.get(0)?,
+                    largura: medida(linha.get(1)?),
+                    altura: medida(linha.get(2)?),
+                    cor: separar(linha.get(3)?),
+                    tipo: Tipo::do_codigo(linha.get(4)?),
+                    situacao: Situacao::do_codigo(linha.get(5)?),
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(entradas)
+    }
+
+    fn cores(&self, item: ItemId) -> Result<Vec<Tom>, Erro> {
+        self.listar(
+            "SELECT cor, parte FROM cor
+             WHERE impressao = (SELECT impressao FROM item WHERE id = ?1) ORDER BY posicao",
+            item,
+            |linha| {
+                Ok(Tom {
+                    cor: separar(linha.get(0)?),
+                    parte: linha.get(1)?,
+                })
+            },
+        )
+    }
+
+    fn ler_ficha(&self, linha: &Row<'_>) -> rusqlite::Result<Ficha> {
+        let formato: String = linha.get(7)?;
+        Ok(Ficha {
+            id: linha.get(0)?,
+            ordem: linha.get(1)?,
+            nome: linha.get(2)?,
+            nota: linha.get(3)?,
+            avaliacao: Avaliacao::guardada(linha.get(4)?),
+            endereco: linha.get(5)?,
+            tipo: Tipo::do_codigo(linha.get(6)?),
+            situacao: Situacao::do_codigo(linha.get(8)?),
+            bytes: linha.get(9)?,
+            largura: linha.get(10)?,
+            altura: linha.get(11)?,
+            guardado_em: linha.get(12)?,
+            guardado_por: linha.get(13)?,
+            lixeira_em: linha.get(14)?,
+            original: original::caminho(&self.pasta, linha.get(15)?, &formato),
+            versoes: linha.get(16)?,
+            formato,
+            cores: Vec::new(),
+            etiquetas: Vec::new(),
+            pastas: Vec::new(),
+            usos: Vec::new(),
+        })
+    }
+
+    pub(crate) fn listar<T>(
+        &self,
+        sql: &str,
+        valor: impl rusqlite::ToSql,
+        ler: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>, Erro> {
+        let mut busca = self.conexao.prepare_cached(sql)?;
+        let lista = busca.query_map([valor], ler)?.collect::<Result<_, _>>()?;
+        Ok(lista)
     }
 }
 
-pub(crate) fn configurar(conexao: &Connection, pasta: &Path) -> Result<(), Erro> {
-    conexao.busy_timeout(ESPERA)?;
-    conexao.execute(
-        "ATTACH DATABASE ?1 AS miniaturas",
-        [caminho_das_miniaturas(pasta).to_string_lossy()],
-    )?;
-    conexao.execute_batch(
-        "PRAGMA main.synchronous = NORMAL;
-         PRAGMA miniaturas.synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;
-         PRAGMA main.cache_size = -2048;
-         PRAGMA miniaturas.cache_size = -1024;
-         PRAGMA mmap_size = 0;",
-    )?;
-    Ok(())
+pub(crate) fn identidade(conexao: &Connection) -> Result<BibliotecaId, Erro> {
+    let id = conexao.query_row("SELECT id FROM biblioteca", [], |linha| linha.get(0))?;
+    Ok(id)
 }
 
-pub(crate) fn caminho_das_miniaturas(pasta: &Path) -> PathBuf {
-    pasta.join("miniaturas.db")
+pub(crate) fn caminho_do_original(
+    conexao: &Connection,
+    pasta: &Path,
+    item: ItemId,
+) -> Result<PathBuf, Erro> {
+    conexao
+        .prepare_cached(
+            "SELECT impressao, extensao FROM item JOIN conteudo USING (impressao) WHERE id = ?1",
+        )?
+        .query_row([item], |linha| {
+            let extensao: String = linha.get(1)?;
+            Ok(original::caminho(pasta, linha.get(0)?, &extensao))
+        })
+        .optional()?
+        .ok_or(Erro::ItemInexistente)
+}
+
+fn medida(pixels: u32) -> u16 {
+    u16::try_from(pixels).unwrap_or(u16::MAX)
 }

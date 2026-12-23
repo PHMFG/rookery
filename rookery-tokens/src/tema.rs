@@ -39,10 +39,16 @@ pub struct Chassi {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Acento {
+    pub fundo: Cor,
+    pub hover: Cor,
+    pub sobre: Cor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Marca {
-    pub acento: Cor,
-    pub acento_hover: Cor,
-    pub sobre_acento: Cor,
+    pub acento_no_claro: Acento,
+    pub acento_no_escuro: Acento,
     pub texto_no_claro: Cor,
     pub texto_no_escuro: Cor,
     pub suave_no_claro: Cor,
@@ -53,9 +59,16 @@ pub struct Marca {
 
 impl Marca {
     pub const NEUTRA: Self = Self {
-        acento: neutro::N900,
-        acento_hover: neutro::N700,
-        sobre_acento: neutro::N0,
+        acento_no_claro: Acento {
+            fundo: neutro::N900,
+            hover: neutro::N700,
+            sobre: neutro::N0,
+        },
+        acento_no_escuro: Acento {
+            fundo: neutro::N0,
+            hover: neutro::N200,
+            sobre: neutro::N900,
+        },
         texto_no_claro: neutro::N900,
         texto_no_escuro: neutro::N0,
         suave_no_claro: neutro::N100,
@@ -104,6 +117,13 @@ pub struct Textos {
 pub struct Bordas {
     pub sutil: Cor,
     pub forte: Cor,
+    pub amostra: Cor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selo {
+    pub fundo: Cor,
+    pub texto: Cor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +138,7 @@ pub struct Tema {
     pub fundo: Fundos,
     pub texto: Textos,
     pub borda: Bordas,
+    pub selo: Selo,
     pub sinal: Sinais,
     pub acento: Cor,
     pub acento_hover: Cor,
@@ -156,14 +177,19 @@ impl Tema {
             borda: Bordas {
                 sutil: neutro::N200,
                 forte: neutro::N450,
+                amostra: neutro::N900,
+            },
+            selo: Selo {
+                fundo: neutro::N900,
+                texto: neutro::N0,
             },
             sinal: Sinais {
                 erro: Cor::hex(0xC8102E),
                 ok: Cor::hex(0x1A7A25),
             },
-            acento: marca.acento,
-            acento_hover: marca.acento_hover,
-            sobre_acento: marca.sobre_acento,
+            acento: marca.acento_no_claro.fundo,
+            acento_hover: marca.acento_no_claro.hover,
+            sobre_acento: marca.acento_no_claro.sobre,
             texto_acento: marca.texto_no_claro,
             suave: marca.suave_no_claro,
             chassi: marca.chassi_claro,
@@ -191,14 +217,19 @@ impl Tema {
             borda: Bordas {
                 sutil: neutro::N700,
                 forte: neutro::N450,
+                amostra: neutro::N450,
+            },
+            selo: Selo {
+                fundo: neutro::N900,
+                texto: neutro::N0,
             },
             sinal: Sinais {
                 erro: Cor::hex(0xFF7D8A),
                 ok: Cor::hex(0x39C946),
             },
-            acento: marca.acento,
-            acento_hover: marca.acento_hover,
-            sobre_acento: marca.sobre_acento,
+            acento: marca.acento_no_escuro.fundo,
+            acento_hover: marca.acento_no_escuro.hover,
+            sobre_acento: marca.acento_no_escuro.sobre,
             texto_acento: marca.texto_no_escuro,
             suave: marca.suave_no_escuro,
             chassi: marca.chassi_escuro,
