@@ -154,8 +154,8 @@ async function trocar_tema() {
   na_tela.forEach(imagem => (imagem.loading = 'eager'));
   await Promise.race([Promise.allSettled(na_tela.map(imagem => imagem.decode())), espera(300)]);
   esconder_dica();
-  await anoitecer(() => (raiz.dataset.tema = novo), novo === 'escuro');
   lembrar('tema', novo);
+  anoitecer(() => (raiz.dataset.tema = novo), novo === 'escuro');
 }
 
 function preparar_tema() {
