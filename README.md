@@ -36,7 +36,7 @@ A interface não conhece os dados, e os dados não conhecem a interface. Quem un
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-A primeira versão, 0.1.0, está pronta para os apps usarem. O guia de [`rookery`](docs/publica/rookery.md) mostra como começar um, há [um app completo](docs/publica/exemplo.md) para partir dele, e [Testar a tela](docs/publica/testes.md) ensina a testar sem abrir janela.
+A versão 0.1.1 está pronta para os apps usarem. Ela corrige a 0.1.0, que podia mostrar a foto de um item com o nome de outro. O guia de [`rookery`](docs/publica/rookery.md) mostra como começar um, há [um app completo](docs/publica/exemplo.md) para partir dele, e [Testar a tela](docs/publica/testes.md) ensina a testar sem abrir janela.
 
 Em um M5 Pro, com 100 mil itens, a janela abre com as miniaturas em menos de meio segundo e tudo se move a 120 quadros por segundo. Parada, ela usa perto de 80 MB; rolando, até 170 MB, e a maior parte é da placa de vídeo.
 
