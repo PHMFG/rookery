@@ -17,6 +17,7 @@ const PREFIXO_DO_DIA: &str = "dia-";
 const PREFIXO_DO_DANIFICADO: &str = "danificado-";
 const BANCO_INCOMPLETO: &str = "rookery.copiando";
 const PASTA_DOS_APPS: &str = "apps";
+const TENTATIVAS_DE_COPIA: usize = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Copiado {
@@ -432,6 +433,23 @@ fn copiar_original(
     conteudo: &ConteudoGuardado,
     efeito: Efeito,
 ) -> Result<Copia, Erro> {
+    let origem = conteudo.em(de);
+    for _ in 0..TENTATIVAS_DE_COPIA {
+        match tentar_copiar(de, para, conteudo, efeito) {
+            Err(Erro::Arquivo { caminho, causa })
+                if causa.kind() == io::ErrorKind::NotFound && caminho == origem => {}
+            copiado => return copiado,
+        }
+    }
+    Ok(Copia::Falta)
+}
+
+fn tentar_copiar(
+    de: &Path,
+    para: &Path,
+    conteudo: &ConteudoGuardado,
+    efeito: Efeito,
+) -> Result<Copia, Erro> {
     let (origem, destino) = (conteudo.em(de), conteudo.em(para));
     if conteudo.inteiro_em(para) {
         return Ok(Copia::JaEstava);
@@ -444,14 +462,7 @@ fn copiar_original(
     }
     espaco::exigir_para_copia(para, &origem)?;
     let provisorio = original::pasta_de_entrada(para).join(ItemId::novo().to_string());
-    match original::duplicar(&origem, &provisorio) {
-        Err(Erro::Arquivo { causa, .. })
-            if causa.kind() == io::ErrorKind::NotFound && !origem.exists() =>
-        {
-            return Ok(Copia::Falta);
-        }
-        duplicado => duplicado?,
-    };
+    original::duplicar(&origem, &provisorio)?;
     let certo = original::inteiro(&provisorio, conteudo.impressao, conteudo.bytes);
     if destino.exists() {
         if !certo {
