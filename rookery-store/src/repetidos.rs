@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::anotacao::copiar_anotacoes;
 use crate::assinatura::{Assinatura, Esboco, LUZ_DIFERENTE};
+use crate::conexao::TABELA_DAS_ASSINATURAS;
 use crate::historico::Registro;
 use crate::leitura::Acao;
 use crate::organizacao::exigir;
@@ -14,6 +15,7 @@ use crate::{Biblioteca, Efeito, Entrada, Erro, Gesto, Impressao, ItemId, Leitor,
 
 const LOTE: usize = 256;
 const PROPORCAO_DIFERENTE: f32 = 0.02;
+const ENTRE_BLOCOS: &str = "\n\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Repeticao {
@@ -63,6 +65,7 @@ impl Leitor {
                 |entrada| itens.push(entrada),
             )?;
         }
+        itens.sort_by_key(|item| (Reverse(pontos(item)), item.ordem));
         Ok(Repetidos {
             repeticao: match conteudos {
                 [_] => Repeticao::Iguais,
@@ -71,6 +74,10 @@ impl Leitor {
             itens,
         })
     }
+}
+
+fn pontos(item: &Entrada) -> u32 {
+    u32::from(item.largura) * u32::from(item.altura)
 }
 
 fn com_mais_de_um_item(conexao: &Connection) -> Result<Vec<Impressao>, Erro> {
@@ -131,7 +138,6 @@ impl<'a> Comparacao<'a> {
                 grupo.push(candidato);
             }
         }
-        grupo[1..].sort_by_key(|copia| Reverse(self.rostos[*copia].pontos));
         Ok(grupo
             .into_iter()
             .map(|rosto| self.rostos[rosto].impressao)
@@ -174,11 +180,10 @@ impl Rosto {
     }
 }
 
-fn tem_assinaturas(conexao: &Connection) -> Result<bool, Erro> {
-    let tem = conexao
+fn tem_assinaturas(conexao: &Connection) -> rusqlite::Result<bool> {
+    conexao
         .prepare_cached("SELECT 1 FROM miniaturas.sqlite_schema WHERE name = 'assinatura'")?
-        .exists([])?;
-    Ok(tem)
+        .exists([])
 }
 
 fn ler_rostos(conexao: &Connection) -> Result<Vec<Rosto>, Erro> {
@@ -213,6 +218,9 @@ fn ler_assinatura(conexao: &Connection, impressao: Impressao) -> Result<Assinatu
 
 impl Biblioteca {
     pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro> {
+        if !tem_assinaturas(&self.conexao)? {
+            self.conexao.execute_batch(TABELA_DAS_ASSINATURAS)?;
+        }
         let faltam = self.sem_assinatura()?;
         if self.efeito == Efeito::Simular {
             return Ok(faltam.len());
@@ -284,6 +292,7 @@ impl Biblioteca {
                         .prepare_cached(soma)?
                         .execute(params![fica, sai])?;
                 }
+                somar_notas(registro, fica, *sai)?;
                 copiar_anotacoes(registro, *sai, fica)?;
                 registro.anotar(*sai, Acao::FoiParaLixeira)?;
             }
@@ -302,14 +311,41 @@ const SOMAS: [&str; 3] = [
      WHERE item = (SELECT ordem FROM item WHERE id = ?2)",
     "UPDATE item SET
          avaliacao = max(item.avaliacao, outro.avaliacao),
-         endereco = CASE item.endereco WHEN '' THEN outro.endereco ELSE item.endereco END,
-         nota = CASE
-             WHEN item.nota = '' THEN outro.nota
-             WHEN instr(item.nota, outro.nota) > 0 THEN item.nota
-             ELSE item.nota || char(10, 10) || outro.nota
-         END
+         endereco = CASE item.endereco WHEN '' THEN outro.endereco ELSE item.endereco END
      FROM item AS outro WHERE item.id = ?1 AND outro.id = ?2",
 ];
+
+fn somar_notas(registro: &Registro<'_>, fica: ItemId, sai: ItemId) -> Result<(), Erro> {
+    let (uma, outra): (String, String) = registro
+        .transacao
+        .prepare_cached(
+            "SELECT fica.nota, sai.nota FROM item AS fica, item AS sai
+             WHERE fica.id = ?1 AND sai.id = ?2",
+        )?
+        .query_row(params![fica, sai], |linha| {
+            Ok((linha.get(0)?, linha.get(1)?))
+        })?;
+    registro
+        .transacao
+        .prepare_cached("UPDATE item SET nota = ?2 WHERE id = ?1")?
+        .execute(params![fica, nota_dos_dois(uma, outra)])?;
+    Ok(())
+}
+
+fn nota_dos_dois(uma: String, outra: String) -> String {
+    if tem_o_bloco(&uma, &outra) {
+        uma
+    } else if tem_o_bloco(&outra, &uma) {
+        outra
+    } else {
+        format!("{uma}{ENTRE_BLOCOS}{outra}")
+    }
+}
+
+fn tem_o_bloco(nota: &str, bloco: &str) -> bool {
+    let cercar = |texto: &str| format!("{ENTRE_BLOCOS}{texto}{ENTRE_BLOCOS}");
+    bloco.is_empty() || cercar(nota).contains(&cercar(bloco))
+}
 
 fn exigir_fora_da_lixeira(registro: &Registro<'_>, item: ItemId) -> Result<(), Erro> {
     let presente = registro
@@ -324,6 +360,9 @@ pub(crate) fn gravar_assinatura(
     impressao: Impressao,
     assinatura: &Assinatura,
 ) -> rusqlite::Result<()> {
+    if !tem_assinaturas(conexao)? {
+        return Ok(());
+    }
     conexao
         .prepare_cached(
             "INSERT OR IGNORE INTO miniaturas.assinatura (impressao, dados)

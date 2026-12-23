@@ -194,6 +194,22 @@ fn juntar_repetidos_leva_as_anotacoes() {
 }
 
 #[test]
+fn refazer_nao_junta_por_cima_da_anotacao_de_outro_app() {
+    let dentro = pasta();
+    let mut um = abrir_como(dentro.path(), Autor::tela("um"));
+    let mut dois = abrir_como(dentro.path(), Autor::tela("dois"));
+    let itens = ["a.txt", "b.txt"].map(|nome| guardar_texto(&mut um, nome, "igual"));
+    um.juntar(itens[0], &itens).unwrap();
+    um.desfazer().unwrap();
+    dois.criar_anotacao(itens[1], ponto(0.5, 0.5), "do outro app")
+        .unwrap();
+    assert!(matches!(um.refazer(), Err(Erro::MudouDepois)));
+    assert_eq!(anotacoes(&um, itens[1]).len(), 1);
+    um.juntar(itens[0], &itens).unwrap();
+    assert_eq!(anotacoes(&um, itens[0])[0].texto, "do outro app");
+}
+
+#[test]
 fn apagar_o_item_de_vez_leva_as_anotacoes() {
     let dentro = pasta();
     let mut biblioteca = abrir(dentro.path());
