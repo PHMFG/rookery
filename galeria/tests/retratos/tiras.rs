@@ -9,7 +9,7 @@ use image::{Rgba, RgbaImage, imageops};
 use rookery_tokens::{Marca, Modo, altura, espaco, tempo};
 use rookery_ui::{Chao, Movimento, Palco, iniciar, trocar_movimento};
 
-use crate::arquivos::{em_gif, em_png};
+use crate::arquivos::{em_gif, em_imagem};
 use crate::movimentos::{ALTURA, CENAS, Cena, Demonstracao, LARGURA};
 use crate::{NOMES, sem_janela};
 
@@ -263,9 +263,9 @@ pub(crate) fn animar(pasta: &Path) {
                 .iter()
                 .map(so_o_palco)
                 .collect();
-            let arquivo = |fim: &str| pasta.join(format!("{}-{sufixo}.{fim}", filme.arquivo));
-            em_png(&quadros[parada as usize], &arquivo("png"));
-            em_gif(&quadros, &arquivo("gif"));
+            let nome = format!("{}-{sufixo}", filme.arquivo);
+            em_imagem(&quadros[parada as usize], pasta, &nome);
+            em_gif(&quadros, &pasta.join(format!("{nome}.gif")));
         }
     }
 }
