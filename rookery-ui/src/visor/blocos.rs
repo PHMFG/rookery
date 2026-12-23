@@ -5,8 +5,9 @@ use std::sync::Arc;
 use gpui::{Bounds, Pixels, RenderImage, point, size};
 use image::{DynamicImage, Frame, ImageBuffer, Pixel, Rgb, Rgba, RgbaImage, imageops};
 
-pub(super) const LADO_DA_BASE: u32 = 2048;
+const MAIOR_BASE: u32 = 4096;
 const MENOR_DEGRAU: u32 = 256;
+const QUASE_IGUAL: f32 = 1.001;
 const MIOLO: u32 = 510;
 const BORDA: u32 = 1;
 const PLACA: u32 = MIOLO + 2 * BORDA;
@@ -93,12 +94,19 @@ fn trocar_ordem<P: Pixel<Subpixel = u8>>(pontos: &ImageBuffer<P, Vec<u8>>) -> Rg
 #[derive(Clone)]
 pub(super) struct Base {
     degraus: Vec<Arc<RenderImage>>,
+    lado: u32,
     pub medida: (u32, u32),
 }
 
+pub(super) fn lado_da_base(na_tela: f32) -> u32 {
+    (na_tela.ceil() as u32)
+        .next_multiple_of(MENOR_DEGRAU)
+        .clamp(MENOR_DEGRAU, MAIOR_BASE)
+}
+
 impl Base {
-    pub fn nova(pontos: &Pontos) -> Self {
-        let mut degrau = pontos.reduzidos(LADO_DA_BASE);
+    pub fn nova(pontos: &Pontos, lado: u32) -> Self {
+        let mut degrau = pontos.reduzidos(lado);
         let mut degraus = Vec::new();
         while degrau.width().max(degrau.height()) > MENOR_DEGRAU {
             let (largura, altura) = (degrau.width() / 2, degrau.height() / 2);
@@ -108,6 +116,7 @@ impl Base {
         degraus.push(em_placa(degrau));
         Self {
             degraus,
+            lado,
             medida: pontos.medida(),
         }
     }
@@ -115,7 +124,11 @@ impl Base {
     pub fn basta_para(&self, zoom: f32) -> bool {
         let (largura, altura) = self.medida;
         let maior = largura.max(altura);
-        maior <= LADO_DA_BASE || zoom * maior as f32 <= LADO_DA_BASE as f32
+        maior <= self.lado || zoom * maior as f32 <= self.lado as f32 * QUASE_IGUAL
+    }
+
+    pub fn pode_crescer(&self, lado: u32) -> bool {
+        lado > self.lado
     }
 
     pub fn degrau(&self, zoom: f32) -> Option<&Arc<RenderImage>> {
@@ -389,7 +402,7 @@ mod testes {
 
     #[test]
     fn a_base_cabe_na_placa_de_video_e_tem_um_degrau_para_cada_tamanho() {
-        let base = Base::nova(&variada(5000, 1000));
+        let base = Base::nova(&variada(5000, 1000), 2048);
         assert_eq!(base.medida, (5000, 1000));
         let largura = |zoom| base.degrau(zoom).unwrap().size(0).width.0;
         assert_eq!(largura(1.0), 2048);
@@ -397,7 +410,15 @@ mod testes {
         assert_eq!(largura(0.2), 1024);
         assert_eq!(largura(0.01), 256);
         assert!(base.basta_para(0.4) && !base.basta_para(0.5));
-        assert!(Base::nova(&variada(300, 200)).basta_para(4.0));
+        assert!(Base::nova(&variada(300, 200), 512).basta_para(4.0));
+    }
+
+    #[test]
+    fn o_lado_da_base_acompanha_o_espaco_ate_o_limite() {
+        assert_eq!(lado_da_base(0.0), 256);
+        assert_eq!(lado_da_base(1936.0), 2048);
+        assert_eq!(lado_da_base(2048.0), 2048);
+        assert_eq!(lado_da_base(6016.0), 4096);
     }
 
     #[test]

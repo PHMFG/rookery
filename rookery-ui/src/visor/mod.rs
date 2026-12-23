@@ -1,4 +1,5 @@
 mod blocos;
+mod cena;
 mod enquadre;
 mod gestos;
 
@@ -7,24 +8,23 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, BorderStyle, Bounds, ContentMask, Context, CursorStyle,
-    Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Render, RenderImage, Role, StatefulInteractiveElement, Styled,
-    Task, Window, canvas, div, px, quad, size, transparent_black,
+    AnyElement, App, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render,
+    RenderImage, Role, StatefulInteractiveElement, Styled, Task, Window, div, size,
 };
 use image::DynamicImage;
 use rookery_tokens::{Cor, Tema, raio};
 
 pub use enquadre::PontoDaImagem;
 
-use crate::aparencia::{ComTema, tinta};
 use crate::deslizante::Deslizante;
 use crate::peca::{contorno_interno, cor_do_anel, foco_visivel};
 use crate::previa::Foto;
 
-use blocos::{Abrir, Base, Endereco, Grade, Pontos};
+use blocos::{Abrir, Base, Endereco, Grade, Pontos, lado_da_base};
+use cena::{Bloco, Cena, tela};
 use enquadre::{Enquadre, Moldura, Zoom, da_fracao, fracao};
-use gestos::{Mao, ouvir_arrasto};
+use gestos::Mao;
 
 const BLOCOS_POR_VEZ: usize = 8;
 const FOLGA: u32 = 1;
@@ -77,20 +77,6 @@ pub struct Visor {
     foco: FocusHandle,
 }
 
-struct Bloco {
-    miolo: Bounds<Pixels>,
-    placa: Bounds<Pixels>,
-    imagem: Arc<RenderImage>,
-}
-
-struct Cena {
-    foto: Foto,
-    base: Option<Arc<RenderImage>>,
-    lugar: Bounds<Pixels>,
-    blocos: Vec<Bloco>,
-    presos: Vec<AnyElement>,
-}
-
 impl EventEmitter<EventoDoVisor> for Visor {}
 
 impl Focusable for Visor {
@@ -102,10 +88,7 @@ impl Focusable for Visor {
 impl Visor {
     pub fn novo(cx: &mut Context<Self>) -> Self {
         cx.on_release(|visor, cx| {
-            visor.esquecer();
-            for imagem in visor.a_soltar.drain(..) {
-                cx.drop_image(imagem, None);
-            }
+            visor.esquecer(cx);
         })
         .detach();
         Self {
@@ -142,22 +125,24 @@ impl Visor {
         abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.esquecer();
+        self.esquecer(cx);
         self.foto = Some(foto);
         self.abrir = Some(Arc::new(abrir));
-        self.abrir_inteira(cx);
         cx.notify();
     }
 
     pub fn tirar(&mut self, cx: &mut Context<Self>) {
-        self.esquecer();
+        self.esquecer(cx);
         cx.notify();
     }
 
-    fn esquecer(&mut self) {
+    fn esquecer(&mut self, cx: &mut App) {
         self.soltar_blocos(|_| false);
         if let Some(base) = self.base.take() {
             self.a_soltar.extend(base.imagens());
+        }
+        for imagem in self.a_soltar.drain(..) {
+            cx.drop_image(imagem, None);
         }
         self.foto = None;
         self.abrir = None;
@@ -242,14 +227,13 @@ impl Visor {
             .map(|enquadre| enquadre.moldura.enquadrar(self.zoom, self.centro));
     }
 
-    fn abrir_inteira(&mut self, cx: &mut Context<Self>) {
+    fn abrir_inteira(&mut self, base_nova: Option<u32>, cx: &mut Context<Self>) {
         let Some(abrir) = self.abrir.clone() else {
             return;
         };
-        let sem_base = self.base.is_none();
         let leitura = cx.background_executor().spawn(async move {
             let pontos = blocos::abrir(&abrir)?;
-            let base = sem_base.then(|| Base::nova(&pontos));
+            let base = base_nova.map(|lado| Base::nova(&pontos, lado));
             Some((pontos, base))
         });
         let tarefa = cx.spawn(async move |visor, cx| {
@@ -262,7 +246,9 @@ impl Visor {
     fn receber(&mut self, aberta: Option<(Pontos, Option<Base>)>, cx: &mut Context<Self>) {
         self.inteira = match aberta {
             Some((pontos, base)) => {
-                self.base = self.base.take().or(base);
+                if let Some(antiga) = base.and_then(|base| self.base.replace(base)) {
+                    self.a_soltar.extend(antiga.imagens());
+                }
                 Inteira::Aqui(Arc::new(pontos))
             }
             None => {
@@ -305,15 +291,27 @@ impl Visor {
             foto,
             base: base.and_then(|base| base.degrau(enquadre.zoom)).cloned(),
             lugar: enquadre.lugar(),
+            cabe: enquadre.passa_da_area() == (false, false),
             blocos,
             presos: Vec::new(),
         })
     }
 
     fn blocos_da_cena(&mut self, enquadre: &Enquadre, cx: &mut Context<Self>) -> Vec<Bloco> {
+        let lado = lado_da_base(enquadre.maior_lado_a_vista());
         let Some(base) = &self.base else {
+            if matches!(self.inteira, Inteira::Fora) {
+                self.abrir_inteira(Some(lado), cx);
+            }
             return Vec::new();
         };
+        if self.zoom == Zoom::Inteira && !base.basta_para(enquadre.zoom) && base.pode_crescer(lado)
+        {
+            if !matches!(self.inteira, Inteira::Abrindo { .. } | Inteira::NaoAbriu) {
+                self.abrir_inteira(Some(lado), cx);
+            }
+            return Vec::new();
+        }
         if base.basta_para(enquadre.zoom) {
             self.soltar_blocos(|_| false);
             if matches!(self.inteira, Inteira::Aqui(_) | Inteira::Abrindo { .. }) {
@@ -373,7 +371,7 @@ impl Visor {
         }
         let pontos = match &self.inteira {
             Inteira::Aqui(pontos) => Arc::clone(pontos),
-            Inteira::Fora => return self.abrir_inteira(cx),
+            Inteira::Fora => return self.abrir_inteira(None, cx),
             Inteira::Abrindo { .. } | Inteira::NaoAbriu => return,
         };
         let do_meio = |endereco: &Endereco| {
@@ -408,102 +406,6 @@ fn por_cento(zoom: f32) -> String {
     format!("{:.0}%", zoom * 100.0)
 }
 
-fn por_presos(
-    visor: &Entity<Visor>,
-    area: Bounds<Pixels>,
-    janela: &mut Window,
-    cx: &mut App,
-) -> Vec<AnyElement> {
-    let Some((prender, enquadre)) = visor.read_with(cx, |visor, _| {
-        Some((visor.prender.clone()?, visor.enquadre?))
-    }) else {
-        return Vec::new();
-    };
-    prender(cx)
-        .into_iter()
-        .map(|preso| (enquadre.na_tela(preso.ponto), preso.peca))
-        .filter(|(ponto, _)| area.contains(ponto))
-        .map(|(ponto, peca)| {
-            let mut peca = div()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(peca)
-                .into_any_element();
-            let medida = peca.layout_as_root(AvailableSpace::min_size(), janela, cx);
-            let canto = Bounds::centered_at(ponto, medida).origin;
-            peca.prepaint_at(canto, janela, cx);
-            peca
-        })
-        .collect()
-}
-
-fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Cor, janela: &mut Window, cx: &mut App) {
-    let mascara = Some(ContentMask { bounds: area });
-    janela.with_content_mask(mascara, |janela| {
-        let cabe = area.contains(&cena.lugar.origin) && area.contains(&cena.lugar.bottom_right());
-        let raio_da_foto = if cabe { raio::CONTROLE } else { 0.0 };
-        match cena.base {
-            Some(base) => {
-                let _sem_espaco_na_gpu = janela.paint_image(
-                    cena.lugar,
-                    cena.lugar,
-                    px(raio_da_foto).into(),
-                    base,
-                    0,
-                    false,
-                );
-            }
-            None => cena.foto.pintar(cena.lugar, raio_da_foto, janela),
-        }
-        for bloco in cena.blocos {
-            let _sem_espaco_na_gpu = janela.paint_image(
-                bloco.miolo,
-                bloco.placa,
-                px(0.0).into(),
-                bloco.imagem,
-                0,
-                false,
-            );
-        }
-        arredondar(area, fundo, janela);
-        for mut preso in cena.presos {
-            preso.paint(janela, cx);
-        }
-    });
-}
-
-fn arredondar(area: Bounds<Pixels>, fundo: Cor, janela: &mut Window) {
-    let canto = px(raio::CONTROLE);
-    janela.paint_quad(quad(
-        area.dilate(canto),
-        canto * 2.0,
-        transparent_black(),
-        canto,
-        tinta(fundo),
-        BorderStyle::Solid,
-    ));
-}
-
-fn tela(visor: Entity<Visor>) -> impl IntoElement {
-    let a_pintar = visor.clone();
-    canvas(
-        move |area, janela, cx| {
-            let mut cena = visor.update(cx, |visor, cx| visor.arrumar(area, janela, cx))?;
-            let mascara = Some(ContentMask { bounds: area });
-            cena.presos =
-                janela.with_content_mask(mascara, |janela| por_presos(&visor, area, janela, cx));
-            Some(cena)
-        },
-        move |area, cena, janela, cx| {
-            if let Some(cena) = cena {
-                let fundo = (a_pintar.read(cx).tom)(&cx.tema());
-                pintar(cena, area, fundo, janela, cx);
-            }
-            ouvir_arrasto(&a_pintar, janela, cx);
-        },
-    )
-    .size_full()
-}
-
 impl Render for Visor {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let nome = self.foto.as_ref().map(Foto::nome).unwrap_or_default();
@@ -536,5 +438,78 @@ impl Render for Visor {
                 foco_visivel(&self.foco, janela)
                     .then(|| contorno_interno(raio::CONTROLE, cor_do_anel(janela, cx))),
             )
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use gpui::{TestAppContext, VisualTestContext, point, px};
+    use rookery_tokens::{Marca, Modo, neutro};
+
+    use super::*;
+
+    const LARGURA: u32 = 9000;
+    const ALTURA: u32 = 7000;
+
+    fn aberto(cx: &mut TestAppContext) -> (Entity<Visor>, &mut VisualTestContext) {
+        cx.update(|cx| crate::iniciar(cx, Marca::NEUTRA, Modo::Claro))
+            .expect("as fontes vêm no pacote");
+        let (visor, cx) = cx.add_window_view(|_, cx| {
+            let mut visor = Visor::novo(cx);
+            let foto = Foto::nova("prova", neutro::N300, Bounds::default(), 0.75);
+            let abrir = || Some(DynamicImage::new_rgb8(LARGURA, ALTURA));
+            visor.mostrar(foto, abrir, cx);
+            visor
+        });
+        cx.simulate_resize(size(px(900.0), px(600.0)));
+        cx.run_until_parked();
+        (visor, cx)
+    }
+
+    fn so_a_base(visor: &Entity<Visor>, cx: &mut VisualTestContext) -> bool {
+        visor.read_with(cx, |visor, _| {
+            visor.base.is_some()
+                && visor.blocos.is_empty()
+                && matches!(visor.inteira, Inteira::Fora)
+        })
+    }
+
+    #[gpui::test]
+    fn com_a_imagem_inteira_na_tela_so_a_copia_reduzida_fica_na_memoria(cx: &mut TestAppContext) {
+        let (visor, cx) = aberto(cx);
+        assert!(so_a_base(&visor, cx));
+        visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
+        cx.run_until_parked();
+        assert!(!so_a_base(&visor, cx));
+        visor.update(cx, Visor::mostrar_inteira);
+        cx.run_until_parked();
+        assert!(so_a_base(&visor, cx));
+    }
+
+    #[gpui::test]
+    fn a_janela_que_cresce_ganha_uma_copia_maior_e_nao_blocos(cx: &mut TestAppContext) {
+        let (visor, cx) = aberto(cx);
+        cx.simulate_resize(size(px(1500.0), px(1000.0)));
+        cx.run_until_parked();
+        assert!(so_a_base(&visor, cx));
+        let basta = visor.read_with(cx, |visor, _| {
+            let base = visor.base.as_ref()?;
+            Some(base.basta_para(visor.zoom()?))
+        });
+        assert_eq!(basta, Some(true));
+    }
+
+    #[gpui::test]
+    fn arrastar_pela_imagem_nao_junta_blocos_na_memoria(cx: &mut TestAppContext) {
+        let (visor, cx) = aberto(cx);
+        visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
+        let mut mais = 0;
+        for passo in 0..40 {
+            let lado = if passo < 20 { -150.0 } else { 150.0 };
+            visor.update(cx, |visor, cx| visor.mover(point(px(lado), px(-90.0)), cx));
+            cx.run_until_parked();
+            mais = mais.max(visor.read_with(cx, |visor, _| visor.blocos.len()));
+        }
+        assert!((20..=60).contains(&mais), "{mais} blocos");
     }
 }

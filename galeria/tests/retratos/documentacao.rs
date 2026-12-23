@@ -9,7 +9,7 @@ use crate::movimentos::fotos::Aves;
 use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{
     NO_TUIUIU, album, com_aves, com_aviso, com_colunas, com_dialogo, com_menu, com_selos,
-    fotografar, fotografar_apontando, tiras,
+    fotografar, fotografar_apontando, tiras, visor,
 };
 
 const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/publica/imagens");
@@ -66,6 +66,11 @@ fn ilustrar_pecas(pasta: &Path) {
         com_aves(janela, cx, Vista::Lista)
     });
     ilustrar_uma(pasta, "colunas", (COLUNA_DO_TEXTO, 320.0), com_colunas);
+    for (nome, zoom) in visor::ZOOMS {
+        for (imagem, sufixo) in visor::fotografar(zoom) {
+            em_png(&imagem, &pasta.join(format!("{nome}-{sufixo}.png")));
+        }
+    }
     for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
         ilustrar_uma(pasta, nome, (largura, 420.0), |_, cx| {
             cx.new(Exemplo::novo).into()

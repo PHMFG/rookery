@@ -126,6 +126,11 @@ impl Visor {
         cx.notify();
     }
 
+    fn largar(&mut self, cx: &mut Context<Self>) {
+        self.mao = Mao::Solta;
+        cx.notify();
+    }
+
     fn soltar(&mut self, evento: &MouseUpEvent, cx: &mut Context<Self>) {
         let mao = std::mem::replace(&mut self.mao, Mao::Solta);
         cx.notify();
@@ -153,8 +158,11 @@ pub(super) fn ouvir_arrasto(visor: &Entity<Visor>, janela: &mut Window, cx: &App
     }
     let (arrastado, solto) = (visor.clone(), visor.clone());
     janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, _, cx| {
-        if fase.bubble() && evento.pressed_button == Some(MouseButton::Left) {
-            arrastado.update(cx, |visor, cx| visor.arrastar(evento.position, cx));
+        if fase.bubble() {
+            arrastado.update(cx, |visor, cx| match evento.pressed_button {
+                Some(MouseButton::Left) => visor.arrastar(evento.position, cx),
+                _ => visor.largar(cx),
+            });
         }
     });
     janela.on_mouse_event(move |evento: &MouseUpEvent, fase, _, cx| {

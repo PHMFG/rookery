@@ -5,6 +5,7 @@ use gpui::{Bounds, Pixels, Point, Size, point, px, size};
 pub(super) const TAMANHO_REAL: f32 = 1.0;
 const MAIOR_ZOOM: f32 = 4.0;
 const QUASE_NADA: f32 = 1e-4;
+const SOBRA_DA_CONTA: Pixels = px(0.01);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PontoDaImagem {
@@ -116,6 +117,12 @@ impl Enquadre {
         Bounds::new(origem, inteira)
     }
 
+    pub fn maior_lado_a_vista(&self) -> f32 {
+        let inteira = self.moldura.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
+        let lugar = inteira.inteira();
+        f32::from(lugar.width.max(lugar.height)) * self.moldura.escala
+    }
+
     pub fn na_tela(&self, ponto: PontoDaImagem) -> Point<Pixels> {
         let lugar = self.lugar();
         lugar.origin + point(lugar.size.width * ponto.x, lugar.size.height * ponto.y)
@@ -158,7 +165,7 @@ impl Enquadre {
 
     pub fn passa_da_area(&self) -> (bool, bool) {
         let (inteira, area) = (self.inteira(), self.moldura.area.size);
-        let passa = |inteira: Pixels, area: Pixels| inteira > area + px(QUASE_NADA);
+        let passa = |inteira: Pixels, area: Pixels| inteira > area + SOBRA_DA_CONTA;
         (
             passa(inteira.width, area.width),
             passa(inteira.height, area.height),
@@ -209,7 +216,18 @@ mod testes {
         let lugar = enquadre.lugar();
         assert!((lugar.size.width - px(800.0)).abs() < px(0.01));
         assert!(perto(lugar.center(), enquadre.moldura.area.center()));
-        assert_eq!(enquadre.passa_da_area(), (false, false));
+    }
+
+    #[test]
+    fn a_imagem_inteira_nunca_passa_da_area_por_conta_do_arredondamento() {
+        for (largura, altura) in [(6000.0, 4000.0), (3001.0, 1999.0), (37.0, 911.0)] {
+            for folga in 0..40 {
+                let mut moldura = moldura(largura, altura);
+                moldura.area.size.width += px(folga as f32 * 7.3);
+                let enquadre = moldura.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
+                assert_eq!(enquadre.passa_da_area(), (false, false));
+            }
+        }
     }
 
     #[test]
