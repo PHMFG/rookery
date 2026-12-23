@@ -1,5 +1,6 @@
 #![doc = include_str!("../../docs/publica/preview.md")]
 
+mod cor;
 mod gltf;
 mod malha;
 mod matriz;
