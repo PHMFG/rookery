@@ -342,6 +342,10 @@ impl Leitor {
     pub fn ultima_mudanca(&self) -> Result<u64, Erro>;
 }
 impl Leitor {
+    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
+    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
+}
+impl Leitor {
     pub fn resumo(&self) -> Result<Resumo, Erro>;
 }
 
@@ -365,6 +369,14 @@ pub struct Mudanca {
     pub numero: u64,
     pub item: Option<ItemId>,
     pub acao: Acao,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Nomes { .. }
+impl Nomes {
+    pub fn quantos(&self) -> usize;
+    pub fn nome(&self, indice: usize) -> &str;
+    pub fn formato(&self, indice: usize) -> &str;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
