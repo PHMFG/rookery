@@ -785,6 +785,7 @@ impl Vazio {
 pub enum Vista {
     #[default]
     Mosaico,
+    Grade,
     Lista,
 }
 
