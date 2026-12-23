@@ -81,6 +81,7 @@ impl Coluna {
 #[derive(IntoElement)]
 pub struct Placa {
     nome: SharedString,
+    canto: Option<AnyElement>,
     acoes: Vec<AnyElement>,
 }
 
@@ -88,8 +89,14 @@ impl Placa {
     pub fn nova(nome: impl Into<SharedString>) -> Self {
         Self {
             nome: nome.into(),
+            canto: None,
             acoes: Vec::new(),
         }
+    }
+
+    pub fn no_canto(mut self, botao: impl IntoElement) -> Self {
+        self.canto = Some(botao.into_any_element());
+        self
     }
 
     pub fn acao(mut self, botao: impl IntoElement) -> Self {
@@ -119,21 +126,33 @@ impl RenderOnce for Placa {
             .justify_between()
             .relative()
             .child(Chao::novo(|tema| tema.acento).raio(raio::PAINEL).da_placa())
-            .on_mouse_down(MouseButton::Left, mover_janela)
-            .child(assinatura)
-            .child(div().flex().gap(px(espaco::E2)).children(self.acoes));
+            .on_mouse_down(MouseButton::Left, mover_janela);
+        let acoes = div().flex().gap(px(espaco::E2)).children(self.acoes);
         match quebra {
             Quebra::Compacta => placa
                 .items_center()
                 .h(px(medida::FAIXA))
                 .pl(px(LUGAR_DOS_BOTOES_DA_JANELA))
-                .pr(px(espaco::E8)),
+                .pr(px(espaco::E8))
+                .child(assinatura)
+                .child(acoes.children(self.canto)),
             Quebra::Estreita | Quebra::Media | Quebra::Larga => placa
                 .items_end()
                 .h(px(medida::ALTURA_DA_PLACA))
-                .p(px(espaco::E12)),
+                .p(px(espaco::E12))
+                .children(self.canto.map(no_canto_de_cima))
+                .child(assinatura)
+                .child(acoes),
         }
     }
+}
+
+fn no_canto_de_cima(botao: AnyElement) -> Div {
+    div()
+        .absolute()
+        .top(px(espaco::E4))
+        .right(px(espaco::E4))
+        .child(botao)
 }
 
 fn mover_janela(evento: &MouseDownEvent, janela: &mut Window, _cx: &mut App) {

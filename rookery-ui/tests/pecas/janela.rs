@@ -2,10 +2,10 @@ use std::path::PathBuf;
 
 use gpui::{
     AppContext, Entity, ExternalPaths, FileDropEvent, InteractiveElement, Modifiers, ParentElement,
-    Styled, TestAppContext, VisualTestContext, div, px, size,
+    Styled, TestAppContext, VisualTestContext, div, point, px, size,
 };
 use rookery_ui::{
-    AreaDeSoltar, Botao, BotaoDeIcone, CartaoDeItem, Icone, ItemDeNavegacao, Moldura, Placa,
+    AreaDeSoltar, Botao, BotaoDeIcone, CartaoDeItem, Icone, ItemDeNavegacao, Moldura, Onde, Placa,
     PorCima, Propriedade,
 };
 
@@ -15,6 +15,9 @@ use crate::apoio::{
 
 const ALTURA: f32 = 600.0;
 const LARGURA_ESTREITA: f32 = 700.0;
+const MARGEM: f32 = 8.0;
+const LARGURA_DA_PLACA: f32 = 184.0;
+const RECUO: f32 = 4.0;
 
 fn com_moldura(cx: &mut TestAppContext) -> (Entity<PorCima>, &mut VisualTestContext) {
     let por_cima = cx.new(|_| PorCima::Nada);
@@ -84,7 +87,7 @@ fn barra_por_cima_fecha_com_esc_e_com_clique_fora(cx: &mut TestAppContext) {
     cx.simulate_click(botao, Modifiers::default());
     assert_eq!(aberta(cx), PorCima::Barra);
     cx.simulate_click(
-        gpui::point(px(LARGURA_ESTREITA - 40.0), px(ALTURA / 2.0)),
+        point(px(LARGURA_ESTREITA - 40.0), px(ALTURA / 2.0)),
         Modifiers::default(),
     );
     assert_eq!(aberta(cx), PorCima::Nada);
@@ -97,6 +100,51 @@ fn placa_compacta_ocupa_o_topo(cx: &mut TestAppContext) {
     arvore(cx).no("Banner", "galeria");
     alargar(1200.0, cx);
     arvore(cx).no("Banner", "galeria");
+}
+
+fn com_botao_no_canto(cx: &mut TestAppContext) -> (Diario, &mut VisualTestContext) {
+    let diario = Diario::default();
+    let fatos = diario.clone();
+    let cx = desenhar(cx, move |_, _| {
+        let botao = |nome: &'static str, icone| {
+            let botao = BotaoDeIcone::novo(nome, icone, nome)
+                .onde(Onde::Placa)
+                .ao_clicar(fatos.ao_clicar(nome));
+            div().debug_selector(|| nome.into()).child(botao)
+        };
+        let placa = Placa::nova("galeria")
+            .no_canto(botao("recolher", Icone::Barra))
+            .acao(botao("nova", Icone::Mais));
+        div()
+            .absolute()
+            .inset_0()
+            .child(Moldura::nova(placa, div()))
+    });
+    (diario, cx)
+}
+
+#[gpui::test]
+fn o_botao_do_canto_fica_acima_dos_outros_na_linha_dos_botoes_da_janela(cx: &mut TestAppContext) {
+    let (diario, cx) = com_botao_no_canto(cx);
+    alargar(1200.0, cx);
+    let (canto, outro) = (lugar(cx, "recolher"), lugar(cx, "nova"));
+    let na_placa = point(px(MARGEM + LARGURA_DA_PLACA - RECUO), px(MARGEM + RECUO));
+    assert_eq!(canto.top_right(), na_placa);
+    assert!(canto.bottom() <= outro.top());
+    clicar(cx, "recolher");
+    clicar(cx, "nova");
+    assert_eq!(diario.fatos(), ["recolher", "nova"]);
+}
+
+#[gpui::test]
+fn na_placa_de_uma_linha_so_o_botao_do_canto_e_o_ultimo(cx: &mut TestAppContext) {
+    let (diario, cx) = com_botao_no_canto(cx);
+    alargar(400.0, cx);
+    let (canto, outro) = (lugar(cx, "recolher"), lugar(cx, "nova"));
+    assert_eq!(canto.center().y, outro.center().y);
+    assert!(outro.right() <= canto.left());
+    clicar(cx, "recolher");
+    assert_eq!(diario.fatos(), ["recolher"]);
 }
 
 fn com_cartao(cx: &mut TestAppContext) -> (Diario, &mut VisualTestContext) {
