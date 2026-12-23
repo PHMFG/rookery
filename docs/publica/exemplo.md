@@ -11,7 +11,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | Parte | O que mostra |
 | :- | :- |
 | `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Guardado::Repetido`. O histórico vazio diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Guardado::Repetido`. `Erro::BibliotecaNaoEncontrada`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `em_paralelo`, do guia `store.md` |
 | `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
 | `Tela::ler` | Como ler o banco sem travar a tela |
@@ -210,9 +210,12 @@ fn identificar(biblioteca: &Biblioteca, ordens: &[Ordem]) -> Result<Vec<ItemId>,
 }
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
+    let e_nova = matches!(
+        Leitor::abrir(pasta),
+        Err(Erro::BibliotecaNaoEncontrada { .. })
+    );
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
-    let ja_foi_usada = !Leitor::abrir(pasta)?.historico(1)?.is_empty();
-    if ja_foi_usada {
+    if !e_nova {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
