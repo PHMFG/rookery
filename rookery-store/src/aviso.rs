@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
-use crate::conexao::{Uso, abrir_para_ler};
+use crate::conexao::{Uso, abrir_para_vigiar};
 use crate::{BibliotecaId, Erro};
 
 const RONDA: Duration = Duration::from_secs(1);
@@ -32,7 +32,7 @@ impl Vigia {
             .map_err(Erro::arquivo(&sala))?;
         let caminho = sala.join(curto(BibliotecaId::novo()));
         let campainha = UnixDatagram::bind(&caminho).map_err(Erro::arquivo(&caminho))?;
-        let conexao = abrir_para_ler(pasta)?;
+        let conexao = abrir_para_vigiar(pasta)?;
         let visto = versao_dos_dados(&conexao)?;
         Ok(Self {
             conexao,

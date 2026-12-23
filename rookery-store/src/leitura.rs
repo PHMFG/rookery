@@ -194,8 +194,17 @@ impl Leitor {
     }
 
     pub fn procurar(&self, consulta: &Consulta) -> Result<Vec<Entrada>, Erro> {
+        let mut entradas = Vec::new();
+        self.percorrer(consulta, |entrada| entradas.push(entrada))?;
+        entradas.shrink_to_fit();
+        Ok(entradas)
+    }
+
+    pub fn percorrer(&self, consulta: &Consulta, receber: impl FnMut(Entrada)) -> Result<(), Erro> {
         let pergunta = consulta.traduzir();
-        self.entradas(&pergunta.onde, pergunta.ordem, pergunta.valores)
+        self.entradas(&pergunta.onde, pergunta.ordem, pergunta.valores, receber)?;
+        self.conexao.execute_batch("PRAGMA shrink_memory;")?;
+        Ok(())
     }
 
     pub fn identificadores(&self, consulta: &Consulta) -> Result<Vec<ItemId>, Erro> {
@@ -212,23 +221,25 @@ impl Leitor {
     }
 
     pub fn entrada(&self, item: ItemId) -> Result<Option<Entrada>, Erro> {
-        let mut entradas = self.entradas(
+        let mut achada = None;
+        self.entradas(
             "item.id = ?",
             "item.ordem",
             vec![Value::Blob(item.bytes().to_vec())],
+            |entrada| achada = Some(entrada),
         )?;
-        Ok(entradas.pop())
+        Ok(achada)
     }
 
     pub fn entradas_de(&self, itens: &[ItemId]) -> Result<Vec<(ItemId, Entrada)>, Erro> {
         let mut presentes = Vec::with_capacity(itens.len());
         for item in itens {
-            let entrada = self.entradas(
+            self.entradas(
                 "item.id = ? AND item.lixeira_em IS NULL",
                 "item.ordem",
                 vec![Value::Blob(item.bytes().to_vec())],
+                |entrada| presentes.push((*item, entrada)),
             )?;
-            presentes.extend(entrada.first().map(|entrada| (*item, *entrada)));
         }
         Ok(presentes)
     }
@@ -417,25 +428,30 @@ impl Leitor {
         Ok(numero)
     }
 
-    fn entradas(&self, onde: &str, ordem: &str, valores: Vec<Value>) -> Result<Vec<Entrada>, Erro> {
+    fn entradas(
+        &self,
+        onde: &str,
+        ordem: &str,
+        valores: Vec<Value>,
+        mut receber: impl FnMut(Entrada),
+    ) -> Result<(), Erro> {
         let sql = format!(
             "SELECT item.ordem, largura, altura, conteudo.cor, tipo, situacao
              FROM item JOIN conteudo USING (impressao) WHERE {onde} ORDER BY {ordem}"
         );
         let mut busca = self.conexao.prepare_cached(&sql)?;
-        let entradas = busca
-            .query_map(params_from_iter(valores), |linha| {
-                Ok(Entrada {
-                    ordem: linha.get(0)?,
-                    largura: medida(linha.get(1)?),
-                    altura: medida(linha.get(2)?),
-                    cor: separar(linha.get(3)?),
-                    tipo: Tipo::do_codigo(linha.get(4)?),
-                    situacao: Situacao::do_codigo(linha.get(5)?),
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(entradas)
+        let mut linhas = busca.query(params_from_iter(valores))?;
+        while let Some(linha) = linhas.next()? {
+            receber(Entrada {
+                ordem: linha.get(0)?,
+                largura: medida(linha.get(1)?),
+                altura: medida(linha.get(2)?),
+                cor: separar(linha.get(3)?),
+                tipo: Tipo::do_codigo(linha.get(4)?),
+                situacao: Situacao::do_codigo(linha.get(5)?),
+            });
+        }
+        Ok(())
     }
 
     fn cores(&self, item: ItemId) -> Result<Vec<Tom>, Erro> {

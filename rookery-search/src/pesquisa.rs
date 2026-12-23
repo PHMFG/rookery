@@ -138,14 +138,15 @@ fn por_texto(
         ordenacao,
         ..escrito.com_palavras()
     };
-    let entradas = leitor.procurar(&consulta)?;
-    Ok(entradas
-        .into_iter()
-        .map(|entrada| Achado {
+    let mut achados = Vec::new();
+    leitor.percorrer(&consulta, |entrada| {
+        achados.push(Achado {
             entrada,
             semelhanca: None,
-        })
-        .collect())
+        });
+    })?;
+    achados.shrink_to_fit();
+    Ok(achados)
 }
 
 fn por_significado(

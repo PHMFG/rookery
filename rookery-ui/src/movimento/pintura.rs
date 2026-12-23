@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use gpui::{
     BorderStyle, Bounds, ContentMask, Pixels, Point, Window, fill, point, px, quad, size,
     transparent_black,
@@ -6,7 +8,7 @@ use rookery_tokens::{Cor, celula, frente};
 
 use crate::aparencia::tinta;
 use crate::movimento::contorno::{Contorno, Partida};
-use crate::movimento::faixas::{Celula, Faixa, juntar};
+use crate::movimento::faixas::{Celula, Faixa, juntar_na_janela};
 
 pub(crate) fn grade_de(area: Bounds<Pixels>) -> (usize, usize) {
     let quantas =
@@ -29,13 +31,35 @@ fn lugar_da(faixa: Faixa, area: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(origem, tamanho).intersect(&area)
 }
 
+fn faixa_visivel(
+    area: Bounds<Pixels>,
+    (colunas, linhas): (usize, usize),
+    janela: &Window,
+) -> (Range<usize>, Range<usize>) {
+    let visivel = area.intersect(&janela.content_mask().bounds);
+    if visivel.size.width <= px(0.0) || visivel.size.height <= px(0.0) {
+        return (0..0, 0..0);
+    }
+    let inicio = |pos: Pixels, base: Pixels, limite: usize| {
+        ((f32::from(pos - base) / celula::MOVIMENTO).floor().max(0.0) as usize).min(limite)
+    };
+    let fim = |pos: Pixels, base: Pixels, limite: usize| {
+        ((f32::from(pos - base) / celula::MOVIMENTO).ceil().max(0.0) as usize).min(limite)
+    };
+    (
+        inicio(visivel.left(), area.left(), colunas)..fim(visivel.right(), area.left(), colunas),
+        inicio(visivel.top(), area.top(), linhas)..fim(visivel.bottom(), area.top(), linhas),
+    )
+}
+
 pub(crate) fn recortar(
     area: Bounds<Pixels>,
     acesa: impl Fn(Celula) -> bool,
     janela: &mut Window,
     mut pintar: impl FnMut(&mut Window),
 ) {
-    for faixa in juntar(grade_de(area), acesa) {
+    let (colunas, linhas) = faixa_visivel(area, grade_de(area), janela);
+    for faixa in juntar_na_janela(colunas, linhas, acesa) {
         let mascara = ContentMask {
             bounds: lugar_da(faixa, area),
         };
@@ -50,8 +74,9 @@ pub(crate) fn pintar_celulas(
     acesa: impl Fn(Celula) -> bool,
     janela: &mut Window,
 ) {
+    let (colunas, linhas) = faixa_visivel(area, grade_de(area), janela);
     let cheia = fill(area, tinta(cor)).corner_radii(px(raio));
-    for faixa in juntar(grade_de(area), acesa) {
+    for faixa in juntar_na_janela(colunas, linhas, acesa) {
         let lugar = lugar_da(faixa, area);
         if toca_o_canto(lugar, area, px(raio)) {
             let mascara = ContentMask { bounds: lugar };

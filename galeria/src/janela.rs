@@ -12,7 +12,7 @@ use rookery_store::{Erro, Leitor};
 use rookery_tokens::{Marca, Modo, espaco, texto};
 use rookery_ui::{
     Abas, Acervo, Botao, Busca, Chao, ComTema, Deslizante, Icone, Mosaico, Palco, Procurou,
-    Segmentado, Texto, iniciar, trocar_modo,
+    Segmentado, Texto, Vazio, iniciar, trocar_modo,
 };
 
 use crate::estante::Estante;
@@ -51,6 +51,7 @@ pub(crate) struct Galeria {
     movimentos: Option<Entity<Movimentos>>,
     exemplo: Option<Entity<Exemplo>>,
     aviso: SharedString,
+    nada_achado: bool,
 }
 
 pub(crate) fn abrir(pedido: Pedido, abertura: Instant) {
@@ -96,7 +97,7 @@ impl Galeria {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(Vazio), cx));
+        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(SemItens), cx));
         cx.observe(&mosaico, |_, _, cx| cx.notify()).detach();
         if pedido.medir {
             medicao::iniciar(mosaico.clone(), abertura, janela, cx);
@@ -117,6 +118,7 @@ impl Galeria {
             movimentos: None,
             exemplo: None,
             aviso: "Abrindo".into(),
+            nada_achado: false,
         };
         galeria.mostrar(pedido.vista, janela, cx);
         galeria.procurar(janela, cx);
@@ -173,7 +175,28 @@ impl Galeria {
             Vista::Movimentos => self.movimentos.clone().map(IntoElement::into_any_element),
             Vista::Moldura => self.exemplo.clone().map(IntoElement::into_any_element),
         };
-        escolhida.unwrap_or_else(|| self.mosaico.clone().into_any_element())
+        escolhida.unwrap_or_else(|| self.itens())
+    }
+
+    fn itens(&self) -> AnyElement {
+        let recado = self.nada_achado.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .justify_center()
+                .child(Vazio::novo(
+                    Icone::Buscar,
+                    "Nada encontrado",
+                    "Tente uma palavra mais curta ou apague um filtro.",
+                ))
+        });
+        div()
+            .relative()
+            .size_full()
+            .child(self.mosaico.clone())
+            .children(recado)
+            .into_any_element()
     }
 
     fn abas(&self, cx: &mut Context<Self>) -> Abas {
@@ -234,6 +257,7 @@ impl Galeria {
         match estante {
             Ok(estante) => {
                 self.aviso = contar(estante.total(), "item", "itens").into();
+                self.nada_achado = estante.total() == 0;
                 self.mosaico.update(cx, |mosaico, cx| {
                     mosaico.trocar_acervo(Arc::new(estante), janela, cx);
                 });
@@ -265,9 +289,9 @@ fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Galeria>) {
     .detach();
 }
 
-struct Vazio;
+struct SemItens;
 
-impl Acervo for Vazio {
+impl Acervo for SemItens {
     fn total(&self) -> usize {
         0
     }
