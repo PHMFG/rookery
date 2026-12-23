@@ -29,7 +29,7 @@ fn conferir() {
     gpui_platform::application()
         .with_windowing(WindowingRequest::Headless)
         .run(|cx: &mut App| {
-            iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+            conferir_quem_nao_escolhe_um_aspecto(cx);
             trocar_aspecto(cx, Aspecto::DoSistema);
             cx.spawn(async move |cx| {
                 acompanhar(cx).await;
@@ -37,6 +37,17 @@ fn conferir() {
             })
             .detach();
         });
+}
+
+fn conferir_quem_nao_escolhe_um_aspecto(cx: &mut App) {
+    let do_mac = cx.window_appearance();
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    assert_eq!(cx.window_appearance(), do_mac, "iniciar");
+    for modo in [Modo::Escuro, Modo::Claro] {
+        trocar_modo(cx, modo);
+        assert_eq!(cx.window_appearance(), do_mac, "trocar_modo com {modo:?}");
+    }
+    println!("sem escolher um aspecto, a janela continua com a aparência do macOS");
 }
 
 async fn acompanhar(cx: &mut AsyncApp) {

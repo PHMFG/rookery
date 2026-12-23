@@ -70,9 +70,10 @@ fn abrir(aspecto: usize, cx: &mut App) {
 
 - **Sem piscar:** `trocar_aspecto` antes de `open_window` faz a janela já nascer no modo certo.
 - **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Palco`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
-- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
+- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
 - **Sem `acompanhar_sistema`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
-- **O que é do macOS:** a borda da janela e os painéis de abrir e guardar seguem o modo do app.
+- **O que é do macOS:** depois de `trocar_aspecto`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
+- **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `trocar_modo`, ele continua funcionando. Para passar para o `Aspecto`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `trocar_modo` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
 
 # Dois jeitos de usar
 

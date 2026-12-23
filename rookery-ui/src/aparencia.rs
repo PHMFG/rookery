@@ -86,7 +86,7 @@ struct Cena {
 
 struct Aparencia {
     marca: Marca,
-    aspecto: Aspecto,
+    aspecto: Option<Aspecto>,
     tema: Tema,
     glifo: Glifo,
     noite: Option<Noite>,
@@ -123,10 +123,9 @@ impl ComTema for App {
 pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
     cx.text_system()
         .add_fonts(FONTES.map(Cow::Borrowed).to_vec())?;
-    cx.set_window_appearance(Aspecto::fixo(modo).da_janela());
     cx.set_global(Aparencia {
         marca,
-        aspecto: Aspecto::fixo(modo),
+        aspecto: None,
         tema: Tema::novo(&marca, modo),
         glifo: Glifo::TORRE,
         noite: None,
@@ -144,11 +143,14 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
 }
 
 pub fn trocar_modo(cx: &mut App, modo: Modo) {
-    trocar_aspecto(cx, Aspecto::fixo(modo));
+    match cx.global::<Aparencia>().aspecto {
+        Some(_) => trocar_aspecto(cx, Aspecto::fixo(modo)),
+        None => anoitecer(cx, modo),
+    }
 }
 
 pub fn trocar_aspecto(cx: &mut App, aspecto: Aspecto) {
-    cx.global_mut::<Aparencia>().aspecto = aspecto;
+    cx.global_mut::<Aparencia>().aspecto = Some(aspecto);
     cx.set_window_appearance(aspecto.da_janela());
     anoitecer(cx, aspecto.modo(cx.window_appearance()));
 }
@@ -161,8 +163,9 @@ pub fn acompanhar_sistema(janela: &Window, cx: &mut App) {
 }
 
 fn conferir(janela: &Window, cx: &mut App) {
-    let aspecto = cx.global::<Aparencia>().aspecto;
-    anoitecer(cx, aspecto.modo(janela.appearance()));
+    if let Some(aspecto) = cx.global::<Aparencia>().aspecto {
+        anoitecer(cx, aspecto.modo(janela.appearance()));
+    }
 }
 
 fn anoitecer(cx: &mut App, modo: Modo) {
@@ -307,6 +310,20 @@ mod testes {
     fn abrir_uma_janela_nao_muda_o_modo_que_o_app_fixou(cx: &mut TestAppContext) {
         let cx = com_modo(cx, Modo::Escuro);
         assert_eq!(modo(cx), Modo::Escuro);
+    }
+
+    #[gpui::test]
+    fn trocar_o_modo_so_escolhe_um_aspecto_para_quem_ja_tinha_escolhido(cx: &mut TestAppContext) {
+        let cx = com_modo(cx, Modo::Claro);
+        let aspecto = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| {
+                trocar_modo(cx, Modo::Escuro);
+                cx.global::<Aparencia>().aspecto
+            })
+        };
+        assert_eq!(aspecto(cx), None);
+        cx.update(|_, cx| trocar_aspecto(cx, Aspecto::DoSistema));
+        assert_eq!(aspecto(cx), Some(Aspecto::Escuro));
     }
 
     #[gpui::test]
