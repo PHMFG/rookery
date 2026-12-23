@@ -13,7 +13,7 @@ rookery = { git = "https://github.com/PHMFG/rookery" }
 | `ui` | As cores, as peças da interface e o mosaico |
 | `update` | A atualização com um botão |
 | `report` | O relato de quedas, só no Mac |
-| `cli` | O que as linhas de comando têm em comum. Não vem ligada |
+| `cli` | O que as linhas de comando têm em comum, e as funções que escrevem número, tamanho e plural em português, que servem também na tela. Não vem ligada |
 
 Uma linha de comando não precisa da interface. Ela liga só o que usa:
 

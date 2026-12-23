@@ -3,16 +3,19 @@ Os nomes e os tipos de `rookery::search`, tirados do código. O guia `search.md`
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Achado {
     pub entrada: Entrada,
     pub semelhanca: Option<f32>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aviso {
     pub escrito: String,
     pub dica: &'static str,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Escrito {
     pub filtros: Vec<Filtro>,
     pub palavras: Vec<Regra>,
@@ -25,12 +28,14 @@ impl Escrito {
     pub fn com_palavras(&self) -> Consulta;
 }
 
+#[derive(Debug)]
 pub enum Falta {
     SemModelo,
     Parado(String),
     Biblioteca(Erro),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Filtro {
     pub escrito: String,
     pub regras: Vec<Regra>,
@@ -45,6 +50,7 @@ pub trait Indice {
     fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leitura {
     Imagem(PathBuf),
     Texto {
@@ -54,6 +60,7 @@ pub enum Leitura {
     },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Modo {
     Texto,
     Significado,
@@ -61,6 +68,7 @@ pub enum Modo {
     Tudo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Motivo {
     Nome,
     Etiqueta(String),
@@ -68,11 +76,13 @@ pub enum Motivo {
     Conteudo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParaLer {
     pub item: ItemId,
     pub leitura: Leitura,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pesquisa {
     pub modo: Modo,
     pub ordenacao: Ordenacao,
@@ -82,12 +92,14 @@ pub struct Pesquisa {
 }
 impl Default for Pesquisa {}
 
+#[derive(Debug, Default)]
 pub struct Resultado {
     pub achados: Vec<Achado>,
     pub menos_parecidos: Vec<Achado>,
     pub sem_significado: Option<Falta>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Semelhante {
     pub item: ItemId,
     pub semelhanca: f32,

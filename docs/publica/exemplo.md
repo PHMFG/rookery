@@ -1,4 +1,4 @@
-Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico e abre a prévia.
+Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta.
 
 ```bash
 cargo run -p rookery --example album -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS
@@ -11,11 +11,15 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | Parte | O que mostra |
 | :- | :- |
 | `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item. Para muitos, use `em_paralelo`, do guia `store.md` |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
 | `Tela::ler` | Como ler o banco sem travar a tela |
+| `Tela::gravar` | Como mudar o banco pela tela, uma gravação de cada vez |
+| `Tela::oferecer_volta` | Como o "Desfazer" do aviso traz de volta os itens certos |
 | `Tela::conteudo` | O que aparece quando nada foi achado ou algo deu errado |
-| `Tela::render` | A moldura, a busca, o botão de tema e a prévia por cima |
+| `Tela::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
+| `opcoes_da_janela` | A barra de título que combina com a `Moldura` |
+| `ligar_o_menu` | O menu do app e ⌘Q, que `iniciar` não liga |
 
 # Ler fora da linha que desenha a tela
 
@@ -27,6 +31,60 @@ Disco, banco e imagem nunca rodam na linha que desenha. O caminho é sempre o me
 
 A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma letra, a `Task` nova toma o lugar da antiga, e a antiga é cancelada. Uma `Task` que ninguém guarda também é cancelada: guarde, ou chame `detach`.
 
+# Gravar
+
+A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `gravar` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Biblioteca`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
+
+Fechar a janela cancela as gravações que ainda estavam na fila. A que já começou termina inteira.
+
+O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `trazer_da_lixeira`. `Biblioteca::desfazer` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
+
+# Acompanhar outro programa
+
+Outro app ou a linha de comando podem mudar a biblioteca com a janela aberta. O `Vigia` dorme até alguém gravar, em outra linha, e então a tela lê de novo:
+
+```no_run
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui::{AppContext, Context, Window};
+use rookery::store::Leitor;
+
+const LIMITE_DA_ESPERA: Duration = Duration::from_secs(60);
+
+struct Tela;
+
+impl Tela {
+    fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Self>) {
+        let abrindo = cx.background_spawn(async move { Leitor::abrir(pasta)?.vigia() });
+        cx.spawn_in(janela, async move |tela, cx| {
+            let mut vigia = abrindo.await;
+            while let Ok(mut acordado) = vigia {
+                let espera = cx.background_spawn(async move {
+                    let mudou = acordado.esperar(LIMITE_DA_ESPERA);
+                    (mudou, acordado)
+                });
+                let (mudou, de_volta) = espera.await;
+                let na_tela = tela.update_in(cx, |tela, janela, cx| {
+                    if matches!(mudou, Ok(true)) {
+                        tela.reler(janela, cx);
+                    }
+                });
+                if na_tela.is_err() {
+                    return;
+                }
+                vigia = mudou.map(|_| de_volta);
+            }
+        })
+        .detach();
+    }
+
+    fn reler(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+}
+```
+
+Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Vigia`: lá tudo roda em uma linha só, e a espera dele trava o teste. O código abaixo não o usa.
+
 # Três conversões
 
 - **Da `Entrada` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
@@ -35,7 +93,7 @@ A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma l
 
 # O código
 
-O arquivo é `rookery/examples/album.rs`. Um teste abre a janela e confere se as fotos entraram.
+O arquivo é `rookery/examples/album.rs`. Os testes guardam, procuram, mandam para a lixeira e trazem de volta. O guia `testes.md` mostra como.
 
 ```no_run
 use std::fs;
@@ -44,18 +102,23 @@ use std::sync::{Arc, Mutex};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, QuitMode, Render, RenderImage, Styled, Task, Window, WindowOptions, div,
+    KeyBinding, Menu, MenuItem, ParentElement, QuitMode, Render, RenderImage, Styled, Task,
+    TitlebarOptions, Window, WindowOptions, actions, div, point, px,
 };
 use image::Frame;
-use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, Leitor, Ordem};
+use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Ordem};
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
-    Acervo, Botao, Busca, ComTema, Estado, EventoDoMosaico, Icone, ItemDeNavegacao, Legenda,
-    Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio, acoes, iniciar, trocar_modo,
+    Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
+    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio,
+    acoes, iniciar, trocar_modo,
 };
 use rookery::{preview, search};
 
 const LADO_DA_PREVIA: u32 = 2048;
+const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
+
+actions!(album, [Sair]);
 
 struct Foto {
     entrada: Entrada,
@@ -126,6 +189,9 @@ impl Acervo for Lista {
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
+    if Leitor::abrir(pasta)?.contar(&Consulta::default())? > 0 {
+        return Ok(());
+    }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
         if foto.path().is_file() {
             biblioteca.guardar(&foto.path())?;
@@ -147,13 +213,16 @@ fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
 
 struct Tela {
     pasta: Arc<Path>,
+    escrito: String,
     lista: Option<Arc<Lista>>,
     falha: Option<Erro>,
     foco: FocusHandle,
     busca: Entity<Busca>,
     mosaico: Entity<Mosaico>,
     previa: Entity<Previa>,
+    avisos: Entity<Avisos>,
     leitura: Task<()>,
+    gravacao: Task<()>,
     ampliacao: Task<()>,
 }
 
@@ -174,23 +243,32 @@ impl Tela {
             mosaico.esperar("Abrindo a biblioteca", cx);
             mosaico
         });
-        cx.subscribe_in(&mosaico, janela, |tela, _, evento, janela, cx| {
-            if let EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice) = evento {
-                tela.abrir_foto(*indice, janela, cx);
-            }
-        })
+        cx.subscribe_in(
+            &mosaico,
+            janela,
+            |tela, _, evento, janela, cx| match evento {
+                EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice) => {
+                    tela.abrir_foto(*indice, janela, cx);
+                }
+                EventoDoMosaico::MudouSelecao => cx.notify(),
+                EventoDoMosaico::PediuMenu(_) => {}
+            },
+        )
         .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
         let mut tela = Self {
             pasta: pasta.into(),
+            escrito: String::new(),
             lista: None,
             falha: None,
             foco,
             busca,
             mosaico,
             previa: cx.new(Previa::nova),
+            avisos: cx.new(Avisos::novos),
             leitura: Task::ready(()),
+            gravacao: Task::ready(()),
             ampliacao: Task::ready(()),
         };
         tela.guardar(fotos, janela, cx);
@@ -206,10 +284,85 @@ impl Tela {
     }
 
     fn procurar(&mut self, escrito: String, janela: &mut Window, cx: &mut Context<Self>) {
+        self.escrito = escrito;
         if self.lista.is_some() {
-            let pasta = self.pasta.clone();
-            self.ler(janela, cx, move || Lista::procurar(&pasta, &escrito));
+            self.reler(janela, cx);
         }
+    }
+
+    fn reler(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let (pasta, escrito) = (self.pasta.clone(), self.escrito.clone());
+        self.ler(janela, cx, move || Lista::procurar(&pasta, &escrito));
+    }
+
+    fn gravar(
+        &mut self,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+        trabalho: impl FnOnce(&mut Biblioteca) -> Result<(), Erro> + Send + 'static,
+        depois: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let anterior = std::mem::replace(&mut self.gravacao, Task::ready(()));
+        let pasta = self.pasta.clone();
+        self.gravacao = cx.spawn_in(janela, async move |tela, cx| {
+            anterior.await;
+            let gravando = cx.background_spawn(async move {
+                trabalho(&mut Biblioteca::abrir(&*pasta, Autor::tela("album"))?)
+            });
+            let gravou = gravando.await;
+            let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
+                match gravou {
+                    Ok(()) => depois(tela, janela, cx),
+                    Err(erro) => tela.avisar(Aviso::erro(erro.to_string()), janela, cx),
+                }
+                tela.reler(janela, cx);
+            });
+        });
+    }
+
+    fn avisar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        self.avisos
+            .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+    }
+
+    fn mandar_para_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let Some(lista) = &self.lista else {
+            return;
+        };
+        let itens: Vec<ItemId> = self
+            .mosaico
+            .read(cx)
+            .selecao()
+            .indices()
+            .map(|indice| lista.fotos[indice].ficha.id)
+            .collect();
+        let mandados = itens.clone();
+        self.gravar(
+            janela,
+            cx,
+            move |biblioteca| biblioteca.mandar_para_lixeira(&mandados),
+            move |tela, janela, cx| tela.oferecer_volta(itens, janela, cx),
+        );
+    }
+
+    fn oferecer_volta(&mut self, itens: Vec<ItemId>, janela: &mut Window, cx: &mut Context<Self>) {
+        let frase = match itens.len() {
+            1 => "1 foto na lixeira.".to_owned(),
+            muitas => format!("{muitas} fotos na lixeira."),
+        };
+        let tela = cx.weak_entity();
+        let aviso = Aviso::novo(frase).oferecer("Desfazer", move |janela, cx| {
+            let itens = itens.clone();
+            let _a_tela_fechou = tela.update(cx, |tela, cx| {
+                tela.gravar(
+                    janela,
+                    cx,
+                    move |biblioteca| biblioteca.trazer_da_lixeira(&itens),
+                    |_, _, _| {},
+                );
+            });
+        });
+        self.avisar(aviso, janela, cx);
     }
 
     fn ler(
@@ -288,6 +441,13 @@ impl Render for Tela {
             Modo::Claro => ("Tema escuro", Modo::Escuro),
             Modo::Escuro => ("Tema claro", Modo::Claro),
         };
+        let lixeira = BotaoDeIcone::novo("lixeira", Icone::Lixeira, "Mandar para a lixeira");
+        let lixeira = if self.mosaico.read(cx).selecao().vazia() {
+            lixeira.desativado("Escolha uma foto antes.")
+        } else {
+            lixeira
+                .ao_clicar(cx.listener(|tela, _, janela, cx| tela.mandar_para_lixeira(janela, cx)))
+        };
         let moldura = Moldura::nova(Placa::nova("album"), self.conteudo())
             .na_barra(
                 ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo")
@@ -295,6 +455,7 @@ impl Render for Tela {
                     .estado(Estado::Ativo),
             )
             .ferramenta(self.busca.clone())
+            .ferramenta(lixeira)
             .ferramenta(
                 Botao::novo("tema", rotulo).ao_clicar(move |_, _, cx| trocar_modo(cx, outro)),
             );
@@ -307,6 +468,7 @@ impl Render for Tela {
             }))
             .child(moldura)
             .child(self.previa.clone())
+            .child(self.avisos.clone())
     }
 }
 
@@ -330,11 +492,39 @@ impl Acervo for Nenhuma {
     }
 }
 
+pub fn raiz(
+    biblioteca: PathBuf,
+    fotos: PathBuf,
+    janela: &mut Window,
+    cx: &mut App,
+) -> Entity<Palco> {
+    let tela = cx.new(|cx| Tela::nova(biblioteca, fotos, janela, cx));
+    cx.new(|cx| Palco::novo(tela, janela, cx))
+}
+
+fn opcoes_da_janela() -> WindowOptions {
+    let (esquerda, topo) = BOTOES_DA_JANELA;
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some("album".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(esquerda), px(topo))),
+        }),
+        ..WindowOptions::default()
+    }
+}
+
+fn ligar_o_menu(cx: &mut App) {
+    cx.on_action(|_: &Sair, cx| cx.quit());
+    cx.bind_keys([KeyBinding::new("cmd-q", Sair, None)]);
+    cx.set_menus([Menu::new("album").items([MenuItem::action("Encerrar o album", Sair)])]);
+}
+
 pub fn abrir(biblioteca: PathBuf, fotos: PathBuf, cx: &mut App) {
     iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
-    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
-        let tela = cx.new(|cx| Tela::nova(biblioteca, fotos, janela, cx));
-        cx.new(|cx| Palco::novo(tela, janela, cx))
+    ligar_o_menu(cx);
+    let abertura = cx.open_window(opcoes_da_janela(), |janela, cx| {
+        raiz(biblioteca, fotos, janela, cx)
     });
     cx.spawn(async move |cx| {
         let aberta = abertura.await;

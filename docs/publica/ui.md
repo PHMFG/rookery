@@ -24,6 +24,14 @@ fn abrir(cx: &mut App) {
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
 - **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Palco` e `Mosaico`.
 
+O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um destes, conforme o que o aviso entrega:
+
+| O aviso recebe | Exemplo | Use |
+| :- | :- | :- |
+| Uma referência, a janela e o contexto | `ao_clicar`, `ao_soltar`, `ao_receber` | `cx.listener(\|tela, evento, janela, cx\| ...)` |
+| Um valor, a janela e o contexto | `ao_trocar`, `ao_mudar` | `cx.processor(\|tela, valor, janela, cx\| ...)` |
+| Só a janela e o contexto | `oferecer`, `ao_recolher`, `ao_remover` | `cx.weak_entity()` antes, e `tela.update(cx, ...)` dentro |
+
 Toda peça que responde a uma ação tem papel e nome para o leitor de tela, entra na ordem do Tab e mostra o anel quando o foco chega pelo teclado. Uma peça desativada pede o motivo, que aparece na dica.
 
 `tema`, da característica `ComTema`, entrega as cores do modo atual em qualquer `App` ou `Context`, e `tinta` converte uma `Cor` para a tela. São para o app desenhar algo dele sem escrever cor.
@@ -237,6 +245,8 @@ impl Render for Barra {
 
 - **Menu:** `marcado` põe o sinal de escolhido, e `trocar_entradas` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `Menu::abrir_em` abre em um ponto, para o botão direito.
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Natureza::Apagar`, começa no Cancelar, e Enter em um campo não confirma. `Dialogo::conteudo` recebe um campo.
+- **Pergunta que muda:** o texto do `Dialogo` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
+- **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
 - **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Aviso::andamento` fica até o app trocar ou fechar. `Aviso::erro` interrompe o leitor de tela para ser lido na hora.
 
 # Moldura da janela
@@ -260,6 +270,23 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
         .inspetor(Propriedade::nova("formato", "Formato", "PNG"))
         .por_cima(por_cima)
         .ao_recolher(|_, _| {})
+}
+```
+
+A moldura guarda o lugar dos três botões da janela, e eles ficam por cima da placa. Para isso, a barra de título precisa ser transparente. Com `WindowOptions::default()`, aparece a barra do macOS e sobra um buraco:
+
+```no_run
+use gpui::{TitlebarOptions, WindowOptions, point, px};
+
+fn opcoes_da_janela() -> WindowOptions {
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some("exemplo".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(16.0), px(15.0))),
+        }),
+        ..WindowOptions::default()
+    }
 }
 ```
 
@@ -329,10 +356,10 @@ impl Biblioteca {
 - **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia. Dois cliques também abrem.
 - **Arrastar:** dentro do app, quem recebe trata `ItensArrastados`, como o `ItemDeNavegacao::ao_receber`. Para soltar em outro app, `Mosaico::arrastar_arquivos` diz os caminhos.
 - **Vista:** `trocar_vista` passa do mosaico para a lista, uma linha por item. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
-- **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento.
+- **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrumar` e `excluir` mantêm a rolagem, e `farejar` volta ao começo.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
 - **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`.
-- **Trocar o que aparece:** `trocar_acervo` recebe a lista em um `Arc`, a janela e o contexto, mostra a lista nova e limpa a seleção. Para começar antes de ter o que mostrar, crie o mosaico com um `Acervo` de total zero e chame `esperar`. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
+- **Trocar o que aparece:** `trocar_acervo` recebe a lista em um `Arc`, a janela e o contexto, mostra a lista nova, limpa a seleção e mantém a rolagem. Ao mudar de pasta, chame também `rolar_ate(0.0)`. `rearrumar`, `excluir` e `farejar` também limpam a seleção, e as quatro avisam com `MudouSelecao`. Para começar antes de ter o que mostrar, crie o mosaico com um `Acervo` de total zero e chame `esperar`. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
 - **Posição:** `revelar` traz um item para a tela. `rolagem`, `rolagem_maxima` e `rolar_ate` tratam a posição em pontos.
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.
 - **Nome:** o leitor de tela lê `Acervo::nome`. Sem ele, lê a posição do item.
@@ -369,7 +396,7 @@ fn vazio() -> impl IntoElement {
 
 Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
 
-`trocar_movimento` diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
+`trocar_movimento`, chamado depois de `iniciar`, diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
 
 | Movimento | Como o app participa |
 | :- | :- |

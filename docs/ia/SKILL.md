@@ -16,10 +16,11 @@ O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nome
    cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
    ```
 
-3. Leia `exemplo.md` inteiro. É um app completo, com leitura fora da linha da tela, busca, mosaico e prévia. Parta dele quando o pedido for parecido.
+3. Leia `exemplo.md` inteiro. É um app completo, com leitura e gravação fora da linha da tela, busca, mosaico, prévia e lixeira. Parta dele quando o pedido for parecido.
 4. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo.
-5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e tem tudo o que o app pode usar. Não invente nome de função.
+5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e traz os nomes públicos com os tipos. Não invente nome de função.
 6. Rode `cargo check` a cada parte pronta, e não só no fim.
+7. Teste o que a pessoa faz na tela e olhe uma foto de cada tela, no claro e no escuro. Compilar não prova que a tela está certa. O guia `testes.md` traz o código pronto.
 
 Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/rookery/tree/main/docs/publica.
 
@@ -27,7 +28,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 
 | Guia | O que tem |
 | :- | :- |
-| `exemplo.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico e abre a prévia. |
+| `exemplo.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta. |
 | `ui.md` | As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app. |
 | `tokens.md` | Cores, raios, espaços, tempos e estilos de texto da família by ph. |
 | `galeria.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
@@ -36,6 +37,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 | `indexer.md` | Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`. |
 | `preview.md` | Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte. |
 | `cli.md` | O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca. |
+| `testes.md` | Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto. |
 | `update.md` | Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova. |
 | `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
 | `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
@@ -61,7 +63,7 @@ rookery = { git = "https://github.com/PHMFG/rookery" }
 | `ui` | As cores, as peças da interface e o mosaico |
 | `update` | A atualização com um botão |
 | `report` | O relato de quedas, só no Mac |
-| `cli` | O que as linhas de comando têm em comum. Não vem ligada |
+| `cli` | O que as linhas de comando têm em comum, e as funções que escrevem número, tamanho e plural em português, que servem também na tela. Não vem ligada |
 
 Uma linha de comando não precisa da interface. Ela liga só o que usa:
 

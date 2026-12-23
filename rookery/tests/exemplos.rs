@@ -17,7 +17,7 @@ fn o_exemplo_de_comecar_abre_uma_janela(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn o_exemplo_completo_abre_a_janela_com_as_fotos_guardadas(cx: &mut TestAppContext) {
+fn o_exemplo_completo_guarda_as_fotos_uma_vez_so(cx: &mut TestAppContext) {
     let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
     let (biblioteca, fotos) = (pasta.path().join("biblioteca"), pasta.path().join("fotos"));
     std::fs::create_dir(&fotos).expect("a pasta temporária aceita escrita");
@@ -27,11 +27,13 @@ fn o_exemplo_completo_abre_a_janela_com_as_fotos_guardadas(cx: &mut TestAppConte
             .expect("a pasta temporária aceita escrita");
     }
     cx.executor().allow_parking();
-    cx.update(|cx| album::abrir(biblioteca.clone(), fotos, cx));
-    cx.run_until_parked();
-    assert_eq!(cx.windows().len(), 1);
-    let guardadas = Leitor::abrir(&biblioteca)
-        .and_then(|leitor| leitor.contar(&Consulta::default()))
-        .expect("o exemplo criou a biblioteca");
-    assert_eq!(guardadas, 2);
+    for janelas in 1..=2 {
+        cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), janelas);
+        let guardadas = Leitor::abrir(&biblioteca)
+            .and_then(|leitor| leitor.contar(&Consulta::default()))
+            .expect("o exemplo criou a biblioteca");
+        assert_eq!(guardadas, 2);
+    }
 }

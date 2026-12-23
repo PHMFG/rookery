@@ -43,6 +43,7 @@ candle-nn = { version = "0.11.1", features = ["metal"] }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 imagesize = "0.15"
+gif = "0.14.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 jiff = { version = "0.2.46", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 minisign = "0.11.0"

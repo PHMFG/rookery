@@ -3,6 +3,7 @@ Os nomes e os tipos de `rookery::store`, tirados do código. O guia `store.md` e
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Acao {
     Guardou,
     FoiParaLixeira,
@@ -22,6 +23,7 @@ impl Ajustes {
     pub fn lembrar(&self, biblioteca: BibliotecaId, caminho: &Path) -> Result<(), Erro>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Autor { .. }
 impl Autor {
     pub fn tela(app: impl Into<String>) -> Self;
@@ -29,6 +31,7 @@ impl Autor {
     pub fn manutencao(app: impl Into<String>) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Avaliacao(u8);
 impl Avaliacao {
     pub const NENHUMA: Self = Self(0);
@@ -95,12 +98,21 @@ impl Biblioteca {
     pub fn refazer(&mut self) -> Result<Gesto, Erro>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct BibliotecaId(Uuid);
+impl BibliotecaId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
     pub ficaram: Vec<PathBuf>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Consulta {
     pub regras: Vec<Regra>,
     pub juncao: Juncao,
@@ -111,12 +123,21 @@ impl Consulta {
     pub fn com(mut self, regra: Regra) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ConsultaId(Uuid);
+impl ConsultaId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsultaSalva {
     pub id: ConsultaId,
     pub nome: String,
     pub consulta: Consulta,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Copiado {
     pub originais: usize,
     pub bytes: u64,
@@ -124,17 +145,20 @@ pub struct Copiado {
     pub alterados: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Efeito {
     #[default]
     Gravar,
     Simular,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Endereco {
     pub biblioteca: BibliotecaId,
     pub caminho: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entrada {
     pub ordem: Ordem,
     pub largura: u16,
@@ -144,6 +168,7 @@ pub struct Entrada {
     pub situacao: Situacao,
 }
 
+#[derive(Debug)]
 pub enum Erro {
     Banco(rusqlite::Error),
     Arquivo { caminho: PathBuf, causa: io::Error },
@@ -171,12 +196,21 @@ impl Erro {
     pub const fn proximo_passo(&self) -> &'static str;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Etiqueta {
     pub id: EtiquetaId,
     pub nome: String,
     pub itens: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct EtiquetaId(Uuid);
+impl EtiquetaId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exame {
     pub problemas: Vec<Problema>,
     pub itens: usize,
@@ -187,6 +221,7 @@ impl Exame {
     pub const fn tudo_bem(&self) -> bool;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ficha {
     pub id: ItemId,
     pub ordem: Ordem,
@@ -211,11 +246,13 @@ pub struct Ficha {
     pub versoes: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Formato {
     pub atual: u32,
     pub minimo: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesto {
     Guardar,
     MandarParaLixeira,
@@ -238,6 +275,7 @@ pub enum Gesto {
     Consertar,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Guardado {
     Novo(ItemId),
     Repetido(ItemId),
@@ -246,8 +284,17 @@ impl Guardado {
     pub const fn item(self) -> ItemId;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Impressao([u8; 32]);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ItemId(Uuid);
+impl ItemId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Juncao {
     #[default]
     Todas,
@@ -286,6 +333,7 @@ impl Leitor {
     pub fn resumo(&self) -> Result<Resumo, Erro>;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Limpeza {
     pub itens: usize,
     pub em_uso: usize,
@@ -293,18 +341,21 @@ pub struct Limpeza {
     pub bytes: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lugar {
     #[default]
     Biblioteca,
     Lixeira,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mudanca {
     pub numero: u64,
     pub item: Option<ItemId>,
     pub acao: Acao,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Operacao {
     pub numero: u64,
     pub app: String,
@@ -315,8 +366,10 @@ pub struct Operacao {
     pub itens: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Ordem(u32);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ordenacao {
     #[default]
     MaisNovos,
@@ -328,6 +381,7 @@ pub enum Ordenacao {
 
 pub const PRAZO_DA_LIXEIRA: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pasta {
     pub id: PastaId,
     pub mae: Option<PastaId>,
@@ -335,6 +389,14 @@ pub struct Pasta {
     pub itens: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PastaId(Uuid);
+impl PastaId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Periodo {
     pub inicio: i64,
     pub fim: i64,
@@ -343,17 +405,20 @@ impl Periodo {
     pub fn ler(escrito: &str) -> Result<Option<Self>, Erro>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Porta {
     Tela,
     Terminal,
     Manutencao,
 }
 
+#[derive(Debug)]
 pub struct Preparado { .. }
 impl Preparado {
     pub const fn tem_miniatura(&self) -> bool;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problema {
     BancoDanificado,
     FormatoAntigo {
@@ -394,16 +459,19 @@ impl Problema {
 
 pub type Progresso<'a> = &'a (dyn Fn(usize, usize) + Sync);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quais {
     Faltando,
     Todas,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Referencia {
     pub app: String,
     pub documento: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Regra {
     Texto(String),
     Frase(String),
@@ -425,6 +493,7 @@ pub enum Regra {
     Alguma(Vec<Regra>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resumo {
     pub formato: Formato,
     pub itens: usize,
@@ -439,11 +508,13 @@ pub struct Resumo {
     pub apps: Vec<Visita>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rigor {
     Rapido,
     Completo,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Situacao {
     Inteiro,
     SemPrevia,
@@ -452,6 +523,7 @@ pub enum Situacao {
     Alterado,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Tipo {
     Outro,
     Imagem,
@@ -465,6 +537,7 @@ impl Tipo {
     pub fn da_extensao(extensao: &str) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tom {
     pub cor: [u8; 3],
     pub parte: u16,
@@ -475,6 +548,7 @@ impl Vigia {
     pub fn esperar(&mut self, limite: Duration) -> Result<bool, Erro>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visita {
     pub app: String,
     pub formato: u32,

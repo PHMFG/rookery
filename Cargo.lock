@@ -1942,14 +1942,17 @@ dependencies = [
 name = "galeria"
 version = "0.1.0"
 dependencies = [
+ "gif",
  "gpui",
  "gpui_platform",
  "image",
+ "rookery",
  "rookery-cli",
  "rookery-search",
  "rookery-store",
  "rookery-tokens",
  "rookery-ui",
+ "tempfile",
 ]
 
 [[package]]
@@ -5019,6 +5022,7 @@ dependencies = [
  "rookery-tokens",
  "rookery-ui",
  "rookery-update",
+ "serde_json",
  "tempfile",
 ]
 
@@ -7442,6 +7446,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "minisign",
+ "rookery-tokens",
  "rookery-update",
  "tempfile",
 ]

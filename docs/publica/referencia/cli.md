@@ -9,6 +9,7 @@ pub struct Argumento {
     pub resumo: &'static str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codigo {
     Certo,
     ProblemasEncontrados,
@@ -37,6 +38,7 @@ pub struct Comando {
     pub fazer: fn(&Pedido) -> Result<Resposta, Falha>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Falha {
     pub codigo: Codigo,
     pub mensagem: String,
@@ -52,6 +54,7 @@ pub struct Opcao {
     pub resumo: &'static str,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pedido { .. }
 impl Pedido {
     pub fn argumento(&self, posicao: usize) -> Option<&str>;
@@ -73,6 +76,7 @@ impl Programa {
     pub fn rodar(&self, escritos: impl IntoIterator<Item = String>) -> ExitCode;
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub struct Resposta {
     pub dados: Value,
     pub texto: String,

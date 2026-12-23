@@ -54,10 +54,14 @@ fn funcoes_do_pacote(pacote: &Path) -> Resultado<BTreeSet<String>> {
 }
 
 pub fn publicados(biblioteca: &str) -> BTreeSet<String> {
+    let modulos = biblioteca
+        .lines()
+        .filter_map(|linha| linha.strip_prefix("pub mod "));
     biblioteca
         .split("pub use ")
         .skip(1)
         .filter_map(|resto| resto.split(';').next())
+        .chain(modulos)
         .flat_map(|lista| lista.split(|letra: char| !e_de_nome(letra)))
         .filter(|nome| !nome.is_empty())
         .map(str::to_owned)

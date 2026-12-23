@@ -3,6 +3,7 @@ Os nomes e os tipos de `rookery::indexer`, tirados do código. O guia `indexer.m
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Achado {
     pub item: Identidade,
     pub semelhanca: f32,
@@ -28,6 +29,7 @@ impl Cliente {
     pub const fn com_prazo(mut self, prazo: Duration) -> Self;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Conteudo {
     Imagem(PathBuf),
     Texto {
@@ -41,11 +43,13 @@ pub enum Conteudo {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Danificado {
     pub item: Identidade,
     pub motivo: String,
 }
 
+#[derive(Debug)]
 pub enum Erro {
     Programa(Falha),
     Prazo,
@@ -54,6 +58,7 @@ pub enum Erro {
     Conversa(io::Error),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Falha {
     SemModelo,
     Modelo(String),
@@ -63,6 +68,7 @@ pub enum Falha {
     Versao { programa: u32 },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Identidade([u8; 16]);
 impl Identidade {
     pub const fn bytes(self) -> [u8; 16];
@@ -88,22 +94,26 @@ impl Modelo {
 
 pub const NUMEROS: usize = 768;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Novo {
     pub item: Identidade,
     pub conteudo: Conteudo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Onde {
     EmTudo,
     Entre(Vec<Identidade>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Situacao {
     pub prontos: usize,
     pub na_fila: usize,
     pub danificados: Vec<Danificado>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct Vetor(Box<[i8; NUMEROS]>);
 impl Vetor {
     pub fn novo(numeros: &[f32]) -> Option<Self>;

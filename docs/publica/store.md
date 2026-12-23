@@ -94,7 +94,7 @@ biblioteca.refazer()?;
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
 
-Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
+Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
 
 Desfazer uma etiqueta nova tira só as ligações feitas ali. Se outro app também a usou, ela continua. Uma operação nova apaga o que dava para refazer. `consertar` não entra no `desfazer`: para voltar, use a cópia que ele fez.
 
@@ -137,6 +137,7 @@ if let Some(entrada) = entradas.first() {
 | Os identificadores de uma pesquisa, na ordem | `identificadores` |
 | A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
 | Quem usa um item | `usos` |
+| As etiquetas em uso, com quantos itens cada uma tem fora da lixeira | `etiquetas` |
 | O que foi feito, por qual app e quando | `historico` |
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 
@@ -159,7 +160,7 @@ while vigia.esperar(Duration::from_secs(60))? {
 # Ok::<(), Erro>(())
 ```
 
-`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte.
+`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `exemplo.md` mostra como ligar o aviso à tela.
 
 Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo de novo.
 
@@ -169,7 +170,7 @@ Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo d
 
 # Apagar
 
-`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
+`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. Se um item da lista já estiver onde deveria chegar, a resposta é `Erro::ItemInexistente` e nenhum item muda: leia a lista de novo e tente com o que sobrou. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
 
 # Copiar, conferir e consertar
 

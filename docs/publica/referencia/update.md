@@ -3,12 +3,14 @@ Os nomes e os tipos de `rookery::update`, tirados do código. O guia `update.md`
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Clone, Copy, Debug)]
 pub struct Ajustes<'a> {
     pub endereco: &'a str,
     pub versao: &'a str,
     pub chave: &'a str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Andamento {
     Baixando { recebidos: u64, total: u64 },
     Extraindo,
@@ -16,6 +18,7 @@ pub enum Andamento {
     Gravando,
 }
 
+#[derive(Clone, Debug)]
 pub struct Atualizador { .. }
 impl Atualizador {
     pub fn novo(ajustes: &Ajustes<'_>, estado: impl Into<PathBuf>) -> Result<Self, Erro>;
@@ -27,6 +30,7 @@ impl Atualizador {
     pub fn receber_texto(&self) -> Result<Option<String>, Erro>;
 }
 
+#[derive(Debug)]
 pub enum Erro {
     EnderecoInvalido(String),
     VersaoInvalida(String),
@@ -80,6 +84,7 @@ pub const NOME_DA_ASSINATURA: &str = "atualizacao.json.minisig";
 
 pub const NOME_DO_ANUNCIO: &str = "atualizacao.json";
 
+#[derive(Clone, Debug)]
 pub struct Novidade { .. }
 impl Novidade {
     pub fn versao(&self) -> String;
@@ -87,11 +92,13 @@ impl Novidade {
     pub const fn tamanho(&self) -> u64;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ocasiao {
     AoAbrir,
     DeRotina,
 }
 
+#[derive(Clone, Debug)]
 pub enum Procura {
     Nova(Box<Novidade>),
     EmDia,
@@ -100,11 +107,13 @@ pub enum Procura {
     SemResposta,
 }
 
+#[derive(Debug)]
 pub struct Pronta { .. }
 impl Pronta {
     pub fn trocar(self) -> Result<Trocada, Erro>;
 }
 
+#[derive(Debug)]
 pub struct Trocada { .. }
 impl Trocada {
     pub fn reabrir(self, texto: &str) -> Result<(), Erro>;

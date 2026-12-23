@@ -4,18 +4,23 @@ use std::sync::{Arc, Mutex};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, QuitMode, Render, RenderImage, Styled, Task, Window, WindowOptions, div,
+    KeyBinding, Menu, MenuItem, ParentElement, QuitMode, Render, RenderImage, Styled, Task,
+    TitlebarOptions, Window, WindowOptions, actions, div, point, px,
 };
 use image::Frame;
-use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, Leitor, Ordem};
+use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Ordem};
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
-    Acervo, Botao, Busca, ComTema, Estado, EventoDoMosaico, Icone, ItemDeNavegacao, Legenda,
-    Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio, acoes, iniciar, trocar_modo,
+    Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
+    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio,
+    acoes, iniciar, trocar_modo,
 };
 use rookery::{preview, search};
 
 const LADO_DA_PREVIA: u32 = 2048;
+const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
+
+actions!(album, [Sair]);
 
 struct Foto {
     entrada: Entrada,
@@ -86,6 +91,9 @@ impl Acervo for Lista {
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
+    if Leitor::abrir(pasta)?.contar(&Consulta::default())? > 0 {
+        return Ok(());
+    }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
         if foto.path().is_file() {
             biblioteca.guardar(&foto.path())?;
@@ -107,13 +115,16 @@ fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
 
 struct Tela {
     pasta: Arc<Path>,
+    escrito: String,
     lista: Option<Arc<Lista>>,
     falha: Option<Erro>,
     foco: FocusHandle,
     busca: Entity<Busca>,
     mosaico: Entity<Mosaico>,
     previa: Entity<Previa>,
+    avisos: Entity<Avisos>,
     leitura: Task<()>,
+    gravacao: Task<()>,
     ampliacao: Task<()>,
 }
 
@@ -134,23 +145,32 @@ impl Tela {
             mosaico.esperar("Abrindo a biblioteca", cx);
             mosaico
         });
-        cx.subscribe_in(&mosaico, janela, |tela, _, evento, janela, cx| {
-            if let EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice) = evento {
-                tela.abrir_foto(*indice, janela, cx);
-            }
-        })
+        cx.subscribe_in(
+            &mosaico,
+            janela,
+            |tela, _, evento, janela, cx| match evento {
+                EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice) => {
+                    tela.abrir_foto(*indice, janela, cx);
+                }
+                EventoDoMosaico::MudouSelecao => cx.notify(),
+                EventoDoMosaico::PediuMenu(_) => {}
+            },
+        )
         .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
         let mut tela = Self {
             pasta: pasta.into(),
+            escrito: String::new(),
             lista: None,
             falha: None,
             foco,
             busca,
             mosaico,
             previa: cx.new(Previa::nova),
+            avisos: cx.new(Avisos::novos),
             leitura: Task::ready(()),
+            gravacao: Task::ready(()),
             ampliacao: Task::ready(()),
         };
         tela.guardar(fotos, janela, cx);
@@ -166,10 +186,85 @@ impl Tela {
     }
 
     fn procurar(&mut self, escrito: String, janela: &mut Window, cx: &mut Context<Self>) {
+        self.escrito = escrito;
         if self.lista.is_some() {
-            let pasta = self.pasta.clone();
-            self.ler(janela, cx, move || Lista::procurar(&pasta, &escrito));
+            self.reler(janela, cx);
         }
+    }
+
+    fn reler(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let (pasta, escrito) = (self.pasta.clone(), self.escrito.clone());
+        self.ler(janela, cx, move || Lista::procurar(&pasta, &escrito));
+    }
+
+    fn gravar(
+        &mut self,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+        trabalho: impl FnOnce(&mut Biblioteca) -> Result<(), Erro> + Send + 'static,
+        depois: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let anterior = std::mem::replace(&mut self.gravacao, Task::ready(()));
+        let pasta = self.pasta.clone();
+        self.gravacao = cx.spawn_in(janela, async move |tela, cx| {
+            anterior.await;
+            let gravando = cx.background_spawn(async move {
+                trabalho(&mut Biblioteca::abrir(&*pasta, Autor::tela("album"))?)
+            });
+            let gravou = gravando.await;
+            let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
+                match gravou {
+                    Ok(()) => depois(tela, janela, cx),
+                    Err(erro) => tela.avisar(Aviso::erro(erro.to_string()), janela, cx),
+                }
+                tela.reler(janela, cx);
+            });
+        });
+    }
+
+    fn avisar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        self.avisos
+            .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+    }
+
+    fn mandar_para_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        let Some(lista) = &self.lista else {
+            return;
+        };
+        let itens: Vec<ItemId> = self
+            .mosaico
+            .read(cx)
+            .selecao()
+            .indices()
+            .map(|indice| lista.fotos[indice].ficha.id)
+            .collect();
+        let mandados = itens.clone();
+        self.gravar(
+            janela,
+            cx,
+            move |biblioteca| biblioteca.mandar_para_lixeira(&mandados),
+            move |tela, janela, cx| tela.oferecer_volta(itens, janela, cx),
+        );
+    }
+
+    fn oferecer_volta(&mut self, itens: Vec<ItemId>, janela: &mut Window, cx: &mut Context<Self>) {
+        let frase = match itens.len() {
+            1 => "1 foto na lixeira.".to_owned(),
+            muitas => format!("{muitas} fotos na lixeira."),
+        };
+        let tela = cx.weak_entity();
+        let aviso = Aviso::novo(frase).oferecer("Desfazer", move |janela, cx| {
+            let itens = itens.clone();
+            let _a_tela_fechou = tela.update(cx, |tela, cx| {
+                tela.gravar(
+                    janela,
+                    cx,
+                    move |biblioteca| biblioteca.trazer_da_lixeira(&itens),
+                    |_, _, _| {},
+                );
+            });
+        });
+        self.avisar(aviso, janela, cx);
     }
 
     fn ler(
@@ -248,6 +343,13 @@ impl Render for Tela {
             Modo::Claro => ("Tema escuro", Modo::Escuro),
             Modo::Escuro => ("Tema claro", Modo::Claro),
         };
+        let lixeira = BotaoDeIcone::novo("lixeira", Icone::Lixeira, "Mandar para a lixeira");
+        let lixeira = if self.mosaico.read(cx).selecao().vazia() {
+            lixeira.desativado("Escolha uma foto antes.")
+        } else {
+            lixeira
+                .ao_clicar(cx.listener(|tela, _, janela, cx| tela.mandar_para_lixeira(janela, cx)))
+        };
         let moldura = Moldura::nova(Placa::nova("album"), self.conteudo())
             .na_barra(
                 ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo")
@@ -255,6 +357,7 @@ impl Render for Tela {
                     .estado(Estado::Ativo),
             )
             .ferramenta(self.busca.clone())
+            .ferramenta(lixeira)
             .ferramenta(
                 Botao::novo("tema", rotulo).ao_clicar(move |_, _, cx| trocar_modo(cx, outro)),
             );
@@ -267,6 +370,7 @@ impl Render for Tela {
             }))
             .child(moldura)
             .child(self.previa.clone())
+            .child(self.avisos.clone())
     }
 }
 
@@ -290,11 +394,39 @@ impl Acervo for Nenhuma {
     }
 }
 
+pub fn raiz(
+    biblioteca: PathBuf,
+    fotos: PathBuf,
+    janela: &mut Window,
+    cx: &mut App,
+) -> Entity<Palco> {
+    let tela = cx.new(|cx| Tela::nova(biblioteca, fotos, janela, cx));
+    cx.new(|cx| Palco::novo(tela, janela, cx))
+}
+
+fn opcoes_da_janela() -> WindowOptions {
+    let (esquerda, topo) = BOTOES_DA_JANELA;
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some("album".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(esquerda), px(topo))),
+        }),
+        ..WindowOptions::default()
+    }
+}
+
+fn ligar_o_menu(cx: &mut App) {
+    cx.on_action(|_: &Sair, cx| cx.quit());
+    cx.bind_keys([KeyBinding::new("cmd-q", Sair, None)]);
+    cx.set_menus([Menu::new("album").items([MenuItem::action("Encerrar o album", Sair)])]);
+}
+
 pub fn abrir(biblioteca: PathBuf, fotos: PathBuf, cx: &mut App) {
     iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
-    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
-        let tela = cx.new(|cx| Tela::nova(biblioteca, fotos, janela, cx));
-        cx.new(|cx| Palco::novo(tela, janela, cx))
+    ligar_o_menu(cx);
+    let abertura = cx.open_window(opcoes_da_janela(), |janela, cx| {
+        raiz(biblioteca, fotos, janela, cx)
     });
     cx.spawn(async move |cx| {
         let aberta = abertura.await;

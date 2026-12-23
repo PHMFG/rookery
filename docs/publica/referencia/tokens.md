@@ -3,18 +3,21 @@ Os nomes e os tipos de `rookery::tokens`, tirados do código. O guia `tokens.md`
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Acento {
     pub fundo: Cor,
     pub hover: Cor,
     pub sobre: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bordas {
     pub sutil: Cor,
     pub forte: Cor,
     pub amostra: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chassi {
     pub fundo: Cor,
     pub texto: Cor,
@@ -25,6 +28,7 @@ pub struct Chassi {
     pub ativo_contagem: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cor { .. }
 impl Cor {
     pub fn contraste(self, outra: Self) -> f64;
@@ -33,6 +37,7 @@ impl Cor {
     pub const fn rgba(self) -> u32;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Curva {
     pub x1: f32,
     pub y1: f32,
@@ -40,6 +45,7 @@ pub struct Curva {
     pub y2: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estilo {
     pub tamanho: f32,
     pub peso: u16,
@@ -49,6 +55,7 @@ pub struct Estilo {
 
 pub const FAMILIA: &str = "Sora";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fundos {
     pub painel: Cor,
     pub recuo: Cor,
@@ -59,6 +66,7 @@ pub struct Fundos {
     pub veu: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Marca {
     pub acento_no_claro: Acento,
     pub acento_no_escuro: Acento,
@@ -70,21 +78,25 @@ pub struct Marca {
     pub chassi_escuro: Chassi,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modo {
     Claro,
     Escuro,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selo {
     pub fundo: Cor,
     pub texto: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sinais {
     pub erro: Cor,
     pub ok: Cor,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tema {
     pub modo: Modo,
     pub fundo: Fundos,
@@ -103,6 +115,7 @@ impl Tema {
     pub const fn novo(marca: &Marca, modo: Modo) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Textos {
     pub forte: Cor,
     pub medio: Cor,

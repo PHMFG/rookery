@@ -18,3 +18,7 @@ pub use rookery_tokens as tokens;
 pub use rookery_ui as ui;
 #[cfg(feature = "update")]
 pub use rookery_update as update;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/publica/exemplo.md")]
+pub struct GuiaDoExemplo;
