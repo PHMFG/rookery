@@ -1,18 +1,19 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render,
-    SharedString, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px,
-    size,
+    SharedString, Styled, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowOptions,
+    div, px, size,
 };
 use rookery_cli::contar;
 use rookery_store::{Erro, Leitor};
 use rookery_tokens::{Marca, Modo, espaco, texto};
 use rookery_ui::{
-    Abas, Acervo, Botao, Busca, Chao, ComTema, Deslizante, Icone, Mosaico, Palco, Procurou,
-    Segmentado, Texto, Vazio, iniciar, trocar_modo,
+    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ComTema, Deslizante, Estado, Icone, Mosaico,
+    Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
 };
 
 use crate::estante::Estante;
@@ -50,6 +51,7 @@ pub(crate) struct Galeria {
     pecas: Option<Entity<Pecas>>,
     movimentos: Option<Entity<Movimentos>>,
     exemplo: Option<Entity<Exemplo>>,
+    favoritos: HashSet<usize>,
     aviso: SharedString,
     nada_achado: bool,
 }
@@ -97,7 +99,11 @@ impl Galeria {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(SemItens), cx));
+        let galeria = cx.weak_entity();
+        let mosaico = cx.new(|cx| {
+            Mosaico::novo(Arc::new(SemItens), cx)
+                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)])
+        });
         cx.observe(&mosaico, |_, _, cx| cx.notify()).detach();
         if pedido.medir {
             medicao::iniciar(mosaico.clone(), abertura, janela, cx);
@@ -117,6 +123,7 @@ impl Galeria {
             pecas: None,
             movimentos: None,
             exemplo: None,
+            favoritos: HashSet::new(),
             aviso: "Abrindo".into(),
             nada_achado: false,
         };
@@ -261,6 +268,7 @@ impl Galeria {
     ) {
         match estante {
             Ok(estante) => {
+                self.favoritos.clear();
                 self.aviso = contar(estante.total(), "item", "itens").into();
                 self.nada_achado = estante.total() == 0;
                 self.mosaico.update(cx, |mosaico, cx| {
@@ -271,6 +279,29 @@ impl Galeria {
         }
         cx.notify();
     }
+}
+
+fn estrela(galeria: &WeakEntity<Galeria>, indice: usize, cx: &App) -> BotaoDeIcone {
+    let favorito = galeria
+        .upgrade()
+        .is_some_and(|galeria| galeria.read(cx).favoritos.contains(&indice));
+    let estado = if favorito {
+        Estado::Ativo
+    } else {
+        Estado::Comum
+    };
+    let galeria = galeria.clone();
+    BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
+        .estado(estado)
+        .brilhar()
+        .ao_clicar(move |_, _, cx| {
+            let _janela_fechou = galeria.update(cx, |galeria, cx| {
+                if !galeria.favoritos.remove(&indice) {
+                    galeria.favoritos.insert(indice);
+                }
+                cx.notify();
+            });
+        })
 }
 
 fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Galeria>) {

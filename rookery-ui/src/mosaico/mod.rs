@@ -1,3 +1,4 @@
+mod acoes;
 mod arranjo;
 mod fala;
 mod gestos;
@@ -35,6 +36,7 @@ use crate::previa::Foto;
 use crate::rolagem::{BarraDeRolagem, Rolagem};
 use crate::selecao::{Escolha, Selecao};
 
+use acoes::{Acoes, camada_de_acoes, so_o_selo};
 use arranjo::{Arranjo, MARGEM, Olhar, Posto};
 use fala::{Falados, falar, ouvir_cliques};
 use gestos::{Apertado, ouvir_laco};
@@ -68,6 +70,10 @@ pub trait Acervo: Send + Sync + 'static {
 
     fn formato(&self, _indice: usize) -> String {
         String::new()
+    }
+
+    fn selo(&self, _indice: usize) -> Option<String> {
+        None
     }
 }
 
@@ -148,7 +154,11 @@ pub struct Mosaico {
     escolha: Escolha,
     apertado: Option<Apertado>,
     caminhos: Option<Caminhos>,
+    acoes: Option<Acoes>,
+    mouse: Option<Point<Pixels>>,
+    em_destaque: Option<usize>,
     foco: FocusHandle,
+    foco_das_acoes: FocusHandle,
 }
 
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
@@ -190,7 +200,11 @@ impl Mosaico {
             escolha: Escolha::default(),
             apertado: None,
             caminhos: None,
+            acoes: None,
+            mouse: None,
+            em_destaque: None,
             foco: cx.focus_handle().tab_stop(true),
+            foco_das_acoes: cx.focus_handle(),
         }
     }
 
@@ -388,6 +402,7 @@ impl Mosaico {
             .collect();
         self.abrir_da_fila(cx);
         self.primeiro_visivel = visiveis.first().map(|lugar| lugar.indice);
+        self.destacar(&visiveis, janela, cx);
         let em_foco = self.em_foco().filter(|_| foco_visivel(&self.foco, janela));
         let pinturas = self.pintar_visiveis(&visiveis, em_foco, janela, cx);
         self.contagem = Contagem {
@@ -567,6 +582,15 @@ impl Mosaico {
             texto.prepaint_as_root(lugar.origin, lugar.size.map(Into::into), janela, cx);
             texto
         });
+        let selo = (arranjo.mostra_selo() && chegada > 0.0 && self.em_destaque != Some(indice))
+            .then(|| self.acervo.selo(indice))
+            .flatten()
+            .map(|dizer| {
+                let mut selo = so_o_selo(dizer, chegada, cx);
+                let foto = posto.foto;
+                selo.prepaint_as_root(foto.origin, foto.size.map(Into::into), janela, cx);
+                selo
+            });
         Some(Pintura {
             indice,
             posto,
@@ -576,6 +600,7 @@ impl Mosaico {
             abertura: self.chegadas.andado(indice, agora),
             pouso,
             texto,
+            selo,
         })
     }
 
@@ -599,6 +624,7 @@ impl Mosaico {
 
 impl Render for Mosaico {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let moldura = div().relative().size_full();
         let falados = Falados::default();
         let a_dizer = Rc::clone(&falados);
         let area = div()
@@ -620,6 +646,8 @@ impl Render for Mosaico {
             .size_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::rodar))
+            .on_mouse_move(cx.listener(Self::passar_o_mouse))
+            .on_hover(cx.listener(Self::ao_entrar_ou_sair))
             .on_pinch(cx.listener(Self::beliscar))
             .on_key_down(cx.listener(Self::teclar))
             .on_action(cx.listener(Self::escolher_tudo))
@@ -630,10 +658,11 @@ impl Render for Mosaico {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::soltar));
         if let Some(frase) = self.espera.clone() {
             let espera = GradeEmEspera::nova("espera", self.coluna_minima, frase);
-            return area.child(match self.vista {
+            let espera = match self.vista {
                 Vista::Grade => espera.em_quadrados(),
                 Vista::Mosaico | Vista::Lista => espera,
-            });
+            };
+            return moldura.child(area.child(espera));
         }
         let mosaico = cx.entity();
         let rolagem = Rolagem {
@@ -643,9 +672,13 @@ impl Render for Mosaico {
         };
         let barra = BarraDeRolagem::nova("rolagem", rolagem)
             .ao_rolar(cx.processor(|mosaico, posicao: f64, _, cx| mosaico.rolar_ate(posicao, cx)));
-        self.com_arrasto(area, cx)
-            .child(tela(mosaico, a_dizer))
-            .child(barra)
+        let area = self
+            .com_arrasto(area, cx)
+            .child(tela(mosaico.clone(), a_dizer))
+            .child(barra);
+        moldura
+            .child(area)
+            .children(self.acoes.is_some().then(|| camada_de_acoes(mosaico)))
     }
 }
 
@@ -697,8 +730,11 @@ fn pintar(mosaico: &Entity<Mosaico>, tela: Tela, janela: &mut Window, cx: &mut A
     }
     for mut pintura in tela.pinturas {
         pintar_item(&pintura, vista, janela, cx);
-        if let Some(texto) = &mut pintura.texto {
-            texto.paint(janela, cx);
+        for por_cima in [&mut pintura.texto, &mut pintura.selo]
+            .into_iter()
+            .flatten()
+        {
+            por_cima.paint(janela, cx);
         }
     }
     if let Some(moldura) = tela.laco {

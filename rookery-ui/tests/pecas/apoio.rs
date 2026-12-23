@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent,
-    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Render,
-    Styled, TestAppContext, VisualTestContext, Window, div, px,
+    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, Styled, TestAppContext, VisualTestContext, Window, div, px,
 };
 use rookery_tokens::{Marca, Modo};
 use rookery_ui::Movimento;
@@ -138,7 +138,11 @@ pub fn clicar(cx: &mut VisualTestContext, marca: &'static str) {
 }
 
 pub fn clicar_vezes(cx: &mut VisualTestContext, marca: &'static str, vezes: usize) {
-    let position = lugar(cx, marca).center();
+    let ponto = lugar(cx, marca).center();
+    clicar_em(cx, ponto, vezes);
+}
+
+pub fn clicar_em(cx: &mut VisualTestContext, position: Point<Pixels>, vezes: usize) {
     for click_count in 1..=vezes {
         cx.simulate_event(MouseDownEvent {
             position,

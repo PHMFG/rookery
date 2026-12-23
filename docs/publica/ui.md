@@ -356,6 +356,8 @@ impl Biblioteca {
 - **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia. Dois cliques também abrem.
 - **Arrastar:** dentro do app, quem recebe trata `ItensArrastados`, como o `ItemDeNavegacao::ao_receber`. Para soltar em outro app, `Mosaico::arrastar_arquivos` diz os caminhos.
 - **Vista:** `trocar_vista` recebe uma `Vista`. `Mosaico` guarda a proporção de cada foto, `Grade` põe todas em quadros iguais e `Lista` dá uma linha a cada item. Na grade, a foto não é deformada: o que passa do quadro é cortado, com o centro à mostra. A troca mantém a seleção e o ponto da rolagem, e voltar para a vista de antes volta ao mesmo lugar. Para lembrar a vista de cada pasta, guarde o que `vista` responde. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
+- **Selo:** `Acervo::selo` escreve sobre a foto o que a pessoa precisa saber antes de abrir, como "3D" ou a duração de um vídeo. O leitor de tela lê o selo depois do nome. Na lista, ele não aparece.
+- **Ações:** `com_acoes` põe botões no canto da foto, como mostra o exemplo abaixo.
 - **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrumar` e `excluir` mantêm a rolagem, e `farejar` volta ao começo.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
 - **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Foto` de um item que vai sair, peça antes.
@@ -363,6 +365,87 @@ impl Biblioteca {
 - **Posição:** `revelar` traz um item para a tela. `rolagem`, `rolagem_maxima` e `rolar_ate` tratam a posição em pontos.
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.
 - **Nome:** o leitor de tela lê `Acervo::nome`. Sem ele, lê a posição do item.
+
+As ações de um item aparecem com o mouse sobre ele ou, pelo teclado, no item em foco. O mosaico chama a função de novo a cada desenho, então o botão mostra o estado do momento:
+
+```no_run
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
+use rookery_ui::{
+    Acervo, BotaoDeIcone, Estado, EventoDoMosaico, Icone, ItemDeMenu, Menu, Mosaico,
+};
+
+struct Album {
+    menu: Entity<Menu>,
+    mosaico: Entity<Mosaico>,
+}
+
+impl Album {
+    fn novo(fotos: Arc<dyn Acervo>, janela: &mut Window, cx: &mut Context<Self>) -> Self {
+        let favoritos = cx.new(|_| HashSet::new());
+        let entradas = [ItemDeMenu::novo("Favorito").into(), ItemDeMenu::novo("Apagar").into()];
+        let menu = cx.new(|cx| Menu::novo("Ações do item", entradas, cx));
+        let (marcados, opcoes) = (favoritos.clone(), menu.clone());
+        let mosaico = cx.new(|cx| {
+            Mosaico::novo(fotos, cx).com_acoes(move |indice, cx| {
+                let estado = if marcados.read(cx).contains(&indice) {
+                    Estado::Ativo
+                } else {
+                    Estado::Comum
+                };
+                let (marcados, opcoes) = (marcados.clone(), opcoes.clone());
+                vec![
+                    BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
+                        .estado(estado)
+                        .ao_clicar(move |_, _, cx| {
+                            marcados.update(cx, |marcados, cx| {
+                                if !marcados.remove(&indice) {
+                                    marcados.insert(indice);
+                                }
+                                cx.notify();
+                            });
+                        }),
+                    BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações").ao_clicar(
+                        move |clique, janela, cx| {
+                            let ponto = clique.position();
+                            opcoes.update(cx, |menu, cx| menu.abrir_em(ponto, janela, cx));
+                        },
+                    ),
+                ]
+            })
+        });
+        cx.observe(&favoritos, |album, _, cx| {
+            album.mosaico.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        cx.subscribe_in(&mosaico, janela, |album, _, evento, janela, cx| {
+            if let EventoDoMosaico::PediuMenu(ponto) = evento {
+                album
+                    .menu
+                    .update(cx, |menu, cx| menu.abrir_em(*ponto, janela, cx));
+            }
+        })
+        .detach();
+        Self { menu, mosaico }
+    }
+}
+
+impl Render for Album {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(self.mosaico.clone())
+            .child(self.menu.clone())
+    }
+}
+```
+
+- Clicar em uma ação não escolhe nem abre o item. Tab leva do item às ações dele, e shift Tab volta.
+- As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
+- Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
+- Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.
 
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
 

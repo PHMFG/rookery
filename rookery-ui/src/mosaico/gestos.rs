@@ -48,7 +48,7 @@ impl Mosaico {
         }
     }
 
-    fn item_em(&self, ponto: Point<Pixels>) -> Option<usize> {
+    pub(super) fn item_em(&self, ponto: Point<Pixels>) -> Option<usize> {
         if self.mudanca.is_some() || self.despedida.is_some() {
             return self
                 .vistos

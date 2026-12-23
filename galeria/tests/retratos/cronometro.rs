@@ -11,6 +11,7 @@ use rookery_ui::{
 };
 
 use crate::movimentos::fotos::Aves;
+use crate::selos::ComSelos;
 use crate::sem_janela;
 
 const LARGURA: f32 = 1280.0;
@@ -117,6 +118,28 @@ fn memoria() -> Option<f64> {
     Some(bytes / MEGA)
 }
 
+fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
+    prova
+        .cx
+        .update_window(prova.janela, |_, janela, cx| {
+            mosaico.update(cx, |mosaico, cx| {
+                mosaico.trocar_vista(Vista::Mosaico, cx);
+                mosaico.trocar_acervo(ComSelos::novas(ITENS), janela, cx);
+                mosaico.rolar_ate(0.0, cx);
+            });
+        })
+        .expect("a janela sem tela está aberta");
+    prova.cx.run_until_parked();
+    let rolado = mosaico.clone();
+    prova.medir_mudando("mosaico com selos: rolando", QUADROS_ROLANDO, move |cx| {
+        cx.update(|cx| {
+            rolado.update(cx, |mosaico, cx| {
+                mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
+            });
+        });
+    });
+}
+
 fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
     prova
         .cx
@@ -185,4 +208,5 @@ pub(crate) fn cronometrar() {
     });
     prova.medir("formação, com o cálculo de 100 mil itens", 30);
     rolar_cada_vista(&mut prova, &mosaico);
+    rolar_com_selos(&mut prova, &mosaico);
 }

@@ -63,6 +63,7 @@ impl Mosaico {
         self.laco = None;
         self.apertado = None;
         self.primeiro_visivel = None;
+        self.em_destaque = None;
         self.vistos.clear();
         self.chegadas.esquecer();
         self.pousos.clear();
