@@ -222,19 +222,22 @@ fn traduzir_texto(texto: &str, valores: &mut Vec<Value>) -> String {
 }
 
 fn traduzir_trecho(trecho: &str, valores: &mut Vec<Value>) -> String {
-    if trecho.chars().count() >= LETRAS_DO_INDICE {
-        comparar(
-            "item.ordem IN (SELECT rowid FROM busca WHERE busca MATCH ?)",
+    let (no_item, valor) = if trecho.chars().count() >= LETRAS_DO_INDICE {
+        (
+            "SELECT rowid FROM busca WHERE busca MATCH ?",
             format!("\"{}\"", trecho.replace('"', "\"\"")),
-            valores,
         )
     } else {
-        comparar(
-            "item.ordem IN (SELECT item FROM texto WHERE instr(conteudo, ?) > 0)",
+        (
+            "SELECT item FROM texto WHERE instr(conteudo, ?) > 0",
             trecho.to_owned(),
-            valores,
         )
-    }
+    };
+    valores.extend([valor, trecho.to_owned()].map(Value::from));
+    format!(
+        "item.ordem IN ({no_item}
+             UNION ALL SELECT item FROM anotacao WHERE instr(simples, ?) > 0)"
+    )
 }
 
 fn traduzir_cor(cor: [u8; 3], valores: &mut Vec<Value>) -> String {

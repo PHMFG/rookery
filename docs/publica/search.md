@@ -12,7 +12,7 @@ let achados = leitor.procurar(&escrito.com_palavras())?;
 # }
 ```
 
-Palavras soltas procuram no nome, nas etiquetas e na nota. Acento e maiúscula não fazem diferença. Aspas procuram o trecho exato, e um `-` na frente tira o que combina.
+Palavras soltas procuram no nome, nas etiquetas, na nota e nas anotações. Acento e maiúscula não fazem diferença. Aspas procuram o trecho exato, e um `-` na frente tira o que combina.
 
 | Filtro | Também aceita | O que faz |
 | :- | :- | :- |
@@ -69,7 +69,7 @@ O que fica abaixo de `parecido` vai para `menos_parecidos`, para o app esconder 
 
 Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example procurar -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
 
-`parecidos` acha o que se parece com um item, sem trazer o próprio. `porque` diz se o motivo foi o nome, uma etiqueta, a nota ou o conteúdo.
+`parecidos` acha o que se parece com um item, sem trazer o próprio. `porque` diz se o motivo foi o nome, uma etiqueta, a nota, uma anotação ou o conteúdo.
 
 # Manter o índice em dia
 
@@ -82,7 +82,7 @@ Cada item pode ter duas leituras, e vale a que combinar melhor com a busca:
 | A aparência | A foto, um quadro do vídeo, o modelo 3D desenhado, a primeira página do PDF | Quando o arquivo muda |
 | A descrição | O nome, as etiquetas e a nota. De PDF, TXT e Markdown, também o começo do texto | Quando um deles muda, sem ler a imagem de novo |
 
-Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como `IMG_0042` não diz nada.
+Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como `IMG_0042` não diz nada. As anotações presas à imagem não entram na descrição: só a busca por palavras as encontra.
 
 ```no_run
 # use rookery_search::{Falta, Indice, por_em_dia};

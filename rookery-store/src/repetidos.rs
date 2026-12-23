@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::anotacao::copiar_anotacoes;
 use crate::assinatura::{Assinatura, Esboco, LUZ_DIFERENTE};
 use crate::historico::Registro;
 use crate::leitura::Acao;
@@ -283,6 +284,7 @@ impl Biblioteca {
                         .prepare_cached(soma)?
                         .execute(params![fica, sai])?;
                 }
+                copiar_anotacoes(registro, *sai, fica)?;
                 registro.anotar(*sai, Acao::FoiParaLixeira)?;
             }
             registro.refazer_texto(fica)?;
