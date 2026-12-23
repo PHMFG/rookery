@@ -11,7 +11,7 @@ struct Migracao {
     sql: &'static str,
 }
 
-const MIGRACOES: [Migracao; 2] = [
+const MIGRACOES: [Migracao; 3] = [
     Migracao {
         versao: 1,
         minima: 1,
@@ -21,6 +21,11 @@ const MIGRACOES: [Migracao; 2] = [
         versao: 2,
         minima: 2,
         sql: include_str!("migracoes/2.sql"),
+    },
+    Migracao {
+        versao: 3,
+        minima: 2,
+        sql: include_str!("migracoes/3.sql"),
     },
 ];
 
@@ -133,19 +138,19 @@ mod testes {
     const SEGUNDA_VERSAO: &str = include_str!("migracoes/2.sql");
 
     const ACRESCENTA: Migracao = Migracao {
-        versao: 3,
+        versao: 4,
         minima: 2,
         sql: "ALTER TABLE item ADD COLUMN cheiro TEXT",
     };
 
     const INCOMPATIVEL: Migracao = Migracao {
-        versao: 4,
-        minima: 4,
+        versao: 5,
+        minima: 5,
         sql: "ALTER TABLE item ADD COLUMN gosto TEXT",
     };
 
     const QUEBRADA: Migracao = Migracao {
-        versao: 3,
+        versao: 4,
         minima: 2,
         sql: "ALTER TABLE item ADD COLUMN cheiro TEXT; INSERT INTO nada VALUES (1)",
     };
@@ -169,7 +174,7 @@ mod testes {
     #[test]
     fn biblioteca_da_versao_1_ganha_o_formato_novo_sem_perder_nada() {
         let pasta = tempfile::tempdir().unwrap();
-        let [primeira, _] = MIGRACOES;
+        let [primeira, ..] = MIGRACOES;
         let mut conexao = banco(pasta.path(), &[primeira]);
         for (impressao, extensao, largura) in [
             ([1_u8; 32], "png", 10),
@@ -229,9 +234,9 @@ mod testes {
         let pasta = tempfile::tempdir().unwrap();
         let mut conexao = banco(pasta.path(), &MIGRACOES);
         aplicar(&mut conexao, pasta.path(), &com(ACRESCENTA)).unwrap();
-        assert_eq!(versoes(&conexao), (3, 2));
-        let copia = Connection::open(pasta.path().join("copias/rookery-v2.db")).unwrap();
-        assert_eq!(versoes(&copia), (2, 2));
+        assert_eq!(versoes(&conexao), (4, 2));
+        let copia = Connection::open(pasta.path().join("copias/rookery-v3.db")).unwrap();
+        assert_eq!(versoes(&copia), (3, 2));
     }
 
     #[test]
@@ -239,7 +244,7 @@ mod testes {
         let pasta = tempfile::tempdir().unwrap();
         let mut conexao = banco(pasta.path(), &MIGRACOES);
         assert!(aplicar(&mut conexao, pasta.path(), &com(QUEBRADA)).is_err());
-        assert_eq!(versoes(&conexao), (2, 2));
+        assert_eq!(versoes(&conexao), (3, 2));
         assert!(!conexao.column_exists(None, "item", "cheiro").unwrap());
     }
 
@@ -248,7 +253,7 @@ mod testes {
         let pasta = tempfile::tempdir().unwrap();
         let mut conexao = banco(pasta.path(), &com(ACRESCENTA));
         assert!(atualizar(&mut conexao, pasta.path()).is_ok());
-        assert_eq!(versoes(&conexao), (3, 2));
+        assert_eq!(versoes(&conexao), (4, 2));
     }
 
     #[test]
@@ -262,8 +267,8 @@ mod testes {
             assert!(matches!(
                 resposta,
                 Err(Erro::AppAntigo {
-                    biblioteca: 4,
-                    app: 2
+                    biblioteca: 5,
+                    app: 3
                 })
             ));
         }
