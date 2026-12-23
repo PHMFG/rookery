@@ -267,7 +267,8 @@ function desdobrar(folha, conteudo) {
 async function anoitecer(trocar, escurece) {
   if (!document.startViewTransition || reduzido.matches) return trocar();
   const troca = document.startViewTransition(trocar);
-  await troca.ready;
+  const comecou = await troca.ready.then(() => true, () => false);
+  if (!comecou) return;
   document.documentElement.animate(
     mascaras({ altura: innerHeight, sobe: escurece, largura: 16, batidas: 36, andar: CURVA_S }),
     { duration: 36 * BATIDA, fill: 'both', pseudoElement: '::view-transition-new(root)' },

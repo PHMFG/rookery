@@ -138,6 +138,15 @@ mod testes {
     }
 
     #[test]
+    fn o_tema_e_guardado_antes_do_movimento_que_o_navegador_pode_pular() {
+        let codigo = include_str!("../../../docs/site/site.js");
+        let guardar = codigo.find("lembrar('tema', novo)");
+        let mover = codigo.find("anoitecer(");
+        assert!(guardar.is_some() && mover.is_some());
+        assert!(guardar < mover);
+    }
+
+    #[test]
     fn todo_icone_do_menu_existe() {
         assert!(icones().is_ok());
     }
