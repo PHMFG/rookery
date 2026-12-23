@@ -1,7 +1,8 @@
 use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, Render, SharedString, Window};
 use rookery_ui::{
-    Botao, BotaoDeIcone, Busca, Campo, CampoNumerico, Chave, Destaque, Estado, Icone, Interruptor,
-    LinhaDeAjuste, MarcaDeSelecao, Marcacao, Segmentado, Seletor, Tamanho,
+    AreaDeTexto, Botao, BotaoDeIcone, Busca, Campo, CampoNumerico, Chave, Deslizante, Destaque,
+    Estado, Icone, Interruptor, LinhaDeAjuste, MarcaDeSelecao, Marcacao, Medidor, Segmentado,
+    Seletor, Tamanho,
 };
 
 use super::{com_largura, grupo, linha};
@@ -16,7 +17,10 @@ pub(super) struct Controles {
     busca: Entity<Busca>,
     seletor: Entity<Seletor>,
     seletor_parado: Entity<Seletor>,
+    notas: Entity<AreaDeTexto>,
     vista: usize,
+    tamanho: f32,
+    nota: u8,
     chave: Chave,
     marcacao: Marcacao,
     favorito: Estado,
@@ -49,7 +53,13 @@ impl Controles {
                 seletor.desativar(MOTIVO, cx);
                 seletor
             }),
+            notas: cx.new(|cx| {
+                AreaDeTexto::nova("Notas", cx)
+                    .com_texto("Gralha-azul no alto da araucária.\nFoto de manhã.", cx)
+            }),
             vista: 0,
+            tamanho: 180.0,
+            nota: 3,
             chave: Chave::Ligada,
             marcacao: Marcacao::Parcial,
             favorito: Estado::Ativo,
@@ -143,6 +153,33 @@ impl Controles {
         marcas
     }
 
+    fn deslizante(&self, cx: &mut Context<Self>) -> Deslizante {
+        Deslizante::novo(
+            "tamanho",
+            "Tamanho das miniaturas",
+            self.tamanho,
+            120.0..=320.0,
+        )
+        .passo(10.0)
+        .dizer(|pontos| format!("{pontos:.0} pontos"))
+        .ao_mudar(cx.processor(|controles, novo, _, cx| {
+            controles.tamanho = novo;
+            cx.notify();
+        }))
+    }
+
+    fn medidores(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        vec![
+            Medidor::novo("nota", "Nota", self.nota)
+                .ao_mudar(cx.processor(|controles, nova, _, cx| {
+                    controles.nota = nova;
+                    cx.notify();
+                }))
+                .into_any_element(),
+            Medidor::novo("semelhanca", "Semelhança", 4).into_any_element(),
+        ]
+    }
+
     fn segmentado(&self, cx: &mut Context<Self>) -> AnyElement {
         Segmentado::novo("vista", "Vista", self.vista)
             .opcao_com_icone(Icone::Mosaico, "Mosaico")
@@ -172,6 +209,7 @@ impl Render for Controles {
                     com_largura(self.parado.clone()),
                 ],
             ),
+            linha("Área de texto", vec![com_largura(self.notas.clone())]),
             linha("Campo numérico", vec![com_largura(self.numero.clone())]),
             linha("Busca", vec![com_largura(self.busca.clone())]),
             linha(
@@ -182,6 +220,8 @@ impl Render for Controles {
                 ],
             ),
             linha("Segmentado", vec![self.segmentado(cx)]),
+            linha("Deslizante", vec![com_largura(self.deslizante(cx))]),
+            linha("Medidor", self.medidores(cx)),
             linha("Interruptor", self.chaves(cx)),
             linha("Marca de seleção", self.marcas(cx)),
             linha("Linha de ajuste", vec![com_largura(ajuste)]),

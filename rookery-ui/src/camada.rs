@@ -1,9 +1,11 @@
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Edges, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Point, Position, Size, Style, Window, point,
-    px, size,
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, Edges, Element, ElementId,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Position, Size,
+    Style, Window, point, px, size,
 };
 use rookery_tokens::espaco;
+
+use crate::aparencia::{Papel, papel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Camada {
@@ -19,6 +21,8 @@ pub(crate) enum Posicao {
     AbaixoComAMesmaLargura,
     AoLado,
     Ponto(Point<Pixels>),
+    EmVolta(f32),
+    NaBase { descida: f32 },
     JanelaInteira,
 }
 
@@ -40,6 +44,11 @@ impl Posicao {
     fn espaco(self, alvo: Bounds<Pixels>, tela: Size<Pixels>) -> Size<AvailableSpace> {
         match self {
             Self::JanelaInteira => tela.map(AvailableSpace::Definite),
+            Self::EmVolta(folga) => alvo.dilate(px(folga)).size.map(AvailableSpace::Definite),
+            Self::NaBase { .. } => size(
+                AvailableSpace::Definite(alvo.size.width - px(2.0 * espaco::E16)),
+                AvailableSpace::MaxContent,
+            ),
             Self::AbaixoComAMesmaLargura => size(
                 AvailableSpace::Definite(alvo.size.width),
                 AvailableSpace::MaxContent,
@@ -59,6 +68,13 @@ impl Posicao {
         let vao = px(espaco::E4);
         let origem = match self {
             Self::JanelaInteira => return Point::default(),
+            Self::EmVolta(folga) => return alvo.dilate(px(folga)).origin,
+            Self::NaBase { descida } => {
+                return point(
+                    (alvo.center().x - tamanho.width / 2.0).round(),
+                    alvo.bottom() - px(espaco::E16) - tamanho.height + px(descida),
+                );
+            }
             Self::Abaixo | Self::AbaixoComAMesmaLargura => point(
                 alvo.left(),
                 do_lado_que_cabe(
@@ -83,6 +99,13 @@ impl Posicao {
             dentro(origem.x, tamanho.width, tela.width),
             dentro(origem.y, tamanho.height, tela.height),
         )
+    }
+
+    fn mascara(self, alvo: Bounds<Pixels>) -> Option<ContentMask<Pixels>> {
+        match self {
+            Self::NaBase { descida } if descida != 0.0 => Some(ContentMask { bounds: alvo }),
+            _ => None,
+        }
     }
 }
 
@@ -136,13 +159,18 @@ impl Element for Suspenso {
         janela: &mut Window,
         cx: &mut App,
     ) {
-        let Some(mut conteudo) = self.conteudo.take() else {
+        let Some(mut conteudo) = self
+            .conteudo
+            .take()
+            .filter(|_| papel(cx) != Some(Papel::Fantasma))
+        else {
             return;
         };
         let tela = janela.viewport_size();
         let tamanho = conteudo.layout_as_root(self.posicao.espaco(alvo, tela), janela, cx);
         let origem = self.posicao.origem(alvo, tamanho, tela);
-        janela.defer_draw(conteudo, origem, self.camada as usize, None);
+        let mascara = self.posicao.mascara(alvo);
+        janela.defer_draw(conteudo, origem, self.camada as usize, mascara);
     }
 
     fn paint(
@@ -191,6 +219,16 @@ mod testes {
     fn submenu_vira_para_a_esquerda_na_borda() {
         let origem = Posicao::AoLado.origem(botao(360.0, 20.0), menu(), TELA);
         assert_eq!(origem.x, px(176.0));
+    }
+
+    #[test]
+    fn na_base_fica_no_meio_a_dezesseis_da_borda() {
+        let painel = Bounds::new(point(px(100.0), px(0.0)), size(px(300.0), px(200.0)));
+        let em = |descida| Posicao::NaBase { descida }.origem(painel, menu(), TELA);
+        assert_eq!(em(0.0), point(px(160.0), px(84.0)));
+        assert_eq!(em(60.0), point(px(160.0), px(144.0)));
+        assert!(Posicao::NaBase { descida: 0.0 }.mascara(painel).is_none());
+        assert!(Posicao::NaBase { descida: 9.0 }.mascara(painel).is_some());
     }
 
     #[test]

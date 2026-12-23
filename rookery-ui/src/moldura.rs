@@ -1,17 +1,23 @@
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, deferred, div, px,
+    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, deferred, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{altura, curva, espaco, raio, tempo};
 
-use crate::aparencia::{ComTema, com_estilo, glifo, tinta};
+use crate::aparencia::{ComTema, tinta};
 use crate::camada::Camada;
+use crate::chao::Chao;
 use crate::medida;
 use crate::menu::cortina;
+use crate::movimento::compasso::{agora, no_proximo_quadro, parado};
+use crate::movimento::marcha::Deslize;
+use crate::revoada::{GlifoDaPlaca, NomeDaPlaca};
+use crate::rolagem::{BarraDeRolagem, alca_de_rolagem};
 use crate::teclado::Fechar;
 
 const LARGURA_DO_INSPETOR: f32 = 1120.0;
@@ -49,6 +55,29 @@ pub enum PorCima {
     Inspetor,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Coluna {
+    #[default]
+    Aberta,
+    Recolhida,
+}
+
+impl Coluna {
+    pub fn outra(self) -> Self {
+        match self {
+            Self::Aberta => Self::Recolhida,
+            Self::Recolhida => Self::Aberta,
+        }
+    }
+
+    fn fim(self) -> f32 {
+        match self {
+            Self::Aberta => 1.0,
+            Self::Recolhida => 0.0,
+        }
+    }
+}
+
 #[derive(IntoElement)]
 pub struct Placa {
     nome: SharedString,
@@ -78,12 +107,8 @@ impl RenderOnce for Placa {
             .items_center()
             .h(px(altura::CONTROLE))
             .gap(px(espaco::E8))
-            .child(glifo(cx).na_placa(tema.sobre_acento))
-            .child(
-                com_estilo(div(), texto::MARCA_PEQUENA)
-                    .text_color(tinta(tema.sobre_acento))
-                    .child(self.nome.clone()),
-            );
+            .child(GlifoDaPlaca::novo(tema.sobre_acento))
+            .child(NomeDaPlaca::novo("nome-da-placa".into(), self.nome.clone()));
         let placa = div()
             .id("placa")
             .role(Role::Banner)
@@ -92,8 +117,8 @@ impl RenderOnce for Placa {
             .flex_none()
             .w_full()
             .justify_between()
-            .rounded(px(raio::PAINEL))
-            .bg(tinta(tema.acento))
+            .relative()
+            .child(Chao::novo(|tema| tema.acento).raio(raio::PAINEL).da_placa())
             .on_mouse_down(MouseButton::Left, mover_janela)
             .child(assinatura)
             .child(div().flex().gap(px(espaco::E2)).children(self.acoes));
@@ -133,6 +158,8 @@ pub struct Moldura {
     painel: AnyElement,
     inspetor: Option<AnyElement>,
     por_cima: PorCima,
+    lateral: Coluna,
+    detalhes: Coluna,
     ao_recolher: Option<AoRecolher>,
 }
 
@@ -145,6 +172,8 @@ impl Moldura {
             painel: painel.into_any_element(),
             inspetor: None,
             por_cima: PorCima::Nada,
+            lateral: Coluna::Aberta,
+            detalhes: Coluna::Aberta,
             ao_recolher: None,
         }
     }
@@ -169,6 +198,16 @@ impl Moldura {
         self
     }
 
+    pub fn coluna_lateral(mut self, coluna: Coluna) -> Self {
+        self.lateral = coluna;
+        self
+    }
+
+    pub fn coluna_do_inspetor(mut self, coluna: Coluna) -> Self {
+        self.detalhes = coluna;
+        self
+    }
+
     pub fn ao_recolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.ao_recolher = Some(Rc::new(acao));
         self
@@ -178,22 +217,41 @@ impl Moldura {
 impl RenderOnce for Moldura {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let painel = painel(self.ferramentas, self.painel, quebra, cx);
-        let inspetor = self.inspetor.map(|conteudo| inspetor(conteudo, cx));
+        let lateral = (quebra >= Quebra::Media)
+            .then(|| Asa::da("lateral", self.lateral, medida::BARRA, janela, cx));
+        let detalhes = (quebra == Quebra::Larga && self.inspetor.is_some())
+            .then(|| Asa::da("detalhes", self.detalhes, medida::INSPETOR, janela, cx));
+        let recuo_das_ferramentas = match quebra {
+            Quebra::Estreita => LUGAR_DOS_BOTOES_DA_JANELA,
+            Quebra::Compacta => espaco::E8,
+            Quebra::Media | Quebra::Larga => {
+                let fechada = lateral.map_or(0.0, |asa| 1.0 - asa.aberta.clamp(0.0, 1.0));
+                espaco::E8 + (LUGAR_DOS_BOTOES_DA_JANELA - espaco::E8) * fechada
+            }
+        };
+        let painel = painel(self.ferramentas, self.painel, recuo_das_ferramentas);
+        let inspetor = self.inspetor.map(|conteudo| {
+            let rolagem = alca_de_rolagem("rolagem-do-inspetor".into(), janela, cx);
+            inspetor(conteudo, &rolagem)
+        });
         let (no_topo, na_lateral) = match quebra {
             Quebra::Compacta => (Some(self.placa), None),
             Quebra::Estreita | Quebra::Media | Quebra::Larga => (None, Some(self.placa)),
         };
-        let barra = barra(na_lateral, self.barra);
+        let rolagem = alca_de_rolagem("rolagem-da-barra".into(), janela, cx);
+        let barra = barra(na_lateral, self.barra, &rolagem);
         let (barra_fixa, barra_solta) = if quebra >= Quebra::Media {
-            (Some(barra), None)
+            (lateral.and_then(|asa| asa.vestir(barra, 0.0)), None)
         } else {
             let mostrada = (self.por_cima == PorCima::Barra)
                 .then(|| barra.p(px(espaco::E8)).bg(tinta(cx.tema().chassi.fundo)));
             (None, mostrada)
         };
         let (inspetor_fixo, inspetor_solto) = if quebra == Quebra::Larga {
-            (inspetor, None)
+            let vestido = inspetor
+                .zip(detalhes)
+                .and_then(|(inspetor, asa)| asa.vestir(inspetor, espaco::E8));
+            (vestido, None)
         } else {
             (
                 None,
@@ -217,6 +275,8 @@ impl RenderOnce for Moldura {
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
+                .ml(px(lateral.map_or(0.0, Asa::invasao)))
+                .mr(px(detalhes.map_or(0.0, Asa::invasao)))
                 .child(painel)
                 .children(fechar.clone().map(|recolher| {
                     cortina(Camada::Recolhido, move |janela, cx| recolher(janela, cx))
@@ -225,12 +285,14 @@ impl RenderOnce for Moldura {
         div()
             .id("moldura")
             .size_full()
+            .relative()
             .flex()
-            .gap(px(espaco::E8))
             .p(px(espaco::E8))
-            .bg(tinta(cx.tema().chassi.fundo))
+            .child(Chao::novo(|tema| tema.chassi.fundo))
             .on_mouse_down(MouseButton::Left, mover_janela)
-            .when(quebra == Quebra::Compacta, Styled::flex_col)
+            .when(quebra == Quebra::Compacta, |moldura| {
+                moldura.flex_col().gap(px(espaco::E8))
+            })
             .when_some(fechar, |moldura, recolher| {
                 moldura.on_action(move |_: &Fechar, janela, cx| recolher(janela, cx))
             })
@@ -245,42 +307,126 @@ fn regiao(id: &'static str, papel: Role, nome: &'static str) -> Stateful<Div> {
     div().id(id).role(papel).aria_label(nome).flex().flex_col()
 }
 
-fn barra(placa: Option<Placa>, itens: Vec<AnyElement>) -> Stateful<Div> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Batida {
+    de: f32,
+    deslize: Deslize,
+}
+
+struct Recolhimento {
+    coluna: Coluna,
+    batida: Option<Batida>,
+}
+
+impl Recolhimento {
+    fn aberta(&self, agora: Instant) -> f32 {
+        let fim = self.coluna.fim();
+        self.batida.map_or(fim, |batida| {
+            let andado = batida.deslize.andado(curva::MOLA_CURTA, agora);
+            batida.de + (fim - batida.de) * andado
+        })
+    }
+
+    fn mudar(&mut self, coluna: Coluna, agora: Instant, parado: bool) {
+        if coluna != self.coluna {
+            let de = self.aberta(agora);
+            self.batida = (!parado).then_some(Batida {
+                de,
+                deslize: Deslize::novo(tempo::RESPOSTA, agora),
+            });
+            self.coluna = coluna;
+        }
+        self.batida = self.batida.filter(|batida| !batida.deslize.acabou(agora));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Asa {
+    aberta: f32,
+    largura: f32,
+}
+
+impl Asa {
+    fn da(
+        id: &'static str,
+        coluna: Coluna,
+        largura: f32,
+        janela: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let recolhimento = janela.use_keyed_state(id, cx, |_, _| Recolhimento {
+            coluna,
+            batida: None,
+        });
+        let (agora, parado) = (agora(cx), parado(cx));
+        let (aberta, andando) = recolhimento.update(cx, |recolhimento, _| {
+            recolhimento.mudar(coluna, agora, parado);
+            (recolhimento.aberta(agora), recolhimento.batida.is_some())
+        });
+        if andando {
+            no_proximo_quadro(janela);
+        }
+        Self { aberta, largura }
+    }
+
+    fn lugar(self) -> f32 {
+        self.aberta * (self.largura + espaco::E8)
+    }
+
+    fn invasao(self) -> f32 {
+        self.lugar().min(0.0)
+    }
+
+    fn vestir(self, coluna: Stateful<Div>, recuo: f32) -> Option<Div> {
+        (self.aberta != 0.0).then(|| {
+            div()
+                .flex_none()
+                .h_full()
+                .w(px(self.lugar().max(0.0)))
+                .child(coluna.h_full().ml(px(recuo)).w(px(self.largura)))
+        })
+    }
+}
+
+fn barra(placa: Option<Placa>, itens: Vec<AnyElement>, rolagem: &ScrollHandle) -> Stateful<Div> {
     regiao("barra", Role::Navigation, "Barra lateral")
         .flex_none()
         .rounded(px(raio::PAINEL))
         .children(placa)
         .child(
             div()
-                .id("itens")
+                .relative()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .w(px(medida::BARRA))
-                .gap(px(espaco::E2))
-                .py(px(espaco::E8))
-                .overflow_y_scroll()
-                .children(itens),
+                .child(
+                    div()
+                        .id("itens")
+                        .track_scroll(rolagem)
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .w(px(medida::BARRA))
+                        .gap(px(espaco::E2))
+                        .py(px(espaco::E8))
+                        .overflow_y_scroll()
+                        .children(itens),
+                )
+                .child(BarraDeRolagem::da_alca("rolagem", rolagem)),
         )
 }
 
-fn painel(
-    ferramentas: Vec<AnyElement>,
-    conteudo: AnyElement,
-    quebra: Quebra,
-    cx: &App,
-) -> Stateful<Div> {
+fn painel(ferramentas: Vec<AnyElement>, conteudo: AnyElement, recuo: f32) -> Stateful<Div> {
     let ferramentas = regiao("ferramentas", Role::Toolbar, "Ferramentas")
         .flex_none()
         .flex_row()
         .items_center()
         .gap(px(espaco::E8))
         .h(px(medida::FAIXA))
-        .px(px(espaco::E8))
-        .when(quebra == Quebra::Estreita, |ferramentas| {
-            ferramentas.pl(px(LUGAR_DOS_BOTOES_DA_JANELA))
-        })
+        .pl(px(recuo))
+        .pr(px(espaco::E8))
         .on_mouse_down(MouseButton::Left, mover_janela)
         .children(ferramentas);
     regiao("painel", Role::Main, "Conteúdo")
@@ -288,21 +434,29 @@ fn painel(
         .flex_1()
         .min_w_0()
         .min_h_0()
-        .rounded(px(raio::PAINEL))
-        .bg(tinta(cx.tema().fundo.painel))
+        .relative()
+        .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
         .child(ferramentas)
         .child(div().relative().flex_1().min_h_0().child(conteudo))
 }
 
-fn inspetor(conteudo: AnyElement, cx: &App) -> Stateful<Div> {
+fn inspetor(conteudo: AnyElement, rolagem: &ScrollHandle) -> Stateful<Div> {
     regiao("inspetor", Role::Complementary, "Inspetor")
         .flex_none()
         .w(px(medida::INSPETOR))
         .p(px(espaco::E16))
-        .rounded(px(raio::PAINEL))
-        .bg(tinta(cx.tema().fundo.painel))
-        .overflow_y_scroll()
-        .child(conteudo)
+        .relative()
+        .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
+        .child(
+            div()
+                .id("detalhes")
+                .track_scroll(rolagem)
+                .relative()
+                .size_full()
+                .overflow_y_scroll()
+                .child(conteudo),
+        )
+        .child(BarraDeRolagem::da_alca("rolagem", rolagem))
 }
 
 fn por_cima(coluna: Stateful<Div>) -> impl IntoElement {
@@ -320,6 +474,27 @@ fn por_cima(coluna: Stateful<Div>) -> impl IntoElement {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_borda_passa_um_pouco_do_ponto_e_volta() {
+        let inicio = Instant::now();
+        let mut lateral = Recolhimento {
+            coluna: Coluna::Aberta,
+            batida: None,
+        };
+        lateral.mudar(Coluna::Recolhida, inicio, false);
+        let em = |ms| {
+            let aberta = lateral.aberta(inicio + std::time::Duration::from_millis(ms));
+            Asa {
+                aberta,
+                largura: medida::BARRA,
+            }
+            .lugar()
+        };
+        assert_eq!((em(0), em(333)), (192.0, 0.0));
+        let menor = (0..=33).map(|passo| em(passo * 10)).fold(0.0, f32::min);
+        assert!(menor < -1.0 && menor > -espaco::E8, "{menor}");
+    }
 
     #[test]
     fn cada_faixa_de_largura_tem_a_sua_quebra() {

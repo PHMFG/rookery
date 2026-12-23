@@ -7,12 +7,16 @@ use gpui::{
 use rookery_tokens::{altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::desdobra::{Desdobra, Folha};
 use crate::medida;
+use crate::movimento::compasso::agora;
+use crate::movimento::entrada::surgir;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Dica {
     nome: SharedString,
     atalho: Option<SharedString>,
+    desdobra: Desdobra,
 }
 
 struct OutraAcabouDeFechar;
@@ -24,6 +28,7 @@ impl Dica {
         Self {
             nome: nome.into(),
             atalho: None,
+            desdobra: Desdobra::pronta(),
         }
     }
 
@@ -33,8 +38,12 @@ impl Dica {
     }
 
     pub fn ao_passar(self) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-        move |_, cx| {
-            let dica = cx.new(|_| self.clone());
+        move |janela, cx| {
+            let desdobra = Desdobra::da_mao(janela, cx);
+            let dica = cx.new(|_| Self {
+                desdobra,
+                ..self.clone()
+            });
             cx.observe_release(&dica, |_, cx| anotar_fechamento(cx))
                 .detach();
             dica.into()
@@ -66,23 +75,37 @@ fn anotar_fechamento(cx: &mut App) {
 }
 
 impl Render for Dica {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        balao(self.nome.clone(), self.atalho.clone(), cx)
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.desdobra.acompanhar(1, janela, cx);
+        balao(self.nome.clone(), self.atalho.clone(), self.desdobra, cx)
     }
 }
 
-pub(crate) fn balao(nome: SharedString, atalho: Option<SharedString>, cx: &App) -> Div {
+pub(crate) fn balao(
+    nome: SharedString,
+    atalho: Option<SharedString>,
+    desdobra: Desdobra,
+    cx: &App,
+) -> Div {
     let tema = cx.tema();
-    com_estilo(div(), texto::ROTULO_PEQUENO)
+    let folha = Folha {
+        raio: raio::CONTROLE,
+        fundo: tema.fundo.inverso,
+        borda: None,
+    };
+    let conteudo = com_estilo(div(), texto::ROTULO_PEQUENO)
         .flex()
         .items_center()
         .gap(px(espaco::E8))
-        .h(px(altura::CONTROLE))
-        .px(px(espaco::E8))
-        .rounded(px(raio::CONTROLE))
-        .bg(tinta(tema.fundo.inverso))
         .text_color(tinta(tema.texto.inverso))
         .whitespace_nowrap()
         .child(nome)
-        .children(atalho)
+        .children(atalho);
+    desdobra
+        .abrir(folha, cx)
+        .flex()
+        .items_center()
+        .h(px(altura::CONTROLE))
+        .px(px(espaco::E8))
+        .child(surgir(conteudo, desdobra.chegada_da_linha(0, agora(cx))))
 }

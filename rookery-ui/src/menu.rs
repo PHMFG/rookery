@@ -6,15 +6,19 @@ use gpui::{
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::camada::{Camada, Posicao, suspender};
+use crate::desdobra::{Desdobra, superficie};
 use crate::divisor::{Divisor, TituloDeGrupo};
 use crate::icone::Icone;
 use crate::medida;
+use crate::movimento::compasso::agora;
+use crate::movimento::entrada::{Tardio, surgir};
+use crate::movimento::fundo::{Fundo, Tons};
 use crate::peca::{Estado, Uso, desativar};
-use crate::superficie::superficie;
+use crate::rolagem::{BarraDeRolagem, alca_de_rolagem};
 use crate::teclado::{Fechar, Sentido, vizinho};
 
 type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -132,11 +136,19 @@ struct Submenu {
     destaque: Option<usize>,
 }
 
+struct Linha {
+    nivel: Nivel,
+    indice: usize,
+    destaque: Estado,
+    andado: f32,
+}
+
 struct Aberto {
     posicao: Posicao,
     destaque: Option<usize>,
     submenu: Option<Submenu>,
     antes: Option<FocusHandle>,
+    desdobra: Desdobra,
 }
 
 pub struct Menu {
@@ -203,6 +215,7 @@ impl Menu {
             destaque: None,
             submenu: None,
             antes,
+            desdobra: Desdobra::da_mao(janela, cx),
         });
         self.foco.focus(janela, cx);
         cx.notify();
@@ -439,25 +452,37 @@ impl Menu {
             Nivel::Submenu => &self.foco_do_submenu,
         };
         let limite = janela.viewport_size().height - px(2.0 * espaco::E8);
+        let desdobra = match nivel {
+            Nivel::Primeiro => self.desdobra(),
+            Nivel::Submenu => Desdobra::pronta(),
+        };
+        desdobra.acompanhar(entradas.len(), janela, cx);
+        let agora = agora(cx);
         let mostradas: Vec<AnyElement> = entradas
             .iter()
             .enumerate()
-            .map(|(indice, entrada)| match entrada {
-                Entrada::Divisor => Divisor.into_any_element(),
-                Entrada::Grupo(nome) => TituloDeGrupo::novo(nome.clone()).into_any_element(),
-                Entrada::Item(item) => self
-                    .linha(
-                        nivel,
-                        indice,
-                        item,
-                        Estado::from(destaque == Some(indice)),
-                        janela,
-                        cx,
-                    )
-                    .into_any_element(),
+            .map(|(indice, entrada)| {
+                let andado = desdobra.chegada_da_linha(indice, agora);
+                match entrada {
+                    Entrada::Divisor => Tardio::novo(Divisor, andado > 0.0).into_any_element(),
+                    Entrada::Grupo(nome) => {
+                        surgir(div().child(TituloDeGrupo::novo(nome.clone())), andado)
+                            .into_any_element()
+                    }
+                    Entrada::Item(item) => {
+                        let destaque = Estado::from(destaque == Some(indice));
+                        let linha = Linha {
+                            nivel,
+                            indice,
+                            destaque,
+                            andado,
+                        };
+                        self.linha(linha, item, janela, cx).into_any_element()
+                    }
+                }
             })
             .collect();
-        superficie(cx)
+        superficie(desdobra, cx)
             .id(match nivel {
                 Nivel::Primeiro => "menu",
                 Nivel::Submenu => "submenu",
@@ -468,21 +493,30 @@ impl Menu {
             .min_w(px(medida::FLUTUANTE_MINIMA))
             .max_w(px(medida::FLUTUANTE_MAXIMA))
             .max_h(limite)
-            .overflow_y_scroll()
             .on_key_down(cx.listener(Self::teclar))
             .on_action(cx.listener(Self::ao_fechar))
-            .children(mostradas)
+            .child(Rolavel::novo("itens", mostradas))
+    }
+
+    fn desdobra(&self) -> Desdobra {
+        self.aberto
+            .as_ref()
+            .map_or(Desdobra::pronta(), |aberto| aberto.desdobra)
     }
 
     fn linha(
         &self,
-        nivel: Nivel,
-        indice: usize,
+        linha: Linha,
         item: &ItemDeMenu,
-        destaque: Estado,
         janela: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let Linha {
+            nivel,
+            indice,
+            destaque,
+            andado,
+        } = linha;
         let submenu = match (nivel, destaque) {
             (Nivel::Primeiro, Estado::Ativo) => self.submenu_aberto(janela, cx),
             _ => None,
@@ -506,7 +540,7 @@ impl Menu {
         .when(item.filhas().is_some(), |linha| {
             linha.aria_expanded(submenu.is_some())
         })
-        .child(self.conteudo(item, destaque, cx))
+        .child(surgir(self.conteudo(item, destaque, cx), andado))
         .children(submenu);
         match &item.uso {
             Uso::Desativado(motivo) => desativar(linha, motivo.clone()),
@@ -581,6 +615,40 @@ impl Menu {
     }
 }
 
+#[derive(IntoElement)]
+pub(crate) struct Rolavel {
+    id: &'static str,
+    linhas: Vec<AnyElement>,
+}
+
+impl Rolavel {
+    pub fn novo(id: &'static str, linhas: Vec<AnyElement>) -> Self {
+        Self { id, linhas }
+    }
+}
+
+impl RenderOnce for Rolavel {
+    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
+        let alca = alca_de_rolagem(self.id.into(), janela, cx);
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(
+                div()
+                    .id(self.id)
+                    .track_scroll(&alca)
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(self.linhas),
+            )
+            .child(BarraDeRolagem::da_alca("rolagem", &alca))
+    }
+}
+
 pub(crate) fn comeca_com(rotulo: &str, letra: &str) -> bool {
     letra.chars().count() == 1 && rotulo.to_lowercase().starts_with(&letra.to_lowercase())
 }
@@ -593,6 +661,15 @@ pub(crate) fn linha_da_lista(
     cx: &App,
 ) -> Stateful<Div> {
     let tema = cx.tema();
+    let fundo = Fundo::novo(
+        "fundo".into(),
+        raio::CONTROLE,
+        Tons {
+            repouso: None,
+            hover: Some(tema.fundo.controle),
+            bicada: Some(tema.fundo.controle_hover),
+        },
+    );
     com_estilo(div(), texto::CORPO_MEDIO)
         .id(id)
         .role(papel)
@@ -604,17 +681,11 @@ pub(crate) fn linha_da_lista(
         .h(px(altura::CONTROLE))
         .pl(px(espaco::E4))
         .pr(px(espaco::E8))
-        .rounded(px(raio::CONTROLE))
         .text_color(tinta(tema.texto.forte))
+        .child(fundo.aceso(destaque == Estado::Ativo))
         .when(destaque == Estado::Ativo, |linha| {
-            linha
-                .aria_active_descendant()
-                .bg(tinta(fundo_do_destaque(cx)))
+            linha.aria_active_descendant()
         })
-}
-
-fn fundo_do_destaque(cx: &App) -> Cor {
-    cx.tema().fundo.controle
 }
 
 pub(crate) fn cortina(

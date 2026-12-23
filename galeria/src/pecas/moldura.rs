@@ -1,12 +1,14 @@
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 use rookery_ui::{
-    BotaoDeIcone, Busca, Estado, Icone, ItemDeNavegacao, Moldura, Onde, Placa, PorCima,
+    BotaoDeIcone, Busca, Coluna, Estado, Icone, ItemDeNavegacao, Moldura, Onde, Placa, PorCima,
     Propriedade, Quebra, TituloDeGrupo, Vazio,
 };
 
 pub(crate) struct Exemplo {
     busca: Entity<Busca>,
     por_cima: PorCima,
+    lateral: Coluna,
+    detalhes: Coluna,
 }
 
 impl Exemplo {
@@ -14,6 +16,8 @@ impl Exemplo {
         Self {
             busca: cx.new(|cx| Busca::nova("Buscar", cx)),
             por_cima: PorCima::Nada,
+            lateral: Coluna::Aberta,
+            detalhes: Coluna::Aberta,
         }
     }
 
@@ -40,6 +44,8 @@ impl Render for Exemplo {
         ));
         let mut moldura = Moldura::nova(placa, conteudo)
             .por_cima(self.por_cima)
+            .coluna_lateral(self.lateral)
+            .coluna_do_inspetor(self.detalhes)
             .na_barra(TituloDeGrupo::novo("Biblioteca").onde(Onde::Chassi))
             .na_barra(
                 ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo")
@@ -51,21 +57,30 @@ impl Render for Exemplo {
             .ao_recolher(move |_, cx| {
                 exemplo.update(cx, |exemplo, cx| exemplo.mostrar(PorCima::Nada, cx));
             });
-        if quebra < Quebra::Media {
-            moldura = moldura.ferramenta(
-                BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(
-                    cx.listener(|exemplo, _, _, cx| exemplo.mostrar(PorCima::Barra, cx)),
-                ),
-            );
-        }
+        moldura = moldura.ferramenta(
+            BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(cx.listener(
+                move |exemplo, _, _, cx| {
+                    if quebra < Quebra::Media {
+                        exemplo.mostrar(PorCima::Barra, cx);
+                    } else {
+                        exemplo.lateral = exemplo.lateral.outra();
+                        cx.notify();
+                    }
+                },
+            )),
+        );
         moldura = moldura.ferramenta(self.busca.clone());
-        if quebra < Quebra::Larga {
-            moldura = moldura.ferramenta(
-                BotaoDeIcone::novo("detalhes", Icone::Info, "Detalhes").ao_clicar(
-                    cx.listener(|exemplo, _, _, cx| exemplo.mostrar(PorCima::Inspetor, cx)),
-                ),
-            );
-        }
-        moldura
+        moldura.ferramenta(
+            BotaoDeIcone::novo("detalhes", Icone::Info, "Detalhes").ao_clicar(cx.listener(
+                move |exemplo, _, _, cx| {
+                    if quebra < Quebra::Larga {
+                        exemplo.mostrar(PorCima::Inspetor, cx);
+                    } else {
+                        exemplo.detalhes = exemplo.detalhes.outra();
+                        cx.notify();
+                    }
+                },
+            )),
+        )
     }
 }

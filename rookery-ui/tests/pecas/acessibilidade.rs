@@ -1,16 +1,18 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Render, Styled,
-    TestAppContext, VisualTestContext, Window, div, px,
+    AnyElement, App, AppContext, Bounds, Entity, IntoElement, ParentElement, Point, Render, Styled,
+    TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use rookery_tokens::neutro;
 use rookery_ui::{
-    Abas, Acervo, AreaDeSoltar, Aviso, Avisos, Botao, BotaoDeIcone, Busca, Campo, CampoNumerico,
-    CartaoDeItem, Chave, ComMenu, Dialogo, Divisor, Etiqueta, Icone, Interruptor, ItemDeMenu,
-    ItemDeNavegacao, LinhaDeAjuste, MarcaDeSelecao, Marcacao, Menu, Moldura, Mosaico, Placa,
-    Progresso, Propriedade, Quadro, Segmentado, Seletor, SuperficieFlutuante, Texto, TituloDeGrupo,
-    Trilha, Vazio,
+    Abas, Abertura, Acervo, AmostraDeCor, Arco, AreaDeSoltar, AreaDeTexto, Aviso, Avisos,
+    BarraDeRolagem, Botao, BotaoDeIcone, Busca, Campo, CampoNumerico, Canto, Carga, CartaoDeItem,
+    CartaoEmEspera, Chao, Chave, Chegada, ComMenu, Deslizante, Dialogo, Divisor, Dobra, Eixo,
+    Etiqueta, Fila, Fio, Foto, Icone, Interruptor, ItemDeMenu, ItemDeNavegacao, LinhaDeAjuste,
+    MarcaDeSelecao, Marcacao, Medidor, Menu, Moldura, Mosaico, Murmurio, Ninhada, Palco, Paleta,
+    Placa, Previa, Progresso, Propriedade, Quadro, Ramo, Rolagem, Segmentado, Seletor, Som,
+    SuperficieFlutuante, Tecer, Texto, TituloDeGrupo, Trilha, Trinado, Vazio,
 };
 
 use crate::apoio::{No, arvore, montar, teclar};
@@ -54,6 +56,55 @@ const EXAMES: &[Exame] = &[
             viva(cx.new(|cx| CampoNumerico::novo("Colunas", 4, 1..=9, janela, cx)))
         },
         paradas: &[("NumberInput", "Colunas")],
+    },
+    Exame {
+        peca: "AreaDeTexto",
+        preparo: |_, cx| viva(cx.new(|cx| AreaDeTexto::nova("Notas", cx))),
+        paradas: &[("MultilineTextInput", "Notas")],
+    },
+    Exame {
+        peca: "Deslizante",
+        preparo: |_, _| {
+            fixa(|| Deslizante::novo("d", "Colunas", 3.0, 1.0..=9.0).ao_mudar(|_, _, _| {}))
+        },
+        paradas: &[("Slider", "Colunas")],
+    },
+    Exame {
+        peca: "Medidor",
+        preparo: |_, _| fixa(|| Medidor::novo("m", "Nota", 3).ao_mudar(|_, _, _| {})),
+        paradas: &[("Slider", "Nota")],
+    },
+    Exame {
+        peca: "AmostraDeCor e Paleta",
+        preparo: |_, _| {
+            fixa(|| {
+                div()
+                    .child(AmostraDeCor::nova("a", neutro::N300))
+                    .child(Paleta::nova("p", [neutro::N0, neutro::N900]))
+            })
+        },
+        paradas: &[
+            ("Button", "Copiar #BDBDBD"),
+            ("Button", "Copiar #FFFFFF"),
+            ("Button", "Copiar #131313"),
+        ],
+    },
+    Exame {
+        peca: "BarraDeRolagem e CartaoEmEspera",
+        preparo: |_, _| {
+            fixa(|| {
+                let rolagem = Rolagem {
+                    posicao: 0.0,
+                    visivel: 10.0,
+                    total: 99.0,
+                };
+                div()
+                    .relative()
+                    .child(CartaoEmEspera::novo("c", 80.0).dizer("Procurando"))
+                    .child(BarraDeRolagem::nova("b", rolagem).ao_rolar(|_, _, _| {}))
+            })
+        },
+        paradas: &[],
     },
     Exame {
         peca: "Busca",
@@ -238,7 +289,86 @@ const EXAMES: &[Exame] = &[
         ],
     },
     Exame {
-        peca: "Texto, TituloDeGrupo, Progresso, Divisor, SuperficieFlutuante",
+        peca: "Fila",
+        preparo: |_, _| {
+            fixa(|| {
+                Fila::nova("f", Eixo::Deitado)
+                    .peca("a", neutro::N100, Botao::novo("a", "Um"))
+                    .peca("b", neutro::N100, Botao::novo("b", "Dois"))
+            })
+        },
+        paradas: &[("Button", "Um"), ("Button", "Dois")],
+    },
+    Exame {
+        peca: "Ramo, Tecer e Ninhada",
+        preparo: |_, _| {
+            fixa(|| {
+                div()
+                    .child(Ramo::novo("r", Dobra::Aberta).child(Botao::novo("a", "Filha")))
+                    .child(Ramo::novo("s", Dobra::Fechada).child(Botao::novo("b", "Escondida")))
+                    .child(Tecer::novo("t", Botao::novo("c", "No bloco")))
+                    .child(Ninhada::nova("n", 2).child(Botao::novo("d", "Variação")))
+            })
+        },
+        paradas: &[
+            ("Button", "Filha"),
+            ("Button", "No bloco"),
+            ("Button", "Variação"),
+        ],
+    },
+    Exame {
+        peca: "Previa",
+        preparo: |janela, cx| {
+            let previa = cx.new(Previa::nova);
+            previa.update(cx, |previa, cx| {
+                let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), 0.75);
+                previa.abrir(foto, janela, cx);
+            });
+            viva(previa)
+        },
+        paradas: &[("Dialog", "gralha")],
+    },
+    Exame {
+        peca: "Palco e Chao",
+        preparo: |janela, cx| {
+            let campo = cx.new(|cx| Campo::novo("Nome", cx));
+            let palco = cx.new(|cx| Palco::novo(campo, janela, cx));
+            Box::new(move |_, _| {
+                div()
+                    .size(px(300.0))
+                    .child(Chao::novo(|tema| tema.fundo.painel))
+                    .child(palco.clone())
+                    .into_any_element()
+            })
+        },
+        paradas: &[("TextInput", "Nome")],
+    },
+    Exame {
+        peca: "Abertura, Arco, Canto, Fio, Murmurio e Trinado",
+        preparo: |_, _| {
+            fixa(|| {
+                let cores = [neutro::N300, neutro::N500, neutro::N700];
+                let faixas = [neutro::N100, neutro::N300, neutro::N500, neutro::N700];
+                let (saida, chegada) = (Point::default(), point(px(80.0), px(40.0)));
+                div()
+                    .relative()
+                    .child(Abertura::nova("a", div(), "guarde o que achar"))
+                    .child(Arco::novo("b", faixas))
+                    .child(Canto::novo("c", "Som da gralha", Som::Tocando, [0.2, 0.8]))
+                    .child(Fio::novo("f", saida, chegada))
+                    .child(Murmurio::novo(
+                        "m",
+                        Carga::Esperando,
+                        "Passo 9 de 12",
+                        div(),
+                    ))
+                    .child(Trinado::novo("t", "Pensando", cores))
+            })
+        },
+        paradas: &[],
+    },
+    Exame {
+        peca: "Texto, TituloDeGrupo, Progresso, Divisor, SuperficieFlutuante, Chegada",
         preparo: |_, _| {
             fixa(|| {
                 div()
@@ -247,6 +377,7 @@ const EXAMES: &[Exame] = &[
                     .child(Progresso::novo("p", "Importando", 0.4))
                     .child(Divisor)
                     .child(SuperficieFlutuante::nova())
+                    .child(Chegada::nova("c", neutro::N300, Carga::Esperando, div()))
                     .child(Etiqueta::nova("e", "azul"))
                     .child(Botao::novo("d", "Exportar").desativado("Nada escolhido"))
             })
@@ -318,24 +449,33 @@ fn toda_peca_interativa_tem_papel_nome_e_parada_de_teclado() {
 const NAO_SAO_PECAS: &[&str] = &[
     "Acervo",
     "Aviso",
+    "Carga",
     "Chave",
+    "Coluna",
     "ComTema",
     "Contagem",
     "Destaque",
     "Dica",
     "Disposicao",
+    "Dobra",
+    "Eixo",
     "Entrada",
     "Escolheu",
     "Estado",
     "EventoDoCampo",
     "EventoDoMosaico",
+    "FechouPrevia",
+    "Foto",
     "Glifo",
     "Icone",
     "ItemDeMenu",
     "ItensArrastados",
+    "Lado",
+    "Legenda",
     "Lugar",
     "Marcacao",
     "ModoDeBusca",
+    "Movimento",
     "Natureza",
     "NivelDaBarra",
     "Onde",
@@ -344,9 +484,12 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Quadro",
     "Quebra",
     "Resposta",
+    "Rolagem",
     "Selecao",
+    "Som",
     "Tamanho",
     "TrocouNumero",
+    "Vista",
 ];
 
 #[test]

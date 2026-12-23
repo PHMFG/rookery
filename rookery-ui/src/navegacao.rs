@@ -12,7 +12,11 @@ use crate::botao::AoClicar;
 use crate::icone::Icone;
 use crate::medida;
 use crate::mosaico::ItensArrastados;
-use crate::peca::{Estado, Onde, Peca, Uso};
+use crate::movimento::compasso::agora;
+use crate::movimento::fundo::Tons;
+use crate::ninho::{Borda, Ninho, borda_do_ninho, ouvir_arquivos, ouvir_itens, sair};
+use crate::palco::{Pouso, acender, marcar_lugar, pouso_em};
+use crate::peca::{Estado, Onde, Peca, Uso, parte};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NivelDaBarra {
@@ -89,6 +93,20 @@ impl ItemDeNavegacao {
     }
 }
 
+fn contagem_a_mostra(
+    id: &ElementId,
+    nova: Option<SharedString>,
+    pouso: Pouso,
+    janela: &mut Window,
+    cx: &mut App,
+) -> Option<SharedString> {
+    let guardada = janela.use_keyed_state(parte(id, "contagem"), cx, |_, _| nova.clone());
+    if pouso != Pouso::AindaNoAr && *guardada.read(cx) != nova {
+        guardada.update(cx, |guardada, _| *guardada = nova);
+    }
+    guardada.read(cx).clone()
+}
+
 impl RenderOnce for ItemDeNavegacao {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
@@ -114,13 +132,39 @@ impl RenderOnce for ItemDeNavegacao {
             NivelDaBarra::Primeiro => espaco::E4,
             NivelDaBarra::Segundo => medida::RECUO_DO_SEGUNDO_NIVEL,
         };
+        let tons = if ativo {
+            Tons {
+                repouso: Some(tema.chassi.ativo),
+                hover: None,
+                bicada: Some(tema.fundo.controle_hover),
+            }
+        } else {
+            Tons {
+                repouso: None,
+                hover: Some(tema.chassi.hover),
+                bicada: Some(tema.chassi.fundo),
+            }
+        };
+        let ninho = Ninho::da(parte(&self.id, "ninho"), janela, cx);
+        let pouso = pouso_em(&self.id, janela, cx);
+        let contagem = contagem_a_mostra(&self.id, self.contagem, pouso, janela, cx);
+        let (lugar, pasta) = (marcar_lugar(self.id.clone()), self.id.clone());
+        let borda = Borda {
+            raio: raio::CONTROLE,
+            tracejada: None,
+            fundura: 1,
+            cor: if ativo {
+                tema.texto_acento
+            } else {
+                tema.chassi.texto
+            },
+        };
         Peca::nova(self.id, Role::Button, self.nome.clone(), raio::CONTROLE)
             .onde(if ativo { Onde::Painel } else { Onde::Chassi })
+            .tons(tons)
             .montar(com_estilo(div(), estilo), &Uso::Livre, janela, cx)
             .aria_selected(ativo)
-            .when_some(self.contagem.clone(), |peca, contagem| {
-                peca.aria_value(contagem)
-            })
+            .when_some(contagem.clone(), |peca, contagem| peca.aria_value(contagem))
             .flex()
             .flex_none()
             .items_center()
@@ -131,16 +175,11 @@ impl RenderOnce for ItemDeNavegacao {
             .pr(px(espaco::E8))
             .rounded(px(raio::CONTROLE))
             .text_color(tinta(cor))
-            .map(|peca| {
-                if ativo {
-                    peca.bg(tinta(tema.chassi.ativo))
-                } else {
-                    peca.hover(|peca| peca.bg(tinta(tema.chassi.hover)))
-                }
-            })
+            .child(lugar)
+            .child(borda_do_ninho(&ninho, borda, pouso == Pouso::Aceso))
             .child(icone.desenhar(cor_do_icone))
             .child(div().flex_1().min_w_0().truncate().child(self.nome))
-            .children(self.contagem.map(|contagem| {
+            .children(contagem.map(|contagem| {
                 com_estilo(div(), texto::ROTULO_PEQUENO)
                     .flex_none()
                     .text_color(tinta(cor_da_contagem))
@@ -148,18 +187,20 @@ impl RenderOnce for ItemDeNavegacao {
             }))
             .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
             .when_some(self.ao_receber, |peca, acao| {
-                peca.drag_over::<ItensArrastados>(move |estilo, _, _, _| {
-                    estilo.bg(tinta(tema.chassi.hover))
+                let ao_largar = ninho.clone();
+                ouvir_itens(peca, &ninho).on_drop(move |itens: &ItensArrastados, janela, cx| {
+                    sair(&ao_largar, cx);
+                    acender(pasta.clone(), agora(cx), janela, cx);
+                    acao(itens, janela, cx);
                 })
-                .on_drop(acao)
             })
             .when_some(self.ao_soltar, |peca, acao| {
-                peca.drag_over::<ExternalPaths>(move |estilo, _, _, _| {
-                    estilo.bg(tinta(tema.chassi.hover))
-                })
-                .on_drop(move |caminhos: &ExternalPaths, janela, cx| {
-                    acao(caminhos.paths(), janela, cx);
-                })
+                ouvir_arquivos(peca, &ninho, None).on_drop(
+                    move |caminhos: &ExternalPaths, janela, cx| {
+                        sair(&ninho, cx);
+                        acao(caminhos.paths(), janela, cx);
+                    },
+                )
             })
     }
 }

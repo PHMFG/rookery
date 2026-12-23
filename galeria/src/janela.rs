@@ -11,28 +11,33 @@ use rookery_cli::contar;
 use rookery_store::{Erro, Leitor};
 use rookery_tokens::{Marca, Modo, espaco, texto};
 use rookery_ui::{
-    Abas, Acervo, Botao, Busca, ComTema, Mosaico, Procurou, Texto, iniciar, tinta, trocar_modo,
+    Abas, Acervo, Botao, Busca, Chao, ComTema, Deslizante, Icone, Mosaico, Palco, Procurou,
+    Segmentado, Texto, iniciar, trocar_modo,
 };
 
 use crate::estante::Estante;
+use crate::movimentos::Movimentos;
 use crate::pecas::{Exemplo, Pecas};
 use crate::{Pedido, medicao};
 
 const LARGURA: f32 = 1280.0;
 const ALTURA: f32 = 800.0;
-const LARGURA_DA_BUSCA: f32 = 320.0;
+const LARGURA_DA_BUSCA: f32 = 280.0;
+const LARGURA_DO_DESLIZANTE: f32 = 96.0;
 const LIMITE_DA_ESPERA: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Vista {
     Mosaico,
     Pecas,
+    Movimentos,
     Moldura,
 }
 
-const VISTAS: [(Vista, &str); 3] = [
+const VISTAS: [(Vista, &str); 4] = [
     (Vista::Mosaico, "Mosaico"),
     (Vista::Pecas, "Peças"),
+    (Vista::Movimentos, "Movimentos"),
     (Vista::Moldura, "Moldura"),
 ];
 
@@ -43,6 +48,7 @@ pub(crate) struct Galeria {
     leitura: Option<Task<()>>,
     mosaico: Entity<Mosaico>,
     pecas: Option<Entity<Pecas>>,
+    movimentos: Option<Entity<Movimentos>>,
     exemplo: Option<Entity<Exemplo>>,
     aviso: SharedString,
 }
@@ -69,7 +75,8 @@ pub(crate) fn abrir(pedido: Pedido, abertura: Instant) {
             ..WindowOptions::default()
         };
         let abrindo = cx.open_window(opcoes, move |janela, cx| {
-            cx.new(|cx| Galeria::nova(pedido, abertura, janela, cx))
+            let galeria = cx.new(|cx| Galeria::nova(pedido, abertura, janela, cx));
+            cx.new(|cx| Palco::novo(galeria, janela, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(erro) = abrindo.await {
@@ -90,6 +97,7 @@ impl Galeria {
         cx: &mut Context<Self>,
     ) -> Self {
         let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(Vazio), cx));
+        cx.observe(&mosaico, |_, _, cx| cx.notify()).detach();
         if pedido.medir {
             medicao::iniciar(mosaico.clone(), abertura, janela, cx);
         }
@@ -106,6 +114,7 @@ impl Galeria {
             leitura: None,
             mosaico,
             pecas: None,
+            movimentos: None,
             exemplo: None,
             aviso: "Abrindo".into(),
         };
@@ -114,7 +123,17 @@ impl Galeria {
         galeria
     }
 
-    fn procurar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+    pub fn alternar_vista(&mut self, _janela: &mut Window, cx: &mut Context<Self>) {
+        self.mosaico.update(cx, |mosaico, cx| {
+            let outra = match mosaico.vista() {
+                rookery_ui::Vista::Mosaico => rookery_ui::Vista::Lista,
+                rookery_ui::Vista::Lista => rookery_ui::Vista::Mosaico,
+            };
+            mosaico.trocar_vista(outra, cx);
+        });
+    }
+
+    pub fn procurar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         let pasta = self.pasta.clone();
         let escrito = self.busca.read(cx).texto(cx).to_owned();
         let leitura = cx
@@ -136,6 +155,10 @@ impl Galeria {
                 self.pecas
                     .get_or_insert_with(|| cx.new(|cx| Pecas::novas(janela, cx)));
             }
+            Vista::Movimentos => {
+                self.movimentos
+                    .get_or_insert_with(|| Movimentos::novos(janela, cx));
+            }
             Vista::Moldura => {
                 self.exemplo.get_or_insert_with(|| cx.new(Exemplo::novo));
             }
@@ -144,11 +167,13 @@ impl Galeria {
     }
 
     fn conteudo(&self) -> AnyElement {
-        match (self.vista, &self.pecas, &self.exemplo) {
-            (Vista::Pecas, Some(pecas), _) => pecas.clone().into_any_element(),
-            (Vista::Moldura, _, Some(exemplo)) => exemplo.clone().into_any_element(),
-            _ => self.mosaico.clone().into_any_element(),
-        }
+        let escolhida = match self.vista {
+            Vista::Mosaico => None,
+            Vista::Pecas => self.pecas.clone().map(IntoElement::into_any_element),
+            Vista::Movimentos => self.movimentos.clone().map(IntoElement::into_any_element),
+            Vista::Moldura => self.exemplo.clone().map(IntoElement::into_any_element),
+        };
+        escolhida.unwrap_or_else(|| self.mosaico.clone().into_any_element())
     }
 
     fn abas(&self, cx: &mut Context<Self>) -> Abas {
@@ -165,6 +190,39 @@ impl Galeria {
             .ao_escolher(cx.processor(|galeria, indice: usize, janela, cx| {
                 galeria.mostrar(VISTAS[indice].0, janela, cx);
             }))
+    }
+
+    fn ferramentas_do_mosaico(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.vista != Vista::Mosaico {
+            return Vec::new();
+        }
+        let (vista, coluna) = {
+            let mosaico = self.mosaico.read(cx);
+            (mosaico.vista(), mosaico.coluna())
+        };
+        let mosaico = self.mosaico.clone();
+        let tamanho = Deslizante::novo("tamanho", "Tamanho das miniaturas", coluna, 120.0..=320.0)
+            .passo(10.0)
+            .dizer(|pontos| format!("{pontos:.0} pontos"))
+            .ao_mudar(move |nova, _, cx| {
+                mosaico.update(cx, |mosaico, cx| mosaico.trocar_coluna(nova, cx));
+            });
+        let mosaico = self.mosaico.clone();
+        let vistas = [rookery_ui::Vista::Mosaico, rookery_ui::Vista::Lista];
+        let escolhida = vistas.iter().position(|outra| *outra == vista);
+        let troca = Segmentado::novo("vista", "Vista", escolhida.unwrap_or_default())
+            .opcao_com_icone(Icone::Mosaico, "Mosaico")
+            .opcao_com_icone(Icone::Lista, "Lista")
+            .ao_escolher(move |nova, _, cx| {
+                mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(vistas[nova], cx));
+            });
+        vec![
+            div()
+                .w(px(LARGURA_DO_DESLIZANTE))
+                .child(tamanho)
+                .into_any_element(),
+            troca.into_any_element(),
+        ]
     }
 
     fn receber(
@@ -235,10 +293,11 @@ impl Render for Galeria {
             Modo::Escuro => ("Claro", Modo::Claro),
         };
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
-            .bg(tinta(tema.fundo.painel))
+            .child(Chao::novo(|tema| tema.fundo.painel))
             .child(
                 div()
                     .flex()
@@ -250,6 +309,7 @@ impl Render for Galeria {
                     .gap(px(espaco::E12))
                     .child(Texto::novo(self.aviso.clone(), texto::CORPO_MEDIO))
                     .child(div().w(px(LARGURA_DA_BUSCA)).child(self.busca.clone()))
+                    .children(self.ferramentas_do_mosaico(cx))
                     .child(self.abas(cx))
                     .child(
                         Botao::novo("modo", rotulo)

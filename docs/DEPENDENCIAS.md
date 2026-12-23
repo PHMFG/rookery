@@ -21,6 +21,7 @@ Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em 
 | `jiff` | O dia no relógio da pessoa, para o "Depois" | Fuso e horário de verão |
 | `candle-core`, `candle-nn` | Rodam o modelo da pesquisa por significado na placa de vídeo do Mac | São a base de contas para redes neurais em Rust. Só entram no programa `rookery-indexer`, nunca no app |
 | `objc2` | Solta a memória da placa de vídeo depois de cada leitura | Fala com o macOS sem `unsafe` nosso. Só no programa `rookery-indexer` |
+| `objc2-app-kit` | Lê o ajuste "Reduzir movimento" do macOS | É a única função que o sistema oferece para isso, e o pacote já vinha com a `gpui`. A chamada é segura: nada de `unsafe` nosso |
 | `objc2-quick-look-thumbnailing`, `objc2-pdf-kit` | A prévia de HEIC, vídeo e PDF, e o texto do PDF | Os decodificadores já estão no macOS e são atualizados com ele. Só no pacote `rookery-macos` |
 | `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-uniform-type-identifiers` | Os tipos que as chamadas acima pedem | Vêm junto com elas. Só no pacote `rookery-macos` |
 | `imagesize` | A medida de uma foto HEIC, AVIF ou TIFF sem abrir a imagem | São muitos formatos, e não traz nada junto |

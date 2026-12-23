@@ -1,17 +1,16 @@
-use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{altura, espaco, raio};
 
+use crate::alerta::Alerta;
 use crate::aparencia::{ComTema, tinta};
 use crate::dica::Dica;
 use crate::editor::{Editor, EventoDoEditor};
 use crate::medida;
-use crate::peca::{Uso, anel, contorno_interno, cor_do_anel};
-use crate::texto::Texto;
+use crate::peca::{Uso, anel, cor_do_anel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventoDoCampo {
@@ -21,7 +20,7 @@ pub enum EventoDoCampo {
 
 pub struct Campo {
     editor: Entity<Editor>,
-    erro: Option<SharedString>,
+    alerta: Alerta,
     uso: Uso,
     _escuta: Subscription,
 }
@@ -49,7 +48,7 @@ impl Campo {
         });
         Self {
             editor,
-            erro: None,
+            alerta: Alerta::default(),
             uso: Uso::Livre,
             _escuta: escuta,
         }
@@ -86,7 +85,7 @@ impl Campo {
         self.editor.update(cx, |editor, cx| {
             editor.trocar_descricao(erro.clone(), cx);
         });
-        self.erro = erro;
+        self.alerta.trocar(erro, cx);
         cx.notify();
     }
 
@@ -108,7 +107,6 @@ impl Campo {
 
 impl Render for Campo {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let cor_do_erro = cx.tema().sinal.erro;
         let foco = self.editor.read(cx).foco().clone();
         div()
             .flex()
@@ -117,15 +115,9 @@ impl Render for Campo {
             .child(
                 caixa(&foco, &self.uso, janela, cx)
                     .child(self.editor.clone())
-                    .when(self.erro.is_some(), |caixa| {
-                        caixa.child(contorno_interno(raio::CONTROLE, cor_do_erro))
-                    }),
+                    .children(self.alerta.contorno(raio::CONTROLE)),
             )
-            .children(self.erro.clone().map(|erro| {
-                Texto::novo(erro, texto::ROTULO_PEQUENO)
-                    .id("erro")
-                    .cor(cor_do_erro)
-            }))
+            .children(self.alerta.legenda(janela, cx))
     }
 }
 

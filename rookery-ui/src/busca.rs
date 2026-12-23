@@ -2,9 +2,9 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Task, Toggled, Window, actions, div, px,
+    Styled, Subscription, Task, Toggled, Window, actions, canvas, div, px,
 };
-use rookery_tokens::{altura, espaco, raio};
+use rookery_tokens::{altura, curva, espaco, frente, raio, tempo};
 
 use crate::aparencia::{ComTema, tinta};
 use crate::campo::caixa;
@@ -12,6 +12,11 @@ use crate::dica::Dica;
 use crate::editor::{Editor, EventoDoEditor};
 use crate::icone::Icone;
 use crate::medida;
+use crate::movimento::compasso::{agora, na_batida, parado};
+use crate::movimento::faixas::Celula;
+use crate::movimento::frente::na_faixa;
+use crate::movimento::marcha::Marcha;
+use crate::movimento::pintura::{grade_de, pintar_celulas};
 use crate::peca::{Peca, Uso, com_alvo_minimo};
 use crate::teclado::Fechar;
 
@@ -47,6 +52,7 @@ pub struct Procurou {
 pub struct Busca {
     editor: Entity<Editor>,
     modo: ModoDeBusca,
+    farejo: Option<Marcha>,
     espera: Option<Task<()>>,
     _escuta: Subscription,
 }
@@ -74,6 +80,7 @@ impl Busca {
         Self {
             editor,
             modo: ModoDeBusca::Texto,
+            farejo: None,
             espera: None,
             _escuta: escuta,
         }
@@ -122,6 +129,8 @@ impl Busca {
 
     fn procurar(&mut self, cx: &mut Context<Self>) {
         self.espera = None;
+        let fareja = self.modo == ModoDeBusca::Inteligente && !self.texto(cx).is_empty();
+        self.farejo = (fareja && !parado(cx)).then(|| Marcha::nova(tempo::CONTEUDO, agora(cx)));
         cx.emit(Procurou {
             texto: self.texto(cx).to_owned().into(),
             modo: self.modo,
@@ -135,6 +144,25 @@ impl Busca {
             self.editor
                 .update(cx, |editor, cx| editor.limpar(janela, cx));
         }
+    }
+
+    fn faixa(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let marcha = self.farejo.filter(|marcha| !marcha.acabou(agora(cx)))?;
+        let faixa = canvas(
+            |_, _, _| (),
+            move |area, (), janela, cx| {
+                let agora = agora(cx);
+                let percurso = grade_de(area).0 as f32 + 2.0 * frente::MEDIA;
+                let meio = marcha.andado(curva::S, agora) * percurso - frente::MEDIA;
+                let cor = cx.tema().fundo.controle_hover;
+                let acesa = |celula: Celula| {
+                    na_faixa(celula.coluna as f32 + 0.5 - meio, celula, frente::MEDIA)
+                };
+                pintar_celulas(area, raio::CONTROLE, cor, acesa, janela);
+                na_batida(marcha.proxima(agora), janela, cx);
+            },
+        );
+        Some(faixa.absolute().inset(px(0.0)))
     }
 
     fn botao_do_modo(&self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -184,6 +212,7 @@ impl Render for Busca {
             .max_w(px(medida::BUSCA_MAXIMA))
             .px(px(espaco::E4))
             .on_action(cx.listener(Self::ao_fechar))
+            .children(self.faixa(cx))
             .child(icone.desenhar(cor))
             .child(self.editor.clone())
             .child(self.botao_do_modo(janela, cx))

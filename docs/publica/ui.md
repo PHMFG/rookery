@@ -21,8 +21,8 @@ fn abrir(cx: &mut App) {
 
 # Dois jeitos de usar
 
-- **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
-- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos` e `Mosaico`.
+- **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
+- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Palco` e `Mosaico`.
 
 Toda peça que responde a uma ação tem papel e nome para o leitor de tela, entra na ordem do Tab e mostra o anel quando o foco chega pelo teclado. Uma peça desativada pede o motivo, que aparece na dica.
 
@@ -88,6 +88,29 @@ impl Render for Ajustes {
 | Uma etiqueta que a pessoa tira | `Etiqueta::ao_remover` |
 | O caminho até a pasta atual | `Trilha::anterior`, uma vez para cada pasta |
 
+`Deslizante` segue a mão, sem animação. `passo` diz de quanto em quanto ele anda, `dizer` escreve o valor para a dica e para o leitor de tela, e `ao_mudar` avisa durante o arraste. As setas andam um passo, com shift dez, e Home e End vão às pontas. `Medidor` tem cinco células e serve para a nota e para a semelhança: com `ao_mudar`, clique, setas e números mudam o valor; sem ele, só mostra.
+
+```no_run
+use gpui::{IntoElement, ParentElement, div};
+use rookery_tokens::Cor;
+use rookery_ui::{AmostraDeCor, Deslizante, Medidor, Paleta};
+
+fn detalhes(colunas: f32, nota: u8) -> impl IntoElement {
+    div()
+        .child(
+            Deslizante::novo("colunas", "Tamanho das miniaturas", colunas, 120.0..=320.0)
+                .passo(10.0)
+                .dizer(|pontos| format!("{pontos:.0} pontos"))
+                .ao_mudar(|novo, _, _| println!("{novo}")),
+        )
+        .child(Medidor::novo("nota", "Nota", nota).ao_mudar(|nova, _, _| println!("{nova}")))
+        .child(Paleta::nova("paleta", [Cor::hex(0x3A5F8A), Cor::hex(0xE8D5B0)]))
+        .child(AmostraDeCor::nova("fundo", Cor::hex(0x3A5F8A)))
+}
+```
+
+Clicar em uma cor da `Paleta` ou na `AmostraDeCor` copia o código dela.
+
 # Texto
 
 `Campo` cuida de cursor, seleção com mouse e teclado, acentos por composição, copiar, recortar, colar, desfazer e refazer. Texto colado com várias linhas vira uma linha só.
@@ -139,6 +162,8 @@ impl Formulario {
 | O número | `numero`, `trocar_numero` |
 | A opção do seletor | `escolhida` |
 | Desligar e dizer o motivo | `desativar`, `ativar` |
+
+`AreaDeTexto` é o campo de várias linhas, com as mesmas funções do `Campo`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `linhas`; depois disso, rola.
 
 `Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` deixa mais claro, e `id` serve quando dois textos iguais ficam lado a lado.
  A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O atalho ⌘F só funciona se a janela responder à ação `acoes::Procurar` com `Busca::chamar`.
@@ -235,6 +260,8 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
 }
 ```
 
+`coluna_lateral` e `coluna_do_inspetor` recebem uma `Coluna`, aberta ou recolhida, para um botão do app esconder a coluna em janela larga. A borda do painel desliza até o novo lugar. `Ramo` guarda as pastas de dentro: com a `Dobra` aberta, elas descem abaixo da pasta, e com ela fechada, somem.
+
 `ferramenta` põe a busca e os botões no topo do painel, e `nivel` recua uma pasta dentro da outra.
 
 A moldura se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abaixo de 800, a barra também. Abaixo de 560, a placa vai para o topo. O que saiu volta por cima do painel com `por_cima`, e Esc ou um clique fora chama `ao_recolher`. `Quebra::da_largura` diz em qual faixa a janela está.
@@ -295,9 +322,13 @@ impl Biblioteca {
 }
 ```
 
-- **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. A `Selecao` guarda faixas, então escolher 100 mil itens não pesa.
+- **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. Arrastar a partir de um vão desenha um retângulo que escolhe tudo o que toca, e passar da borda rola a tela. A `Selecao` guarda faixas, então escolher 100 mil itens não pesa.
 - **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia.
 - **Arrastar:** dentro do app, quem recebe trata `ItensArrastados`, como o `ItemDeNavegacao::ao_receber`. Para soltar em outro app, `Mosaico::arrastar_arquivos` diz os caminhos.
+- **Vista:** `trocar_vista` passa do mosaico para a lista, uma linha por item. `mostrar_legendas` põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
+- **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento.
+- **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
+- **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`.
 - **Trocar o que aparece:** `trocar_acervo` mostra outra lista e limpa a seleção. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
 - **Posição:** `revelar` traz um item para a tela. `rolagem`, `rolagem_maxima` e `rolar_ate` tratam a posição em pontos.
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.
@@ -306,6 +337,12 @@ impl Biblioteca {
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
 
 `Disposicao::calcular` arruma os quadros em colunas sem abrir janela, e `na_faixa` diz o que aparece entre duas alturas. Servem para testar e para montar outra lista com o mesmo desenho.
+
+# Rolagem e espera
+
+`BarraDeRolagem` fica por cima do conteúdo e some parada, salvo se o macOS pedir para mostrar sempre. `da_alca` acompanha uma `ScrollHandle` da GPUI. Para uma rolagem própria, `nova` recebe a `Rolagem`, e `ao_rolar` diz para onde ir. Ponha a barra em um elemento com `relative`.
+
+`CartaoEmEspera` guarda o lugar do que ainda não chegou, na altura final. Ele só aparece depois de meio segundo, respira junto com os vizinhos e, depois de cinco segundos, mostra a frase de `dizer`.
 
 # Arquivos que chegam
 
@@ -324,3 +361,117 @@ fn vazio() -> impl IntoElement {
 ```
 
 `CartaoDeItem` mostra um item fora do mosaico, com nome, formato, selo e ações. Um clique escolhe, dois chamam `ao_abrir`, e as ações aparecem com o mouse ou com o foco.
+
+# Movimento
+
+Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
+
+`trocar_movimento` diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
+
+| Movimento | Como o app participa |
+| :- | :- |
+| Chegada | Ponha a foto em `Chegada::nova` com `Carga::Esperando` e troque para `Carga::Pronta` quando ela chegar. `ordem` faz os cartões abrirem em fila, e `raio` acompanha a moldura |
+| Brilho | `BotaoDeIcone::brilhar`, na estrela de favorito |
+| Alerta | `mostrar_erro`, no `Campo` e no `Seletor` |
+| Ninho | `AreaDeSoltar::aceitar` recusa o arquivo que o app não abre: a borda não muda e o cursor avisa |
+| Desdobrar | `SuperficieFlutuante::desdobrar`, em uma superfície do app. As outras já se abrem sozinhas |
+| Asa e Ramo | `Moldura::coluna_lateral`, `Moldura::coluna_do_inspetor` e `Ramo` |
+| Desfiar | `Mosaico::excluir`. Para etiquetas, linhas e blocos, ponha cada um em uma `Fila` com `peca`: quem sai da lista se desfaz, e os vizinhos fecham o espaço. `vao` é a distância entre eles |
+| Formação e Farejar | `Mosaico::trocar_vista`, `Mosaico::rearrumar` e `Mosaico::farejar` |
+| Mergulho | `Previa::abrir` com uma `Foto`. `com_imagem` ou `trocar_imagem` põe a foto inteira no lugar da miniatura, `aberta` diz se ela está na tela, e `FechouPrevia` avisa quando a pessoa fecha |
+| Migração | `migrar` leva as células da foto até o `ItemDeNavegacao` com o mesmo identificador. A contagem dele só muda quando elas pousam |
+| Anoitecer | `trocar_modo`, com a tela dentro de um `Palco` |
+| Revoada | `trocar_marca`, que troca as cores e o glifo da `Placa` |
+
+## O palco
+
+`Palco` é a raiz da janela. Ele desenha o tema antigo e o novo ao mesmo tempo enquanto a frente passa, e as células que voam por cima de tudo. Sem ele, o tema troca de uma vez e a pasta só acende. Com um leitor de tela ligado, o tema também troca de uma vez. Todo fundo do app que acompanha o tema usa `Chao`, e não uma cor fixa.
+
+```no_run
+use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
+use rookery_tokens::{Modo, raio};
+use rookery_ui::{
+    Chao, ComTema, FechouPrevia, Mosaico, Palco, Previa, migrar, trocar_modo,
+};
+
+struct Tela {
+    mosaico: Entity<Mosaico>,
+    previa: Entity<Previa>,
+}
+
+impl Tela {
+    fn nova(mosaico: Entity<Mosaico>, cx: &mut Context<Self>) -> Self {
+        let previa = cx.new(Previa::nova);
+        cx.subscribe(&previa, |_, _, _: &FechouPrevia, _| println!("fechou")).detach();
+        Self { mosaico, previa }
+    }
+
+    fn abrir(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
+        if let Some(foto) = self.mosaico.read(cx).foto(indice) {
+            self.previa.update(cx, |previa, cx| previa.abrir(foto, janela, cx));
+        }
+    }
+
+    fn mover(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
+        if let Some(foto) = self.mosaico.read(cx).foto(indice) {
+            migrar(foto.origem(), "viagens", [foto.cor(); 3], janela, cx);
+        }
+    }
+}
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
+            .child(self.mosaico.clone())
+            .child(self.previa.clone())
+    }
+}
+
+fn raiz(tela: Entity<Tela>, janela: &mut Window, cx: &mut Context<Palco>) -> Palco {
+    if cx.tema().modo == Modo::Claro {
+        trocar_modo(cx, Modo::Escuro);
+    }
+    Palco::novo(tela, janela, cx)
+}
+```
+
+## Peças que são só movimento
+
+| Peça | O que faz |
+| :- | :- |
+| `Tecer` | Um bloco novo nasce de fios que se cruzam. Embrulhe só o bloco novo: ele anima quando aparece na tela |
+| `Fio` | Uma linha liga dois pontos do elemento em volta. `ao_encostar` avisa quando ela chega, e `cor` muda a cor |
+| `Arco` | Quatro faixas de cor sobem pela base da janela. Só no claro |
+| `Abertura` | O desenho da marca aparece aos poucos, a partir do `Lado` dito em `cabeca`, com uma frase embaixo |
+| `Murmurio` | Um bando voa enquanto a imagem não fica pronta. Um por vez na tela |
+| `Ninhada` | Os filhos saem do lugar do primeiro e pousam em colunas |
+| `Canto` | Barras que seguem o volume do som. Com `Som::Parado`, a onda fica fixa, e `tempo` escreve o tempo ao lado |
+| `Trinado` | Três peças pulam enquanto uma resposta não começa |
+
+```no_run
+use gpui::{IntoElement, ParentElement, Styled, div, point, px};
+use rookery_tokens::neutro;
+use rookery_ui::{Carga, Canto, Dobra, Eixo, Fila, Fio, Murmurio, Ramo, Som, Tecer, Trinado};
+
+fn exemplos(volumes: Vec<f32>) -> impl IntoElement {
+    let etiquetas = ["azul", "aves"].into_iter().fold(
+        Fila::nova("etiquetas", Eixo::Deitado),
+        |fila, nome| fila.peca(nome, neutro::N100, div().child(nome)),
+    );
+    div()
+        .relative()
+        .child(etiquetas)
+        .child(Ramo::novo("pastas", Dobra::Aberta).child(div().child("Pantanal")))
+        .child(Tecer::novo("bloco", div().child("Escreva aqui")))
+        .child(
+            Fio::novo("ligacao", point(px(0.0), px(0.0)), point(px(200.0), px(80.0)))
+                .ao_encostar(|_, _| println!("ligadas")),
+        )
+        .child(Murmurio::novo("imagem", Carga::Esperando, "Passo 9 de 12", div()))
+        .child(Canto::novo("som", "Canto da gralha", Som::Tocando, volumes).tempo("0:42"))
+        .child(Trinado::novo("resposta", "Pensando", [neutro::N300, neutro::N450, neutro::N700]))
+}
+```

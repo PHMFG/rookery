@@ -10,7 +10,9 @@ use rookery_tokens::{altura, espaco, raio, texto};
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::dica::Dica;
 use crate::icone::Icone;
-use crate::peca::{Peca, Uso};
+use crate::movimento::fundo::{Fundo, Tons};
+use crate::movimento::salto::Salto;
+use crate::peca::{Peca, Uso, parte};
 use crate::teclado::{Sentido, vizinho};
 
 pub(crate) type AoEscolher = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -96,6 +98,8 @@ impl RenderOnce for Segmentado {
         let acao = self.ao_escolher.filter(|_| self.uso.livre());
         let total = self.opcoes.len();
         let escolhida = self.escolhida;
+        let livre = self.uso.livre();
+        let salto = Salto::da(parte(&self.id, "salto"), janela, cx);
         let opcoes = self.opcoes.into_iter().enumerate().map(|(indice, opcao)| {
             let ativa = indice == escolhida;
             let cor = if ativa {
@@ -135,9 +139,19 @@ impl RenderOnce for Segmentado {
                         .min_w(px(altura::CONTROLE))
                         .h(px(altura::CHIP))
                         .px(px(respiro))
-                        .rounded(px(raio::CELULA))
-                        .when(ativa, |peca| peca.bg(tinta(tema.fundo.painel)))
-                        .child(rotulo),
+                        .relative()
+                        .child(salto.medir_opcao(indice))
+                        .when(livre && !ativa, |peca| {
+                            peca.child(Fundo::novo(
+                                ("hover", indice).into(),
+                                raio::CELULA,
+                                Tons {
+                                    hover: Some(tema.fundo.controle_hover),
+                                    ..Tons::default()
+                                },
+                            ))
+                        })
+                        .child(div().relative().child(rotulo)),
                 )
                 .when(opcao.icone.is_some(), |peca| {
                     peca.tooltip_show_delay(Dica::espera(cx))
@@ -156,6 +170,7 @@ impl RenderOnce for Segmentado {
             .px(px(espaco::E4))
             .rounded(px(raio::CONTROLE))
             .bg(tinta(tema.fundo.controle))
+            .child(salto.marca(escolhida, raio::CELULA, tema.fundo.painel))
             .children(opcoes)
             .when_some(acao, |peca, acao| {
                 peca.on_key_down(com_setas(escolhida, total, acao))

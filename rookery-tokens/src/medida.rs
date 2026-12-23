@@ -32,3 +32,9 @@ pub mod celula {
     pub const MOVIMENTO: f32 = 4.0;
     pub const ICONE: f32 = 2.0;
 }
+
+pub mod frente {
+    pub const PEQUENA: f32 = 4.0;
+    pub const MEDIA: f32 = 8.0;
+    pub const JANELA: f32 = 16.0;
+}

@@ -47,6 +47,30 @@ impl Selecao {
         &self.faixas
     }
 
+    pub(crate) fn sem_os_escolhidos(&self, antigo: usize) -> Option<usize> {
+        let mut antes = 0;
+        for faixa in &self.faixas {
+            if faixa.contains(&antigo) {
+                return None;
+            }
+            if faixa.start > antigo {
+                break;
+            }
+            antes += faixa.len();
+        }
+        Some(antigo - antes)
+    }
+
+    pub(crate) fn onde_estava(&self, novo: usize) -> usize {
+        self.faixas.iter().fold(novo, |posicao, faixa| {
+            if faixa.start <= posicao {
+                posicao + faixa.len()
+            } else {
+                posicao
+            }
+        })
+    }
+
     pub fn juntar(&mut self, nova: Range<usize>) {
         if nova.is_empty() {
             return;

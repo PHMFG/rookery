@@ -3,6 +3,7 @@
 mod estante;
 mod janela;
 mod medicao;
+mod movimentos;
 mod pecas;
 
 use std::path::PathBuf;
@@ -13,8 +14,7 @@ use janela::Vista;
 use rookery_cli::criar_amostra;
 use rookery_store::{Autor, Biblioteca, Erro};
 
-const USO: &str =
-    "uso: galeria [--medir | --so-criar | --pecas] [--escuro] [--itens N] [--pasta CAMINHO]";
+const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos] [--escuro] [--itens N] [--pasta CAMINHO]";
 const NOME: &str = "galeria";
 const ITENS: usize = 100_000;
 
@@ -76,6 +76,7 @@ fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
             "--medir" => pedido.medir = true,
             "--so-criar" => pedido.so_criar = true,
             "--pecas" => pedido.vista = Vista::Pecas,
+            "--movimentos" => pedido.vista = Vista::Movimentos,
             "--escuro" => pedido.escuro = true,
             "--itens" => pedido.itens = argumentos.next()?.parse().ok()?,
             "--pasta" => pedido.pasta = argumentos.next()?.into(),
@@ -87,6 +88,8 @@ fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
 
 #[cfg(test)]
 mod testes {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     fn textos(texto: &str) -> impl Iterator<Item = String> {
@@ -103,6 +106,21 @@ mod testes {
     fn a_biblioteca_de_teste_fica_fora_das_pastas_protegidas() {
         let pedido = ler(textos("")).unwrap();
         assert!(pedido.pasta.starts_with(std::env::temp_dir()));
+    }
+
+    #[test]
+    fn os_trinta_e_dois_movimentos_do_livro_estao_na_galeria() {
+        let livro = include_str!("../../docs/DESIGN.md");
+        let (_, movimentos) = livro.split_once("### Gesto: varrer").unwrap();
+        let (movimentos, _) = movimentos.split_once("### Regras").unwrap();
+        let do_livro: BTreeSet<&str> = movimentos
+            .lines()
+            .filter_map(|linha| linha.strip_prefix("**")?.split_once(".**"))
+            .map(|(nome, _)| nome)
+            .collect();
+        let da_galeria: BTreeSet<&str> = movimentos::CENAS.iter().map(|cena| cena.nome).collect();
+        assert_eq!(do_livro.len(), 32);
+        assert_eq!(da_galeria, do_livro);
     }
 
     #[test]

@@ -37,8 +37,16 @@ enum Grupo {
     Apagando,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Linhas {
+    #[default]
+    Uma,
+    Varias,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Edicao {
+    linhas: Linhas,
     atual: Retrato,
     composicao: Option<Range<usize>>,
     antes: Vec<Retrato>,
@@ -47,10 +55,11 @@ pub(crate) struct Edicao {
 }
 
 impl Edicao {
-    pub fn nova(texto: &str) -> Self {
-        let texto = em_uma_linha(texto);
+    pub fn nova(texto: &str, linhas: Linhas) -> Self {
+        let texto = linhas.arrumar(texto);
         let fim = texto.len();
         Self {
+            linhas,
             atual: Retrato {
                 texto,
                 ancora: fim,
@@ -118,7 +127,7 @@ impl Edicao {
     }
 
     pub fn escrever(&mut self, faixa: Option<Range<usize>>, texto: &str) {
-        let texto = em_uma_linha(texto);
+        let texto = self.linhas.arrumar(texto);
         let compondo = self.composicao.take();
         let continua = self.grupo == Grupo::Digitando
             && !(texto.starts_with(char::is_whitespace) && self.termina_palavra());
@@ -142,7 +151,7 @@ impl Edicao {
         texto: &str,
         escolhido: Option<Range<usize>>,
     ) {
-        let texto = em_uma_linha(texto);
+        let texto = self.linhas.arrumar(texto);
         if self.composicao.is_none() && self.grupo != Grupo::Digitando {
             self.guardar();
         }
@@ -246,12 +255,15 @@ impl Edicao {
     }
 }
 
-fn em_uma_linha(texto: &str) -> String {
-    texto
-        .replace("\r\n", " ")
-        .chars()
-        .map(|letra| if letra.is_control() { ' ' } else { letra })
-        .collect()
+impl Linhas {
+    fn arrumar(self, texto: &str) -> String {
+        let limpar = |letra: char| match (self, letra) {
+            (Self::Varias, '\n' | '\r') => '\n',
+            _ if letra.is_control() => ' ',
+            _ => letra,
+        };
+        texto.replace("\r\n", "\n").chars().map(limpar).collect()
+    }
 }
 
 #[cfg(test)]
@@ -279,7 +291,7 @@ mod testes {
 
     #[test]
     fn desfazer_devolve_a_selecao_que_foi_trocada() {
-        let mut edicao = Edicao::nova("uma foto");
+        let mut edicao = Edicao::nova("uma foto", Linhas::Uma);
         edicao.escolher(0..3);
         edicao.escrever(None, "a");
         assert_eq!(edicao.texto(), "a foto");
@@ -311,7 +323,7 @@ mod testes {
 
     #[test]
     fn apagar_remove_a_letra_inteira() {
-        let mut edicao = Edicao::nova("ona\u{303}");
+        let mut edicao = Edicao::nova("ona\u{303}", Linhas::Uma);
         edicao.apagar(Alvo::LetraAnterior);
         assert_eq!(edicao.texto(), "on");
         edicao.apagar(Alvo::PalavraAnterior);
@@ -322,7 +334,7 @@ mod testes {
 
     #[test]
     fn seta_sem_shift_fecha_a_selecao_na_ponta() {
-        let mut edicao = Edicao::nova("abcd");
+        let mut edicao = Edicao::nova("abcd", Linhas::Uma);
         edicao.escolher(1..3);
         edicao.mover(Alvo::LetraAnterior, Alcance::Mover);
         assert_eq!(edicao.selecao(), 1..1);
@@ -331,6 +343,15 @@ mod testes {
         edicao.mover(Alvo::Inicio, Alcance::Estender);
         assert!(edicao.cursor_no_inicio());
         assert_eq!(edicao.selecao(), 0..1);
+    }
+
+    #[test]
+    fn em_varias_linhas_a_quebra_colada_continua_quebra() {
+        let mut edicao = Edicao::nova("", Linhas::Varias);
+        edicao.colar("a\r\nb\rc\td");
+        assert_eq!(edicao.texto(), "a\nb\nc d");
+        edicao.apagar(Alvo::PalavraAnterior);
+        assert_eq!(edicao.texto(), "a\nb\nc ");
     }
 
     #[test]

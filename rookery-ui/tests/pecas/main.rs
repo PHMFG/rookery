@@ -4,4 +4,6 @@ mod comandos;
 mod flutuantes;
 mod janela;
 mod mosaico;
+mod movimentos;
+mod novas;
 mod texto;

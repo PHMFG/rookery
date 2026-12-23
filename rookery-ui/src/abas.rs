@@ -8,7 +8,9 @@ use gpui::{
 use rookery_tokens::{altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
-use crate::peca::{Peca, Uso};
+use crate::movimento::fundo::{Fundo, Tons};
+use crate::movimento::salto::Salto;
+use crate::peca::{Peca, Uso, parte};
 use crate::segmentado::{AoEscolher, com_setas};
 
 #[derive(IntoElement)]
@@ -52,6 +54,7 @@ impl RenderOnce for Abas {
         let total = self.abas.len();
         let escolhida = self.escolhida;
         let acao = self.ao_escolher;
+        let salto = Salto::da(parte(&self.id, "salto"), janela, cx);
         let abas: Vec<_> = self
             .abas
             .into_iter()
@@ -75,14 +78,22 @@ impl RenderOnce for Abas {
                     .items_center()
                     .h(px(altura::CONTROLE))
                     .px(px(espaco::E12))
-                    .rounded(px(raio::CONTROLE))
+                    .relative()
                     .text_color(tinta(cor))
                     .whitespace_nowrap()
+                    .child(salto.medir_opcao(indice))
                     .map(|peca| {
                         if ativa {
-                            peca.aria_active_descendant().bg(tinta(tema.fundo.controle))
+                            peca.aria_active_descendant()
                         } else {
-                            peca.hover(|peca| peca.bg(tinta(tema.fundo.recuo)))
+                            peca.child(Fundo::novo(
+                                ("hover", indice).into(),
+                                raio::CONTROLE,
+                                Tons {
+                                    hover: Some(tema.fundo.recuo),
+                                    ..Tons::default()
+                                },
+                            ))
                         }
                     })
                     .child(nome)
@@ -97,6 +108,7 @@ impl RenderOnce for Abas {
             .flex_none()
             .gap(px(espaco::E4))
             .rounded(px(raio::CONTROLE))
+            .child(salto.marca(escolhida, raio::CONTROLE, tema.fundo.controle))
             .children(abas)
             .when_some(acao, |peca, acao| {
                 peca.on_key_down(com_setas(escolhida, total, acao))

@@ -41,7 +41,6 @@ Em construção, ainda sem versão publicada. Todas as partes da tabela acima j�
 O que ainda falta:
 
 - Prévia de WebM, MKV, FBX e GLB compactado. Esses arquivos entram na biblioteca e são achados pelo nome, sem imagem.
-- Os movimentos da interface e algumas peças, como o medidor e a área de texto.
 - A atualização com um app aprovado pela Apple. Até lá, ela foi testada com um servidor de mentira.
 - A leitura das imagens leva perto de 0,4 segundo por foto, em segundo plano. Uma biblioteca de 100 mil fotos leva horas na primeira vez.
 

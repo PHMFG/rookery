@@ -12,6 +12,7 @@ use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::botao::AoClicar;
 use crate::icone::Icone;
 use crate::medida;
+use crate::movimento::fundo::Tons;
 use crate::peca::{Estado, Peca, Uso};
 
 type AoRemover = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -98,10 +99,9 @@ impl RenderOnce for Etiqueta {
             .pr(px(respiro_da_direita))
             .gap(px(espaco::E2))
             .rounded(px(raio::CELULA))
-            .bg(tinta(cores.fundo))
             .text_color(tinta(cores.texto))
-            .whitespace_nowrap()
-            .child(self.nome.clone());
+            .whitespace_nowrap();
+        let nome = self.nome.clone();
         let fechar = self.ao_remover.clone().map(|remover| {
             Peca::nova(
                 "fechar",
@@ -122,16 +122,23 @@ impl RenderOnce for Etiqueta {
                 .id(self.id)
                 .role(Role::Label)
                 .aria_label(self.nome)
+                .bg(tinta(cores.fundo))
+                .child(nome)
                 .children(fechar)
                 .into_any_element();
         };
         let estado = self.estado;
         Peca::nova(self.id, Role::Button, self.nome, raio::CELULA)
+            .tons(Tons {
+                bicada: Some(cores.fundo),
+                ..Tons::default()
+            })
             .montar(base, &Uso::Livre, janela, cx)
             .aria_toggled(match estado {
                 Estado::Ativo => Toggled::True,
                 Estado::Comum => Toggled::False,
             })
+            .bg(tinta(cores.fundo))
             .hover(|peca| peca.bg(tinta(cores.hover)))
             .on_click(acao)
             .when_some(self.ao_remover, |peca, remover| {
@@ -142,6 +149,7 @@ impl RenderOnce for Etiqueta {
                     }
                 })
             })
+            .child(nome)
             .children(fechar)
             .into_any_element()
     }

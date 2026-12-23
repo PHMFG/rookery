@@ -1,12 +1,13 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    App, ClickEvent, ElementId, FocusHandle, IntoElement, ParentElement, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use rookery_tokens::{Cor, altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::icone::Icone;
+use crate::movimento::fundo::Tons;
 use crate::peca::{Peca, Uso, alca};
 
 pub(crate) type AoClicar = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -48,6 +49,7 @@ pub struct Botao {
 struct Cores {
     fundo: Option<Cor>,
     hover: Cor,
+    bicada: Cor,
     texto: Cor,
 }
 
@@ -104,16 +106,19 @@ impl Botao {
             Destaque::Primario => Cores {
                 fundo: Some(tema.acento),
                 hover: tema.acento_hover,
+                bicada: tema.acento,
                 texto: tema.sobre_acento,
             },
             Destaque::Secundario => Cores {
                 fundo: Some(tema.fundo.controle),
                 hover: tema.fundo.controle_hover,
+                bicada: tema.fundo.controle,
                 texto: tema.texto.forte,
             },
             Destaque::Fantasma => Cores {
                 fundo: None,
                 hover: tema.fundo.controle,
+                bicada: tema.fundo.controle_hover,
                 texto: tema.texto.forte,
             },
         }
@@ -133,6 +138,11 @@ impl RenderOnce for Botao {
         };
         let livre = self.uso.livre();
         Peca::nova(self.id, Role::Button, self.rotulo.clone(), raio::CONTROLE)
+            .tons(Tons {
+                repouso: cores.fundo,
+                hover: Some(cores.hover),
+                bicada: Some(cores.bicada),
+            })
             .montar_com_foco(
                 com_estilo(div(), texto::ROTULO_MEDIO),
                 &self.uso,
@@ -150,12 +160,10 @@ impl RenderOnce for Botao {
             .rounded(px(raio::CONTROLE))
             .whitespace_nowrap()
             .text_color(tinta(cores.texto))
-            .when_some(cores.fundo, |peca, fundo| peca.bg(tinta(fundo)))
             .children(self.icone.map(|icone| icone.desenhar(cores.texto)))
             .child(self.rotulo)
-            .when(livre, |peca| {
-                peca.hover(|peca| peca.bg(tinta(cores.hover)))
-                    .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
+            .when_some(self.ao_clicar.filter(|_| livre), |peca, acao| {
+                peca.on_click(acao)
             })
     }
 }

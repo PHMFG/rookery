@@ -7,9 +7,9 @@ use gpui::{
 use rookery_tokens::{altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
-use crate::interruptor::{Marcacao, caixa_da_marca};
+use crate::caixa::EscolhaDoCartao;
 use crate::medida;
-use crate::peca::{Estado, Peca, Uso, alca, anel, cor_do_anel};
+use crate::peca::{Estado, Peca, Uso, alca, parte};
 
 const GRUPO: &str = "cartao";
 
@@ -118,16 +118,7 @@ impl RenderOnce for CartaoDeItem {
             .rounded(px(raio::CONTROLE))
             .child(self.foto)
             .children(self.selo.map(|texto| selo(texto, cx)))
-            .when(ativo, |foto| {
-                foto.child(anel(raio::CONTROLE, cor_do_anel(janela, cx)))
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(espaco::E8))
-                            .left(px(espaco::E8))
-                            .child(caixa_da_marca(Marcacao::Marcada, cx)),
-                    )
-            })
+            .child(EscolhaDoCartao::nova(parte(&self.id, "escolha"), ativo))
             .child(
                 div()
                     .absolute()

@@ -3,8 +3,9 @@ use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{AsyncWindowContext, Context, Entity, Window};
-use rookery_ui::Mosaico;
+use gpui::{AsyncWindowContext, Context, Entity, WeakEntity, Window};
+use rookery_tokens::Modo;
+use rookery_ui::{ComTema, Mosaico, Movimento, trocar_modo, trocar_movimento};
 
 use crate::janela::Galeria;
 
@@ -38,6 +39,40 @@ const ROLAGENS: [Rolagem; 3] = [
     },
 ];
 
+struct Ensaio {
+    nome: &'static str,
+    vezes: usize,
+    cada: Duration,
+    agir: fn(&mut Galeria, &mut Window, &mut Context<Galeria>),
+}
+
+const ENSAIOS: [Ensaio; 3] = [
+    Ensaio {
+        nome: "movimento: anoitecer na janela inteira",
+        vezes: 4,
+        cada: Duration::from_millis(1_300),
+        agir: |_, _, cx| {
+            let outro = match cx.tema().modo {
+                Modo::Claro => Modo::Escuro,
+                Modo::Escuro => Modo::Claro,
+            };
+            trocar_modo(cx, outro);
+        },
+    },
+    Ensaio {
+        nome: "movimento: chegada das fotos",
+        vezes: 3,
+        cada: Duration::from_millis(1_800),
+        agir: Galeria::procurar,
+    },
+    Ensaio {
+        nome: "movimento: formação, do mosaico para a lista e de volta",
+        vezes: 4,
+        cada: Duration::from_millis(1_000),
+        agir: Galeria::alternar_vista,
+    },
+];
+
 #[derive(Default)]
 struct Quadros {
     ultimo: Option<Instant>,
@@ -62,8 +97,12 @@ pub(crate) fn iniciar(
     let primeira = Rc::new(RefCell::new(None));
     let anotar = Rc::clone(&primeira);
     janela.on_next_frame(move |_, _| *anotar.borrow_mut() = Some(abertura.elapsed()));
-    cx.spawn_in(janela, async move |_, cx| {
+    cx.spawn_in(janela, async move |galeria, cx| {
         medir(&mosaico, abertura, &primeira, cx).await;
+        for ensaio in &ENSAIOS {
+            ensaiar(ensaio, &galeria, &mosaico, cx).await;
+        }
+        contar("depois dos movimentos", &mosaico, cx).await;
         let _app_fechou = cx.update(|_, cx| cx.quit());
     })
     .detach();
@@ -153,6 +192,53 @@ fn avancar(
         }
         if agora < fim {
             avancar(mosaico, quadros, velocidade, fim, janela);
+        }
+    });
+}
+
+async fn ensaiar(
+    ensaio: &Ensaio,
+    galeria: &WeakEntity<Galeria>,
+    mosaico: &Entity<Mosaico>,
+    cx: &mut AsyncWindowContext,
+) {
+    let quadros = Rc::new(RefCell::new(Quadros::default()));
+    let duracao = ensaio.cada * ensaio.vezes as u32;
+    let _janela_fechou = cx.update(|janela, cx| {
+        trocar_movimento(cx, Movimento::Completo);
+        assistir(
+            mosaico.clone(),
+            Rc::clone(&quadros),
+            Instant::now() + duracao,
+            janela,
+        );
+    });
+    for _ in 0..ensaio.vezes {
+        let _janela_fechou = galeria.update_in(cx, ensaio.agir);
+        cx.background_executor().timer(ensaio.cada).await;
+    }
+    relatar(ensaio.nome, &mut quadros.borrow_mut());
+}
+
+fn assistir(
+    mosaico: Entity<Mosaico>,
+    quadros: Rc<RefCell<Quadros>>,
+    fim: Instant,
+    janela: &mut Window,
+) {
+    janela.on_next_frame(move |janela, cx| {
+        let agora = Instant::now();
+        let contagem = mosaico.read(cx).contagem();
+        let anterior = quadros.borrow_mut().ultimo.replace(agora);
+        if let Some(anterior) = anterior {
+            let mut quadros = quadros.borrow_mut();
+            quadros.intervalos.push(milissegundos(agora - anterior));
+            quadros.visiveis += contagem.visiveis;
+            quadros.prontas += contagem.visiveis_prontas;
+            quadros.fora_de_foco += usize::from(!janela.is_window_active());
+        }
+        if agora < fim {
+            assistir(mosaico, quadros, fim, janela);
         }
     });
 }

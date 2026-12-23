@@ -7,9 +7,10 @@ use gpui::{
 };
 use rookery_tokens::Cor;
 
-use crate::aparencia::{ComTema, tinta};
+use crate::aparencia::{ComTema, Papel, papel, tinta};
 use crate::dica::Dica;
 use crate::medida;
+use crate::movimento::fundo::{Fundo, Tons};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Onde {
@@ -52,6 +53,7 @@ pub(crate) struct Peca {
     pub raio: f32,
     pub onde: Onde,
     pub recuo_do_anel: f32,
+    pub tons: Option<Tons>,
 }
 
 impl Peca {
@@ -68,7 +70,13 @@ impl Peca {
             raio,
             onde: Onde::Painel,
             recuo_do_anel: 0.0,
+            tons: None,
         }
+    }
+
+    pub fn tons(mut self, tons: Tons) -> Self {
+        self.tons = Some(tons);
+        self
     }
 
     pub fn recuar_anel(mut self, recuo: f32) -> Self {
@@ -94,12 +102,24 @@ impl Peca {
         janela: &Window,
         cx: &App,
     ) -> Stateful<Div> {
+        let fundo = self.tons.map(|tons| {
+            let tons = match uso {
+                Uso::Livre => tons,
+                Uso::Desativado(_) => Tons {
+                    repouso: tons.repouso,
+                    ..Tons::default()
+                },
+            };
+            Fundo::novo(parte(&self.id, "fundo"), self.raio, tons)
+        });
         let peca = base
             .relative()
+            .children(fundo)
             .id(self.id)
             .role(self.papel)
             .aria_label(self.nome);
         match uso {
+            Uso::Livre if papel(cx) == Some(Papel::Fantasma) => peca,
             Uso::Livre => peca
                 .track_focus(foco)
                 .when(foco_visivel(foco, janela), |peca| {

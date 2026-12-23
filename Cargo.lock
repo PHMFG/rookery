@@ -1944,6 +1944,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "image",
  "rookery-cli",
  "rookery-search",
  "rookery-store",
@@ -5123,6 +5124,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "image",
+ "objc2-app-kit 0.3.2",
  "rookery-tokens",
  "serde_json",
 ]
