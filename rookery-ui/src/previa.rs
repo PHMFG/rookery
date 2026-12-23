@@ -46,7 +46,9 @@ impl Foto {
             nome: nome.into(),
             cor,
             origem,
-            proporcao: altura_por_largura.max(f32::EPSILON),
+            proporcao: altura_por_largura
+                .max(f32::EPSILON)
+                .min(f32::EPSILON.recip()),
             imagem: Imagem::Nenhuma,
         }
     }

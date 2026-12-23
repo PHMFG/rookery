@@ -21,6 +21,7 @@ pub(super) struct Bloco {
 pub(super) struct Cena {
     pub foto: Foto,
     pub base: Option<Arc<RenderImage>>,
+    pub base_em: Vec<Bounds<Pixels>>,
     pub lugar: Bounds<Pixels>,
     pub cabe: bool,
     pub blocos: Vec<Bloco>,
@@ -61,14 +62,16 @@ fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Cor, janela: &mut Window, cx:
         let raio_da_foto = if cena.cabe { raio::CONTROLE } else { 0.0 };
         match cena.base {
             Some(base) => {
-                let _sem_espaco_na_gpu = janela.paint_image(
-                    cena.lugar,
-                    cena.lugar,
-                    px(raio_da_foto).into(),
-                    base,
-                    0,
-                    false,
-                );
+                for parte in cena.base_em {
+                    let _sem_espaco_na_gpu = janela.paint_image(
+                        parte,
+                        cena.lugar,
+                        px(raio_da_foto).into(),
+                        Arc::clone(&base),
+                        0,
+                        false,
+                    );
+                }
             }
             None => cena.foto.pintar(cena.lugar, raio_da_foto, janela),
         }
@@ -116,7 +119,7 @@ pub(super) fn tela(visor: Entity<Visor>) -> impl IntoElement {
                 let fundo = (a_pintar.read(cx).tom)(&cx.tema());
                 pintar(cena, area, fundo, janela, cx);
             }
-            ouvir_arrasto(&a_pintar, janela, cx);
+            ouvir_arrasto(&a_pintar, janela);
         },
     )
     .size_full()

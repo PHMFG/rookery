@@ -6,6 +6,7 @@ mod gestos;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable,
@@ -29,6 +30,7 @@ use gestos::Mao;
 const BLOCOS_POR_VEZ: usize = 8;
 const FOLGA: u32 = 1;
 const PASSO_DO_DESLIZANTE: f32 = 0.01;
+const DESCANSO: Duration = Duration::from_secs(2);
 
 type Tom = fn(&Tema) -> Cor;
 type Prender = Rc<dyn Fn(&mut App) -> Vec<Preso>>;
@@ -55,7 +57,6 @@ impl Preso {
 
 enum Inteira {
     Fora,
-    Abrindo { _tarefa: Task<()> },
     Aqui(Arc<Pontos>),
     NaoAbriu,
 }
@@ -65,6 +66,8 @@ pub struct Visor {
     abrir: Option<Abrir>,
     base: Option<Base>,
     inteira: Inteira,
+    leitura: Option<Task<()>>,
+    descanso: Option<Task<()>>,
     blocos: HashMap<Endereco, Arc<RenderImage>>,
     corte: Option<Task<()>>,
     a_soltar: Vec<Arc<RenderImage>>,
@@ -96,6 +99,8 @@ impl Visor {
             abrir: None,
             base: None,
             inteira: Inteira::Fora,
+            leitura: None,
+            descanso: None,
             blocos: HashMap::new(),
             corte: None,
             a_soltar: Vec::new(),
@@ -147,6 +152,7 @@ impl Visor {
         self.foto = None;
         self.abrir = None;
         self.inteira = Inteira::Fora;
+        self.descanso = None;
         self.corte = None;
         self.zoom = Zoom::Inteira;
         self.centro = PontoDaImagem::MEIO;
@@ -167,7 +173,9 @@ impl Visor {
     }
 
     pub fn mostrar_inteira(&mut self, cx: &mut Context<Self>) {
-        self.trocar_zoom(0.0, cx);
+        if let Some(enquadre) = &self.enquadre {
+            self.trocar_zoom(enquadre.vaga.cabe(), cx);
+        }
     }
 
     pub fn na_tela(&self, ponto: PontoDaImagem) -> Option<Point<Pixels>> {
@@ -228,35 +236,76 @@ impl Visor {
     }
 
     fn abrir_inteira(&mut self, base_nova: Option<u32>, cx: &mut Context<Self>) {
-        let Some(abrir) = self.abrir.clone() else {
+        let (Some(abrir), None) = (self.abrir.clone(), &self.leitura) else {
             return;
         };
+        let de_antes = self.base.as_ref().map(|base| (base.medida, base.lado));
+        let na_memoria = match &self.inteira {
+            Inteira::Aqui(pontos) => Some(Arc::clone(pontos)),
+            Inteira::Fora | Inteira::NaoAbriu => None,
+        };
+        let pedida = Arc::clone(&abrir);
         let leitura = cx.background_executor().spawn(async move {
-            let pontos = blocos::abrir(&abrir)?;
-            let base = base_nova.map(|lado| Base::nova(&pontos, lado));
+            let pontos = match na_memoria {
+                Some(pontos) => pontos,
+                None => Arc::new(blocos::abrir(&abrir)?),
+            };
+            let trocada = de_antes.filter(|(medida, _)| *medida != pontos.medida());
+            let lado = base_nova.or(trocada.map(|(_, lado)| lado));
+            let base = lado.map(|lado| Base::nova(&pontos, lado));
             Some((pontos, base))
         });
-        let tarefa = cx.spawn(async move |visor, cx| {
+        self.leitura = Some(cx.spawn(async move |visor, cx| {
             let aberta = leitura.await;
-            let _janela_fechou = visor.update(cx, |visor, cx| visor.receber(aberta, cx));
-        });
-        self.inteira = Inteira::Abrindo { _tarefa: tarefa };
+            let _janela_fechou = visor.update(cx, |visor, cx| {
+                visor.leitura = None;
+                let atual = visor.abrir.as_ref();
+                if atual.is_some_and(|atual| Arc::ptr_eq(atual, &pedida)) {
+                    visor.receber(aberta, cx);
+                }
+                cx.notify();
+            });
+        }));
     }
 
-    fn receber(&mut self, aberta: Option<(Pontos, Option<Base>)>, cx: &mut Context<Self>) {
+    fn receber(&mut self, aberta: Option<(Arc<Pontos>, Option<Base>)>, cx: &mut Context<Self>) {
         self.inteira = match aberta {
             Some((pontos, base)) => {
-                if let Some(antiga) = base.and_then(|base| self.base.replace(base)) {
-                    self.a_soltar.extend(antiga.imagens());
+                if let Some(base) = base {
+                    self.trocar_base(base);
                 }
-                Inteira::Aqui(Arc::new(pontos))
+                Inteira::Aqui(pontos)
             }
             None => {
                 cx.emit(EventoDoVisor::NaoAbriu);
                 Inteira::NaoAbriu
             }
         };
-        cx.notify();
+    }
+
+    fn trocar_base(&mut self, base: Base) {
+        let medida = base.medida;
+        let Some(antiga) = self.base.replace(base) else {
+            return;
+        };
+        self.a_soltar.extend(antiga.imagens());
+        if antiga.medida != medida {
+            self.corte = None;
+            self.soltar_blocos(|_| false);
+        }
+    }
+
+    fn descansar(&mut self, cx: &mut Context<Self>) {
+        if self.descanso.is_some() || !matches!(self.inteira, Inteira::Aqui(_)) {
+            return;
+        }
+        self.descanso = Some(cx.spawn(async move |visor, cx| {
+            cx.background_executor().timer(DESCANSO).await;
+            let _janela_fechou = visor.update(cx, |visor, _| {
+                visor.descanso = None;
+                visor.inteira = Inteira::Fora;
+            });
+        }));
     }
 
     fn arrumar(
@@ -265,9 +314,6 @@ impl Visor {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Cena> {
-        for imagem in self.a_soltar.drain(..) {
-            let _ja_saiu = janela.drop_image(imagem);
-        }
         let foto = self.foto.clone()?;
         let medida = match &self.base {
             Some(base) => size(base.medida.0 as f32, base.medida.1 as f32),
@@ -285,11 +331,15 @@ impl Visor {
         }
         self.centro = enquadre.centro;
         self.enquadre = Some(enquadre);
-        let blocos = self.blocos_da_cena(&enquadre, cx);
+        let (blocos, base_em) = self.cobrir(&enquadre, cx);
+        for imagem in self.a_soltar.drain(..) {
+            let _ja_saiu = janela.drop_image(imagem);
+        }
         let base = self.base.as_ref();
         Some(Cena {
             foto,
             base: base.and_then(|base| base.degrau(enquadre.zoom)).cloned(),
+            base_em,
             lugar: enquadre.lugar(),
             cabe: enquadre.passa_da_area() == (false, false),
             blocos,
@@ -297,29 +347,33 @@ impl Visor {
         })
     }
 
-    fn blocos_da_cena(&mut self, enquadre: &Enquadre, cx: &mut Context<Self>) -> Vec<Bloco> {
+    fn cobrir(
+        &mut self,
+        enquadre: &Enquadre,
+        cx: &mut Context<Self>,
+    ) -> (Vec<Bloco>, Vec<Bounds<Pixels>>) {
         let lado = lado_da_base(enquadre.maior_lado_a_vista());
+        let inteiro = vec![enquadre.lugar()];
         let Some(base) = &self.base else {
             if matches!(self.inteira, Inteira::Fora) {
                 self.abrir_inteira(Some(lado), cx);
             }
-            return Vec::new();
+            return (Vec::new(), inteiro);
         };
         if self.zoom == Zoom::Inteira && !base.basta_para(enquadre.zoom) && base.pode_crescer(lado)
         {
-            if !matches!(self.inteira, Inteira::Abrindo { .. } | Inteira::NaoAbriu) {
+            if !matches!(self.inteira, Inteira::NaoAbriu) {
                 self.abrir_inteira(Some(lado), cx);
             }
-            return Vec::new();
+            return (Vec::new(), inteiro);
         }
         if base.basta_para(enquadre.zoom) {
             self.soltar_blocos(|_| false);
-            if matches!(self.inteira, Inteira::Aqui(_) | Inteira::Abrindo { .. }) {
-                self.inteira = Inteira::Fora;
-            }
-            return Vec::new();
+            self.descansar(cx);
+            return (Vec::new(), inteiro);
         }
-        let area = enquadre.vaga.area;
+        self.descanso = None;
+        let (area, opaca) = (enquadre.vaga.area, base.opaca);
         let grade = Grade {
             medida: base.medida,
             lugar: enquadre.lugar(),
@@ -327,15 +381,17 @@ impl Visor {
         let nivel = Grade::nivel(enquadre.zoom);
         let pedidos = grade.a_vista(nivel, area, 0);
         self.cortar(&pedidos, &grade, area, cx);
-        let completo = pedidos
+        let faltam: Vec<_> = pedidos
             .iter()
-            .all(|pedido| self.blocos.contains_key(pedido));
+            .filter(|pedido| !self.blocos.contains_key(pedido))
+            .map(|pedido| grade.miolo(*pedido))
+            .collect();
         let perto = grade.a_vista(nivel, area, FOLGA);
         self.soltar_blocos(|endereco| {
             if endereco.nivel == nivel {
                 perto.contains(endereco)
             } else {
-                !completo && grade.miolo(*endereco).intersects(&area)
+                opaca && !faltam.is_empty() && grade.miolo(*endereco).intersects(&area)
             }
         });
         let mut a_pintar: Vec<_> = self
@@ -344,14 +400,15 @@ impl Visor {
             .filter(|(endereco, _)| grade.miolo(**endereco).intersects(&area))
             .collect();
         a_pintar.sort_by_key(|(endereco, _)| (endereco.nivel == nivel, !endereco.nivel));
-        a_pintar
+        let blocos = a_pintar
             .into_iter()
             .map(|(endereco, imagem)| Bloco {
                 miolo: grade.miolo(*endereco),
                 placa: grade.placa(*endereco, imagem),
                 imagem: Arc::clone(imagem),
             })
-            .collect()
+            .collect();
+        (blocos, if opaca { inteiro } else { faltam })
     }
 
     fn cortar(
@@ -372,7 +429,7 @@ impl Visor {
         let pontos = match &self.inteira {
             Inteira::Aqui(pontos) => Arc::clone(pontos),
             Inteira::Fora => return self.abrir_inteira(None, cx),
-            Inteira::Abrindo { .. } | Inteira::NaoAbriu => return,
+            Inteira::NaoAbriu => return,
         };
         let do_meio = |endereco: &Endereco| {
             let desvio = grade.miolo(*endereco).center() - area.center();
@@ -463,7 +520,13 @@ mod testes {
         });
         cx.simulate_resize(size(px(900.0), px(600.0)));
         cx.run_until_parked();
+        descansar(cx);
         (visor, cx)
+    }
+
+    fn descansar(cx: &VisualTestContext) {
+        cx.executor().advance_clock(DESCANSO);
+        cx.run_until_parked();
     }
 
     fn so_a_base(visor: &Entity<Visor>, cx: &mut VisualTestContext) -> bool {
@@ -483,6 +546,11 @@ mod testes {
         assert!(!so_a_base(&visor, cx));
         visor.update(cx, Visor::mostrar_inteira);
         cx.run_until_parked();
+        let sairam = visor.read_with(cx, |visor, _| {
+            visor.blocos.is_empty() && visor.a_soltar.is_empty()
+        });
+        assert!(sairam, "os blocos saem no mesmo quadro");
+        descansar(cx);
         assert!(so_a_base(&visor, cx));
     }
 
@@ -491,6 +559,7 @@ mod testes {
         let (visor, cx) = aberto(cx);
         cx.simulate_resize(size(px(1500.0), px(1000.0)));
         cx.run_until_parked();
+        descansar(cx);
         assert!(so_a_base(&visor, cx));
         let basta = visor.read_with(cx, |visor, _| {
             let base = visor.base.as_ref()?;
@@ -511,5 +580,40 @@ mod testes {
             mais = mais.max(visor.read_with(cx, |visor, _| visor.blocos.len()));
         }
         assert!((20..=60).contains(&mais), "{mais} blocos");
+    }
+
+    #[gpui::test]
+    fn com_transparencia_a_copia_reduzida_so_aparece_onde_falta_bloco(cx: &mut TestAppContext) {
+        let cena = |visor: &Entity<Visor>, cx: &mut VisualTestContext| {
+            cx.update(|janela, cx| {
+                visor.update(cx, |visor, cx| {
+                    let area = visor.enquadre?.vaga.area;
+                    visor.arrumar(area, janela, cx)
+                })
+            })
+            .expect("a imagem já apareceu")
+        };
+        let (visor, cx) = aberto(cx);
+        for transparente in [false, true] {
+            visor.update(cx, |visor, cx| {
+                let foto = Foto::nova("prova", neutro::N300, Bounds::default(), 0.75);
+                let abrir = move || {
+                    Some(if transparente {
+                        DynamicImage::new_rgba8(LARGURA, ALTURA)
+                    } else {
+                        DynamicImage::new_rgb8(LARGURA, ALTURA)
+                    })
+                };
+                visor.mostrar(foto, abrir, cx);
+            });
+            cx.run_until_parked();
+            visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
+            let antes = cena(&visor, cx);
+            assert!(antes.blocos.is_empty() && !antes.base_em.is_empty());
+            cx.run_until_parked();
+            let depois = cena(&visor, cx);
+            assert!(!depois.blocos.is_empty());
+            assert_eq!(depois.base_em.is_empty(), transparente);
+        }
     }
 }

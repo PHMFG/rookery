@@ -7,7 +7,7 @@ Para ler o código de um app pequeno, veja o guia `exemplo.md`. O código da gal
 - **Mosaico:** a biblioteca inteira, em mosaico, em grade ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.
 - **Peças:** cada peça da interface, no claro e no escuro.
 - **Movimentos:** os 32 movimentos do livro, um por quadro. "Repetir" mostra de novo; nos que respondem à mão, o quadro diz o que fazer. `--movimentos` abre direto nessa vista.
-- **Imagem:** uma imagem com zoom e duas anotações. Clicar põe mais uma. `--imagem` abre direto nessa vista.
+- **Imagem:** uma imagem com zoom e duas anotações. O botão Anotar e um clique na imagem põem mais uma. `--imagem` abre direto nessa vista.
 - **Moldura:** a barra lateral, a placa e o inspetor se arrumando pela largura da janela.
 
 A tela acompanha o que outro programa grava. Com a janela aberta, rode em outro terminal:

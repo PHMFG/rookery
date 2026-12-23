@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Cursor;
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{AppContext, Bounds, Entity, HeadlessAppContext, Pixels, Point, point, px, size};
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, load_from_memory};
@@ -38,6 +38,9 @@ const FOTOS: [Arquivo; 2] = [
 ];
 const QUADROS: usize = 240;
 const CANTO: u32 = 16;
+const SAI_DA_MEMORIA: Duration = Duration::from_secs(3);
+const COR_DA_FAIXA: [u8; 3] = [240, 120, 60];
+const FAIXA: u32 = 90;
 
 pub(crate) fn fotografar(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
     let mut cx = sem_janela();
@@ -135,6 +138,7 @@ pub(crate) fn cronometrar() {
         return medir(&FOTOS[qual]);
     }
     comparar_com_o_original();
+    conferir_transparencia();
     let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
     let programa = std::env::current_exe().expect("o programa sabe onde está");
     for (qual, foto) in FOTOS.iter().enumerate() {
@@ -163,6 +167,9 @@ fn medir(foto: &Arquivo) {
         "{nome}: abre em {abriu:.0} ms, {:.1} MB com a imagem inteira na tela",
         em_mega()
     );
+    cx.advance_clock(SAI_DA_MEMORIA);
+    cx.run_until_parked();
+    println!("{nome}: {:.1} MB com a imagem parada", em_mega());
     let nitida = mudar(&mut cx, &visor, |visor, cx| visor.trocar_zoom(1.0, cx));
     println!(
         "{nome}: nítida em {nitida:.0} ms, {:.1} MB no tamanho real",
@@ -176,7 +183,8 @@ fn medir(foto: &Arquivo) {
     println!("{nome}: {:.1} MB depois de arrastar", em_mega());
     aproximar(&mut prova, &visor, &format!("{nome}: aproximando"));
     mudar(&mut cx, &visor, Visor::mostrar_inteira);
-    mudar(&mut cx, &visor, |_, cx| cx.notify());
+    cx.advance_clock(SAI_DA_MEMORIA);
+    cx.run_until_parked();
     println!("{nome}: {:.1} MB de volta à imagem inteira", em_mega());
 }
 
@@ -278,5 +286,64 @@ fn diferenca(retrato: &RgbaImage, (coluna, linha): (u32, u32)) -> String {
     format!(
         "tamanho real a partir de ({coluna}, {linha}): {diferentes} de {conferidos} pontos \
          diferentes do original, maior desvio {maior}"
+    )
+}
+
+fn faixa_translucida(x: u32, _: u32) -> Rgba<u8> {
+    let [vermelho, verde, azul] = COR_DA_FAIXA;
+    match x / FAIXA % 3 {
+        0 => Rgba([vermelho, verde, azul, u8::MAX]),
+        1 => Rgba([vermelho, verde, azul, 128]),
+        _ => Rgba([0; 4]),
+    }
+}
+
+fn conferir_transparencia() {
+    let (largura, altura) = (6000, 4000);
+    let mut cx = sem_janela();
+    preparar(&mut cx, Modo::Claro);
+    let (visor, janela) = abrir_visor(&mut cx, altura as f32 / largura as f32, move || {
+        Some(RgbaImage::from_fn(largura, altura, faixa_translucida).into())
+    });
+    cx.run_until_parked();
+    for zoom in [None, Some(0.55), Some(1.0), Some(2.6)] {
+        if let Some(zoom) = zoom {
+            mudar(&mut cx, &visor, |visor, cx| visor.trocar_zoom(zoom, cx));
+        }
+        let retrato = cx
+            .capture_screenshot(janela)
+            .expect("a placa de vídeo desenha");
+        println!("{}", mistura(&retrato, zoom));
+    }
+}
+
+fn mistura(retrato: &RgbaImage, zoom: Option<f32>) -> String {
+    let linha = retrato.height() / 2;
+    let pontos: Vec<_> = (0..retrato.width())
+        .map(|x| retrato.get_pixel(x, linha).0)
+        .collect();
+    let fundo = pontos
+        .iter()
+        .max_by_key(|ponto| ponto[2])
+        .expect("há pontos");
+    let fora = |ponto: &[u8; 4]| {
+        let quanto = f32::from(fundo[2] - ponto[2]) / f32::from(fundo[2] - COR_DA_FAIXA[2]);
+        (0..3)
+            .map(|canal| {
+                let (de, ate) = (f32::from(fundo[canal]), f32::from(COR_DA_FAIXA[canal]));
+                (f32::from(ponto[canal]) - de - (ate - de) * quanto).abs()
+            })
+            .fold(0.0, f32::max)
+    };
+    let maior = pontos.iter().map(fora).fold(0.0, f32::max);
+    let translucido = pontos
+        .iter()
+        .map(|ponto| ponto[2])
+        .filter(|azul| azul.abs_diff(u8::midpoint(fundo[2], COR_DA_FAIXA[2])) < 24);
+    let mut tons: Vec<_> = translucido.collect();
+    tons.sort_unstable();
+    let tom = tons.get(tons.len() / 2);
+    format!(
+        "transparência em {zoom:?}: maior desvio da mistura {maior:.1}, azul no meio-tom {tom:?}"
     )
 }

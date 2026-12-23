@@ -4,7 +4,9 @@ use gpui::{
 };
 use image::{Rgb, RgbImage};
 use rookery_tokens::{Cor, altura, espaco, raio, texto};
-use rookery_ui::{ComTema, Dica, EventoDoVisor, Foto, PontoDaImagem, Preso, Texto, Visor, tinta};
+use rookery_ui::{
+    Botao, ComTema, Dica, EventoDoVisor, Foto, PontoDaImagem, Preso, Texto, Visor, tinta,
+};
 
 const CEU: Cor = Cor::hex(0xE8C9A8);
 const MORRO: Cor = Cor::hex(0x8A5A3A);
@@ -18,6 +20,7 @@ const PRIMEIRAS: [PontoDaImagem; 2] = [
 
 pub(crate) struct Imagem {
     pub visor: Entity<Visor>,
+    anotando: bool,
 }
 
 impl Imagem {
@@ -40,14 +43,20 @@ impl Imagem {
             visor
         });
         cx.observe(&visor, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&visor, move |_, visor, evento, cx| {
-            if let EventoDoVisor::Clicou(ponto) = evento {
+        cx.subscribe(&visor, move |imagem, visor, evento, cx| {
+            if let EventoDoVisor::Clicou(ponto) = evento
+                && std::mem::take(&mut imagem.anotando)
+            {
                 marcas.update(cx, |marcas, _| marcas.push(*ponto));
                 visor.update(cx, |_, cx| cx.notify());
+                cx.notify();
             }
         })
         .detach();
-        Self { visor }
+        Self {
+            visor,
+            anotando: false,
+        }
     }
 }
 
@@ -93,7 +102,15 @@ fn marca(numero: usize, cx: &App) -> impl IntoElement {
 
 impl Render for Imagem {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let recado = "Clique para anotar. Pinça, clique duplo, ⌘0 e ⌘9 mudam o zoom.";
+        let recado = if self.anotando {
+            "Clique no lugar da anotação."
+        } else {
+            "Pinça, clique duplo, ⌘0 e ⌘9 mudam o zoom."
+        };
+        let anotar = Botao::novo("anotar", "Anotar").ao_clicar(cx.listener(|imagem, _, _, cx| {
+            imagem.anotando = true;
+            cx.notify();
+        }));
         div()
             .size_full()
             .flex()
@@ -110,9 +127,16 @@ impl Render for Imagem {
                     .child(Texto::novo(recado, texto::ROTULO_PEQUENO).cor(cx.tema().texto.fraco))
                     .child(
                         div()
+                            .flex()
                             .flex_none()
-                            .w(px(LARGURA_DO_ZOOM))
-                            .child(Visor::deslizante(&self.visor, cx)),
+                            .items_center()
+                            .gap(px(espaco::E12))
+                            .child(anotar)
+                            .child(
+                                div()
+                                    .w(px(LARGURA_DO_ZOOM))
+                                    .child(Visor::deslizante(&self.visor, cx)),
+                            ),
                     ),
             )
             .child(div().flex_1().min_h_0().child(self.visor.clone()))

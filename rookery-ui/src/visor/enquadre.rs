@@ -35,7 +35,7 @@ pub(super) struct Vaga {
 }
 
 impl Vaga {
-    fn cabe(&self) -> f32 {
+    pub fn cabe(&self) -> f32 {
         let largura = f32::from(self.area.size.width) * self.escala / self.medida.width;
         let altura = f32::from(self.area.size.height) * self.escala / self.medida.height;
         largura.min(altura).max(f32::EPSILON)
@@ -43,13 +43,13 @@ impl Vaga {
 
     pub fn faixa(&self) -> RangeInclusive<f32> {
         let cabe = self.cabe();
-        cabe..=MAIOR_ZOOM.max(cabe)
+        cabe.min(TAMANHO_REAL)..=MAIOR_ZOOM.max(cabe)
     }
 
     pub fn encaixar(&self, zoom: f32) -> Zoom {
         let faixa = self.faixa();
-        let zoom = zoom.min(*faixa.end());
-        if zoom <= faixa.start() * (1.0 + QUASE_NADA) {
+        let zoom = zoom.max(*faixa.start()).min(*faixa.end());
+        if (zoom / self.cabe() - 1.0).abs() <= QUASE_NADA {
             Zoom::Inteira
         } else {
             Zoom::Em(zoom)
@@ -59,7 +59,7 @@ impl Vaga {
     pub fn enquadrar(self, zoom: Zoom, centro: PontoDaImagem) -> Enquadre {
         let faixa = self.faixa();
         let zoom = match zoom {
-            Zoom::Inteira => *faixa.start(),
+            Zoom::Inteira => self.cabe(),
             Zoom::Em(zoom) => zoom.clamp(*faixa.start(), *faixa.end()),
         };
         let sem_limite = Enquadre {
@@ -280,10 +280,12 @@ mod testes {
     }
 
     #[test]
-    fn imagem_pequena_tambem_cresce_ate_caber() {
+    fn imagem_pequena_cresce_ate_caber_e_volta_ao_tamanho_real() {
         let vaga = vaga(16.0, 16.0);
-        assert_eq!(vaga.faixa(), 75.0..=75.0);
+        assert_eq!(vaga.faixa(), 1.0..=75.0);
         assert_eq!(vaga.encaixar(80.0), Zoom::Inteira);
+        assert_eq!(vaga.encaixar(9.0), Zoom::Em(9.0));
+        assert_eq!(vaga.encaixar(0.1), Zoom::Em(1.0));
     }
 
     #[test]

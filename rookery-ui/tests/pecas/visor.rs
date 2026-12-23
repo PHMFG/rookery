@@ -1,17 +1,21 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui::{
-    AppContext, Bounds, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
-    ParentElement, PinchEvent, Pixels, Point, ScrollDelta, ScrollEvent, Styled, TestAppContext,
-    VisualTestContext, div, point, px,
+    AppContext, Bounds, Context, Entity, Focusable, InputEvent, InteractiveElement, Modifiers,
+    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point,
+    ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use image::DynamicImage;
 use rookery_tokens::neutro;
 use rookery_ui::{Botao, EventoDoVisor, Foto, PontoDaImagem, Preso, Visor};
 
-use crate::apoio::{Diario, arvore, clicar, clicar_em, lugar, montar, quadros_pedidos, teclar};
+use crate::apoio::{
+    Diario, arvore, clicar, clicar_em, lugar, montar, passar, quadros_pedidos, teclar,
+};
 
+const SAI_DA_MEMORIA: Duration = Duration::from_secs(3);
 const MARCADO: PontoDaImagem = PontoDaImagem { x: 0.3, y: 0.6 };
 
 struct Prova<'a> {
@@ -252,11 +256,15 @@ fn tudo_pelo_teclado_e_a_seta_sobra_para_o_app_com_a_imagem_inteira(cx: &mut Tes
 fn a_imagem_inteira_so_e_aberta_de_novo_quando_o_zoom_pede(cx: &mut TestAppContext) {
     let prova = provar(cx, 5000, 3000);
     assert_eq!(prova.aberturas(), 1);
+    passar(prova.cx, SAI_DA_MEMORIA);
     teclar(prova.cx, "0");
     assert_eq!(prova.aberturas(), 2);
     teclar(prova.cx, "right right = -");
+    passar(prova.cx, SAI_DA_MEMORIA);
+    teclar(prova.cx, "right 9 0 9 0 9 0 9");
     assert_eq!(prova.aberturas(), 2, "ainda está na memória");
-    teclar(prova.cx, "9 0");
+    passar(prova.cx, SAI_DA_MEMORIA);
+    teclar(prova.cx, "0");
     assert_eq!(prova.aberturas(), 3);
     let pequena = provar(cx, 1200, 800);
     teclar(pequena.cx, "0 = = 9");
@@ -332,4 +340,99 @@ fn o_deslizante_anda_junto_com_o_zoom(cx: &mut TestAppContext) {
     assert!(zoom.is_some_and(|zoom| (zoom - 4.0).abs() < 1e-3));
     teclar(cx, "home");
     assert_eq!(valor(cx), inteira);
+}
+
+#[gpui::test]
+fn apertar_e_soltar_antes_do_quadro_seguinte_tambem_e_clique(cx: &mut TestAppContext) {
+    let mut prova = provar(cx, 3000, 2000);
+    let position = prova.area().origin + point(px(150.0), px(100.0));
+    prova.cx.update(|janela, cx| {
+        let apertou = MouseDownEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 1,
+            ..MouseDownEvent::default()
+        };
+        let soltou = MouseUpEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 1,
+            ..MouseUpEvent::default()
+        };
+        janela.dispatch_event(apertou.to_platform_input(), cx);
+        janela.dispatch_event(soltou.to_platform_input(), cx);
+    });
+    prova.cx.run_until_parked();
+    assert_eq!(prova.fatos.fatos(), ["clicou 0.25 0.25"]);
+}
+
+#[gpui::test]
+fn passar_depressa_pelas_imagens_le_uma_por_vez_e_so_a_ultima(cx: &mut TestAppContext) {
+    let prova = provar(cx, 3000, 2000);
+    let lidas = Arc::new(Mutex::new(Vec::new()));
+    for nome in ["primeira", "segunda", "terceira", "quarta"] {
+        let anotadas = Arc::clone(&lidas);
+        prova.cx.update(|_, cx| {
+            prova.visor.update(cx, |visor, cx| {
+                let foto = Foto::nova(nome, neutro::N300, Bounds::default(), 0.5);
+                let abrir = move || {
+                    anotadas.lock().ok()?.push(nome);
+                    Some(DynamicImage::new_rgb8(4000, 2000))
+                };
+                visor.mostrar(foto, abrir, cx);
+            });
+        });
+    }
+    prova.cx.run_until_parked();
+    assert_eq!(*lidas.lock().unwrap(), ["primeira", "quarta"]);
+    assert!(arvore(prova.cx).achar("Image", "quarta").is_some());
+    assert!(
+        prova
+            .cx
+            .update(|_, cx| prova.visor.read(cx).zoom())
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn imagem_menor_que_o_espaco_tambem_chega_ao_tamanho_real(cx: &mut TestAppContext) {
+    let mut prova = provar(cx, 300, 200);
+    let inteira = prova.zoom();
+    assert!(inteira > 1.0);
+    teclar(prova.cx, "0");
+    assert_eq!(prova.zoom(), 1.0);
+    teclar(prova.cx, "-");
+    assert_eq!(prova.zoom(), 1.0);
+    teclar(prova.cx, "9");
+    assert_eq!(prova.zoom(), inteira);
+    let meio = prova.area().center();
+    clicar_em(prova.cx, meio, 2);
+    assert_eq!(prova.zoom(), 1.0);
+    clicar_em(prova.cx, meio, 2);
+    assert_eq!(prova.zoom(), inteira);
+}
+
+#[gpui::test]
+fn arquivo_trocado_por_um_menor_refaz_a_imagem(cx: &mut TestAppContext) {
+    let vezes = AtomicUsize::new(0);
+    let mut prova = provar_com(cx, 0.6, move || {
+        let (largura, altura) = match vezes.fetch_add(1, Ordering::Relaxed) {
+            0 => (9000, 5400),
+            _ => (3000, 1800),
+        };
+        Some(DynamicImage::new_rgb8(largura, altura))
+    });
+    passar(prova.cx, SAI_DA_MEMORIA);
+    teclar(prova.cx, "0");
+    let [comeco, fim] = [0.0, 1.0].map(|x| prova.na_tela(PontoDaImagem { x, y: 0.0 }).x);
+    let escala = prova.cx.update(|janela, _| janela.scale_factor());
+    assert!((f32::from(fim - comeco) * escala - 3000.0).abs() < 0.1);
+}
+
+#[gpui::test]
+fn foto_sem_largura_nao_derruba_a_tela(cx: &mut TestAppContext) {
+    for proporcao in [f32::INFINITY, f32::NAN, 0.0, -1.0] {
+        let mut prova = provar_com(cx, proporcao, || Some(DynamicImage::new_rgb8(30, 20)));
+        assert!(prova.zoom() > 0.0);
+    }
 }

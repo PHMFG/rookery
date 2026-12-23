@@ -522,6 +522,7 @@ use rookery_ui::{Botao, EventoDoVisor, Foto, PontoDaImagem, Preso, Visor};
 
 struct Aberta {
     visor: Entity<Visor>,
+    anotando: bool,
 }
 
 impl Aberta {
@@ -540,44 +541,54 @@ impl Aberta {
                     })
                     .collect()
             });
-            visor.mostrar(foto, move || image::open(&caminho).ok(), cx);
+            let abrir = move || Some(rookery_preview::abrir(&caminho, 2048).ok()?.imagem);
+            visor.mostrar(foto, abrir, cx);
             visor
         });
         cx.observe(&visor, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&visor, move |_, visor, evento, cx| match evento {
+        cx.subscribe(&visor, move |aberta, visor, evento, cx| match evento {
             EventoDoVisor::Clicou(ponto) => {
-                notas.update(cx, |notas, _| notas.push((*ponto, "Nota nova")));
-                visor.update(cx, |_, cx| cx.notify());
+                if std::mem::take(&mut aberta.anotando) {
+                    notas.update(cx, |notas, _| notas.push((*ponto, "Nota nova")));
+                    visor.update(cx, |_, cx| cx.notify());
+                }
             }
             EventoDoVisor::NaoAbriu => println!("a imagem não abriu"),
         })
         .detach();
-        Self { visor }
+        Self {
+            visor,
+            anotando: false,
+        }
     }
 }
 
 impl Render for Aberta {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let anotar = Botao::novo("anotar", "Anotar")
+            .ao_clicar(cx.listener(|aberta, _, _, _| aberta.anotando = true));
         div()
             .size_full()
             .flex()
             .flex_col()
+            .child(anotar)
             .child(div().w(px(96.0)).child(Visor::deslizante(&self.visor, cx)))
             .child(div().flex_1().min_h_0().child(self.visor.clone()))
     }
 }
 ```
 
-- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco.
+- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
+- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::abrir` já entrega a imagem de pé. O `image::open` ignora a rotação.
 - **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
-- **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo.
+- **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo, e sai da memória dois segundos depois que ele deixa de precisar dela.
 - **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
-- **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
+- **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. A imagem menor que o espaço aparece ampliada até caber, mesmo que passe de quatro vezes, e o menor zoom dela é o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
 - **Mouse e trackpad:** a pinça e ⌘ com a rolagem aproximam no lugar do mouse. A rolagem e o arrasto movem. O clique duplo alterna entre a imagem inteira e o tamanho real.
 - **Teclado:** `+` e `-` mudam o zoom, `0` vai ao tamanho real e `9` mostra a imagem inteira, com ou sem ⌘. As setas movem a imagem, e com shift movem mais. Quando a imagem cabe na tela, o visor não usa as setas: elas chegam ao app, que pode passar para a próxima.
 - **Prender a um ponto:** `prender` recebe a função que devolve o que fica por cima da imagem, cada peça com um `PontoDaImagem`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
-- **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
-- **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória.
+- **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
+- **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
 - **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
 
 # Rolagem e espera

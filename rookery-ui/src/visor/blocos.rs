@@ -1,9 +1,10 @@
 use std::f32::consts::FRAC_1_SQRT_2;
+use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use gpui::{Bounds, Pixels, RenderImage, point, size};
-use image::{DynamicImage, Frame, ImageBuffer, Pixel, Rgb, Rgba, RgbaImage, imageops};
+use image::{DynamicImage, Frame, ImageBuffer, Pixel, Rgb, Rgba, RgbaImage};
 
 const MAIOR_BASE: u32 = 4096;
 const MENOR_DEGRAU: u32 = 256;
@@ -38,6 +39,13 @@ impl Pontos {
         }
     }
 
+    fn opacos(&self) -> bool {
+        match self {
+            Self::SemOpacidade(_) => true,
+            Self::ComOpacidade(pontos) => pontos.pixels().all(|ponto| ponto[3] == u8::MAX),
+        }
+    }
+
     fn reduzidos(&self, lado: u32) -> RgbaImage {
         let (largura, altura) = self.medida();
         let maior = largura.max(altura);
@@ -46,22 +54,20 @@ impl Pontos {
             (reduzida as u32).max(1)
         };
         let (largura, altura) = (novo(largura), novo(altura));
-        match self {
-            Self::SemOpacidade(pontos) if maior <= lado => trocar_ordem(pontos),
-            Self::ComOpacidade(pontos) if maior <= lado => trocar_ordem(pontos),
-            Self::SemOpacidade(pontos) => {
-                trocar_ordem(&imageops::thumbnail(pontos, largura, altura))
-            }
-            Self::ComOpacidade(pontos) => {
-                trocar_ordem(&imageops::thumbnail(pontos, largura, altura))
-            }
+        let mut reduzidos = match self {
+            Self::SemOpacidade(pontos) => reduzir(pontos, largura, altura),
+            Self::ComOpacidade(pontos) => reduzir(pontos, largura, altura),
+        };
+        for ponto in reduzidos.pixels_mut() {
+            *ponto = azul_primeiro(*ponto);
         }
+        reduzidos
     }
 
     pub fn cortar(&self, endereco: Endereco) -> Arc<RenderImage> {
         let placa = match self {
             Self::SemOpacidade(pontos) => cortar_de(pontos, endereco),
-            Self::ComOpacidade(pontos) => cortar_de(pontos, endereco),
+            Self::ComOpacidade(pontos) => estender_cor(cortar_de(pontos, endereco)),
         };
         em_placa(placa)
     }
@@ -82,42 +88,70 @@ fn azul_primeiro(ponto: Rgba<u8>) -> Rgba<u8> {
     Rgba([azul, verde, vermelho, opacidade])
 }
 
-fn trocar_ordem<P: Pixel<Subpixel = u8>>(pontos: &ImageBuffer<P, Vec<u8>>) -> RgbaImage {
-    let (largura, altura) = pontos.dimensions();
-    let mut trocados = RgbaImage::new(largura, altura);
-    for (destino, origem) in trocados.pixels_mut().zip(pontos.pixels()) {
-        *destino = azul_primeiro(origem.to_rgba());
+fn reduzir<P: Pixel<Subpixel = u8>>(
+    pontos: &ImageBuffer<P, Vec<u8>>,
+    largura: u32,
+    altura: u32,
+) -> RgbaImage {
+    let faixa = |lugar: u32, novos: u32, total: u32| {
+        let comeco =
+            |lugar: u32| (u64::from(lugar) * u64::from(total)).div_ceil(u64::from(novos)) as u32;
+        comeco(lugar)..comeco(lugar + 1)
+    };
+    RgbaImage::from_fn(largura, altura, |coluna, linha| {
+        media(
+            pontos,
+            faixa(coluna, largura, pontos.width()),
+            faixa(linha, altura, pontos.height()),
+        )
+    })
+}
+
+fn estender_cor(pontos: RgbaImage) -> RgbaImage {
+    let em_volta = |lugar: u32, total: u32| lugar.saturating_sub(1)..(lugar + 2).min(total);
+    let mut estendidos = pontos.clone();
+    for (x, y, ponto) in estendidos.enumerate_pixels_mut() {
+        if ponto[3] == 0 {
+            let colunas = em_volta(x, pontos.width());
+            let linhas = em_volta(y, pontos.height());
+            let Rgba([azul, verde, vermelho, _]) = media(&pontos, colunas, linhas);
+            *ponto = Rgba([azul, verde, vermelho, 0]);
+        }
     }
-    trocados
+    estendidos
 }
 
 #[derive(Clone)]
 pub(super) struct Base {
     degraus: Vec<Arc<RenderImage>>,
-    lado: u32,
+    pub lado: u32,
     pub medida: (u32, u32),
+    pub opaca: bool,
 }
 
 pub(super) fn lado_da_base(na_tela: f32) -> u32 {
     (na_tela.ceil() as u32)
-        .next_multiple_of(MENOR_DEGRAU)
         .clamp(MENOR_DEGRAU, MAIOR_BASE)
+        .next_multiple_of(MENOR_DEGRAU)
 }
 
 impl Base {
     pub fn nova(pontos: &Pontos, lado: u32) -> Self {
+        let opaca = pontos.opacos();
+        let em_degrau = |pontos| em_placa(if opaca { pontos } else { estender_cor(pontos) });
         let mut degrau = pontos.reduzidos(lado);
         let mut degraus = Vec::new();
         while degrau.width().max(degrau.height()) > MENOR_DEGRAU {
             let (largura, altura) = (degrau.width() / 2, degrau.height() / 2);
-            let menor = imageops::thumbnail(&degrau, largura.max(1), altura.max(1));
-            degraus.push(em_placa(std::mem::replace(&mut degrau, menor)));
+            let menor = reduzir(&degrau, largura.max(1), altura.max(1));
+            degraus.push(em_degrau(std::mem::replace(&mut degrau, menor)));
         }
-        degraus.push(em_placa(degrau));
+        degraus.push(em_degrau(degrau));
         Self {
             degraus,
             lado,
             medida: pontos.medida(),
+            opaca,
         }
     }
 
@@ -248,13 +282,18 @@ fn cortar_de<P: Pixel<Subpixel = u8>>(
     };
     let colunas = eixo(pontos.width(), endereco.coluna);
     let linhas = eixo(pontos.height(), endereco.linha);
+    let faixa = |lugar: u32, total: u32| lugar << nivel..((lugar + 1) << nivel).min(total);
     let mut placa = RgbaImage::new(colunas.len() as u32, linhas.len() as u32);
     for (destino, (linha, coluna)) in placa.pixels_mut().zip(
         linhas
             .iter()
             .flat_map(|linha| colunas.iter().map(move |coluna| (*linha, *coluna))),
     ) {
-        *destino = azul_primeiro(media(pontos, coluna, linha, nivel));
+        *destino = azul_primeiro(media(
+            pontos,
+            faixa(coluna, pontos.width()),
+            faixa(linha, pontos.height()),
+        ));
     }
     debug_assert!(placa.width() <= PLACA && placa.height() <= PLACA);
     placa
@@ -262,32 +301,33 @@ fn cortar_de<P: Pixel<Subpixel = u8>>(
 
 fn media<P: Pixel<Subpixel = u8>>(
     pontos: &ImageBuffer<P, Vec<u8>>,
-    coluna: u32,
-    linha: u32,
-    nivel: u32,
+    colunas: Range<u32>,
+    linhas: Range<u32>,
 ) -> Rgba<u8> {
-    if nivel == 0 {
-        return pontos.get_pixel(coluna, linha).to_rgba();
+    let quantos = u64::from(colunas.end - colunas.start) * u64::from(linhas.end - linhas.start);
+    if quantos == 1 {
+        return pontos.get_pixel(colunas.start, linhas.start).to_rgba();
     }
-    let faixa = |lugar: u32, total: u32| lugar << nivel..((lugar + 1) << nivel).min(total);
     let canais = usize::from(P::CHANNEL_COUNT);
-    let (mut soma, mut quantos) = ([0_u32; 4], 0);
-    let colunas = faixa(coluna, pontos.width());
+    let (mut soma, mut opacidade) = ([0_u64; 3], 0_u64);
     let por_linha = pontos.width() as usize * canais;
-    for y in faixa(linha, pontos.height()) {
+    for y in linhas {
         let inicio = y as usize * por_linha;
         let trecho = &pontos.as_raw()
             [inicio + colunas.start as usize * canais..inicio + colunas.end as usize * canais];
         for ponto in trecho.chunks_exact(canais) {
+            let peso = ponto
+                .get(3)
+                .map_or(u64::from(u8::MAX), |peso| u64::from(*peso));
             for (soma, canal) in soma.iter_mut().zip(ponto) {
-                *soma += u32::from(*canal);
+                *soma += u64::from(*canal) * peso;
             }
-            quantos += 1;
+            opacidade += peso;
         }
     }
-    let canal = |qual: usize| ((soma[qual] + quantos / 2) / quantos) as u8;
-    let opacidade = if canais == 4 { canal(3) } else { u8::MAX };
-    Rgba([canal(0), canal(1), canal(2), opacidade])
+    let dividir = |soma: u64, por: u64| ((soma + por / 2) / por.max(1)) as u8;
+    let [vermelho, verde, azul] = soma.map(|soma| dividir(soma, opacidade));
+    Rgba([vermelho, verde, azul, dividir(opacidade, quantos)])
 }
 
 #[cfg(test)]
@@ -355,6 +395,25 @@ mod testes {
         assert_eq!(bloco.size(0).width.0, 4 + 2);
         assert_eq!(em(&bloco, 1, 1), [0, 40, 150, 80]);
         assert_eq!(em(&bloco, 4, 2), [0, 40, 100, 80], "a sobra da borda");
+    }
+
+    #[test]
+    fn ponto_transparente_leva_a_cor_do_vizinho_para_a_borda_nao_escurecer() {
+        let pontos = RgbaImage::from_fn(600, 600, |x, _| {
+            Rgba(if x < 300 { [240, 120, 60, 255] } else { [0; 4] })
+        });
+        let pontos = Pontos::novos(pontos.into()).unwrap();
+        let bloco = pontos.cortar(Endereco {
+            nivel: 0,
+            coluna: 0,
+            linha: 0,
+        });
+        let base = Base::nova(&pontos, 1024);
+        for (placa, primeiro) in [(&bloco, 301), (&base.degraus[0], 300)] {
+            assert_eq!(em(placa, primeiro - 1, 200), [60, 120, 240, 255]);
+            assert_eq!(em(placa, primeiro, 200), [60, 120, 240, 0]);
+            assert_eq!(em(placa, primeiro + 1, 200), [0; 4]);
+        }
     }
 
     #[test]
@@ -427,5 +486,26 @@ mod testes {
         assert!(abrir(&vazia).is_none());
         let derruba: Abrir = Arc::new(|| panic!("arquivo estragado"));
         assert!(abrir(&derruba).is_none());
+    }
+
+    #[test]
+    fn ponto_transparente_nao_pesa_na_cor_dos_vizinhos() {
+        let pontos = RgbaImage::from_fn(2048, 2048, |x, _| {
+            Rgba(if x % 2 == 0 {
+                [240, 120, 60, 255]
+            } else {
+                [0; 4]
+            })
+        });
+        let pontos = Pontos::novos(pontos.into()).unwrap();
+        let bloco = pontos.cortar(Endereco {
+            nivel: 1,
+            coluna: 0,
+            linha: 0,
+        });
+        let base = Base::nova(&pontos, 1024);
+        for placa in base.degraus.iter().chain([&bloco]) {
+            assert_eq!(em(placa, 100, 100), [60, 120, 240, 128]);
+        }
     }
 }

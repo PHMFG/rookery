@@ -1,5 +1,5 @@
 use gpui::{
-    App, Context, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Context, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PinchEvent, Pixels, Point, ScrollEvent, Window, point, px,
 };
 use rookery_tokens::espaco;
@@ -109,9 +109,11 @@ impl Visor {
         cx.notify();
     }
 
-    fn arrastar(&mut self, ponto: Point<Pixels>, cx: &mut Context<Self>) {
+    fn mexer(&mut self, evento: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let ponto = evento.position;
         let de = match self.mao {
             Mao::Solta => return,
+            _ if evento.pressed_button != Some(MouseButton::Left) => return self.largar(cx),
             Mao::Apertada(de) => {
                 let passo = ponto - de;
                 if passo.x.abs().max(passo.y.abs()) < px(TREMOR) {
@@ -132,9 +134,12 @@ impl Visor {
     }
 
     fn soltar(&mut self, evento: &MouseUpEvent, cx: &mut Context<Self>) {
-        let mao = std::mem::replace(&mut self.mao, Mao::Solta);
-        cx.notify();
-        if !matches!(mao, Mao::Apertada(_)) {
+        let mao = self.mao;
+        if mao == Mao::Solta {
+            return;
+        }
+        self.largar(cx);
+        if matches!(mao, Mao::Arrastando(_)) {
             return;
         }
         if evento.click_count == 2 {
@@ -152,17 +157,11 @@ impl Visor {
     }
 }
 
-pub(super) fn ouvir_arrasto(visor: &Entity<Visor>, janela: &mut Window, cx: &App) {
-    if visor.read(cx).mao == Mao::Solta {
-        return;
-    }
+pub(super) fn ouvir_arrasto(visor: &Entity<Visor>, janela: &mut Window) {
     let (arrastado, solto) = (visor.clone(), visor.clone());
     janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, _, cx| {
         if fase.bubble() {
-            arrastado.update(cx, |visor, cx| match evento.pressed_button {
-                Some(MouseButton::Left) => visor.arrastar(evento.position, cx),
-                _ => visor.largar(cx),
-            });
+            arrastado.update(cx, |visor, cx| visor.mexer(evento, cx));
         }
     });
     janela.on_mouse_event(move |evento: &MouseUpEvent, fase, _, cx| {
