@@ -166,7 +166,10 @@ impl Formulario {
 `AreaDeTexto` é o campo de várias linhas, com as mesmas funções do `Campo`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `linhas`; depois disso, rola.
 
 `Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` deixa mais claro, e `id` serve quando dois textos iguais ficam lado a lado.
- A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O atalho ⌘F só funciona se a janela responder à ação `acoes::Procurar` com `Busca::chamar`.
+
+A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
+
+O atalho ⌘F só funciona se a tela responder à ação `acoes::Procurar` com `Busca::chamar`. Um atalho chega a quem tem o foco. Para ele valer logo ao abrir, crie um `cx.focus_handle()`, ponha na raiz da tela com `track_focus` e dê o foco a ele ao abrir a janela, como no guia `exemplo.md`.
 
 # O que flutua
 
@@ -264,7 +267,7 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
 
 `ferramenta` põe a busca e os botões no topo do painel, e `nivel` recua uma pasta dentro da outra.
 
-A moldura se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abaixo de 800, a barra também. Abaixo de 560, a placa vai para o topo. O que saiu volta por cima do painel com `por_cima`, e Esc ou um clique fora chama `ao_recolher`. `Quebra::da_largura` diz em qual faixa a janela está.
+A moldura pinta o próprio fundo, e a janela é arrastada pela `Placa`. Ela se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abaixo de 800, a barra também. Abaixo de 560, a placa vai para o topo. O que saiu volta por cima do painel com `por_cima`, que recebe `PorCima::Barra`, `PorCima::Inspetor` ou `PorCima::Nada`, e Esc ou um clique fora chama `ao_recolher`. `Quebra::da_largura` recebe a largura da janela e responde `Compacta`, `Estreita`, `Media` ou `Larga`.
 
 # Mosaico
 
@@ -323,13 +326,13 @@ impl Biblioteca {
 ```
 
 - **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. Arrastar a partir de um vão desenha um retângulo que escolhe tudo o que toca, e passar da borda rola a tela. A `Selecao` guarda faixas, então escolher 100 mil itens não pesa.
-- **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia.
+- **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia. Dois cliques também abrem.
 - **Arrastar:** dentro do app, quem recebe trata `ItensArrastados`, como o `ItemDeNavegacao::ao_receber`. Para soltar em outro app, `Mosaico::arrastar_arquivos` diz os caminhos.
-- **Vista:** `trocar_vista` passa do mosaico para a lista, uma linha por item. `mostrar_legendas` põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
+- **Vista:** `trocar_vista` passa do mosaico para a lista, uma linha por item. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
 - **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
 - **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`.
-- **Trocar o que aparece:** `trocar_acervo` mostra outra lista e limpa a seleção. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
+- **Trocar o que aparece:** `trocar_acervo` recebe a lista em um `Arc`, a janela e o contexto, mostra a lista nova e limpa a seleção. Para começar antes de ter o que mostrar, crie o mosaico com um `Acervo` de total zero e chame `esperar`. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
 - **Posição:** `revelar` traz um item para a tela. `rolagem`, `rolagem_maxima` e `rolar_ate` tratam a posição em pontos.
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.
 - **Nome:** o leitor de tela lê `Acervo::nome`. Sem ele, lê a posição do item.

@@ -1,0 +1,14 @@
+Os nomes e os tipos de `rookery_macos`, tirados do código. O guia `macos.md` explica como usar.
+
+Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+
+```rust,ignore
+pub enum Falha {
+    SemPrevia(String),
+    Demorou,
+}
+
+pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Result<(), Falha>;
+
+pub fn texto_do_pdf(origem: &Path, letras: usize) -> Option<String>;
+```

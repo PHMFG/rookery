@@ -1,0 +1,498 @@
+Os nomes e os tipos de `rookery::store`, tirados do código. O guia `store.md` explica como usar.
+
+Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+
+```rust,ignore
+pub enum Acao {
+    Guardou,
+    FoiParaLixeira,
+    Voltou,
+    Mudou,
+    Organizou,
+    Apagou,
+    Trocou,
+    Restaurou,
+}
+
+pub struct Ajustes { .. }
+impl Ajustes {
+    pub fn do_usuario() -> Option<Self>;
+    pub fn em(pasta: impl Into<PathBuf>) -> Self;
+    pub fn biblioteca(&self) -> Option<Endereco>;
+    pub fn lembrar(&self, biblioteca: BibliotecaId, caminho: &Path) -> Result<(), Erro>;
+}
+
+pub struct Autor { .. }
+impl Autor {
+    pub fn tela(app: impl Into<String>) -> Self;
+    pub fn terminal(app: impl Into<String>) -> Self;
+    pub fn manutencao(app: impl Into<String>) -> Self;
+}
+
+pub struct Avaliacao(u8);
+impl Avaliacao {
+    pub const NENHUMA: Self = Self(0);
+    pub const MAIOR: Self = Self(5);
+    pub const fn nova(estrelas: u8) -> Option<Self>;
+    pub const fn estrelas(self) -> u8;
+}
+
+pub struct Biblioteca { .. }
+impl Biblioteca {
+    pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
+    pub fn abrir_ou_criar(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
+    pub fn pasta(&self) -> &Path;
+    pub fn leitor(&self) -> Result<Leitor, Erro>;
+    pub fn preparar(pasta: &Path, origem: &Path) -> Result<Preparado, Erro>;
+    pub fn guardar(&mut self, origem: &Path) -> Result<Guardado, Erro>;
+    pub fn registrar<'a>(&mut self, preparados: impl IntoIterator<Item = &'a Preparado>) -> Result<Vec<Guardado>, Erro>;
+    pub fn mandar_para_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro>;
+    pub fn trazer_da_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro>;
+    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro>;
+    pub const fn id(&self) -> BibliotecaId;
+}
+impl Biblioteca {
+    pub fn copiar_o_dia(&self) -> Result<Option<PathBuf>, Erro>;
+    pub fn copiar_tudo(&self, destino: &Path, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
+}
+impl Biblioteca {
+    pub fn guardar_dado(&mut self, chave: &str, valor: &[u8]) -> Result<(), Erro>;
+    pub fn apagar_dado(&mut self, chave: &str) -> Result<(), Erro>;
+    pub fn dizer_usos(&mut self, documento: &str, itens: &[ItemId]) -> Result<(), Erro>;
+    pub fn pasta_do_app(&self) -> Result<PathBuf, Erro>;
+}
+impl Biblioteca {
+    pub fn com_efeito(mut self, efeito: Efeito) -> Self;
+}
+impl Biblioteca {
+    pub fn esvaziar_lixeira(&mut self, prazo: Duration) -> Result<Limpeza, Erro>;
+}
+impl Biblioteca {
+    pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro>;
+    pub fn anotar(&mut self, item: ItemId, nota: &str) -> Result<(), Erro>;
+    pub fn avaliar(&mut self, itens: &[ItemId], avaliacao: Avaliacao) -> Result<(), Erro>;
+    pub fn dizer_de_onde_veio(&mut self, item: ItemId, endereco: &str) -> Result<(), Erro>;
+    pub fn trocar_conteudo(&mut self, item: ItemId, novo: &Preparado) -> Result<(), Erro>;
+    pub fn etiquetar(&mut self, itens: &[ItemId], etiquetas: &[&str]) -> Result<(), Erro>;
+    pub fn tirar_etiqueta(&mut self, itens: &[ItemId], etiqueta: &str) -> Result<(), Erro>;
+    pub fn renomear_etiqueta(&mut self, antiga: &str, nova: &str) -> Result<(), Erro>;
+    pub fn criar_pasta(&mut self, nome: &str, mae: Option<PastaId>) -> Result<PastaId, Erro>;
+    pub fn renomear_pasta(&mut self, pasta: PastaId, nome: &str) -> Result<(), Erro>;
+    pub fn mover_pasta(&mut self, pasta: PastaId, mae: Option<PastaId>) -> Result<(), Erro>;
+    pub fn apagar_pasta(&mut self, pasta: PastaId) -> Result<(), Erro>;
+    pub fn trazer_pasta(&mut self, pasta: PastaId) -> Result<(), Erro>;
+    pub fn por_na_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro>;
+    pub fn tirar_da_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro>;
+    pub fn salvar_consulta(&mut self, nome: &str, consulta: &Consulta) -> Result<ConsultaId, Erro>;
+    pub fn apagar_consulta(&mut self, consulta: ConsultaId) -> Result<(), Erro>;
+}
+impl Biblioteca {
+    pub fn refazer_miniaturas(&mut self, quais: Quais, progresso: Progresso<'_>) -> Result<usize, Erro>;
+    pub fn refazer_busca(&mut self) -> Result<usize, Erro>;
+}
+impl Biblioteca {
+    pub fn desfazer(&mut self) -> Result<Gesto, Erro>;
+    pub fn refazer(&mut self) -> Result<Gesto, Erro>;
+}
+
+pub struct Conserto {
+    pub exame: Exame,
+    pub copia: Option<PathBuf>,
+    pub ficaram: Vec<PathBuf>,
+}
+
+pub struct Consulta {
+    pub regras: Vec<Regra>,
+    pub juncao: Juncao,
+    pub lugar: Lugar,
+    pub ordenacao: Ordenacao,
+}
+impl Consulta {
+    pub fn com(mut self, regra: Regra) -> Self;
+}
+
+pub struct ConsultaSalva {
+    pub id: ConsultaId,
+    pub nome: String,
+    pub consulta: Consulta,
+}
+
+pub struct Copiado {
+    pub originais: usize,
+    pub bytes: u64,
+    pub faltando: usize,
+    pub alterados: usize,
+}
+
+pub enum Efeito {
+    #[default]
+    Gravar,
+    Simular,
+}
+
+pub struct Endereco {
+    pub biblioteca: BibliotecaId,
+    pub caminho: PathBuf,
+}
+
+pub struct Entrada {
+    pub ordem: Ordem,
+    pub largura: u16,
+    pub altura: u16,
+    pub cor: [u8; 3],
+    pub tipo: Tipo,
+    pub situacao: Situacao,
+}
+
+pub enum Erro {
+    Banco(rusqlite::Error),
+    Arquivo { caminho: PathBuf, causa: io::Error },
+    AppAntigo { biblioteca: u32, app: u32 },
+    FormatoAntigo { biblioteca: u32 },
+    BibliotecaNaoEncontrada { caminho: PathBuf },
+    BancoPerdido { caminho: PathBuf },
+    CopiaDentroDaBiblioteca,
+    CopiaIlegivel { caminho: PathBuf },
+    PastaOcupada { caminho: PathBuf },
+    BibliotecaEmUso,
+    DiscoCheio { faltam: u64 },
+    OriginalSumiu,
+    ItemInexistente,
+    PastaInexistente,
+    EtiquetaInexistente,
+    PastaDentroDela,
+    NomeVazio,
+    MudouDepois,
+    NadaParaDesfazer,
+    ConsultaIlegivel(serde_json::Error),
+}
+impl Erro {
+    pub fn o_que_houve(&self) -> String;
+    pub const fn proximo_passo(&self) -> &'static str;
+}
+
+pub struct Etiqueta {
+    pub id: EtiquetaId,
+    pub nome: String,
+    pub itens: usize,
+}
+
+pub struct Exame {
+    pub problemas: Vec<Problema>,
+    pub itens: usize,
+    pub originais: usize,
+    pub bytes: u64,
+}
+impl Exame {
+    pub const fn tudo_bem(&self) -> bool;
+}
+
+pub struct Ficha {
+    pub id: ItemId,
+    pub ordem: Ordem,
+    pub nome: String,
+    pub nota: String,
+    pub avaliacao: Avaliacao,
+    pub endereco: String,
+    pub tipo: Tipo,
+    pub formato: String,
+    pub situacao: Situacao,
+    pub bytes: u64,
+    pub largura: u32,
+    pub altura: u32,
+    pub cores: Vec<Tom>,
+    pub guardado_em: i64,
+    pub guardado_por: String,
+    pub lixeira_em: Option<i64>,
+    pub original: PathBuf,
+    pub etiquetas: Vec<String>,
+    pub pastas: Vec<PastaId>,
+    pub usos: Vec<Referencia>,
+    pub versoes: usize,
+}
+
+pub struct Formato {
+    pub atual: u32,
+    pub minimo: u32,
+}
+
+pub enum Gesto {
+    Guardar,
+    MandarParaLixeira,
+    TrazerDaLixeira,
+    Renomear,
+    Anotar,
+    Avaliar,
+    TrocarConteudo,
+    Etiquetar,
+    TirarEtiqueta,
+    RenomearEtiqueta,
+    CriarPasta,
+    MudarPasta,
+    ApagarPasta,
+    TrazerPasta,
+    PorNaPasta,
+    TirarDaPasta,
+    SalvarConsulta,
+    ApagarConsulta,
+    Consertar,
+}
+
+pub enum Guardado {
+    Novo(ItemId),
+    Repetido(ItemId),
+}
+impl Guardado {
+    pub const fn item(self) -> ItemId;
+}
+
+pub struct Impressao([u8; 32]);
+
+pub enum Juncao {
+    #[default]
+    Todas,
+    Qualquer,
+}
+
+pub const LADO_DA_MINIATURA: u32 = 256;
+
+pub struct Leitor { .. }
+impl Leitor {
+    pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro>;
+    pub fn pasta(&self) -> &Path;
+    pub fn id(&self) -> Result<BibliotecaId, Erro>;
+    pub fn vigia(&self) -> Result<Vigia, Erro>;
+    pub fn quantos(&self) -> Result<usize, Erro>;
+    pub fn contar(&self, consulta: &Consulta) -> Result<usize, Erro>;
+    pub fn procurar(&self, consulta: &Consulta) -> Result<Vec<Entrada>, Erro>;
+    pub fn percorrer(&self, consulta: &Consulta, receber: impl FnMut(Entrada)) -> Result<(), Erro>;
+    pub fn identificadores(&self, consulta: &Consulta) -> Result<Vec<ItemId>, Erro>;
+    pub fn entrada(&self, item: ItemId) -> Result<Option<Entrada>, Erro>;
+    pub fn entradas_de(&self, itens: &[ItemId]) -> Result<Vec<(ItemId, Entrada)>, Erro>;
+    pub fn miniatura(&self, ordem: Ordem) -> Result<Option<Vec<u8>>, Erro>;
+    pub fn identificador(&self, ordem: Ordem) -> Result<ItemId, Erro>;
+    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro>;
+    pub fn ficha(&self, item: ItemId) -> Result<Ficha, Erro>;
+    pub fn usos(&self, item: ItemId) -> Result<Vec<Referencia>, Erro>;
+    pub fn pastas(&self) -> Result<Vec<Pasta>, Erro>;
+    pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro>;
+    pub fn consultas_salvas(&self) -> Result<Vec<ConsultaSalva>, Erro>;
+    pub fn dado(&self, app: &str, chave: &str) -> Result<Option<Vec<u8>>, Erro>;
+    pub fn historico(&self, limite: usize) -> Result<Vec<Operacao>, Erro>;
+    pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro>;
+    pub fn ultima_mudanca(&self) -> Result<u64, Erro>;
+}
+impl Leitor {
+    pub fn resumo(&self) -> Result<Resumo, Erro>;
+}
+
+pub struct Limpeza {
+    pub itens: usize,
+    pub em_uso: usize,
+    pub originais: usize,
+    pub bytes: u64,
+}
+
+pub enum Lugar {
+    #[default]
+    Biblioteca,
+    Lixeira,
+}
+
+pub struct Mudanca {
+    pub numero: u64,
+    pub item: Option<ItemId>,
+    pub acao: Acao,
+}
+
+pub struct Operacao {
+    pub numero: u64,
+    pub app: String,
+    pub porta: Porta,
+    pub gesto: Gesto,
+    pub em: i64,
+    pub desfeita: bool,
+    pub itens: usize,
+}
+
+pub struct Ordem(u32);
+
+pub enum Ordenacao {
+    #[default]
+    MaisNovos,
+    MaisAntigos,
+    Nome,
+    Maiores,
+    MelhorAvaliados,
+}
+
+pub const PRAZO_DA_LIXEIRA: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+pub struct Pasta {
+    pub id: PastaId,
+    pub mae: Option<PastaId>,
+    pub nome: String,
+    pub itens: usize,
+}
+
+pub struct Periodo {
+    pub inicio: i64,
+    pub fim: i64,
+}
+impl Periodo {
+    pub fn ler(escrito: &str) -> Result<Option<Self>, Erro>;
+}
+
+pub enum Porta {
+    Tela,
+    Terminal,
+    Manutencao,
+}
+
+pub struct Preparado { .. }
+impl Preparado {
+    pub const fn tem_miniatura(&self) -> bool;
+}
+
+pub enum Problema {
+    BancoDanificado,
+    FormatoAntigo {
+        versao: u32,
+    },
+    OriginalSumiu {
+        impressao: Impressao,
+        itens: usize,
+        marcado: bool,
+    },
+    OriginalAlterado {
+        impressao: Impressao,
+        itens: usize,
+        marcado: bool,
+    },
+    OriginalVoltou {
+        impressao: Impressao,
+    },
+    ArquivoSemRegistro {
+        caminho: PathBuf,
+        bytes: u64,
+    },
+    EntradaAbandonada {
+        caminho: PathBuf,
+    },
+    MiniaturasDanificadas,
+    MiniaturaFaltando {
+        impressao: Impressao,
+    },
+    MiniaturaSolta {
+        impressao: Impressao,
+    },
+    BuscaDesatualizada,
+}
+impl Problema {
+    pub const fn tem_conserto(&self) -> bool;
+}
+
+pub type Progresso<'a> = &'a (dyn Fn(usize, usize) + Sync);
+
+pub enum Quais {
+    Faltando,
+    Todas,
+}
+
+pub struct Referencia {
+    pub app: String,
+    pub documento: String,
+}
+
+pub enum Regra {
+    Texto(String),
+    Frase(String),
+    Tipo(Tipo),
+    Formato(String),
+    Etiqueta(String),
+    EtiquetaSemAcento(String),
+    SemEtiqueta,
+    Pasta(PastaId),
+    SemPasta,
+    AvaliacaoMinima(Avaliacao),
+    PertoDaCor([u8; 3]),
+    BytesDesde(u64),
+    BytesAte(u64),
+    GuardadoDesde(i64),
+    GuardadoAte(i64),
+    Nao(Box<Regra>),
+    Todas(Vec<Regra>),
+    Alguma(Vec<Regra>),
+}
+
+pub struct Resumo {
+    pub formato: Formato,
+    pub itens: usize,
+    pub na_lixeira: usize,
+    pub pastas: usize,
+    pub etiquetas: usize,
+    pub originais: usize,
+    pub bytes: u64,
+    pub bytes_do_banco: u64,
+    pub bytes_das_miniaturas: u64,
+    pub por_tipo: Vec<(Tipo, usize)>,
+    pub apps: Vec<Visita>,
+}
+
+pub enum Rigor {
+    Rapido,
+    Completo,
+}
+
+pub enum Situacao {
+    Inteiro,
+    SemPrevia,
+    Danificado,
+    Sumiu,
+    Alterado,
+}
+
+pub enum Tipo {
+    Outro,
+    Imagem,
+    Video,
+    Audio,
+    Fonte,
+    Modelo3d,
+    Documento,
+}
+impl Tipo {
+    pub fn da_extensao(extensao: &str) -> Self;
+}
+
+pub struct Tom {
+    pub cor: [u8; 3],
+    pub parte: u16,
+}
+
+pub struct Vigia { .. }
+impl Vigia {
+    pub fn esperar(&mut self, limite: Duration) -> Result<bool, Erro>;
+}
+
+pub struct Visita {
+    pub app: String,
+    pub formato: u32,
+    pub visto_em: i64,
+    pub consegue_abrir: bool,
+}
+
+pub fn consertar(pasta: &Path, autor: Autor, efeito: Efeito, progresso: Progresso<'_>) -> Result<Conserto, Erro>;
+
+pub fn dia_escrito(milissegundos: i64) -> Result<String, Erro>;
+
+pub fn em_paralelo<T: Sync, R: Send>(lista: &[T], progresso: Progresso<'_>, fazer: impl Fn(&T) -> R + Sync) -> Vec<R>;
+
+pub fn em_uso(pasta: &Path) -> bool;
+
+pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro>;
+
+pub fn restaurar(pasta: &Path, copia: &Path, efeito: Efeito, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
+
+pub fn simplificar(texto: &str) -> String;
+```

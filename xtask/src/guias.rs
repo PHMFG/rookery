@@ -21,6 +21,11 @@ pub const PRINCIPAL: Guia = Guia {
     nome: "Começar um app",
 };
 
+pub const COMPLETO: Guia = Guia {
+    arquivo: "exemplo",
+    nome: "Um app completo",
+};
+
 pub const GRUPOS: [Grupo; 3] = [
     Grupo {
         nome: "Interface",
@@ -94,11 +99,32 @@ impl Guia {
     }
 }
 
+const EXEMPLOS: [(&Guia, &str); 2] = [
+    (&PRINCIPAL, "rookery/examples/comecar.rs"),
+    (&COMPLETO, "rookery/examples/album.rs"),
+];
+
+pub fn exigir_exemplos() -> Resultado<()> {
+    for (guia, arquivo) in EXEMPLOS {
+        if !guia
+            .texto()?
+            .contains(&fs::read_to_string(raiz().join(arquivo))?)
+        {
+            return Err(format!(
+                "{PASTA}/{}.md: o código do guia não é o de {arquivo}",
+                guia.arquivo
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
 pub fn exigir_todos() -> Resultado<()> {
     let listados: Vec<&str> = GRUPOS
         .iter()
         .flat_map(|grupo| grupo.guias)
-        .chain([&PRINCIPAL])
+        .chain([&PRINCIPAL, &COMPLETO])
         .map(|guia| guia.arquivo)
         .collect();
     for entrada in fs::read_dir(raiz().join(PASTA))? {

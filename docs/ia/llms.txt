@@ -7,6 +7,7 @@ Os nomes das peças e das funções são em português. Só para macOS.
 ## Começar
 
 - [Começar um app](https://phmfg.github.io/rookery/guias/rookery.md): A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+- [Um app completo](https://phmfg.github.io/rookery/guias/exemplo.md): Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico e abre a prévia.
 - [Skill](https://phmfg.github.io/rookery/SKILL.md): O mesmo começo, em um arquivo para agentes que leem skills
 
 ## Interface

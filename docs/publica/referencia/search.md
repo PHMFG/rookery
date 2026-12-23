@@ -1,0 +1,105 @@
+Os nomes e os tipos de `rookery::search`, tirados do código. O guia `search.md` explica como usar.
+
+Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+
+```rust,ignore
+pub struct Achado {
+    pub entrada: Entrada,
+    pub semelhanca: Option<f32>,
+}
+
+pub struct Aviso {
+    pub escrito: String,
+    pub dica: &'static str,
+}
+
+pub struct Escrito {
+    pub filtros: Vec<Filtro>,
+    pub palavras: Vec<Regra>,
+    pub frase: String,
+    pub lugar: Lugar,
+    pub avisos: Vec<Aviso>,
+}
+impl Escrito {
+    pub fn so_filtros(&self) -> Consulta;
+    pub fn com_palavras(&self) -> Consulta;
+}
+
+pub enum Falta {
+    SemModelo,
+    Parado(String),
+    Biblioteca(Erro),
+}
+
+pub struct Filtro {
+    pub escrito: String,
+    pub regras: Vec<Regra>,
+}
+
+pub trait Indice {
+    fn procurar(&self, frase: &str, quantos: usize, entre: Option<&[ItemId]>) -> Result<Vec<Semelhante>, Falta>;
+    fn parecidos(&self, com: &ParaLer, quantos: usize) -> Result<Vec<Semelhante>, Falta>;
+    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta>;
+    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta>;
+    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta>;
+    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta>;
+}
+
+pub enum Leitura {
+    Imagem(PathBuf),
+    Texto {
+        titulo: String,
+        texto: String,
+        arquivo: Option<PathBuf>,
+    },
+}
+
+pub enum Modo {
+    Texto,
+    Significado,
+    #[default]
+    Tudo,
+}
+
+pub enum Motivo {
+    Nome,
+    Etiqueta(String),
+    Nota,
+    Conteudo,
+}
+
+pub struct ParaLer {
+    pub item: ItemId,
+    pub leitura: Leitura,
+}
+
+pub struct Pesquisa {
+    pub modo: Modo,
+    pub ordenacao: Ordenacao,
+    pub quantos: usize,
+    pub parecido: f32,
+    pub pouco_parecido: f32,
+}
+impl Default for Pesquisa {}
+
+pub struct Resultado {
+    pub achados: Vec<Achado>,
+    pub menos_parecidos: Vec<Achado>,
+    pub sem_significado: Option<Falta>,
+}
+
+pub struct Semelhante {
+    pub item: ItemId,
+    pub semelhanca: f32,
+}
+
+pub fn ler(escrito: &str, pastas: &[Pasta]) -> Result<Escrito, Erro>;
+
+pub fn parecidos(leitor: &Leitor, indice: &impl Indice, item: ItemId, pesquisa: &Pesquisa) -> Result<Resultado, Falta>;
+
+pub fn pesquisar(leitor: &Leitor, indice: &impl Indice, escrito: &Escrito, pesquisa: &Pesquisa) -> Result<Resultado, Erro>;
+
+pub fn por_em_dia(leitor: &Leitor, indice: &impl Indice, desde: Option<u64>) -> Result<u64, Falta>;
+
+pub fn porque(ficha: &Ficha, escrito: &Escrito) -> Motivo;
+```

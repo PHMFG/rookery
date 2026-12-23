@@ -16,8 +16,10 @@ O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nome
    cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
    ```
 
-3. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo. Não invente nome de função: o que o app pode usar está nos guias.
-4. Rode `cargo check` a cada parte pronta, e não só no fim.
+3. Leia `exemplo.md` inteiro. É um app completo, com leitura fora da linha da tela, busca, mosaico e prévia. Parta dele quando o pedido for parecido.
+4. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo.
+5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e tem tudo o que o app pode usar. Não invente nome de função.
+6. Rode `cargo check` a cada parte pronta, e não só no fim.
 
 Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/rookery/tree/main/docs/publica.
 
@@ -25,6 +27,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 
 | Guia | O que tem |
 | :- | :- |
+| `exemplo.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico e abre a prévia. |
 | `ui.md` | As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app. |
 | `tokens.md` | Cores, raios, espaços, tempos e estilos de texto da família by ph. |
 | `galeria.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
@@ -79,6 +82,11 @@ components = ["rustfmt", "clippy"]
 O `Cargo.toml` traz o Rookery e a GPUI, na versão exata que ele usa. Duas versões da GPUI no mesmo app não conversam. O perfil de publicação também precisa ser repetido, porque o Cargo não herda o de uma dependência:
 
 ```toml
+[package]
+name = "meu-app"
+version = "0.1.0"
+edition = "2024"
+
 [dependencies]
 rookery = { git = "https://github.com/PHMFG/rookery" }
 gpui = "=0.3.0"
@@ -93,7 +101,10 @@ strip = "debuginfo"
 E o `main.rs` liga as peças, abre a janela e põe o `Palco` na raiz:
 
 ```rust
-use gpui::{App, AppContext, Context, IntoElement, ParentElement, Render, Styled, Window, WindowOptions, div};
+use gpui::{
+    App, AppContext, Context, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
+    WindowOptions, div,
+};
 use rookery::tokens::{Marca, Modo};
 use rookery::ui::{Chao, Icone, Palco, Vazio, iniciar};
 
@@ -107,21 +118,42 @@ impl Render for Tela {
             .flex()
             .justify_center()
             .child(Chao::novo(|tema| tema.fundo.painel))
-            .child(Vazio::novo(Icone::Importar, "Nada aqui ainda", "Solte um arquivo."))
+            .child(Vazio::novo(
+                Icone::Importar,
+                "Nada aqui ainda",
+                "Solte um arquivo.",
+            ))
     }
 }
 
-fn main() {
-    gpui_platform::application().run(|cx: &mut App| {
-        iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
-        let abriu = cx.open_window(WindowOptions::default(), |janela, cx| {
-            let tela = cx.new(|_| Tela);
-            cx.new(|cx| Palco::novo(tela, janela, cx))
-        });
-        cx.activate(true);
-        drop(abriu);
+pub fn abrir(cx: &mut App) {
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
+        let tela = cx.new(|_| Tela);
+        cx.new(|cx| Palco::novo(tela, janela, cx))
     });
+    cx.spawn(async move |cx| {
+        let aberta = abertura.await;
+        cx.update(|cx| match aberta {
+            Ok(_) => cx.activate(true),
+            Err(erro) => {
+                eprintln!("{erro}");
+                cx.quit();
+            }
+        });
+    })
+    .detach();
+}
+
+fn main() {
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(abrir);
 }
 ```
 
-A `galeria` é o exemplo completo: abre uma biblioteca, procura, mostra o mosaico e acompanha o que outros apps gravam.
+`open_window` devolve uma `Task`. Enquanto ela não termina, a janela ainda não existe: jogar a `Task` fora cancela o pedido, e o app abre sem janela e sem erro. Por isso o exemplo espera por ela dentro de `spawn`, e `detach` deixa a espera seguir sozinha.
+
+`QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
+
+Este exemplo está em `rookery/examples/comecar.rs`, e um teste confere se a janela abre. O próximo passo é o guia `exemplo.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.

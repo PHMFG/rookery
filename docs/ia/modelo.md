@@ -16,8 +16,10 @@ O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nome
    cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
    ```
 
-3. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo. Não invente nome de função: o que o app pode usar está nos guias.
-4. Rode `cargo check` a cada parte pronta, e não só no fim.
+3. Leia `exemplo.md` inteiro. É um app completo, com leitura fora da linha da tela, busca, mosaico e prévia. Parta dele quando o pedido for parecido.
+4. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo.
+5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e tem tudo o que o app pode usar. Não invente nome de função.
+6. Rode `cargo check` a cada parte pronta, e não só no fim.
 
 Sem a dependência baixada, leia os mesmos guias em {{endereco}}.
 

@@ -32,5 +32,7 @@ rookery-ui = { workspace = true, optional = true }
 rookery-update = { workspace = true, optional = true }
 
 [dev-dependencies]
-gpui.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
 gpui_platform.workspace = true
+image.workspace = true
+tempfile.workspace = true

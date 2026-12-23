@@ -10,13 +10,15 @@ Uma biblioteca é uma pasta:
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
 
-`Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Vários programas podem usar a mesma pasta ao mesmo tempo.
+`Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `Acervo` do mosaico, põe o `Leitor` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
 
 # Abrir
 
 `abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco estiver vazio e os originais estiverem no lugar, a resposta é `Erro::BancoPerdido`: abrir assim começaria uma biblioteca nova por cima da antiga.
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
+
+`Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação.
 
 O `Autor` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
 
@@ -41,7 +43,7 @@ let caminho = biblioteca.original(guardado.item())?;
 # Ok::<(), Erro>(())
 ```
 
-Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez.
+Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `abrir_ou_criar` antes de `preparar`.
 
 ```no_run
 # use rookery_store::{Autor, Biblioteca, Erro, Preparado};
@@ -115,7 +117,7 @@ let entradas = leitor.procurar(&gatos)?;
 
 O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. O nome fica na `Ficha`. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
 ```no_run
 # use rookery_store::{Consulta, Erro, Leitor};
@@ -196,7 +198,7 @@ if !exame.tudo_bem() {
 
 # Quando dá errado
 
-Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve` e `proximo_passo`:
+Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve`, que devolve uma `String`, e `proximo_passo`, que devolve um texto fixo:
 
 ```
 use rookery_store::Erro;

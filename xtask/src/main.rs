@@ -2,6 +2,7 @@ mod assinatura;
 mod documentacao;
 mod guias;
 mod ia;
+mod referencia;
 
 use std::error::Error;
 use std::fs;

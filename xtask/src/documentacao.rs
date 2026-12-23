@@ -53,7 +53,7 @@ fn funcoes_do_pacote(pacote: &Path) -> Resultado<BTreeSet<String>> {
     Ok(funcoes)
 }
 
-fn publicados(biblioteca: &str) -> BTreeSet<String> {
+pub fn publicados(biblioteca: &str) -> BTreeSet<String> {
     biblioteca
         .split("pub use ")
         .skip(1)
@@ -99,13 +99,13 @@ fn funcoes_publicas(codigo: &str, publicos: &BTreeSet<String>) -> BTreeSet<Strin
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Dono {
+pub enum Dono {
     Ninguem,
     Publico,
     Contrato,
 }
 
-fn dono_do_bloco(linha: &str, publicos: &BTreeSet<String>) -> Dono {
+pub fn dono_do_bloco(linha: &str, publicos: &BTreeSet<String>) -> Dono {
     if linha.contains(" for ") {
         return Dono::Ninguem;
     }
@@ -126,7 +126,7 @@ fn nome_da_funcao<'a>(linha: &'a str, recuo: &str) -> Option<&'a str> {
     resto.strip_prefix("fn ").map(primeiro_nome)
 }
 
-fn primeiro_nome(texto: &str) -> &str {
+pub fn primeiro_nome(texto: &str) -> &str {
     let fim = texto
         .find(|letra: char| !e_de_nome(letra))
         .unwrap_or(texto.len());

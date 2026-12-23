@@ -23,6 +23,8 @@ O segundo valor de `abrir` é o maior lado da imagem, para o que é desenhado na
 
 A biblioteca já usa este pacote para as miniaturas, e o indexador, para ler o que o arquivo mostra. Um app o chama para mostrar um item grande.
 
+`Desenho::imagem` é uma `DynamicImage`, do pacote `image`. A `Previa` da interface pede uma `RenderImage`, da GPUI, com o vermelho e o azul trocados de lugar. A função `ampliar`, no guia `exemplo.md`, faz a passagem inteira.
+
 # O que fica sem prévia
 
 - WebM, MKV e AVI, que o macOS não abre.

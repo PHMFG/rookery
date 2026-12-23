@@ -5009,6 +5009,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "image",
  "rookery-cli",
  "rookery-indexer",
  "rookery-preview",
@@ -5018,6 +5019,7 @@ dependencies = [
  "rookery-tokens",
  "rookery-ui",
  "rookery-update",
+ "tempfile",
 ]
 
 [[package]]

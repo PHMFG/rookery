@@ -1,0 +1,49 @@
+use gpui::{
+    App, AppContext, Context, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
+    WindowOptions, div,
+};
+use rookery::tokens::{Marca, Modo};
+use rookery::ui::{Chao, Icone, Palco, Vazio, iniciar};
+
+struct Tela;
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .justify_center()
+            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Vazio::novo(
+                Icone::Importar,
+                "Nada aqui ainda",
+                "Solte um arquivo.",
+            ))
+    }
+}
+
+pub fn abrir(cx: &mut App) {
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
+        let tela = cx.new(|_| Tela);
+        cx.new(|cx| Palco::novo(tela, janela, cx))
+    });
+    cx.spawn(async move |cx| {
+        let aberta = abertura.await;
+        cx.update(|cx| match aberta {
+            Ok(_) => cx.activate(true),
+            Err(erro) => {
+                eprintln!("{erro}");
+                cx.quit();
+            }
+        });
+    })
+    .detach();
+}
+
+fn main() {
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(abrir);
+}
