@@ -12,9 +12,9 @@ use image::Frame;
 use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Ordem};
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
-    Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
-    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Selecao,
-    Vazio, acoes, iniciar, trocar_modo,
+    Acervo, Aspecto, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico,
+    Icone, ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro,
+    Selecao, Vazio, acoes, acompanhar_sistema, iniciar, trocar_aspecto, trocar_modo,
 };
 use rookery::{preview, search};
 
@@ -447,8 +447,10 @@ fn ligar_o_menu(cx: &mut App) {
 
 pub fn abrir(biblioteca: PathBuf, fotos: PathBuf, cx: &mut App) {
     iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    trocar_aspecto(cx, Aspecto::DoSistema);
     ligar_o_menu(cx);
     let abertura = cx.open_window(opcoes_da_janela(), |janela, cx| {
+        acompanhar_sistema(janela, cx);
         raiz(biblioteca, fotos, janela, cx)
     });
     cx.spawn(async move |cx| {

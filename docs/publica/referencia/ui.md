@@ -62,6 +62,14 @@ impl AreaDeTexto {
     pub fn ativar(&mut self, cx: &mut Context<Self>);
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Aspecto {
+    #[default]
+    DoSistema,
+    Claro,
+    Escuro,
+}
+
 #[derive(Clone)]
 pub struct Aviso { .. }
 impl Aviso {
@@ -802,11 +810,15 @@ pub mod acoes {
     pub struct Voltar;
 }
 
+pub fn acompanhar_sistema(janela: &Window, cx: &mut App);
+
 pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()>;
 
 pub fn migrar(partida: Bounds<Pixels>, pasta: impl Into<ElementId>, cores: [Cor; 3], janela: &mut Window, cx: &mut App);
 
 pub fn tinta(cor: Cor) -> Hsla;
+
+pub fn trocar_aspecto(cx: &mut App, aspecto: Aspecto);
 
 pub fn trocar_glifo(cx: &mut App, glifo: Glifo);
 
