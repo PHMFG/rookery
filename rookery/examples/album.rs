@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -12,8 +13,8 @@ use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, 
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
     Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
-    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio,
-    acoes, iniciar, trocar_modo,
+    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Selecao,
+    Vazio, acoes, iniciar, trocar_modo,
 };
 use rookery::{preview, search};
 
@@ -50,6 +51,22 @@ impl Lista {
             guardadas: leitor.contar(&Consulta::default())?,
             leitor: Mutex::new(leitor),
         })
+    }
+
+    fn itens(&self, selecao: &Selecao) -> Vec<ItemId> {
+        let escolhidos = selecao.indices();
+        escolhidos.map(|onde| self.fotos[onde].ficha.id).collect()
+    }
+
+    fn onde_estao(&self, itens: &[ItemId]) -> Selecao {
+        let itens: HashSet<&ItemId> = itens.iter().collect();
+        let mut selecao = Selecao::nenhuma();
+        for (onde, foto) in self.fotos.iter().enumerate() {
+            if itens.contains(&foto.ficha.id) {
+                selecao.juntar(onde..onde + 1);
+            }
+        }
+        selecao
     }
 }
 
@@ -91,7 +108,8 @@ impl Acervo for Lista {
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
-    if Leitor::abrir(pasta)?.contar(&Consulta::default())? > 0 {
+    let ja_foi_usada = !Leitor::abrir(pasta)?.historico(1)?.is_empty();
+    if ja_foi_usada {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
@@ -159,6 +177,8 @@ impl Tela {
         .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
+        cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
+            .detach();
         let mut tela = Self {
             pasta: pasta.into(),
             escrito: String::new(),
@@ -227,17 +247,15 @@ impl Tela {
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
 
+    fn escolhidos(&self, cx: &App) -> Vec<ItemId> {
+        let selecao = self.mosaico.read(cx).selecao();
+        self.lista
+            .as_ref()
+            .map_or_else(Vec::new, |lista| lista.itens(selecao))
+    }
+
     fn mandar_para_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(lista) = &self.lista else {
-            return;
-        };
-        let itens: Vec<ItemId> = self
-            .mosaico
-            .read(cx)
-            .selecao()
-            .indices()
-            .map(|indice| lista.fotos[indice].ficha.id)
-            .collect();
+        let itens = self.escolhidos(cx);
         let mandados = itens.clone();
         self.gravar(
             janela,
@@ -285,11 +303,16 @@ impl Tela {
         match lida {
             Ok(lista) => {
                 let lista = Arc::new(lista);
+                let escolhidos = lista.onde_estao(&self.escolhidos(cx));
                 self.mosaico.update(cx, |mosaico, cx| {
                     mosaico.trocar_acervo(lista.clone(), janela, cx);
+                    mosaico.trocar_selecao(escolhidos, cx);
                 });
-                self.lista = Some(lista);
+                let primeira = self.lista.replace(lista).is_none();
                 self.falha = None;
+                if primeira && !self.escrito.is_empty() {
+                    self.reler(janela, cx);
+                }
             }
             Err(erro) => self.falha = Some(erro),
         }

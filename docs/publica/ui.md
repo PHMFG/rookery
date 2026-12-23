@@ -121,7 +121,7 @@ Clicar em uma cor da `Paleta` ou na `AmostraDeCor` copia o código dela.
 
 # Texto
 
-`Campo` cuida de cursor, seleção com mouse e teclado, acentos por composição, copiar, recortar, colar, desfazer e refazer. Texto colado com várias linhas vira uma linha só.
+`Campo` cuida de cursor, seleção com mouse e teclado, acentos por composição, copiar, recortar, colar, desfazer e refazer. Texto colado com várias linhas vira uma linha só. O nome do `Campo` é para o leitor de tela e não aparece: escreva o rótulo ao lado, ou use `exemplo`. `trocar_texto` não avisa com `Mudou`. O erro de `mostrar_erro` fica até o app passar `None`.
 
 ```no_run
 use gpui::{AppContext, Context, Entity, Window};
@@ -173,7 +173,7 @@ impl Formulario {
 
 `AreaDeTexto` é o campo de várias linhas, com as mesmas funções do `Campo`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `linhas`; depois disso, rola.
 
-`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` deixa mais claro, e `id` serve quando dois textos iguais ficam lado a lado.
+`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().texto.fraco)`, e `id` serve quando dois textos iguais ficam lado a lado.
 
 A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
 
@@ -292,7 +292,7 @@ fn opcoes_da_janela() -> WindowOptions {
 
 `coluna_lateral` e `coluna_do_inspetor` recebem uma `Coluna`, aberta ou recolhida, para um botão do app esconder a coluna em janela larga. A borda do painel desliza até o novo lugar. `Ramo` guarda as pastas de dentro: com a `Dobra` aberta, elas descem abaixo da pasta, e com ela fechada, somem.
 
-`ferramenta` põe a busca e os botões no topo do painel, e `nivel` recua uma pasta dentro da outra.
+`na_barra` e `ferramenta` somam: chame uma vez para cada peça. `inspetor` guarda só a última chamada: junte tudo em um `div`. `ferramenta` põe a busca e os botões no topo do painel, e `nivel` recua uma pasta dentro da outra. São dois recuos: a partir do terceiro nível, as pastas ficam alinhadas com as do segundo.
 
 A moldura pinta o próprio fundo, e a janela é arrastada pela `Placa`. Ela se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abaixo de 800, a barra também. Abaixo de 560, a placa vai para o topo. O que saiu volta por cima do painel com `por_cima`, que recebe `PorCima::Barra`, `PorCima::Inspetor` ou `PorCima::Nada`, e Esc ou um clique fora chama `ao_recolher`. `Quebra::da_largura` recebe a largura da janela e responde `Compacta`, `Estreita`, `Media` ou `Larga`.
 

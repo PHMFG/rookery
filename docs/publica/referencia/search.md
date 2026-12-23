@@ -28,12 +28,15 @@ impl Escrito {
     pub fn com_palavras(&self) -> Consulta;
 }
 
+impl From<Erro> for Falta {}
 #[derive(Debug)]
 pub enum Falta {
     SemModelo,
     Parado(String),
     Biblioteca(Erro),
 }
+impl From<Erro> for Falta {}
+impl fmt::Display for Falta {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Filtro {

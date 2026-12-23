@@ -297,6 +297,7 @@ pub enum Entrada {
     Grupo(SharedString),
     Divisor,
 }
+impl From<ItemDeMenu> for Entrada {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Escolheu(pub usize);
@@ -307,6 +308,7 @@ pub enum Estado {
     Comum,
     Ativo,
 }
+impl From<bool> for Estado {}
 
 #[derive(IntoElement)]
 pub struct Etiqueta { .. }

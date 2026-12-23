@@ -33,6 +33,7 @@ impl Autor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Avaliacao(u8);
+impl TryFrom<u8> for Avaliacao {}
 impl Avaliacao {
     pub const NENHUMA: Self = Self(0);
     pub const MAIOR: Self = Self(5);
@@ -104,6 +105,8 @@ impl BibliotecaId {
     pub const fn bytes(self) -> [u8; 16];
     pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
 }
+impl fmt::Display for BibliotecaId {}
+impl FromStr for BibliotecaId {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conserto {
@@ -129,6 +132,8 @@ impl ConsultaId {
     pub const fn bytes(self) -> [u8; 16];
     pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
 }
+impl fmt::Display for ConsultaId {}
+impl FromStr for ConsultaId {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsultaSalva {
@@ -191,10 +196,12 @@ pub enum Erro {
     NadaParaDesfazer,
     ConsultaIlegivel(serde_json::Error),
 }
+impl From<rusqlite::Error> for Erro {}
 impl Erro {
     pub fn o_que_houve(&self) -> String;
     pub const fn proximo_passo(&self) -> &'static str;
 }
+impl fmt::Display for Erro {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Etiqueta {
@@ -209,6 +216,8 @@ impl EtiquetaId {
     pub const fn bytes(self) -> [u8; 16];
     pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
 }
+impl fmt::Display for EtiquetaId {}
+impl FromStr for EtiquetaId {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exame {
@@ -286,6 +295,7 @@ impl Guardado {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Impressao([u8; 32]);
+impl fmt::Display for Impressao {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ItemId(Uuid);
@@ -293,6 +303,8 @@ impl ItemId {
     pub const fn bytes(self) -> [u8; 16];
     pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
 }
+impl fmt::Display for ItemId {}
+impl FromStr for ItemId {}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Juncao {
@@ -395,6 +407,8 @@ impl PastaId {
     pub const fn bytes(self) -> [u8; 16];
     pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
 }
+impl fmt::Display for PastaId {}
+impl FromStr for PastaId {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Periodo {

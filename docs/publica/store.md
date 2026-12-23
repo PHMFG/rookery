@@ -18,7 +18,9 @@ Uma biblioteca é uma pasta:
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
 
-`Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação.
+`Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação. Ela fica em `~/Library/Application Support/Rookery`, a mesma para todos os apps. Nos testes, use `Ajustes::em` com uma pasta provisória.
+
+Abra com o caminho inteiro. Com um caminho relativo, como `./biblioteca`, os caminhos dos originais também saem relativos. `std::path::absolute` resolve.
 
 O `Autor` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
 
@@ -94,7 +96,9 @@ biblioteca.refazer()?;
 | Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
 
-`Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
+`Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `contar` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `criar_pasta` não junta. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
+
+Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
 
@@ -121,7 +125,7 @@ let entradas = leitor.procurar(&gatos)?;
 
 O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. O nome fica na `Ficha`. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. O nome fica na `Ficha`, com a extensão, como em `gato.png`. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
 ```no_run
 # use rookery_store::{Consulta, Erro, Leitor};
@@ -141,7 +145,7 @@ if let Some(entrada) = entradas.first() {
 | Os identificadores de uma pesquisa, na ordem | `identificadores` |
 | A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
 | Quem usa um item | `usos` |
-| As etiquetas em uso, com quantos itens cada uma tem fora da lixeira | `etiquetas` |
+| As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `etiquetas` |
 | O que foi feito, por qual app e quando | `historico` |
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 

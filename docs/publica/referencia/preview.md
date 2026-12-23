@@ -15,6 +15,7 @@ pub enum Falha {
     SemPrevia,
     Danificado(String),
 }
+impl fmt::Display for Falha {}
 
 pub fn abrir(caminho: &Path, lado: u32) -> Result<Desenho, Falha>;
 ```

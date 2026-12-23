@@ -57,7 +57,9 @@ pub enum Erro {
     Arquivo { caminho: PathBuf, causa: io::Error },
     Conversa(io::Error),
 }
+impl fmt::Display for Erro {}
 
+impl From<rusqlite::Error> for Falha {}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Falha {
     SemModelo,
@@ -67,12 +69,16 @@ pub enum Falha {
     Pedido(String),
     Versao { programa: u32 },
 }
+impl fmt::Display for Falha {}
+impl From<Error> for Falha {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Identidade([u8; 16]);
 impl Identidade {
     pub const fn bytes(self) -> [u8; 16];
 }
+impl From<[u8; 16]> for Identidade {}
+impl fmt::Display for Identidade {}
 
 pub struct Imagem { .. }
 impl Imagem {

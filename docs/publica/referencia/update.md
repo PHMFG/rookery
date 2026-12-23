@@ -79,6 +79,7 @@ pub enum Erro {
 impl Erro {
     pub fn o_que_fazer(&self) -> &'static str;
 }
+impl fmt::Display for Erro {}
 
 pub const NOME_DA_ASSINATURA: &str = "atualizacao.json.minisig";
 

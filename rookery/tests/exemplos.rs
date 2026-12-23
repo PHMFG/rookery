@@ -7,7 +7,7 @@ mod comecar;
 
 use gpui::TestAppContext;
 use image::{Rgb, RgbImage};
-use rookery::store::{Consulta, Leitor};
+use rookery::store::{Autor, Biblioteca, Consulta, Leitor};
 
 #[gpui::test]
 fn o_exemplo_de_comecar_abre_uma_janela(cx: &mut TestAppContext) {
@@ -36,4 +36,29 @@ fn o_exemplo_completo_guarda_as_fotos_uma_vez_so(cx: &mut TestAppContext) {
             .expect("o exemplo criou a biblioteca");
         assert_eq!(guardadas, 2);
     }
+}
+
+#[gpui::test]
+fn o_exemplo_completo_nao_guarda_de_novo_o_que_esta_na_lixeira(cx: &mut TestAppContext) {
+    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (biblioteca, fotos) = (pasta.path().join("biblioteca"), pasta.path().join("fotos"));
+    std::fs::create_dir(&fotos).expect("a pasta temporária aceita escrita");
+    RgbImage::from_pixel(64, 48, Rgb([58, 95, 138]))
+        .save(fotos.join("gralha.png"))
+        .expect("a pasta temporária aceita escrita");
+    cx.executor().allow_parking();
+    cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    cx.run_until_parked();
+    let itens = Leitor::abrir(&biblioteca)
+        .and_then(|leitor| leitor.identificadores(&Consulta::default()))
+        .expect("o exemplo criou a biblioteca");
+    Biblioteca::abrir(&biblioteca, Autor::tela("album"))
+        .and_then(|mut biblioteca| biblioteca.mandar_para_lixeira(&itens))
+        .expect("a foto vai para a lixeira");
+    cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    cx.run_until_parked();
+    let resumo = Leitor::abrir(&biblioteca)
+        .and_then(|leitor| leitor.resumo())
+        .expect("a biblioteca abre");
+    assert_eq!((resumo.itens, resumo.na_lixeira), (0, 1));
 }

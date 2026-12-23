@@ -47,6 +47,7 @@ pub struct Falha {
 impl Falha {
     pub fn nova(codigo: Codigo, mensagem: impl Into<String>, proximo: impl Into<String>) -> Self;
 }
+impl From<Erro> for Falha {}
 
 pub struct Opcao {
     pub nome: &'static str,

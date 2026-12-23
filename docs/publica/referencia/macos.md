@@ -8,6 +8,7 @@ pub enum Falha {
     SemPrevia(String),
     Demorou,
 }
+impl fmt::Display for Falha {}
 
 pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Result<(), Falha>;
 

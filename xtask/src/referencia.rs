@@ -7,7 +7,14 @@ use crate::guias::GRUPOS;
 use crate::{Resultado, listar_rust, raiz};
 
 pub const PASTA: &str = "docs/publica/referencia";
-const AVISOS_DE_FORA: [&str; 3] = ["EventEmitter<", "Default for", "Focusable for"];
+const AVISOS_DE_FORA: [&str; 6] = [
+    "EventEmitter<",
+    "Default for",
+    "Focusable for",
+    "From<",
+    "FromStr for",
+    "Display for",
+];
 const LISTA_DE_ICONES: &str = "icones! {";
 const REPASSE: &str = "    pub use ";
 const MODELO_DE_TIPOS: &str = "    ($nome:ident) => {";

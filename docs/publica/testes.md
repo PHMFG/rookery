@@ -162,6 +162,53 @@ fn desfazer_traz_da_lixeira_mesmo_com_outra_mudanca_no_meio(cx: &mut TestAppCont
     prova.teclar("enter");
     prova.esperar_fotos(2);
 }
+
+#[gpui::test]
+fn o_atalho_da_busca_funciona_depois_da_lixeira(cx: &mut TestAppContext) {
+    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (mut prova, _) = album_com_duas_fotos(cx, pasta.path());
+    prova.ir_ate("Itens");
+    prova.teclar("home");
+    prova.ir_ate("Mandar para a lixeira");
+    prova.teclar("enter");
+    prova.esperar_fotos(1);
+    prova.teclar("cmd-f");
+    assert_eq!(prova.em_foco().as_deref(), Some("Buscar"));
+}
+
+#[gpui::test]
+fn a_escolha_continua_quando_a_lista_e_lida_de_novo(cx: &mut TestAppContext) {
+    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (mut prova, _) = album_com_duas_fotos(cx, pasta.path());
+    prova.ir_ate("Buscar");
+    prova.cx.simulate_input("gralha");
+    prova.esperar_fotos(1);
+    prova.ir_ate("Itens");
+    prova.teclar("home");
+    prova.ir_ate("Buscar");
+    prova.teclar("cmd-a");
+    prova.teclar("backspace");
+    prova.esperar_fotos(2);
+    prova.ir_ate("Mandar para a lixeira");
+    prova.teclar("enter");
+    prova.esperar_fotos(1);
+    assert_eq!(prova.nomes("ListBoxOption"), ["pega.png"]);
+}
+
+#[gpui::test]
+fn a_tela_mostra_o_que_outro_programa_gravou(cx: &mut TestAppContext) {
+    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (mut prova, biblioteca) = album_com_duas_fotos(cx, pasta.path());
+    let itens = Leitor::abrir(&biblioteca)
+        .and_then(|leitor| leitor.identificadores(&Consulta::default()))
+        .expect("a biblioteca abre");
+    Biblioteca::abrir(&biblioteca, Autor::terminal("outro"))
+        .and_then(|mut outro| outro.mandar_para_lixeira(&itens[..1]))
+        .expect("o outro programa grava");
+    prova.ir_ate("Buscar");
+    prova.cx.simulate_input("png");
+    prova.esperar_fotos(1);
+}
 ```
 
 # Tirar uma foto

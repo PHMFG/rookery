@@ -55,6 +55,26 @@ assert_eq!(escrever_bytes(1_500_000), "1,5 MB");
 println!("{}", tabela(&[("Itens", escrever_numero(12_u64))]));
 ```
 
+As respostas usam `serde_json::json!`. Ponha `serde_json = "1"` no `Cargo.toml`. Um `Erro` da biblioteca vira `Falha` sozinho, com o `?`.
+
+# Janela e terminal no mesmo programa
+
+Aberto pelo Finder, um app não recebe argumentos. Sem eles, abra a janela. Com eles, responda no terminal:
+
+```no_run
+use std::process::ExitCode;
+
+use rookery_cli::Programa;
+
+fn comecar(programa: &Programa, abrir_a_janela: fn() -> ExitCode) -> ExitCode {
+    let escritos: Vec<String> = std::env::args().skip(1).collect();
+    if escritos.is_empty() {
+        return abrir_a_janela();
+    }
+    programa.rodar(escritos)
+}
+```
+
 # Procurar pelo terminal e saber o que está escolhido na janela
 
 Este é `rookery-cli/examples/estante.rs`. `search` entende a mesma linguagem do campo de busca e entrega o nome, as etiquetas, a nota e o caminho do arquivo original. `selected` diz o que a pessoa escolheu na janela, para um agente trabalhar em cima daquilo.

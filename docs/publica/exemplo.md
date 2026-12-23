@@ -11,7 +11,8 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | Parte | O que mostra |
 | :- | :- |
 | `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item. O histórico vazio diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
 | `Tela::ler` | Como ler o banco sem travar a tela |
 | `Tela::gravar` | Como mudar o banco pela tela, uma gravação de cada vez |
@@ -30,6 +31,11 @@ Disco, banco e imagem nunca rodam na linha que desenha. O caminho é sempre o me
 3. `tela.update_in` entrega a resposta à tela, com a janela na mão. Se a janela já fechou, devolve erro, e não há nada a fazer.
 
 A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma letra, a `Task` nova toma o lugar da antiga, e a antiga é cancelada. Uma `Task` que ninguém guarda também é cancelada: guarde, ou chame `detach`.
+
+# Não perder o foco nem a escolha
+
+- **Foco:** um atalho como ⌘F só chega à tela se algo dela estiver em foco. Quando o botão em foco some ou é desativado, o foco vai embora com ele, e os atalhos param sem erro. `cx.on_focus_lost` devolve o foco à tela.
+- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda os identificadores dos escolhidos, acha onde eles estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
 
 # Gravar
 
@@ -83,7 +89,9 @@ impl Tela {
 }
 ```
 
-Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Vigia`: lá tudo roda em uma linha só, e a espera dele trava o teste. O código abaixo não o usa.
+Chame `acompanhar` só quando a biblioteca já existir, como depois da primeira leitura que deu certo. Antes disso, `Leitor::abrir` falha, e o laço termina sem avisar.
+
+Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Vigia`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testes.md` tem esse teste. O código abaixo não usa o `Vigia`.
 
 # Três conversões
 
@@ -96,6 +104,7 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 O arquivo é `rookery/examples/album.rs`. Os testes guardam, procuram, mandam para a lixeira e trazem de volta. O guia `testes.md` mostra como.
 
 ```no_run
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -110,8 +119,8 @@ use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, 
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
     Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
-    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Vazio,
-    acoes, iniciar, trocar_modo,
+    ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro, Selecao,
+    Vazio, acoes, iniciar, trocar_modo,
 };
 use rookery::{preview, search};
 
@@ -148,6 +157,22 @@ impl Lista {
             guardadas: leitor.contar(&Consulta::default())?,
             leitor: Mutex::new(leitor),
         })
+    }
+
+    fn itens(&self, selecao: &Selecao) -> Vec<ItemId> {
+        let escolhidos = selecao.indices();
+        escolhidos.map(|onde| self.fotos[onde].ficha.id).collect()
+    }
+
+    fn onde_estao(&self, itens: &[ItemId]) -> Selecao {
+        let itens: HashSet<&ItemId> = itens.iter().collect();
+        let mut selecao = Selecao::nenhuma();
+        for (onde, foto) in self.fotos.iter().enumerate() {
+            if itens.contains(&foto.ficha.id) {
+                selecao.juntar(onde..onde + 1);
+            }
+        }
+        selecao
     }
 }
 
@@ -189,7 +214,8 @@ impl Acervo for Lista {
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
-    if Leitor::abrir(pasta)?.contar(&Consulta::default())? > 0 {
+    let ja_foi_usada = !Leitor::abrir(pasta)?.historico(1)?.is_empty();
+    if ja_foi_usada {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
@@ -257,6 +283,8 @@ impl Tela {
         .detach();
         let foco = cx.focus_handle();
         foco.focus(janela, cx);
+        cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
+            .detach();
         let mut tela = Self {
             pasta: pasta.into(),
             escrito: String::new(),
@@ -325,17 +353,15 @@ impl Tela {
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
 
+    fn escolhidos(&self, cx: &App) -> Vec<ItemId> {
+        let selecao = self.mosaico.read(cx).selecao();
+        self.lista
+            .as_ref()
+            .map_or_else(Vec::new, |lista| lista.itens(selecao))
+    }
+
     fn mandar_para_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(lista) = &self.lista else {
-            return;
-        };
-        let itens: Vec<ItemId> = self
-            .mosaico
-            .read(cx)
-            .selecao()
-            .indices()
-            .map(|indice| lista.fotos[indice].ficha.id)
-            .collect();
+        let itens = self.escolhidos(cx);
         let mandados = itens.clone();
         self.gravar(
             janela,
@@ -383,11 +409,16 @@ impl Tela {
         match lida {
             Ok(lista) => {
                 let lista = Arc::new(lista);
+                let escolhidos = lista.onde_estao(&self.escolhidos(cx));
                 self.mosaico.update(cx, |mosaico, cx| {
                     mosaico.trocar_acervo(lista.clone(), janela, cx);
+                    mosaico.trocar_selecao(escolhidos, cx);
                 });
-                self.lista = Some(lista);
+                let primeira = self.lista.replace(lista).is_none();
                 self.falha = None;
+                if primeira && !self.escrito.is_empty() {
+                    self.reler(janela, cx);
+                }
             }
             Err(erro) => self.falha = Some(erro),
         }
