@@ -351,7 +351,9 @@ impl Mosaico {
         if nova != self.rolagem {
             self.preparo.rolou(self.rolagem, nova, agora(cx));
             self.rolagem = nova;
-            self.ancora = None;
+            if self.arranjo.is_some() {
+                self.ancora = None;
+            }
             self.chegadas.rolou(agora(cx));
             self.soltar_quando_parar(cx);
             cx.notify();

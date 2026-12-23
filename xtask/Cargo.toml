@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+imagesize.workspace = true
 minisign.workspace = true
 rookery-tokens.workspace = true
 rookery-update.workspace = true
