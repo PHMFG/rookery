@@ -291,6 +291,86 @@ fn banco_danificado_sem_copia_nenhuma_ainda_salva_os_arquivos() {
     assert_eq!(leitor.pastas().unwrap()[0].nome, "Recuperados");
 }
 
+fn esvaziar(banco: &Path) {
+    fs::write(banco, []).expect("o teste prepara o que precisa");
+}
+
+fn deixar_sem_tabelas(banco: &Path) {
+    fs::remove_file(banco).expect("o teste prepara o que precisa");
+    Connection::open(banco)
+        .and_then(|conexao| conexao.pragma_update(None, "journal_mode", "WAL"))
+        .expect("o teste prepara o que precisa");
+}
+
+#[test]
+fn miniaturas_sem_tabela_contam_como_nenhuma_e_nao_como_dano() {
+    for interromper in [esvaziar, deixar_sem_tabelas] {
+        let recente = pasta();
+        drop(abrir(recente.path()));
+        interromper(&recente.path().join("miniaturas.db"));
+        assert_eq!(exame(recente.path()).problemas, []);
+
+        let cena = cena();
+        let raiz = cena.pasta.path();
+        interromper(&raiz.join("miniaturas.db"));
+        let problemas = exame(raiz).problemas;
+        assert!(
+            matches!(problemas[..], [Problema::MiniaturaFaltando { .. }]),
+            "{problemas:?}"
+        );
+        conserto(raiz, Efeito::Gravar);
+        assert!(exame(raiz).tudo_bem());
+        let leitor = Leitor::abrir(raiz).unwrap();
+        let ordem = leitor.ficha(cena.foto).unwrap().ordem;
+        assert!(leitor.miniatura(ordem).unwrap().is_some());
+    }
+}
+
+#[test]
+fn miniaturas_ilegiveis_continuam_sendo_dano() {
+    let cena = cena();
+    let raiz = cena.pasta.path();
+    fs::write(raiz.join("miniaturas.db"), [3; 60_000]).unwrap();
+    assert_eq!(exame(raiz).problemas, [Problema::MiniaturasDanificadas]);
+}
+
+#[test]
+fn biblioteca_que_nao_terminou_de_nascer_nao_e_dano() {
+    for interromper in [esvaziar, deixar_sem_tabelas] {
+        let (aberta, consertada) = (pasta(), pasta());
+        for dentro in [&aberta, &consertada] {
+            let banco = dentro.path().join("rookery.db");
+            esvaziar(&banco);
+            interromper(&banco);
+            assert_eq!(
+                exame(dentro.path()).problemas,
+                [Problema::FormatoAntigo { versao: 0 }]
+            );
+        }
+        drop(abrir(aberta.path()));
+        assert!(exame(aberta.path()).tudo_bem());
+        conserto(consertada.path(), Efeito::Gravar);
+        assert!(exame(consertada.path()).tudo_bem());
+    }
+}
+
+#[test]
+fn banco_vazio_de_uma_biblioteca_ja_usada_continua_sendo_dano() {
+    let com_arquivos = cena();
+    let so_com_copia = pasta();
+    let mut biblioteca = abrir(so_com_copia.path());
+    biblioteca.criar_pasta("Viagem", None).unwrap();
+    biblioteca.copiar_o_dia().unwrap();
+    drop(biblioteca);
+    for raiz in [com_arquivos.pasta.path(), so_com_copia.path()] {
+        esvaziar(&raiz.join("rookery.db"));
+        assert_eq!(exame(raiz).problemas, [Problema::BancoDanificado]);
+    }
+    conserto(so_com_copia.path(), Efeito::Gravar);
+    let leitor = Leitor::abrir(so_com_copia.path()).unwrap();
+    assert_eq!(leitor.pastas().unwrap()[0].nome, "Viagem");
+}
+
 #[test]
 fn copia_inteira_abre_sozinha_e_traz_tudo_de_volta() {
     let cena = cena();

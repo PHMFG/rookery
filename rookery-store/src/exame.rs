@@ -8,7 +8,7 @@ use crate::conexao::{
     Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes,
     integridade, marcar_uso, usar_sozinho,
 };
-use crate::copia::copiar_banco;
+use crate::copia::{caminho_das_copias, copiar_banco};
 use crate::historico::TEXTO_DO_ITEM;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{Erro, Impressao, ItemId, Situacao, migracao, original};
@@ -121,7 +121,7 @@ pub(crate) fn examinar_sem_travar(
         return Ok(perdido());
     }
     let conexao = abrir_so_o_banco(pasta)?;
-    if migracao::sem_formato(&conexao)? {
+    if migracao::sem_formato(&conexao)? && ja_foi_usada(pasta) {
         return Ok(perdido());
     }
     let versao = match migracao::exigir_formato_atual(&conexao) {
@@ -157,6 +157,10 @@ pub(crate) fn examinar_sem_travar(
         exame.problemas.push(Problema::BuscaDesatualizada);
     }
     Ok(exame)
+}
+
+fn ja_foi_usada(pasta: &Path) -> bool {
+    original::ha_algum(pasta) || caminho_das_copias(pasta).exists()
 }
 
 fn registros(conexao: &Connection) -> Result<HashMap<Impressao, Registro>, Erro> {
@@ -334,6 +338,9 @@ fn miniaturas_presentes(pasta: &Path) -> Option<HashSet<Impressao>> {
         return None;
     }
     let conexao = Connection::open(&caminho).ok()?;
+    if !conexao.table_exists(Some("main"), "miniatura").ok()? {
+        return Some(HashSet::new());
+    }
     let mut consulta = conexao.prepare("SELECT impressao FROM miniatura").ok()?;
     consulta
         .query_map([], |linha| linha.get(0))
