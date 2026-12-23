@@ -53,14 +53,23 @@ impl Avaliacao {
 
 impl Biblioteca {
     pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro> {
-        let nome = nome_escrito(nome)?;
+        self.renomear_varios(&[(item, nome)])
+    }
+
+    pub fn renomear_varios(&mut self, nomes: &[(ItemId, impl AsRef<str>)]) -> Result<(), Erro> {
+        let nomes = nomes
+            .iter()
+            .map(|(item, nome)| Ok((*item, nome_escrito(nome.as_ref())?)))
+            .collect::<Result<Vec<_>, Erro>>()?;
         self.operar(Gesto::Renomear, |registro| {
-            mudar_item(
-                registro,
-                item,
-                "UPDATE item SET nome = ?2 WHERE id = ?1",
-                &nome,
-            )
+            nomes.iter().try_for_each(|(item, nome)| {
+                mudar_item(
+                    registro,
+                    *item,
+                    "UPDATE item SET nome = ?2 WHERE id = ?1",
+                    nome,
+                )
+            })
         })
     }
 
@@ -356,7 +365,8 @@ fn nome_escrito(nome: &str) -> Result<String, Erro> {
 }
 
 fn mudar_item(registro: &Registro<'_>, item: ItemId, sql: &str, valor: &str) -> Result<(), Erro> {
-    exigir(registro.transacao.execute(sql, params![item, valor])?)?;
+    let mut mudar = registro.transacao.prepare_cached(sql)?;
+    exigir(mudar.execute(params![item, valor])?)?;
     registro.refazer_texto(item)?;
     registro.anotar(item, Acao::Mudou)
 }

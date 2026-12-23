@@ -91,7 +91,7 @@ biblioteca.refazer()?;
 
 | Assunto | Funções |
 | :- | :- |
-| Item | `renomear`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
+| Item | `renomear`, `renomear_varios`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
 | Etiqueta | `etiquetar`, `tirar_etiqueta`, `renomear_etiqueta`, que junta duas quando o nome novo já existe |
 | Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
@@ -101,6 +101,24 @@ biblioteca.refazer()?;
 Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
+
+Para dar um nome a cada item, use `renomear_varios`. Se um nome estiver vazio ou um item não existir, nenhum muda:
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Consulta, Erro, Gesto};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let itens = biblioteca.leitor()?.identificadores(&Consulta::default())?;
+let nomes: Vec<_> = itens
+    .iter()
+    .zip(1..)
+    .map(|(item, numero)| (*item, format!("Viagem {numero:03}.jpg")))
+    .collect();
+biblioteca.renomear_varios(&nomes)?;
+assert_eq!(biblioteca.desfazer()?, Gesto::Renomear);
+# Ok::<(), Erro>(())
+```
+
+O nome é gravado como foi escrito, com a extensão ou sem ela, mas sem espaços no começo, no fim ou repetidos. O arquivo guardado não muda, e o `formato` também não. Dois itens podem ter o mesmo nome. Se o mesmo item vier duas vezes, vale o último nome.
 
 Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
 
