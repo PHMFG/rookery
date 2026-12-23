@@ -1,17 +1,36 @@
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use rookery_tokens::{Cor, altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::icone::Icone;
+use crate::peca::{Peca, Uso, alca};
 
-type AoClicar = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+pub(crate) type AoClicar = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destaque {
     Primario,
     Secundario,
+    Fantasma,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tamanho {
+    Medio,
+    Grande,
+}
+
+impl Tamanho {
+    fn altura(self) -> f32 {
+        match self {
+            Self::Medio => altura::CONTROLE,
+            Self::Grande => altura::CONTROLE_GRANDE,
+        }
+    }
 }
 
 #[derive(IntoElement)]
@@ -19,11 +38,15 @@ pub struct Botao {
     id: ElementId,
     rotulo: SharedString,
     destaque: Destaque,
+    tamanho: Tamanho,
+    icone: Option<Icone>,
+    uso: Uso,
+    foco: Option<FocusHandle>,
     ao_clicar: Option<AoClicar>,
 }
 
 struct Cores {
-    fundo: Cor,
+    fundo: Option<Cor>,
     hover: Cor,
     texto: Cor,
 }
@@ -34,12 +57,36 @@ impl Botao {
             id: id.into(),
             rotulo: rotulo.into(),
             destaque: Destaque::Secundario,
+            tamanho: Tamanho::Medio,
+            icone: None,
+            uso: Uso::Livre,
+            foco: None,
             ao_clicar: None,
         }
     }
 
     pub fn destaque(mut self, destaque: Destaque) -> Self {
         self.destaque = destaque;
+        self
+    }
+
+    pub fn tamanho(mut self, tamanho: Tamanho) -> Self {
+        self.tamanho = tamanho;
+        self
+    }
+
+    pub fn icone(mut self, icone: Icone) -> Self {
+        self.icone = Some(icone);
+        self
+    }
+
+    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
+        self.uso = Uso::Desativado(motivo.into());
+        self
+    }
+
+    pub fn foco(mut self, foco: &FocusHandle) -> Self {
+        self.foco = Some(foco.clone());
         self
     }
 
@@ -55,13 +102,18 @@ impl Botao {
         let tema = cx.tema();
         match self.destaque {
             Destaque::Primario => Cores {
-                fundo: tema.acento,
+                fundo: Some(tema.acento),
                 hover: tema.acento_hover,
                 texto: tema.sobre_acento,
             },
             Destaque::Secundario => Cores {
-                fundo: tema.fundo.controle,
+                fundo: Some(tema.fundo.controle),
                 hover: tema.fundo.controle_hover,
+                texto: tema.texto.forte,
+            },
+            Destaque::Fantasma => Cores {
+                fundo: None,
+                hover: tema.fundo.controle,
                 texto: tema.texto.forte,
             },
         }
@@ -69,23 +121,41 @@ impl Botao {
 }
 
 impl RenderOnce for Botao {
-    fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let cores = self.cores(cx);
-        let peca = com_estilo(div(), texto::ROTULO_MEDIO)
-            .id(self.id)
+        let foco = match self.foco {
+            Some(foco) => foco,
+            None => alca(&self.id, janela, cx),
+        };
+        let respiro_da_esquerda = match self.icone {
+            Some(_) => espaco::E8,
+            None => espaco::E12,
+        };
+        let livre = self.uso.livre();
+        Peca::nova(self.id, Role::Button, self.rotulo.clone(), raio::CONTROLE)
+            .montar_com_foco(
+                com_estilo(div(), texto::ROTULO_MEDIO),
+                &self.uso,
+                &foco,
+                janela,
+                cx,
+            )
             .flex()
             .flex_none()
             .items_center()
-            .h(px(altura::CONTROLE))
-            .px(px(espaco::E12))
+            .gap(px(espaco::E4))
+            .h(px(self.tamanho.altura()))
+            .pl(px(respiro_da_esquerda))
+            .pr(px(espaco::E12))
             .rounded(px(raio::CONTROLE))
-            .bg(tinta(cores.fundo))
+            .whitespace_nowrap()
             .text_color(tinta(cores.texto))
-            .hover(|peca| peca.bg(tinta(cores.hover)))
-            .child(self.rotulo);
-        match self.ao_clicar {
-            Some(acao) => peca.on_click(acao),
-            None => peca,
-        }
+            .when_some(cores.fundo, |peca, fundo| peca.bg(tinta(fundo)))
+            .children(self.icone.map(|icone| icone.desenhar(cores.texto)))
+            .child(self.rotulo)
+            .when(livre, |peca| {
+                peca.hover(|peca| peca.bg(tinta(cores.hover)))
+                    .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
+            })
     }
 }

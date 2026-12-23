@@ -1,0 +1,746 @@
+use std::ops::Range;
+
+use gpui::accesskit::ActionData;
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AccessibleAction, Action, App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle,
+    Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, KeyBinding,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, Render, Role, ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, px,
+    relative, size,
+};
+use rookery_tokens::{Cor, espaco, texto, traco};
+
+use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::edicao::{Alcance, Alvo, Edicao};
+use crate::peca::Uso;
+use crate::teclado::Confirmar;
+
+const CONTEXTO: &str = "Editor";
+
+actions!(
+    editor,
+    [EscolherTudo, Copiar, Recortar, Colar, Desfazer, Refazer]
+);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
+#[action(namespace = editor, no_json)]
+struct Andar {
+    alvo: Alvo,
+    alcance: Alcance,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
+#[action(namespace = editor, no_json)]
+struct Apagar {
+    alvo: Alvo,
+}
+
+pub(crate) fn ligar(cx: &mut App) {
+    for (mover, estender, alvo) in [
+        ("left", "shift-left", Alvo::LetraAnterior),
+        ("right", "shift-right", Alvo::LetraSeguinte),
+        ("alt-left", "alt-shift-left", Alvo::PalavraAnterior),
+        ("alt-right", "alt-shift-right", Alvo::PalavraSeguinte),
+        ("cmd-left", "cmd-shift-left", Alvo::Inicio),
+        ("cmd-right", "cmd-shift-right", Alvo::Fim),
+        ("up", "shift-up", Alvo::Inicio),
+        ("down", "shift-down", Alvo::Fim),
+        ("home", "shift-home", Alvo::Inicio),
+        ("end", "shift-end", Alvo::Fim),
+        ("ctrl-a", "ctrl-shift-a", Alvo::Inicio),
+        ("ctrl-e", "ctrl-shift-e", Alvo::Fim),
+        ("ctrl-b", "ctrl-shift-b", Alvo::LetraAnterior),
+        ("ctrl-f", "ctrl-shift-f", Alvo::LetraSeguinte),
+    ] {
+        cx.bind_keys(
+            [(mover, Alcance::Mover), (estender, Alcance::Estender)].map(|(teclas, alcance)| {
+                KeyBinding::new(teclas, Andar { alvo, alcance }, Some(CONTEXTO))
+            }),
+        );
+    }
+    for (teclas, alvo) in [
+        ("backspace", Alvo::LetraAnterior),
+        ("shift-backspace", Alvo::LetraAnterior),
+        ("ctrl-h", Alvo::LetraAnterior),
+        ("delete", Alvo::LetraSeguinte),
+        ("ctrl-d", Alvo::LetraSeguinte),
+        ("alt-backspace", Alvo::PalavraAnterior),
+        ("alt-delete", Alvo::PalavraSeguinte),
+        ("cmd-backspace", Alvo::Inicio),
+        ("ctrl-k", Alvo::Fim),
+    ] {
+        cx.bind_keys([KeyBinding::new(teclas, Apagar { alvo }, Some(CONTEXTO))]);
+    }
+    cx.bind_keys([
+        KeyBinding::new("cmd-a", EscolherTudo, Some(CONTEXTO)),
+        KeyBinding::new("cmd-c", Copiar, Some(CONTEXTO)),
+        KeyBinding::new("cmd-x", Recortar, Some(CONTEXTO)),
+        KeyBinding::new("cmd-v", Colar, Some(CONTEXTO)),
+        KeyBinding::new("cmd-z", Desfazer, Some(CONTEXTO)),
+        KeyBinding::new("cmd-shift-z", Refazer, Some(CONTEXTO)),
+        KeyBinding::new("enter", Confirmar, Some(CONTEXTO)),
+    ]);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EventoDoEditor {
+    Mudou,
+    Confirmou,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mouse {
+    Solto,
+    Escolhendo,
+}
+
+struct Desenho {
+    linha: ShapedLine,
+    area: Bounds<Pixels>,
+}
+
+pub(crate) struct Editor {
+    foco: FocusHandle,
+    papel: Role,
+    nome: SharedString,
+    descricao: Option<SharedString>,
+    exemplo: SharedString,
+    edicao: Edicao,
+    uso: Uso,
+    mouse: Mouse,
+    recuo: Pixels,
+    desenho: Option<Desenho>,
+}
+
+impl EventEmitter<EventoDoEditor> for Editor {}
+
+impl Focusable for Editor {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.foco.clone()
+    }
+}
+
+impl Editor {
+    pub fn novo(nome: SharedString, papel: Role, cx: &mut Context<Self>) -> Self {
+        Self {
+            foco: cx.focus_handle().tab_stop(true),
+            papel,
+            nome,
+            descricao: None,
+            exemplo: SharedString::default(),
+            edicao: Edicao::default(),
+            uso: Uso::Livre,
+            mouse: Mouse::Solto,
+            recuo: Pixels::ZERO,
+            desenho: None,
+        }
+    }
+
+    pub fn foco(&self) -> &FocusHandle {
+        &self.foco
+    }
+
+    pub fn texto(&self) -> &str {
+        self.edicao.texto()
+    }
+
+    pub fn trocar_exemplo(&mut self, exemplo: SharedString, cx: &mut Context<Self>) {
+        self.exemplo = exemplo;
+        cx.notify();
+    }
+
+    pub fn trocar_descricao(&mut self, descricao: Option<SharedString>, cx: &mut Context<Self>) {
+        self.descricao = descricao;
+        cx.notify();
+    }
+
+    pub fn trocar_uso(&mut self, uso: Uso, cx: &mut Context<Self>) {
+        self.uso = uso;
+        cx.notify();
+    }
+
+    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>) {
+        if self.edicao.texto() != texto {
+            self.edicao = Edicao::nova(texto);
+            cx.notify();
+        }
+    }
+
+    pub fn limpar(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        self.edicao.escolher_tudo();
+        self.edicao.apagar(Alvo::Inicio);
+        self.mudou(janela, cx);
+    }
+
+    pub fn escolher_tudo(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        self.edicao.escolher_tudo();
+        self.andou(janela, cx);
+    }
+
+    fn mudou(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        janela.notify_text_input_changed(&self.foco);
+        cx.emit(EventoDoEditor::Mudou);
+        cx.notify();
+    }
+
+    fn andou(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        janela.notify_text_selection_changed(&self.foco);
+        cx.notify();
+    }
+
+    fn andar(&mut self, acao: &Andar, janela: &mut Window, cx: &mut Context<Self>) {
+        self.edicao.mover(acao.alvo, acao.alcance);
+        self.andou(janela, cx);
+    }
+
+    fn apagar(&mut self, acao: &Apagar, janela: &mut Window, cx: &mut Context<Self>) {
+        self.edicao.apagar(acao.alvo);
+        self.mudou(janela, cx);
+    }
+
+    fn ao_escolher_tudo(&mut self, _: &EscolherTudo, janela: &mut Window, cx: &mut Context<Self>) {
+        self.escolher_tudo(janela, cx);
+    }
+
+    fn copiar(&mut self, _: &Copiar, _janela: &mut Window, cx: &mut Context<Self>) {
+        let escolhido = self.edicao.escolhido();
+        if !escolhido.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(escolhido.to_owned()));
+        }
+    }
+
+    fn recortar(&mut self, _: &Recortar, janela: &mut Window, cx: &mut Context<Self>) {
+        self.copiar(&Copiar, janela, cx);
+        if !self.edicao.escolhido().is_empty() {
+            self.edicao.colar("");
+            self.mudou(janela, cx);
+        }
+    }
+
+    fn colar(&mut self, _: &Colar, janela: &mut Window, cx: &mut Context<Self>) {
+        if let Some(texto) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.edicao.colar(&texto);
+            self.mudou(janela, cx);
+        }
+    }
+
+    fn desfazer(&mut self, _: &Desfazer, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.edicao.desfazer() {
+            self.mudou(janela, cx);
+        }
+    }
+
+    fn refazer(&mut self, _: &Refazer, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.edicao.refazer() {
+            self.mudou(janela, cx);
+        }
+    }
+
+    fn confirmar(&mut self, _: &Confirmar, _janela: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(EventoDoEditor::Confirmou);
+        cx.propagate();
+    }
+
+    fn apertar(&mut self, evento: &MouseDownEvent, janela: &mut Window, cx: &mut Context<Self>) {
+        let posicao = self.posicao_em(evento.position.x);
+        match (evento.click_count, evento.modifiers.shift) {
+            (2, _) => self.edicao.escolher_palavra(posicao),
+            (3.., _) => self.edicao.escolher_tudo(),
+            (_, true) => self.edicao.ir_para(posicao, Alcance::Estender),
+            (_, false) => self.edicao.ir_para(posicao, Alcance::Mover),
+        }
+        self.mouse = Mouse::Escolhendo;
+        self.andou(janela, cx);
+    }
+
+    fn arrastar(&mut self, ate: Point<Pixels>, janela: &Window, cx: &mut Context<Self>) {
+        let posicao = self.posicao_em(ate.x);
+        self.edicao.ir_para(posicao, Alcance::Estender);
+        self.andou(janela, cx);
+    }
+
+    fn posicao_em(&self, x: Pixels) -> usize {
+        self.desenho.as_ref().map_or(0, |desenho| {
+            desenho
+                .linha
+                .closest_index_for_x(x - desenho.area.left() + self.recuo)
+                .min(self.edicao.texto().len())
+        })
+    }
+
+    fn acompanhar_cursor(&mut self, linha: &ShapedLine, largura: Pixels, janela: &Window) {
+        if !self.foco.is_focused(janela) {
+            self.recuo = Pixels::ZERO;
+            return;
+        }
+        let traco = px(traco::MARCA);
+        let cursor = linha.x_for_index(self.edicao.cursor());
+        let maximo = (linha.width() + traco - largura).max(Pixels::ZERO);
+        self.recuo = self
+            .recuo
+            .max(cursor + traco - largura)
+            .min(cursor)
+            .clamp(Pixels::ZERO, maximo);
+    }
+
+    fn formar(&self, janela: &Window, cx: &App) -> ShapedLine {
+        let tema = cx.tema();
+        let vazio = self.edicao.texto().is_empty();
+        let conteudo = if vazio {
+            self.exemplo.clone()
+        } else {
+            SharedString::from(self.edicao.texto().to_owned())
+        };
+        let trechos = if vazio {
+            vec![trecho(conteudo.len(), tema.texto.fraco, janela)]
+        } else {
+            self.trechos(janela, cx)
+        };
+        let tamanho = janela.text_style().font_size.to_pixels(janela.rem_size());
+        janela
+            .text_system()
+            .shape_line(conteudo, tamanho, &trechos, None)
+    }
+
+    fn trechos(&self, janela: &Window, cx: &App) -> Vec<TextRun> {
+        let tema = cx.tema();
+        let escolhida = self.edicao.selecao();
+        let composta = self.edicao.composicao().unwrap_or_default();
+        let mut cortes = vec![
+            0,
+            escolhida.start,
+            escolhida.end,
+            composta.start,
+            composta.end,
+            self.edicao.texto().len(),
+        ];
+        cortes.sort_unstable();
+        cortes.dedup();
+        cortes
+            .windows(2)
+            .map(|corte| {
+                let cor = if escolhida.contains(&corte[0]) && janela.is_window_active() {
+                    tema.sobre_acento
+                } else {
+                    tema.texto.forte
+                };
+                let mut trecho = trecho(corte[1] - corte[0], cor, janela);
+                if composta.contains(&corte[0]) {
+                    trecho.underline = Some(UnderlineStyle {
+                        color: Some(tinta(cor)),
+                        thickness: px(traco::FINO),
+                        wavy: false,
+                    });
+                }
+                trecho
+            })
+            .collect()
+    }
+}
+
+fn trecho(tamanho: usize, cor: Cor, janela: &Window) -> TextRun {
+    TextRun {
+        len: tamanho,
+        font: janela.text_style().font(),
+        color: tinta(cor),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }
+}
+
+impl EntityInputHandler for Editor {
+    fn text_for_range(
+        &mut self,
+        faixa: Range<usize>,
+        ajustada: &mut Option<Range<usize>>,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let faixa = self.edicao.faixa_de_utf16(&faixa);
+        ajustada.replace(self.edicao.faixa_em_utf16(&faixa));
+        Some(self.edicao.texto()[faixa].to_owned())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignorar_desativado: bool,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: self.edicao.faixa_em_utf16(&self.edicao.selecao()),
+            reversed: self.edicao.cursor_no_inicio(),
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.edicao
+            .composicao()
+            .map(|faixa| self.edicao.faixa_em_utf16(&faixa))
+    }
+
+    fn unmark_text(&mut self, _janela: &mut Window, cx: &mut Context<Self>) {
+        self.edicao.encerrar_composicao();
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        faixa: Option<Range<usize>>,
+        texto: &str,
+        _janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let so_controle = !texto.is_empty() && texto.chars().all(char::is_control);
+        if so_controle || !self.uso.livre() {
+            return;
+        }
+        let faixa = faixa.map(|faixa| self.edicao.faixa_de_utf16(&faixa));
+        self.edicao.escrever(faixa, texto);
+        cx.emit(EventoDoEditor::Mudou);
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        faixa: Option<Range<usize>>,
+        texto: &str,
+        escolhida: Option<Range<usize>>,
+        _janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.uso.livre() {
+            return;
+        }
+        let faixa = faixa.map(|faixa| self.edicao.faixa_de_utf16(&faixa));
+        self.edicao.compor(faixa, texto, escolhida);
+        cx.emit(EventoDoEditor::Mudou);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        faixa: Range<usize>,
+        area: Bounds<Pixels>,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let linha = &self.desenho.as_ref()?.linha;
+        let faixa = self.edicao.faixa_de_utf16(&faixa);
+        let x = |posicao| area.left() - self.recuo + linha.x_for_index(posicao);
+        Some(Bounds::from_corners(
+            point(x(faixa.start), area.top()),
+            point(x(faixa.end), area.bottom()),
+        ))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        ponto: Point<Pixels>,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let posicao = self.posicao_em(ponto.x);
+        Some(self.edicao.faixa_em_utf16(&(0..posicao)).end)
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        faixa: Range<usize>,
+        _janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edicao.escolher(self.edicao.faixa_de_utf16(&faixa));
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _janela: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let tudo = 0..self.edicao.texto().len();
+        Some(self.edicao.faixa_em_utf16(&tudo).end)
+    }
+
+    fn accepts_text_input(&self, _janela: &mut Window, _cx: &mut Context<Self>) -> bool {
+        self.uso.livre()
+    }
+}
+
+impl Render for Editor {
+    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let editor = com_estilo(div(), texto::CORPO_MEDIO)
+            .id("editor")
+            .role(self.papel)
+            .aria_label(self.nome.clone())
+            .aria_value(self.edicao.texto().to_owned())
+            .aria_placeholder(self.exemplo.clone())
+            .when_some(self.descricao.clone(), |peca, descricao| {
+                peca.aria_description(descricao)
+            })
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .items_center()
+            .px(px(espaco::E8))
+            .child(Linha {
+                editor: cx.entity(),
+            });
+        if !self.uso.livre() {
+            return editor.a11y_synthetic_children(|arvore| arvore.parent_node().set_disabled());
+        }
+        editor
+            .key_context(CONTEXTO)
+            .track_focus(&self.foco)
+            .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(Self::andar))
+            .on_action(cx.listener(Self::apagar))
+            .on_action(cx.listener(Self::ao_escolher_tudo))
+            .on_action(cx.listener(Self::copiar))
+            .on_action(cx.listener(Self::recortar))
+            .on_action(cx.listener(Self::colar))
+            .on_action(cx.listener(Self::desfazer))
+            .on_action(cx.listener(Self::refazer))
+            .on_action(cx.listener(Self::confirmar))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::apertar))
+            .on_a11y_action(AccessibleAction::SetValue, {
+                let editor = cx.entity();
+                move |valor, janela, cx| {
+                    if let Some(ActionData::Value(texto)) = valor {
+                        editor.update(cx, |editor, cx| {
+                            editor.edicao.escolher_tudo();
+                            editor.edicao.colar(texto);
+                            editor.mudou(janela, cx);
+                        });
+                    }
+                }
+            })
+    }
+}
+
+struct Linha {
+    editor: Entity<Editor>,
+}
+
+impl Element for Linha {
+    type RequestLayoutState = ();
+    type PrepaintState = ShapedLine;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspetor: Option<&InspectorElementId>,
+        janela: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut estilo = Style::default();
+        estilo.size.width = relative(1.0).into();
+        estilo.size.height = janela.line_height().into();
+        (janela.request_layout(estilo, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspetor: Option<&InspectorElementId>,
+        area: Bounds<Pixels>,
+        _pedido: &mut (),
+        janela: &mut Window,
+        cx: &mut App,
+    ) -> ShapedLine {
+        let linha = self.editor.read(cx).formar(janela, cx);
+        self.editor.update(cx, |editor, _| {
+            editor.acompanhar_cursor(&linha, area.size.width, janela);
+            editor.desenho = Some(Desenho {
+                linha: linha.clone(),
+                area,
+            });
+        });
+        linha
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspetor: Option<&InspectorElementId>,
+        area: Bounds<Pixels>,
+        _pedido: &mut (),
+        linha: &mut ShapedLine,
+        janela: &mut Window,
+        cx: &mut App,
+    ) {
+        let foco = self.editor.read(cx).foco.clone();
+        if foco.is_focused(janela) {
+            let entrada = ElementInputHandler::new(area, self.editor.clone());
+            janela.handle_input(&foco, entrada, cx);
+        }
+        self.seguir_mouse(janela, cx);
+        janela.with_content_mask(Some(ContentMask { bounds: area }), |janela| {
+            self.pintar(area, linha, &foco, janela, cx);
+        });
+    }
+}
+
+impl Linha {
+    fn pintar(
+        &self,
+        area: Bounds<Pixels>,
+        linha: &ShapedLine,
+        foco: &FocusHandle,
+        janela: &mut Window,
+        cx: &mut App,
+    ) {
+        let tema = cx.tema();
+        let editor = self.editor.read(cx);
+        let inicio = area.left() - editor.recuo;
+        let escolhida = editor.edicao.selecao();
+        let cursor = inicio + linha.x_for_index(editor.edicao.cursor());
+        let vazio = editor.edicao.texto().is_empty();
+        if !escolhida.is_empty() {
+            let cor = if janela.is_window_active() {
+                tema.acento
+            } else {
+                tema.borda.sutil
+            };
+            let marca = Bounds::from_corners(
+                point(inicio + linha.x_for_index(escolhida.start), area.top()),
+                point(inicio + linha.x_for_index(escolhida.end), area.bottom()),
+            );
+            janela.paint_quad(fill(marca, tinta(cor)));
+        }
+        let _letra_sem_desenho = linha.paint(
+            point(inicio, area.top()),
+            janela.line_height(),
+            TextAlign::Left,
+            None,
+            janela,
+            cx,
+        );
+        if foco.is_focused(janela) && janela.is_window_active() && escolhida.is_empty() {
+            let x = if vazio { area.left() } else { cursor };
+            let traco = Bounds::new(
+                point(x.floor(), area.top()),
+                size(px(traco::MARCA), area.size.height),
+            );
+            janela.paint_quad(fill(traco, tinta(tema.texto_acento)));
+        }
+    }
+
+    fn seguir_mouse(&self, janela: &mut Window, cx: &App) {
+        if self.editor.read(cx).mouse == Mouse::Solto {
+            return;
+        }
+        let editor = self.editor.clone();
+        janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, janela, cx| {
+            if fase.bubble() && evento.pressed_button == Some(MouseButton::Left) {
+                editor.update(cx, |editor, cx| {
+                    editor.arrastar(evento.position, janela, cx);
+                });
+            }
+        });
+        let editor = self.editor.clone();
+        janela.on_mouse_event(move |_: &MouseUpEvent, fase, _, cx| {
+            if fase.bubble() {
+                editor.update(cx, |editor, cx| {
+                    editor.mouse = Mouse::Solto;
+                    cx.notify();
+                });
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use gpui::{TestAppContext, VisualTestContext};
+    use rookery_tokens::{Marca, Modo};
+
+    use super::*;
+
+    fn em_foco(cx: &mut TestAppContext) -> (Entity<Editor>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            crate::iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+        });
+        cx.add_window_view(|janela, cx| {
+            let editor = Editor::novo("Nome".into(), Role::TextInput, cx);
+            editor.foco.focus(janela, cx);
+            editor
+        })
+    }
+
+    #[gpui::test]
+    fn til_e_letra_viram_uma_letra_so_e_um_passo_de_desfazer(cx: &mut TestAppContext) {
+        let (editor, cx) = em_foco(cx);
+        cx.simulate_input("p");
+        editor.update_in(cx, |editor, janela, cx| {
+            editor.replace_and_mark_text_in_range(None, "~", Some(1..1), janela, cx);
+            assert_eq!(editor.texto(), "p~");
+            assert_eq!(editor.marked_text_range(janela, cx), Some(1..2));
+            editor.replace_text_in_range(None, "ã", janela, cx);
+            assert_eq!(editor.marked_text_range(janela, cx), None);
+        });
+        cx.simulate_input("o");
+        editor.read_with(cx, |editor, _| assert_eq!(editor.texto(), "pão"));
+        cx.simulate_keystrokes("cmd-z");
+        editor.read_with(cx, |editor, _| assert!(!editor.texto().contains('~')));
+    }
+
+    #[gpui::test]
+    fn composicao_desistida_nao_deixa_rastro(cx: &mut TestAppContext) {
+        let (editor, cx) = em_foco(cx);
+        editor.update_in(cx, |editor, janela, cx| {
+            editor.replace_and_mark_text_in_range(None, "に", Some(1..1), janela, cx);
+            editor.replace_and_mark_text_in_range(None, "にほ", Some(2..2), janela, cx);
+            assert_eq!(editor.texto(), "にほ");
+            editor.replace_and_mark_text_in_range(None, "", Some(0..0), janela, cx);
+            assert_eq!(editor.texto(), "");
+            assert_eq!(editor.marked_text_range(janela, cx), None);
+        });
+    }
+
+    #[gpui::test]
+    fn janela_de_sugestoes_abre_embaixo_do_que_esta_sendo_composto(cx: &mut TestAppContext) {
+        let (editor, cx) = em_foco(cx);
+        cx.simulate_input("ab");
+        editor.update_in(cx, |editor, janela, cx| {
+            let area = editor.desenho.as_ref().map(|desenho| desenho.area);
+            let area = area.expect("a linha já foi desenhada");
+            let letra = editor
+                .bounds_for_range(1..2, area, janela, cx)
+                .expect("a letra tem lugar");
+            assert!(letra.left() > area.left());
+            assert!(letra.size.width > Pixels::ZERO);
+            let achada = editor.character_index_for_point(letra.origin, janela, cx);
+            assert_eq!(achada, Some(1));
+        });
+    }
+
+    #[gpui::test]
+    fn texto_longo_rola_para_o_cursor_ficar_a_vista(cx: &mut TestAppContext) {
+        let (editor, cx) = em_foco(cx);
+        cx.simulate_resize(size(px(100.0), px(40.0)));
+        cx.simulate_input("abcdefghijklmnopqrstuvwxyz");
+        cx.run_until_parked();
+        editor.read_with(cx, |editor, _| assert!(editor.recuo > px(80.0)));
+        cx.simulate_keystrokes("cmd-left");
+        editor.read_with(cx, |editor, _| assert_eq!(editor.recuo, Pixels::ZERO));
+    }
+}

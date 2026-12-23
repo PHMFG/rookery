@@ -9,6 +9,14 @@ pub struct Lugar {
     pub altura: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Direcao {
+    Acima,
+    Abaixo,
+    Esquerda,
+    Direita,
+}
+
 #[derive(Debug, Default)]
 struct Coluna {
     indices: Vec<u32>,
@@ -69,6 +77,71 @@ impl Disposicao {
             .flat_map(move |(numero, coluna)| self.lugares(numero, coluna, faixa.clone()))
     }
 
+    pub(crate) fn lugar_do(&self, indice: usize) -> Option<Lugar> {
+        self.achar(indice)
+            .map(|(numero, posicao)| self.lugar(numero, posicao))
+    }
+
+    pub(crate) fn no_ponto(&self, x: f32, y: f64) -> Option<Lugar> {
+        let passo = self.largura_da_coluna + self.vao;
+        let numero = (x / passo).floor();
+        if numero < 0.0 || numero as usize >= self.colunas.len() {
+            return None;
+        }
+        let numero = numero as usize;
+        let lugar = self.lugar(numero, self.mais_perto(numero, y)?);
+        let fim = lugar.topo + f64::from(lugar.altura);
+        (x < lugar.x + lugar.largura && (lugar.topo..fim).contains(&y)).then_some(lugar)
+    }
+
+    pub(crate) fn vizinho(&self, indice: usize, direcao: Direcao) -> Option<usize> {
+        let (numero, posicao) = self.achar(indice)?;
+        let ao_lado = |numero: Option<usize>| {
+            let numero = numero.filter(|numero| *numero < self.colunas.len())?;
+            let lugar = self.lugar_do(indice)?;
+            let meio = lugar.topo + f64::from(lugar.altura) / 2.0;
+            Some((numero, self.mais_perto(numero, meio)?))
+        };
+        let (numero, posicao) = match direcao {
+            Direcao::Acima => (numero, posicao.checked_sub(1)?),
+            Direcao::Abaixo => (numero, posicao + 1),
+            Direcao::Esquerda => ao_lado(numero.checked_sub(1))?,
+            Direcao::Direita => ao_lado(Some(numero + 1))?,
+        };
+        let achado = self.colunas[numero].indices.get(posicao)?;
+        Some(*achado as usize)
+    }
+
+    fn achar(&self, indice: usize) -> Option<(usize, usize)> {
+        let procurado = u32::try_from(indice).ok()?;
+        self.colunas
+            .iter()
+            .enumerate()
+            .find_map(|(numero, coluna)| {
+                let posicao = coluna.indices.binary_search(&procurado).ok()?;
+                Some((numero, posicao))
+            })
+    }
+
+    fn mais_perto(&self, numero: usize, y: f64) -> Option<usize> {
+        let topos = &self.colunas[numero].topos;
+        let seguinte = topos.partition_point(|topo| *topo <= y);
+        (!topos.is_empty()).then(|| seguinte.saturating_sub(1))
+    }
+
+    fn lugar(&self, numero: usize, posicao: usize) -> Lugar {
+        let coluna = &self.colunas[numero];
+        let topo = coluna.topos[posicao];
+        let seguinte = coluna.topos.get(posicao + 1).copied().unwrap_or(coluna.fim);
+        Lugar {
+            indice: coluna.indices[posicao] as usize,
+            x: numero as f32 * (self.largura_da_coluna + self.vao),
+            topo,
+            largura: self.largura_da_coluna,
+            altura: (seguinte - topo) as f32 - self.vao,
+        }
+    }
+
     fn lugares<'a>(
         &'a self,
         numero: usize,
@@ -79,20 +152,9 @@ impl Disposicao {
             .topos
             .partition_point(|topo| *topo <= faixa.start)
             .saturating_sub(1);
-        let x = numero as f32 * (self.largura_da_coluna + self.vao);
         (primeiro..coluna.indices.len())
             .take_while(move |posicao| coluna.topos[*posicao] < faixa.end)
-            .map(move |posicao| {
-                let topo = coluna.topos[posicao];
-                let seguinte = coluna.topos.get(posicao + 1).copied().unwrap_or(coluna.fim);
-                Lugar {
-                    indice: coluna.indices[posicao] as usize,
-                    x,
-                    topo,
-                    largura: self.largura_da_coluna,
-                    altura: (seguinte - topo) as f32 - self.vao,
-                }
-            })
+            .map(move |posicao| self.lugar(numero, posicao))
             .filter(move |lugar| lugar.topo + f64::from(lugar.altura) > faixa.start)
     }
 }
@@ -162,6 +224,31 @@ mod testes {
             .last()
             .unwrap();
         assert_eq!((ultimo.indice, ultimo.altura), (99_999, 100.0));
+    }
+
+    #[test]
+    fn setas_seguem_o_desenho_e_nao_a_ordem() {
+        let proporcoes = [3.0, 1.0, 1.0, 1.0];
+        let disposicao = Disposicao::calcular(proporcoes.into_iter(), 210.0, 100.0, 10.0);
+        let vizinho = |indice, direcao| disposicao.vizinho(indice, direcao);
+        assert_eq!(vizinho(1, Direcao::Abaixo), Some(2));
+        assert_eq!(vizinho(1, Direcao::Acima), None);
+        assert_eq!(vizinho(0, Direcao::Direita), Some(2));
+        assert_eq!(vizinho(2, Direcao::Esquerda), Some(0));
+        assert_eq!(vizinho(2, Direcao::Direita), None);
+        assert_eq!(vizinho(0, Direcao::Abaixo), None);
+    }
+
+    #[test]
+    fn ponto_no_vao_nao_acerta_ninguem() {
+        let disposicao = quadrados(4, 210.0);
+        let no_ponto = |x, y| disposicao.no_ponto(x, y).map(|lugar| lugar.indice);
+        assert_eq!(no_ponto(50.0, 50.0), Some(0));
+        assert_eq!(no_ponto(105.0, 50.0), None);
+        assert_eq!(no_ponto(50.0, 105.0), None);
+        assert_eq!(no_ponto(150.0, 150.0), Some(3));
+        assert_eq!(no_ponto(-1.0, 50.0), None);
+        assert_eq!(no_ponto(150.0, 900.0), None);
     }
 
     #[test]

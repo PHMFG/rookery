@@ -1,7 +1,8 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rookery_store::{Biblioteca, Entrada, Erro, Leitor};
+use rookery_search::ler;
+use rookery_store::{Entrada, Erro, Leitor};
 use rookery_tokens::{Cor, neutro};
 use rookery_ui::{Acervo, Quadro};
 
@@ -17,10 +18,11 @@ pub(crate) struct Estante {
 }
 
 impl Estante {
-    pub fn abrir(pasta: &Path) -> Result<Self, Erro> {
-        let leitor = Biblioteca::abrir(pasta)?.leitor()?;
+    pub fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Erro> {
+        let leitor = Leitor::abrir(pasta)?;
+        let consulta = ler(escrito, &leitor.pastas()?)?.com_palavras();
         Ok(Self {
-            entradas: leitor.indice()?,
+            entradas: leitor.procurar(&consulta)?,
             leitor: Mutex::new(leitor),
         })
     }

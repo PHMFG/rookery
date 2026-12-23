@@ -1,0 +1,66 @@
+use std::fmt;
+use std::path::PathBuf;
+
+use rookery_store::{Erro, ItemId};
+
+pub trait Indice {
+    fn procurar(
+        &self,
+        frase: &str,
+        quantos: usize,
+        entre: Option<&[ItemId]>,
+    ) -> Result<Vec<Semelhante>, Falta>;
+    fn parecidos(&self, com: &ParaLer, quantos: usize) -> Result<Vec<Semelhante>, Falta>;
+    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta>;
+    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta>;
+    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Semelhante {
+    pub item: ItemId,
+    pub semelhanca: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParaLer {
+    pub item: ItemId,
+    pub leitura: Leitura,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Leitura {
+    Imagem(PathBuf),
+    Texto { titulo: String, texto: String },
+}
+
+#[derive(Debug)]
+pub enum Falta {
+    SemModelo,
+    Parado(String),
+    Biblioteca(Erro),
+}
+
+impl From<Erro> for Falta {
+    fn from(erro: Erro) -> Self {
+        Self::Biblioteca(erro)
+    }
+}
+
+impl fmt::Display for Falta {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SemModelo => write!(
+                f,
+                "o modelo de pesquisa não está instalado; a busca por texto e filtros continua"
+            ),
+            Self::Parado(causa) => write!(
+                f,
+                "a pesquisa por significado parou: {causa}; a busca por texto e filtros continua"
+            ),
+            Self::Biblioteca(erro) => erro.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for Falta {}

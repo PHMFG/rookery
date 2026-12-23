@@ -1,3 +1,6 @@
+mod assinatura;
+mod documentacao;
+
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -5,6 +8,7 @@ use std::process::{Command, ExitCode};
 
 const REPOSITORIO: &str = "https://github.com/PHMFG/rookery";
 const APPS: [&str; 2] = ["magpie", "weaver"];
+const QUEDAS: &str = "1000";
 const PASTAS_IGNORADAS: [&str; 3] = ["target", "terceiros", ".git"];
 
 type Resultado<T> = Result<T, Box<dyn Error>>;
@@ -16,12 +20,20 @@ struct Comentario {
 
 fn main() -> ExitCode {
     let comando = std::env::args().nth(1).unwrap_or_default();
+    let argumentos: Vec<String> = std::env::args().skip(2).collect();
     let resultado = match comando.as_str() {
         "comentarios" => recusar_comentarios(),
+        "documentacao" => documentacao::exigir(),
         "verificar" => verificar(),
         "testar-apps" => testar_apps(),
         "medir" => medir(),
-        _ => Err("use: cargo xtask verificar | comentarios | testar-apps | medir".into()),
+        "quedas" => forcar_quedas(),
+        "chave" => assinatura::criar_chave(&argumentos),
+        "assinar" => assinatura::assinar(&argumentos),
+        _ => Err(
+            "use: cargo xtask verificar | comentarios | documentacao | testar-apps | medir | quedas | chave | assinar"
+                .into(),
+        ),
     };
     match resultado {
         Ok(()) => ExitCode::SUCCESS,
@@ -34,6 +46,8 @@ fn main() -> ExitCode {
 
 fn verificar() -> Resultado<()> {
     recusar_comentarios()?;
+    recusar_nomes_de_app()?;
+    documentacao::exigir()?;
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&[
         "clippy",
@@ -44,6 +58,16 @@ fn verificar() -> Resultado<()> {
         "warnings",
     ])?;
     cargo(&["test", "--workspace"])
+}
+
+fn forcar_quedas() -> Resultado<()> {
+    rodar(
+        Command::new(env!("CARGO"))
+            .current_dir(raiz())
+            .env("ROOKERY_QUEDAS", QUEDAS)
+            .args(["test", "--release", "--package", "rookery-store"])
+            .args(["--test", "queda", "--", "--nocapture"]),
+    )
 }
 
 fn medir() -> Resultado<()> {
@@ -188,6 +212,43 @@ fn recusar_comentarios() -> Resultado<()> {
     }
 }
 
+fn recusar_nomes_de_app() -> Resultado<()> {
+    let mut faltas = Vec::new();
+    for entrada in fs::read_dir(raiz())? {
+        let pacote = entrada?;
+        if !pacote.file_name().to_string_lossy().starts_with("rookery") {
+            continue;
+        }
+        let mut arquivos = Vec::new();
+        listar_rust(&pacote.path(), &mut arquivos)?;
+        for arquivo in arquivos {
+            let codigo = fs::read_to_string(&arquivo)?;
+            faltas.extend(
+                linhas_com_nome_de_app(&codigo)
+                    .into_iter()
+                    .map(|linha| format!("{}:{linha}: cita um app", arquivo.display())),
+            );
+        }
+    }
+    if faltas.is_empty() {
+        Ok(())
+    } else {
+        Err(faltas.join("\n").into())
+    }
+}
+
+fn linhas_com_nome_de_app(codigo: &str) -> Vec<usize> {
+    codigo
+        .lines()
+        .enumerate()
+        .filter(|(_, linha)| {
+            let linha = linha.to_lowercase();
+            APPS.iter().any(|app| linha.contains(app))
+        })
+        .map(|(posicao, _)| posicao + 1)
+        .collect()
+}
+
 fn listar_rust(pasta: &Path, arquivos: &mut Vec<PathBuf>) -> Resultado<()> {
     for entrada in fs::read_dir(pasta)? {
         let entrada = entrada?;
@@ -299,10 +360,17 @@ fn texto_cru(resto: &[u8]) -> usize {
 
 #[cfg(test)]
 mod testes {
-    use super::comentarios;
+    use super::{comentarios, linhas_com_nome_de_app};
 
     fn linhas(codigo: &str) -> Vec<usize> {
         comentarios(codigo).iter().map(|c| c.linha).collect()
+    }
+
+    #[test]
+    fn nome_de_app_no_codigo_e_encontrado() {
+        let codigo = "fn a() {}\nconst B: &str = \"Magpie\";\nfn weaver() {}\n";
+        assert_eq!(linhas_com_nome_de_app(codigo), [2, 3]);
+        assert!(linhas_com_nome_de_app("fn galeria() {}").is_empty());
     }
 
     #[test]

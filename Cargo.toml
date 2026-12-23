@@ -1,26 +1,58 @@
 [workspace]
 resolver = "3"
-members = ["rookery-tokens", "rookery-store", "rookery-ui", "galeria", "xtask"]
+members = [
+    "rookery",
+    "rookery-tokens",
+    "rookery-ui",
+    "rookery-store",
+    "rookery-search",
+    "rookery-indexer",
+    "rookery-update",
+    "rookery-report",
+    "rookery-cli",
+    "galeria",
+    "xtask",
+]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/PHMFG/rookery"
 
 [workspace.dependencies]
 rookery-tokens = { path = "rookery-tokens" }
-rookery-store = { path = "rookery-store" }
 rookery-ui = { path = "rookery-ui" }
+rookery-store = { path = "rookery-store" }
+rookery-search = { path = "rookery-search" }
+rookery-indexer = { path = "rookery-indexer", default-features = false }
+rookery-update = { path = "rookery-update" }
+rookery-report = { path = "rookery-report" }
+rookery-cli = { path = "rookery-cli" }
 blake3 = "1.8.9"
+candle-core = { version = "0.11.1", features = ["metal"] }
+candle-nn = { version = "0.11.1", features = ["metal"] }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+jiff = { version = "0.2.46", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+minisign = "0.11.0"
+minisign-verify = "0.3.2"
+objc2 = "0.6.5"
+rusqlite = { version = "0.44.0", features = ["bundled", "collation", "fallible_uint", "functions", "session"] }
+rustix = { version = "1.1.7", features = ["fs"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "std"] }
+semver = { version = "1.0.28", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.11"
 tempfile = "3.27"
+unicode-normalization = "0.1"
+ureq = { version = "3.6.0", default-features = false, features = ["platform-verifier", "rustls"] }
 uuid = { version = "1.29", features = ["v7"] }
-rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -38,7 +70,7 @@ lto = "fat"
 codegen-units = 1
 debug = "line-tables-only"
 split-debuginfo = "packed"
-strip = "symbols"
+strip = "debuginfo"
 
 [profile.rapido]
 inherits = "release"

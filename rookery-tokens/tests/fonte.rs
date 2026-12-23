@@ -45,6 +45,9 @@ fn cores_dos_dois_modos_sao_as_da_fonte() {
             (tema.texto.inverso, "texto/inverso"),
             (tema.borda.sutil, "borda/sutil"),
             (tema.borda.forte, "borda/forte"),
+            (tema.borda.amostra, "borda/amostra"),
+            (tema.selo.fundo, "selo/fundo"),
+            (tema.selo.texto, "selo/texto"),
             (tema.sinal.erro, "sinal/erro"),
             (tema.sinal.ok, "sinal/ok"),
         ] {
@@ -140,6 +143,23 @@ fn texto_sobre_fundo_passa_de_4_5_nos_dois_modos() {
                     "{modo:?} {texto:?} em {fundo:?}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn o_destaque_aparece_sobre_o_painel_nos_dois_modos() {
+    for modo in [Modo::Claro, Modo::Escuro] {
+        let tema = Tema::novo(&Marca::NEUTRA, modo);
+        assert!(
+            tema.acento.contraste(tema.fundo.painel) >= 3.0,
+            "o destaque some no painel, no modo {modo:?}"
+        );
+        for fundo in [tema.acento, tema.acento_hover] {
+            assert!(
+                tema.sobre_acento.contraste(fundo) >= 4.5,
+                "não dá para ler o que fica sobre o destaque, no modo {modo:?}"
+            );
         }
     }
 }

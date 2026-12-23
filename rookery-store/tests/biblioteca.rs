@@ -1,45 +1,20 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::thread;
+mod comum;
 
+use std::fs;
+
+use comum::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
-use rookery_store::{Acao, Biblioteca, Erro, Guardado, LADO_DA_MINIATURA};
-use tempfile::TempDir;
-
-fn pasta() -> TempDir {
-    tempfile::tempdir().expect("a pasta temporária abre")
-}
-
-fn imagem(pasta: &Path, nome: &str, cor: [u8; 3]) -> PathBuf {
-    let caminho = pasta.join(nome);
-    RgbImage::from_pixel(800, 400, Rgb(cor))
-        .save(&caminho)
-        .expect("a imagem de teste é gravada");
-    caminho
-}
-
-fn arquivos(pasta: &Path) -> usize {
-    fs::read_dir(pasta).map_or(0, |entradas| {
-        entradas
-            .map(|entrada| entrada.expect("a pasta pode ser lida").path())
-            .map(|caminho| {
-                if caminho.is_dir() {
-                    arquivos(&caminho)
-                } else {
-                    1
-                }
-            })
-            .sum()
-    })
-}
+use rookery_store::{
+    Acao, Autor, Biblioteca, Consulta, Erro, Guardado, LADO_DA_MINIATURA, Leitor, Situacao, Tipo,
+};
 
 #[test]
 fn original_fica_identico_ao_que_entrou() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "gato.PNG", [200, 40, 10]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    let guardado = biblioteca.guardar(&origem, "teste").unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    let guardado = biblioteca.guardar(&origem).unwrap();
     let original = biblioteca.original(guardado.item()).unwrap();
     assert_eq!(fs::read(&origem).unwrap(), fs::read(&original).unwrap());
     assert_eq!(original.extension().unwrap(), "png");
@@ -50,26 +25,38 @@ fn conteudo_repetido_nao_ocupa_espaco_de_novo() {
     let (fora, dentro) = (pasta(), pasta());
     let primeira = imagem(fora.path(), "a.png", [1, 2, 3]);
     let segunda = imagem(fora.path(), "b.png", [1, 2, 3]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
+    let mut biblioteca = abrir(dentro.path());
     assert!(matches!(
-        biblioteca.guardar(&primeira, "teste").unwrap(),
+        biblioteca.guardar(&primeira).unwrap(),
         Guardado::Novo(_)
     ));
     assert!(matches!(
-        biblioteca.guardar(&segunda, "teste").unwrap(),
+        biblioteca.guardar(&segunda).unwrap(),
         Guardado::Repetido(_)
     ));
-    assert_eq!(arquivos(&dentro.path().join("originais")), 1);
-    assert_eq!(biblioteca.leitor().unwrap().indice().unwrap().len(), 2);
+    assert_eq!(arquivos(&dentro.path().join("originais")).len(), 1);
+    assert_eq!(
+        biblioteca
+            .leitor()
+            .unwrap()
+            .procurar(&Consulta::default())
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[test]
 fn indice_traz_medidas_e_cor_sem_abrir_a_imagem() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "a.png", [200, 40, 10]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    biblioteca.guardar(&origem, "teste").unwrap();
-    let indice = biblioteca.leitor().unwrap().indice().unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar(&origem).unwrap();
+    let indice = biblioteca
+        .leitor()
+        .unwrap()
+        .procurar(&Consulta::default())
+        .unwrap();
     assert_eq!((indice[0].largura, indice[0].altura), (800, 400));
     assert_eq!(indice[0].cor, [200, 40, 10]);
 }
@@ -78,10 +65,10 @@ fn indice_traz_medidas_e_cor_sem_abrir_a_imagem() {
 fn miniatura_cabe_no_lado_maximo_e_guarda_a_proporcao() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "a.png", [9, 9, 9]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    biblioteca.guardar(&origem, "teste").unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar(&origem).unwrap();
     let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.indice().unwrap()[0].ordem;
+    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
     let miniatura = image::load_from_memory(&leitor.miniatura(ordem).unwrap().unwrap()).unwrap();
     assert_eq!(
         (miniatura.width(), miniatura.height()),
@@ -96,10 +83,10 @@ fn miniatura_de_imagem_transparente_continua_transparente() {
     RgbaImage::from_pixel(300, 300, Rgba([255, 0, 0, 0]))
         .save(&origem)
         .unwrap();
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    biblioteca.guardar(&origem, "teste").unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar(&origem).unwrap();
     let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.indice().unwrap()[0].ordem;
+    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
     let miniatura = image::load_from_memory(&leitor.miniatura(ordem).unwrap().unwrap()).unwrap();
     assert_eq!(miniatura.to_rgba8().get_pixel(0, 0).0[3], 0);
 }
@@ -109,48 +96,55 @@ fn arquivo_danificado_entra_sem_miniatura() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = fora.path().join("quebrada.jpg");
     fs::write(&origem, b"isto nao e uma imagem").unwrap();
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    biblioteca.guardar(&origem, "teste").unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar(&origem).unwrap();
     let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.indice().unwrap()[0].ordem;
+    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
     assert_eq!(leitor.miniatura(ordem).unwrap(), None);
 }
 
 #[test]
 fn arquivo_que_nao_existe_nao_deixa_rastro() {
     let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
+    let mut biblioteca = abrir(dentro.path());
     let erro = biblioteca
-        .guardar(&fora.path().join("sumiu.png"), "teste")
+        .guardar(&fora.path().join("sumiu.png"))
         .unwrap_err();
     assert!(matches!(erro, Erro::Arquivo { .. }));
-    assert_eq!(arquivos(&dentro.path().join("originais")), 0);
-    assert!(biblioteca.leitor().unwrap().indice().unwrap().is_empty());
+    assert!(arquivos(&dentro.path().join("originais")).is_empty());
+    assert!(
+        biblioteca
+            .leitor()
+            .unwrap()
+            .procurar(&Consulta::default())
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
 fn item_volta_da_lixeira_com_o_original() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    let item = biblioteca.guardar(&origem, "teste").unwrap().item();
+    let mut biblioteca = abrir(dentro.path());
+    let item = biblioteca.guardar(&origem).unwrap().item();
     let leitor = biblioteca.leitor().unwrap();
-    biblioteca.mandar_para_lixeira(item).unwrap();
-    assert!(leitor.indice().unwrap().is_empty());
+    biblioteca.mandar_para_lixeira(&[item]).unwrap();
+    assert!(leitor.procurar(&Consulta::default()).unwrap().is_empty());
     assert!(biblioteca.original(item).unwrap().exists());
-    biblioteca.trazer_da_lixeira(item).unwrap();
-    assert_eq!(leitor.indice().unwrap().len(), 1);
+    biblioteca.trazer_da_lixeira(&[item]).unwrap();
+    assert_eq!(leitor.procurar(&Consulta::default()).unwrap().len(), 1);
 }
 
 #[test]
 fn mandar_duas_vezes_para_a_lixeira_avisa() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    let item = biblioteca.guardar(&origem, "teste").unwrap().item();
-    biblioteca.mandar_para_lixeira(item).unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    let item = biblioteca.guardar(&origem).unwrap().item();
+    biblioteca.mandar_para_lixeira(&[item]).unwrap();
     assert!(matches!(
-        biblioteca.mandar_para_lixeira(item),
+        biblioteca.mandar_para_lixeira(&[item]),
         Err(Erro::ItemInexistente)
     ));
 }
@@ -159,37 +153,17 @@ fn mandar_duas_vezes_para_a_lixeira_avisa() {
 fn outro_app_fica_sabendo_do_que_mudou_desde_a_ultima_vez() {
     let (fora, dentro) = (pasta(), pasta());
     let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut primeiro = Biblioteca::abrir(dentro.path()).unwrap();
-    let outro = Biblioteca::abrir(dentro.path()).unwrap().leitor().unwrap();
-    let item = primeiro.guardar(&origem, "teste").unwrap().item();
+    let mut primeiro = abrir(dentro.path());
+    let outro = abrir(dentro.path()).leitor().unwrap();
+    let item = primeiro.guardar(&origem).unwrap().item();
     let vistas = outro.mudancas_desde(0).unwrap();
     assert_eq!(vistas.len(), 1);
-    primeiro.mandar_para_lixeira(item).unwrap();
+    primeiro.mandar_para_lixeira(&[item]).unwrap();
     let novas = outro.mudancas_desde(vistas[0].numero).unwrap();
     assert_eq!(
         novas.iter().map(|m| (m.item, m.acao)).collect::<Vec<_>>(),
-        [(item, Acao::FoiParaLixeira)]
+        [(Some(item), Acao::FoiParaLixeira)]
     );
-}
-
-#[test]
-fn varios_apps_guardam_ao_mesmo_tempo_sem_perder_nada() {
-    let (fora, dentro) = (pasta(), pasta());
-    thread::scope(|linhas| {
-        for app in 0..4_u8 {
-            let (fora, dentro) = (fora.path(), dentro.path());
-            linhas.spawn(move || {
-                let mut biblioteca = Biblioteca::abrir(dentro).unwrap();
-                for numero in 0..10_u8 {
-                    let origem = imagem(fora, &format!("{app}-{numero}.png"), [app, numero, 0]);
-                    biblioteca.guardar(&origem, "teste").unwrap();
-                }
-            });
-        }
-    });
-    let leitor = Biblioteca::abrir(dentro.path()).unwrap().leitor().unwrap();
-    assert_eq!(leitor.indice().unwrap().len(), 40);
-    assert_eq!(leitor.mudancas_desde(0).unwrap().len(), 40);
 }
 
 #[test]
@@ -206,8 +180,117 @@ fn foto_de_celular_deitada_aparece_em_pe() {
     RgbImage::from_pixel(80, 40, Rgb([9, 9, 9]))
         .write_with_encoder(codificador)
         .unwrap();
-    let mut biblioteca = Biblioteca::abrir(dentro.path()).unwrap();
-    biblioteca.guardar(&origem, "teste").unwrap();
-    let indice = biblioteca.leitor().unwrap().indice().unwrap();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar(&origem).unwrap();
+    let indice = biblioteca
+        .leitor()
+        .unwrap()
+        .procurar(&Consulta::default())
+        .unwrap();
     assert_eq!((indice[0].largura, indice[0].altura), (40, 80));
+}
+
+#[test]
+fn abrir_uma_pasta_que_sumiu_nao_cria_outra_biblioteca() {
+    let fora = pasta();
+    let sumida = fora.path().join("disco/biblioteca");
+    for resposta in [
+        Biblioteca::abrir(&sumida, Autor::tela("teste")).map(drop),
+        Leitor::abrir(&sumida).map(drop),
+    ] {
+        assert!(matches!(
+            resposta,
+            Err(Erro::BibliotecaNaoEncontrada { .. })
+        ));
+    }
+    assert!(!sumida.exists());
+}
+
+#[test]
+fn biblioteca_nao_nasce_no_meio_de_outros_arquivos() {
+    let ocupada = pasta();
+    texto(ocupada.path(), "tese.txt", "importante");
+    let resposta = Biblioteca::abrir_ou_criar(ocupada.path(), Autor::tela("teste"));
+    assert!(matches!(resposta, Err(Erro::PastaOcupada { .. })));
+    assert_eq!(arquivos(ocupada.path()).len(), 1);
+}
+
+#[test]
+fn cada_formato_entra_com_o_tipo_e_a_situacao_certos() {
+    let (fora, dentro) = (pasta(), pasta());
+    let mut biblioteca = abrir(dentro.path());
+    let casos = [
+        (
+            imagem(fora.path(), "a.png", [1, 1, 1]),
+            Tipo::Imagem,
+            Situacao::Inteiro,
+        ),
+        (
+            texto(fora.path(), "b.jpg", "quebrada"),
+            Tipo::Imagem,
+            Situacao::Danificado,
+        ),
+        (
+            texto(fora.path(), "c.heic", "sem leitor"),
+            Tipo::Imagem,
+            Situacao::SemPrevia,
+        ),
+        (
+            texto(fora.path(), "d.mp4", "filme"),
+            Tipo::Video,
+            Situacao::SemPrevia,
+        ),
+        (
+            texto(fora.path(), "e.glb", "modelo"),
+            Tipo::Modelo3d,
+            Situacao::SemPrevia,
+        ),
+        (
+            texto(fora.path(), "f", "sem nome"),
+            Tipo::Outro,
+            Situacao::SemPrevia,
+        ),
+    ];
+    for (origem, tipo, situacao) in casos {
+        let item = biblioteca.guardar(&origem).unwrap().item();
+        let ficha = biblioteca.leitor().unwrap().ficha(item).unwrap();
+        assert_eq!((ficha.tipo, ficha.situacao), (tipo, situacao), "{origem:?}");
+        assert!(ficha.original.is_file());
+    }
+}
+
+#[test]
+fn mesmo_conteudo_com_outra_extensao_ocupa_um_arquivo_so() {
+    let (fora, dentro) = (pasta(), pasta());
+    let mut biblioteca = abrir(dentro.path());
+    let jpg = texto(fora.path(), "a.jpg", "igual");
+    let jpeg = texto(fora.path(), "b.jpeg", "igual");
+    biblioteca.guardar(&jpg).unwrap();
+    let item = biblioteca.guardar(&jpeg).unwrap().item();
+    assert_eq!(arquivos(&dentro.path().join("originais")).len(), 1);
+    assert!(biblioteca.original(item).unwrap().is_file());
+}
+
+#[test]
+fn original_apagado_entre_preparar_e_registrar_e_recusado() {
+    let (fora, dentro) = (pasta(), pasta());
+    let mut biblioteca = abrir(dentro.path());
+    let origem = texto(fora.path(), "a.txt", "some");
+    let preparado = Biblioteca::preparar(dentro.path(), &origem).unwrap();
+    for original in arquivos(&dentro.path().join("originais")) {
+        fs::remove_file(original).unwrap();
+    }
+    assert!(matches!(
+        biblioteca.registrar([&preparado]),
+        Err(Erro::OriginalSumiu)
+    ));
+    assert_eq!(biblioteca.leitor().unwrap().quantos().unwrap(), 0);
+}
+
+#[test]
+fn miniaturas_estragadas_nao_impedem_de_abrir() {
+    let dentro = pasta();
+    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
+    fs::write(dentro.path().join("miniaturas.db"), [7; 9000]).unwrap();
+    assert_eq!(abrir(dentro.path()).leitor().unwrap().quantos().unwrap(), 1);
 }

@@ -3,6 +3,9 @@ use std::borrow::Cow;
 use gpui::{App, FontWeight, Global, Hsla, Pixels, Result, Styled, px, relative};
 use rookery_tokens::{Cor, Estilo, FAMILIA, Marca, Modo, Tema};
 
+use crate::glifo::Glifo;
+use crate::{busca, campo_numerico, editor, mosaico, teclado};
+
 const FONTES: [&[u8]; 2] = [
     include_bytes!("../fontes/Sora-Regular.ttf"),
     include_bytes!("../fontes/Sora-SemiBold.ttf"),
@@ -11,6 +14,7 @@ const FONTES: [&[u8]; 2] = [
 struct Aparencia {
     marca: Marca,
     tema: Tema,
+    glifo: Glifo,
 }
 
 impl Global for Aparencia {}
@@ -31,17 +35,29 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
     cx.set_global(Aparencia {
         marca,
         tema: Tema::novo(&marca, modo),
+        glifo: Glifo::TORRE,
     });
+    teclado::ligar(cx);
+    editor::ligar(cx);
+    campo_numerico::ligar(cx);
+    busca::ligar(cx);
+    mosaico::ligar(cx);
     Ok(())
 }
 
 pub fn trocar_modo(cx: &mut App, modo: Modo) {
-    let marca = cx.global::<Aparencia>().marca;
-    cx.set_global(Aparencia {
-        marca,
-        tema: Tema::novo(&marca, modo),
-    });
+    let aparencia = cx.global_mut::<Aparencia>();
+    aparencia.tema = Tema::novo(&aparencia.marca, modo);
     cx.refresh_windows();
+}
+
+pub fn trocar_glifo(cx: &mut App, glifo: Glifo) {
+    cx.global_mut::<Aparencia>().glifo = glifo;
+    cx.refresh_windows();
+}
+
+pub(crate) fn glifo(cx: &App) -> Glifo {
+    cx.global::<Aparencia>().glifo
 }
 
 pub fn tinta(cor: Cor) -> Hsla {

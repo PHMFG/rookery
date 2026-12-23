@@ -1,23 +1,207 @@
-Guarda os arquivos da biblioteca, lê o que já está nela e conta o que mudou.
+Guarda os arquivos da biblioteca, organiza, procura, desfaz, copia, confere e conserta.
 
 Uma biblioteca é uma pasta:
 
 | Nome | O que tem |
 | :- | :- |
-| `rookery.db` | Itens, conteúdos e mudanças |
+| `rookery.db` | Itens, pastas, etiquetas, versões, histórico e dados de cada app |
 | `miniaturas.db` | Miniaturas de 256 px. Se for apagado, dá para refazer |
-| `originais/` | Os arquivos intactos, com a impressão digital no nome |
-| `copias/` | O banco como era antes de cada atualização |
-
-```no_run
-use rookery_store::Biblioteca;
-
-let mut biblioteca = Biblioteca::abrir("/caminho/da/biblioteca")?;
-let guardado = biblioteca.guardar("gato.png".as_ref(), "galeria")?;
-biblioteca.mandar_para_lixeira(guardado.item())?;
-# Ok::<(), rookery_store::Erro>(())
-```
+| `originais/` | Os arquivos intactos, só para leitura, com a impressão digital no nome |
+| `apps/` | Uma pasta para cada app guardar o que é só dele |
+| `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
 
 `Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Vários programas podem usar a mesma pasta ao mesmo tempo.
 
+# Abrir
+
+`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco estiver vazio e os originais estiverem no lugar, a resposta é `Erro::BancoPerdido`: abrir assim começaria uma biblioteca nova por cima da antiga.
+
+Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
+
+O `Autor` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
+
+```no_run
+use rookery_store::{Ajustes, Autor, Biblioteca};
+
+let autor = Autor::tela("galeria");
+let biblioteca = Biblioteca::abrir_ou_criar("/caminho/da/biblioteca", autor)?;
+if let Some(ajustes) = Ajustes::do_usuario() {
+    ajustes.lembrar(biblioteca.id(), biblioteca.pasta())?;
+}
+# Ok::<(), rookery_store::Erro>(())
+```
+
+# Guardar
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+let guardado = biblioteca.guardar("gato.png".as_ref())?;
+let caminho = biblioteca.original(guardado.item())?;
+# Ok::<(), Erro>(())
+```
+
 Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez.
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro, Preparado};
+# let pasta = "/caminho";
+use std::path::PathBuf;
+
+use rookery_store::em_paralelo;
+
+let fotos: Vec<PathBuf> = vec!["um.jpg".into(), "dois.jpg".into()];
+let andamento = |feitas, total| println!("{feitas} de {total}");
+let preparadas = em_paralelo(&fotos, &andamento, |foto| {
+    Biblioteca::preparar(pasta.as_ref(), foto)
+});
+let prontas: Vec<Preparado> = preparadas.into_iter().filter_map(Result::ok).collect();
+let sem_imagem = prontas.iter().filter(|foto| !foto.tem_miniatura()).count();
+let mut biblioteca = Biblioteca::abrir(pasta, Autor::tela("galeria"))?;
+biblioteca.registrar(&prontas)?;
+# Ok::<(), Erro>(())
+```
+
+`em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia.
+
+O original nunca muda. Uma edição entra com `trocar_conteudo`, que guarda a versão anterior.
+
+Guardar de novo um arquivo cujo original sumiu ou foi alterado repõe o original em todos os itens que o usam.
+
+# Organizar e desfazer
+
+```no_run
+# use rookery_store::{Autor, Avaliacao, Biblioteca, Erro};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let item = biblioteca.guardar("gato.png".as_ref())?.item();
+let pasta = biblioteca.criar_pasta("Viagem", None)?;
+biblioteca.por_na_pasta(&[item], pasta)?;
+biblioteca.etiquetar(&[item], &["gato", "rua"])?;
+biblioteca.avaliar(&[item], Avaliacao::MAIOR)?;
+biblioteca.desfazer()?;
+biblioteca.refazer()?;
+# Ok::<(), Erro>(())
+```
+
+| Assunto | Funções |
+| :- | :- |
+| Item | `renomear`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
+| Etiqueta | `etiquetar`, `tirar_etiqueta`, `renomear_etiqueta`, que junta duas quando o nome novo já existe |
+| Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
+| Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
+
+`Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
+
+Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
+
+Desfazer uma etiqueta nova tira só as ligações feitas ali. Se outro app também a usou, ela continua. Uma operação nova apaga o que dava para refazer. `consertar` não entra no `desfazer`: para voltar, use a cópia que ele fez.
+
+`com_efeito(Efeito::Simular)` faz tudo igual e não grava nada.
+
+# Procurar
+
+```no_run
+# use rookery_store::{Erro, Leitor};
+use rookery_store::{Consulta, Regra, Tipo};
+
+let leitor = Leitor::abrir("/caminho/da/biblioteca")?;
+let gatos = Consulta::default()
+    .com(Regra::Texto("gato".into()))
+    .com(Regra::Tipo(Tipo::Imagem));
+let quantos = leitor.contar(&gatos)?;
+let entradas = leitor.procurar(&gatos)?;
+# Ok::<(), Erro>(())
+```
+
+O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
+
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha. O resto vem quando for preciso:
+
+```no_run
+# use rookery_store::{Consulta, Erro, Leitor};
+# let leitor = Leitor::abrir("/caminho")?;
+# let entradas = leitor.procurar(&Consulta::default())?;
+if let Some(entrada) = entradas.first() {
+    let imagem = leitor.miniatura(entrada.ordem)?;
+    let item = leitor.identificador(entrada.ordem)?;
+    let ficha = leitor.ficha(item)?;
+    println!("{}, {} etiquetas", ficha.nome, ficha.etiquetas.len());
+}
+# Ok::<(), Erro>(())
+```
+
+| Para saber | Função |
+| :- | :- |
+| Os identificadores de uma pesquisa, na ordem | `identificadores` |
+| A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
+| Quem usa um item | `usos` |
+| O que foi feito, por qual app e quando | `historico` |
+| O tamanho, os tipos e os apps da biblioteca | `resumo` |
+
+`simplificar` tira acento e maiúscula do mesmo jeito que a pesquisa. `Tipo::da_extensao` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Periodo::ler` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `dia_escrito` faz o contrário.
+
+# Saber o que os outros mudaram
+
+```no_run
+# use rookery_store::{Erro, Leitor};
+use std::time::Duration;
+
+let leitor = Leitor::abrir("/caminho/da/biblioteca")?;
+let mut vigia = leitor.vigia()?;
+let mut visto = leitor.ultima_mudanca()?;
+while vigia.esperar(Duration::from_secs(60))? {
+    for mudanca in leitor.mudancas_desde(visto)? {
+        visto = mudanca.numero;
+    }
+}
+# Ok::<(), Erro>(())
+```
+
+`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte.
+
+Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo de novo.
+
+# Dados de cada app
+
+`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. `dizer_usos` registra quais itens um documento usa: a `Ficha` mostra quem usa cada item, e a lixeira nunca apaga de vez um item em uso.
+
+# Apagar
+
+`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
+
+# Copiar, conferir e consertar
+
+```no_run
+# use rookery_store::{Biblioteca, Erro};
+use rookery_store::{Autor, Efeito, Rigor, consertar, examinar};
+
+let pasta = "/caminho/da/biblioteca".as_ref();
+let exame = examinar(pasta, Rigor::Completo, &|_, _| {})?;
+if !exame.tudo_bem() {
+    let plano = consertar(pasta, Autor::terminal("rookery"), Efeito::Simular, &|_, _| {})?;
+    let feito = consertar(pasta, Autor::terminal("rookery"), Efeito::Gravar, &|_, _| {})?;
+}
+# Ok::<(), Erro>(())
+```
+
+`examinar` não altera nada e funciona com os apps abertos. `consertar` pede os apps fechados, guarda uma cópia do banco e só então muda. Um arquivo sem registro volta como item, na pasta Recuperados. Um original perdido é marcado, e volta com uma cópia ou guardando o mesmo arquivo de novo. O que não deu para ler ou tirar vem em `ficaram`. Atalhos dentro de `originais/` são ignorados.
+
+`tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
+
+`refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.
+
+`copiar_o_dia` guarda o banco uma vez por dia. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
+
+`restaurar` volta a uma cópia inteira ou ao banco de um dia. Antes, guarda em `copias/` o banco atual e a pasta de cada app que vai trocar. `Copiado` conta os arquivos que faltavam e os que estavam alterados.
+
+# Quando dá errado
+
+Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve` e `proximo_passo`:
+
+```
+use rookery_store::Erro;
+
+let erro = Erro::BibliotecaEmUso;
+assert_eq!(erro.o_que_houve(), "outro programa está usando a biblioteca");
+assert_eq!(erro.proximo_passo(), "feche os apps e tente de novo");
+```
