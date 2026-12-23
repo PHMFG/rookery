@@ -61,7 +61,12 @@ pub(crate) fn separar_alterado(pasta: &Path, alterado: &Path) -> Result<(), Erro
     let separados = pasta.join("copias").join("alterados");
     fs::create_dir_all(&separados).map_err(Erro::arquivo(&separados))?;
     let destino = separados.join(format!("{}-{}", ItemId::novo(), nome.to_string_lossy()));
-    fs::rename(alterado, &destino).map_err(Erro::arquivo(alterado))
+    match fs::rename(alterado, &destino) {
+        Err(causa) if causa.kind() != io::ErrorKind::NotFound => {
+            Err(Erro::arquivo(alterado)(causa))
+        }
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn pasta_de_entrada(pasta: &Path) -> PathBuf {

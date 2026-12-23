@@ -90,21 +90,27 @@ fn leitura_continua_durante_uma_gravacao_longa() {
     let leitor = biblioteca.leitor().unwrap();
     let origem = texto(fora.path(), "a.txt", "um");
     let preparado = Biblioteca::preparar(dentro.path(), &origem).unwrap();
-    let pior = thread::scope(|linhas| {
+    let (pior, leituras, gravando) = thread::scope(|linhas| {
+        let comeco = Instant::now();
         let gravacao = linhas.spawn(|| {
             let muitos = std::iter::repeat_n(&preparado, 20_000);
             biblioteca.registrar(muitos).unwrap();
         });
-        let mut pior = Duration::ZERO;
+        let (mut pior, mut leituras) = (Duration::ZERO, 0);
         while !gravacao.is_finished() {
             let inicio = Instant::now();
             let vistos = leitor.quantos().unwrap();
             pior = pior.max(inicio.elapsed());
+            leituras += 1;
             assert!(vistos == 0 || vistos == 20_000);
         }
-        pior
+        (pior, leituras, comeco.elapsed())
     });
-    assert!(pior < Duration::from_millis(100), "{pior:?}");
+    assert!(leituras > 20, "só {leituras} leituras em {gravando:?}");
+    assert!(
+        pior < gravando / 4,
+        "uma leitura esperou {pior:?} de {gravando:?}"
+    );
 }
 
 #[test]
@@ -125,4 +131,28 @@ fn simulacao_responde_igual_e_nao_grava_nada() {
     assert!(leitor.historico(9).unwrap().is_empty());
     assert_eq!(leitor.dado("um", "a").unwrap(), None);
     assert!(comum::arquivos(&dentro.path().join("originais")).is_empty());
+}
+
+#[test]
+fn apps_que_criam_a_biblioteca_ao_mesmo_tempo_entram_todos() {
+    for _ in 0..150 {
+        let dentro = pasta();
+        let respostas: Vec<_> = thread::scope(|linhas| {
+            let tarefas: Vec<_> = (0..6)
+                .map(|numero| {
+                    let raiz = dentro.path();
+                    linhas.spawn(move || {
+                        thread::sleep(Duration::from_micros(numero * 150));
+                        Biblioteca::abrir_ou_criar(raiz, Autor::tela(format!("app {numero}")))
+                            .map(drop)
+                    })
+                })
+                .collect();
+            tarefas
+                .into_iter()
+                .map(|tarefa| tarefa.join().unwrap())
+                .collect()
+        });
+        assert!(respostas.iter().all(Result::is_ok), "{respostas:?}");
+    }
 }

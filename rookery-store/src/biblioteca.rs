@@ -62,7 +62,8 @@ impl Biblioteca {
     pub fn abrir_ou_criar(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro> {
         let pasta = pasta.into();
         fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
-        if !caminho_do_banco(&pasta).is_file() && tem_outros_arquivos(&pasta)? {
+        let tem_outros = tem_outros_arquivos(&pasta)?;
+        if tem_outros && !caminho_do_banco(&pasta).is_file() {
             return Err(Erro::PastaOcupada { caminho: pasta });
         }
         Self::entrar(pasta, autor, SeForAntiga::Atualizar)
