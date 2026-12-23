@@ -164,7 +164,7 @@ fn contar_faltas(pasta: &Path, conteudos: &[ConteudoGuardado]) -> Copiado {
     }
 }
 
-pub(crate) fn caminho_das_copias(pasta: &Path) -> PathBuf {
+fn caminho_das_copias(pasta: &Path) -> PathBuf {
     pasta.join("copias")
 }
 

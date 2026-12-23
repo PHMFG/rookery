@@ -8,7 +8,7 @@ use crate::conexao::{
     Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes,
     integridade, marcar_uso, usar_sozinho,
 };
-use crate::copia::{caminho_das_copias, copiar_banco};
+use crate::copia::copiar_banco;
 use crate::historico::TEXTO_DO_ITEM;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{Erro, Impressao, ItemId, Situacao, migracao, original};
@@ -121,7 +121,7 @@ pub(crate) fn examinar_sem_travar(
         return Ok(perdido());
     }
     let conexao = abrir_so_o_banco(pasta)?;
-    if migracao::sem_formato(&conexao)? && ja_foi_usada(pasta) {
+    if migracao::sem_formato(&conexao)? && !nao_terminou_de_nascer(pasta, &conexao)? {
         return Ok(perdido());
     }
     let versao = match migracao::exigir_formato_atual(&conexao) {
@@ -159,8 +159,30 @@ pub(crate) fn examinar_sem_travar(
     Ok(exame)
 }
 
-fn ja_foi_usada(pasta: &Path) -> bool {
-    original::ha_algum(pasta) || caminho_das_copias(pasta).exists()
+fn nao_terminou_de_nascer(pasta: &Path, conexao: &Connection) -> Result<bool, Erro> {
+    let miniaturas = caminho_das_miniaturas(pasta);
+    let miniaturas_sem_tabelas = !miniaturas.exists()
+        || Connection::open(&miniaturas)
+            .and_then(|conexao| sem_tabelas(&conexao))
+            .unwrap_or(false);
+    Ok(miniaturas_sem_tabelas && sem_tabelas(conexao)? && so_tem_arquivos(pasta)?)
+}
+
+fn sem_tabelas(conexao: &Connection) -> rusqlite::Result<bool> {
+    conexao.query_row("SELECT count(*) = 0 FROM sqlite_schema", [], |linha| {
+        linha.get(0)
+    })
+}
+
+fn so_tem_arquivos(pasta: &Path) -> Result<bool, Erro> {
+    for entrada in fs::read_dir(pasta).map_err(Erro::arquivo(pasta))? {
+        let entrada = entrada.map_err(Erro::arquivo(pasta))?;
+        let tipo = entrada.file_type().map_err(Erro::arquivo(pasta))?;
+        if !tipo.is_file() && !entrada.file_name().to_string_lossy().starts_with('.') {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn registros(conexao: &Connection) -> Result<HashMap<Impressao, Registro>, Erro> {
