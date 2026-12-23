@@ -241,7 +241,7 @@ impl Mosaico {
         };
         let passo = laco.passo_na_borda(self.area);
         if passo != 0.0 {
-            self.rolagem = (self.rolagem + passo).clamp(0.0, self.rolagem_maxima());
+            self.rolar_ate(self.rolagem + passo, cx);
             self.escolher_no_laco(cx);
             no_proximo_quadro(janela);
         }

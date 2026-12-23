@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 pub(super) const REPOUSO: Duration = Duration::from_millis(250);
 const TELAS_A_FRENTE: f64 = 0.5;
 const TELAS_ATRAS: f64 = 0.15;
+const TELAS_EM_REPOUSO: f64 = 0.35;
 
 #[derive(Clone, Copy)]
 enum Sentido {
@@ -31,7 +32,7 @@ impl Preparo {
         let (acima, abaixo) = match self.sentido(agora) {
             Some(Sentido::Subindo) => (TELAS_A_FRENTE, TELAS_ATRAS),
             Some(Sentido::Descendo) => (TELAS_ATRAS, TELAS_A_FRENTE),
-            None => (TELAS_ATRAS, TELAS_ATRAS),
+            None => (TELAS_EM_REPOUSO, TELAS_EM_REPOUSO),
         };
         visivel.start - tela * acima..visivel.end + tela * abaixo
     }
@@ -51,7 +52,7 @@ mod testes {
     fn prepara_mais_para_o_lado_em_que_a_pessoa_rola() {
         let agora = Instant::now();
         let mut preparo = Preparo::default();
-        assert_eq!(preparo.faixa(1000.0..2000.0, agora), 850.0..2150.0);
+        assert_eq!(preparo.faixa(1000.0..2000.0, agora), 650.0..2350.0);
         preparo.rolou(1000.0, 1010.0, agora);
         assert_eq!(preparo.faixa(1000.0..2000.0, agora), 850.0..2500.0);
         preparo.rolou(1010.0, 1000.0, agora);
@@ -59,13 +60,21 @@ mod testes {
     }
 
     #[test]
-    fn volta_a_preparar_pouco_quando_a_rolagem_para() {
+    fn volta_a_preparar_os_dois_lados_quando_a_rolagem_para() {
         let agora = Instant::now();
         let mut preparo = Preparo::default();
         preparo.rolou(0.0, 10.0, agora);
         assert_eq!(
             preparo.faixa(1000.0..2000.0, agora + REPOUSO),
-            850.0..2150.0
+            650.0..2350.0
         );
+    }
+
+    #[test]
+    fn um_passo_da_seta_cabe_no_que_ja_esta_pronto() {
+        let janela = 0.0..800.0;
+        let passo = 276.0;
+        let pronto = Preparo::default().faixa(janela.clone(), Instant::now());
+        assert!(pronto.start <= janela.start - passo && pronto.end >= janela.end + passo);
     }
 }

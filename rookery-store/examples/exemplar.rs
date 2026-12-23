@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("a pasta de destino já existe".into());
     }
     let oficina = destino.with_extension("oficina");
-    fs::create_dir_all(&oficina)?;
+    fs::create_dir(&oficina)?;
     let montagem = montar(destino, &oficina);
     fs::remove_dir_all(&oficina)?;
     montagem

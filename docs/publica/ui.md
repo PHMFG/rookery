@@ -268,7 +268,7 @@ A moldura se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abai
 
 # Mosaico
 
-O mosaico pede as imagens por um `Acervo`. A leitura roda fora da linha que desenha a tela, e só ficam na memória as imagens da tela e as que estão por perto: meia tela do lado para onde a pessoa rola, e bem menos do outro. Com a rolagem parada, sobram só as da tela e uma faixa estreita em volta.
+O mosaico pede as imagens por um `Acervo`. A leitura roda fora da linha que desenha a tela, e só ficam na memória as imagens da tela e as que estão por perto: meia tela do lado para onde a pessoa rola, e bem menos do outro. Com a rolagem parada, sobram as da tela e um terço de tela para cada lado.
 
 ```no_run
 use std::sync::Arc;

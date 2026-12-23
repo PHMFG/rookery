@@ -9,8 +9,8 @@ use rookery_store::{Avaliacao, Biblioteca, Consulta, Regra, Rigor, examinar};
 fn publicadas() -> Vec<PathBuf> {
     let guardadas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../testes/bibliotecas");
     let mut pastas: Vec<PathBuf> = fs::read_dir(guardadas)
-        .unwrap()
-        .map(|entrada| entrada.unwrap().path())
+        .expect("as bibliotecas publicadas estão no repositório")
+        .map(|entrada| entrada.expect("a pasta pode ser lida").path())
         .filter(|caminho| caminho.is_dir())
         .collect();
     pastas.sort();
@@ -19,9 +19,13 @@ fn publicadas() -> Vec<PathBuf> {
 
 fn copiar(origem: &Path, destino: &Path) {
     for arquivo in arquivos(origem) {
-        let novo = destino.join(arquivo.strip_prefix(origem).unwrap());
-        fs::create_dir_all(novo.parent().unwrap()).unwrap();
-        fs::copy(&arquivo, novo).unwrap();
+        let novo = destino.join(
+            arquivo
+                .strip_prefix(origem)
+                .expect("o arquivo está dentro da origem"),
+        );
+        fs::create_dir_all(novo.parent().expect("o arquivo tem pasta")).expect("a pasta nasce");
+        fs::copy(&arquivo, novo).expect("o arquivo é copiado");
     }
 }
 
