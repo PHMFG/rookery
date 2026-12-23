@@ -2,7 +2,7 @@ A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
 
 ```toml
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.1.1" }
 ```
 
 | Parte | O que traz |
@@ -18,7 +18,7 @@ rookery = { git = "https://github.com/PHMFG/rookery" }
 Uma linha de comando não precisa da interface. Ela liga só o que usa:
 
 ```toml
-rookery = { git = "https://github.com/PHMFG/rookery", default-features = false, features = ["cli", "search"] }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.1.1", default-features = false, features = ["cli", "search"] }
 ```
 
 # Começar um app
@@ -40,7 +40,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.1.1" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 
