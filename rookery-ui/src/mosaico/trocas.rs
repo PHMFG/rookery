@@ -57,6 +57,7 @@ impl Mosaico {
 
     fn receber(&mut self, acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) {
         self.acervo = acervo;
+        self.lista += 1;
         self.arranjo = None;
         self.ancora = None;
         self.espera = None;

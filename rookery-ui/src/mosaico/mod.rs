@@ -136,6 +136,7 @@ struct Tela {
 
 pub struct Mosaico {
     acervo: Arc<dyn Acervo>,
+    lista: usize,
     arranjo: Option<Arranjo>,
     vista: Vista,
     legenda: Legenda,
@@ -169,6 +170,8 @@ pub struct Mosaico {
     em_destaque: Option<usize>,
     foco: FocusHandle,
     foco_das_acoes: FocusHandle,
+    foco_da_acao: Option<FocusHandle>,
+    em_acao: bool,
 }
 
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
@@ -183,6 +186,7 @@ impl Mosaico {
     pub fn novo(acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) -> Self {
         Self {
             acervo,
+            lista: 0,
             arranjo: None,
             vista: Vista::default(),
             legenda: Legenda::default(),
@@ -216,6 +220,8 @@ impl Mosaico {
             em_destaque: None,
             foco: cx.focus_handle().tab_stop(true),
             foco_das_acoes: cx.focus_handle(),
+            foco_da_acao: None,
+            em_acao: false,
         }
     }
 
@@ -362,7 +368,9 @@ impl Mosaico {
         if nova != self.rolagem {
             self.preparo.rolou(self.rolagem, nova, agora(cx));
             self.rolagem = nova;
-            self.ancora = None;
+            if self.arranjo.is_some() {
+                self.ancora = None;
+            }
             self.chegadas.rolou(agora(cx));
             self.soltar_quando_parar(cx);
             cx.notify();
@@ -437,12 +445,16 @@ impl Mosaico {
             .arranjo
             .as_ref()
             .is_some_and(|arranjo| arranjo.largura == area.width);
-        if pronto {
-            return;
+        if !pronto {
+            self.arranjar(area.width);
         }
+        self.rolagem = self.rolagem.min(self.rolagem_maxima());
+    }
+
+    fn arranjar(&mut self, largura: Pixels) {
         let arranjo = Arranjo::novo(
             self.acervo.as_ref(),
-            area.width,
+            largura,
             self.coluna_minima,
             self.vista,
             self.legenda,
@@ -454,7 +466,6 @@ impl Mosaico {
             self.rolagem = lugar.topo + ancora.andado * f64::from(lugar.altura);
         }
         self.arranjo = Some(arranjo);
-        self.rolagem = self.rolagem.min(self.rolagem_maxima());
     }
 
     fn anotar_vistos(&mut self, pinturas: &[Pintura]) {
@@ -583,8 +594,10 @@ impl Mosaico {
             .mudanca
             .as_ref()
             .map_or(1.0, |mudanca| mudanca.texto(vez, agora));
+        let largura = arranjo.largura_da_linha();
+        let dados = self.dados(indice, largura, janela.is_a11y_active());
         let texto = (arranjo.tem_texto() && chegada > 0.0).then(|| {
-            let dizeres = self.dizeres(indice, arranjo, cx);
+            let dizeres = self.dizeres(indice, &dados, largura, cx);
             let lugar = arranjo.lugar_do_texto(&Posto { ..posto });
             let mut texto = escrever(dizeres, arranjo.vista, marca, chegada, cx);
             texto.prepaint_as_root(lugar.origin, lugar.size.map(Into::into), janela, cx);
@@ -607,17 +620,18 @@ impl Mosaico {
             marca,
             abertura: self.chegadas.andado(indice, agora),
             pouso,
+            dados,
             texto,
             selo,
         })
     }
 
-    fn dizeres(&self, indice: usize, arranjo: &Arranjo, cx: &App) -> Dizeres {
+    fn dizeres(&self, indice: usize, dados: &[SharedString], largura: Pixels, cx: &App) -> Dizeres {
         let nome = self.acervo.nome(indice).into();
         if self.em_colunas() {
             Dizeres {
                 nome,
-                ao_lado: self.dados(indice, arranjo.largura_da_linha(), cx),
+                ao_lado: self.celulas(dados, largura, cx),
                 vao: colunas::VAO,
             }
         } else {
@@ -649,7 +663,7 @@ impl Mosaico {
 
 impl Render for Mosaico {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let moldura = div().relative().size_full();
+        let moldura = div().relative().size_full().overflow_hidden();
         let falados = Falados::default();
         let a_dizer = Rc::clone(&falados);
         let area = div()

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, Modifiers, ParentElement, Pixels,
@@ -7,13 +8,16 @@ use gpui::{
 use rookery_tokens::neutro;
 use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Selecao, Vista};
 
-use crate::apoio::{arvore, lugar, montar, teclar};
+use crate::apoio::{arvore, lugar, montar_sem_leitor, teclar};
 
 const TOTAL: usize = 100_000;
 const CABECALHO: Pixels = px(28.0);
 const LINHA: f64 = 36.0;
 
-struct Ficha;
+#[derive(Default)]
+struct Ficha {
+    pedidos: Arc<AtomicUsize>,
+}
 
 impl Acervo for Ficha {
     fn total(&self) -> usize {
@@ -37,6 +41,7 @@ impl Acervo for Ficha {
     }
 
     fn dado(&self, indice: usize, coluna: usize) -> String {
+        self.pedidos.fetch_add(1, Ordering::Relaxed);
         match coluna {
             0 => "PNG".to_owned(),
             1 if indice == 1 => String::new(),
@@ -46,10 +51,16 @@ impl Acervo for Ficha {
 }
 
 fn em_lista(cx: &mut TestAppContext) -> (Entity<Mosaico>, &mut VisualTestContext) {
+    let (mosaico, cx) = com_ficha(cx, Ficha::default());
+    cx.simulate_accessibility_activation();
+    (mosaico, cx)
+}
+
+fn com_ficha(cx: &mut TestAppContext, ficha: Ficha) -> (Entity<Mosaico>, &mut VisualTestContext) {
     let mut guardado = None;
-    let cx = montar(cx, |janela, cx| {
+    let cx = montar_sem_leitor(cx, |janela, cx| {
         let mosaico = cx.new(|cx| {
-            let mut mosaico = Mosaico::novo(Arc::new(Ficha), cx);
+            let mut mosaico = Mosaico::novo(Arc::new(ficha), cx);
             mosaico.mostrar_colunas(
                 [
                     ColunaDaLista::nova("Formato", 80.0),
@@ -149,4 +160,43 @@ fn a_tecla_leva_a_linha_para_baixo_do_cabecalho(cx: &mut TestAppContext) {
     let foto = cx.update(|_, cx| mosaico.read(cx).foto(196));
     let foto = foto.expect("a linha em foco está na tela").origem();
     assert!(foto.top() >= lugar(cx, "mosaico").top() + CABECALHO);
+}
+
+#[gpui::test]
+fn cada_dado_e_pedido_uma_vez_por_desenho(cx: &mut TestAppContext) {
+    let pedidos = Arc::new(AtomicUsize::new(0));
+    let ficha = Ficha {
+        pedidos: Arc::clone(&pedidos),
+    };
+    let (mosaico, cx) = com_ficha(cx, ficha);
+    let por_linha = |larga: f32, cx: &mut VisualTestContext| {
+        mudar(&mosaico, cx, |mosaico, cx| {
+            let colunas = [("Formato", 80.0), ("Tamanho", larga)];
+            let colunas = colunas.map(|(nome, largura)| ColunaDaLista::nova(nome, largura));
+            mosaico.mostrar_colunas(colunas, cx);
+        });
+        pedidos.store(0, Ordering::Relaxed);
+        mudar(&mosaico, cx, |_, cx| cx.notify());
+        let linhas = cx.update(|_, cx| mosaico.read(cx).contagem().visiveis);
+        pedidos.load(Ordering::Relaxed) as f32 / linhas as f32
+    };
+    assert_eq!(por_linha(80.0, cx), 2.0);
+    assert_eq!(por_linha(4000.0, cx), 1.0, "a segunda não coube");
+    cx.simulate_accessibility_activation();
+    assert_eq!(por_linha(4000.0, cx), 2.0);
+    let arvore = arvore(cx);
+    let item = arvore.no("ListBoxOption", "Item 3");
+    assert_eq!(item.descricao(), "Formato: PNG, Tamanho: 2 KB");
+}
+
+#[gpui::test]
+fn tirar_as_colunas_no_fim_da_lista_nao_passa_do_fim(cx: &mut TestAppContext) {
+    let (mosaico, cx) = em_lista(cx);
+    mudar(&mosaico, cx, |mosaico, cx| mosaico.rolar_ate(f64::MAX, cx));
+    mudar(&mosaico, cx, |mosaico, cx| mosaico.mostrar_colunas([], cx));
+    let (rolagem, maxima) = cx.update(|_, cx| {
+        let mosaico = mosaico.read(cx);
+        (mosaico.rolagem(), mosaico.rolagem_maxima())
+    });
+    assert_eq!(rolagem, maxima);
 }

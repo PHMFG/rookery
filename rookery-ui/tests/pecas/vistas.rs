@@ -116,6 +116,27 @@ fn rolar_depois_de_trocar_de_vista_vale_mais_que_o_ponto_guardado(cx: &mut TestA
 }
 
 #[gpui::test]
+fn rolar_antes_do_desenho_da_troca_nao_volta_ao_comeco(cx: &mut TestAppContext) {
+    let (mosaico, cx) = com_mosaico(cx);
+    let trocas: [fn(&mut Mosaico, &mut Context<Mosaico>); 2] = [
+        |mosaico, cx| mosaico.trocar_coluna(240.0, cx),
+        |mosaico, cx| mosaico.trocar_vista(Vista::Grade, cx),
+    ];
+    for trocar in trocas {
+        mudar(&mosaico, cx, |mosaico, cx| {
+            mosaico.rolar_ate(5_000.0, cx);
+        });
+        let (primeiro, _) = a_vista(&mosaico, cx)[0];
+        mudar(&mosaico, cx, |mosaico, cx| {
+            trocar(mosaico, cx);
+            mosaico.rolar_ate(mosaico.rolagem() + 40.0, cx);
+        });
+        let visiveis = a_vista(&mosaico, cx);
+        assert!(visiveis.iter().any(|(indice, _)| *indice == primeiro));
+    }
+}
+
+#[gpui::test]
 fn no_comeco_trocar_de_vista_continua_no_comeco(cx: &mut TestAppContext) {
     let (mosaico, cx) = com_mosaico(cx);
     for vista in VOLTAS {

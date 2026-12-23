@@ -16,6 +16,7 @@ use crate::movimento::compasso::agora;
 pub(super) type Acoes = Rc<dyn Fn(usize, &mut App) -> Vec<BotaoDeIcone>>;
 
 struct Destaque {
+    lista: usize,
     indice: usize,
     foto: Bounds<Pixels>,
     nome: String,
@@ -40,7 +41,7 @@ impl Mosaico {
         cx: &mut Context<Self>,
     ) {
         self.mouse = Some(evento.position);
-        if self.acoes.is_some() && self.item_em(evento.position) != self.em_destaque {
+        if self.oferece_acoes() && self.item_em(evento.position) != self.em_destaque {
             cx.notify();
         }
     }
@@ -56,6 +57,16 @@ impl Mosaico {
         }
     }
 
+    fn oferece_acoes(&self) -> bool {
+        self.acoes.is_some() && self.vista != Vista::Lista
+    }
+
+    fn comecar_acao(&mut self, lista: usize, janela: &Window, cx: &App) -> bool {
+        let desta_lista = lista == self.lista;
+        self.em_acao = desta_lista && self.foco_das_acoes.contains_focused(janela, cx);
+        desta_lista
+    }
+
     pub(super) fn destacar(
         &mut self,
         visiveis: &[Lugar],
@@ -63,25 +74,30 @@ impl Mosaico {
         cx: &mut Context<Self>,
     ) {
         let com_foco = self.foco_das_acoes.contains_focused(janela, cx);
+        let ultimo = self.foco_da_acao.as_ref();
+        let voltou = com_foco || ultimo.is_some_and(|foco| foco.is_focused(janela));
+        if com_foco {
+            self.foco_da_acao = janela.focused(cx);
+        }
+        self.em_acao &= !voltou && !self.foco.is_focused(janela);
         let antes = self.em_destaque;
         self.em_destaque = self
-            .quem_mostra_acoes(com_foco, janela, cx)
+            .quem_mostra_acoes(com_foco || self.em_acao, janela, cx)
             .filter(|indice| visiveis.iter().any(|lugar| lugar.indice == *indice));
         let ficou = antes.is_some() && self.em_destaque == antes;
-        if com_foco && !ficou {
+        if voltou && !ficou {
             let foco = self.foco.clone();
             janela.defer(cx, move |janela, cx| foco.focus(janela, cx));
         }
     }
 
-    fn quem_mostra_acoes(&self, com_foco: bool, janela: &Window, cx: &App) -> Option<usize> {
+    fn quem_mostra_acoes(&self, em_uso: bool, janela: &Window, cx: &App) -> Option<usize> {
         let quieto = self.mudanca.is_none() && self.despedida.is_none() && self.laco.is_none();
-        let oferece = self.acoes.is_some() && self.vista != Vista::Lista;
-        if !oferece || !quieto || cx.has_active_drag() {
+        if !self.oferece_acoes() || !quieto || cx.has_active_drag() {
             return None;
         }
         if janela.last_input_was_keyboard() {
-            return if com_foco {
+            return if em_uso {
                 self.em_destaque
             } else {
                 self.em_foco().filter(|_| self.foco.is_focused(janela))
@@ -97,6 +113,7 @@ impl Mosaico {
         let indice = self.em_destaque?;
         let visto = self.vistos.iter().find(|visto| visto.indice == indice)?;
         Some(Destaque {
+            lista: self.lista,
             indice,
             foto: visto.foto,
             nome: self.acervo.nome(indice),
@@ -125,7 +142,7 @@ pub(super) fn camada_de_acoes(mosaico: Entity<Mosaico>) -> impl IntoElement {
         move |_, janela, cx| {
             let destaque = mosaico.read(cx).destaque()?;
             let foto = destaque.foto;
-            let mut canto = canto_com_acoes(destaque, cx);
+            let mut canto = canto_com_acoes(&mosaico, destaque, cx);
             canto.prepaint_as_root(foto.origin, foto.size.map(Into::into), janela, cx);
             Some(canto)
         },
@@ -139,8 +156,17 @@ pub(super) fn camada_de_acoes(mosaico: Entity<Mosaico>) -> impl IntoElement {
     .size_full()
 }
 
-fn canto_com_acoes(destaque: Destaque, cx: &mut App) -> AnyElement {
-    let botoes = (destaque.acoes)(destaque.indice, cx);
+fn canto_com_acoes(mosaico: &Entity<Mosaico>, destaque: Destaque, cx: &mut App) -> AnyElement {
+    let lista = destaque.lista;
+    let botoes: Vec<_> = (destaque.acoes)(destaque.indice, cx)
+        .into_iter()
+        .map(|botao| {
+            let mosaico = mosaico.clone();
+            botao.so_se(move |janela, cx| {
+                mosaico.update(cx, |mosaico, cx| mosaico.comecar_acao(lista, janela, cx))
+            })
+        })
+        .collect();
     let selo = destaque
         .selo
         .map(|dizer| selo_mudo(dizer, cx).into_any_element());
@@ -155,6 +181,7 @@ fn canto_com_acoes(destaque: Destaque, cx: &mut App) -> AnyElement {
             .into_any_element()
     });
     div()
+        .id(("canto", lista))
         .relative()
         .size_full()
         .child(canto_de_cima(selo, acoes))
