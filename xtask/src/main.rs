@@ -60,6 +60,15 @@ fn verificar() -> Resultado<()> {
         "-D",
         "warnings",
     ])?;
+    cargo(&[
+        "clippy",
+        "--package",
+        "rookery-indexer",
+        "--no-default-features",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
     cargo(&["test", "--workspace"])
 }
 

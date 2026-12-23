@@ -25,16 +25,17 @@ pub enum Conteudo {
     },
 }
 
+#[cfg(feature = "programa")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Parte {
     Aparencia,
     Descricao,
 }
 
+#[cfg(feature = "programa")]
 impl Parte {
     pub const TODAS: [Self; 2] = [Self::Aparencia, Self::Descricao];
 
-    #[cfg(feature = "programa")]
     pub const fn codigo(self) -> u8 {
         match self {
             Self::Aparencia => 0,
@@ -42,7 +43,6 @@ impl Parte {
         }
     }
 
-    #[cfg(feature = "programa")]
     pub const fn do_codigo(codigo: u8) -> Self {
         match codigo {
             0 => Self::Aparencia,
@@ -51,8 +51,8 @@ impl Parte {
     }
 }
 
+#[cfg(feature = "programa")]
 impl Conteudo {
-    #[cfg(feature = "programa")]
     pub(crate) const fn parte(&self) -> Parte {
         match self {
             Self::Imagem(_) => Parte::Aparencia,
