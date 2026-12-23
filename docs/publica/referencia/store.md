@@ -96,6 +96,10 @@ impl Biblioteca {
     pub fn refazer_busca(&mut self) -> Result<usize, Erro>;
 }
 impl Biblioteca {
+    pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro>;
+    pub fn juntar(&mut self, fica: ItemId, repetidos: &[ItemId]) -> Result<(), Erro>;
+}
+impl Biblioteca {
     pub fn desfazer(&mut self) -> Result<Gesto, Erro>;
     pub fn refazer(&mut self) -> Result<Gesto, Erro>;
 }
@@ -283,6 +287,7 @@ pub enum Gesto {
     SalvarConsulta,
     ApagarConsulta,
     Consertar,
+    Juntar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,6 +350,9 @@ impl Leitor {
 impl Leitor {
     pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
     pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
+}
+impl Leitor {
+    pub fn repetidos(&self) -> Result<Vec<Repetidos>, Erro>;
 }
 impl Leitor {
     pub fn resumo(&self) -> Result<Resumo, Erro>;
@@ -518,6 +526,18 @@ pub enum Regra {
     Nao(Box<Regra>),
     Todas(Vec<Regra>),
     Alguma(Vec<Regra>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeticao {
+    Iguais,
+    Parecidos,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Repetidos {
+    pub repeticao: Repeticao,
+    pub itens: Vec<Entrada>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

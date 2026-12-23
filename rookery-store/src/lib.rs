@@ -1,5 +1,6 @@
 #![doc = include_str!("../../docs/publica/store.md")]
 
+mod assinatura;
 mod autor;
 mod aviso;
 mod biblioteca;
@@ -26,6 +27,7 @@ mod original;
 mod paralelo;
 mod preparo;
 mod refazer;
+mod repetidos;
 mod resumo;
 mod simples;
 mod tipo;
@@ -54,6 +56,7 @@ pub use organizacao::Avaliacao;
 pub use paralelo::{Progresso, em_paralelo};
 pub use preparo::{LADO_DA_MINIATURA, Preparado};
 pub use refazer::Quais;
+pub use repetidos::{Repeticao, Repetidos};
 pub use resumo::{Resumo, Visita, em_uso};
 pub use simples::simplificar;
 pub use tipo::{Situacao, Tipo};

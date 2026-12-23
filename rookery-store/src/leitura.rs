@@ -374,31 +374,31 @@ impl Leitor {
     }
 
     pub fn historico(&self, limite: usize) -> Result<Vec<Operacao>, Erro> {
-        let linhas: Vec<(Operacao, u8)> = self.listar(
+        let mut busca = self.conexao.prepare_cached(
             "SELECT numero, app, porta, gesto, em, desfeita,
                     (SELECT count(DISTINCT item) FROM mudanca
                      WHERE operacao = operacao.numero AND acao <> 5)
-             FROM operacao ORDER BY numero DESC LIMIT ?1",
-            limite,
-            |linha| {
-                let operacao = Operacao {
-                    numero: linha.get(0)?,
-                    app: linha.get(1)?,
-                    porta: Porta::do_codigo(linha.get(2)?),
-                    gesto: Gesto::Guardar,
-                    em: linha.get(4)?,
-                    desfeita: linha.get::<_, u8>(5)? == 1,
-                    itens: linha.get(6)?,
-                };
-                Ok((operacao, linha.get(3)?))
-            },
+             FROM operacao ORDER BY numero DESC",
         )?;
-        Ok(linhas
-            .into_iter()
-            .filter_map(|(operacao, codigo)| {
-                Gesto::do_codigo(codigo).map(|gesto| Operacao { gesto, ..operacao })
-            })
-            .collect())
+        let conhecidas = busca.query_map([], |linha| {
+            let Some(gesto) = Gesto::do_codigo(linha.get(3)?) else {
+                return Ok(None);
+            };
+            Ok(Some(Operacao {
+                numero: linha.get(0)?,
+                app: linha.get(1)?,
+                porta: Porta::do_codigo(linha.get(2)?),
+                gesto,
+                em: linha.get(4)?,
+                desfeita: linha.get::<_, u8>(5)? == 1,
+                itens: linha.get(6)?,
+            }))
+        })?;
+        let historico = conhecidas
+            .filter_map(Result::transpose)
+            .take(limite)
+            .collect::<Result<_, _>>()?;
+        Ok(historico)
     }
 
     pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro> {
@@ -428,7 +428,7 @@ impl Leitor {
         Ok(numero)
     }
 
-    fn entradas(
+    pub(crate) fn entradas(
         &self,
         onde: &str,
         ordem: &str,

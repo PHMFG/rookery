@@ -73,6 +73,16 @@ fn nada_do_que_a_pessoa_organizou_se_perde_ao_mudar_de_versao() {
 }
 
 #[test]
+fn fotos_guardadas_por_uma_versao_antiga_entram_na_busca_por_repetidos() {
+    em_cada_versao(|_, mut biblioteca| {
+        assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 4);
+        assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 0);
+        let leitor = biblioteca.leitor().unwrap();
+        assert_eq!(leitor.repetidos().unwrap(), []);
+    });
+}
+
+#[test]
 fn biblioteca_de_versao_antiga_continua_aceitando_gravacao() {
     em_cada_versao(|_, mut biblioteca| {
         let item = guardar_texto(&mut biblioteca, "novo.txt", "novo");

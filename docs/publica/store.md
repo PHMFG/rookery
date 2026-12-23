@@ -5,7 +5,7 @@ Uma biblioteca é uma pasta:
 | Nome | O que tem |
 | :- | :- |
 | `rookery.db` | Itens, pastas, etiquetas, versões, histórico e dados de cada app |
-| `miniaturas.db` | Miniaturas de 256 px. Se for apagado, dá para refazer |
+| `miniaturas.db` | Miniaturas de 256 px e a assinatura visual de cada uma. Se for apagado, dá para refazer |
 | `originais/` | Os arquivos intactos, só para leitura, com a impressão digital no nome |
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
@@ -44,6 +44,15 @@ let guardado = biblioteca.guardar("gato.png".as_ref())?;
 let caminho = biblioteca.original(guardado.item())?;
 # Ok::<(), Erro>(())
 ```
+
+`guardar` sempre cria um item, e `item()` é sempre o item novo:
+
+| Resposta | O que aconteceu |
+| :- | :- |
+| `Guardado::Novo` | O conteúdo não estava na biblioteca |
+| `Guardado::Repetido` | O mesmo conteúdo já estava lá, mesmo que só na lixeira ou em uma versão antiga. O item novo tem nome, pastas e etiquetas próprios, usa o original que já existia, e o espaço não aumenta |
+
+Use `Repetido` para avisar a pessoa. O que fazer com os dois itens está em "Achar e juntar repetidos".
 
 Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `abrir_ou_criar` antes de `preparar`.
 
@@ -186,6 +195,57 @@ assert!(nomes.quantos() <= 10);
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 
 `simplificar` tira acento e maiúscula do mesmo jeito que a pesquisa. `Tipo::da_extensao` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Periodo::ler` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `dia_escrito` faz o contrário.
+
+# Achar e juntar repetidos
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+use rookery_store::Repeticao;
+
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+biblioteca.preparar_repetidos(&|feitas, total| println!("{feitas} de {total}"))?;
+let leitor = biblioteca.leitor()?;
+for grupo in leitor.repetidos()? {
+    let o_que = match grupo.repeticao {
+        Repeticao::Iguais => "o mesmo arquivo",
+        Repeticao::Parecidos => "a mesma imagem, em arquivos diferentes",
+    };
+    println!("{} itens com {o_que}", grupo.itens.len());
+}
+# Ok::<(), Erro>(())
+```
+
+`Iguais` são itens com o mesmo arquivo, de qualquer tipo. `Parecidos` são imagens com a mesma aparência em arquivos diferentes, como uma foto e a cópia menor que voltou de uma conversa. Um grupo de parecidos também pode ter itens com o mesmo arquivo. A lixeira fica de fora.
+
+Os `itens` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais antigo para o mais novo. O primeiro costuma ser o que vale a pena manter. Os grupos com itens mais novos vêm antes.
+
+A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `repetidos` pode mostrar só os `Iguais`, e `preparar_repetidos` responde com `Erro::Banco`. `rookery repair` refaz esse arquivo a partir dos originais.
+
+**`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. A mesma foto em HEIC e em JPEG pode não ser achada quando usa cores amplas, como o Display P3 do iPhone. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
+
+Para achar imagens de assunto parecido, e não cópias, use `parecidos`, do `rookery-search`.
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro, ItemId};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let escolhidos: Vec<ItemId> = Vec::new();
+if let Some(fica) = escolhidos.first() {
+    biblioteca.juntar(*fica, &escolhidos)?;
+}
+biblioteca.desfazer()?;
+# Ok::<(), Erro>(())
+```
+
+`juntar` mantém o primeiro item e manda os outros para a lixeira. O que fica pode vir na lista também: ele é ignorado. O que ele ganha:
+
+| Dado | Como é somado |
+| :- | :- |
+| Pastas e etiquetas | As de todos |
+| Nota | A de cada um, uma embaixo da outra. A que já está inteira na outra não se repete |
+| Avaliação | A maior |
+| Endereço de onde veio | O próprio. Se estiver vazio, o do outro |
+
+O nome não muda. É uma operação só, e um `desfazer` devolve todos como estavam. Se outro app mexeu em um dos itens depois disso, `refazer` responde `Erro::MudouDepois` e nada muda: chame `juntar` de novo, para levar também o que ele escreveu. Se um item já estiver na lixeira, a resposta é `Erro::ItemInexistente` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usos` antes, como em "Saber quem usa um item".
 
 # Saber o que os outros mudaram
 
