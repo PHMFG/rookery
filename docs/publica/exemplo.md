@@ -35,7 +35,7 @@ A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma l
 # Não perder o foco nem a escolha
 
 - **Foco:** um atalho como ⌘F só chega à tela se algo dela estiver em foco. Quando o botão em foco some ou é desativado, o foco vai embora com ele, e os atalhos param sem erro. `cx.on_focus_lost` devolve o foco à tela.
-- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda os identificadores dos escolhidos, acha onde eles estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
+- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Ordem` das escolhidas, acha onde elas estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
 
 # Gravar
 
@@ -96,7 +96,8 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 # Três conversões
 
 - **Da `Entrada` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
-- **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. O exemplo lê a `Ficha` de cada item de uma vez, o que serve para algumas centenas. Em uma biblioteca grande, leia a ficha só do que aparece.
+- **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. `procurar_com_nomes` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `Ficha` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
+- **Da `Ordem` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Ordem` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
 - **Do `Desenho` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
 # O código
@@ -115,7 +116,7 @@ use gpui::{
     TitlebarOptions, Window, WindowOptions, actions, div, point, px,
 };
 use image::Frame;
-use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Ordem};
+use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, ItemId, Leitor, Nomes, Ordem};
 use rookery::tokens::{Cor, Marca, Modo, neutro};
 use rookery::ui::{
     Acervo, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico, Icone,
@@ -129,13 +130,9 @@ const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
 
 actions!(album, [Sair]);
 
-struct Foto {
-    entrada: Entrada,
-    ficha: Ficha,
-}
-
 struct Lista {
-    fotos: Vec<Foto>,
+    fotos: Vec<Entrada>,
+    nomes: Nomes,
     guardadas: usize,
     leitor: Mutex<Leitor>,
 }
@@ -144,31 +141,25 @@ impl Lista {
     fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Erro> {
         let leitor = Leitor::abrir(pasta)?;
         let consulta = search::ler(escrito, &leitor.pastas()?)?.com_palavras();
-        let fotos = leitor
-            .procurar(&consulta)?
-            .into_iter()
-            .map(|entrada| {
-                let ficha = leitor.ficha(leitor.identificador(entrada.ordem)?)?;
-                Ok(Foto { entrada, ficha })
-            })
-            .collect::<Result<_, Erro>>()?;
+        let (fotos, nomes) = leitor.procurar_com_nomes(&consulta)?;
         Ok(Self {
             fotos,
+            nomes,
             guardadas: leitor.contar(&Consulta::default())?,
             leitor: Mutex::new(leitor),
         })
     }
 
-    fn itens(&self, selecao: &Selecao) -> Vec<ItemId> {
+    fn ordens(&self, selecao: &Selecao) -> Vec<Ordem> {
         let escolhidos = selecao.indices();
-        escolhidos.map(|onde| self.fotos[onde].ficha.id).collect()
+        escolhidos.map(|onde| self.fotos[onde].ordem).collect()
     }
 
-    fn onde_estao(&self, itens: &[ItemId]) -> Selecao {
-        let itens: HashSet<&ItemId> = itens.iter().collect();
+    fn onde_estao(&self, ordens: &[Ordem]) -> Selecao {
+        let ordens: HashSet<&Ordem> = ordens.iter().collect();
         let mut selecao = Selecao::nenhuma();
         for (onde, foto) in self.fotos.iter().enumerate() {
-            if itens.contains(&foto.ficha.id) {
+            if ordens.contains(&foto.ordem) {
                 selecao.juntar(onde..onde + 1);
             }
         }
@@ -182,7 +173,7 @@ impl Acervo for Lista {
     }
 
     fn quadro(&self, indice: usize) -> Quadro {
-        let entrada = &self.fotos[indice].entrada;
+        let entrada = &self.fotos[indice];
         if entrada.largura == 0 || entrada.altura == 0 {
             return Quadro {
                 largura: 1.0,
@@ -199,17 +190,23 @@ impl Acervo for Lista {
     }
 
     fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        let ordem = self.fotos.get(indice)?.entrada.ordem;
+        let ordem = self.fotos.get(indice)?.ordem;
         self.leitor.lock().ok()?.miniatura(ordem).ok()?
     }
 
     fn nome(&self, indice: usize) -> String {
-        self.fotos[indice].ficha.nome.clone()
+        self.nomes.nome(indice).to_owned()
     }
 
     fn formato(&self, indice: usize) -> String {
-        self.fotos[indice].ficha.formato.clone()
+        self.nomes.formato(indice).to_owned()
     }
+}
+
+fn identificar(biblioteca: &Biblioteca, ordens: &[Ordem]) -> Result<Vec<ItemId>, Erro> {
+    let leitor = biblioteca.leitor()?;
+    let itens = ordens.iter().map(|ordem| leitor.identificador(*ordem));
+    itens.collect()
 }
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
@@ -353,37 +350,43 @@ impl Tela {
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
 
-    fn escolhidos(&self, cx: &App) -> Vec<ItemId> {
+    fn escolhidas(&self, cx: &App) -> Vec<Ordem> {
         let selecao = self.mosaico.read(cx).selecao();
         self.lista
             .as_ref()
-            .map_or_else(Vec::new, |lista| lista.itens(selecao))
+            .map_or_else(Vec::new, |lista| lista.ordens(selecao))
     }
 
     fn mandar_para_lixeira(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let itens = self.escolhidos(cx);
-        let mandados = itens.clone();
+        let fotos = self.escolhidas(cx);
+        let mandadas = fotos.clone();
         self.gravar(
             janela,
             cx,
-            move |biblioteca| biblioteca.mandar_para_lixeira(&mandados),
-            move |tela, janela, cx| tela.oferecer_volta(itens, janela, cx),
+            move |biblioteca| {
+                let itens = identificar(biblioteca, &mandadas)?;
+                biblioteca.mandar_para_lixeira(&itens)
+            },
+            move |tela, janela, cx| tela.oferecer_volta(fotos, janela, cx),
         );
     }
 
-    fn oferecer_volta(&mut self, itens: Vec<ItemId>, janela: &mut Window, cx: &mut Context<Self>) {
-        let frase = match itens.len() {
+    fn oferecer_volta(&mut self, fotos: Vec<Ordem>, janela: &mut Window, cx: &mut Context<Self>) {
+        let frase = match fotos.len() {
             1 => "1 foto na lixeira.".to_owned(),
             muitas => format!("{muitas} fotos na lixeira."),
         };
         let tela = cx.weak_entity();
         let aviso = Aviso::novo(frase).oferecer("Desfazer", move |janela, cx| {
-            let itens = itens.clone();
+            let fotos = fotos.clone();
             let _a_tela_fechou = tela.update(cx, |tela, cx| {
                 tela.gravar(
                     janela,
                     cx,
-                    move |biblioteca| biblioteca.trazer_da_lixeira(&itens),
+                    move |biblioteca| {
+                        let itens = identificar(biblioteca, &fotos)?;
+                        biblioteca.trazer_da_lixeira(&itens)
+                    },
                     |_, _, _| {},
                 );
             });
@@ -409,10 +412,10 @@ impl Tela {
         match lida {
             Ok(lista) => {
                 let lista = Arc::new(lista);
-                let escolhidos = lista.onde_estao(&self.escolhidos(cx));
+                let escolhidas = lista.onde_estao(&self.escolhidas(cx));
                 self.mosaico.update(cx, |mosaico, cx| {
                     mosaico.trocar_acervo(lista.clone(), janela, cx);
-                    mosaico.trocar_selecao(escolhidos, cx);
+                    mosaico.trocar_selecao(escolhidas, cx);
                 });
                 let primeira = self.lista.replace(lista).is_none();
                 self.falha = None;
@@ -429,11 +432,7 @@ impl Tela {
         let Some(foto) = self.mosaico.read(cx).foto(indice) else {
             return;
         };
-        let Some(ordem) = self
-            .lista
-            .as_ref()
-            .map(|lista| lista.fotos[indice].entrada.ordem)
-        else {
+        let Some(ordem) = self.lista.as_ref().map(|lista| lista.fotos[indice].ordem) else {
             return;
         };
         self.previa

@@ -73,6 +73,7 @@ impl Biblioteca {
 }
 impl Biblioteca {
     pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro>;
+    pub fn renomear_varios(&mut self, nomes: &[(ItemId, impl AsRef<str>)]) -> Result<(), Erro>;
     pub fn anotar(&mut self, item: ItemId, nota: &str) -> Result<(), Erro>;
     pub fn avaliar(&mut self, itens: &[ItemId], avaliacao: Avaliacao) -> Result<(), Erro>;
     pub fn dizer_de_onde_veio(&mut self, item: ItemId, endereco: &str) -> Result<(), Erro>;
@@ -342,6 +343,10 @@ impl Leitor {
     pub fn ultima_mudanca(&self) -> Result<u64, Erro>;
 }
 impl Leitor {
+    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
+    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
+}
+impl Leitor {
     pub fn resumo(&self) -> Result<Resumo, Erro>;
 }
 
@@ -365,6 +370,14 @@ pub struct Mudanca {
     pub numero: u64,
     pub item: Option<ItemId>,
     pub acao: Acao,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Nomes { .. }
+impl Nomes {
+    pub fn quantos(&self) -> usize;
+    pub fn nome(&self, indice: usize) -> &str;
+    pub fn formato(&self, indice: usize) -> &str;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
