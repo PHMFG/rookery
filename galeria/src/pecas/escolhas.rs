@@ -1,23 +1,12 @@
-use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, Render, SharedString, Window};
+use gpui::{AnyElement, Context, IntoElement, Render, SharedString, Window};
 use rookery_ui::{
-    AreaDeTexto, Botao, BotaoDeIcone, Busca, Campo, CampoNumerico, Chave, Deslizante, Destaque,
-    Estado, Icone, Interruptor, LinhaDeAjuste, MarcaDeSelecao, Marcacao, Medidor, Segmentado,
-    Seletor, Tamanho,
+    Botao, BotaoDeIcone, Chave, Deslizante, Destaque, Estado, Icone, Interruptor, LinhaDeAjuste,
+    MarcaDeSelecao, Marcacao, Medidor, Segmentado, Tamanho,
 };
 
-use super::{com_largura, grupo, linha};
+use super::{MOTIVO, com_largura, grupo, linha};
 
-const MOTIVO: &str = "Escolha um item antes";
-
-pub(super) struct Controles {
-    campo: Entity<Campo>,
-    com_erro: Entity<Campo>,
-    parado: Entity<Campo>,
-    numero: Entity<CampoNumerico>,
-    busca: Entity<Busca>,
-    seletor: Entity<Seletor>,
-    seletor_parado: Entity<Seletor>,
-    notas: Entity<AreaDeTexto>,
+pub(super) struct Escolhas {
     vista: usize,
     tamanho: f32,
     nota: u8,
@@ -26,37 +15,9 @@ pub(super) struct Controles {
     favorito: Estado,
 }
 
-impl Controles {
-    pub fn novos(janela: &mut Window, cx: &mut Context<Self>) -> Self {
+impl Escolhas {
+    pub fn novas() -> Self {
         Self {
-            campo: cx.new(|cx| Campo::novo("Nome", cx).exemplo("Nome da pasta", cx)),
-            com_erro: cx.new(|cx| {
-                let mut campo = Campo::novo("Nome repetido", cx).com_texto("Fotos", cx);
-                campo.mostrar_erro(Some("Já existe uma pasta com esse nome.".into()), cx);
-                campo
-            }),
-            parado: cx.new(|cx| {
-                let mut campo = Campo::novo("Nome fixo", cx).com_texto("Entrada", cx);
-                campo.desativar("Esta pasta não muda de nome", cx);
-                campo
-            }),
-            numero: cx.new(|cx| CampoNumerico::novo("Colunas", 4, 1..=20, janela, cx)),
-            busca: cx.new(|cx| Busca::nova("Buscar na biblioteca", cx)),
-            seletor: cx.new(|cx| {
-                let opcoes = ["Nome", "Data", "Tamanho", "Tipo"];
-                let mut seletor = Seletor::novo("Ordem", opcoes, cx);
-                seletor.escolher(Some(1), cx);
-                seletor
-            }),
-            seletor_parado: cx.new(|cx| {
-                let mut seletor = Seletor::novo("Pasta", ["Fotos"], cx);
-                seletor.desativar(MOTIVO, cx);
-                seletor
-            }),
-            notas: cx.new(|cx| {
-                AreaDeTexto::nova("Notas", cx)
-                    .com_texto("Gralha-azul no alto da araucária.\nFoto de manhã.", cx)
-            }),
             vista: 0,
             tamanho: 180.0,
             nota: 3,
@@ -101,8 +62,8 @@ impl Controles {
                 .into_any_element(),
             BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
                 .estado(favorito)
-                .ao_clicar(cx.listener(|controles, _, _, cx| {
-                    controles.favorito = Estado::from(controles.favorito == Estado::Comum);
+                .ao_clicar(cx.listener(|escolhas, _, _, cx| {
+                    escolhas.favorito = Estado::from(escolhas.favorito == Estado::Comum);
                     cx.notify();
                 }))
                 .into_any_element(),
@@ -118,8 +79,8 @@ impl Controles {
                 .ao_trocar(cx.processor(Self::trocar_chave))
                 .into_any_element(),
             Interruptor::novo("outro", "Avisos", self.chave.outra())
-                .ao_trocar(cx.processor(|controles, nova: Chave, janela, cx| {
-                    controles.trocar_chave(nova.outra(), janela, cx);
+                .ao_trocar(cx.processor(|escolhas, nova: Chave, janela, cx| {
+                    escolhas.trocar_chave(nova.outra(), janela, cx);
                 }))
                 .into_any_element(),
             Interruptor::novo("parado", "Rede", Chave::Desligada)
@@ -144,8 +105,8 @@ impl Controles {
             .collect();
         marcas.push(
             MarcaDeSelecao::nova("viva", "Clique para mudar", self.marcacao)
-                .ao_marcar(cx.processor(|controles, nova, _, cx| {
-                    controles.marcacao = nova;
+                .ao_marcar(cx.processor(|escolhas, nova, _, cx| {
+                    escolhas.marcacao = nova;
                     cx.notify();
                 }))
                 .into_any_element(),
@@ -162,8 +123,8 @@ impl Controles {
         )
         .passo(10.0)
         .dizer(|pontos| format!("{pontos:.0} pontos"))
-        .ao_mudar(cx.processor(|controles, novo, _, cx| {
-            controles.tamanho = novo;
+        .ao_mudar(cx.processor(|escolhas, novo, _, cx| {
+            escolhas.tamanho = novo;
             cx.notify();
         }))
     }
@@ -171,8 +132,8 @@ impl Controles {
     fn medidores(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
             Medidor::novo("nota", "Nota", self.nota)
-                .ao_mudar(cx.processor(|controles, nova, _, cx| {
-                    controles.nota = nova;
+                .ao_mudar(cx.processor(|escolhas, nova, _, cx| {
+                    escolhas.nota = nova;
                     cx.notify();
                 }))
                 .into_any_element(),
@@ -185,15 +146,15 @@ impl Controles {
             .opcao_com_icone(Icone::Mosaico, "Mosaico")
             .opcao_com_icone(Icone::Grade, "Grade")
             .opcao_com_icone(Icone::Lista, "Lista")
-            .ao_escolher(cx.processor(|controles, nova, _, cx| {
-                controles.vista = nova;
+            .ao_escolher(cx.processor(|escolhas, nova, _, cx| {
+                escolhas.vista = nova;
                 cx.notify();
             }))
             .into_any_element()
     }
 }
 
-impl Render for Controles {
+impl Render for Escolhas {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ajuste = LinhaDeAjuste::nova("ajuste", "Som ao importar", self.chave)
             .ajuda("Toca quando termina.")
@@ -201,24 +162,6 @@ impl Render for Controles {
         grupo(vec![
             linha("Botão", Self::botoes()),
             linha("Botão de ícone", self.botoes_de_icone(cx)),
-            linha(
-                "Campo",
-                vec![
-                    com_largura(self.campo.clone()),
-                    com_largura(self.com_erro.clone()),
-                    com_largura(self.parado.clone()),
-                ],
-            ),
-            linha("Área de texto", vec![com_largura(self.notas.clone())]),
-            linha("Campo numérico", vec![com_largura(self.numero.clone())]),
-            linha("Busca", vec![com_largura(self.busca.clone())]),
-            linha(
-                "Seletor",
-                vec![
-                    com_largura(self.seletor.clone()),
-                    com_largura(self.seletor_parado.clone()),
-                ],
-            ),
             linha("Segmentado", vec![self.segmentado(cx)]),
             linha("Deslizante", vec![com_largura(self.deslizante(cx))]),
             linha("Medidor", self.medidores(cx)),

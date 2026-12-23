@@ -13,7 +13,7 @@ rookery = { git = "https://github.com/PHMFG/rookery" }
 | `ui` | As cores, as peças da interface e o mosaico |
 | `update` | A atualização com um botão |
 | `report` | O relato de quedas, só no Mac |
-| `cli` | O que as linhas de comando têm em comum. Não vem ligada |
+| `cli` | O que as linhas de comando têm em comum, e as funções que escrevem número, tamanho e plural em português, que servem também na tela. Não vem ligada |
 
 Uma linha de comando não precisa da interface. Ela liga só o que usa:
 
@@ -34,6 +34,11 @@ components = ["rustfmt", "clippy"]
 O `Cargo.toml` traz o Rookery e a GPUI, na versão exata que ele usa. Duas versões da GPUI no mesmo app não conversam. O perfil de publicação também precisa ser repetido, porque o Cargo não herda o de uma dependência:
 
 ```toml
+[package]
+name = "meu-app"
+version = "0.1.0"
+edition = "2024"
+
 [dependencies]
 rookery = { git = "https://github.com/PHMFG/rookery" }
 gpui = "=0.3.0"
@@ -48,7 +53,10 @@ strip = "debuginfo"
 E o `main.rs` liga as peças, abre a janela e põe o `Palco` na raiz:
 
 ```no_run
-use gpui::{App, AppContext, Context, IntoElement, ParentElement, Render, Styled, Window, WindowOptions, div};
+use gpui::{
+    App, AppContext, Context, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
+    WindowOptions, div,
+};
 use rookery::tokens::{Marca, Modo};
 use rookery::ui::{Chao, Icone, Palco, Vazio, iniciar};
 
@@ -62,21 +70,42 @@ impl Render for Tela {
             .flex()
             .justify_center()
             .child(Chao::novo(|tema| tema.fundo.painel))
-            .child(Vazio::novo(Icone::Importar, "Nada aqui ainda", "Solte um arquivo."))
+            .child(Vazio::novo(
+                Icone::Importar,
+                "Nada aqui ainda",
+                "Solte um arquivo.",
+            ))
     }
 }
 
-fn main() {
-    gpui_platform::application().run(|cx: &mut App| {
-        iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
-        let abriu = cx.open_window(WindowOptions::default(), |janela, cx| {
-            let tela = cx.new(|_| Tela);
-            cx.new(|cx| Palco::novo(tela, janela, cx))
-        });
-        cx.activate(true);
-        drop(abriu);
+pub fn abrir(cx: &mut App) {
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
+        let tela = cx.new(|_| Tela);
+        cx.new(|cx| Palco::novo(tela, janela, cx))
     });
+    cx.spawn(async move |cx| {
+        let aberta = abertura.await;
+        cx.update(|cx| match aberta {
+            Ok(_) => cx.activate(true),
+            Err(erro) => {
+                eprintln!("{erro}");
+                cx.quit();
+            }
+        });
+    })
+    .detach();
+}
+
+fn main() {
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(abrir);
 }
 ```
 
-A `galeria` é o exemplo completo: abre uma biblioteca, procura, mostra o mosaico e acompanha o que outros apps gravam.
+`open_window` devolve uma `Task`. Enquanto ela não termina, a janela ainda não existe: jogar a `Task` fora cancela o pedido, e o app abre sem janela e sem erro. Por isso o exemplo espera por ela dentro de `spawn`, e `detach` deixa a espera seguir sozinha.
+
+`QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
+
+Este exemplo está em `rookery/examples/comecar.rs`, e um teste confere se a janela abre. O próximo passo é o guia `exemplo.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.

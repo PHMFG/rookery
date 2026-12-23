@@ -1,5 +1,7 @@
 Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade.
 
+Para ler o código de um app pequeno, veja o guia `exemplo.md`. O código da galeria é maior, porque também mede e desenha as imagens da documentação.
+
 `cargo run --release -p galeria` abre a janela. Na primeira vez, cria uma biblioteca de teste com 100 mil itens na pasta temporária do sistema.
 
 - **Mosaico:** a biblioteca inteira, em mosaico ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.

@@ -7,6 +7,7 @@ Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em 
 | `gpui`, `gpui_platform` | Desenha a interface na placa de vídeo, em Rust | É o motor de um editor inteiro. Está preso em uma versão exata, porque ainda muda muito |
 | `rusqlite` | O banco da biblioteca, com pesquisa por texto e desfazer | O SQLite é o banco mais testado que existe. Vai embutido, para ser igual em todos os Macs |
 | `image` | Abre e reduz JPEG, PNG, WebP e GIF | Ler arquivo de imagem com erro é fonte de falha de segurança |
+| `gif` | Grava os movimentos animados da documentação, guardando só o que mudou em cada quadro | Já vinha com a `image`, que não deixa escolher isso. Só no gravador de imagens da `galeria` |
 | `blake3` | A impressão digital de cada arquivo | Criptografia não se escreve em casa |
 | `rustix` | Espaço livre no disco, gravação firme e troca atômica | Evita `unsafe` no nosso código |
 | `uuid` | Identificadores que nunca se repetem, em ordem de criação | Pequeno e padrão |

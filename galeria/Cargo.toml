@@ -23,6 +23,9 @@ rookery-ui.workspace = true
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
+gif.workspace = true
+rookery = { path = "../rookery" }
+tempfile.workspace = true
 
 [[test]]
 name = "retratos"

@@ -1,5 +1,6 @@
 mod conteudo;
-mod controles;
+mod escolhas;
+mod escrita;
 mod flutuantes;
 mod moldura;
 mod navegacao;
@@ -13,28 +14,70 @@ use rookery_ui::{Avisos, Texto};
 
 pub(crate) use moldura::Exemplo;
 
-use controles::Controles;
+use escolhas::Escolhas;
+use escrita::Escrita;
 use flutuantes::Flutuantes;
 use navegacao::Navegacao;
 
-const LARGURA_DO_NOME: f32 = 184.0;
+const LARGURA_DO_NOME: f32 = 136.0;
 const LARGURA_DA_PECA: f32 = 240.0;
+const MOTIVO: &str = "Escolha um item antes";
+
+#[derive(Clone, Copy)]
+pub(crate) enum Assunto {
+    Escolhas,
+    Escrita,
+    Navegacao,
+    Itens,
+    Espera,
+    Flutuantes,
+}
+
+impl Assunto {
+    pub const TODOS: &'static [Self] = &[
+        Self::Escolhas,
+        Self::Escrita,
+        Self::Navegacao,
+        Self::Itens,
+        Self::Espera,
+        Self::Flutuantes,
+    ];
+}
 
 pub(crate) struct Pecas {
-    controles: Entity<Controles>,
+    assuntos: &'static [Assunto],
+    escolhas: Entity<Escolhas>,
+    escrita: Entity<Escrita>,
     navegacao: Entity<Navegacao>,
     flutuantes: Entity<Flutuantes>,
     avisos: Entity<Avisos>,
 }
 
 impl Pecas {
-    pub fn novas(janela: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn novas(
+        assuntos: &'static [Assunto],
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let avisos = cx.new(Avisos::novos);
         Self {
-            controles: cx.new(|cx| Controles::novos(janela, cx)),
+            assuntos,
+            escolhas: cx.new(|_| Escolhas::novas()),
+            escrita: cx.new(|cx| Escrita::nova(janela, cx)),
             navegacao: cx.new(|_| Navegacao::default()),
             flutuantes: cx.new(|cx| Flutuantes::novos(avisos.clone(), cx)),
             avisos,
+        }
+    }
+
+    fn desenhar(&self, assunto: Assunto) -> AnyElement {
+        match assunto {
+            Assunto::Escolhas => self.escolhas.clone().into_any_element(),
+            Assunto::Escrita => self.escrita.clone().into_any_element(),
+            Assunto::Navegacao => self.navegacao.clone().into_any_element(),
+            Assunto::Itens => conteudo::itens().into_any_element(),
+            Assunto::Espera => conteudo::esperas_e_vazio().into_any_element(),
+            Assunto::Flutuantes => self.flutuantes.clone().into_any_element(),
         }
     }
 }
@@ -49,14 +92,11 @@ impl Render for Pecas {
                     .id("pecas")
                     .size_full()
                     .overflow_y_scroll()
-                    .p(px(espaco::E24))
+                    .p(px(espaco::E12))
                     .flex()
                     .flex_col()
                     .gap(px(espaco::E16))
-                    .child(self.controles.clone())
-                    .child(self.navegacao.clone())
-                    .child(conteudo::pecas())
-                    .child(self.flutuantes.clone()),
+                    .children(self.assuntos.iter().map(|assunto| self.desenhar(*assunto))),
             )
             .child(self.avisos.clone())
     }

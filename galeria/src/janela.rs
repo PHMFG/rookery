@@ -17,7 +17,7 @@ use rookery_ui::{
 
 use crate::estante::Estante;
 use crate::movimentos::Movimentos;
-use crate::pecas::{Exemplo, Pecas};
+use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{Pedido, medicao};
 
 const LARGURA: f32 = 1280.0;
@@ -155,7 +155,7 @@ impl Galeria {
             Vista::Mosaico => {}
             Vista::Pecas => {
                 self.pecas
-                    .get_or_insert_with(|| cx.new(|cx| Pecas::novas(janela, cx)));
+                    .get_or_insert_with(|| cx.new(|cx| Pecas::novas(Assunto::TODOS, janela, cx)));
             }
             Vista::Movimentos => {
                 self.movimentos

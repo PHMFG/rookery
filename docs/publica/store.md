@@ -10,13 +10,17 @@ Uma biblioteca é uma pasta:
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
 
-`Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Vários programas podem usar a mesma pasta ao mesmo tempo.
+`Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `Acervo` do mosaico, põe o `Leitor` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
 
 # Abrir
 
 `abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco estiver vazio e os originais estiverem no lugar, a resposta é `Erro::BancoPerdido`: abrir assim começaria uma biblioteca nova por cima da antiga.
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
+
+`Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação. Ela fica em `~/Library/Application Support/Rookery`, a mesma para todos os apps. Nos testes, use `Ajustes::em` com uma pasta provisória.
+
+Abra com o caminho inteiro. Com um caminho relativo, como `./biblioteca`, os caminhos dos originais também saem relativos. `std::path::absolute` resolve.
 
 O `Autor` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
 
@@ -41,7 +45,7 @@ let caminho = biblioteca.original(guardado.item())?;
 # Ok::<(), Erro>(())
 ```
 
-Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez.
+Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `abrir_ou_criar` antes de `preparar`.
 
 ```no_run
 # use rookery_store::{Autor, Biblioteca, Erro, Preparado};
@@ -63,6 +67,8 @@ biblioteca.registrar(&prontas)?;
 ```
 
 `em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia. Os tipos de arquivo que têm prévia estão no guia do `rookery-preview`.
+
+Só dá para guardar um arquivo que está no disco. Para uma imagem colada ou baixada, grave em um arquivo provisório, com o nome que o item deve ter, e guarde esse arquivo.
 
 O original nunca muda. Uma edição entra com `trocar_conteudo`, que guarda a versão anterior.
 
@@ -90,9 +96,13 @@ biblioteca.refazer()?;
 | Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
 
+`Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `contar` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `criar_pasta` não junta. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
+
+Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
+
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
 
-Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
+Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
 
 Desfazer uma etiqueta nova tira só as ligações feitas ali. Se outro app também a usou, ela continua. Uma operação nova apaga o que dava para refazer. `consertar` não entra no `desfazer`: para voltar, use a cópia que ele fez.
 
@@ -115,7 +125,7 @@ let entradas = leitor.procurar(&gatos)?;
 
 O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. O nome fica na `Ficha`, com a extensão, como em `gato.png`. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
 ```no_run
 # use rookery_store::{Consulta, Erro, Leitor};
@@ -135,6 +145,7 @@ if let Some(entrada) = entradas.first() {
 | Os identificadores de uma pesquisa, na ordem | `identificadores` |
 | A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
 | Quem usa um item | `usos` |
+| As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `etiquetas` |
 | O que foi feito, por qual app e quando | `historico` |
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 
@@ -157,17 +168,35 @@ while vigia.esperar(Duration::from_secs(60))? {
 # Ok::<(), Erro>(())
 ```
 
-`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte.
+`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `exemplo.md` mostra como ligar o aviso à tela.
 
 Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo de novo.
 
 # Dados de cada app
 
-`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. `dizer_usos` registra quais itens um documento usa: a `Ficha` mostra quem usa cada item, e a lixeira nunca apaga de vez um item em uso.
+`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. Nada disso entra no histórico nem no `desfazer`. O guia `cli.md` usa os dois para o terminal saber o que está escolhido na janela.
+
+# Saber quem usa um item
+
+Um documento que mostra um item, como uma página com uma foto, avisa a biblioteca. Guarde no documento o identificador do item: ele não muda quando o item troca de nome, de pasta ou de conteúdo.
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("caderno"))?;
+# let foto = biblioteca.guardar("gato.png".as_ref())?.item();
+biblioteca.dizer_usos("Viagem.md", &[foto])?;
+let usos = biblioteca.leitor()?.usos(foto)?;
+for uso in &usos {
+    println!("{} usa em {}", uso.app, uso.documento);
+}
+# Ok::<(), Erro>(())
+```
+
+`dizer_usos` recebe todos os itens que o documento usa agora e troca a lista anterior dele. Chame de novo quando o documento mudar, e com a lista vazia quando ele for apagado. A `Ficha` também traz os `usos`: olhe antes de mandar para a lixeira, para avisar a pessoa. A lixeira nunca apaga de vez um item em uso.
 
 # Apagar
 
-`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
+`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. Se um item da lista já estiver onde deveria chegar, a resposta é `Erro::ItemInexistente` e nenhum item muda: leia a lista de novo e tente com o que sobrou. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
 
 # Copiar, conferir e consertar
 
@@ -196,7 +225,7 @@ if !exame.tudo_bem() {
 
 # Quando dá errado
 
-Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve` e `proximo_passo`:
+Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve`, que devolve uma `String`, e `proximo_passo`, que devolve um texto fixo:
 
 ```
 use rookery_store::Erro;

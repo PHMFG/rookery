@@ -1,5 +1,9 @@
 mod assinatura;
 mod documentacao;
+mod guias;
+mod ia;
+mod referencia;
+mod site;
 
 use std::error::Error;
 use std::fs;
@@ -26,6 +30,8 @@ fn main() -> ExitCode {
     let resultado = match comando.as_str() {
         "comentarios" => recusar_comentarios(),
         "documentacao" => documentacao::exigir(),
+        "ia" => ia::gerar(),
+        "site" => site::montar(),
         "verificar" => verificar(),
         "testar-apps" => testar_apps(),
         "medir" => medir(),
@@ -33,7 +39,7 @@ fn main() -> ExitCode {
         "chave" => assinatura::criar_chave(&argumentos),
         "assinar" => assinatura::assinar(&argumentos),
         _ => Err(
-            "use: cargo xtask verificar | comentarios | documentacao | testar-apps | medir | quedas | chave | assinar"
+            "use: cargo xtask verificar | comentarios | documentacao | ia | site | testar-apps | medir | quedas | chave | assinar"
                 .into(),
         ),
     };
@@ -51,6 +57,8 @@ fn verificar() -> Resultado<()> {
     recusar_nomes_de_app()?;
     recusar_unsafe_fora_do_lugar()?;
     documentacao::exigir()?;
+    ia::exigir()?;
+    site::exigir()?;
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&[
         "clippy",
