@@ -9,11 +9,17 @@ use rookery_tokens::{Cor, tempo};
 use super::arranjo::Olhar;
 use super::movimentos::{Adeus, Despedida, Fantasma, Mudanca, OndeEstava};
 use super::{Acervo, Imagem, Mosaico};
+use crate::imagem::Miniatura;
 use crate::movimento::compasso::{agora, parado};
 use crate::movimento::marcha::Marcha;
 use crate::selecao::Selecao;
 
 const MAIOR_EXCLUSAO: usize = 12;
+
+pub(super) struct Sobras {
+    imagens: HashMap<usize, Miniatura>,
+    onde_estava: OndeEstava,
+}
 
 impl Mosaico {
     pub(super) fn formar(
@@ -62,8 +68,8 @@ impl Mosaico {
         self.trocar_selecao(Selecao::nenhuma(), cx);
     }
 
-    fn guardar_imagens(&mut self) {
-        self.sobras = self
+    fn guardar_imagens(&mut self, onde_estava: OndeEstava) {
+        let imagens = self
             .imagens
             .drain()
             .filter_map(|(indice, imagem)| match imagem {
@@ -71,6 +77,10 @@ impl Mosaico {
                 Imagem::Abrindo { .. } | Imagem::Ausente => None,
             })
             .collect();
+        self.sobras = Some(Sobras {
+            imagens,
+            onde_estava,
+        });
     }
 
     pub fn rearrumar(
@@ -79,9 +89,10 @@ impl Mosaico {
         onde_estava: impl Fn(usize) -> Option<usize> + 'static,
         cx: &mut Context<Self>,
     ) {
+        let onde_estava: OndeEstava = Rc::new(onde_estava);
         self.interromper();
-        self.guardar_imagens();
-        self.formar(Rc::new(onde_estava), Duration::ZERO, cx);
+        self.guardar_imagens(Rc::clone(&onde_estava));
+        self.formar(onde_estava, Duration::ZERO, cx);
         self.receber(acervo, cx);
     }
 
@@ -102,7 +113,9 @@ impl Mosaico {
         } else {
             Vec::new()
         };
-        self.guardar_imagens();
+        let da_escolha = excluidos.clone();
+        let onde_estava: OndeEstava = Rc::new(move |novo| Some(da_escolha.onde_estava(novo)));
+        self.guardar_imagens(Rc::clone(&onde_estava));
         self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
             fantasmas,
             marcha: Marcha::nova(tempo::CONTEUDO, agora(cx)),
@@ -113,12 +126,7 @@ impl Mosaico {
             Some(_) => tempo::CONTEUDO,
             None => Duration::ZERO,
         };
-        let da_escolha = excluidos.clone();
-        self.formar(
-            Rc::new(move |novo| Some(da_escolha.onde_estava(novo))),
-            espera,
-            cx,
-        );
+        self.formar(onde_estava, espera, cx);
         if !anima {
             self.mudanca = None;
         }
@@ -150,15 +158,11 @@ impl Mosaico {
             })
         };
         self.interromper();
-        self.guardar_imagens();
-        for (antigo, imagem) in std::mem::take(&mut self.sobras) {
-            match ficam.get(&antigo) {
-                Some(novo) => {
-                    self.sobras.insert(*novo, imagem);
-                }
-                None => self.a_soltar.push(imagem),
-            }
-        }
+        let de_onde_vieram: HashMap<usize, usize> = ficam
+            .into_iter()
+            .map(|(antigo, novo)| (novo, antigo))
+            .collect();
+        self.guardar_imagens(Rc::new(move |novo| de_onde_vieram.get(&novo).copied()));
         self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
             fantasmas,
             marcha: Marcha::nova(tempo::CONTEUDO, agora(cx)),
@@ -198,8 +202,9 @@ impl Mosaico {
             .flat_map(|despedida| despedida.fantasmas)
             .filter_map(|fantasma| fantasma.imagem);
         self.a_soltar.extend(fantasmas);
-        self.a_soltar
-            .extend(self.sobras.drain().map(|(_, imagem)| imagem));
+        if let Some(sobras) = self.sobras.take() {
+            self.a_soltar.extend(sobras.imagens.into_values());
+        }
     }
 
     pub(super) fn encerrar_movimentos(&mut self, cx: &Context<Self>) {
@@ -233,17 +238,16 @@ impl Mosaico {
     }
 
     pub(super) fn aproveitar_sobras(&mut self, proximos: &[usize]) {
+        let Some(mut sobras) = self.sobras.take() else {
+            return;
+        };
         for novo in proximos {
-            let antigo = match &self.mudanca {
-                Some(mudanca) => (mudanca.onde_estava)(*novo),
-                None => Some(*novo),
-            };
-            if let Some(imagem) = antigo.and_then(|antigo| self.sobras.remove(&antigo)) {
+            let antigo = (sobras.onde_estava)(*novo);
+            if let Some(imagem) = antigo.and_then(|antigo| sobras.imagens.remove(&antigo)) {
                 self.imagens.insert(*novo, Imagem::Pronta(imagem));
             }
         }
-        self.a_soltar
-            .extend(self.sobras.drain().map(|(_, imagem)| imagem));
+        self.a_soltar.extend(sobras.imagens.into_values());
     }
 
     pub(super) fn soltar_sobras(&mut self, janela: &mut Window) {

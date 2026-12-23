@@ -42,6 +42,7 @@ use laco::Laco;
 use movimentos::{Chegadas, Despedida, Mudanca};
 use pintura::{Dizeres, Marca, Pintura, escrever, pintar_item, pintar_laco};
 use preparo::Preparo;
+use trocas::Sobras;
 
 const CONTEXTO: &str = "Mosaico";
 const COLUNA_INICIAL: f32 = 180.0;
@@ -119,7 +120,7 @@ pub struct Mosaico {
     legenda: Legenda,
     ancora: Option<usize>,
     imagens: HashMap<usize, Imagem>,
-    sobras: HashMap<usize, Miniatura>,
+    sobras: Option<Sobras>,
     a_soltar: Vec<Miniatura>,
     vistos: Vec<Visto>,
     chegadas: Chegadas,
@@ -161,7 +162,7 @@ impl Mosaico {
             legenda: Legenda::default(),
             ancora: None,
             imagens: HashMap::new(),
-            sobras: HashMap::new(),
+            sobras: None,
             a_soltar: Vec::new(),
             vistos: Vec::new(),
             chegadas: Chegadas::default(),
