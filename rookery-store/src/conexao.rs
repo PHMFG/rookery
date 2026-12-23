@@ -17,10 +17,14 @@ const ESPERA_CURTA: Duration = Duration::from_millis(150);
 const PAUSA: Duration = Duration::from_millis(5);
 const MOTOR_DA_BUSCA: &str = "fts5";
 
-const TABELA_DAS_MINIATURAS: &str = "CREATE TABLE IF NOT EXISTS miniaturas.miniatura (
+const TABELAS_DAS_MINIATURAS: &str = "CREATE TABLE IF NOT EXISTS miniaturas.miniatura (
      impressao BLOB PRIMARY KEY NOT NULL,
      dados BLOB NOT NULL
- ) STRICT";
+ ) STRICT;
+ CREATE TABLE IF NOT EXISTS miniaturas.assinatura (
+     impressao BLOB PRIMARY KEY NOT NULL REFERENCES miniatura (impressao) ON DELETE CASCADE,
+     dados BLOB NOT NULL
+ ) STRICT, WITHOUT ROWID";
 
 pub(crate) type Uso = Arc<File>;
 
@@ -48,7 +52,7 @@ pub(crate) fn abrir_para_ler(pasta: &Path) -> Result<Connection, Erro> {
         configurar(&conexao, &miniaturas.to_string_lossy())?;
     } else {
         configurar(&conexao, ":memory:")?;
-        conexao.execute_batch(TABELA_DAS_MINIATURAS)?;
+        conexao.execute_batch(TABELAS_DAS_MINIATURAS)?;
     }
     conexao.execute_batch(
         "PRAGMA main.cache_size = -512;
@@ -157,7 +161,7 @@ pub(crate) fn preparar_miniaturas(conexao: &Connection) -> Result<(), Erro> {
         "PRAGMA main.journal_mode = WAL;
          PRAGMA miniaturas.journal_mode = WAL;",
     )?;
-    conexao.execute_batch(TABELA_DAS_MINIATURAS)?;
+    conexao.execute_batch(TABELAS_DAS_MINIATURAS)?;
     Ok(())
 }
 

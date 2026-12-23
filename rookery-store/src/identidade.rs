@@ -70,6 +70,10 @@ impl Impressao {
         Self(bytes)
     }
 
+    pub(crate) const fn bytes(self) -> [u8; 32] {
+        self.0
+    }
+
     pub(crate) fn do_nome(nome: &str) -> Option<Self> {
         if nome.len() != 64 || !nome.is_ascii() {
             return None;

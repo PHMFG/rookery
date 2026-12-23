@@ -7,6 +7,7 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ImageError};
 use rookery_preview::Desenho;
 
+use crate::assinatura::Assinatura;
 use crate::cores::{self, Tom};
 use crate::{Erro, Impressao, Situacao, Tipo, original};
 
@@ -26,7 +27,7 @@ pub struct Preparado {
 
 #[derive(Debug)]
 pub(crate) enum Previa {
-    Pronta(Miniatura),
+    Pronta(Box<Miniatura>),
     Nenhuma,
     Danificada,
 }
@@ -38,6 +39,7 @@ pub(crate) struct Miniatura {
     pub cor: u32,
     pub tons: Vec<Tom>,
     pub dados: Vec<u8>,
+    pub assinatura: Assinatura,
 }
 
 impl Preparado {
@@ -100,7 +102,9 @@ pub(crate) fn previa(caminho: &Path) -> Previa {
         Err(rookery_preview::Falha::SemPrevia) => return Previa::Nenhuma,
         Err(rookery_preview::Falha::Danificado(_)) => return Previa::Danificada,
     };
-    miniatura(&desenho).map_or(Previa::Danificada, Previa::Pronta)
+    miniatura(&desenho).map_or(Previa::Danificada, |pronta| {
+        Previa::Pronta(Box::new(pronta))
+    })
 }
 
 fn nome(origem: &Path) -> String {
@@ -124,6 +128,7 @@ fn miniatura(desenho: &Desenho) -> Result<Miniatura, ImageError> {
         cor: cor_media(reduzida),
         tons: cores::principais(reduzida),
         dados: comprimir(reduzida)?,
+        assinatura: Assinatura::da_imagem(reduzida),
     })
 }
 

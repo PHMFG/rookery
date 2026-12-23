@@ -428,7 +428,7 @@ impl Leitor {
         Ok(numero)
     }
 
-    fn entradas(
+    pub(crate) fn entradas(
         &self,
         onde: &str,
         ordem: &str,

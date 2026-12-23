@@ -7,6 +7,7 @@ use crate::leitura::Acao;
 use crate::migracao::GATILHOS_DA_BUSCA;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::preparo::{Preparado, previa};
+use crate::repetidos::gravar_assinatura;
 use crate::{Biblioteca, Efeito, Erro, Impressao, Situacao, migracao, original};
 
 const LOTE: usize = 256;
@@ -121,6 +122,7 @@ impl Biblioteca {
                     "INSERT INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
                 )?
                 .execute(params![preparado.impressao, imagem.dados])?;
+            gravar_assinatura(&transacao, preparado.impressao, &imagem.assinatura)?;
             feitas += 1;
         }
         transacao.commit()?;

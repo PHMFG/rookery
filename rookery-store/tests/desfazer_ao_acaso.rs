@@ -100,7 +100,7 @@ fn mexer(
     let outro_nome = acaso.um(&NOMES).expect("o teste prepara o que precisa");
     let pasta = acaso.um(&mundo.pastas);
     let mae = acaso.um(&mundo.pastas).filter(|_| acaso.ate(4) > 0);
-    let (gesto, resposta) = match (acaso.ate(21), pasta) {
+    let (gesto, resposta) = match (acaso.ate(22), pasta) {
         (0, _) => ("renomear", biblioteca.renomear(item, nome)),
         (1, _) => ("anotar", biblioteca.anotar(item, outro_nome)),
         (2, _) => {
@@ -153,6 +153,10 @@ fn mexer(
         (19, _) => {
             let nomes: Vec<_> = itens.iter().copied().zip([nome, outro_nome]).collect();
             ("renomear vários", biblioteca.renomear_varios(&nomes))
+        }
+        (20, _) => {
+            let sai = acaso.um(&mundo.itens).expect("há itens");
+            ("juntar", biblioteca.juntar(item, &[sai]))
         }
         _ => {
             let resposta = biblioteca.criar_pasta(nome, mae);

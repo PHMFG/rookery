@@ -56,10 +56,11 @@ pub enum Gesto {
     SalvarConsulta,
     ApagarConsulta,
     Consertar,
+    Juntar,
 }
 
 impl Gesto {
-    const TODOS: [Self; 19] = [
+    const TODOS: [Self; 20] = [
         Self::Guardar,
         Self::MandarParaLixeira,
         Self::TrazerDaLixeira,
@@ -79,6 +80,7 @@ impl Gesto {
         Self::SalvarConsulta,
         Self::ApagarConsulta,
         Self::Consertar,
+        Self::Juntar,
     ];
 
     pub(crate) const fn codigo(self) -> u8 {
@@ -102,6 +104,7 @@ impl Gesto {
             Self::SalvarConsulta => 17,
             Self::ApagarConsulta => 18,
             Self::Consertar => 19,
+            Self::Juntar => 20,
         }
     }
 
