@@ -66,6 +66,8 @@ biblioteca.registrar(&prontas)?;
 
 `em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia. Os tipos de arquivo que têm prévia estão no guia do `rookery-preview`.
 
+Só dá para guardar um arquivo que está no disco. Para uma imagem colada ou baixada, grave em um arquivo provisório, com o nome que o item deve ter, e guarde esse arquivo.
+
 O original nunca muda. Uma edição entra com `trocar_conteudo`, que guarda a versão anterior.
 
 Guardar de novo um arquivo cujo original sumiu ou foi alterado repõe o original em todos os itens que o usam.
@@ -91,6 +93,8 @@ biblioteca.refazer()?;
 | Etiqueta | `etiquetar`, `tirar_etiqueta`, `renomear_etiqueta`, que junta duas quando o nome novo já existe |
 | Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
+
+`Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
 
@@ -166,7 +170,25 @@ Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo d
 
 # Dados de cada app
 
-`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. `dizer_usos` registra quais itens um documento usa: a `Ficha` mostra quem usa cada item, e a lixeira nunca apaga de vez um item em uso.
+`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. Nada disso entra no histórico nem no `desfazer`. O guia `cli.md` usa os dois para o terminal saber o que está escolhido na janela.
+
+# Saber quem usa um item
+
+Um documento que mostra um item, como uma página com uma foto, avisa a biblioteca. Guarde no documento o identificador do item: ele não muda quando o item troca de nome, de pasta ou de conteúdo.
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("caderno"))?;
+# let foto = biblioteca.guardar("gato.png".as_ref())?.item();
+biblioteca.dizer_usos("Viagem.md", &[foto])?;
+let usos = biblioteca.leitor()?.usos(foto)?;
+for uso in &usos {
+    println!("{} usa em {}", uso.app, uso.documento);
+}
+# Ok::<(), Erro>(())
+```
+
+`dizer_usos` recebe todos os itens que o documento usa agora e troca a lista anterior dele. Chame de novo quando o documento mudar, e com a lista vazia quando ele for apagado. A `Ficha` também traz os `usos`: olhe antes de mandar para a lixeira, para avisar a pessoa. A lixeira nunca apaga de vez um item em uso.
 
 # Apagar
 

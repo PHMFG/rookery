@@ -1,6 +1,6 @@
 # use com IA
 
-O agente lê os mesmos guias que você. Dê a ele a skill ou o endereço, e peça o app.
+O agente lê os mesmos guias que você. Dê a ele a skill ou o endereço, e peça o app. Os dois são da versão [[versao]] do Rookery.
 
 [[cartao]]
 

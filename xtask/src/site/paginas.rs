@@ -5,7 +5,7 @@ use super::figuras::{FIGURAS, TOPO, foto, movimento};
 use crate::guias::{
     COMPLETO, GRUPOS, Guia, PRINCIPAL, com_a_lingua_dita, fora_do_codigo, rebaixar_titulos,
 };
-use crate::ia::{self, SITE};
+use crate::ia::{self, SITE, VERSAO};
 use crate::{Resultado, raiz, referencia};
 
 const INICIO: Guia = Guia {
@@ -294,7 +294,8 @@ fn do_site(nome: &str) -> Resultado<String> {
     let caminho = raiz().join(PARTES).join(format!("{nome}.md"));
     let texto = fs::read_to_string(&caminho)
         .map_err(|erro| format!("{}: {erro}", caminho.display()))?
-        .replace("[[site]]", SITE);
+        .replace("[[site]]", SITE)
+        .replace("[[versao]]", VERSAO);
     let mut saida = Vec::new();
     for bloco in texto.split("\n\n") {
         saida.push(trocar_pedidos(bloco.trim_end())?);

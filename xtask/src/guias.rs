@@ -69,10 +69,7 @@ pub const GRUPOS: [Grupo; 3] = [
     Grupo {
         nome: "App",
         guias: &[
-            Guia {
-                arquivo: "cli",
-                nome: "Linha de comando",
-            },
+            TERMINAL,
             TESTES,
             Guia {
                 arquivo: "update",
@@ -106,11 +103,17 @@ const TESTES: Guia = Guia {
     nome: "Testar a tela",
 };
 
-const EXEMPLOS: [(&Guia, &str); 4] = [
+const TERMINAL: Guia = Guia {
+    arquivo: "cli",
+    nome: "Linha de comando",
+};
+
+const EXEMPLOS: [(&Guia, &str); 5] = [
     (&PRINCIPAL, "rookery/examples/comecar.rs"),
     (&COMPLETO, "rookery/examples/album.rs"),
     (&TESTES, "rookery/tests/tela.rs"),
     (&TESTES, "rookery/examples/foto.rs"),
+    (&TERMINAL, "rookery-cli/examples/estante.rs"),
 ];
 
 pub fn exigir_exemplos() -> Resultado<()> {

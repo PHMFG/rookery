@@ -5032,6 +5032,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "rookery-report",
+ "rookery-search",
  "rookery-store",
  "rusqlite",
  "serde_json",

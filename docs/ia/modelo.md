@@ -7,6 +7,8 @@ description: Monta apps em Rust para macOS com o Rookery, a base com janela, pe�
 
 O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Botao`, `Campo`, `ao_clicar`.
 
+Esta skill é da versão {{versao}} do Rookery. Se o app usa outra, valem os guias que vêm com a dependência dele.
+
 ## Como trabalhar
 
 1. Crie os arquivos de "Começar um app", mais abaixo, e rode `cargo check`. A primeira vez demora alguns minutos.

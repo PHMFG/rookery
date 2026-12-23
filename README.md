@@ -36,7 +36,7 @@ A interface não conhece os dados, e os dados não conhecem a interface. Quem un
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-A primeira versão, 0.1.0, está pronta para os apps usarem. O guia de [`rookery`](docs/publica/rookery.md) mostra como começar um.
+A primeira versão, 0.1.0, está pronta para os apps usarem. O guia de [`rookery`](docs/publica/rookery.md) mostra como começar um, há [um app completo](docs/publica/exemplo.md) para partir dele, e [Testar a tela](docs/publica/testes.md) ensina a testar sem abrir janela.
 
 Em um M5 Pro, com 100 mil itens, a janela abre com as miniaturas em menos de meio segundo e tudo se move a 120 quadros por segundo. Parada, ela usa perto de 80 MB; rolando, até 170 MB, e a maior parte é da placa de vídeo.
 
@@ -79,6 +79,14 @@ Para medir memória e velocidade no seu Mac:
 ```bash
 cargo xtask medir
 ```
+
+Para montar o site da documentação, com `brew install mdbook` feito antes:
+
+```bash
+cargo xtask site
+```
+
+Ele sai em `target/site/livro/index.html`. O [`SKILL.md`](docs/ia/SKILL.md) ensina um agente de IA a montar um app com o Rookery, a partir dos mesmos guias.
 
 O livro de regras da interface está em [docs/DESIGN.md](docs/DESIGN.md), e o motivo de cada pacote de fora, em [docs/DEPENDENCIAS.md](docs/DEPENDENCIAS.md).
 

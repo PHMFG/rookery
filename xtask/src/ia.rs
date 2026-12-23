@@ -6,6 +6,7 @@ use crate::guias::{
 };
 use crate::{Resultado, raiz, referencia};
 
+pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 pub const SITE: &str = "https://phmfg.github.io/rookery";
 pub const PASTA: &str = "docs/ia";
 const MODELO: &str = "docs/ia/modelo.md";
@@ -68,6 +69,7 @@ fn skill() -> Resultado<String> {
     );
     Ok(modelo
         .replace("{{endereco}}", GUIAS_NO_GITHUB)
+        .replace("{{versao}}", VERSAO)
         .replace("{{guias}}", tabela_de_guias()?.trim_end())
         .replace("{{comecar}}", comecar.trim_end()))
 }
@@ -83,7 +85,7 @@ fn tabela_de_guias() -> Resultado<String> {
 fn indice() -> Resultado<String> {
     let inicio = PRINCIPAL.texto()?;
     let mut indice = format!(
-        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em português. Só para macOS.\n\n## Começar\n\n",
+        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em português. Só para macOS. Estes guias são da versão {VERSAO}.\n\n## Começar\n\n",
         primeiro_paragrafo(&inicio)
     );
     indice.push_str(&linha_do_indice(&PRINCIPAL)?);

@@ -2,7 +2,7 @@
 
 > A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
 
-Os nomes das peças e das funções são em português. Só para macOS.
+Os nomes das peças e das funções são em português. Só para macOS. Estes guias são da versão 0.1.0.
 
 ## Começar
 
