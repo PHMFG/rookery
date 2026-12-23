@@ -92,33 +92,6 @@ fn a_mesma_foto_em_dois_tamanhos_fica_no_mesmo_grupo() {
 }
 
 #[test]
-fn no_mesmo_tamanho_o_item_mais_antigo_vem_primeiro() {
-    let clara = GRANDE;
-    let escura = Camera {
-        filme: [0.98, 0.78, 0.48],
-        ..GRANDE
-    };
-    for cameras in [[&clara, &escura, &clara], [&escura, &clara, &escura]] {
-        let dentro = pasta();
-        let mut biblioteca = abrir(dentro.path());
-        let pequena = Camera {
-            largura: 400,
-            altura: 300,
-            ..GRANDE
-        }
-        .guardar(&mut biblioteca, "pequena.jpg");
-        let mut itens = cameras
-            .map(|camera| camera.guardar(&mut biblioteca, "grande.jpg"))
-            .to_vec();
-        itens.push(pequena);
-        assert_eq!(
-            grupos(&biblioteca.leitor().unwrap()),
-            [(Repeticao::Parecidos, itens)]
-        );
-    }
-}
-
-#[test]
 fn outra_foto_da_mesma_cena_nao_e_a_mesma_foto() {
     let dentro = pasta();
     let mut biblioteca = abrir(dentro.path());
@@ -164,6 +137,33 @@ fn o_mesmo_arquivo_duas_vezes_sao_dois_itens_e_um_original() {
         [(Repeticao::Iguais, vec![primeiro, segundo])]
     );
     assert_eq!(leitor.resumo().unwrap().originais, 2);
+}
+
+#[test]
+fn no_mesmo_tamanho_o_item_mais_antigo_vem_primeiro() {
+    let clara = GRANDE;
+    let escura = Camera {
+        filme: [0.98, 0.78, 0.48],
+        ..GRANDE
+    };
+    for cameras in [[&clara, &escura, &clara], [&escura, &clara, &escura]] {
+        let dentro = pasta();
+        let mut biblioteca = abrir(dentro.path());
+        let pequena = Camera {
+            largura: 400,
+            altura: 300,
+            ..GRANDE
+        }
+        .guardar(&mut biblioteca, "pequena.jpg");
+        let mut itens = cameras
+            .map(|camera| camera.guardar(&mut biblioteca, "grande.jpg"))
+            .to_vec();
+        itens.push(pequena);
+        assert_eq!(
+            grupos(&biblioteca.leitor().unwrap()),
+            [(Repeticao::Parecidos, itens)]
+        );
+    }
 }
 
 #[test]
