@@ -34,23 +34,23 @@ impl Mosaico {
             .filter(|pintura| em_foco != Some(pintura.indice))
             .map(|pintura| Falado {
                 indice: pintura.indice,
-                no: no_do_item(pintura, self.dito(pintura.indice), total, janela),
+                no: no_do_item(pintura, self.dito(pintura), total, janela),
                 chave: None,
             })
             .collect();
         let atual = pinturas
             .iter()
             .find(|pintura| em_foco == Some(pintura.indice))
-            .map(|pintura| item_em_foco(pintura, self.dito(pintura.indice), total));
+            .map(|pintura| item_em_foco(pintura, self.dito(pintura), total));
         (falados, atual)
     }
 
-    fn dito(&self, indice: usize) -> Dito {
+    fn dito(&self, pintura: &Pintura) -> Dito {
         Dito {
-            nome: self.acervo.nome(indice),
+            nome: self.acervo.nome(pintura.indice),
             detalhe: match self.vista {
-                Vista::Mosaico | Vista::Grade => self.acervo.selo(indice),
-                Vista::Lista => self.dados_ditos(indice),
+                Vista::Mosaico | Vista::Grade => self.acervo.selo(pintura.indice),
+                Vista::Lista => self.dados_ditos(&pintura.dados),
             },
         }
     }

@@ -32,6 +32,7 @@ pub(super) struct Pintura {
     pub marca: Marca,
     pub abertura: f32,
     pub pouso: f32,
+    pub dados: Vec<SharedString>,
     pub texto: Option<AnyElement>,
     pub selo: Option<AnyElement>,
 }

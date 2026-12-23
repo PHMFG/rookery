@@ -86,30 +86,50 @@ impl Mosaico {
         }
     }
 
-    pub(super) fn dados(&self, indice: usize, largura: Pixels, cx: &App) -> Vec<AnyElement> {
+    pub(super) fn dados(
+        &self,
+        indice: usize,
+        largura: Pixels,
+        com_leitor: bool,
+    ) -> Vec<SharedString> {
+        let quantos = if com_leitor && self.em_colunas() {
+            self.colunas.len()
+        } else {
+            self.colunas_a_vista(largura).len()
+        };
+        (0..quantos)
+            .map(|qual| self.acervo.dado(indice, qual).into())
+            .collect()
+    }
+
+    pub(super) fn celulas(
+        &self,
+        dados: &[SharedString],
+        largura: Pixels,
+        cx: &App,
+    ) -> Vec<AnyElement> {
         let cor = cx.tema().texto.medio;
         self.colunas_a_vista(largura)
             .iter()
-            .enumerate()
-            .map(|(qual, coluna)| {
+            .zip(dados)
+            .map(|(coluna, dado)| {
                 coluna
-                    .celula(self.acervo.dado(indice, qual).into())
+                    .celula(dado.clone())
                     .text_color(tinta(cor))
                     .into_any_element()
             })
             .collect()
     }
 
-    pub(super) fn dados_ditos(&self, indice: usize) -> Option<String> {
+    pub(super) fn dados_ditos(&self, dados: &[SharedString]) -> Option<String> {
         let ditos: Vec<_> = self
             .colunas
             .iter()
-            .enumerate()
-            .map(|(qual, coluna)| (&coluna.nome, self.acervo.dado(indice, qual)))
+            .zip(dados)
             .filter(|(_, dado)| !dado.is_empty())
-            .map(|(nome, dado)| format!("{nome}: {dado}"))
+            .map(|(coluna, dado)| format!("{}: {dado}", coluna.nome))
             .collect();
-        (self.em_colunas() && !ditos.is_empty()).then(|| ditos.join(", "))
+        (!ditos.is_empty()).then(|| ditos.join(", "))
     }
 
     fn titulos(&self, largura: Pixels, cx: &App) -> Div {

@@ -523,8 +523,8 @@ fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
 - A coluna do nome vem sempre primeiro e fica com a largura que sobra. As outras têm a largura pedida, em pontos.
 - `numero` encosta o texto na direita, para comparar tamanhos e medidas.
 - Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
-- O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido.
-- `dado` roda a cada desenho, uma vez por célula à vista. Deixe o texto pronto antes, sem ler o disco ali.
+- O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
+- `dado` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
 - Com colunas, o `Acervo::formato` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
 
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
