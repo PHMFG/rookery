@@ -69,7 +69,15 @@ impl Foto {
         self
     }
 
-    fn pintar(&self, lugar: Bounds<Pixels>, raio: f32, janela: &mut Window) {
+    pub(crate) fn nome(&self) -> SharedString {
+        self.nome.clone()
+    }
+
+    pub(crate) fn proporcao(&self) -> f32 {
+        self.proporcao
+    }
+
+    pub(crate) fn pintar(&self, lugar: Bounds<Pixels>, raio: f32, janela: &mut Window) {
         let (placa, imagem) = match &self.imagem {
             Imagem::Nenhuma => return pintar_liso(lugar, raio, self.cor, janela),
             Imagem::Miniatura(imagem) => (imagem.placa_cobrindo(lugar), &imagem.placa),
