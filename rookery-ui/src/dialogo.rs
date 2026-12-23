@@ -4,16 +4,20 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, px,
 };
-use rookery_tokens::{espaco, raio, texto, traco};
+use rookery_tokens::{espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::botao::{Botao, Destaque, Tamanho};
 use crate::camada::{Camada, Posicao, suspender};
+use crate::desdobra::{Desdobra, Folha};
 use crate::medida;
 use crate::menu::Natureza;
+use crate::movimento::compasso::agora;
+use crate::movimento::entrada::{Tardio, surgir};
 use crate::teclado::{Avancar, Confirmar, Fechar, Voltar};
 
 const MAXIMO_DE_PASSOS: usize = 10_000;
+const PARTES: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resposta {
@@ -23,6 +27,7 @@ pub enum Resposta {
 
 struct Aberto {
     antes: Option<FocusHandle>,
+    desdobra: Desdobra,
 }
 
 pub struct Dialogo {
@@ -90,6 +95,7 @@ impl Dialogo {
         if self.aberto.is_none() {
             self.aberto = Some(Aberto {
                 antes: janela.focused(cx),
+                desdobra: Desdobra::da_mao(janela, cx),
             });
         }
         self.foco_inicial().focus(janela, cx);
@@ -170,13 +176,22 @@ impl Dialogo {
             )
     }
 
-    fn painel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn painel(&self, janela: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tema = cx.tema();
+        let desdobra = self
+            .aberto
+            .as_ref()
+            .map_or(Desdobra::pronta(), |aberto| aberto.desdobra);
+        desdobra.acompanhar(PARTES, janela, cx);
+        let agora = agora(cx);
+        let chegou = |parte| desdobra.chegada_da_linha(parte, agora);
+        let botoes = Tardio::novo(self.botoes(cx), chegou(2) > 0.0);
         let papel = match self.natureza {
             Natureza::Comum => Role::Dialog,
             Natureza::Apagar => Role::AlertDialog,
         };
-        div()
+        desdobra
+            .abrir(Folha::flutuante(raio::PAINEL, cx), cx)
             .id("dialogo")
             .role(papel)
             .aria_label(self.pergunta.clone())
@@ -189,12 +204,7 @@ impl Dialogo {
             .w(px(medida::DIALOGO))
             .max_w_full()
             .p(px(espaco::E16))
-            .rounded(px(raio::PAINEL))
-            .bg(tinta(tema.fundo.flutuante))
-            .border(px(traco::FINO))
-            .border_color(tinta(tema.borda.sutil))
-            .shadow(medida::flutua())
-            .child(
+            .child(surgir(
                 div()
                     .flex()
                     .flex_col()
@@ -209,14 +219,19 @@ impl Dialogo {
                             .text_color(tinta(tema.texto.medio))
                             .child(self.frase.clone()),
                     ),
+                chegou(0),
+            ))
+            .children(
+                self.conteudo
+                    .clone()
+                    .map(|conteudo| Tardio::novo(conteudo, chegou(1) > 0.0)),
             )
-            .children(self.conteudo.clone())
-            .child(self.botoes(cx))
+            .child(botoes)
     }
 }
 
 impl Render for Dialogo {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let raiz = div().absolute();
         let veu = cx.tema().fundo.veu;
         raiz.when(self.aberto(), |raiz| {
@@ -242,7 +257,7 @@ impl Render for Dialogo {
                     dialogo.confirmar_pelo_teclado(janela, cx);
                 }))
                 .on_key_down(cx.listener(Self::teclar))
-                .child(self.painel(cx));
+                .child(self.painel(janela, cx));
             raiz.child(suspender(
                 cobertura,
                 Posicao::JanelaInteira,

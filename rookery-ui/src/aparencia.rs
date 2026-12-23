@@ -1,23 +1,71 @@
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::time::Instant;
 
 use gpui::{App, FontWeight, Global, Hsla, Pixels, Result, Styled, px, relative};
-use rookery_tokens::{Cor, Estilo, FAMILIA, Marca, Modo, Tema};
+use rookery_tokens::{Cor, Estilo, FAMILIA, Marca, Modo, Tema, curva, tempo};
 
 use crate::glifo::Glifo;
-use crate::{busca, campo_numerico, editor, mosaico, teclado};
+use crate::movimento::compasso::{self, agora, parado};
+use crate::movimento::frente::Lado;
+use crate::movimento::marcha::Marcha;
+use crate::{busca, campo_numerico, editor, mosaico, palco, teclado};
 
 const FONTES: [&[u8]; 2] = [
     include_bytes!("../fontes/Sora-Regular.ttf"),
     include_bytes!("../fontes/Sora-SemiBold.ttf"),
 ];
+const TEXTO_TROCA_NO_MEIO: f32 = 0.5;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Noite {
+    pub antes: Tema,
+    pub marcha: Marcha,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Revoada {
+    pub antes: Tema,
+    pub glifo_antes: Glifo,
+    pub marcha: Marcha,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Papel {
+    Vivo,
+    Fantasma,
+}
+
+#[derive(Clone, Copy)]
+struct Cena {
+    tema: Tema,
+    papel: Papel,
+}
 
 struct Aparencia {
     marca: Marca,
     tema: Tema,
     glifo: Glifo,
+    noite: Option<Noite>,
+    revoada: Option<Revoada>,
+    cena: Cell<Option<Cena>>,
 }
 
 impl Global for Aparencia {}
+
+impl Aparencia {
+    fn tema(&self, cx: &App) -> Tema {
+        if let Some(cena) = self.cena.get() {
+            return cena.tema;
+        }
+        match self.revoada {
+            Some(revoada) if revoada.marcha.andado(curva::S, agora(cx)) < TEXTO_TROCA_NO_MEIO => {
+                revoada.antes
+            }
+            Some(_) | None => self.tema,
+        }
+    }
+}
 
 pub trait ComTema {
     fn tema(&self) -> Tema;
@@ -25,7 +73,7 @@ pub trait ComTema {
 
 impl ComTema for App {
     fn tema(&self) -> Tema {
-        self.global::<Aparencia>().tema
+        self.global::<Aparencia>().tema(self)
     }
 }
 
@@ -36,7 +84,12 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
         marca,
         tema: Tema::novo(&marca, modo),
         glifo: Glifo::TORRE,
+        noite: None,
+        revoada: None,
+        cena: Cell::new(None),
     });
+    compasso::ligar(cx);
+    palco::ligar(cx);
     teclado::ligar(cx);
     editor::ligar(cx);
     campo_numerico::ligar(cx);
@@ -46,8 +99,32 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
 }
 
 pub fn trocar_modo(cx: &mut App, modo: Modo) {
+    let anima = cx.active_window().is_some() && !parado(cx);
+    let marcha = Marcha::nova(tempo::TRAVESSIA, agora(cx));
     let aparencia = cx.global_mut::<Aparencia>();
+    if modo == aparencia.tema.modo {
+        return;
+    }
+    aparencia.noite = anima.then_some(Noite {
+        antes: aparencia.tema,
+        marcha,
+    });
     aparencia.tema = Tema::novo(&aparencia.marca, modo);
+    cx.refresh_windows();
+}
+
+pub fn trocar_marca(cx: &mut App, marca: Marca, glifo: Glifo) {
+    let anima = cx.active_window().is_some() && !parado(cx);
+    let marcha = Marcha::nova(tempo::TRAVESSIA, agora(cx));
+    let aparencia = cx.global_mut::<Aparencia>();
+    aparencia.revoada = anima.then_some(Revoada {
+        antes: aparencia.tema,
+        glifo_antes: aparencia.glifo,
+        marcha,
+    });
+    aparencia.marca = marca;
+    aparencia.glifo = glifo;
+    aparencia.tema = Tema::novo(&marca, aparencia.tema.modo);
     cx.refresh_windows();
 }
 
@@ -58,6 +135,54 @@ pub fn trocar_glifo(cx: &mut App, glifo: Glifo) {
 
 pub(crate) fn glifo(cx: &App) -> Glifo {
     cx.global::<Aparencia>().glifo
+}
+
+pub(crate) fn tema_final(cx: &App) -> Tema {
+    cx.global::<Aparencia>().tema
+}
+
+fn em_curso(marcha: &Marcha, agora: Instant) -> bool {
+    !marcha.acabou(agora)
+}
+
+pub(crate) fn noite(cx: &App) -> Option<Noite> {
+    let agora = agora(cx);
+    cx.global::<Aparencia>()
+        .noite
+        .filter(|noite| em_curso(&noite.marcha, agora))
+}
+
+pub(crate) fn revoada(cx: &App) -> Option<Revoada> {
+    let agora = agora(cx);
+    cx.global::<Aparencia>()
+        .revoada
+        .filter(|revoada| em_curso(&revoada.marcha, agora))
+}
+
+pub(crate) fn lado_da_noite(noite: &Noite) -> Lado {
+    match noite.antes.modo {
+        Modo::Claro => Lado::Baixo,
+        Modo::Escuro => Lado::Cima,
+    }
+}
+
+pub(crate) fn em_cena<R>(
+    tema: Tema,
+    papel: Papel,
+    cx: &mut App,
+    montar: impl FnOnce(&mut App) -> R,
+) -> R {
+    let antes = cx
+        .global::<Aparencia>()
+        .cena
+        .replace(Some(Cena { tema, papel }));
+    let montado = montar(cx);
+    cx.global::<Aparencia>().cena.set(antes);
+    montado
+}
+
+pub(crate) fn papel(cx: &App) -> Option<Papel> {
+    cx.global::<Aparencia>().cena.get().map(|cena| cena.papel)
 }
 
 pub fn tinta(cor: Cor) -> Hsla {

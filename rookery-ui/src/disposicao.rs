@@ -29,6 +29,7 @@ pub struct Disposicao {
     colunas: Vec<Coluna>,
     largura_da_coluna: f32,
     vao: f32,
+    legenda: f32,
 }
 
 impl Disposicao {
@@ -37,6 +38,21 @@ impl Disposicao {
         largura: f32,
         coluna_minima: f32,
         vao: f32,
+    ) -> Self {
+        Self::com_legenda(alturas_por_largura, largura, coluna_minima, vao, 0.0)
+    }
+
+    pub(crate) fn em_lista(total: usize, largura: f32, altura: f32) -> Self {
+        let largura = largura.max(1.0);
+        Self::calcular((0..total).map(|_| altura / largura), largura, largura, 0.0)
+    }
+
+    pub(crate) fn com_legenda(
+        alturas_por_largura: impl ExactSizeIterator<Item = f32>,
+        largura: f32,
+        coluna_minima: f32,
+        vao: f32,
+        legenda: f32,
     ) -> Self {
         let quantas = ((largura + vao) / (coluna_minima + vao)).floor().max(1.0);
         let largura_da_coluna = ((largura + vao) / quantas - vao).max(1.0);
@@ -53,12 +69,13 @@ impl Disposicao {
             let coluna = mais_curta(&mut colunas);
             coluna.indices.push(indice as u32);
             coluna.topos.push(coluna.fim);
-            coluna.fim += altura + f64::from(vao);
+            coluna.fim += altura + f64::from(vao + legenda);
         }
         Self {
             colunas,
             largura_da_coluna,
             vao,
+            legenda,
         }
     }
 
@@ -90,7 +107,7 @@ impl Disposicao {
         }
         let numero = numero as usize;
         let lugar = self.lugar(numero, self.mais_perto(numero, y)?);
-        let fim = lugar.topo + f64::from(lugar.altura);
+        let fim = lugar.topo + f64::from(lugar.altura + self.legenda);
         (x < lugar.x + lugar.largura && (lugar.topo..fim).contains(&y)).then_some(lugar)
     }
 
@@ -138,7 +155,7 @@ impl Disposicao {
             x: numero as f32 * (self.largura_da_coluna + self.vao),
             topo,
             largura: self.largura_da_coluna,
-            altura: (seguinte - topo) as f32 - self.vao,
+            altura: (seguinte - topo) as f32 - self.vao - self.legenda,
         }
     }
 
@@ -155,7 +172,7 @@ impl Disposicao {
         (primeiro..coluna.indices.len())
             .take_while(move |posicao| coluna.topos[*posicao] < faixa.end)
             .map(move |posicao| self.lugar(numero, posicao))
-            .filter(move |lugar| lugar.topo + f64::from(lugar.altura) > faixa.start)
+            .filter(move |lugar| lugar.topo + f64::from(lugar.altura + self.legenda) > faixa.start)
     }
 }
 
@@ -249,6 +266,29 @@ mod testes {
         assert_eq!(no_ponto(150.0, 150.0), Some(3));
         assert_eq!(no_ponto(-1.0, 50.0), None);
         assert_eq!(no_ponto(150.0, 900.0), None);
+    }
+
+    #[test]
+    fn a_legenda_abre_espaco_embaixo_e_tambem_e_do_item() {
+        let quadrados = (0..4).map(|_| 1.0);
+        let disposicao = Disposicao::com_legenda(quadrados, 210.0, 100.0, 10.0, 20.0);
+        let terceiro = disposicao.lugar_do(2).unwrap();
+        assert_eq!((terceiro.topo, terceiro.altura), (130.0, 100.0));
+        assert_eq!(disposicao.altura(), 250.0);
+        let na_legenda = disposicao.no_ponto(50.0, 110.0).map(|lugar| lugar.indice);
+        assert_eq!(na_legenda, Some(0));
+        assert!(disposicao.no_ponto(50.0, 125.0).is_none());
+    }
+
+    #[test]
+    fn a_lista_tem_uma_linha_por_item() {
+        let lista = Disposicao::em_lista(100_000, 713.0, 36.0);
+        let decimo = lista.lugar_do(10).unwrap();
+        assert_eq!(
+            (decimo.topo, decimo.altura, decimo.largura),
+            (360.0, 36.0, 713.0)
+        );
+        assert_eq!(lista.altura(), 3_600_000.0);
     }
 
     #[test]

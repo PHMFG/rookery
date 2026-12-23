@@ -1,8 +1,13 @@
-#[path = "../src/pecas/mod.rs"]
+mod cronometro;
+#[path = "../../src/movimentos/mod.rs"]
+mod movimentos;
+#[path = "../../src/pecas/mod.rs"]
 mod pecas;
+mod tiras;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
@@ -11,12 +16,16 @@ use gpui::{
 use rookery_tokens::{Marca, Modo, espaco};
 use rookery_ui::{
     Aviso, Avisos, Botao, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone, ItemDeMenu,
-    Menu, Natureza, iniciar, tinta,
+    Legenda, Menu, Mosaico, Movimento, Natureza, Selecao, Vista, iniciar, tinta, trocar_movimento,
 };
 
+use movimentos::Movimentos;
+use movimentos::fotos::Aves;
 use pecas::{Exemplo, Pecas};
 
 const PEDIDO: &str = "--retratar";
+const CRONOMETRO: &str = "--cronometrar";
+const ATE_EXPLICAR: Duration = Duration::from_secs(6);
 const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 
 struct Fundo {
@@ -76,6 +85,18 @@ fn com_dialogo(janela: &mut Window, cx: &mut App) -> AnyView {
     dialogo.into()
 }
 
+fn com_aves(janela: &mut Window, cx: &mut App, vista: Vista) -> AnyView {
+    let mosaico = cx.new(|cx| {
+        let mut mosaico = Mosaico::novo(Aves::novas(0..18), cx);
+        mosaico.mostrar_legendas(Legenda::Visivel, cx);
+        mosaico.trocar_vista(vista, cx);
+        mosaico.trocar_selecao(Selecao::da_faixa(1..3), cx);
+        mosaico
+    });
+    mosaico.focus_handle(cx).focus(janela, cx);
+    mosaico.into()
+}
+
 fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
     let avisos = cx.new(Avisos::novos);
     avisos.update(cx, |avisos, cx| {
@@ -85,25 +106,33 @@ fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
     avisos.into()
 }
 
+fn sem_janela() -> HeadlessAppContext {
+    let textos = gpui_platform::current_platform(true).text_system();
+    HeadlessAppContext::with_platform(textos, Arc::new(()), || {
+        gpui_platform::current_headless_renderer()
+    })
+}
+
 fn retratar(
     pasta: &Path,
     nome: &str,
     (largura, altura): (f32, f32),
     montar: fn(&mut Window, &mut App) -> AnyView,
 ) {
-    let textos = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(textos, Arc::new(()), || {
-        gpui_platform::current_headless_renderer()
-    });
+    let mut cx = sem_janela();
     for (modo, sufixo) in NOMES {
-        cx.update(|cx| iniciar(cx, Marca::NEUTRA, modo))
-            .expect("as fontes vêm no pacote");
+        cx.update(|cx| {
+            iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+            trocar_movimento(cx, Movimento::Reduzido);
+        });
         let janela = cx
             .open_window(size(px(largura), px(altura)), |janela, cx| {
                 let conteudo = montar(janela, cx);
                 cx.new(|_| Fundo { conteudo })
             })
             .expect("a janela sem tela abre");
+        cx.run_until_parked();
+        cx.advance_clock(ATE_EXPLICAR);
         cx.run_until_parked();
         let imagem = cx
             .capture_screenshot(janela.into())
@@ -115,21 +144,34 @@ fn retratar(
 }
 
 fn main() {
+    if std::env::args().any(|argumento| argumento == CRONOMETRO) {
+        return cronometro::cronometrar();
+    }
     if !std::env::args().any(|argumento| argumento == PEDIDO) {
         return println!("para ver as peças em imagem: cargo test --test retratos -- {PEDIDO}");
     }
     let pasta: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
     std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");
-    retratar(&pasta, "pecas", (1100.0, 2100.0), |janela, cx| {
+    retratar(&pasta, "pecas", (1100.0, 2240.0), |janela, cx| {
         cx.new(|cx| Pecas::novas(janela, cx)).into()
+    });
+    retratar(&pasta, "movimentos", (1160.0, 3240.0), |janela, cx| {
+        Movimentos::novos(janela, cx).into()
     });
     retratar(&pasta, "menu", (320.0, 240.0), com_menu);
     retratar(&pasta, "dialogo", (640.0, 320.0), com_dialogo);
     retratar(&pasta, "aviso", (640.0, 120.0), com_aviso);
+    retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
+        com_aves(janela, cx, Vista::Mosaico)
+    });
+    retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
+        com_aves(janela, cx, Vista::Lista)
+    });
     for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
         retratar(&pasta, nome, (largura, 420.0), |_, cx| {
             cx.new(Exemplo::novo).into()
         });
     }
+    tiras::tirar(&pasta);
     println!("retratos em {}", pasta.display());
 }

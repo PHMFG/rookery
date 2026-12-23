@@ -4,17 +4,22 @@ use std::time::Duration;
 use gpui::accesskit::Live;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Task, Window, deferred, div, px,
+    App, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
 };
-use rookery_tokens::{espaco, raio, texto, traco};
+use rookery_tokens::{curva, espaco, raio, tempo, texto, traco};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::botao::{Botao, Destaque};
-use crate::camada::Camada;
+use crate::camada::{Camada, Posicao, suspender};
 use crate::icone::Icone;
 use crate::medida;
+use crate::movimento::compasso::{agora, no_proximo_quadro, parado};
+use crate::movimento::curva::entre;
+use crate::movimento::marcha::Deslize;
 use crate::progresso::Progresso;
+
+const PERCURSO: f32 = medida::FAIXA + espaco::E24;
 
 type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -80,8 +85,15 @@ impl Aviso {
     }
 }
 
+struct Saida {
+    aviso: Aviso,
+    deslize: Deslize,
+}
+
 pub struct Avisos {
     atual: Option<Aviso>,
+    entrada: Option<Deslize>,
+    saida: Option<Saida>,
     foco_da_oferta: FocusHandle,
     espera: Option<Task<()>>,
 }
@@ -90,6 +102,8 @@ impl Avisos {
     pub fn novos(cx: &mut Context<Self>) -> Self {
         Self {
             atual: None,
+            entrada: None,
+            saida: None,
             foco_da_oferta: cx.focus_handle().tab_stop(true),
             espera: None,
         }
@@ -100,6 +114,10 @@ impl Avisos {
     }
 
     pub fn mostrar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.atual.is_none() && !parado(cx) {
+            self.entrada = Some(Deslize::novo(tempo::RESPOSTA, agora(cx)));
+        }
+        self.saida = None;
         self.atual = Some(aviso);
         self.contar(janela, cx);
         cx.notify();
@@ -109,7 +127,12 @@ impl Avisos {
         if self.foco_da_oferta.is_focused(janela) {
             janela.blur(cx);
         }
-        self.atual = None;
+        let anima = !parado(cx);
+        self.saida = self.atual.take().filter(|_| anima).map(|aviso| Saida {
+            aviso,
+            deslize: Deslize::novo(tempo::RESPOSTA, agora(cx)),
+        });
+        self.entrada = None;
         self.espera = None;
         cx.notify();
     }
@@ -146,45 +169,41 @@ impl Avisos {
         janela.defer(cx, move |janela, cx| acao(janela, cx));
     }
 
+    fn descida(&mut self, janela: &Window, cx: &App) -> f32 {
+        let agora = agora(cx);
+        self.entrada = self.entrada.filter(|entrada| !entrada.acabou(agora));
+        if self
+            .saida
+            .as_ref()
+            .is_some_and(|saida| saida.deslize.acabou(agora))
+        {
+            self.saida = None;
+        }
+        match (self.entrada, &self.saida) {
+            (Some(entrada), _) => {
+                no_proximo_quadro(janela);
+                entre(PERCURSO, 0.0, entrada.andado(curva::MOLA, agora))
+            }
+            (None, Some(saida)) => {
+                no_proximo_quadro(janela);
+                entre(0.0, PERCURSO, saida.deslize.andado(curva::ARRANCADA, agora))
+            }
+            (None, None) => 0.0,
+        }
+    }
+
     fn cartao(&self, aviso: &Aviso, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
         let papel = match aviso.tom {
             Tom::Erro => Role::Alert,
             Tom::Comum | Tom::Andamento(_) => Role::Status,
         };
-        com_estilo(div(), texto::CORPO_MEDIO)
+        desenho(aviso, cx)
             .id("aviso")
             .role(papel)
             .aria_label(aviso.frase.clone())
             .a11y_synthetic_children(|arvore| arvore.parent_node().set_live(Live::Polite))
             .occlude()
-            .flex()
-            .items_center()
-            .gap(px(espaco::E8))
-            .h(px(medida::FAIXA))
-            .max_w_full()
-            .pl(px(espaco::E12))
-            .pr(px(match aviso.oferta {
-                Some(_) => espaco::E8,
-                None => espaco::E12,
-            }))
-            .rounded(px(raio::FLUTUANTE))
-            .bg(tinta(tema.fundo.flutuante))
-            .border(px(traco::FINO))
-            .border_color(tinta(tema.borda.sutil))
-            .shadow(medida::flutua())
-            .text_color(tinta(tema.texto.forte))
             .on_hover(cx.listener(Self::passar))
-            .when(aviso.tom == Tom::Erro, |cartao| {
-                cartao.child(Icone::Aviso.desenhar(tema.sinal.erro))
-            })
-            .child(div().min_w_0().truncate().child(aviso.frase.clone()))
-            .map(|cartao| match aviso.tom {
-                Tom::Andamento(fracao) => {
-                    cartao.child(Progresso::novo("andamento", aviso.frase.clone(), fracao))
-                }
-                Tom::Comum | Tom::Erro => cartao,
-            })
             .children(aviso.oferta.clone().map(|oferta| {
                 Botao::novo("oferta", oferta.rotulo)
                     .destaque(Destaque::Fantasma)
@@ -194,20 +213,58 @@ impl Avisos {
                     }))
             }))
     }
+
+    fn cartao_de_saida(aviso: &Aviso, cx: &App) -> impl IntoElement + use<> {
+        desenho(aviso, cx).id("saindo").children(
+            aviso
+                .oferta
+                .clone()
+                .map(|oferta| Botao::novo("oferta", oferta.rotulo).destaque(Destaque::Fantasma)),
+        )
+    }
+}
+
+fn desenho(aviso: &Aviso, cx: &App) -> Div {
+    let tema = cx.tema();
+    com_estilo(div(), texto::CORPO_MEDIO)
+        .flex()
+        .items_center()
+        .gap(px(espaco::E8))
+        .h(px(medida::FAIXA))
+        .max_w_full()
+        .pl(px(espaco::E12))
+        .pr(px(match aviso.oferta {
+            Some(_) => espaco::E8,
+            None => espaco::E12,
+        }))
+        .rounded(px(raio::FLUTUANTE))
+        .bg(tinta(tema.fundo.flutuante))
+        .border(px(traco::FINO))
+        .border_color(tinta(tema.borda.sutil))
+        .shadow(medida::flutua())
+        .text_color(tinta(tema.texto.forte))
+        .when(aviso.tom == Tom::Erro, |cartao| {
+            cartao.child(Icone::Aviso.desenhar(tema.sinal.erro))
+        })
+        .child(div().min_w_0().truncate().child(aviso.frase.clone()))
+        .map(|cartao| match aviso.tom {
+            Tom::Andamento(fracao) => {
+                cartao.child(Progresso::novo("andamento", aviso.frase.clone(), fracao))
+            }
+            Tom::Comum | Tom::Erro => cartao,
+        })
 }
 
 impl Render for Avisos {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let atual = self.atual.clone();
-        div()
-            .absolute()
-            .left(px(espaco::E16))
-            .right(px(espaco::E16))
-            .bottom(px(espaco::E16))
-            .flex()
-            .justify_center()
-            .children(atual.map(|aviso| {
-                deferred(self.cartao(&aviso, cx)).with_priority(Camada::Aviso as usize)
-            }))
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let descida = self.descida(janela, cx);
+        let cartao = match (self.atual.clone(), &self.saida) {
+            (Some(aviso), _) => Some(self.cartao(&aviso, cx).into_any_element()),
+            (None, Some(saida)) => Some(Self::cartao_de_saida(&saida.aviso, cx).into_any_element()),
+            (None, None) => None,
+        };
+        div().absolute().inset_0().children(
+            cartao.map(|cartao| suspender(cartao, Posicao::NaBase { descida }, Camada::Aviso)),
+        )
     }
 }

@@ -3,15 +3,13 @@ use gpui::{
     App, Div, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
-use rookery_tokens::{altura, celula, espaco, raio, texto, traco};
+use rookery_tokens::{altura, espaco, raio, texto};
 
-use crate::aparencia::{ComTema, com_estilo, glifo, tinta};
+use crate::aparencia::{ComTema, com_estilo, tinta};
+use crate::caixa::Caixa;
 use crate::medida;
-use crate::peca::{Peca, Uso, com_alvo_minimo};
-
-const LARGURA: f32 = 36.0;
-const LADO_DA_CHAVE: f32 = 12.0;
-const LADO_DO_GLIFO: f32 = 10.0;
+use crate::peca::{Peca, Uso, com_alvo_minimo, parte};
+use crate::trilho::Trilho;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chave {
@@ -68,30 +66,6 @@ impl Interruptor {
     }
 }
 
-fn desenho(chave: Chave, cx: &App) -> Div {
-    let tema = cx.tema();
-    let (fundo, cor) = match chave {
-        Chave::Desligada => (tema.borda.forte, tema.fundo.painel),
-        Chave::Ligada => (tema.acento, tema.sobre_acento),
-    };
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(px(LARGURA))
-        .h(px(altura::CHIP))
-        .p(px(espaco::E4))
-        .rounded(px(raio::CONTROLE))
-        .bg(tinta(fundo))
-        .when(chave == Chave::Ligada, |trilho| trilho.justify_end())
-        .child(
-            div()
-                .size(px(LADO_DA_CHAVE))
-                .rounded(px(raio::CELULA))
-                .bg(tinta(cor)),
-        )
-}
-
 fn com_troca(
     peca: Stateful<Div>,
     chave: Chave,
@@ -106,11 +80,12 @@ fn com_troca(
 
 impl RenderOnce for Interruptor {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
+        let trilho = Trilho::novo(parte(&self.id, "trilho"), self.chave);
         let peca = Peca::nova(self.id, Role::Switch, self.nome, raio::CONTROLE)
             .recuar_anel((medida::ALVO_MINIMO - altura::CHIP) / 2.0)
             .montar(div(), &self.uso, janela, cx)
             .flex_none()
-            .child(desenho(self.chave, cx));
+            .child(trilho);
         com_troca(
             com_alvo_minimo(peca, altura::CHIP),
             self.chave,
@@ -161,6 +136,7 @@ impl LinhaDeAjuste {
 impl RenderOnce for LinhaDeAjuste {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
+        let trilho = Trilho::novo(parte(&self.id, "trilho"), self.chave);
         let peca = Peca::nova(self.id, Role::Switch, self.rotulo.clone(), raio::CONTROLE)
             .montar(div(), &self.uso, janela, cx)
             .when_some(self.ajuda.clone(), |peca, ajuda| {
@@ -191,7 +167,7 @@ impl RenderOnce for LinhaDeAjuste {
                             .child(ajuda)
                     })),
             )
-            .child(desenho(self.chave, cx));
+            .child(trilho);
         com_troca(peca, self.chave, &self.uso, self.ao_trocar)
     }
 }
@@ -257,41 +233,17 @@ impl MarcaDeSelecao {
     }
 }
 
-pub(crate) fn caixa_da_marca(marcacao: Marcacao, cx: &App) -> Div {
-    let tema = cx.tema();
-    let caixa = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(altura::CHIP))
-        .rounded(px(raio::CELULA));
-    match marcacao {
-        Marcacao::Vazia => caixa
-            .border(px(traco::FINO))
-            .border_color(tinta(tema.borda.forte)),
-        Marcacao::Parcial => caixa.bg(tinta(tema.acento)).child(
-            div()
-                .w(px(LADO_DO_GLIFO))
-                .h(px(celula::ICONE))
-                .bg(tinta(tema.sobre_acento)),
-        ),
-        Marcacao::Marcada => caixa
-            .bg(tinta(tema.acento))
-            .child(glifo(cx).desenhar(LADO_DO_GLIFO, tema.sobre_acento)),
-    }
-}
-
 impl RenderOnce for MarcaDeSelecao {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let marcacao = self.marcacao;
         let livre = self.uso.livre();
+        let caixa = Caixa::nova(parte(&self.id, "caixa"), marcacao);
         let peca = Peca::nova(self.id, Role::CheckBox, self.nome, raio::CELULA)
             .recuar_anel((medida::ALVO_MINIMO - altura::CHIP) / 2.0)
             .montar(div(), &self.uso, janela, cx)
             .flex_none()
             .aria_toggled(marcacao.acessivel())
-            .child(caixa_da_marca(marcacao, cx))
+            .child(caixa)
             .when_some(self.ao_marcar.filter(|_| livre), |peca, acao| {
                 peca.on_click(move |_, janela, cx| acao(marcacao.seguinte(), janela, cx))
             });

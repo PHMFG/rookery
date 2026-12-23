@@ -6,12 +6,16 @@ use gpui::{
 };
 use rookery_tokens::{altura, espaco, raio, texto};
 
+use crate::alerta::Alerta;
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::camada::{Camada, Posicao, suspender};
+use crate::desdobra::{Desdobra, superficie};
 use crate::icone::Icone;
-use crate::menu::{comeca_com, cortina, linha_da_lista};
+use crate::menu::{Rolavel, comeca_com, cortina, linha_da_lista};
+use crate::movimento::compasso::agora;
+use crate::movimento::entrada::surgir;
+use crate::movimento::fundo::Tons;
 use crate::peca::{Estado, Peca, Uso};
-use crate::superficie::superficie;
 use crate::teclado::{Fechar, Sentido, vizinho};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +33,8 @@ pub struct Seletor {
     opcoes: Vec<SharedString>,
     escolhida: Option<usize>,
     lista: Lista,
+    alerta: Alerta,
+    desdobra: Desdobra,
     uso: Uso,
     foco: FocusHandle,
     foco_da_lista: FocusHandle,
@@ -54,6 +60,8 @@ impl Seletor {
             opcoes: opcoes.into_iter().map(Into::into).collect(),
             escolhida: None,
             lista: Lista::Fechada,
+            alerta: Alerta::default(),
+            desdobra: Desdobra::pronta(),
             uso: Uso::Livre,
             foco: cx.focus_handle().tab_stop(true),
             foco_da_lista: cx.focus_handle(),
@@ -74,6 +82,11 @@ impl Seletor {
         cx.notify();
     }
 
+    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>) {
+        self.alerta.trocar(erro, cx);
+        cx.notify();
+    }
+
     pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.uso = Uso::Desativado(motivo.into());
         self.lista = Lista::Fechada;
@@ -89,6 +102,7 @@ impl Seletor {
         self.lista = Lista::Aberta {
             destaque: self.escolhida.or(Some(0)),
         };
+        self.desdobra = Desdobra::da_mao(janela, cx);
         self.foco_da_lista.focus(janela, cx);
         cx.notify();
     }
@@ -175,6 +189,8 @@ impl Seletor {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let limite = janela.viewport_size().height - px(2.0 * espaco::E8);
+        let (desdobra, agora) = (self.desdobra, agora(cx));
+        desdobra.acompanhar(self.opcoes.len(), janela, cx);
         let opcoes: Vec<_> = self
             .opcoes
             .iter()
@@ -182,6 +198,18 @@ impl Seletor {
             .map(|(indice, opcao)| {
                 let escolhida = self.escolhida == Some(indice);
                 let cor = cx.tema().texto_acento;
+                let conteudo = div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(espaco::E4))
+                    .child(if escolhida {
+                        Icone::Certo.desenhar(cor).into_any_element()
+                    } else {
+                        div().flex_none().size(px(altura::ICONE)).into_any_element()
+                    })
+                    .child(div().flex_1().min_w_0().truncate().child(opcao.clone()));
                 linha_da_lista(
                     ("opcao", indice),
                     Role::ListBoxOption,
@@ -190,34 +218,28 @@ impl Seletor {
                     cx,
                 )
                 .aria_selected(escolhida)
-                .gap(px(espaco::E4))
-                .child(if escolhida {
-                    Icone::Certo.desenhar(cor).into_any_element()
-                } else {
-                    div().flex_none().size(px(altura::ICONE)).into_any_element()
-                })
-                .child(div().flex_1().min_w_0().truncate().child(opcao.clone()))
+                .child(surgir(conteudo, desdobra.chegada_da_linha(indice, agora)))
                 .on_mouse_move(cx.listener(move |seletor, _, _, cx| {
                     seletor.destacar(Some(indice), cx);
                 }))
                 .on_click(cx.listener(move |seletor, _, janela, cx| {
                     seletor.confirmar(indice, janela, cx);
                 }))
+                .into_any_element()
             })
             .collect();
-        superficie(cx)
+        superficie(desdobra, cx)
             .id("lista")
             .role(Role::ListBox)
             .aria_label(self.nome.clone())
             .track_focus(&self.foco_da_lista)
             .w_full()
             .max_h(limite)
-            .overflow_y_scroll()
             .on_key_down(cx.listener(Self::teclar_aberto))
             .on_action(cx.listener(|seletor, _: &Fechar, janela, cx| {
                 seletor.fechar(janela, cx);
             }))
-            .children(opcoes)
+            .child(Rolavel::novo("opcoes", opcoes))
     }
 }
 
@@ -233,6 +255,11 @@ impl Render for Seletor {
         let aberto = self.lista != Lista::Fechada;
         let livre = self.uso.livre();
         let gatilho = Peca::nova("seletor", Role::ComboBox, self.nome.clone(), raio::CONTROLE)
+            .tons(Tons {
+                repouso: Some(tema.fundo.controle),
+                hover: Some(tema.fundo.controle_hover),
+                bicada: Some(tema.fundo.controle),
+            })
             .montar_com_foco(
                 com_estilo(div(), texto::CORPO_MEDIO),
                 &self.uso,
@@ -242,6 +269,9 @@ impl Render for Seletor {
             )
             .aria_value(mostrado.clone())
             .aria_expanded(aberto)
+            .when_some(self.alerta.frase(), |gatilho, erro| {
+                gatilho.aria_description(erro)
+            })
             .flex()
             .items_center()
             .gap(px(espaco::E4))
@@ -250,7 +280,6 @@ impl Render for Seletor {
             .pl(px(espaco::E8))
             .pr(px(espaco::E4))
             .rounded(px(raio::CONTROLE))
-            .bg(tinta(tema.fundo.controle))
             .child(
                 div()
                     .flex_1()
@@ -262,12 +291,14 @@ impl Render for Seletor {
             .child(Icone::Baixo.desenhar(tema.texto.medio))
             .when(livre, |gatilho| {
                 gatilho
-                    .hover(|gatilho| gatilho.bg(tinta(tema.fundo.controle_hover)))
                     .on_key_down(cx.listener(Self::teclar_fechado))
                     .on_click(cx.listener(|seletor, _, janela, cx| seletor.alternar(janela, cx)))
             });
-        let raiz = div().relative().w_full().child(gatilho);
-        match self.lista {
+        let raiz = div()
+            .relative()
+            .w_full()
+            .child(gatilho.children(self.alerta.contorno(raio::CONTROLE)));
+        let raiz = match self.lista {
             Lista::Fechada => raiz,
             Lista::Aberta { destaque } => {
                 let lista = self.lista_aberta(destaque, janela, cx);
@@ -281,6 +312,13 @@ impl Render for Seletor {
                     Camada::Menu,
                 ))
             }
-        }
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(espaco::E4))
+            .w_full()
+            .child(raiz)
+            .children(self.alerta.legenda(janela, cx))
     }
 }

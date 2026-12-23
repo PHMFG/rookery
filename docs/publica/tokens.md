@@ -22,3 +22,7 @@ let azul = Cor::hex(0x3366ff);
 assert_eq!(azul.com_opacidade(50).rgba(), 0x3366_ff80);
 assert!(azul.contraste(Cor::hex(0xffffff)) > 4.5);
 ```
+
+# Movimento
+
+`tempo` tem as durações, `curva` tem as cinco curvas e `frente` diz quantas células tem a faixa em que duas cores se misturam: 4 na peça pequena, 8 no botão e no painel, 16 na janela inteira. Uma `tempo::BATIDA` dura 1/30 de segundo, e a célula em movimento tem `celula::MOVIMENTO` de lado. Quem faz a conta é o `rookery-ui`.

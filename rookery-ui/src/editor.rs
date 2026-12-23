@@ -3,27 +3,53 @@ use std::ops::Range;
 use gpui::accesskit::ActionData;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, Action, App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle,
-    Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, KeyBinding,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Render, Role, ShapedLine, SharedString, StatefulInteractiveElement, Style, Styled,
-    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, px,
+    AccessibleAction, Action, App, AvailableSpace, Bounds, ClipboardItem, ContentMask, Context,
+    CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement,
+    KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    Pixels, Point, Render, Role, ScrollHandle, SharedString, Size, StatefulInteractiveElement,
+    Style, Styled, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, px,
     relative, size,
 };
 use rookery_tokens::{Cor, espaco, texto, traco};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
-use crate::edicao::{Alcance, Alvo, Edicao};
+use crate::edicao::{Alcance, Alvo, Edicao, Linhas};
+use crate::moldado::{Letra, Moldado};
 use crate::peca::Uso;
 use crate::teclado::Confirmar;
 
 const CONTEXTO: &str = "Editor";
+const CONTEXTO_DE_VARIAS: &str = "Editor Paragrafos";
+const EM_VARIAS: &str = "Editor && Paragrafos";
 
 actions!(
     editor,
     [EscolherTudo, Copiar, Recortar, Colar, Desfazer, Refazer]
 );
+
+actions!(paragrafos, [NovaLinha]);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Passo {
+    Acima,
+    Abaixo,
+    InicioDaLinha,
+    FimDaLinha,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
+#[action(namespace = paragrafos, no_json)]
+struct AndarNaTela {
+    passo: Passo,
+    alcance: Alcance,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
+#[action(namespace = paragrafos, no_json)]
+struct ApagarNaTela {
+    passo: Passo,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
 #[action(namespace = editor, no_json)]
@@ -83,6 +109,51 @@ pub(crate) fn ligar(cx: &mut App) {
         KeyBinding::new("cmd-shift-z", Refazer, Some(CONTEXTO)),
         KeyBinding::new("enter", Confirmar, Some(CONTEXTO)),
     ]);
+    ligar_varias_linhas(cx);
+}
+
+fn ligar_varias_linhas(cx: &mut App) {
+    for (mover, estender, passo) in [
+        ("up", "shift-up", Passo::Acima),
+        ("down", "shift-down", Passo::Abaixo),
+        ("home", "shift-home", Passo::InicioDaLinha),
+        ("end", "shift-end", Passo::FimDaLinha),
+        ("cmd-left", "cmd-shift-left", Passo::InicioDaLinha),
+        ("cmd-right", "cmd-shift-right", Passo::FimDaLinha),
+        ("ctrl-a", "ctrl-shift-a", Passo::InicioDaLinha),
+        ("ctrl-e", "ctrl-shift-e", Passo::FimDaLinha),
+    ] {
+        cx.bind_keys(
+            [(mover, Alcance::Mover), (estender, Alcance::Estender)].map(|(teclas, alcance)| {
+                KeyBinding::new(teclas, AndarNaTela { passo, alcance }, Some(EM_VARIAS))
+            }),
+        );
+    }
+    for (mover, estender, alvo) in [
+        ("cmd-up", "cmd-shift-up", Alvo::Inicio),
+        ("cmd-down", "cmd-shift-down", Alvo::Fim),
+    ] {
+        cx.bind_keys(
+            [(mover, Alcance::Mover), (estender, Alcance::Estender)].map(|(teclas, alcance)| {
+                KeyBinding::new(teclas, Andar { alvo, alcance }, Some(EM_VARIAS))
+            }),
+        );
+    }
+    for (teclas, passo) in [
+        ("cmd-backspace", Passo::InicioDaLinha),
+        ("ctrl-k", Passo::FimDaLinha),
+    ] {
+        cx.bind_keys([KeyBinding::new(
+            teclas,
+            ApagarNaTela { passo },
+            Some(EM_VARIAS),
+        )]);
+    }
+    cx.bind_keys([
+        KeyBinding::new("enter", NovaLinha, Some(EM_VARIAS)),
+        KeyBinding::new("shift-enter", NovaLinha, Some(EM_VARIAS)),
+        KeyBinding::new("cmd-enter", Confirmar, Some(EM_VARIAS)),
+    ]);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +169,7 @@ enum Mouse {
 }
 
 struct Desenho {
-    linha: ShapedLine,
+    texto: Moldado,
     area: Bounds<Pixels>,
 }
 
@@ -109,9 +180,13 @@ pub(crate) struct Editor {
     descricao: Option<SharedString>,
     exemplo: SharedString,
     edicao: Edicao,
+    linhas: Linhas,
     uso: Uso,
     mouse: Mouse,
     recuo: Pixels,
+    coluna: Option<Pixels>,
+    rolagem: ScrollHandle,
+    seguir_cursor: bool,
     desenho: Option<Desenho>,
 }
 
@@ -125,22 +200,39 @@ impl Focusable for Editor {
 
 impl Editor {
     pub fn novo(nome: SharedString, papel: Role, cx: &mut Context<Self>) -> Self {
+        Self::com_linhas(nome, papel, Linhas::Uma, cx)
+    }
+
+    pub fn com_linhas(
+        nome: SharedString,
+        papel: Role,
+        linhas: Linhas,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             foco: cx.focus_handle().tab_stop(true),
             papel,
             nome,
             descricao: None,
             exemplo: SharedString::default(),
-            edicao: Edicao::default(),
+            edicao: Edicao::nova("", linhas),
+            linhas,
             uso: Uso::Livre,
             mouse: Mouse::Solto,
             recuo: Pixels::ZERO,
+            coluna: None,
+            rolagem: ScrollHandle::new(),
+            seguir_cursor: false,
             desenho: None,
         }
     }
 
     pub fn foco(&self) -> &FocusHandle {
         &self.foco
+    }
+
+    pub fn rolagem(&self) -> &ScrollHandle {
+        &self.rolagem
     }
 
     pub fn texto(&self) -> &str {
@@ -164,7 +256,7 @@ impl Editor {
 
     pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>) {
         if self.edicao.texto() != texto {
-            self.edicao = Edicao::nova(texto);
+            self.edicao = Edicao::nova(texto, self.linhas);
             cx.notify();
         }
     }
@@ -181,19 +273,68 @@ impl Editor {
     }
 
     fn mudou(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        self.coluna = None;
+        self.seguir_cursor = true;
         janela.notify_text_input_changed(&self.foco);
         cx.emit(EventoDoEditor::Mudou);
         cx.notify();
     }
 
     fn andou(&mut self, janela: &Window, cx: &mut Context<Self>) {
+        self.seguir_cursor = true;
         janela.notify_text_selection_changed(&self.foco);
         cx.notify();
     }
 
     fn andar(&mut self, acao: &Andar, janela: &mut Window, cx: &mut Context<Self>) {
+        self.coluna = None;
         self.edicao.mover(acao.alvo, acao.alcance);
         self.andou(janela, cx);
+    }
+
+    fn destino_na_tela(&mut self, passo: Passo) -> Option<usize> {
+        let texto = &self.desenho.as_ref()?.texto;
+        let cursor = self.edicao.cursor();
+        let lugar = texto.lugar_de(cursor);
+        let coluna = self.coluna.unwrap_or(lugar.x);
+        let destino = match passo {
+            Passo::InicioDaLinha => texto.na_mesma_linha(cursor).start,
+            Passo::FimDaLinha => texto.na_mesma_linha(cursor).end,
+            Passo::Acima if lugar.y <= Pixels::ZERO => 0,
+            Passo::Acima => texto.indice_em(point(coluna, lugar.y - texto.linha())),
+            Passo::Abaixo if lugar.y + texto.linha() * 1.5 > texto.tamanho().height => {
+                self.edicao.texto().len()
+            }
+            Passo::Abaixo => texto.indice_em(point(coluna, lugar.y + texto.linha())),
+        };
+        self.coluna = matches!(passo, Passo::Acima | Passo::Abaixo).then_some(coluna);
+        Some(destino)
+    }
+
+    fn andar_na_tela(&mut self, acao: &AndarNaTela, janela: &mut Window, cx: &mut Context<Self>) {
+        if let Some(destino) = self.destino_na_tela(acao.passo) {
+            self.edicao.ir_para(destino, acao.alcance);
+            self.andou(janela, cx);
+        }
+    }
+
+    fn apagar_na_tela(&mut self, acao: &ApagarNaTela, janela: &mut Window, cx: &mut Context<Self>) {
+        if self.edicao.selecao().is_empty()
+            && let Some(destino) = self.destino_na_tela(acao.passo)
+        {
+            self.edicao.ir_para(destino, Alcance::Estender);
+        }
+        let sentido = match acao.passo {
+            Passo::Acima | Passo::InicioDaLinha => Alvo::LetraAnterior,
+            Passo::Abaixo | Passo::FimDaLinha => Alvo::LetraSeguinte,
+        };
+        self.edicao.apagar(sentido);
+        self.mudou(janela, cx);
+    }
+
+    fn nova_linha(&mut self, _: &NovaLinha, janela: &mut Window, cx: &mut Context<Self>) {
+        self.edicao.escrever(None, "\n");
+        self.mudou(janela, cx);
     }
 
     fn apagar(&mut self, acao: &Apagar, janela: &mut Window, cx: &mut Context<Self>) {
@@ -245,7 +386,8 @@ impl Editor {
     }
 
     fn apertar(&mut self, evento: &MouseDownEvent, janela: &mut Window, cx: &mut Context<Self>) {
-        let posicao = self.posicao_em(evento.position.x);
+        let posicao = self.posicao_em(evento.position);
+        self.coluna = None;
         match (evento.click_count, evento.modifiers.shift) {
             (2, _) => self.edicao.escolher_palavra(posicao),
             (3.., _) => self.edicao.escolher_tudo(),
@@ -257,36 +399,63 @@ impl Editor {
     }
 
     fn arrastar(&mut self, ate: Point<Pixels>, janela: &Window, cx: &mut Context<Self>) {
-        let posicao = self.posicao_em(ate.x);
+        let posicao = self.posicao_em(ate);
         self.edicao.ir_para(posicao, Alcance::Estender);
         self.andou(janela, cx);
     }
 
-    fn posicao_em(&self, x: Pixels) -> usize {
+    fn posicao_em(&self, ponto: Point<Pixels>) -> usize {
         self.desenho.as_ref().map_or(0, |desenho| {
+            let dentro = ponto - desenho.area.origin + point(self.recuo, Pixels::ZERO);
             desenho
-                .linha
-                .closest_index_for_x(x - desenho.area.left() + self.recuo)
+                .texto
+                .indice_em(dentro)
                 .min(self.edicao.texto().len())
         })
     }
 
-    fn acompanhar_cursor(&mut self, linha: &ShapedLine, largura: Pixels, janela: &Window) {
+    fn acompanhar_cursor(
+        &mut self,
+        texto: &Moldado,
+        area: Bounds<Pixels>,
+        janela: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let cursor = texto.lugar_de(self.edicao.cursor());
+        if self.linhas == Linhas::Varias {
+            if std::mem::take(&mut self.seguir_cursor) {
+                self.rolar_ate_o_cursor(area.top() + cursor.y, texto.linha(), cx);
+            }
+            return;
+        }
         if !self.foco.is_focused(janela) {
             self.recuo = Pixels::ZERO;
             return;
         }
         let traco = px(traco::MARCA);
-        let cursor = linha.x_for_index(self.edicao.cursor());
-        let maximo = (linha.width() + traco - largura).max(Pixels::ZERO);
+        let maximo = (texto.tamanho().width + traco - area.size.width).max(Pixels::ZERO);
         self.recuo = self
             .recuo
-            .max(cursor + traco - largura)
-            .min(cursor)
+            .max(cursor.x + traco - area.size.width)
+            .min(cursor.x)
             .clamp(Pixels::ZERO, maximo);
     }
 
-    fn formar(&self, janela: &Window, cx: &App) -> ShapedLine {
+    fn rolar_ate_o_cursor(&self, topo: Pixels, altura: Pixels, cx: &mut Context<Self>) {
+        let vista = self.rolagem.bounds();
+        let falta = if topo < vista.top() {
+            vista.top() - topo
+        } else {
+            (vista.bottom() - topo - altura).min(Pixels::ZERO)
+        };
+        if falta != Pixels::ZERO && vista.size.height > Pixels::ZERO {
+            let atual = self.rolagem.offset();
+            self.rolagem.set_offset(point(atual.x, atual.y + falta));
+            cx.notify();
+        }
+    }
+
+    fn formar(&self, largura: Pixels, letra: &Letra, janela: &Window, cx: &App) -> Moldado {
         let tema = cx.tema();
         let vazio = self.edicao.texto().is_empty();
         let conteudo = if vazio {
@@ -295,17 +464,18 @@ impl Editor {
             SharedString::from(self.edicao.texto().to_owned())
         };
         let trechos = if vazio {
-            vec![trecho(conteudo.len(), tema.texto.fraco, janela)]
+            vec![trecho(conteudo.len(), tema.texto.fraco, letra)]
         } else {
-            self.trechos(janela, cx)
+            self.trechos(letra, janela, cx)
         };
-        let tamanho = janela.text_style().font_size.to_pixels(janela.rem_size());
-        janela
-            .text_system()
-            .shape_line(conteudo, tamanho, &trechos, None)
+        let quebra = match self.linhas {
+            Linhas::Uma => None,
+            Linhas::Varias => Some((largura - px(traco::MARCA)).max(px(1.0))),
+        };
+        Moldado::novo(conteudo, &trechos, quebra, letra, janela)
     }
 
-    fn trechos(&self, janela: &Window, cx: &App) -> Vec<TextRun> {
+    fn trechos(&self, letra: &Letra, janela: &Window, cx: &App) -> Vec<TextRun> {
         let tema = cx.tema();
         let escolhida = self.edicao.selecao();
         let composta = self.edicao.composicao().unwrap_or_default();
@@ -327,7 +497,7 @@ impl Editor {
                 } else {
                     tema.texto.forte
                 };
-                let mut trecho = trecho(corte[1] - corte[0], cor, janela);
+                let mut trecho = trecho(corte[1] - corte[0], cor, letra);
                 if composta.contains(&corte[0]) {
                     trecho.underline = Some(UnderlineStyle {
                         color: Some(tinta(cor)),
@@ -341,10 +511,10 @@ impl Editor {
     }
 }
 
-fn trecho(tamanho: usize, cor: Cor, janela: &Window) -> TextRun {
+fn trecho(tamanho: usize, cor: Cor, letra: &Letra) -> TextRun {
     TextRun {
         len: tamanho,
-        font: janela.text_style().font(),
+        font: letra.fonte.clone(),
         color: tinta(cor),
         background_color: None,
         underline: None,
@@ -433,13 +603,11 @@ impl EntityInputHandler for Editor {
         _janela: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let linha = &self.desenho.as_ref()?.linha;
+        let texto = &self.desenho.as_ref()?.texto;
         let faixa = self.edicao.faixa_de_utf16(&faixa);
-        let x = |posicao| area.left() - self.recuo + linha.x_for_index(posicao);
-        Some(Bounds::from_corners(
-            point(x(faixa.start), area.top()),
-            point(x(faixa.end), area.bottom()),
-        ))
+        let inicio = area.origin - point(self.recuo, Pixels::ZERO);
+        let primeira = texto.faixas(&faixa, area.size.width).into_iter().next()?;
+        Some(primeira + inicio)
     }
 
     fn character_index_for_point(
@@ -448,7 +616,7 @@ impl EntityInputHandler for Editor {
         _janela: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let posicao = self.posicao_em(ponto.x);
+        let posicao = self.posicao_em(ponto);
         Some(self.edicao.faixa_em_utf16(&(0..posicao)).end)
     }
 
@@ -490,17 +658,27 @@ impl Render for Editor {
             .flex()
             .flex_1()
             .min_w_0()
-            .h_full()
-            .items_center()
             .px(px(espaco::E8))
-            .child(Linha {
+            .map(|peca| match self.linhas {
+                Linhas::Uma => peca.h_full().items_center(),
+                Linhas::Varias => peca
+                    .py(px(espaco::E4))
+                    .track_scroll(&self.rolagem)
+                    .overflow_y_scroll(),
+            })
+            .child(Folha {
                 editor: cx.entity(),
+                linhas: self.linhas,
             });
         if !self.uso.livre() {
             return editor.a11y_synthetic_children(|arvore| arvore.parent_node().set_disabled());
         }
+        let contexto = match self.linhas {
+            Linhas::Uma => CONTEXTO,
+            Linhas::Varias => CONTEXTO_DE_VARIAS,
+        };
         editor
-            .key_context(CONTEXTO)
+            .key_context(contexto)
             .track_focus(&self.foco)
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::andar))
@@ -512,6 +690,11 @@ impl Render for Editor {
             .on_action(cx.listener(Self::desfazer))
             .on_action(cx.listener(Self::refazer))
             .on_action(cx.listener(Self::confirmar))
+            .when(self.linhas == Linhas::Varias, |peca| {
+                peca.on_action(cx.listener(Self::andar_na_tela))
+                    .on_action(cx.listener(Self::apagar_na_tela))
+                    .on_action(cx.listener(Self::nova_linha))
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::apertar))
             .on_a11y_action(AccessibleAction::SetValue, {
                 let editor = cx.entity();
@@ -528,13 +711,14 @@ impl Render for Editor {
     }
 }
 
-struct Linha {
+struct Folha {
     editor: Entity<Editor>,
+    linhas: Linhas,
 }
 
-impl Element for Linha {
+impl Element for Folha {
     type RequestLayoutState = ();
-    type PrepaintState = ShapedLine;
+    type PrepaintState = Moldado;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -553,8 +737,24 @@ impl Element for Linha {
     ) -> (LayoutId, ()) {
         let mut estilo = Style::default();
         estilo.size.width = relative(1.0).into();
-        estilo.size.height = janela.line_height().into();
-        (janela.request_layout(estilo, [], cx), ())
+        if self.linhas == Linhas::Uma {
+            estilo.size.height = janela.line_height().into();
+            return (janela.request_layout(estilo, [], cx), ());
+        }
+        let (editor, letra) = (self.editor.clone(), Letra::atual(janela));
+        let medir = move |conhecido: Size<Option<Pixels>>,
+                          livre: Size<AvailableSpace>,
+                          janela: &mut Window,
+                          cx: &mut App| {
+            let largura = conhecido.width.unwrap_or(match livre.width {
+                AvailableSpace::Definite(largura) => largura,
+                AvailableSpace::MinContent | AvailableSpace::MaxContent => Pixels::MAX,
+            });
+            let texto = editor.read(cx).formar(largura, &letra, janela, cx);
+            size(largura, texto.tamanho().height)
+        };
+        estilo.flex_shrink = 0.0;
+        (janela.request_measured_layout(estilo, medir), ())
     }
 
     fn prepaint(
@@ -565,16 +765,20 @@ impl Element for Linha {
         _pedido: &mut (),
         janela: &mut Window,
         cx: &mut App,
-    ) -> ShapedLine {
-        let linha = self.editor.read(cx).formar(janela, cx);
-        self.editor.update(cx, |editor, _| {
-            editor.acompanhar_cursor(&linha, area.size.width, janela);
+    ) -> Moldado {
+        let letra = Letra::atual(janela);
+        let texto = self
+            .editor
+            .read(cx)
+            .formar(area.size.width, &letra, janela, cx);
+        self.editor.update(cx, |editor, cx| {
+            editor.acompanhar_cursor(&texto, area, janela, cx);
             editor.desenho = Some(Desenho {
-                linha: linha.clone(),
+                texto: texto.clone(),
                 area,
             });
         });
-        linha
+        texto
     }
 
     fn paint(
@@ -583,7 +787,7 @@ impl Element for Linha {
         _inspetor: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
         _pedido: &mut (),
-        linha: &mut ShapedLine,
+        texto: &mut Moldado,
         janela: &mut Window,
         cx: &mut App,
     ) {
@@ -594,51 +798,44 @@ impl Element for Linha {
         }
         self.seguir_mouse(janela, cx);
         janela.with_content_mask(Some(ContentMask { bounds: area }), |janela| {
-            self.pintar(area, linha, &foco, janela, cx);
+            self.pintar(area, texto, &foco, janela, cx);
         });
     }
 }
 
-impl Linha {
+impl Folha {
     fn pintar(
         &self,
         area: Bounds<Pixels>,
-        linha: &ShapedLine,
+        texto: &Moldado,
         foco: &FocusHandle,
         janela: &mut Window,
         cx: &mut App,
     ) {
         let tema = cx.tema();
         let editor = self.editor.read(cx);
-        let inicio = area.left() - editor.recuo;
+        let inicio = area.origin - point(editor.recuo, Pixels::ZERO);
         let escolhida = editor.edicao.selecao();
-        let cursor = inicio + linha.x_for_index(editor.edicao.cursor());
-        let vazio = editor.edicao.texto().is_empty();
+        let cursor = if editor.edicao.texto().is_empty() {
+            area.origin
+        } else {
+            inicio + texto.lugar_de(editor.edicao.cursor())
+        };
         if !escolhida.is_empty() {
             let cor = if janela.is_window_active() {
                 tema.acento
             } else {
                 tema.borda.sutil
             };
-            let marca = Bounds::from_corners(
-                point(inicio + linha.x_for_index(escolhida.start), area.top()),
-                point(inicio + linha.x_for_index(escolhida.end), area.bottom()),
-            );
-            janela.paint_quad(fill(marca, tinta(cor)));
+            for faixa in texto.faixas(&escolhida, area.size.width + editor.recuo) {
+                janela.paint_quad(fill(faixa + inicio, tinta(cor)));
+            }
         }
-        let _letra_sem_desenho = linha.paint(
-            point(inicio, area.top()),
-            janela.line_height(),
-            TextAlign::Left,
-            None,
-            janela,
-            cx,
-        );
+        texto.pintar(inicio, janela, cx);
         if foco.is_focused(janela) && janela.is_window_active() && escolhida.is_empty() {
-            let x = if vazio { area.left() } else { cursor };
             let traco = Bounds::new(
-                point(x.floor(), area.top()),
-                size(px(traco::MARCA), area.size.height),
+                point(cursor.x.floor(), cursor.y),
+                size(px(traco::MARCA), texto.linha()),
             );
             janela.paint_quad(fill(traco, tinta(tema.texto_acento)));
         }

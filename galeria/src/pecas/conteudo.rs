@@ -1,10 +1,11 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
-use rookery_tokens::{neutro, raio, texto};
+use rookery_tokens::{Cor, neutro, raio, texto};
 use rookery_ui::{
-    AreaDeSoltar, Botao, BotaoDeIcone, CartaoDeItem, ComTema, Divisor, Estado, Etiqueta, Icone,
-    Progresso, Propriedade, Texto, Vazio, tinta,
+    AmostraDeCor, AreaDeSoltar, BarraDeRolagem, Botao, BotaoDeIcone, CartaoDeItem, CartaoEmEspera,
+    ComTema, Divisor, Estado, Etiqueta, Icone, Paleta, Progresso, Propriedade, Rolagem, Texto,
+    Vazio, tinta,
 };
 
 use super::{com_largura, grupo, linha};
@@ -56,8 +57,11 @@ pub(super) fn pecas() -> impl IntoElement {
         linha("Texto e divisor", vec![com_largura(Frases)]),
         linha("Etiqueta", etiquetas()),
         linha("Propriedade", vec![com_largura(propriedades())]),
+        linha("Amostra de cor e paleta", cores()),
         linha("Progresso", progressos()),
         linha("Cartão de item", cartoes()),
+        linha("Cartão em espera", esperas()),
+        linha("Barra de rolagem", vec![rolagem()]),
         linha("Área de soltar e vazio", vec![area()]),
     ])
 }
@@ -87,6 +91,36 @@ fn propriedades() -> impl IntoElement {
             "Origem",
             "gralha-azul-no-alto-da-araucaria.heic",
         ))
+}
+
+fn cores() -> Vec<AnyElement> {
+    let paleta = [0x3A5F8A, 0x9CC4E4, 0xB08A3C, 0xE8C9A8, 0x4F7A4A, 0x101010].map(Cor::hex);
+    vec![
+        AmostraDeCor::nova("azul", paleta[0]).into_any_element(),
+        AmostraDeCor::nova("preta", paleta[5]).into_any_element(),
+        com_largura(Paleta::nova("paleta", paleta)),
+    ]
+}
+
+fn esperas() -> Vec<AnyElement> {
+    vec![
+        com_largura(CartaoEmEspera::novo("um", ALTURA_DA_FOTO).dizer("Procurando")),
+        com_largura(CartaoEmEspera::novo("dois", ALTURA_DA_FOTO)),
+    ]
+}
+
+fn rolagem() -> AnyElement {
+    let rolagem = Rolagem {
+        posicao: 40.0,
+        visivel: f64::from(ALTURA_DA_FOTO),
+        total: 3.0 * f64::from(ALTURA_DA_FOTO),
+    };
+    let lugar = div()
+        .relative()
+        .h(px(ALTURA_DA_FOTO))
+        .child(Foto)
+        .child(BarraDeRolagem::nova("barra", rolagem));
+    com_largura(lugar)
 }
 
 fn progressos() -> Vec<AnyElement> {

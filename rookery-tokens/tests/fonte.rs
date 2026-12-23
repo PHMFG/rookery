@@ -1,4 +1,6 @@
-use rookery_tokens::{Cor, Marca, Modo, Tema, altura, espaco, raio, tempo, texto};
+use rookery_tokens::{
+    Cor, Marca, Modo, Tema, altura, celula, curva, espaco, frente, raio, tempo, texto,
+};
 use serde_json::Value;
 
 fn fonte() -> Value {
@@ -75,6 +77,8 @@ fn medidas_sao_as_da_fonte() {
         (altura::CONTROLE, "altura/controle"),
         (altura::CONTROLE_GRANDE, "altura/controle-g"),
         (altura::ICONE, "altura/icone"),
+        (celula::MOVIMENTO, "celula/movimento"),
+        (celula::ICONE, "celula/icone"),
     ] {
         assert_eq!(f64::from(atual), numero(&fonte, caminho), "{caminho}");
     }
@@ -100,6 +104,43 @@ fn tempos_sao_os_da_fonte() {
             (milissegundos - numero(&fonte, caminho)).abs() < 0.01,
             "{caminho}"
         );
+    }
+}
+
+#[test]
+fn curvas_sao_as_da_fonte() {
+    let fonte = fonte();
+    for (atual, nome) in [
+        (curva::S, "s"),
+        (curva::FREADA, "freada"),
+        (curva::ARRANCADA, "arrancada"),
+        (curva::MOLA, "mola"),
+        (curva::MOLA_CURTA, "mola-curta"),
+    ] {
+        let escrita: Vec<f32> = fonte["curva"][nome]["$value"]
+            .as_array()
+            .expect(nome)
+            .iter()
+            .filter_map(|ponto| ponto.as_f64().map(|ponto| ponto as f32))
+            .collect();
+        assert_eq!(
+            [atual.x1, atual.y1, atual.x2, atual.y2],
+            escrita.as_slice(),
+            "{nome}"
+        );
+    }
+}
+
+#[test]
+fn frentes_sao_as_da_fonte() {
+    let fonte = fonte();
+    for (atual, nome) in [
+        (frente::PEQUENA, "pequena"),
+        (frente::MEDIA, "media"),
+        (frente::JANELA, "janela"),
+    ] {
+        let escrita = fonte["frente"][nome]["$value"].as_f64();
+        assert_eq!(Some(f64::from(atual)), escrita, "{nome}");
     }
 }
 

@@ -1,15 +1,17 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+    App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
 use rookery_tokens::{Cor, altura, raio};
 
-use crate::aparencia::{ComTema, tinta};
+use crate::aparencia::ComTema;
 use crate::botao::AoClicar;
+use crate::brilho::Brilho;
 use crate::dica::Dica;
 use crate::icone::Icone;
-use crate::peca::{Estado, Onde, Peca, Uso};
+use crate::movimento::fundo::Tons;
+use crate::peca::{Estado, Onde, Peca, Uso, parte};
 
 #[derive(IntoElement)]
 pub struct BotaoDeIcone {
@@ -19,8 +21,15 @@ pub struct BotaoDeIcone {
     nome: SharedString,
     onde: Onde,
     estado: Option<Estado>,
+    ao_ativar: AoAtivar,
     uso: Uso,
     ao_clicar: Option<AoClicar>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AoAtivar {
+    Trocar,
+    Brilhar,
 }
 
 struct Cores {
@@ -40,6 +49,7 @@ impl BotaoDeIcone {
             nome,
             onde: Onde::Painel,
             estado: None,
+            ao_ativar: AoAtivar::Trocar,
             uso: Uso::Livre,
             ao_clicar: None,
         }
@@ -57,6 +67,11 @@ impl BotaoDeIcone {
 
     pub fn estado(mut self, estado: Estado) -> Self {
         self.estado = Some(estado);
+        self
+    }
+
+    pub fn brilhar(mut self) -> Self {
+        self.ao_ativar = AoAtivar::Brilhar;
         self
     }
 
@@ -103,13 +118,33 @@ impl RenderOnce for BotaoDeIcone {
         let cores = self.cores(cx);
         let livre = self.uso.livre();
         let ativo = self.estado == Some(Estado::Ativo);
-        let (icone, cor) = if ativo {
+        let brilho = (self.ao_ativar == AoAtivar::Brilhar).then(|| {
+            let estado = self.estado.unwrap_or_default();
+            Brilho::em(parte(&self.id, "brilho"), estado, janela, cx)
+        });
+        let cheio = brilho.map_or(ativo, |brilho| brilho.cheia);
+        let (icone, cor) = if cheio {
             (self.icone.cheio(), cores.icone_ativo)
         } else {
             (self.icone, cores.icone)
         };
+        let tema = cx.tema();
+        let tons = if ativo {
+            Tons {
+                repouso: Some(cores.ativo),
+                hover: None,
+                bicada: Some(cores.hover),
+            }
+        } else {
+            Tons {
+                repouso: None,
+                hover: Some(cores.hover),
+                bicada: Some(cores.ativo),
+            }
+        };
         Peca::nova(self.id, Role::Button, self.nome, raio::CONTROLE)
             .onde(self.onde)
+            .tons(tons)
             .montar(div(), &self.uso, janela, cx)
             .when_some(self.estado, |peca, estado| {
                 peca.aria_toggled(match estado {
@@ -123,14 +158,11 @@ impl RenderOnce for BotaoDeIcone {
             .justify_center()
             .size(px(altura::CONTROLE))
             .rounded(px(raio::CONTROLE))
-            .when(ativo, |peca| peca.bg(tinta(cores.ativo)))
             .child(icone.desenhar(cor))
+            .children(brilho.and_then(|brilho| brilho.fagulhas(tema.fundo.inverso, tema.acento)))
             .when(livre, |peca| {
                 peca.tooltip_show_delay(Dica::espera(cx))
                     .tooltip(self.dica.ao_passar())
-                    .when(!ativo, |peca| {
-                        peca.hover(|peca| peca.bg(tinta(cores.hover)))
-                    })
                     .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
             })
     }

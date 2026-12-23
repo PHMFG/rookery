@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent,
@@ -7,6 +8,7 @@ use gpui::{
     Styled, TestAppContext, VisualTestContext, Window, div, px,
 };
 use rookery_tokens::{Marca, Modo};
+use rookery_ui::Movimento;
 use serde_json::Value;
 
 type Desenho = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
@@ -32,8 +34,18 @@ pub fn montar<E: IntoElement + 'static>(
     cx: &mut TestAppContext,
     preparar: impl FnOnce(&mut Window, &mut App) -> Box<dyn Fn(&mut Window, &mut App) -> E>,
 ) -> &mut VisualTestContext {
+    let cx = montar_sem_leitor(cx, preparar);
+    cx.simulate_accessibility_activation();
+    cx
+}
+
+pub fn montar_sem_leitor<E: IntoElement + 'static>(
+    cx: &mut TestAppContext,
+    preparar: impl FnOnce(&mut Window, &mut App) -> Box<dyn Fn(&mut Window, &mut App) -> E>,
+) -> &mut VisualTestContext {
     cx.update(|cx| {
         rookery_ui::iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+        rookery_ui::trocar_movimento(cx, Movimento::Reduzido);
     });
     let (_, cx) = cx.add_window_view(|janela, cx| {
         let desenhar = preparar(janela, cx);
@@ -42,8 +54,28 @@ pub fn montar<E: IntoElement + 'static>(
         }
     });
     cx.update(|janela, _| janela.activate_window());
-    cx.simulate_accessibility_activation();
     cx
+}
+
+pub fn com_movimento(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| rookery_ui::trocar_movimento(cx, Movimento::Completo));
+    cx.run_until_parked();
+}
+
+pub fn quadros_pedidos(cx: &mut VisualTestContext) -> usize {
+    let pedidos = cx.update(|janela, cx| janela.simulate_next_frame(cx));
+    cx.run_until_parked();
+    pedidos
+}
+
+pub fn passar(cx: &mut VisualTestContext, tempo: Duration) {
+    let quadro = Duration::from_millis(8);
+    let mut passou = Duration::ZERO;
+    while passou < tempo {
+        cx.executor().advance_clock(quadro);
+        passou += quadro;
+        quadros_pedidos(cx);
+    }
 }
 
 pub fn desenhar<E: IntoElement + 'static>(
@@ -145,6 +177,10 @@ impl No {
 
     pub fn valor(&self) -> &str {
         self.aria("value").as_str().unwrap_or_default()
+    }
+
+    pub fn numero(&self) -> Option<f64> {
+        self.aria("numeric_value").as_f64()
     }
 
     pub fn descricao(&self) -> &str {

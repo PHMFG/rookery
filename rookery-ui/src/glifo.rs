@@ -1,5 +1,5 @@
-use gpui::{App, Bounds, IntoElement, Pixels, Styled, Window, canvas, fill, point, px, size};
-use rookery_tokens::{Cor, celula};
+use gpui::{Bounds, Pixels, Window, fill, point, size};
+use rookery_tokens::Cor;
 
 use crate::aparencia::tinta;
 
@@ -17,23 +17,10 @@ impl Glifo {
         Self { linhas }
     }
 
-    fn cheias(self) -> impl Iterator<Item = (usize, usize)> {
+    pub(crate) fn cheias(self) -> impl Iterator<Item = (usize, usize)> {
         (0..LADO)
             .flat_map(|linha| (0..LADO).map(move |coluna| (coluna, linha)))
             .filter(move |(coluna, linha)| self.linhas[*linha] >> (LADO - 1 - coluna) & 1 == 1)
-    }
-
-    pub(crate) fn desenhar(self, lado: f32, cor: Cor) -> impl IntoElement {
-        canvas(
-            |_, _, _| (),
-            move |area, (), janela, _: &mut App| self.pintar(area, cor, janela),
-        )
-        .flex_none()
-        .size(px(lado))
-    }
-
-    pub(crate) fn na_placa(self, cor: Cor) -> impl IntoElement {
-        self.desenhar(celula::MOVIMENTO * LADO as f32, cor)
     }
 
     pub(crate) fn pintar(self, area: Bounds<Pixels>, cor: Cor, janela: &mut Window) {

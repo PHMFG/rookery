@@ -1,12 +1,11 @@
 use gpui::{
-    App, ClipboardItem, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
+    App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use rookery_tokens::{espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
-use crate::camada::{Camada, Posicao, suspender};
-use crate::dica::balao;
+use crate::copia::{Copia, copiar, resposta};
 use crate::medida;
 use crate::peca::{Peca, Uso, parte};
 
@@ -15,11 +14,6 @@ pub struct Propriedade {
     id: ElementId,
     nome: SharedString,
     valor: SharedString,
-}
-
-enum Copia {
-    Nenhuma,
-    Feita { _some: Task<()> },
 }
 
 impl Propriedade {
@@ -36,26 +30,11 @@ impl Propriedade {
     }
 }
 
-fn copiar(copia: &Entity<Copia>, valor: &SharedString, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(valor.to_string()));
-    copia.update(cx, |copia, cx| {
-        let some = cx.spawn(async move |copia, cx| {
-            cx.background_executor().timer(medida::COPIADO).await;
-            let _peca_saiu = copia.update(cx, |copia, cx| {
-                *copia = Copia::Nenhuma;
-                cx.notify();
-            });
-        });
-        *copia = Copia::Feita { _some: some };
-        cx.notify();
-    });
-}
-
 impl RenderOnce for Propriedade {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
-        let copia = janela.use_keyed_state(parte(&self.id, "copia"), cx, |_, _| Copia::Nenhuma);
-        let copiado = matches!(copia.read(cx), Copia::Feita { .. });
+        let copia = Copia::da(parte(&self.id, "copia"), janela, cx);
+        let resposta = resposta(&copia, tema.texto_acento, janela, cx);
         let valor = self.valor.clone();
         let botao = Peca::nova(
             self.id,
@@ -81,13 +60,7 @@ impl RenderOnce for Propriedade {
                 .child(self.valor),
         )
         .on_click(move |_, _, cx| copiar(&copia, &valor, cx))
-        .children(copiado.then(|| {
-            suspender(
-                balao("Copiado".into(), None, cx),
-                Posicao::Abaixo,
-                Camada::Aviso,
-            )
-        }));
+        .children(resposta);
         com_estilo(div(), texto::CORPO_MEDIO)
             .flex()
             .w_full()
