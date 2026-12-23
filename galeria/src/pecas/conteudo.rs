@@ -52,17 +52,22 @@ impl RenderOnce for Frases {
     }
 }
 
-pub(super) fn pecas() -> impl IntoElement {
+pub(super) fn itens() -> impl IntoElement {
     grupo(vec![
         linha("Texto e divisor", vec![com_largura(Frases)]),
         linha("Etiqueta", etiquetas()),
         linha("Propriedade", vec![com_largura(propriedades())]),
-        linha("Amostra de cor e paleta", cores()),
-        linha("Progresso", progressos()),
+        linha("Cor e paleta", cores()),
         linha("Cartão de item", cartoes()),
+    ])
+}
+
+pub(super) fn esperas_e_vazio() -> impl IntoElement {
+    grupo(vec![
+        linha("Progresso", progressos()),
         linha("Cartão em espera", esperas()),
         linha("Barra de rolagem", vec![rolagem()]),
-        linha("Área de soltar e vazio", vec![area()]),
+        linha("Área de soltar", vec![area()]),
     ])
 }
 

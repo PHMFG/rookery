@@ -27,7 +27,7 @@ Palavras soltas procuram no nome, nas etiquetas e na nota. Acento e maiúscula n
 | `sem:etiqueta`, `sem:pasta` | `without:` | O que ainda não foi organizado |
 | `em:lixeira` | `in:trash` | Procura na lixeira |
 
-Um filtro com um valor que não existe vira um aviso com a dica do que escrever. Cada app decide se mostra a dica ou se recusa a busca. Algo que parece filtro e não é, como `12:30`, é procurado como texto.
+Um filtro com um valor que não existe entra em `Escrito::avisos`, com o que a pessoa escreveu e a `dica` do que escrever. Cada app decide se mostra a dica ou se recusa a busca. Algo que parece filtro e não é, como `12:30`, é procurado como texto.
 
 `com_palavras` monta a consulta inteira. `so_filtros` deixa as palavras de fora, para elas irem à pesquisa por significado.
 
