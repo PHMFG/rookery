@@ -328,7 +328,7 @@ impl Biblioteca {
 - **Vista:** `trocar_vista` passa do mosaico para a lista, uma linha por item. `mostrar_legendas` põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
 - **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
-- **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`.
+- **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Foto` de um item que vai sair, peça antes.
 - **Trocar o que aparece:** `trocar_acervo` mostra outra lista e limpa a seleção. Para guardar a escolha, monte a `Selecao` com as posições novas e passe por `trocar_selecao`.
 - **Posição:** `revelar` traz um item para a tela. `rolagem`, `rolagem_maxima` e `rolar_ate` tratam a posição em pontos.
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.

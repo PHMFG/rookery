@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gpui::accesskit::{self, NodeId};
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement, IntoElement, Pixels, Role,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, Pixels, Role,
     StatefulInteractiveElement, Styled, Window, div,
 };
 
@@ -36,6 +36,17 @@ impl Mosaico {
             .find(|pintura| em_foco == Some(pintura.indice))
             .map(|pintura| item_em_foco(pintura, self.acervo.nome(pintura.indice), total));
         (falados, atual)
+    }
+
+    fn escolher_pelo_leitor(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
+        self.foco.focus(janela, cx);
+        if self.ja_desenhou_este_acervo() {
+            self.pousar_em(indice, cx, |escolha| escolha.so(indice));
+        }
+    }
+
+    fn ja_desenhou_este_acervo(&self) -> bool {
+        self.primeiro_visivel.is_some()
     }
 }
 
@@ -101,8 +112,61 @@ pub(super) fn ouvir_cliques(mosaico: &Entity<Mosaico>, falados: &[Falado], janel
         let (mosaico, indice) = (mosaico.clone(), falado.indice);
         janela.on_a11y_action(chave, accesskit::Action::Click, move |_, janela, cx| {
             mosaico.update(cx, |mosaico, cx| {
-                mosaico.foco.focus(janela, cx);
-                mosaico.pousar_em(indice, cx, |escolha| escolha.so(indice));
+                mosaico.escolher_pelo_leitor(indice, janela, cx);
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use std::sync::Arc;
+
+    use gpui::TestAppContext;
+    use rookery_tokens::{Marca, Modo, neutro};
+
+    use super::*;
+    use crate::mosaico::{Acervo, Quadro};
+    use crate::selecao::Selecao;
+
+    struct Quadrados(usize);
+
+    impl Acervo for Quadrados {
+        fn total(&self) -> usize {
+            self.0
+        }
+
+        fn quadro(&self, _indice: usize) -> Quadro {
+            Quadro {
+                largura: 1.0,
+                altura: 1.0,
+                cor: neutro::N300,
+            }
+        }
+
+        fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    #[gpui::test]
+    fn clique_do_leitor_antes_do_desenho_nao_escolhe_outro_item(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::iniciar(cx, Marca::NEUTRA, Modo::Claro))
+            .expect("as fontes vêm no pacote");
+        let (mosaico, cx) = cx.add_window_view(|_, cx| Mosaico::novo(Arc::new(Quadrados(5)), cx));
+        cx.update(|janela, cx| {
+            mosaico.update(cx, |mosaico, cx| {
+                mosaico.escolher_pelo_leitor(4, janela, cx);
+                assert_eq!(*mosaico.selecao(), Selecao::so(4));
+                mosaico.excluir(&Selecao::so(0), Arc::new(Quadrados(4)), cx);
+                mosaico.escolher_pelo_leitor(4, janela, cx);
+                assert!(mosaico.selecao().vazia(), "a lista nova só vai até o 3");
+            });
+        });
+        cx.update(|janela, cx| {
+            mosaico.update(cx, |mosaico, cx| {
+                mosaico.escolher_pelo_leitor(3, janela, cx);
+                assert_eq!(*mosaico.selecao(), Selecao::so(3));
             });
         });
     }

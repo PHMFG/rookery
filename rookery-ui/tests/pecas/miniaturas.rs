@@ -3,10 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext, Context, Entity, HeadlessAppContext, NoopTextSystem, px, size,
+    AnyWindowHandle, AppContext, Context, Entity, HeadlessAppContext, InputEvent, Modifiers,
+    MouseButton, MouseDownEvent, MouseUpEvent, NoopTextSystem, px, size,
 };
 use image::{ImageFormat, Rgb, RgbImage};
-use rookery_tokens::{Marca, Modo, neutro};
+use rookery_tokens::{Cor, Marca, Modo};
 use rookery_ui::{Acervo, Mosaico, Movimento, Quadro, Selecao, Vista, iniciar, trocar_movimento};
 
 use crate::pintor::PintorDeFotos;
@@ -32,11 +33,11 @@ impl Acervo for Coloridas {
         self.fotos.len()
     }
 
-    fn quadro(&self, _indice: usize) -> Quadro {
+    fn quadro(&self, indice: usize) -> Quadro {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: Cor::hex(u32::from(self.fotos[indice]) << 16),
         }
     }
 
@@ -101,6 +102,37 @@ impl Prova {
     fn mudar(&mut self, mudanca: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>)) {
         self.cx.update(|cx| self.mosaico.update(cx, mudanca));
         self.esperar();
+    }
+
+    fn mudar_e_clicar_antes_do_desenho(
+        &mut self,
+        indice: usize,
+        mudanca: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>),
+    ) -> Vec<usize> {
+        let mosaico = &self.mosaico;
+        self.cx
+            .update_window(self.janela, |_, janela, cx| {
+                let foto = mosaico.read(cx).foto(indice);
+                let position = foto.expect("o item está na tela").origem().center();
+                mosaico.update(cx, mudanca);
+                let aperta = MouseDownEvent {
+                    position,
+                    modifiers: Modifiers::default(),
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    first_mouse: false,
+                };
+                let solta = MouseUpEvent {
+                    position,
+                    modifiers: Modifiers::default(),
+                    button: MouseButton::Left,
+                    click_count: 1,
+                };
+                janela.dispatch_event(aperta.to_platform_input(), cx);
+                janela.dispatch_event(solta.to_platform_input(), cx);
+                mosaico.read(cx).selecao().indices().collect()
+            })
+            .expect("a janela está aberta")
     }
 
     fn trocar_acervo(&mut self, fotos: impl IntoIterator<Item = u8>) {
@@ -247,4 +279,57 @@ fn trocar_o_acervo_deixa_cada_foto_no_proprio_item() {
         prova.trocar_acervo([7, 8, 1]);
         prova.na_tela()
     });
+}
+
+#[test]
+fn excluir_duas_vezes_antes_do_desenho_deixa_cada_foto_no_proprio_item() {
+    conferir(&[4, 5], |vista, movimento| {
+        let mut prova = Prova::nova(1..=5, vista, movimento);
+        prova.mudar(|mosaico, cx| {
+            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
+            mosaico.excluir(&Selecao::so(0), Coloridas::novas(4..=5), cx);
+        });
+        prova.na_tela()
+    });
+}
+
+#[test]
+fn excluir_e_farejar_antes_do_desenho_deixa_cada_foto_no_proprio_item() {
+    conferir(&[3, 5], |vista, movimento| {
+        let mut prova = Prova::nova(1..=5, vista, movimento);
+        prova.mudar(|mosaico, cx| {
+            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
+            mosaico.farejar(Coloridas::novas([3, 5]), |novo| Some(novo * 2), cx);
+        });
+        prova.na_tela()
+    });
+}
+
+#[test]
+fn foto_espera_o_desenho_depois_de_trocar_a_lista() {
+    for movimento in MOVIMENTOS {
+        let mut prova = Prova::nova(1..=5, Vista::Mosaico, movimento);
+        prova.mudar(|mosaico, cx| {
+            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
+            assert!((0..5).all(|indice| mosaico.foto(indice).is_none()));
+        });
+        assert_eq!(prova.na_tela(), [3, 4, 5], "{movimento:?}");
+    }
+}
+
+#[test]
+fn clique_antes_do_desenho_nao_escolhe_outro_item() {
+    for (vista, movimento) in VISTAS
+        .into_iter()
+        .flat_map(|vista| MOVIMENTOS.map(|movimento| (vista, movimento)))
+    {
+        let mut prova = Prova::nova(1..=5, vista, movimento);
+        let escolhidos = prova.mudar_e_clicar_antes_do_desenho(1, |mosaico, cx| {
+            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=5), cx);
+        });
+        assert!(
+            escolhidos.is_empty() || escolhidos == [0],
+            "{vista:?} {movimento:?}: o clique foi na foto 2 e escolheu {escolhidos:?}"
+        );
+    }
 }
