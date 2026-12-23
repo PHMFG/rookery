@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use comum::{abrir, abrir_como, guardar_texto, imagem, pasta, texto};
 use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Erro, Gesto, ItemId, Porta, Regra};
+use rusqlite::Connection;
 
 fn etiquetas(biblioteca: &Biblioteca, item: ItemId) -> Vec<String> {
     biblioteca
@@ -295,6 +296,27 @@ fn desfazer_nao_passa_por_cima_do_que_outro_app_mudou() {
     assert_eq!(leitor.ficha(item).unwrap().nome, "de-dois.txt");
     assert_eq!(um.desfazer().unwrap(), Gesto::Anotar);
     assert_eq!(leitor.ficha(item).unwrap().nota, "");
+}
+
+#[test]
+fn historico_completa_o_limite_quando_ha_gestos_de_uma_versao_mais_nova() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
+    for nome in ["b.txt", "c.txt", "d.txt"] {
+        biblioteca.renomear(item, nome).unwrap();
+    }
+    Connection::open(dentro.path().join("rookery.db"))
+        .unwrap()
+        .execute("UPDATE operacao SET gesto = 200 WHERE numero > 2", [])
+        .unwrap();
+    let leitor = biblioteca.leitor().unwrap();
+    let gestos = |limite| -> Vec<Gesto> {
+        let historico = leitor.historico(limite).unwrap();
+        historico.iter().map(|operacao| operacao.gesto).collect()
+    };
+    assert_eq!(gestos(1), [Gesto::Renomear]);
+    assert_eq!(gestos(9), [Gesto::Renomear, Gesto::Guardar]);
 }
 
 #[test]
