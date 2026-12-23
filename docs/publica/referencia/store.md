@@ -73,6 +73,7 @@ impl Biblioteca {
 }
 impl Biblioteca {
     pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro>;
+    pub fn renomear_varios(&mut self, nomes: &[(ItemId, impl AsRef<str>)]) -> Result<(), Erro>;
     pub fn anotar(&mut self, item: ItemId, nota: &str) -> Result<(), Erro>;
     pub fn avaliar(&mut self, itens: &[ItemId], avaliacao: Avaliacao) -> Result<(), Erro>;
     pub fn dizer_de_onde_veio(&mut self, item: ItemId, endereco: &str) -> Result<(), Erro>;

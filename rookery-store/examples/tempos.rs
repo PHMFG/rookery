@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
 use rookery_store::{
-    Autor, Avaliacao, Biblioteca, Consulta, Erro, Ordenacao, Quais, Regra, Rigor, Tipo, examinar,
+    Autor, Avaliacao, Biblioteca, Consulta, Erro, ItemId, Ordenacao, Quais, Regra, Rigor, Tipo,
+    examinar,
 };
 
 const RODADAS: u32 = 15;
@@ -33,6 +34,7 @@ fn main() -> Result<(), Erro> {
     biblioteca.desfazer()?;
     escrever("desfazer 10 mil avaliações", desfazer.elapsed());
     biblioteca.refazer()?;
+    medir_nomes_novos(&mut biblioteca, &itens[..itens.len() / 10])?;
     let leitor = biblioteca.leitor()?;
     let casos = [
         ("tudo", vec![]),
@@ -82,6 +84,27 @@ fn main() -> Result<(), Erro> {
             inicio.elapsed(),
         );
     }
+    Ok(())
+}
+
+fn medir_nomes_novos(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Result<(), Erro> {
+    let nomes: Vec<_> = itens
+        .iter()
+        .zip(1..)
+        .map(|(item, numero)| (*item, format!("Viagem {numero:05}.jpg")))
+        .collect();
+    let renomear = Instant::now();
+    biblioteca.renomear_varios(&nomes)?;
+    escrever(
+        &format!("renomear {} itens", nomes.len()),
+        renomear.elapsed(),
+    );
+    let desfazer = Instant::now();
+    biblioteca.desfazer()?;
+    escrever(
+        &format!("desfazer {} nomes", nomes.len()),
+        desfazer.elapsed(),
+    );
     Ok(())
 }
 
