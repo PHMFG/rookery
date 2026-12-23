@@ -1,0 +1,81 @@
+mod comum;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use comum::{abrir, arquivos, guardar_texto, pasta};
+use rookery_store::{Avaliacao, Biblioteca, Consulta, Regra, Rigor, examinar};
+
+fn publicadas() -> Vec<PathBuf> {
+    let guardadas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../testes/bibliotecas");
+    let mut pastas: Vec<PathBuf> = fs::read_dir(guardadas)
+        .unwrap()
+        .map(|entrada| entrada.unwrap().path())
+        .filter(|caminho| caminho.is_dir())
+        .collect();
+    pastas.sort();
+    pastas
+}
+
+fn copiar(origem: &Path, destino: &Path) {
+    for arquivo in arquivos(origem) {
+        let novo = destino.join(arquivo.strip_prefix(origem).unwrap());
+        fs::create_dir_all(novo.parent().unwrap()).unwrap();
+        fs::copy(&arquivo, novo).unwrap();
+    }
+}
+
+fn em_cada_versao(provar: impl Fn(&Path, Biblioteca)) {
+    let publicadas = publicadas();
+    assert!(!publicadas.is_empty());
+    for origem in publicadas {
+        let dentro = pasta();
+        copiar(&origem, dentro.path());
+        provar(dentro.path(), abrir(dentro.path()));
+    }
+}
+
+#[test]
+fn biblioteca_de_cada_versao_publicada_abre_sem_problema() {
+    em_cada_versao(|pasta, biblioteca| {
+        drop(biblioteca);
+        let exame = examinar(pasta, Rigor::Completo, &|_, _| {}).unwrap();
+        assert_eq!(exame.problemas, []);
+    });
+}
+
+#[test]
+fn nada_do_que_a_pessoa_organizou_se_perde_ao_mudar_de_versao() {
+    em_cada_versao(|_, biblioteca| {
+        let leitor = biblioteca.leitor().unwrap();
+        assert_eq!(leitor.quantos().unwrap(), 4);
+        let gralha = Consulta::default().com(Regra::Etiqueta("azul".into()));
+        let itens = leitor.identificadores(&gralha).unwrap();
+        let ficha = leitor.ficha(itens[0]).unwrap();
+        assert_eq!(ficha.nome, "gralha.png");
+        assert_eq!(ficha.nota, "Vista no alto da araucária");
+        assert_eq!(ficha.endereco, "https://exemplo.com/gralha");
+        assert_eq!(ficha.avaliacao, Avaliacao::MAIOR);
+        assert_eq!(ficha.etiquetas.len(), 2);
+        assert_eq!(leitor.pastas().unwrap().len(), 2);
+        let salvas = leitor.consultas_salvas().unwrap();
+        assert_eq!(salvas[0].nome, "Imagens do Paraná");
+        assert_eq!(leitor.contar(&salvas[0].consulta).unwrap(), 3);
+        let largura = leitor.dado("exemplar", "largura").unwrap();
+        assert_eq!(largura.as_deref(), Some(b"320".as_slice()));
+        let entradas = leitor.procurar(&gralha).unwrap();
+        assert!(leitor.miniatura(entradas[0].ordem).unwrap().is_some());
+    });
+}
+
+#[test]
+fn biblioteca_de_versao_antiga_continua_aceitando_gravacao() {
+    em_cada_versao(|_, mut biblioteca| {
+        let item = guardar_texto(&mut biblioteca, "novo.txt", "novo");
+        biblioteca.etiquetar(&[item], &["Paraná"]).unwrap();
+        biblioteca.desfazer().unwrap();
+        let leitor = biblioteca.leitor().unwrap();
+        assert!(leitor.ficha(item).unwrap().etiquetas.is_empty());
+        assert_eq!(leitor.quantos().unwrap(), 5);
+    });
+}

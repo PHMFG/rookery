@@ -30,3 +30,7 @@ rookery-store = { workspace = true, optional = true }
 rookery-tokens = { workspace = true, optional = true }
 rookery-ui = { workspace = true, optional = true }
 rookery-update = { workspace = true, optional = true }
+
+[dev-dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true

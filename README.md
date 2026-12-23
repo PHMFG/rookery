@@ -36,7 +36,9 @@ A interface não conhece os dados, e os dados não conhecem a interface. Quem un
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/marca/icones/tarefa-escuro.svg"><img src="docs/marca/icones/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-Em construção, ainda sem versão publicada. Todas as partes da tabela acima já funcionam.
+A primeira versão, 0.1.0, está pronta para os apps usarem. O guia de [`rookery`](docs/publica/rookery.md) mostra como começar um.
+
+Em um M5 Pro, com 100 mil itens, a janela abre com as miniaturas em menos de meio segundo e tudo se move a 120 quadros por segundo. Parada, ela usa perto de 80 MB; rolando, até 170 MB, e a maior parte é da placa de vídeo.
 
 O que ainda falta:
 
