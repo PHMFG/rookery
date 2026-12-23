@@ -5,6 +5,7 @@ use std::env;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
 
@@ -15,6 +16,30 @@ const PASTA_DO_FILHO: &str = "ROOKERY_PASTA_DO_FILHO";
 const QUEDAS: &str = "ROOKERY_QUEDAS";
 const QUEDAS_PADRAO: usize = 100;
 const BIBLIOTECAS: usize = 8;
+const LIMITE_DE_ESPERA: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy)]
+enum Momento {
+    Abrindo,
+    Gravando,
+}
+
+impl Momento {
+    fn da_queda(numero: usize) -> Self {
+        if numero.is_multiple_of(2) {
+            Self::Abrindo
+        } else {
+            Self::Gravando
+        }
+    }
+
+    fn sinal(self) -> &'static str {
+        match self {
+            Self::Abrindo => "abrindo",
+            Self::Gravando => "guardou",
+        }
+    }
+}
 
 #[test]
 fn filho_que_grava_ate_ser_fechado() {
@@ -22,8 +47,9 @@ fn filho_que_grava_ate_ser_fechado() {
         return;
     };
     let raiz = Path::new(&raiz);
-    let mut biblioteca = abrir_como(&raiz.join("biblioteca"), Autor::tela("filho"));
     let mut saida = std::io::stdout();
+    writeln!(saida, "\nabrindo").unwrap();
+    let mut biblioteca = abrir_como(&raiz.join("biblioteca"), Autor::tela("filho"));
     for numero in 0..u64::MAX {
         let conteudo = format!("{}-{numero}", std::process::id()).repeat(20_000);
         let origem = texto(raiz, "origem.txt", &conteudo);
@@ -64,7 +90,7 @@ fn derrubar(quedas: usize, semente: usize) -> usize {
     let (mut guardados, mut etiquetados) = (HashSet::new(), HashSet::new());
     for queda in 0..quedas {
         let tempo = Duration::from_micros(((queda * 7_919 + semente * 104_729) % 40_000) as u64);
-        for linha in viver_e_cair(raiz.path(), tempo) {
+        for linha in viver_e_cair(raiz.path(), Momento::da_queda(queda + semente), tempo) {
             match linha.split_once(' ') {
                 Some(("guardou", item)) => guardados.insert(
                     item.parse::<ItemId>()
@@ -96,7 +122,7 @@ fn derrubar(quedas: usize, semente: usize) -> usize {
     guardados.len()
 }
 
-fn viver_e_cair(raiz: &Path, depois_da_primeira: Duration) -> Vec<String> {
+fn viver_e_cair(raiz: &Path, momento: Momento, depois: Duration) -> Vec<String> {
     let mut filho = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
         .args(["--exact", "filho_que_grava_ate_ser_fechado", "--nocapture"])
         .env(PASTA_DO_FILHO, raiz)
@@ -105,12 +131,32 @@ fn viver_e_cair(raiz: &Path, depois_da_primeira: Duration) -> Vec<String> {
         .spawn()
         .expect("o teste prepara o que precisa");
     let saida = BufReader::new(filho.stdout.take().expect("o teste prepara o que precisa"));
-    let leitura =
-        thread::spawn(move || saida.lines().map_while(Result::ok).collect::<Vec<String>>());
-    thread::sleep(Duration::from_millis(12) + depois_da_primeira);
+    let (contar, contadas) = channel();
+    let leitura = thread::spawn(move || {
+        saida
+            .lines()
+            .map_while(Result::ok)
+            .try_for_each(|linha| contar.send(linha))
+    });
+    let mut linhas = Vec::new();
+    while !linhas
+        .last()
+        .is_some_and(|linha: &String| linha.starts_with(momento.sinal()))
+    {
+        let linha = contadas
+            .recv_timeout(LIMITE_DE_ESPERA)
+            .expect("a biblioteca abre de novo depois de cada queda");
+        linhas.push(linha);
+    }
+    thread::sleep(depois);
     filho.kill().expect("o teste prepara o que precisa");
     filho.wait().expect("o teste prepara o que precisa");
-    leitura.join().expect("o teste prepara o que precisa")
+    linhas.extend(contadas);
+    leitura
+        .join()
+        .expect("o teste prepara o que precisa")
+        .expect("o teste prepara o que precisa");
+    linhas
 }
 
 fn conferir(biblioteca: &Path, guardados: &HashSet<ItemId>, etiquetados: &HashSet<ItemId>) {
