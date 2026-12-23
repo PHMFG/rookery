@@ -20,6 +20,7 @@ mod leitura;
 mod limpeza;
 mod migracao;
 mod mudancas;
+mod nomes;
 mod organizacao;
 mod original;
 mod paralelo;
@@ -48,6 +49,7 @@ pub use leitura::{
 };
 pub use limpeza::{Limpeza, PRAZO_DA_LIXEIRA};
 pub use migracao::Formato;
+pub use nomes::Nomes;
 pub use organizacao::Avaliacao;
 pub use paralelo::{Progresso, em_paralelo};
 pub use preparo::{LADO_DA_MINIATURA, Preparado};

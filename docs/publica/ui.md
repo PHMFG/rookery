@@ -367,7 +367,7 @@ impl Biblioteca {
 - **Colunas:** `trocar_coluna` muda a largura mínima, de 120 a 320.
 - **Nome:** o leitor de tela lê `Acervo::nome`. Sem ele, lê a posição do item.
 
-As ações de um item aparecem com o mouse sobre ele ou, pelo teclado, no item em foco. O mosaico chama a função de novo a cada desenho, então o botão mostra o estado do momento:
+As ações de um item aparecem com o mouse sobre ele ou, pelo teclado, no item em foco. O mosaico chama a função de novo a cada desenho, então o botão mostra o estado do momento. Ela recebe a posição do item na lista, e a posição muda quando a lista muda. Por isso o exemplo guarda o número de cada foto e só usa a posição para achá-lo:
 
 ```no_run
 use std::collections::HashSet;
@@ -384,26 +384,39 @@ struct Album {
 }
 
 impl Album {
-    fn novo(fotos: Arc<dyn Acervo>, janela: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn novo(
+        fotos: Arc<dyn Acervo>,
+        numeros: Entity<Vec<u32>>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let favoritos = cx.new(|_| HashSet::new());
-        let entradas = [ItemDeMenu::novo("Favorito").into(), ItemDeMenu::novo("Apagar").into()];
-        let menu = cx.new(|cx| Menu::novo("Ações do item", entradas, cx));
+        let alvo = cx.new(|_| Vec::new());
+        let apagadas = alvo.clone();
+        let apagar = ItemDeMenu::novo("Apagar").ao_escolher(move |_, cx| {
+            println!("apagar as fotos {:?}", apagadas.read(cx));
+        });
+        let menu = cx.new(|cx| Menu::novo("Ações do item", [apagar.into()], cx));
         let (marcados, opcoes) = (favoritos.clone(), menu.clone());
+        let (na_lista, clicada) = (numeros.clone(), alvo.clone());
         let mosaico = cx.new(|cx| {
             Mosaico::novo(fotos, cx).com_acoes(move |indice, cx| {
-                let estado = if marcados.read(cx).contains(&indice) {
+                let Some(foto) = na_lista.read(cx).get(indice).copied() else {
+                    return Vec::new();
+                };
+                let estado = if marcados.read(cx).contains(&foto) {
                     Estado::Ativo
                 } else {
                     Estado::Comum
                 };
-                let (marcados, opcoes) = (marcados.clone(), opcoes.clone());
+                let (marcados, opcoes, clicada) = (marcados.clone(), opcoes.clone(), clicada.clone());
                 vec![
                     BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
                         .estado(estado)
                         .ao_clicar(move |_, _, cx| {
                             marcados.update(cx, |marcados, cx| {
-                                if !marcados.remove(&indice) {
-                                    marcados.insert(indice);
+                                if !marcados.remove(&foto) {
+                                    marcados.insert(foto);
                                 }
                                 cx.notify();
                             });
@@ -411,6 +424,7 @@ impl Album {
                     BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações").ao_clicar(
                         move |clique, janela, cx| {
                             let ponto = clique.position();
+                            clicada.update(cx, |alvo, _| *alvo = vec![foto]);
                             opcoes.update(cx, |menu, cx| menu.abrir_em(ponto, janela, cx));
                         },
                     ),
@@ -421,8 +435,13 @@ impl Album {
             album.mosaico.update(cx, |_, cx| cx.notify());
         })
         .detach();
-        cx.subscribe_in(&mosaico, janela, |album, _, evento, janela, cx| {
+        cx.subscribe_in(&mosaico, janela, move |album, mosaico, evento, janela, cx| {
             if let EventoDoMosaico::PediuMenu(ponto) = evento {
+                let numeros = numeros.read(cx);
+                let escolhidas = mosaico.read(cx).selecao().indices();
+                let escolhidas = escolhidas.filter_map(|indice| numeros.get(indice).copied());
+                let escolhidas = escolhidas.collect();
+                alvo.update(cx, |alvo, _| *alvo = escolhidas);
                 album
                     .menu
                     .update(cx, |menu, cx| menu.abrir_em(*ponto, janela, cx));
@@ -443,7 +462,9 @@ impl Render for Album {
 }
 ```
 
-- Clicar em uma ação não escolhe nem abre o item. Tab leva do item às ações dele, e shift Tab volta.
+- Clicar em uma ação não escolhe nem abre o item. Se ela abrir um menu, diga ao menu qual é o item, como faz "Mais ações". A seleção pode ser outra.
+- Ao trocar a lista, troque também os números. Um clique que começou na lista antiga não faz nada na nova.
+- Tab leva do item às ações dele, e shift Tab volta. Ao fechar o menu ou o diálogo que a ação abriu, o teclado volta para ela. Se o item saiu, volta para o mosaico.
 - As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
 - Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
 - Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.

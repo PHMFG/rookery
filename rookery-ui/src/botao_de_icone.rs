@@ -88,6 +88,17 @@ impl BotaoDeIcone {
         self
     }
 
+    pub(crate) fn so_se(mut self, pode: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
+        self.ao_clicar = self.ao_clicar.take().map(|acao| -> AoClicar {
+            Box::new(move |clique, janela, cx| {
+                if pode(janela, cx) {
+                    acao(clique, janela, cx);
+                }
+            })
+        });
+        self
+    }
+
     fn cores(&self, cx: &App) -> Cores {
         let tema = cx.tema();
         match self.onde {

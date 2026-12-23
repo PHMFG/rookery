@@ -442,14 +442,7 @@ impl Leitor {
         let mut busca = self.conexao.prepare_cached(&sql)?;
         let mut linhas = busca.query(params_from_iter(valores))?;
         while let Some(linha) = linhas.next()? {
-            receber(Entrada {
-                ordem: linha.get(0)?,
-                largura: medida(linha.get(1)?),
-                altura: medida(linha.get(2)?),
-                cor: separar(linha.get(3)?),
-                tipo: Tipo::do_codigo(linha.get(4)?),
-                situacao: Situacao::do_codigo(linha.get(5)?),
-            });
+            receber(entrada_da_linha(linha)?);
         }
         Ok(())
     }
@@ -505,6 +498,17 @@ impl Leitor {
         let lista = busca.query_map([valor], ler)?.collect::<Result<_, _>>()?;
         Ok(lista)
     }
+}
+
+pub(crate) fn entrada_da_linha(linha: &Row<'_>) -> rusqlite::Result<Entrada> {
+    Ok(Entrada {
+        ordem: linha.get(0)?,
+        largura: medida(linha.get(1)?),
+        altura: medida(linha.get(2)?),
+        cor: separar(linha.get(3)?),
+        tipo: Tipo::do_codigo(linha.get(4)?),
+        situacao: Situacao::do_codigo(linha.get(5)?),
+    })
 }
 
 pub(crate) fn identidade(conexao: &Connection) -> Result<BibliotecaId, Erro> {

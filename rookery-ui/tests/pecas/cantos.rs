@@ -1,12 +1,18 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Bounds, Context, Entity, Focusable, Modifiers, ParentElement, Pixels, Point,
-    ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Bounds, Context, Entity, Focusable, InputEvent, Modifiers, MouseButton,
+    MouseUpEvent, ParentElement, Pixels, Point, ScrollDelta, ScrollEvent, Styled, TestAppContext,
+    VisualTestContext, div, point, px,
 };
 use rookery_tokens::neutro;
-use rookery_ui::{Acervo, BotaoDeIcone, EventoDoMosaico, Icone, Mosaico, Quadro, Selecao, Vista};
+use rookery_ui::{
+    Acervo, BotaoDeIcone, Dialogo, EventoDoMosaico, Icone, ItemDeMenu, Menu, Mosaico, Quadro,
+    Selecao, Vista,
+};
 
 use crate::apoio::{Diario, arvore, clicar_em, montar, quadros_pedidos, teclar};
 
@@ -39,6 +45,7 @@ impl Acervo for ComSelo {
 struct Prova<'a> {
     mosaico: Entity<Mosaico>,
     fatos: Diario,
+    avisos: Rc<Cell<usize>>,
     cx: &'a mut VisualTestContext,
 }
 
@@ -78,17 +85,25 @@ impl Prova<'_> {
 }
 
 fn provar(cx: &mut TestAppContext, total: usize) -> Prova<'_> {
-    let fatos = Diario::default();
-    let (cliques, eventos) = (fatos.clone(), fatos.clone());
+    let (fatos, avisos) = (Diario::default(), Rc::<Cell<usize>>::default());
+    let (cliques, eventos, contados) = (fatos.clone(), fatos.clone(), Rc::clone(&avisos));
     let mut guardado = None;
     let cx = montar(cx, |janela, cx| {
+        let dialogo = cx.new(|cx| Dialogo::novo("Apagar?", "Não volta.", "Apagar", cx));
+        let perguntar = dialogo.clone();
+        let apagar = ItemDeMenu::novo("Tirar da pasta").ao_escolher(move |janela, cx| {
+            perguntar.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+        });
+        let menu = cx.new(|cx| Menu::novo("Ações do item", [apagar.into()], cx));
+        let opcoes = menu.clone();
         let mosaico = cx.new(|cx| {
             Mosaico::novo(Arc::new(ComSelo(total)), cx).com_acoes(move |indice, _| {
                 let cliques = cliques.clone();
                 vec![
                     BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
                         .ao_clicar(move |_, _, _| cliques.anotar(format!("favorito {indice}"))),
-                    BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações"),
+                    BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações")
+                        .ao_clicar(Menu::alternador(&opcoes)),
                 ]
             })
         });
@@ -98,13 +113,22 @@ fn provar(cx: &mut TestAppContext, total: usize) -> Prova<'_> {
             }
         })
         .detach();
+        cx.observe(&mosaico, move |_, _| contados.set(contados.get() + 1))
+            .detach();
         mosaico.focus_handle(cx).focus(janela, cx);
         guardado = Some(mosaico.clone());
-        Box::new(move |_, _| div().w(px(600.0)).h(px(400.0)).child(mosaico.clone()))
+        Box::new(move |_, _| {
+            div()
+                .w(px(600.0))
+                .child(div().h(px(400.0)).child(mosaico.clone()))
+                .child(menu.clone())
+                .child(dialogo.clone())
+        })
     });
     Prova {
         mosaico: guardado.expect("o mosaico foi montado"),
         fatos,
+        avisos,
         cx,
     }
 }
@@ -206,4 +230,105 @@ fn o_leitor_de_tela_diz_o_selo_e_a_tela_parada_nao_pede_quadros(cx: &mut TestApp
     assert_eq!(arvore.no("ListBoxOption", "Item 2").descricao(), "0:12");
     assert_eq!(arvore.no("ListBoxOption", "Item 1").descricao(), "");
     assert_eq!(quadros_pedidos(prova.cx), 0);
+}
+
+#[gpui::test]
+fn trocar_a_lista_com_a_acao_apertada_nao_age_em_outro_item(cx: &mut TestAppContext) {
+    let trocas: [fn(&mut Prova<'_>); 2] = [
+        |prova| {
+            prova.cx.update(|janela, cx| {
+                prova.mosaico.update(cx, |mosaico, cx| {
+                    mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
+                });
+            });
+        },
+        |prova| {
+            prova.mudar(|mosaico, cx| {
+                mosaico.excluir(&Selecao::so(0), Arc::new(ComSelo(299)), cx);
+            });
+        },
+    ];
+    for trocar in trocas {
+        let mut prova = provar(cx, 300);
+        prova.passar_em(2);
+        let estrela = na_estrela(prova.foto(2));
+        prova.passar_no_ponto(estrela);
+        let sem_teclas = Modifiers::default();
+        prova
+            .cx
+            .simulate_mouse_down(estrela, MouseButton::Left, sem_teclas);
+        trocar(&mut prova);
+        prova.cx.run_until_parked();
+        prova
+            .cx
+            .simulate_mouse_up(estrela, MouseButton::Left, sem_teclas);
+        assert_eq!(prova.fatos.fatos(), Vec::<String>::new());
+        clicar_em(prova.cx, estrela, 1);
+        assert_eq!(prova.fatos.fatos(), ["favorito 2"]);
+    }
+}
+
+#[gpui::test]
+fn soltar_antes_de_a_lista_nova_aparecer_nao_age_no_item_da_antiga(cx: &mut TestAppContext) {
+    let mut prova = provar(cx, 300);
+    prova.passar_em(2);
+    let position = na_estrela(prova.foto(2));
+    prova.passar_no_ponto(position);
+    prova
+        .cx
+        .simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+    prova.cx.update(|janela, cx| {
+        prova.mosaico.update(cx, |mosaico, cx| {
+            mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
+        });
+        let soltou = MouseUpEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 1,
+            ..MouseUpEvent::default()
+        };
+        janela.dispatch_event(soltou.to_platform_input(), cx);
+    });
+    assert_eq!(prova.fatos.fatos(), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn fechar_o_menu_da_acao_devolve_o_teclado_ao_botao(cx: &mut TestAppContext) {
+    let mut prova = provar(cx, 300);
+    teclar(prova.cx, "right right tab tab enter");
+    assert_eq!(arvore(prova.cx).nome_em_foco(), "Tirar da pasta");
+    assert_eq!(prova.com_acoes().as_deref(), Some("Item 2"));
+    teclar(prova.cx, "escape");
+    assert_eq!(arvore(prova.cx).nome_em_foco(), "Mais ações");
+    teclar(prova.cx, "enter enter");
+    assert_eq!(arvore(prova.cx).nome_em_foco(), "Apagar");
+    teclar(prova.cx, "escape");
+    assert_eq!(arvore(prova.cx).nome_em_foco(), "Mais ações");
+    teclar(prova.cx, "shift-tab shift-tab right");
+    assert_eq!(prova.escolhidos(), [2]);
+}
+
+#[gpui::test]
+fn se_o_item_sai_com_o_menu_aberto_o_teclado_volta_ao_mosaico(cx: &mut TestAppContext) {
+    let mut prova = provar(cx, 300);
+    teclar(prova.cx, "right right tab tab enter");
+    prova.mudar(|mosaico, cx| {
+        mosaico.excluir(&Selecao::so(1), Arc::new(ComSelo(299)), cx);
+    });
+    teclar(prova.cx, "escape right");
+    assert_eq!(prova.escolhidos().len(), 1);
+}
+
+#[gpui::test]
+fn o_mouse_so_pede_desenho_quando_as_acoes_mudam_de_item(cx: &mut TestAppContext) {
+    for vista in [Vista::Mosaico, Vista::Lista] {
+        let mut prova = provar(cx, 300);
+        prova.mudar(|mosaico, cx| mosaico.trocar_vista(vista, cx));
+        prova.passar_em(2);
+        let (antes, meio) = (prova.avisos.get(), prova.foto(2).center());
+        for passo in 0..10 {
+            prova.passar_no_ponto(meio + point(px(passo as f32), px(0.0)));
+        }
+        assert_eq!(prova.avisos.get(), antes, "{vista:?}");
+    }
 }

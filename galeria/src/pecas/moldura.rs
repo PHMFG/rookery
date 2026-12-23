@@ -53,7 +53,7 @@ impl Render for Exemplo {
                     .estado(Estado::Ativo),
             )
             .na_barra(ItemDeNavegacao::novo("entrada", Icone::Entrada, "Entrada").contagem("8"))
-            .inspetor(Propriedade::nova("formato", "Formato", "PNG"))
+            .inspetor(Propriedade::nova("formato", "Formato", "JPG"))
             .ao_recolher(move |_, cx| {
                 exemplo.update(cx, |exemplo, cx| exemplo.mostrar(PorCima::Nada, cx));
             });
