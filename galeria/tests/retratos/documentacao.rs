@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use gpui::{AnyView, App, AppContext, Window};
 use rookery_ui::{Acervo, Vista};
 
-use crate::arquivos::{em_png, sem_sobra_embaixo};
+use crate::arquivos::{em_imagem, sem_sobra_embaixo};
 use crate::movimentos::fotos::Aves;
 use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{album, com_aves, com_aviso, com_dialogo, com_menu, fotografar, tiras};
@@ -39,9 +39,10 @@ fn ilustrar_pecas(pasta: &Path) {
         for (imagem, sufixo) in fotografar((COLUNA_DO_TEXTO, SOBRA), move |janela, cx| {
             cx.new(|cx| Pecas::novas(assuntos, janela, cx)).into()
         }) {
-            em_png(
+            em_imagem(
                 &sem_sobra_embaixo(&imagem, MARGEM_EMBAIXO),
-                &pasta.join(format!("{nome}-{sufixo}.png")),
+                pasta,
+                &format!("{nome}-{sufixo}"),
             );
         }
     }
@@ -71,7 +72,7 @@ fn ilustrar_uma(
     montar: fn(&mut Window, &mut App) -> AnyView,
 ) {
     for (imagem, sufixo) in fotografar(tamanho, montar) {
-        em_png(&imagem, &pasta.join(format!("{nome}-{sufixo}.png")));
+        em_imagem(&imagem, pasta, &format!("{nome}-{sufixo}"));
     }
 }
 
@@ -84,7 +85,7 @@ fn ilustrar_o_exemplo(pasta: &Path) {
     for (imagem, sufixo) in fotografar((1040.0, 640.0), move |janela, cx| {
         album::raiz(caminhos.0.clone(), caminhos.1.clone(), janela, cx).into()
     }) {
-        em_png(&imagem, &pasta.join(format!("exemplo-{sufixo}.png")));
+        em_imagem(&imagem, pasta, &format!("exemplo-{sufixo}"));
     }
 }
 
@@ -92,10 +93,7 @@ fn guardar_aves(fotos: &Path) {
     fs::create_dir(fotos).expect("a pasta temporária aceita escrita");
     let aves = Aves::novas(0..FOTOS);
     for indice in 0..FOTOS {
-        let nome = aves
-            .nome(indice)
-            .replace(".png", &format!("-{}.png", indice + 1));
-        let foto = aves.miniatura(indice).expect("a ave é desenhada na hora");
-        fs::write(fotos.join(nome), foto).expect("a pasta temporária aceita escrita");
+        let foto = aves.miniatura(indice).expect("a foto vem com a galeria");
+        fs::write(fotos.join(aves.nome(indice)), foto).expect("a pasta temporária aceita escrita");
     }
 }

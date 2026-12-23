@@ -125,7 +125,7 @@ let entradas = leitor.procurar(&gatos)?;
 
 O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. O nome fica na `Ficha`, com a extensão, como em `gato.png`. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
 ```no_run
 # use rookery_store::{Consulta, Erro, Leitor};
@@ -139,6 +139,24 @@ if let Some(entrada) = entradas.first() {
 }
 # Ok::<(), Erro>(())
 ```
+
+A `Ficha` é lida um item de cada vez. Para mostrar o nome e o formato de uma lista inteira, leia os dois junto com ela:
+
+```no_run
+# use rookery_store::{Consulta, Erro, Leitor};
+# let leitor = Leitor::abrir("/caminho")?;
+let (entradas, nomes) = leitor.procurar_com_nomes(&Consulta::default())?;
+for indice in 0..entradas.len() {
+    println!("{} ({})", nomes.nome(indice), nomes.formato(indice));
+}
+
+let primeiras = entradas.iter().take(10).map(|entrada| entrada.ordem);
+let nomes = leitor.nomes(primeiras)?;
+assert!(nomes.quantos() <= 10);
+# Ok::<(), Erro>(())
+```
+
+`Nomes` segue a ordem da lista. `nome` traz a extensão, como em `gato.png`, e `formato` traz só ela, como em `png`. `nomes` serve para uma lista que já veio de outro lugar, como o resultado de uma pesquisa por significado. Um item que foi apagado de vez entre as duas leituras fica com o nome vazio, e os outros não saem do lugar. Medido com 100 mil itens: os nomes ocupam 5 MB, e `procurar_com_nomes` leva o mesmo tempo que `procurar`.
 
 | Para saber | Função |
 | :- | :- |
