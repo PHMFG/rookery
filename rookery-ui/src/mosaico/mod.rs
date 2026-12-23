@@ -127,6 +127,7 @@ struct Tela {
 
 pub struct Mosaico {
     acervo: Arc<dyn Acervo>,
+    lista: usize,
     arranjo: Option<Arranjo>,
     vista: Vista,
     legenda: Legenda,
@@ -159,6 +160,8 @@ pub struct Mosaico {
     em_destaque: Option<usize>,
     foco: FocusHandle,
     foco_das_acoes: FocusHandle,
+    foco_da_acao: Option<FocusHandle>,
+    em_acao: bool,
 }
 
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
@@ -173,6 +176,7 @@ impl Mosaico {
     pub fn novo(acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) -> Self {
         Self {
             acervo,
+            lista: 0,
             arranjo: None,
             vista: Vista::default(),
             legenda: Legenda::default(),
@@ -205,6 +209,8 @@ impl Mosaico {
             em_destaque: None,
             foco: cx.focus_handle().tab_stop(true),
             foco_das_acoes: cx.focus_handle(),
+            foco_da_acao: None,
+            em_acao: false,
         }
     }
 
@@ -626,7 +632,7 @@ impl Mosaico {
 
 impl Render for Mosaico {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let moldura = div().relative().size_full();
+        let moldura = div().relative().size_full().overflow_hidden();
         let falados = Falados::default();
         let a_dizer = Rc::clone(&falados);
         let area = div()
