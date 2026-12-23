@@ -219,7 +219,7 @@ for grupo in leitor.repetidos()? {
 
 Os `itens` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais antigo para o mais novo. O primeiro costuma ser o que vale a pena manter. Os grupos com itens mais novos vêm antes.
 
-A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela.
+A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `repetidos` pode mostrar só os `Iguais`, e `preparar_repetidos` responde com `Erro::Banco`. `rookery repair` refaz esse arquivo a partir dos originais.
 
 **`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. A mesma foto em HEIC e em JPEG pode não ser achada quando usa cores amplas, como o Display P3 do iPhone. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
 
@@ -241,11 +241,11 @@ biblioteca.desfazer()?;
 | Dado | Como é somado |
 | :- | :- |
 | Pastas e etiquetas | As de todos |
-| Nota | A de cada um, uma embaixo da outra, sem repetir |
+| Nota | A de cada um, uma embaixo da outra. A que já está inteira na outra não se repete |
 | Avaliação | A maior |
 | Endereço de onde veio | O próprio. Se estiver vazio, o do outro |
 
-O nome não muda. É uma operação só, e um `desfazer` devolve todos como estavam. Se um item já estiver na lixeira, a resposta é `Erro::ItemInexistente` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usos` antes, como em "Saber quem usa um item".
+O nome não muda. É uma operação só, e um `desfazer` devolve todos como estavam. Se outro app mexeu em um dos itens depois disso, `refazer` responde `Erro::MudouDepois` e nada muda: chame `juntar` de novo, para levar também o que ele escreveu. Se um item já estiver na lixeira, a resposta é `Erro::ItemInexistente` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usos` antes, como em "Saber quem usa um item".
 
 # Saber o que os outros mudaram
 
