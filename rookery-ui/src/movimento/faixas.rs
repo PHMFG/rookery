@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Celula {
     pub coluna: usize,
@@ -12,16 +14,25 @@ pub(crate) struct Faixa {
     pub linhas: usize,
 }
 
-pub(crate) fn juntar(
-    (colunas, linhas): (usize, usize),
+#[cfg(test)]
+fn juntar((colunas, linhas): (usize, usize), acesa: impl Fn(Celula) -> bool) -> Vec<Faixa> {
+    juntar_na_janela(0..colunas, 0..linhas, acesa)
+}
+
+pub(crate) fn juntar_na_janela(
+    colunas: Range<usize>,
+    linhas: Range<usize>,
     acesa: impl Fn(Celula) -> bool,
 ) -> Vec<Faixa> {
+    if colunas.is_empty() || linhas.is_empty() {
+        return Vec::new();
+    }
     let mut prontas = Vec::new();
     let mut abertas: Vec<Faixa> = Vec::new();
-    for linha in 0..linhas {
+    for linha in linhas {
         let mut seguem = Vec::with_capacity(abertas.len());
         let mut acima = abertas.into_iter().peekable();
-        for trecho in trechos(colunas, linha, &acesa) {
+        for trecho in trechos(colunas.clone(), linha, &acesa) {
             while let Some(passada) = acima.next_if(|faixa| faixa.coluna < trecho.coluna) {
                 prontas.push(passada);
             }
@@ -43,17 +54,18 @@ pub(crate) fn juntar(
 }
 
 fn trechos(
-    colunas: usize,
+    colunas: Range<usize>,
     linha: usize,
     acesa: &impl Fn(Celula) -> bool,
 ) -> impl Iterator<Item = Faixa> {
-    let mut coluna = 0;
+    let mut coluna = colunas.start;
+    let fim = colunas.end;
     std::iter::from_fn(move || {
-        while coluna < colunas && !acesa(Celula { coluna, linha }) {
+        while coluna < fim && !acesa(Celula { coluna, linha }) {
             coluna += 1;
         }
         let inicio = coluna;
-        while coluna < colunas && acesa(Celula { coluna, linha }) {
+        while coluna < fim && acesa(Celula { coluna, linha }) {
             coluna += 1;
         }
         (coluna > inicio).then(|| Faixa {

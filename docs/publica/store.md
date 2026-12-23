@@ -115,7 +115,7 @@ let entradas = leitor.procurar(&gatos)?;
 
 O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha. O resto vem quando for preciso:
+`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
 ```no_run
 # use rookery_store::{Consulta, Erro, Leitor};

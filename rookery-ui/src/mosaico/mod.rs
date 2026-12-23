@@ -5,6 +5,7 @@ mod laco;
 mod movimentos;
 mod pilha;
 mod pintura;
+mod preparo;
 mod trocas;
 
 use std::collections::{HashMap, VecDeque};
@@ -40,12 +41,12 @@ use gestos::{Apertado, ouvir_laco};
 use laco::Laco;
 use movimentos::{Chegadas, Despedida, Mudanca};
 use pintura::{Dizeres, Marca, Pintura, escrever, pintar_item, pintar_laco};
+use preparo::Preparo;
 
 const CONTEXTO: &str = "Mosaico";
 const COLUNA_INICIAL: f32 = 180.0;
 const COLUNA_MINIMA: f32 = 120.0;
 const COLUNA_MAXIMA: f32 = 320.0;
-const TELAS_DE_FOLGA: f64 = 0.5;
 const ABERTURAS_POR_VEZ: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,6 +123,8 @@ pub struct Mosaico {
     a_soltar: Vec<Miniatura>,
     vistos: Vec<Visto>,
     chegadas: Chegadas,
+    preparo: Preparo,
+    repouso: Task<()>,
     pousos: HashMap<usize, Marcha>,
     mudanca: Option<Mudanca>,
     despedida: Option<Despedida>,
@@ -162,6 +165,8 @@ impl Mosaico {
             a_soltar: Vec::new(),
             vistos: Vec::new(),
             chegadas: Chegadas::default(),
+            preparo: Preparo::default(),
+            repouso: Task::ready(()),
             pousos: HashMap::new(),
             mudanca: None,
             despedida: None,
@@ -308,10 +313,19 @@ impl Mosaico {
     pub fn rolar_ate(&mut self, posicao: f64, cx: &mut Context<Self>) {
         let nova = posicao.clamp(0.0, self.rolagem_maxima());
         if nova != self.rolagem {
+            self.preparo.rolou(self.rolagem, nova, agora(cx));
             self.rolagem = nova;
             self.chegadas.rolou(agora(cx));
+            self.soltar_quando_parar(cx);
             cx.notify();
         }
+    }
+
+    fn soltar_quando_parar(&mut self, cx: &mut Context<Self>) {
+        self.repouso = cx.spawn(async move |mosaico, cx| {
+            cx.background_executor().timer(preparo::REPOUSO).await;
+            let _janela_fechou = mosaico.update(cx, |_, cx| cx.notify());
+        });
     }
 
     fn arrumar(
@@ -333,12 +347,12 @@ impl Mosaico {
         };
         let inicio = self.rolagem - MARGEM;
         let fim = inicio + self.altura_da_janela;
-        let folga = self.altura_da_janela * TELAS_DE_FOLGA;
+        let faixa = self.preparo.faixa(inicio..fim, agora(cx));
         let mut visiveis: Vec<Lugar> = arranjo.disposicao.na_faixa(inicio..fim).collect();
         visiveis.sort_unstable_by_key(|lugar| lugar.indice);
         let proximos: Vec<usize> = arranjo
             .disposicao
-            .na_faixa(inicio - folga..fim + folga)
+            .na_faixa(faixa)
             .map(|lugar| lugar.indice)
             .collect();
         self.aproveitar_sobras(&proximos);

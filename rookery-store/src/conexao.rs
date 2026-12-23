@@ -58,6 +58,19 @@ pub(crate) fn abrir_para_ler(pasta: &Path) -> Result<Connection, Erro> {
     Ok(conexao)
 }
 
+pub(crate) fn abrir_para_vigiar(pasta: &Path) -> Result<Connection, Erro> {
+    let conexao = Connection::open_with_flags(
+        caminho_do_banco(pasta),
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conexao.busy_timeout(ESPERA)?;
+    conexao.execute_batch(
+        "PRAGMA main.cache_size = -16;
+         PRAGMA query_only = ON;",
+    )?;
+    Ok(conexao)
+}
+
 pub(crate) fn abrir_so_o_banco(pasta: &Path) -> Result<Connection, Erro> {
     let conexao = Connection::open_with_flags(
         caminho_do_banco(pasta),
