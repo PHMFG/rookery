@@ -23,7 +23,7 @@ use crate::previa::Foto;
 
 use blocos::{Abrir, Base, Endereco, Grade, Pontos, lado_da_base};
 use cena::{Bloco, Cena, tela};
-use enquadre::{Enquadre, Moldura, Zoom, da_fracao, fracao};
+use enquadre::{Enquadre, Vaga, Zoom, da_fracao, fracao};
 use gestos::Mao;
 
 const BLOCOS_POR_VEZ: usize = 8;
@@ -161,7 +161,7 @@ impl Visor {
 
     pub fn trocar_zoom(&mut self, zoom: f32, cx: &mut Context<Self>) {
         if let Some(enquadre) = &self.enquadre {
-            let meio = enquadre.moldura.area.center();
+            let meio = enquadre.vaga.area.center();
             self.aproximar(zoom, meio, cx);
         }
     }
@@ -176,7 +176,7 @@ impl Visor {
 
     pub fn na_imagem(&self, ponto: Point<Pixels>) -> Option<PontoDaImagem> {
         let enquadre = self.enquadre?;
-        let na_area = enquadre.moldura.area.contains(&ponto);
+        let na_area = enquadre.vaga.area.contains(&ponto);
         Some(enquadre.na_imagem(ponto)).filter(|achado| na_area && achado.dentro())
     }
 
@@ -186,7 +186,7 @@ impl Visor {
             .base
             .as_ref()
             .and(lido.enquadre)
-            .map_or(1.0..=1.0, |enquadre| enquadre.moldura.faixa());
+            .map_or(1.0..=1.0, |enquadre| enquadre.vaga.faixa());
         let andado = lido.zoom().map_or(0.0, |zoom| fracao(zoom, &faixa));
         let (dita, visor) = (faixa.clone(), visor.clone());
         Deslizante::novo("zoom", "Zoom", andado, 0.0..=1.0)
@@ -224,7 +224,7 @@ impl Visor {
     fn reenquadrar(&mut self) {
         self.enquadre = self
             .enquadre
-            .map(|enquadre| enquadre.moldura.enquadrar(self.zoom, self.centro));
+            .map(|enquadre| enquadre.vaga.enquadrar(self.zoom, self.centro));
     }
 
     fn abrir_inteira(&mut self, base_nova: Option<u32>, cx: &mut Context<Self>) {
@@ -273,13 +273,13 @@ impl Visor {
             Some(base) => size(base.medida.0 as f32, base.medida.1 as f32),
             None => size(1.0, foto.proporcao()),
         };
-        let moldura = Moldura {
+        let vaga = Vaga {
             area,
             escala: janela.scale_factor(),
             medida,
         };
-        let enquadre = moldura.enquadrar(self.zoom, self.centro);
-        if self.enquadre.map(|antes| antes.moldura) != Some(moldura) {
+        let enquadre = vaga.enquadrar(self.zoom, self.centro);
+        if self.enquadre.map(|antes| antes.vaga) != Some(vaga) {
             let visor = cx.entity();
             cx.defer(move |cx| visor.update(cx, |_, cx| cx.notify()));
         }
@@ -319,7 +319,7 @@ impl Visor {
             }
             return Vec::new();
         }
-        let area = enquadre.moldura.area;
+        let area = enquadre.vaga.area;
         let grade = Grade {
             medida: base.medida,
             lugar: enquadre.lugar(),

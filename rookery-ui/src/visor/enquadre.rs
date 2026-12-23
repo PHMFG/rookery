@@ -28,13 +28,13 @@ pub(super) enum Zoom {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Moldura {
+pub(super) struct Vaga {
     pub area: Bounds<Pixels>,
     pub escala: f32,
     pub medida: Size<f32>,
 }
 
-impl Moldura {
+impl Vaga {
     fn cabe(&self) -> f32 {
         let largura = f32::from(self.area.size.width) * self.escala / self.medida.width;
         let altura = f32::from(self.area.size.height) * self.escala / self.medida.height;
@@ -63,7 +63,7 @@ impl Moldura {
             Zoom::Em(zoom) => zoom.clamp(*faixa.start(), *faixa.end()),
         };
         let sem_limite = Enquadre {
-            moldura: self,
+            vaga: self,
             zoom,
             centro,
         };
@@ -89,14 +89,14 @@ fn segurar(centro: f32, a_vista: f32) -> f32 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Enquadre {
-    pub moldura: Moldura,
+    pub vaga: Vaga,
     pub zoom: f32,
     pub centro: PontoDaImagem,
 }
 
 impl Enquadre {
     fn inteira(&self) -> Size<Pixels> {
-        let Moldura { escala, medida, .. } = self.moldura;
+        let Vaga { escala, medida, .. } = self.vaga;
         size(
             px(medida.width * self.zoom / escala),
             px(medida.height * self.zoom / escala),
@@ -105,9 +105,9 @@ impl Enquadre {
 
     pub fn lugar(&self) -> Bounds<Pixels> {
         let inteira = self.inteira();
-        let meio = self.moldura.area.center();
+        let meio = self.vaga.area.center();
         let na_tela = |lado: Pixels| {
-            let escala = self.moldura.escala;
+            let escala = self.vaga.escala;
             px((f32::from(lado) * escala).round() / escala)
         };
         let origem = point(
@@ -118,9 +118,9 @@ impl Enquadre {
     }
 
     pub fn maior_lado_a_vista(&self) -> f32 {
-        let inteira = self.moldura.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
+        let inteira = self.vaga.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
         let lugar = inteira.inteira();
-        f32::from(lugar.width.max(lugar.height)) * self.moldura.escala
+        f32::from(lugar.width.max(lugar.height)) * self.vaga.escala
     }
 
     pub fn na_tela(&self, ponto: PontoDaImagem) -> Point<Pixels> {
@@ -138,20 +138,20 @@ impl Enquadre {
 
     pub fn aproximar(&self, zoom: f32, fixo: Point<Pixels>) -> (Zoom, PontoDaImagem) {
         let parado = self.na_imagem(fixo);
-        let zoom = self.moldura.encaixar(zoom);
+        let zoom = self.vaga.encaixar(zoom);
         let novo = Self {
             zoom: match zoom {
-                Zoom::Inteira => self.moldura.cabe(),
+                Zoom::Inteira => self.vaga.cabe(),
                 Zoom::Em(zoom) => zoom,
             },
             ..*self
         };
-        let (inteira, meio) = (novo.inteira(), self.moldura.area.center());
+        let (inteira, meio) = (novo.inteira(), self.vaga.area.center());
         let centro = PontoDaImagem {
             x: parado.x + (meio.x - fixo.x) / inteira.width,
             y: parado.y + (meio.y - fixo.y) / inteira.height,
         };
-        (zoom, self.moldura.enquadrar(zoom, centro).centro)
+        (zoom, self.vaga.enquadrar(zoom, centro).centro)
     }
 
     pub fn mover(&self, passo: Point<Pixels>) -> PontoDaImagem {
@@ -160,11 +160,11 @@ impl Enquadre {
             x: self.centro.x - passo.x / inteira.width,
             y: self.centro.y - passo.y / inteira.height,
         };
-        self.moldura.enquadrar(Zoom::Em(self.zoom), centro).centro
+        self.vaga.enquadrar(Zoom::Em(self.zoom), centro).centro
     }
 
     pub fn passa_da_area(&self) -> (bool, bool) {
-        let (inteira, area) = (self.inteira(), self.moldura.area.size);
+        let (inteira, area) = (self.inteira(), self.vaga.area.size);
         let passa = |inteira: Pixels, area: Pixels| inteira > area + SOBRA_DA_CONTA;
         (
             passa(inteira.width, area.width),
@@ -196,8 +196,8 @@ pub(super) fn da_fracao(fracao: f32, faixa: &RangeInclusive<f32>) -> f32 {
 mod testes {
     use super::*;
 
-    fn moldura(largura: f32, altura: f32) -> Moldura {
-        Moldura {
+    fn vaga(largura: f32, altura: f32) -> Vaga {
+        Vaga {
             area: Bounds::new(point(px(100.0), px(50.0)), size(px(800.0), px(600.0))),
             escala: 2.0,
             medida: size(largura, altura),
@@ -212,19 +212,19 @@ mod testes {
     #[test]
     fn a_imagem_inteira_cabe_e_fica_no_meio() {
         let enquadre =
-            moldura(6000.0, 4000.0).enquadrar(Zoom::Inteira, PontoDaImagem { x: 0.0, y: 1.0 });
+            vaga(6000.0, 4000.0).enquadrar(Zoom::Inteira, PontoDaImagem { x: 0.0, y: 1.0 });
         let lugar = enquadre.lugar();
         assert!((lugar.size.width - px(800.0)).abs() < px(0.01));
-        assert!(perto(lugar.center(), enquadre.moldura.area.center()));
+        assert!(perto(lugar.center(), enquadre.vaga.area.center()));
     }
 
     #[test]
     fn a_imagem_inteira_nunca_passa_da_area_por_conta_do_arredondamento() {
         for (largura, altura) in [(6000.0, 4000.0), (3001.0, 1999.0), (37.0, 911.0)] {
             for folga in 0..40 {
-                let mut moldura = moldura(largura, altura);
-                moldura.area.size.width += px(folga as f32 * 7.3);
-                let enquadre = moldura.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
+                let mut vaga = vaga(largura, altura);
+                vaga.area.size.width += px(folga as f32 * 7.3);
+                let enquadre = vaga.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
                 assert_eq!(enquadre.passa_da_area(), (false, false));
             }
         }
@@ -234,7 +234,7 @@ mod testes {
     fn no_tamanho_real_cada_ponto_da_imagem_e_um_ponto_da_tela() {
         for x in [0.31, 0.5, 0.777] {
             let centro = PontoDaImagem { x, y: 0.4 };
-            let lugar = moldura(6001.0, 4003.0)
+            let lugar = vaga(6001.0, 4003.0)
                 .enquadrar(Zoom::Em(1.0), centro)
                 .lugar();
             assert_eq!(lugar.size, size(px(3000.5), px(2001.5)));
@@ -246,24 +246,24 @@ mod testes {
 
     #[test]
     fn o_ponto_debaixo_do_mouse_fica_parado_ao_aproximar() {
-        let moldura = moldura(6000.0, 4000.0);
-        let antes = moldura.enquadrar(Zoom::Em(0.5), PontoDaImagem { x: 0.4, y: 0.6 });
+        let vaga = vaga(6000.0, 4000.0);
+        let antes = vaga.enquadrar(Zoom::Em(0.5), PontoDaImagem { x: 0.4, y: 0.6 });
         let mouse = point(px(320.0), px(410.0));
         let marcado = antes.na_imagem(mouse);
         for zoom in [0.6, 1.0, 2.5, 4.0] {
             let (zoom, centro) = antes.aproximar(zoom, mouse);
-            let depois = moldura.enquadrar(zoom, centro);
+            let depois = vaga.enquadrar(zoom, centro);
             assert!(perto(depois.na_tela(marcado), mouse), "{zoom:?}");
         }
     }
 
     #[test]
     fn a_imagem_nunca_descola_da_borda() {
-        let moldura = moldura(6000.0, 4000.0);
-        let mut enquadre = moldura.enquadrar(Zoom::Em(1.0), PontoDaImagem::MEIO);
+        let vaga = vaga(6000.0, 4000.0);
+        let mut enquadre = vaga.enquadrar(Zoom::Em(1.0), PontoDaImagem::MEIO);
         for passo in [5000.0, -9000.0] {
             enquadre.centro = enquadre.mover(point(px(passo), px(passo)));
-            let (lugar, area) = (enquadre.lugar(), moldura.area);
+            let (lugar, area) = (enquadre.lugar(), vaga.area);
             assert!(lugar.left() <= area.left() && lugar.top() <= area.top());
             assert!(lugar.right() >= area.right() - px(0.5));
             assert!(lugar.bottom() >= area.bottom() - px(0.5));
@@ -273,7 +273,7 @@ mod testes {
     #[test]
     fn ida_e_volta_entre_a_tela_e_a_imagem() {
         let enquadre =
-            moldura(300.0, 9000.0).enquadrar(Zoom::Em(3.0), PontoDaImagem { x: 0.5, y: 0.2 });
+            vaga(300.0, 9000.0).enquadrar(Zoom::Em(3.0), PontoDaImagem { x: 0.5, y: 0.2 });
         let ponto = PontoDaImagem { x: 0.25, y: 0.21 };
         let volta = enquadre.na_imagem(enquadre.na_tela(ponto));
         assert!((volta.x - ponto.x).abs() < 1e-4 && (volta.y - ponto.y).abs() < 1e-4);
@@ -281,9 +281,9 @@ mod testes {
 
     #[test]
     fn imagem_pequena_tambem_cresce_ate_caber() {
-        let moldura = moldura(16.0, 16.0);
-        assert_eq!(moldura.faixa(), 75.0..=75.0);
-        assert_eq!(moldura.encaixar(80.0), Zoom::Inteira);
+        let vaga = vaga(16.0, 16.0);
+        assert_eq!(vaga.faixa(), 75.0..=75.0);
+        assert_eq!(vaga.encaixar(80.0), Zoom::Inteira);
     }
 
     #[test]

@@ -527,11 +527,6 @@ impl Moldura {
     pub fn coluna_do_inspetor(mut self, coluna: Coluna) -> Self;
     pub fn ao_recolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
-impl Moldura {
-    pub fn faixa(&self) -> RangeInclusive<f32>;
-    pub fn encaixar(&self, zoom: f32) -> Zoom;
-    pub fn enquadrar(self, zoom: Zoom, centro: PontoDaImagem) -> Enquadre;
-}
 
 impl Mosaico {
     pub fn com_acoes(mut self, acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static) -> Self;
