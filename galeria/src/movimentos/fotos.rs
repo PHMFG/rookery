@@ -6,7 +6,7 @@ use image::{ImageFormat, Rgb, RgbImage};
 use rookery_tokens::Cor;
 use rookery_ui::{Acervo, Quadro, tinta};
 
-pub(crate) const CORES: [Cor; 6] = [
+pub(super) const CORES: [Cor; 6] = [
     Cor::hex(0x3A5F8A),
     Cor::hex(0x8A5A3A),
     Cor::hex(0x4F7A4A),
@@ -54,22 +54,17 @@ fn cor_em(x: f32, y: f32, qual: usize) -> Cor {
     }
 }
 
-pub(crate) fn paisagem(qual: usize, largura: u32, altura: u32) -> RgbImage {
-    RgbImage::from_fn(largura, altura, |x, y| {
+fn em_png(qual: usize) -> Option<Vec<u8>> {
+    let altura = (LADO as f32 * PROPORCOES[qual % PROPORCOES.len()]) as u32;
+    let foto = RgbImage::from_fn(LADO, altura, |x, y| {
         let lugar = |posicao: u32, total: u32| posicao as f32 / total as f32;
-        let [vermelho, verde, azul, _] = cor_em(lugar(x, largura), lugar(y, altura), qual)
+        let [vermelho, verde, azul, _] = cor_em(lugar(x, LADO), lugar(y, altura), qual)
             .rgba()
             .to_be_bytes();
         Rgb([vermelho, verde, azul])
-    })
-}
-
-fn em_png(qual: usize) -> Option<Vec<u8>> {
-    let altura = (LADO as f32 * PROPORCOES[qual % PROPORCOES.len()]) as u32;
+    });
     let mut dados = Cursor::new(Vec::new());
-    paisagem(qual, LADO, altura)
-        .write_to(&mut dados, ImageFormat::Png)
-        .ok()?;
+    foto.write_to(&mut dados, ImageFormat::Png).ok()?;
     Some(dados.into_inner())
 }
 

@@ -2,12 +2,13 @@ use gpui::{
     App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use image::{Rgb, RgbImage};
+use rookery_tokens::{Cor, altura, espaco, raio, texto};
 use rookery_ui::{ComTema, Dica, EventoDoVisor, Foto, PontoDaImagem, Preso, Texto, Visor, tinta};
 
-use crate::movimentos::fotos::{CORES, paisagem};
-
-const AVE: usize = 1;
+const CEU: Cor = Cor::hex(0xE8C9A8);
+const MORRO: Cor = Cor::hex(0x8A5A3A);
+const SOL: Cor = Cor::hex(0x6A4A7A);
 const MEDIDA: (u32, u32) = (3000, 2000);
 const LARGURA_DO_ZOOM: f32 = 96.0;
 const PRIMEIRAS: [PontoDaImagem; 2] = [
@@ -33,18 +34,9 @@ impl Imagem {
                     .collect()
             });
             let proporcao = MEDIDA.1 as f32 / MEDIDA.0 as f32;
-            let foto = Foto::nova(
-                "tuiuiu-no-ninho.png",
-                CORES[AVE],
-                Bounds::default(),
-                proporcao,
-            );
+            let foto = Foto::nova("tuiuiu-no-ninho.png", MORRO, Bounds::default(), proporcao);
             let (largura, altura) = MEDIDA;
-            visor.mostrar(
-                foto,
-                move || Some(paisagem(AVE, largura, altura).into()),
-                cx,
-            );
+            visor.mostrar(foto, move || Some(paisagem(largura, altura).into()), cx);
             visor
         });
         cx.observe(&visor, |_, _, cx| cx.notify()).detach();
@@ -56,6 +48,25 @@ impl Imagem {
         })
         .detach();
         Self { visor }
+    }
+}
+
+fn paisagem(largura: u32, altura: u32) -> RgbImage {
+    RgbImage::from_fn(largura, altura, |x, y| {
+        let cor = cor_em(x as f32 / largura as f32, y as f32 / altura as f32);
+        let [vermelho, verde, azul, _] = cor.rgba().to_be_bytes();
+        Rgb([vermelho, verde, azul])
+    })
+}
+
+fn cor_em(x: f32, y: f32) -> Cor {
+    let encosta = 0.75 - 0.45 * (1.0 - (x - 0.42).abs() * 2.2).max(0.0);
+    if y > encosta {
+        MORRO
+    } else if (x - 0.68).hypot(y - 0.24) < 0.1 {
+        SOL
+    } else {
+        CEU
     }
 }
 
