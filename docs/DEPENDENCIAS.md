@@ -21,5 +21,9 @@ Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em 
 | `jiff` | O dia no relógio da pessoa, para o "Depois" | Fuso e horário de verão |
 | `candle-core`, `candle-nn` | Rodam o modelo da pesquisa por significado na placa de vídeo do Mac | São a base de contas para redes neurais em Rust. Só entram no programa `rookery-indexer`, nunca no app |
 | `objc2` | Solta a memória da placa de vídeo depois de cada leitura | Fala com o macOS sem `unsafe` nosso. Só no programa `rookery-indexer` |
+| `objc2-quick-look-thumbnailing`, `objc2-pdf-kit` | A prévia de HEIC, vídeo e PDF, e o texto do PDF | Os decodificadores já estão no macOS e são atualizados com ele. Só no pacote `rookery-macos` |
+| `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-uniform-type-identifiers` | Os tipos que as chamadas acima pedem | Vêm junto com elas. Só no pacote `rookery-macos` |
+| `imagesize` | A medida de uma foto HEIC, AVIF ou TIFF sem abrir a imagem | São muitos formatos, e não traz nada junto |
+| `base64` | A textura escrita dentro de um arquivo glTF | Já vinha com outros pacotes |
 | `sha2` | Confere se os arquivos do modelo são os publicados | O modelo é publicado com essa soma. Criptografia não se escreve em casa |
-| `tempfile` | Pastas que somem depois do teste | Só nos testes |
+| `tempfile` | Pastas que somem sozinhas | Nos testes e na prévia feita pelo macOS, que sai em um arquivo |

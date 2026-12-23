@@ -62,7 +62,7 @@ biblioteca.registrar(&prontas)?;
 # Ok::<(), Erro>(())
 ```
 
-`em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia.
+`em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia. Os tipos de arquivo que têm prévia estão no guia do `rookery-preview`.
 
 O original nunca muda. Uma edição entra com `trocar_conteudo`, que guarda a versão anterior.
 

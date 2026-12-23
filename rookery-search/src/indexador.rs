@@ -41,6 +41,10 @@ impl Indice for Cliente {
     fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta> {
         Ok(Self::esquecer(self, &identidades(itens))?)
     }
+
+    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta> {
+        Ok(Self::esquecer_descricao(self, &identidades(itens))?)
+    }
 }
 
 impl From<Erro> for Falta {
@@ -77,9 +81,21 @@ fn semelhantes(achados: &[Achado]) -> Vec<Semelhante> {
 fn conteudo(leitura: &Leitura) -> Conteudo {
     match leitura {
         Leitura::Imagem(caminho) => Conteudo::Imagem(caminho.clone()),
-        Leitura::Texto { titulo, texto } => Conteudo::Texto {
-            titulo: Some(titulo.clone()).filter(|titulo| !titulo.is_empty()),
-            texto: texto.clone(),
-        },
+        Leitura::Texto {
+            titulo,
+            texto,
+            arquivo,
+        } => {
+            let titulo = Some(titulo.clone()).filter(|titulo| !titulo.is_empty());
+            let texto = texto.clone();
+            match arquivo.clone() {
+                Some(arquivo) => Conteudo::Documento {
+                    titulo,
+                    texto,
+                    arquivo,
+                },
+                None => Conteudo::Texto { titulo, texto },
+            }
+        }
     }
 }

@@ -8,6 +8,8 @@ use std::process::{Command, ExitCode};
 
 const REPOSITORIO: &str = "https://github.com/PHMFG/rookery";
 const APPS: [&str; 2] = ["magpie", "weaver"];
+const PACOTE_COM_UNSAFE: &str = "rookery-macos";
+const REGRAS_DE_TODOS: &str = "[lints]\nworkspace = true";
 const QUEDAS: &str = "1000";
 const PASTAS_IGNORADAS: [&str; 3] = ["target", "terceiros", ".git"];
 
@@ -47,6 +49,7 @@ fn main() -> ExitCode {
 fn verificar() -> Resultado<()> {
     recusar_comentarios()?;
     recusar_nomes_de_app()?;
+    recusar_unsafe_fora_do_lugar()?;
     documentacao::exigir()?;
     cargo(&["fmt", "--all", "--check"])?;
     cargo(&[
@@ -228,6 +231,27 @@ fn recusar_nomes_de_app() -> Resultado<()> {
                     .into_iter()
                     .map(|linha| format!("{}:{linha}: cita um app", arquivo.display())),
             );
+        }
+    }
+    if faltas.is_empty() {
+        Ok(())
+    } else {
+        Err(faltas.join("\n").into())
+    }
+}
+
+fn recusar_unsafe_fora_do_lugar() -> Resultado<()> {
+    let mut faltas = Vec::new();
+    for entrada in fs::read_dir(raiz())? {
+        let pacote = entrada?;
+        let Ok(manifesto) = fs::read_to_string(pacote.path().join("Cargo.toml")) else {
+            continue;
+        };
+        let nome = pacote.file_name().to_string_lossy().into_owned();
+        if nome != PACOTE_COM_UNSAFE && !manifesto.contains(REGRAS_DE_TODOS) {
+            faltas.push(format!(
+                "{nome}: falta seguir as regras de todos, que proíbem unsafe"
+            ));
         }
     }
     if faltas.is_empty() {

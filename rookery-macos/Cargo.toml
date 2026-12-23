@@ -1,0 +1,32 @@
+[package]
+name = "rookery-macos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "allow"
+
+[dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
+objc2-pdf-kit.workspace = true
+objc2-quick-look-thumbnailing.workspace = true
+objc2-uniform-type-identifiers.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

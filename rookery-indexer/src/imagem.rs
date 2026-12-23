@@ -1,8 +1,7 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits};
+use image::{DynamicImage, Rgb, RgbImage};
 
 use crate::Falha;
 
@@ -10,7 +9,7 @@ pub(crate) const LADO_DO_QUADRO: u32 = 16;
 pub(crate) const QUADROS_POR_PEDACO: u32 = 3;
 const LADO_DO_PEDACO: u32 = LADO_DO_QUADRO * QUADROS_POR_PEDACO;
 const MAIS_PEDACOS: u32 = 280;
-const MEMORIA_AO_ABRIR: u64 = 512 * 1024 * 1024;
+const LADO_DO_DESENHO: u32 = 1024;
 
 pub struct Imagem {
     largura: u32,
@@ -19,23 +18,11 @@ pub struct Imagem {
 }
 
 impl Imagem {
-    pub(crate) fn abrir(caminho: &Path) -> Result<Self, Falha> {
-        catch_unwind(AssertUnwindSafe(|| Self::decodificar(caminho)))
-            .map_err(|_| Falha::Ilegivel("o leitor de imagens falhou".into()))?
-            .map_err(|causa| Falha::Ilegivel(causa.to_string()))
-    }
-
-    fn decodificar(caminho: &Path) -> ImageResult<Self> {
-        let mut leitor = ImageReader::open(caminho)?.with_guessed_format()?;
-        let mut limites = Limits::default();
-        limites.max_alloc = Some(MEMORIA_AO_ABRIR);
-        leitor.limits(limites);
-        let mut decodificador = leitor.into_decoder()?;
-        let rotacao = decodificador.orientation()?;
-        let mut imagem = DynamicImage::from_decoder(decodificador)?;
-        imagem.apply_orientation(rotacao);
-        let (largura, altura) = medidas(imagem.width(), imagem.height());
-        let cores = imagem.to_rgb8();
+    pub fn abrir(caminho: &Path) -> Result<Self, Falha> {
+        let desenho = rookery_preview::abrir(caminho, LADO_DO_DESENHO)
+            .map_err(|falha| Falha::Ilegivel(falha.to_string()))?;
+        let (largura, altura) = medidas(desenho.imagem.width(), desenho.imagem.height());
+        let cores = sobre_o_branco(&desenho.imagem);
         let cores = image::imageops::resize(&cores, largura, altura, FilterType::CatmullRom);
         Ok(Self {
             largura,
@@ -51,6 +38,19 @@ impl Imagem {
     pub fn cores(&self) -> &[u8] {
         &self.cores
     }
+}
+
+fn sobre_o_branco(imagem: &DynamicImage) -> RgbImage {
+    if !imagem.color().has_alpha() {
+        return imagem.to_rgb8();
+    }
+    let imagem = imagem.to_rgba8();
+    RgbImage::from_fn(imagem.width(), imagem.height(), |x, y| {
+        let [vermelho, verde, azul, opacidade] = imagem.get_pixel(x, y).0.map(u32::from);
+        let branco = u32::from(u8::MAX);
+        Rgb([vermelho, verde, azul]
+            .map(|canal| ((canal * opacidade + branco * (branco - opacidade)) / branco) as u8))
+    })
 }
 
 fn medidas(largura: u32, altura: u32) -> (u32, u32) {

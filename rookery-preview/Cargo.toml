@@ -1,0 +1,20 @@
+[package]
+name = "rookery-preview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+image.workspace = true
+imagesize.workspace = true
+rookery-macos.workspace = true
+rookery-report.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

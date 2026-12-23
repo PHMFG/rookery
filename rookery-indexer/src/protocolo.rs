@@ -18,6 +18,47 @@ pub enum Conteudo {
         titulo: Option<String>,
         texto: String,
     },
+    Documento {
+        titulo: Option<String>,
+        texto: String,
+        arquivo: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum Parte {
+    Aparencia,
+    Descricao,
+}
+
+impl Parte {
+    pub const TODAS: [Self; 2] = [Self::Aparencia, Self::Descricao];
+
+    #[cfg(feature = "programa")]
+    pub const fn codigo(self) -> u8 {
+        match self {
+            Self::Aparencia => 0,
+            Self::Descricao => 1,
+        }
+    }
+
+    #[cfg(feature = "programa")]
+    pub const fn do_codigo(codigo: u8) -> Self {
+        match codigo {
+            0 => Self::Aparencia,
+            _ => Self::Descricao,
+        }
+    }
+}
+
+impl Conteudo {
+    #[cfg(feature = "programa")]
+    pub(crate) const fn parte(&self) -> Parte {
+        match self {
+            Self::Imagem(_) => Parte::Aparencia,
+            Self::Texto { .. } | Self::Documento { .. } => Parte::Descricao,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +110,7 @@ pub(crate) enum Pedido {
     },
     Indexar(Vec<Novo>),
     Esquecer(Vec<Identidade>),
+    EsquecerDescricao(Vec<Identidade>),
     Faltam(Vec<Identidade>),
     Situacao,
     ConferirModelo,

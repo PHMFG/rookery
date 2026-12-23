@@ -119,7 +119,10 @@ fn encher(cliente: &Cliente, biblioteca: &Path) -> Resultado<()> {
             })
             .collect();
         transacao
-            .prepare_cached("INSERT INTO vetor (item, receita, numeros) VALUES (?1, 1, ?2)")?
+            .prepare_cached(
+                "INSERT INTO vetor (item, parte, receita, resumo, numeros)
+                 VALUES (?1, 0, 3, zeroblob(32), ?2)",
+            )?
             .execute(params![u128::from(item).to_be_bytes(), numeros])?;
     }
     transacao.commit()?;

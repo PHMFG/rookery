@@ -29,6 +29,13 @@ impl Vetor {
             * inverso_do_tamanho(outro.numeros())
     }
 
+    pub fn unitario(&self) -> impl Iterator<Item = f32> {
+        let inverso = inverso_do_tamanho(self.numeros());
+        self.0
+            .iter()
+            .map(move |numero| f32::from(*numero) * inverso)
+    }
+
     pub(crate) fn numeros(&self) -> &[i8; NUMEROS] {
         &self.0
     }

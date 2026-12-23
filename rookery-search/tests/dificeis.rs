@@ -41,6 +41,10 @@ impl Indice for Falso {
         Ok(())
     }
 
+    fn esquecer_descricao(&self, _: &[ItemId]) -> Result<(), Falta> {
+        Ok(())
+    }
+
     fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta> {
         for item in itens {
             self.0.borrow_mut().remove(&item.bytes());

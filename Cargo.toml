@@ -9,6 +9,8 @@ members = [
     "rookery-indexer",
     "rookery-update",
     "rookery-report",
+    "rookery-macos",
+    "rookery-preview",
     "rookery-cli",
     "galeria",
     "xtask",
@@ -30,17 +32,27 @@ rookery-search = { path = "rookery-search" }
 rookery-indexer = { path = "rookery-indexer", default-features = false }
 rookery-update = { path = "rookery-update" }
 rookery-report = { path = "rookery-report" }
+rookery-macos = { path = "rookery-macos" }
+rookery-preview = { path = "rookery-preview" }
 rookery-cli = { path = "rookery-cli" }
+base64 = "0.23.1"
 blake3 = "1.8.9"
+block2 = "0.6.2"
 candle-core = { version = "0.11.1", features = ["metal"] }
 candle-nn = { version = "0.11.1", features = ["metal"] }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+imagesize = "0.15"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 jiff = { version = "0.2.46", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 minisign = "0.11.0"
 minisign-verify = "0.3.2"
 objc2 = "0.6.5"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
+objc2-pdf-kit = { version = "0.3.2", default-features = false, features = ["std", "PDFDocument", "PDFPage", "objc2-core-foundation"] }
+objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = ["std", "bitflags", "block2", "objc2-core-foundation", "QLThumbnailGenerationRequest", "QLThumbnailGenerator", "objc2-uniform-type-identifiers"] }
+objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "collation", "fallible_uint", "functions", "session"] }
 rustix = { version = "1.1.7", features = ["fs"] }
 rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "std"] }

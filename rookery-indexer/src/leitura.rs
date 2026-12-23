@@ -1,4 +1,7 @@
 use std::cell::OnceCell;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::acervo::Acervo;
@@ -7,13 +10,40 @@ use crate::fila::Pendente;
 use crate::imagem::Imagem;
 use crate::{Conteudo, Falha, Leitor, Vetor};
 
+const LETRAS_LIDAS: usize = 12_000;
+
 pub(crate) type AbrirLeitor = Box<dyn Fn() -> Result<Box<dyn Leitor>, Falha> + Send>;
 
 pub(crate) fn preparar(conteudo: Conteudo) -> Result<Leitura, Falha> {
     match conteudo {
         Conteudo::Texto { titulo, texto } => Ok(Leitura::Texto { titulo, texto }),
+        Conteudo::Documento {
+            titulo,
+            texto,
+            arquivo,
+        } => Ok(Leitura::Texto {
+            titulo,
+            texto: [texto, texto_do_arquivo(&arquivo)]
+                .into_iter()
+                .filter(|parte| !parte.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        }),
         Conteudo::Imagem(caminho) => Imagem::abrir(&caminho).map(Leitura::Imagem),
     }
+}
+
+fn texto_do_arquivo(arquivo: &Path) -> String {
+    let e_pdf = arquivo
+        .extension()
+        .is_some_and(|tipo| tipo.eq_ignore_ascii_case("pdf"));
+    if e_pdf {
+        return rookery_macos::texto_do_pdf(arquivo, LETRAS_LIDAS).unwrap_or_default();
+    }
+    let mut comeco = Vec::new();
+    let _so_a_parte_que_deu_para_ler = File::open(arquivo)
+        .and_then(|arquivo| arquivo.take(LETRAS_LIDAS as u64).read_to_end(&mut comeco));
+    String::from_utf8_lossy(&comeco).into_owned()
 }
 
 pub(crate) fn preparar_a_fila(bancada: &Arc<Bancada>, acervo: &Mutex<Acervo>) {

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use crate::armazem::Armazem;
+use crate::armazem::{Armazem, Lugar};
+use crate::protocolo::Parte;
 use crate::vetor::{inverso_do_tamanho, produto};
 use crate::{Falha, Identidade, Onde, Vetor};
 
@@ -9,7 +10,7 @@ const CONFERIDOS: usize = 500;
 
 #[derive(Default)]
 pub(crate) struct Peneira {
-    itens: Vec<Identidade>,
+    lugares: Vec<Lugar>,
     numeros: Vec<i8>,
     inversos: Vec<f32>,
 }
@@ -17,49 +18,49 @@ pub(crate) struct Peneira {
 impl Peneira {
     pub fn carregar(armazem: &dyn Armazem) -> Result<Self, Falha> {
         let mut peneira = Self::default();
-        armazem.ler_todos(&mut |item, vetor| peneira.acrescentar(item, &vetor))?;
+        armazem.ler_todos(&mut |lugar, vetor| peneira.acrescentar(lugar, &vetor))?;
         Ok(peneira)
     }
 
-    pub const fn tamanho(&self) -> usize {
-        self.itens.len()
+    pub fn tamanho(&self) -> usize {
+        self.itens().len()
     }
 
     pub fn itens(&self) -> HashSet<Identidade> {
-        self.itens.iter().copied().collect()
+        self.lugares.iter().map(|lugar| lugar.item).collect()
     }
 
-    pub fn por(&mut self, item: Identidade, vetor: &Vetor) {
-        match self.itens.iter().position(|outro| *outro == item) {
+    pub fn por(&mut self, novo: Lugar, vetor: &Vetor) {
+        match self.lugares.iter().position(|outro| *outro == novo) {
             Some(lugar) => {
                 let numeros = comeco(vetor);
                 self.numeros[lugar * NUMEROS..][..NUMEROS].copy_from_slice(numeros);
                 self.inversos[lugar] = inverso_do_tamanho(numeros);
             }
-            None => self.acrescentar(item, vetor),
+            None => self.acrescentar(novo, vetor),
         }
     }
 
-    pub fn tirar(&mut self, itens: &[Identidade]) {
-        let fora: HashSet<_> = itens.iter().collect();
+    pub fn tirar(&mut self, lugares: &[Lugar]) {
+        let fora: HashSet<_> = lugares.iter().collect();
         let mut ficam = 0;
-        for lugar in 0..self.itens.len() {
-            if fora.contains(&self.itens[lugar]) {
+        for lugar in 0..self.lugares.len() {
+            if fora.contains(&self.lugares[lugar]) {
                 continue;
             }
-            self.itens[ficam] = self.itens[lugar];
+            self.lugares[ficam] = self.lugares[lugar];
             self.inversos[ficam] = self.inversos[lugar];
             self.numeros
                 .copy_within(lugar * NUMEROS..(lugar + 1) * NUMEROS, ficam * NUMEROS);
             ficam += 1;
         }
-        self.itens.truncate(ficam);
+        self.lugares.truncate(ficam);
         self.inversos.truncate(ficam);
         self.numeros.truncate(ficam * NUMEROS);
     }
 
-    pub fn candidatos(&self, vetor: &Vetor, quantos: usize, onde: &Onde) -> Vec<Identidade> {
-        let quantos = quantos.max(CONFERIDOS);
+    pub fn candidatos(&self, vetor: &Vetor, quantos: usize, onde: &Onde) -> Vec<Lugar> {
+        let quantos = (quantos * Parte::TODAS.len()).max(CONFERIDOS);
         let mut notas = match onde {
             Onde::EmTudo => self.notas(vetor, |_| true),
             Onde::Entre(itens) => {
@@ -73,7 +74,7 @@ impl Peneira {
         }
         notas
             .into_iter()
-            .map(|(_, lugar)| self.itens[lugar])
+            .map(|(_, lugar)| self.lugares[lugar])
             .collect()
     }
 
@@ -85,14 +86,14 @@ impl Peneira {
             .iter()
             .zip(&self.inversos)
             .enumerate()
-            .filter(|(lugar, _)| aceita(self.itens[*lugar]))
+            .filter(|(lugar, _)| aceita(self.lugares[*lugar].item))
             .map(|(lugar, (numeros, inverso))| (produto(pergunta, numeros) as f32 * inverso, lugar))
             .collect()
     }
 
-    fn acrescentar(&mut self, item: Identidade, vetor: &Vetor) {
+    fn acrescentar(&mut self, novo: Lugar, vetor: &Vetor) {
         let numeros = comeco(vetor);
-        self.itens.push(item);
+        self.lugares.push(novo);
         self.numeros.extend_from_slice(numeros);
         self.inversos.push(inverso_do_tamanho(numeros));
     }
@@ -115,17 +116,20 @@ mod testes {
         Vetor::novo(&numeros).expect("a onda é um vetor válido")
     }
 
-    fn item(numero: u32) -> Identidade {
-        Identidade::from(u128::from(numero).to_be_bytes())
+    fn item(numero: u32) -> Lugar {
+        Lugar {
+            item: Identidade::from(u128::from(numero).to_be_bytes()),
+            parte: Parte::Aparencia,
+        }
     }
 
-    fn melhor(peneira: &Peneira, vetor: &Vetor) -> Identidade {
+    fn melhor(peneira: &Peneira, vetor: &Vetor) -> Lugar {
         let notas = peneira.notas(vetor, |_| true);
         let (_, lugar) = notas
             .iter()
             .max_by(|(a, _), (b, _)| a.total_cmp(b))
             .expect("a peneira tem itens");
-        peneira.itens[*lugar]
+        peneira.lugares[*lugar]
     }
 
     #[test]
@@ -135,7 +139,7 @@ mod testes {
         peneira.tirar(&[item(0), item(300), item(599)]);
         peneira.por(item(1), &vetor(9000));
         assert_eq!(peneira.tamanho(), 597);
-        assert!(!peneira.itens().contains(&item(300)));
+        assert!(!peneira.itens().contains(&item(300).item));
         assert_eq!(melhor(&peneira, &vetor(9000)), item(1));
         assert_eq!(melhor(&peneira, &vetor(301)), item(301));
         assert_eq!(melhor(&peneira, &vetor(598)), item(598));
@@ -146,6 +150,6 @@ mod testes {
         let mut peneira = Peneira::default();
         (0..600).for_each(|n| peneira.por(item(n), &vetor(n)));
         let candidatos = |quantos| peneira.candidatos(&vetor(1), quantos, &Onde::EmTudo).len();
-        assert_eq!([10, 550, 5000].map(candidatos), [500, 550, 600]);
+        assert_eq!([10, 260, 5000].map(candidatos), [500, 520, 600]);
     }
 }
