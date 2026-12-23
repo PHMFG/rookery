@@ -11,6 +11,7 @@ pub struct Grupo {
     pub guias: &'static [Guia],
 }
 
+#[derive(Clone, Copy)]
 pub struct Guia {
     pub arquivo: &'static str,
     pub nome: &'static str,
@@ -72,6 +73,7 @@ pub const GRUPOS: [Grupo; 3] = [
                 arquivo: "cli",
                 nome: "Linha de comando",
             },
+            TESTES,
             Guia {
                 arquivo: "update",
                 nome: "Atualização",
@@ -99,9 +101,16 @@ impl Guia {
     }
 }
 
-const EXEMPLOS: [(&Guia, &str); 2] = [
+const TESTES: Guia = Guia {
+    arquivo: "testes",
+    nome: "Testar a tela",
+};
+
+const EXEMPLOS: [(&Guia, &str); 4] = [
     (&PRINCIPAL, "rookery/examples/comecar.rs"),
     (&COMPLETO, "rookery/examples/album.rs"),
+    (&TESTES, "rookery/tests/tela.rs"),
+    (&TESTES, "rookery/examples/foto.rs"),
 ];
 
 pub fn exigir_exemplos() -> Resultado<()> {
@@ -141,20 +150,30 @@ pub fn primeiro_paragrafo(texto: &str) -> &str {
     texto.split("\n\n").next().unwrap_or_default().trim()
 }
 
-pub fn rebaixar_titulos(texto: &str, degraus: usize) -> String {
+pub fn fora_do_codigo(texto: &str, mut trocar: impl FnMut(&str) -> String) -> String {
     let mut dentro_do_codigo = false;
     let mut saida = String::new();
     for linha in texto.lines() {
-        if linha.starts_with(CERCA) {
-            dentro_do_codigo = !dentro_do_codigo;
+        let cerca = linha.starts_with(CERCA);
+        if cerca || dentro_do_codigo {
+            saida.push_str(linha);
+        } else {
+            saida.push_str(&trocar(linha));
         }
-        if !dentro_do_codigo && linha.starts_with('#') {
-            saida.push_str(&"#".repeat(degraus));
-        }
-        saida.push_str(linha);
+        dentro_do_codigo ^= cerca;
         saida.push('\n');
     }
     saida
+}
+
+pub fn rebaixar_titulos(texto: &str, degraus: usize) -> String {
+    fora_do_codigo(texto, |linha| {
+        if linha.starts_with('#') {
+            format!("{}{linha}", "#".repeat(degraus))
+        } else {
+            linha.to_owned()
+        }
+    })
 }
 
 pub fn com_a_lingua_dita(texto: &str) -> String {

@@ -6,9 +6,10 @@ use gpui::{
     MouseUpEvent, ParentElement, Render, Styled, Window, div, point, px, size,
 };
 use image::{Rgba, RgbaImage, imageops};
-use rookery_tokens::{Marca, tempo};
+use rookery_tokens::{Marca, Modo, altura, espaco, tempo};
 use rookery_ui::{Chao, Movimento, Palco, iniciar, trocar_movimento};
 
+use crate::arquivos::{em_gif, em_png};
 use crate::movimentos::{ALTURA, CENAS, Cena, Demonstracao, LARGURA};
 use crate::{NOMES, sem_janela};
 
@@ -16,6 +17,8 @@ const MARGEM: f32 = 12.0;
 const DESCANSO: u32 = 60;
 const LARGURA_COM_LATERAL: f32 = 820.0;
 const VAO: u32 = 8;
+const SOBRA: u32 = 6;
+const PARTES: [&str; 3] = ["04-farejar-busca", "22-murmurio-fim", "28-poleiro-saida"];
 const FUNDO_DA_TIRA: Rgba<u8> = Rgba([128, 128, 128, 255]);
 
 struct Camera<'a> {
@@ -185,44 +188,85 @@ impl Render for Folha {
     }
 }
 
-fn gravar(filme: &Filme, pasta: &Path) {
+fn filmar(
+    cx: &mut HeadlessAppContext,
+    filme: &Filme,
+    modo: Modo,
+    batidas: impl IntoIterator<Item = u32>,
+) -> Vec<RgbaImage> {
     let cena = CENAS
         .iter()
         .find(|cena| cena.nome == filme.cena)
         .expect("a cena está na galeria");
+    cx.update(|cx| {
+        iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+        trocar_movimento(cx, Movimento::Completo);
+    });
+    let (janela, ator) = preparar(cx, cena);
+    let mut camera = Camera { cx, janela, ator };
+    camera.passar(DESCANSO);
+    (filme.agir)(&mut camera);
+    let mut passadas = 0;
+    let quadros = batidas
+        .into_iter()
+        .map(|batida| {
+            camera.passar(batida - passadas);
+            passadas = batida;
+            camera.fotografar()
+        })
+        .collect();
+    camera.soltar(1.0, 1.0);
+    cx.update(|cx| {
+        cx.windows().into_iter().for_each(|janela| {
+            let _ja_fechou = janela.update(cx, |_, janela, _| janela.remove_window());
+        })
+    });
+    quadros
+}
+
+fn gravar(filme: &Filme, pasta: &Path) {
     let mut cx = sem_janela();
     for (modo, sufixo) in NOMES {
-        cx.update(|cx| {
-            iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
-            trocar_movimento(cx, Movimento::Completo);
-        });
-        let (janela, ator) = preparar(&mut cx, cena);
-        let mut camera = Camera {
-            cx: &mut cx,
-            janela,
-            ator,
-        };
-        camera.passar(DESCANSO);
-        (filme.agir)(&mut camera);
-        let mut passadas = 0;
-        let quadros: Vec<RgbaImage> = filme
-            .batidas
-            .iter()
-            .map(|batida| {
-                camera.passar(batida - passadas);
-                passadas = *batida;
-                camera.fotografar()
-            })
-            .collect();
-        camera.soltar(1.0, 1.0);
+        let quadros = filmar(&mut cx, filme, modo, filme.batidas.iter().copied());
         colar(&quadros)
             .save(pasta.join(format!("{}-{sufixo}.png", filme.arquivo)))
             .expect("a pasta temporária aceita escrita");
-        cx.update(|cx| {
-            cx.windows().into_iter().for_each(|janela| {
-                let _ja_fechou = janela.update(cx, |_, janela, _| janela.remove_window());
-            })
-        });
+    }
+}
+
+fn so_o_palco(quadro: &RgbaImage) -> RgbaImage {
+    let escala = quadro.height() as f32 / (ALTURA + 2.0 * MARGEM);
+    let pontos = |medida: f32| (medida * escala) as u32;
+    let altura = ALTURA - altura::CONTROLE - espaco::E8;
+    imageops::crop_imm(
+        quadro,
+        pontos(MARGEM),
+        pontos(MARGEM),
+        pontos(LARGURA),
+        pontos(altura),
+    )
+    .to_image()
+}
+
+pub(crate) fn animar(pasta: &Path) {
+    std::fs::create_dir_all(pasta).expect("a pasta das imagens aceita escrita");
+    let so = std::env::var("TIRA").unwrap_or_default();
+    let inteiros = FILMES
+        .iter()
+        .filter(|filme| !PARTES.contains(&filme.arquivo) && filme.arquivo.contains(&so));
+    for filme in inteiros {
+        let ultima = filme.batidas.last().copied().unwrap_or_default();
+        let parada = filme.batidas[filme.batidas.len() / 2];
+        let mut cx = sem_janela();
+        for (modo, sufixo) in NOMES {
+            let quadros: Vec<RgbaImage> = filmar(&mut cx, filme, modo, 0..=ultima + SOBRA)
+                .iter()
+                .map(so_o_palco)
+                .collect();
+            let arquivo = |fim: &str| pasta.join(format!("{}-{sufixo}.{fim}", filme.arquivo));
+            em_png(&quadros[parada as usize], &arquivo("png"));
+            em_gif(&quadros, &arquivo("gif"));
+        }
     }
 }
 

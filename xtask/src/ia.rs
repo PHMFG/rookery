@@ -7,7 +7,7 @@ use crate::guias::{
 use crate::{Resultado, raiz, referencia};
 
 pub const SITE: &str = "https://phmfg.github.io/rookery";
-const PASTA: &str = "docs/ia";
+pub const PASTA: &str = "docs/ia";
 const MODELO: &str = "docs/ia/modelo.md";
 const GUIAS_NO_GITHUB: &str = "https://github.com/PHMFG/rookery/tree/main/docs/publica";
 

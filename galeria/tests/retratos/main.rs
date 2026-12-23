@@ -1,4 +1,9 @@
+#[path = "../../../rookery/examples/album.rs"]
+#[expect(dead_code, reason = "o retrato monta a tela sem passar pelo main")]
+mod album;
+mod arquivos;
 mod cronometro;
+mod documentacao;
 #[path = "../../src/movimentos/mod.rs"]
 mod movimentos;
 #[path = "../../src/pecas/mod.rs"]
@@ -13,6 +18,7 @@ use gpui::{
     AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
     ParentElement, Render, Styled, Window, div, px, size,
 };
+use image::RgbaImage;
 use rookery_tokens::{Marca, Modo, espaco};
 use rookery_ui::{
     Aviso, Avisos, Botao, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone, ItemDeMenu,
@@ -21,9 +27,10 @@ use rookery_ui::{
 
 use movimentos::Movimentos;
 use movimentos::fotos::Aves;
-use pecas::{Exemplo, Pecas};
+use pecas::{Assunto, Exemplo, Pecas};
 
 const PEDIDO: &str = "--retratar";
+const DOCUMENTACAO: &str = "--documentar";
 const CRONOMETRO: &str = "--cronometrar";
 const ATE_EXPLICAR: Duration = Duration::from_secs(6);
 const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
@@ -116,36 +123,51 @@ fn sem_janela() -> HeadlessAppContext {
 fn retratar(
     pasta: &Path,
     nome: &str,
-    (largura, altura): (f32, f32),
-    montar: fn(&mut Window, &mut App) -> AnyView,
+    tamanho: (f32, f32),
+    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) {
-    let mut cx = sem_janela();
-    for (modo, sufixo) in NOMES {
-        cx.update(|cx| {
-            iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
-            trocar_movimento(cx, Movimento::Reduzido);
-        });
-        let janela = cx
-            .open_window(size(px(largura), px(altura)), |janela, cx| {
-                let conteudo = montar(janela, cx);
-                cx.new(|_| Fundo { conteudo })
-            })
-            .expect("a janela sem tela abre");
-        cx.run_until_parked();
-        cx.advance_clock(ATE_EXPLICAR);
-        cx.run_until_parked();
-        let imagem = cx
-            .capture_screenshot(janela.into())
-            .expect("a placa de vídeo desenha");
+    for (imagem, sufixo) in fotografar(tamanho, montar) {
         imagem
             .save(pasta.join(format!("{nome}-{sufixo}.png")))
             .expect("a pasta temporária aceita escrita");
     }
 }
 
+fn fotografar(
+    (largura, altura): (f32, f32),
+    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+) -> Vec<(RgbaImage, &'static str)> {
+    let mut cx = sem_janela();
+    NOMES
+        .into_iter()
+        .map(|(modo, sufixo)| {
+            cx.update(|cx| {
+                iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+                trocar_movimento(cx, Movimento::Reduzido);
+            });
+            let janela = cx
+                .open_window(size(px(largura), px(altura)), |janela, cx| {
+                    let conteudo = montar(janela, cx);
+                    cx.new(|_| Fundo { conteudo })
+                })
+                .expect("a janela sem tela abre");
+            cx.run_until_parked();
+            cx.advance_clock(ATE_EXPLICAR);
+            cx.run_until_parked();
+            let imagem = cx
+                .capture_screenshot(janela.into())
+                .expect("a placa de vídeo desenha");
+            (imagem, sufixo)
+        })
+        .collect()
+}
+
 fn main() {
     if std::env::args().any(|argumento| argumento == CRONOMETRO) {
         return cronometro::cronometrar();
+    }
+    if std::env::args().any(|argumento| argumento == DOCUMENTACAO) {
+        return documentacao::ilustrar();
     }
     if !std::env::args().any(|argumento| argumento == PEDIDO) {
         return println!("para ver as peças em imagem: cargo test --test retratos -- {PEDIDO}");
@@ -153,7 +175,7 @@ fn main() {
     let pasta: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
     std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");
     retratar(&pasta, "pecas", (1100.0, 2240.0), |janela, cx| {
-        cx.new(|cx| Pecas::novas(janela, cx)).into()
+        cx.new(|cx| Pecas::novas(Assunto::TODOS, janela, cx)).into()
     });
     retratar(&pasta, "movimentos", (1160.0, 3240.0), |janela, cx| {
         Movimentos::novos(janela, cx).into()
