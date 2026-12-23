@@ -1,0 +1,30 @@
+# rookery
+
+> A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+
+Os nomes das peças e das funções são em português. Só para macOS.
+
+## Começar
+
+- [Começar um app](https://phmfg.github.io/rookery/guias/rookery.md): A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+- [Skill](https://phmfg.github.io/rookery/SKILL.md): O mesmo começo, em um arquivo para agentes que leem skills
+
+## Interface
+
+- [Peças](https://phmfg.github.io/rookery/guias/ui.md): As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app.
+- [Cores e medidas](https://phmfg.github.io/rookery/guias/tokens.md): Cores, raios, espaços, tempos e estilos de texto da família by ph.
+- [Galeria](https://phmfg.github.io/rookery/guias/galeria.md): Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade.
+
+## Biblioteca
+
+- [Guardar](https://phmfg.github.io/rookery/guias/store.md): Guarda os arquivos da biblioteca, organiza, procura, desfaz, copia, confere e conserta.
+- [Procurar](https://phmfg.github.io/rookery/guias/search.md): Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado.
+- [Significado](https://phmfg.github.io/rookery/guias/indexer.md): Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`.
+- [Prévias](https://phmfg.github.io/rookery/guias/preview.md): Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte.
+
+## App
+
+- [Linha de comando](https://phmfg.github.io/rookery/guias/cli.md): O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca.
+- [Atualização](https://phmfg.github.io/rookery/guias/update.md): Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova.
+- [Relato de quedas](https://phmfg.github.io/rookery/guias/report.md): Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado.
+- [macOS](https://phmfg.github.io/rookery/guias/macos.md): O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`.

@@ -1,0 +1,127 @@
+---
+name: rookery
+description: Monta apps em Rust para macOS com o Rookery, a base com janela, peças de interface, mosaico, biblioteca de arquivos, pesquisa, linha de comando e atualização. Use quando o projeto depende do pacote `rookery`, ou quando pedirem um app, uma tela ou uma CLI feita com o Rookery.
+---
+
+# Montar um app com o Rookery
+
+O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Botao`, `Campo`, `ao_clicar`.
+
+## Como trabalhar
+
+1. Crie os arquivos de "Começar um app", mais abaixo, e rode `cargo check`. A primeira vez demora alguns minutos.
+2. Ache a pasta dos guias. Eles vêm junto com a dependência, na mesma versão que o app usa:
+
+   ```bash
+   cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
+   ```
+
+3. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo. Não invente nome de função: o que o app pode usar está nos guias.
+4. Rode `cargo check` a cada parte pronta, e não só no fim.
+
+Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/rookery/tree/main/docs/publica.
+
+## Os guias
+
+| Guia | O que tem |
+| :- | :- |
+| `ui.md` | As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app. |
+| `tokens.md` | Cores, raios, espaços, tempos e estilos de texto da família by ph. |
+| `galeria.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
+| `store.md` | Guarda os arquivos da biblioteca, organiza, procura, desfaz, copia, confere e conserta. |
+| `search.md` | Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado. |
+| `indexer.md` | Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`. |
+| `preview.md` | Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte. |
+| `cli.md` | O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca. |
+| `update.md` | Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova. |
+| `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
+| `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
+
+Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Biblioteca` vira `rookery::store::Biblioteca`.
+
+Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
+
+## O pacote `rookery`
+
+A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+
+```toml
+[dependencies]
+rookery = { git = "https://github.com/PHMFG/rookery" }
+```
+
+| Parte | O que traz |
+| :- | :- |
+| `store` | A biblioteca: guarda, organiza, desfaz, copia e conserta |
+| `preview` | Qualquer arquivo como imagem, para mostrar um item grande |
+| `search` | A busca por palavras, filtros e significado, com o cliente do indexador. O modelo fica em um programa à parte, o `rookery-indexer` |
+| `ui` | As cores, as peças da interface e o mosaico |
+| `update` | A atualização com um botão |
+| `report` | O relato de quedas, só no Mac |
+| `cli` | O que as linhas de comando têm em comum. Não vem ligada |
+
+Uma linha de comando não precisa da interface. Ela liga só o que usa:
+
+```toml
+rookery = { git = "https://github.com/PHMFG/rookery", default-features = false, features = ["cli", "search"] }
+```
+
+### Começar um app
+
+Um app com janela pede três arquivos. O `rust-toolchain.toml` usa a mesma versão do Rust que esta base:
+
+```toml
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+```
+
+O `Cargo.toml` traz o Rookery e a GPUI, na versão exata que ele usa. Duas versões da GPUI no mesmo app não conversam. O perfil de publicação também precisa ser repetido, porque o Cargo não herda o de uma dependência:
+
+```toml
+[dependencies]
+rookery = { git = "https://github.com/PHMFG/rookery" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
+```
+
+E o `main.rs` liga as peças, abre a janela e põe o `Palco` na raiz:
+
+```rust
+use gpui::{App, AppContext, Context, IntoElement, ParentElement, Render, Styled, Window, WindowOptions, div};
+use rookery::tokens::{Marca, Modo};
+use rookery::ui::{Chao, Icone, Palco, Vazio, iniciar};
+
+struct Tela;
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .justify_center()
+            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Vazio::novo(Icone::Importar, "Nada aqui ainda", "Solte um arquivo."))
+    }
+}
+
+fn main() {
+    gpui_platform::application().run(|cx: &mut App| {
+        iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+        let abriu = cx.open_window(WindowOptions::default(), |janela, cx| {
+            let tela = cx.new(|_| Tela);
+            cx.new(|cx| Palco::novo(tela, janela, cx))
+        });
+        cx.activate(true);
+        drop(abriu);
+    });
+}
+```
+
+A `galeria` é o exemplo completo: abre uma biblioteca, procura, mostra o mosaico e acompanha o que outros apps gravam.
