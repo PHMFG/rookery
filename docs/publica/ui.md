@@ -568,7 +568,8 @@ impl Render for Aberta {
 }
 ```
 
-- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. Para abrir HEIC, PDF e outros, use nela o `rookery_preview::abrir`.
+- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco.
+- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
 - **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo.
 - **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
 - **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
