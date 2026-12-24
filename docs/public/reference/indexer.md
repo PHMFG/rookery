@@ -3,131 +3,150 @@ Os nomes e os tipos de `rookery::indexer`, tirados do código. O guia `indexer.m
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Achado {
-    pub item: Identidade,
-    pub semelhanca: f32,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Candidates {
+    #[serde(rename = "EmTudo")]
+    All,
+    #[serde(rename = "Entre")]
+    Only(Vec<ItemKey>),
 }
 
-pub struct Cliente { .. }
-impl Cliente {
-    pub fn novo(biblioteca: impl Into<PathBuf>, modelo: impl Into<PathBuf>) -> Self;
-    pub fn com_programa(mut self, programa: impl Into<PathBuf>) -> Self;
-    pub fn aquecer(&self) -> Result<(), Erro>;
-    pub fn vetor_da_frase(&self, frase: &str) -> Result<Vetor, Erro>;
-    pub fn vetor_do_conteudo(&self, conteudo: Conteudo) -> Result<Vetor, Erro>;
-    pub fn vetor_guardado(&self, item: Identidade) -> Result<Option<Vetor>, Erro>;
-    pub fn pesquisar(&self, frase: &str, quantos: usize, onde: Onde) -> Result<Vec<Achado>, Erro>;
-    pub fn proximos(&self, vetor: Vetor, quantos: usize, onde: Onde) -> Result<Vec<Achado>, Erro>;
-    pub fn indexar(&self, novos: &[Novo]) -> Result<(), Erro>;
-    pub fn esquecer(&self, itens: &[Identidade]) -> Result<(), Erro>;
-    pub fn esquecer_descricao(&self, itens: &[Identidade]) -> Result<(), Erro>;
-    pub fn faltam(&self, itens: &[Identidade]) -> Result<Vec<Identidade>, Erro>;
-    pub fn situacao(&self) -> Result<Situacao, Erro>;
-    pub fn conferir_modelo(&self) -> Result<(), Erro>;
-    pub const fn com_descanso(mut self, descanso: Duration) -> Self;
-    pub const fn com_prazo(mut self, prazo: Duration) -> Self;
+pub struct Client { .. }
+impl Client {
+    pub fn new(library: impl Into<PathBuf>, model: impl Into<PathBuf>) -> Self;
+    pub fn with_program(mut self, program: impl Into<PathBuf>) -> Self;
+    pub fn warm_up(&self) -> Result<(), Error>;
+    pub fn phrase_vector(&self, phrase: &str) -> Result<Vector, Error>;
+    pub fn content_vector(&self, content: Content) -> Result<Vector, Error>;
+    pub fn stored_vector(&self, item: ItemKey) -> Result<Option<Vector>, Error>;
+    pub fn search(&self, phrase: &str, limit: usize, candidates: Candidates) -> Result<Vec<Match>, Error>;
+    pub fn nearest(&self, vector: Vector, limit: usize, candidates: Candidates) -> Result<Vec<Match>, Error>;
+    pub fn index(&self, new_items: &[NewItem]) -> Result<(), Error>;
+    pub fn forget(&self, items: &[ItemKey]) -> Result<(), Error>;
+    pub fn forget_description(&self, items: &[ItemKey]) -> Result<(), Error>;
+    pub fn missing(&self, items: &[ItemKey]) -> Result<Vec<ItemKey>, Error>;
+    pub fn status(&self) -> Result<IndexStatus, Error>;
+    pub fn verify_model(&self) -> Result<(), Error>;
+    pub const fn with_idle_timeout(mut self, idle_timeout: Duration) -> Self;
+    pub const fn with_timeout(mut self, timeout: Duration) -> Self;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Conteudo {
-    Imagem(PathBuf),
-    Texto {
-        titulo: Option<String>,
-        texto: String,
+pub enum Content {
+    #[serde(rename = "Imagem")]
+    Image(PathBuf),
+    #[serde(rename = "Texto")]
+    Text {
+        #[serde(rename = "titulo")]
+        title: Option<String>,
+        #[serde(rename = "texto")]
+        text: String,
     },
-    Documento {
-        titulo: Option<String>,
-        texto: String,
-        arquivo: PathBuf,
+    #[serde(rename = "Documento")]
+    Document {
+        #[serde(rename = "titulo")]
+        title: Option<String>,
+        #[serde(rename = "texto")]
+        text: String,
+        #[serde(rename = "arquivo")]
+        file: PathBuf,
     },
 }
 
+pub const DIMENSIONS: usize = 768;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Danificado {
-    pub item: Identidade,
-    pub motivo: String,
+pub struct DamagedItem {
+    pub item: ItemKey,
+    pub reason: String,
+}
+
+pub struct DecodedImage { .. }
+impl DecodedImage {
+    pub fn open(path: &Path) -> Result<Self, Failure>;
+    pub fn colors(&self) -> &[u8];
+}
+
+pub trait Embedder {
+    fn embed_phrase(&self, phrase: &str) -> Result<Vector, Failure>;
+    fn embed_text(&self, title: Option<&str>, text: &str, pause: &mut dyn FnMut()) -> Result<Vector, Failure>;
+    fn embed_image(&self, image: &DecodedImage, pause: &mut dyn FnMut()) -> Result<Vector, Failure>;
 }
 
 #[derive(Debug)]
-pub enum Erro {
-    Programa(Falha),
-    Prazo,
-    Parou(String),
-    Arquivo { caminho: PathBuf, causa: io::Error },
-    Conversa(io::Error),
+pub enum Error {
+    Program(Failure),
+    Timeout,
+    Stopped(String),
+    File { path: PathBuf, cause: io::Error },
+    Chat(io::Error),
 }
-impl fmt::Display for Erro {}
+impl fmt::Display for Error {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Falha {
-    SemModelo,
-    Modelo(String),
-    Ilegivel(String),
-    Banco(String),
-    Pedido(String),
-    Versao { programa: u32 },
+pub enum Failure {
+    #[serde(rename = "SemModelo")]
+    ModelMissing,
+    #[serde(rename = "Modelo")]
+    Model(String),
+    #[serde(rename = "Ilegivel")]
+    Unreadable(String),
+    #[serde(rename = "Banco")]
+    Database(String),
+    #[serde(rename = "Pedido")]
+    Request(String),
+    #[serde(rename = "Versao")]
+    Version {
+        #[serde(rename = "programa")]
+        program: u32,
+    },
 }
-impl fmt::Display for Falha {}
-impl From<Error> for Falha {}
-impl From<rusqlite::Error> for Falha {}
+impl fmt::Display for Failure {}
+impl From<Error> for Failure {}
+impl From<rusqlite::Error> for Failure {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexStatus {
+    pub ready: usize,
+    pub queued: usize,
+    pub damaged: Vec<DamagedItem>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Identidade([u8; 16]);
-impl Identidade {
+pub struct ItemKey([u8; 16]);
+impl ItemKey {
     pub const fn bytes(self) -> [u8; 16];
 }
-impl From<[u8; 16]> for Identidade {}
-impl fmt::Display for Identidade {}
+impl From<[u8; 16]> for ItemKey {}
+impl fmt::Display for ItemKey {}
 
-pub struct Imagem { .. }
-impl Imagem {
-    pub fn abrir(caminho: &Path) -> Result<Self, Falha>;
-    pub fn cores(&self) -> &[u8];
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Match {
+    pub item: ItemKey,
+    pub similarity: f32,
 }
 
-pub trait Leitor {
-    fn ler_frase(&self, frase: &str) -> Result<Vetor, Falha>;
-    fn ler_texto(&self, titulo: Option<&str>, texto: &str, pausa: &mut dyn FnMut()) -> Result<Vetor, Falha>;
-    fn ler_imagem(&self, imagem: &Imagem, pausa: &mut dyn FnMut()) -> Result<Vetor, Falha>;
-}
-
-pub struct Modelo { .. }
-impl Modelo {
-    pub fn abrir(pasta: &Path) -> std::result::Result<Self, Falha>;
-    pub fn sem_centros(pasta: &Path) -> std::result::Result<Self, Falha>;
-}
-
-pub const NUMEROS: usize = 768;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Novo {
-    pub item: Identidade,
-    pub conteudo: Conteudo,
+pub struct Model { .. }
+impl Model {
+    pub fn open(folder: &Path) -> std::result::Result<Self, Failure>;
+    pub fn without_centers(folder: &Path) -> std::result::Result<Self, Failure>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Onde {
-    EmTudo,
-    Entre(Vec<Identidade>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Situacao {
-    pub prontos: usize,
-    pub na_fila: usize,
-    pub danificados: Vec<Danificado>,
+pub struct NewItem {
+    pub item: ItemKey,
+    pub content: Content,
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct Vetor(Box<[i8; NUMEROS]>);
-impl Vetor {
-    pub fn novo(numeros: &[f32]) -> Option<Self>;
-    pub fn semelhanca(&self, outro: &Self) -> f32;
-    pub fn unitario(&self) -> impl Iterator<Item = f32>;
+pub struct Vector(Box<[i8; DIMENSIONS]>);
+impl Vector {
+    pub fn new(numbers: &[f32]) -> Option<Self>;
+    pub fn similarity(&self, other: &Self) -> f32;
+    pub fn unit(&self) -> impl Iterator<Item = f32>;
 }
 
-pub fn conferir_modelo(pasta: &Path) -> Result<(), Falha>;
+pub fn run_program(open: fn(&Path) -> Result<Box<dyn Embedder>, Failure>) -> ExitCode;
 
-pub fn programa(abrir: fn(&Path) -> Result<Box<dyn Leitor>, Falha>) -> ExitCode;
+pub fn verify_model(folder: &Path) -> Result<(), Failure>;
 ```

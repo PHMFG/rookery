@@ -55,7 +55,7 @@ Um item pode ter uma imagem e um texto ao mesmo tempo. Cada um é uma leitura se
 
 ## Trocar o modelo
 
-O programa chama um `Embedder`, com `embed_phrase`, `embed_text` e `embed_image`. `Model::open` devolve o do EmbeddingGemma 2. Os testes usam um de mentira, que responde na hora. `DecodedImage::colors` entrega a imagem já reduzida, em vermelho, verde e azul.
+`run_program` é o programa inteiro: recebe a função que abre o modelo e devolve um `Embedder`. Ele chama o `Embedder` com `embed_phrase`, `embed_text` e `embed_image`. `Model::open` devolve o do EmbeddingGemma 2. Os testes usam um de mentira, que responde na hora. `DecodedImage::colors` entrega a imagem já reduzida, em vermelho, verde e azul.
 
 ## Limites
 
