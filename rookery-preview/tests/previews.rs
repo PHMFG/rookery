@@ -3,58 +3,58 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
-use rookery_preview::{Falha, abrir};
+use rookery_preview::{Failure, open};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-const LADO: u32 = 256;
+const SIDE: u32 = 256;
 
-fn pasta() -> TempDir {
+fn folder() -> TempDir {
     tempfile::tempdir().expect("a pasta temporária abre")
 }
 
-fn gravar(pasta: &Path, nome: &str, dados: &[u8]) -> PathBuf {
-    let caminho = pasta.join(nome);
-    fs::write(&caminho, dados).expect("o arquivo de teste é gravado");
-    caminho
+fn save(folder: &Path, name: &str, data: &[u8]) -> PathBuf {
+    let path = folder.join(name);
+    fs::write(&path, data).expect("o arquivo de teste é gravado");
+    path
 }
 
-fn textura(cor: [u8; 3]) -> Vec<u8> {
-    let mut dados = std::io::Cursor::new(Vec::new());
-    DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb(cor)))
-        .write_to(&mut dados, ImageFormat::Png)
+fn texture(color: [u8; 3]) -> Vec<u8> {
+    let mut data = std::io::Cursor::new(Vec::new());
+    DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb(color)))
+        .write_to(&mut data, ImageFormat::Png)
         .expect("a textura de teste é escrita");
-    dados.into_inner()
+    data.into_inner()
 }
 
-struct Modelo {
-    descricao: Value,
-    binario: Vec<u8>,
+struct Model {
+    description: Value,
+    binary: Vec<u8>,
 }
 
-impl Modelo {
-    fn quadrado(cor: [u8; 3]) -> Self {
-        let mut binario = Vec::new();
-        for ponto in [
+impl Model {
+    fn square(color: [u8; 3]) -> Self {
+        let mut binary = Vec::new();
+        for point in [
             [0.0_f32, 0.0, 0.0],
             [1.0, 0.0, 0.0],
             [1.0, 1.0, 0.0],
             [0.0, 1.0, 0.0],
         ] {
-            ponto
+            point
                 .iter()
-                .for_each(|valor| binario.extend(valor.to_le_bytes()));
+                .for_each(|value| binary.extend(value.to_le_bytes()));
         }
-        for ponto in [[0.0_f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
-            ponto
+        for point in [[0.0_f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
+            point
                 .iter()
-                .for_each(|valor| binario.extend(valor.to_le_bytes()));
+                .for_each(|value| binary.extend(value.to_le_bytes()));
         }
-        for canto in [0_u16, 1, 2, 0, 2, 3] {
-            binario.extend(canto.to_le_bytes());
+        for corner in [0_u16, 1, 2, 0, 2, 3] {
+            binary.extend(corner.to_le_bytes());
         }
-        let imagem = textura(cor);
-        let descricao = json!({
+        let image = texture(color);
+        let description = json!({
             "asset": { "version": "2.0" },
             "scene": 0,
             "scenes": [{ "nodes": [0] }],
@@ -76,78 +76,78 @@ impl Modelo {
                 { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
                 { "buffer": 0, "byteOffset": 48, "byteLength": 32 },
                 { "buffer": 0, "byteOffset": 80, "byteLength": 12 },
-                { "buffer": 0, "byteOffset": 92, "byteLength": imagem.len() }
+                { "buffer": 0, "byteOffset": 92, "byteLength": image.len() }
             ],
-            "buffers": [{ "byteLength": binario.len() + imagem.len() }]
+            "buffers": [{ "byteLength": binary.len() + image.len() }]
         });
-        binario.extend(imagem);
-        Self { descricao, binario }
+        binary.extend(image);
+        Self {
+            description,
+            binary,
+        }
     }
 
-    fn em_glb(&self) -> Vec<u8> {
-        let mut texto = self.descricao.to_string().into_bytes();
-        texto.resize(texto.len().next_multiple_of(4), b' ');
-        let mut binario = self.binario.clone();
-        binario.resize(binario.len().next_multiple_of(4), 0);
-        let tamanho = |bytes: usize| u32::try_from(bytes).expect("o modelo de teste é pequeno");
+    fn to_glb(&self) -> Vec<u8> {
+        let mut text = self.description.to_string().into_bytes();
+        text.resize(text.len().next_multiple_of(4), b' ');
+        let mut binary = self.binary.clone();
+        binary.resize(binary.len().next_multiple_of(4), 0);
+        let size = |bytes: usize| u32::try_from(bytes).expect("o modelo de teste é pequeno");
         let mut glb = b"glTF".to_vec();
         glb.extend(2_u32.to_le_bytes());
-        glb.extend(tamanho(12 + 8 + texto.len() + 8 + binario.len()).to_le_bytes());
-        for (nome, pedaco) in [(b"JSON", &texto), (b"BIN\0", &binario)] {
-            glb.extend(tamanho(pedaco.len()).to_le_bytes());
-            glb.extend(nome);
-            glb.extend(pedaco);
+        glb.extend(size(12 + 8 + text.len() + 8 + binary.len()).to_le_bytes());
+        for (name, chunk) in [(b"JSON", &text), (b"BIN\0", &binary)] {
+            glb.extend(size(chunk.len()).to_le_bytes());
+            glb.extend(name);
+            glb.extend(chunk);
         }
         glb
     }
 }
 
-fn cor_do_meio(imagem: &DynamicImage) -> [u8; 4] {
-    let imagem = imagem.to_rgba8();
-    imagem.get_pixel(imagem.width() / 2, imagem.height() / 2).0
+fn center_color(image: &DynamicImage) -> [u8; 4] {
+    let image = image.to_rgba8();
+    image.get_pixel(image.width() / 2, image.height() / 2).0
 }
 
 #[test]
-fn modelo_3d_sai_com_a_textura_e_o_fundo_transparente() {
-    let pasta = pasta();
-    let glb = Modelo::quadrado([220, 30, 20]).em_glb();
-    let desenho = abrir(&gravar(pasta.path(), "peça.GLB", &glb), LADO).unwrap();
-    assert_eq!(desenho.largura.max(desenho.altura), LADO);
-    let [vermelho, verde, azul, opacidade] = cor_do_meio(&desenho.imagem);
-    assert!(
-        vermelho > 100 && verde < 80 && azul < 80,
-        "{vermelho} {verde} {azul}"
-    );
-    assert_eq!(opacidade, 255);
-    assert_eq!(desenho.imagem.to_rgba8().get_pixel(0, 0).0[3], 0);
+fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
+    let folder = folder();
+    let glb = Model::square([220, 30, 20]).to_glb();
+    let drawing = open(&save(folder.path(), "peça.GLB", &glb), SIDE).unwrap();
+    assert_eq!(drawing.width.max(drawing.height), SIDE);
+    let [red, green, blue, opacity] = center_color(&drawing.image);
+    assert!(red > 100 && green < 80 && blue < 80, "{red} {green} {blue}");
+    assert_eq!(opacity, 255);
+    assert_eq!(drawing.image.to_rgba8().get_pixel(0, 0).0[3], 0);
 }
 
 #[test]
-fn modelo_com_os_dados_dentro_do_texto_tambem_abre() {
+fn model_with_data_inside_the_text_also_opens() {
     use base64::Engine;
-    let pasta = pasta();
-    let mut modelo = Modelo::quadrado([20, 200, 40]);
-    let dados = base64::prelude::BASE64_STANDARD.encode(&modelo.binario);
-    modelo.descricao["buffers"][0]["uri"] =
-        json!(format!("data:application/octet-stream;base64,{dados}"));
-    let caminho = gravar(
-        pasta.path(),
+    let folder = folder();
+    let mut model = Model::square([20, 200, 40]);
+    let data = base64::prelude::BASE64_STANDARD.encode(&model.binary);
+    model.description["buffers"][0]["uri"] =
+        json!(format!("data:application/octet-stream;base64,{data}"));
+    let path = save(
+        folder.path(),
         "peça.gltf",
-        modelo.descricao.to_string().as_bytes(),
+        model.description.to_string().as_bytes(),
     );
-    let [vermelho, verde, ..] = cor_do_meio(&abrir(&caminho, LADO).unwrap().imagem);
-    assert!(verde > 90 && vermelho < 80);
+    let [red, green, ..] = center_color(&open(&path, SIDE).unwrap().image);
+    assert!(green > 90 && red < 80);
 }
 
 #[test]
-fn modelo_estragado_fica_sem_previa_e_nao_derruba() {
-    let pasta = pasta();
-    let inteiro = Modelo::quadrado([1, 2, 3]).em_glb();
-    for fim in (0..inteiro.len()).step_by(97) {
-        let caminho = gravar(pasta.path(), "cortado.glb", &inteiro[..fim]);
-        assert_eq!(abrir(&caminho, LADO).err(), Some(Falha::SemPrevia), "{fim}");
+fn corrupt_model_has_no_preview_and_does_not_crash() {
+    let folder = folder();
+    let whole = Model::square([1, 2, 3]).to_glb();
+    for end in (0..whole.len()).step_by(97) {
+        let path = save(folder.path(), "cortado.glb", &whole[..end]);
+        assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{end}");
     }
-    let estragos: [(&str, Value); 9] = [
+    let corruptions: [(&str, Value); 9] = [
         ("/accessors/2/count", json!(9_000_000_000_u64)),
         ("/accessors/0/count", json!(2)),
         ("/accessors/0/byteOffset", json!(u64::MAX)),
@@ -158,64 +158,64 @@ fn modelo_estragado_fica_sem_previa_e_nao_derruba() {
         ("/nodes/0", json!({ "mesh": 0, "scale": [0, 0, 0] })),
         ("/scenes/0/nodes", json!([7])),
     ];
-    for (onde, valor) in estragos {
-        let mut modelo = Modelo::quadrado([1, 2, 3]);
-        match modelo.descricao.pointer_mut(onde) {
-            Some(lugar) => *lugar = valor,
+    for (pointer, value) in corruptions {
+        let mut model = Model::square([1, 2, 3]);
+        match model.description.pointer_mut(pointer) {
+            Some(slot) => *slot = value,
             None => {
-                let (dono, nome) = onde.rsplit_once('/').unwrap();
-                modelo.descricao.pointer_mut(dono).unwrap()[nome] = valor;
+                let (parent, name) = pointer.rsplit_once('/').unwrap();
+                model.description.pointer_mut(parent).unwrap()[name] = value;
             }
         }
-        let caminho = gravar(pasta.path(), "estragado.glb", &modelo.em_glb());
+        let path = save(folder.path(), "estragado.glb", &model.to_glb());
         assert_eq!(
-            abrir(&caminho, LADO).err(),
-            Some(Falha::SemPrevia),
-            "{onde}"
+            open(&path, SIDE).err(),
+            Some(Failure::NoPreview),
+            "{pointer}"
         );
     }
 }
 
 #[test]
-fn foto_do_iphone_abre_com_a_medida_de_verdade() {
-    let pasta = pasta();
-    let png = pasta.path().join("foto.png");
+fn iphone_photo_opens_with_its_real_dimensions() {
+    let folder = folder();
+    let png = folder.path().join("foto.png");
     RgbImage::from_pixel(1200, 400, Rgb([30, 180, 60]))
         .save(&png)
         .unwrap();
-    for tipo in ["heic", "tiff", "bmp"] {
-        let foto = pasta.path().join(format!("foto.{tipo}"));
-        let saida = Command::new("/usr/bin/sips")
-            .args(["-s", "format", tipo])
+    for extension in ["heic", "tiff", "bmp"] {
+        let photo = folder.path().join(format!("foto.{extension}"));
+        let output = Command::new("/usr/bin/sips")
+            .args(["-s", "format", extension])
             .arg(&png)
             .arg("--out")
-            .arg(&foto)
+            .arg(&photo)
             .output()
             .unwrap();
-        assert!(saida.status.success(), "{saida:?}");
-        let desenho = abrir(&foto, LADO).unwrap();
-        assert_eq!((desenho.largura, desenho.altura), (1200, 400), "{tipo}");
-        assert_eq!(desenho.imagem.width(), LADO, "{tipo}");
-        let [vermelho, verde, azul, _] = cor_do_meio(&desenho.imagem);
-        assert!(verde > 140 && vermelho < 90 && azul < 110, "{tipo}");
+        assert!(output.status.success(), "{output:?}");
+        let drawing = open(&photo, SIDE).unwrap();
+        assert_eq!((drawing.width, drawing.height), (1200, 400), "{extension}");
+        assert_eq!(drawing.image.width(), SIDE, "{extension}");
+        let [red, green, blue, _] = center_color(&drawing.image);
+        assert!(green > 140 && red < 90 && blue < 110, "{extension}");
     }
 }
 
 #[test]
-fn video_mostra_um_quadro_com_a_medida_dele() {
+fn video_shows_a_frame_with_its_dimensions() {
     let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/blue.mp4");
-    let desenho = abrir(&video, LADO).unwrap();
-    assert_eq!((desenho.largura, desenho.altura), (96, 160));
-    let [vermelho, _, azul, _] = cor_do_meio(&desenho.imagem);
-    assert!(azul > 150 && vermelho < 90);
+    let drawing = open(&video, SIDE).unwrap();
+    assert_eq!((drawing.width, drawing.height), (96, 160));
+    let [red, _, blue, _] = center_color(&drawing.image);
+    assert!(blue > 150 && red < 90);
 }
 
 #[test]
-fn imagem_comum_estragada_e_danificada_e_arquivo_sem_imagem_fica_sem_previa() {
-    let pasta = pasta();
-    let quebrada = gravar(pasta.path(), "quebrada.png", b"\x89PNG\r\n\x1a\n nada");
-    assert!(matches!(abrir(&quebrada, LADO), Err(Falha::Danificado(_))));
-    for nome in [
+fn corrupt_common_image_is_damaged_and_file_without_an_image_has_no_preview() {
+    let folder = folder();
+    let broken = save(folder.path(), "quebrada.png", b"\x89PNG\r\n\x1a\n nada");
+    assert!(matches!(open(&broken, SIDE), Err(Failure::Damaged(_))));
+    for name in [
         "notas.txt",
         "som.mp3",
         "sem extensão",
@@ -223,13 +223,9 @@ fn imagem_comum_estragada_e_danificada_e_arquivo_sem_imagem_fica_sem_previa() {
         "falso.heic",
         "falso.pdf",
     ] {
-        let caminho = gravar(pasta.path(), nome, b"nada que se veja");
-        assert_eq!(
-            abrir(&caminho, LADO).err(),
-            Some(Falha::SemPrevia),
-            "{nome}"
-        );
+        let path = save(folder.path(), name, b"nada que se veja");
+        assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{name}");
     }
-    let sem_nome = gravar(pasta.path(), "download", &textura([1, 2, 3]));
-    assert!(abrir(&sem_nome, LADO).is_ok());
+    let unnamed = save(folder.path(), "download", &texture([1, 2, 3]));
+    assert!(open(&unnamed, SIDE).is_ok());
 }

@@ -4,89 +4,85 @@ use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::crash_report::{Identidade, Relato, guardar};
+use crate::crash_report::{AppIdentity, CrashReport, save};
 
-const PARTES_DO_CAMINHO: usize = 3;
-const FUNCOES_GUARDADAS: usize = 60;
+const PATH_PARTS: usize = 3;
+const KEPT_FUNCTIONS: usize = 60;
 
 thread_local! {
-    static PROTEGIDO: Cell<bool> = const { Cell::new(false) };
+    static PROTECTED: Cell<bool> = const { Cell::new(false) };
 }
 
-pub fn instalar(identidade: Identidade, pasta: PathBuf) {
-    let anterior = panic::take_hook();
-    panic::set_hook(Box::new(move |queda| {
-        if PROTEGIDO.get() {
+pub fn install(identity: AppIdentity, folder: PathBuf) {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |crash| {
+        if PROTECTED.get() {
             return;
         }
-        let _ = guardar(&pasta, &relatar(&identidade, queda));
-        anterior(queda);
+        let _ = save(&folder, &describe_crash(&identity, crash));
+        previous(crash);
     }));
 }
 
-pub fn tentar<T>(fazer: impl FnOnce() -> T) -> Option<T> {
-    let antes = PROTEGIDO.replace(true);
-    let resposta = panic::catch_unwind(AssertUnwindSafe(fazer)).ok();
-    PROTEGIDO.set(antes);
-    resposta
+pub fn catch_panic<T>(action: impl FnOnce() -> T) -> Option<T> {
+    let was_protected = PROTECTED.replace(true);
+    let outcome = panic::catch_unwind(AssertUnwindSafe(action)).ok();
+    PROTECTED.set(was_protected);
+    outcome
 }
 
-fn relatar(identidade: &Identidade, queda: &PanicHookInfo<'_>) -> Relato {
-    let (arquivo, linha) = queda.location().map_or((String::new(), 0), |lugar| {
-        (encurtar(lugar.file()), lugar.line())
+fn describe_crash(identity: &AppIdentity, crash: &PanicHookInfo<'_>) -> CrashReport {
+    let (file, line) = crash.location().map_or((String::new(), 0), |location| {
+        (shorten(location.file()), location.line())
     });
-    Relato {
-        app: identidade.app.clone(),
-        versao: identidade.versao.clone(),
-        em: SystemTime::now()
+    CrashReport {
+        app: identity.app.clone(),
+        version: identity.version.clone(),
+        at: SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |desde| desde.as_millis() as i64),
-        arquivo,
-        linha,
-        funcoes: funcoes(&Backtrace::force_capture().to_string()),
+            .map_or(0, |since| since.as_millis() as i64),
+        file,
+        line,
+        functions: functions(&Backtrace::force_capture().to_string()),
     }
 }
 
-fn encurtar(caminho: &str) -> String {
-    let partes: Vec<&str> = caminho.split('/').collect();
-    partes[partes.len().saturating_sub(PARTES_DO_CAMINHO)..].join("/")
+fn shorten(path: &str) -> String {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts[parts.len().saturating_sub(PATH_PARTS)..].join("/")
 }
 
-fn funcoes(pilha: &str) -> Vec<String> {
-    let nomes: Vec<String> = pilha.lines().filter_map(nome_da_funcao).collect();
-    let inicio = nomes
+fn functions(backtrace: &str) -> Vec<String> {
+    let names: Vec<String> = backtrace.lines().filter_map(function_name).collect();
+    let start = names
         .iter()
-        .rposition(|nome| nome.contains("panicking::") || nome.contains("begin_unwind"))
-        .map_or(0, |posicao| posicao + 1);
-    nomes
-        .into_iter()
-        .skip(inicio)
-        .take(FUNCOES_GUARDADAS)
-        .collect()
+        .rposition(|name| name.contains("panicking::") || name.contains("begin_unwind"))
+        .map_or(0, |position| position + 1);
+    names.into_iter().skip(start).take(KEPT_FUNCTIONS).collect()
 }
 
-fn nome_da_funcao(linha: &str) -> Option<String> {
-    let (numero, nome) = linha.trim_start().split_once(": ")?;
-    numero.parse::<u32>().ok()?;
-    Some(nome.trim().to_owned())
+fn function_name(line: &str) -> Option<String> {
+    let (number, name) = line.trim_start().split_once(": ")?;
+    number.parse::<u32>().ok()?;
+    Some(name.trim().to_owned())
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn caminho_do_mac_de_quem_compilou_nao_aparece() {
+    fn path_from_the_build_machine_does_not_appear() {
         assert_eq!(
-            encurtar("/Users/alguem/projetos/rookery-ui/src/button.rs"),
+            shorten("/Users/alguem/projetos/rookery-ui/src/button.rs"),
             "rookery-ui/src/button.rs"
         );
-        assert_eq!(encurtar("src/button.rs"), "src/button.rs");
+        assert_eq!(shorten("src/button.rs"), "src/button.rs");
     }
 
     #[test]
-    fn pilha_vira_so_nomes_a_partir_da_queda() {
-        let pilha = "   0: std::backtrace::Backtrace::create\n             at /Users/alguem/a.rs:1\n   1: core::panicking::panic_fmt\n   2: app::abrir\n             at ./src/main.rs:9:5\n   3: app::main\n";
-        assert_eq!(funcoes(pilha), ["app::abrir", "app::main"]);
+    fn backtrace_becomes_only_names_from_the_crash_on() {
+        let backtrace = "   0: std::backtrace::Backtrace::create\n             at /Users/alguem/a.rs:1\n   1: core::panicking::panic_fmt\n   2: app::abrir\n             at ./src/main.rs:9:5\n   3: app::main\n";
+        assert_eq!(functions(backtrace), ["app::abrir", "app::main"]);
     }
 }

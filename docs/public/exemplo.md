@@ -99,7 +99,7 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 - **Da `Entrada` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
 - **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. `procurar_com_nomes` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `Ficha` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
 - **Da `Ordem` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Ordem` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
-- **Do `Desenho` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
+- **Do `Drawing` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
 # O código
 
@@ -230,8 +230,8 @@ fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
 fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
     let leitor = Leitor::abrir(pasta).ok()?;
     let original = leitor.original(leitor.identificador(ordem).ok()?).ok()?;
-    let desenho = preview::abrir(&original, LADO_DA_PREVIA).ok()?;
-    let mut pixels = desenho.imagem.into_rgba8();
+    let desenho = preview::open(&original, LADO_DA_PREVIA).ok()?;
+    let mut pixels = desenho.image.into_rgba8();
     for [vermelho, _, azul, _] in pixels.as_chunks_mut::<4>().0 {
         std::mem::swap(vermelho, azul);
     }

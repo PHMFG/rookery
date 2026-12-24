@@ -3,5 +3,5 @@
 mod crash_report;
 mod hook;
 
-pub use crash_report::{Identidade, Relato, ler, pasta_do_usuario};
-pub use hook::{instalar, tentar};
+pub use crash_report::{AppIdentity, CrashReport, read_reports, user_folder};
+pub use hook::{catch_panic, install};

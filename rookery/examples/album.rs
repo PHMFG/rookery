@@ -122,8 +122,8 @@ fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
 fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
     let leitor = Leitor::abrir(pasta).ok()?;
     let original = leitor.original(leitor.identificador(ordem).ok()?).ok()?;
-    let desenho = preview::abrir(&original, LADO_DA_PREVIA).ok()?;
-    let mut pixels = desenho.imagem.into_rgba8();
+    let desenho = preview::open(&original, LADO_DA_PREVIA).ok()?;
+    let mut pixels = desenho.image.into_rgba8();
     for [vermelho, _, azul, _] in pixels.as_chunks_mut::<4>().0 {
         std::mem::swap(vermelho, azul);
     }

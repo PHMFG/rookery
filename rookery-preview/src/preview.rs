@@ -7,144 +7,144 @@ use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits, RgbaIma
 
 use crate::{color, dimensions, gltf};
 
-const MEMORIA_AO_ABRIR: u64 = 512 * 1024 * 1024;
-const PRAZO: Duration = Duration::from_secs(20);
-const ABERTAS_AQUI: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
-const DESENHADAS_AQUI: [&str; 2] = ["glb", "gltf"];
-const IMAGENS_DO_SISTEMA: [&str; 17] = [
+const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
+const TIMEOUT: Duration = Duration::from_secs(20);
+const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
+const RENDERED_HERE: [&str; 2] = ["glb", "gltf"];
+const SYSTEM_IMAGES: [&str; 17] = [
     "avif", "heic", "heif", "tif", "tiff", "bmp", "svg", "ico", "icns", "psd", "jxl", "raw", "dng",
     "cr2", "cr3", "nef", "arw",
 ];
-const VIDEOS_DO_SISTEMA: [&str; 3] = ["mp4", "mov", "m4v"];
-const OUTROS_DO_SISTEMA: [&str; 17] = [
+const SYSTEM_VIDEOS: [&str; 3] = ["mp4", "mov", "m4v"];
+const SYSTEM_OTHERS: [&str; 17] = [
     "pdf", "ttf", "otf", "ttc", "obj", "stl", "usdz", "usd", "usdc", "ply", "docx", "xlsx", "pptx",
     "pages", "numbers", "key", "rtf",
 ];
-const QUASE_NADA: u8 = 8;
-const DIFERENCA_ACEITA: f64 = 0.03;
+const NEARLY_TRANSPARENT: u8 = 8;
+const ACCEPTED_DIFFERENCE: f64 = 0.03;
 
 #[derive(Debug)]
-pub struct Desenho {
-    pub imagem: DynamicImage,
-    pub largura: u32,
-    pub altura: u32,
+pub struct Drawing {
+    pub image: DynamicImage,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Falha {
-    SemPrevia,
-    Danificado(String),
+pub enum Failure {
+    NoPreview,
+    Damaged(String),
 }
 
-impl fmt::Display for Falha {
+impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SemPrevia => write!(f, "este tipo de arquivo não tem prévia"),
-            Self::Danificado(causa) => write!(f, "o arquivo não pôde ser lido: {causa}"),
+            Self::NoPreview => write!(f, "este tipo de arquivo não tem prévia"),
+            Self::Damaged(cause) => write!(f, "o arquivo não pôde ser lido: {cause}"),
         }
     }
 }
 
-impl std::error::Error for Falha {}
+impl std::error::Error for Failure {}
 
-pub fn abrir(caminho: &Path, lado: u32) -> Result<Desenho, Falha> {
-    rookery_report::tentar(|| escolher(caminho, lado))
-        .unwrap_or_else(|| Err(Falha::Danificado("o leitor de imagens falhou".to_owned())))
+pub fn open(path: &Path, side: u32) -> Result<Drawing, Failure> {
+    rookery_report::catch_panic(|| open_by_extension(path, side))
+        .unwrap_or_else(|| Err(Failure::Damaged("o leitor de imagens falhou".to_owned())))
 }
 
-fn escolher(caminho: &Path, lado: u32) -> Result<Desenho, Falha> {
-    let tipo = caminho
+fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {
+    let extension = path
         .extension()
-        .map(|tipo| tipo.to_string_lossy().to_ascii_lowercase())
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let tipo = tipo.as_str();
-    if DESENHADAS_AQUI.contains(&tipo) {
-        return gltf::ler(caminho)
-            .and_then(|malha| malha.desenhar(lado))
-            .map(|imagem| Desenho::do_tamanho(imagem.into()))
-            .ok_or(Falha::SemPrevia);
+    let extension = extension.as_str();
+    if RENDERED_HERE.contains(&extension) {
+        return gltf::read(path)
+            .and_then(|mesh| mesh.draw(side))
+            .map(|image| Drawing::from_image(image.into()))
+            .ok_or(Failure::NoPreview);
     }
-    if IMAGENS_DO_SISTEMA.contains(&tipo) {
-        return pelo_sistema(caminho, lado)
-            .map(|desenho| desenho.com_medida(dimensions::da_imagem(caminho)));
+    if SYSTEM_IMAGES.contains(&extension) {
+        return from_system(path, side)
+            .map(|drawing| drawing.with_dimensions(dimensions::of_image(path)));
     }
-    if VIDEOS_DO_SISTEMA.contains(&tipo) {
-        return pelo_sistema(caminho, lado)
-            .map(|desenho| desenho.com_medida(dimensions::do_video(caminho)));
+    if SYSTEM_VIDEOS.contains(&extension) {
+        return from_system(path, side)
+            .map(|drawing| drawing.with_dimensions(dimensions::of_video(path)));
     }
-    if OUTROS_DO_SISTEMA.contains(&tipo) {
-        return pelo_sistema(caminho, lado).map(Desenho::sem_margem);
+    if SYSTEM_OTHERS.contains(&extension) {
+        return from_system(path, side).map(Drawing::without_margin);
     }
-    match aqui_mesmo(caminho) {
-        Ok(imagem) => Ok(Desenho::do_tamanho(imagem)),
-        Err(ImageError::Limits(_)) => Err(Falha::SemPrevia),
-        Err(causa) if ABERTAS_AQUI.contains(&tipo) => Err(Falha::Danificado(causa.to_string())),
-        Err(_) => Err(Falha::SemPrevia),
+    match decode_here(path) {
+        Ok(image) => Ok(Drawing::from_image(image)),
+        Err(ImageError::Limits(_)) => Err(Failure::NoPreview),
+        Err(cause) if DECODED_HERE.contains(&extension) => Err(Failure::Damaged(cause.to_string())),
+        Err(_) => Err(Failure::NoPreview),
     }
 }
 
-fn aqui_mesmo(caminho: &Path) -> Result<DynamicImage, ImageError> {
-    let mut leitor = ImageReader::open(caminho)?.with_guessed_format()?;
-    let mut limites = Limits::default();
-    limites.max_alloc = Some(MEMORIA_AO_ABRIR);
-    leitor.limits(limites);
-    let mut decodificador = leitor.into_decoder()?;
-    let rotacao = decodificador.orientation()?;
-    let perfil = decodificador.icc_profile().ok().flatten();
-    let mut imagem = DynamicImage::from_decoder(decodificador)?;
-    if let Some(perfil) = perfil {
-        color::passar_para_srgb(&mut imagem, &perfil);
+fn decode_here(path: &Path) -> Result<DynamicImage, ImageError> {
+    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(DECODE_MEMORY_LIMIT);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder()?;
+    let rotation = decoder.orientation()?;
+    let profile = decoder.icc_profile().ok().flatten();
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    if let Some(profile) = profile {
+        color::convert_to_srgb(&mut image, &profile);
     }
-    imagem.apply_orientation(rotacao);
-    Ok(imagem)
+    image.apply_orientation(rotation);
+    Ok(image)
 }
 
-fn pelo_sistema(caminho: &Path, lado: u32) -> Result<Desenho, Falha> {
-    let pintura = rookery_macos::pintar(caminho, lado, PRAZO).map_err(|_| Falha::SemPrevia)?;
-    RgbaImage::from_raw(pintura.largura, pintura.altura, pintura.rgba)
-        .map(|imagem| Desenho::do_tamanho(imagem.into()))
-        .ok_or(Falha::SemPrevia)
+fn from_system(path: &Path, side: u32) -> Result<Drawing, Failure> {
+    let bitmap = rookery_macos::paint(path, side, TIMEOUT).map_err(|_| Failure::NoPreview)?;
+    RgbaImage::from_raw(bitmap.width, bitmap.height, bitmap.rgba)
+        .map(|image| Drawing::from_image(image.into()))
+        .ok_or(Failure::NoPreview)
 }
 
-impl Desenho {
-    fn do_tamanho(imagem: DynamicImage) -> Self {
+impl Drawing {
+    fn from_image(image: DynamicImage) -> Self {
         Self {
-            largura: imagem.width(),
-            altura: imagem.height(),
-            imagem,
+            width: image.width(),
+            height: image.height(),
+            image,
         }
     }
 
-    fn com_medida(self, medida: Option<(u32, u32)>) -> Self {
-        let (vista_largura, vista_altura) = (self.imagem.width(), self.imagem.height());
-        let combina = |(largura, altura): &(u32, u32)| {
-            let uma = f64::from(*largura) * f64::from(vista_altura);
-            let outra = f64::from(*altura) * f64::from(vista_largura);
-            (uma - outra).abs() <= uma.max(outra) * DIFERENCA_ACEITA
+    fn with_dimensions(self, dimensions: Option<(u32, u32)>) -> Self {
+        let (shown_width, shown_height) = (self.image.width(), self.image.height());
+        let matches_shape = |(width, height): &(u32, u32)| {
+            let one = f64::from(*width) * f64::from(shown_height);
+            let other = f64::from(*height) * f64::from(shown_width);
+            (one - other).abs() <= one.max(other) * ACCEPTED_DIFFERENCE
         };
-        let certa = medida.and_then(|(largura, altura)| {
-            [(largura, altura), (altura, largura)]
+        let matching = dimensions.and_then(|(width, height)| {
+            [(width, height), (height, width)]
                 .into_iter()
-                .find(combina)
+                .find(matches_shape)
         });
-        match certa {
-            Some((largura, altura)) => Self {
-                largura,
-                altura,
+        match matching {
+            Some((width, height)) => Self {
+                width,
+                height,
                 ..self
             },
             None => self,
         }
     }
 
-    fn sem_margem(self) -> Self {
-        if !self.imagem.color().has_alpha() {
+    fn without_margin(self) -> Self {
+        if !self.image.color().has_alpha() {
             return self;
         }
-        let imagem = self.imagem.to_rgba8();
+        let image = self.image.to_rgba8();
         let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
-        for (x, y, ponto) in imagem.enumerate_pixels() {
-            if ponto.0[3] > QUASE_NADA {
+        for (x, y, pixel) in image.enumerate_pixels() {
+            if pixel.0[3] > NEARLY_TRANSPARENT {
                 (x0, y0) = (x0.min(x), y0.min(y));
                 (x1, y1) = (x1.max(x), y1.max(y));
             }
@@ -152,7 +152,7 @@ impl Desenho {
         if x0 > x1 {
             return self;
         }
-        let recorte = imageops::crop_imm(&imagem, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-        Self::do_tamanho(recorte.to_image().into())
+        let clip = imageops::crop_imm(&image, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+        Self::from_image(clip.to_image().into())
     }
 }

@@ -1,41 +1,44 @@
 use std::path::PathBuf;
 use std::thread;
 
-use rookery_report::{Identidade, instalar, ler, tentar};
+use rookery_report::{AppIdentity, catch_panic, install, read_reports};
 
 #[test]
-fn queda_vira_relato_sem_o_texto_do_usuario_e_trecho_protegido_nao() {
-    let pasta = tempfile::tempdir().unwrap();
-    let quedas: PathBuf = pasta.path().join("quedas");
-    let identidade = Identidade {
+fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
+    let folder = tempfile::tempdir().unwrap();
+    let crashes: PathBuf = folder.path().join("quedas");
+    let identity = AppIdentity {
         app: "galeria".into(),
-        versao: "0.1.0".into(),
+        version: "0.1.0".into(),
     };
-    instalar(identidade, quedas.clone());
-    assert_eq!(tentar(|| 7), Some(7));
-    assert_eq!(tentar(|| -> u8 { unreachable!("imagem quebrada") }), None);
-    assert!(ler(&quedas).is_empty());
-    for segredo in 0..12 {
-        let queda = thread::spawn(move || {
-            assert!(segredo > 99, "abrindo carta-de-amor-{segredo}.pdf");
-        });
-        assert!(queda.join().is_err());
-    }
-    let relatos = ler(&quedas);
-    assert_eq!(relatos.len(), 10);
-    let relato = &relatos[0];
+    install(identity, crashes.clone());
+    assert_eq!(catch_panic(|| 7), Some(7));
     assert_eq!(
-        (relato.app.as_str(), relato.versao.as_str()),
+        catch_panic(|| -> u8 { unreachable!("imagem quebrada") }),
+        None
+    );
+    assert!(read_reports(&crashes).is_empty());
+    for secret in 0..12 {
+        let crash = thread::spawn(move || {
+            assert!(secret > 99, "abrindo carta-de-amor-{secret}.pdf");
+        });
+        assert!(crash.join().is_err());
+    }
+    let crash_reports = read_reports(&crashes);
+    assert_eq!(crash_reports.len(), 10);
+    let crash_report = &crash_reports[0];
+    assert_eq!(
+        (crash_report.app.as_str(), crash_report.version.as_str()),
         ("galeria", "0.1.0")
     );
-    assert!(relato.arquivo.ends_with("tests/crashes.rs"));
-    assert!(relato.linha > 0);
+    assert!(crash_report.file.ends_with("tests/crashes.rs"));
+    assert!(crash_report.line > 0);
     assert!(
-        relato
-            .funcoes
+        crash_report
+            .functions
             .iter()
-            .any(|nome| nome.contains("queda_vira_relato"))
+            .any(|name| name.contains("crash_becomes_a_report"))
     );
-    let escrito = format!("{relatos:?}");
-    assert!(!escrito.contains("carta-de-amor") && !escrito.contains("/Users/"));
+    let contents = format!("{crash_reports:?}");
+    assert!(!contents.contains("carta-de-amor") && !contents.contains("/Users/"));
 }

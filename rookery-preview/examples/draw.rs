@@ -2,29 +2,29 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::Instant;
 
-const LADO: u32 = 1024;
+const SIDE: u32 = 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut argumentos = std::env::args_os().skip(1).map(PathBuf::from);
-    let saida = argumentos.next().ok_or("use: desenhar PASTA ARQUIVOS")?;
-    for arquivo in argumentos {
-        let nome = arquivo
+    let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
+    let output = arguments.next().ok_or("use: desenhar PASTA ARQUIVOS")?;
+    for file in arguments {
+        let name = file
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let inicio = Instant::now();
-        match rookery_preview::abrir(&arquivo, LADO) {
-            Ok(desenho) => {
+        let start = Instant::now();
+        match rookery_preview::open(&file, SIDE) {
+            Ok(drawing) => {
                 println!(
-                    "{nome}: {} × {} em {:.0?}",
-                    desenho.largura,
-                    desenho.altura,
-                    inicio.elapsed()
+                    "{name}: {} × {} em {:.0?}",
+                    drawing.width,
+                    drawing.height,
+                    start.elapsed()
                 );
-                desenho.imagem.save(saida.join(format!("{nome}.png")))?;
+                drawing.image.save(output.join(format!("{name}.png")))?;
             }
-            Err(falha) => println!("{nome}: {falha}, em {:.0?}", inicio.elapsed()),
+            Err(failure) => println!("{name}: {failure}, em {:.0?}", start.elapsed()),
         }
     }
     Ok(())

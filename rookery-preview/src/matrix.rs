@@ -1,22 +1,22 @@
 #[derive(Clone, Copy)]
-pub(crate) struct Matriz([[f32; 4]; 3]);
+pub(crate) struct Matrix([[f32; 4]; 3]);
 
-impl Matriz {
-    pub const IDENTIDADE: Self = Self([
+impl Matrix {
+    pub const IDENTITY: Self = Self([
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
     ]);
 
-    pub fn em_colunas(valores: &[f32]) -> Self {
-        Self([0, 1, 2].map(|linha| {
-            [0, 1, 2, 3].map(|coluna| valores.get(coluna * 4 + linha).copied().unwrap_or(0.0))
+    pub fn from_columns(values: &[f32]) -> Self {
+        Self([0, 1, 2].map(|row| {
+            [0, 1, 2, 3].map(|column| values.get(column * 4 + row).copied().unwrap_or(0.0))
         }))
     }
 
-    pub fn montar(lugar: &[f32], giro: &[f32], escala: &[f32]) -> Self {
-        let [x, y, z, w] = [0, 1, 2, 3].map(|parte| giro.get(parte).copied().unwrap_or(0.0));
-        let giro = [
+    pub fn compose(translation: &[f32], rotation: &[f32], scale: &[f32]) -> Self {
+        let [x, y, z, w] = [0, 1, 2, 3].map(|part| rotation.get(part).copied().unwrap_or(0.0));
+        let rotation = [
             [
                 1.0 - 2.0 * (y * y + z * z),
                 2.0 * (x * y - z * w),
@@ -33,90 +33,97 @@ impl Matriz {
                 1.0 - 2.0 * (x * x + y * y),
             ],
         ];
-        let valor = |lista: &[f32], parte: usize| lista.get(parte).copied().unwrap_or(0.0);
-        Self([0, 1, 2].map(|linha| {
-            let [a, b, c] = [0, 1, 2].map(|coluna| giro[linha][coluna] * valor(escala, coluna));
-            [a, b, c, valor(lugar, linha)]
+        let value = |list: &[f32], part: usize| list.get(part).copied().unwrap_or(0.0);
+        Self([0, 1, 2].map(|row| {
+            let [a, b, c] = [0, 1, 2].map(|column| rotation[row][column] * value(scale, column));
+            [a, b, c, value(translation, row)]
         }))
     }
 
-    pub fn camera(volta: f32, inclinacao: f32) -> Self {
-        let (seno, cosseno) = volta.sin_cos();
-        let de_lado = Self([
-            [cosseno, 0.0, seno, 0.0],
+    pub fn camera(yaw: f32, pitch: f32) -> Self {
+        let (sin, cos) = yaw.sin_cos();
+        let turn = Self([
+            [cos, 0.0, sin, 0.0],
             [0.0, 1.0, 0.0, 0.0],
-            [-seno, 0.0, cosseno, 0.0],
+            [-sin, 0.0, cos, 0.0],
         ]);
-        let (seno, cosseno) = inclinacao.sin_cos();
-        let de_cima = Self([
+        let (sin, cos) = pitch.sin_cos();
+        let tilt = Self([
             [1.0, 0.0, 0.0, 0.0],
-            [0.0, cosseno, -seno, 0.0],
-            [0.0, seno, cosseno, 0.0],
+            [0.0, cos, -sin, 0.0],
+            [0.0, sin, cos, 0.0],
         ]);
-        de_cima.vezes(de_lado)
+        tilt.times(turn)
     }
 
-    pub fn vezes(self, outra: Self) -> Self {
-        Self(self.0.map(|linha| {
-            let [mut a, mut b, mut c, mut d] = [0.0, 0.0, 0.0, linha[3]];
-            for (peso, de_dentro) in linha.iter().zip(outra.0) {
-                a += peso * de_dentro[0];
-                b += peso * de_dentro[1];
-                c += peso * de_dentro[2];
-                d += peso * de_dentro[3];
+    pub fn times(self, other: Self) -> Self {
+        Self(self.0.map(|row| {
+            let [mut a, mut b, mut c, mut d] = [0.0, 0.0, 0.0, row[3]];
+            for (weight, other_row) in row.iter().zip(other.0) {
+                a += weight * other_row[0];
+                b += weight * other_row[1];
+                c += weight * other_row[2];
+                d += weight * other_row[3];
             }
             [a, b, c, d]
         }))
     }
 
-    pub fn ponto(self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+    pub fn point(self, [x, y, z]: [f32; 3]) -> [f32; 3] {
         self.0.map(|[a, b, c, d]| a * x + b * y + c * z + d)
     }
 
-    pub fn direcao(self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+    pub fn direction(self, [x, y, z]: [f32; 3]) -> [f32; 3] {
         let [p, q, r] = self.0.map(|[a, b, c, _]| [a, b, c]);
-        let cofatores = [produto(q, r), produto(r, p), produto(p, q)];
-        cofatores.map(|[a, b, c]| a * x + b * y + c * z)
+        let cofactors = [cross(q, r), cross(r, p), cross(p, q)];
+        cofactors.map(|[a, b, c]| a * x + b * y + c * z)
     }
 }
 
-pub(crate) fn produto([a, b, c]: [f32; 3], [x, y, z]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn cross([a, b, c]: [f32; 3], [x, y, z]: [f32; 3]) -> [f32; 3] {
     [b * z - c * y, c * x - a * z, a * y - b * x]
 }
 
-pub(crate) fn unitario(vetor: [f32; 3]) -> Option<[f32; 3]> {
-    let tamanho = vetor.iter().map(|valor| valor * valor).sum::<f32>().sqrt();
-    (tamanho.is_finite() && tamanho > 0.0).then(|| vetor.map(|valor| valor / tamanho))
+pub(crate) fn unit_vector(vector: [f32; 3]) -> Option<[f32; 3]> {
+    let size = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    (size.is_finite() && size > 0.0).then(|| vector.map(|value| value / size))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn perto(um: [f32; 3], outro: [f32; 3]) -> bool {
-        um.iter().zip(outro).all(|(a, b)| (a - b).abs() < 1e-5)
+    fn is_close(one: [f32; 3], other: [f32; 3]) -> bool {
+        one.iter().zip(other).all(|(a, b)| (a - b).abs() < 1e-5)
     }
 
     #[test]
-    fn mover_girar_e_esticar_acontecem_na_ordem_do_formato() {
-        let meio = std::f32::consts::FRAC_1_SQRT_2;
-        let lugar = Matriz::montar(&[1.0, 2.0, 3.0], &[0.0, 0.0, meio, meio], &[2.0, 1.0, 1.0]);
-        assert!(perto(lugar.ponto([1.0, 0.0, 0.0]), [1.0, 4.0, 3.0]));
+    fn move_rotate_and_scale_apply_in_the_order_of_the_format() {
+        let diagonal = std::f32::consts::FRAC_1_SQRT_2;
+        let transform = Matrix::compose(
+            &[1.0, 2.0, 3.0],
+            &[0.0, 0.0, diagonal, diagonal],
+            &[2.0, 1.0, 1.0],
+        );
+        assert!(is_close(transform.point([1.0, 0.0, 0.0]), [1.0, 4.0, 3.0]));
     }
 
     #[test]
-    fn de_cima_para_baixo_soma_os_lugares() {
-        let cima = Matriz::montar(&[1.0, 0.0, 0.0], &[0.0, 0.0, 0.0, 1.0], &[2.0; 3]);
-        let baixo = Matriz::montar(&[0.0, 1.0, 0.0], &[0.0, 0.0, 0.0, 1.0], &[1.0; 3]);
-        assert!(perto(cima.vezes(baixo).ponto([0.0; 3]), [1.0, 2.0, 0.0]));
+    fn translations_add_up_from_parent_to_child() {
+        let parent = Matrix::compose(&[1.0, 0.0, 0.0], &[0.0, 0.0, 0.0, 1.0], &[2.0; 3]);
+        let child = Matrix::compose(&[0.0, 1.0, 0.0], &[0.0, 0.0, 0.0, 1.0], &[1.0; 3]);
+        assert!(is_close(
+            parent.times(child).point([0.0; 3]),
+            [1.0, 2.0, 0.0]
+        ));
     }
 
     #[test]
-    fn direcao_continua_perpendicular_quando_a_peca_estica() {
-        let esticada = Matriz::montar(&[0.0; 3], &[0.0, 0.0, 0.0, 1.0], &[4.0, 1.0, 1.0]);
-        let normal = unitario(esticada.direcao([1.0, 1.0, 0.0])).unwrap();
-        let borda = esticada.ponto([1.0, -1.0, 0.0]);
-        let soma: f32 = normal.iter().zip(borda).map(|(a, b)| a * b).sum();
-        assert!(soma.abs() < 1e-5);
+    fn direction_stays_perpendicular_when_the_part_stretches() {
+        let stretched = Matrix::compose(&[0.0; 3], &[0.0, 0.0, 0.0, 1.0], &[4.0, 1.0, 1.0]);
+        let normal = unit_vector(stretched.direction([1.0, 1.0, 0.0])).unwrap();
+        let edge = stretched.point([1.0, -1.0, 0.0]);
+        let sum: f32 = normal.iter().zip(edge).map(|(a, b)| a * b).sum();
+        assert!(sum.abs() < 1e-5);
     }
 }

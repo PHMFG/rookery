@@ -4,26 +4,26 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 
 ```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Identidade {
+pub struct AppIdentity {
     pub app: String,
-    pub versao: String,
+    pub version: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Relato {
+pub struct CrashReport {
     pub app: String,
-    pub versao: String,
-    pub em: i64,
-    pub arquivo: String,
-    pub linha: u32,
-    pub funcoes: Vec<String>,
+    pub version: String,
+    pub at: i64,
+    pub file: String,
+    pub line: u32,
+    pub functions: Vec<String>,
 }
 
-pub fn instalar(identidade: Identidade, pasta: PathBuf);
+pub fn catch_panic<T>(action: impl FnOnce() -> T) -> Option<T>;
 
-pub fn ler(pasta: &Path) -> Vec<Relato>;
+pub fn install(identity: AppIdentity, folder: PathBuf);
 
-pub fn pasta_do_usuario() -> Option<PathBuf>;
+pub fn read_reports(folder: &Path) -> Vec<CrashReport>;
 
-pub fn tentar<T>(fazer: impl FnOnce() -> T) -> Option<T>;
+pub fn user_folder() -> Option<PathBuf>;
 ```

@@ -4,22 +4,22 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 
 ```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Falha {
-    SemPrevia(String),
-    Demorou,
-}
-impl fmt::Display for Falha {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pintura {
-    pub largura: u32,
-    pub altura: u32,
+pub struct Bitmap {
+    pub width: u32,
+    pub height: u32,
     pub rgba: Vec<u8>,
 }
 
-pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Result<(), Falha>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    NoPreview(String),
+    TimedOut,
+}
+impl fmt::Display for Failure {}
 
-pub fn pintar(origem: &Path, lado: u32, prazo: Duration) -> Result<Pintura, Falha>;
+pub fn draw(source: &Path, destination: &Path, side: u32, timeout: Duration) -> Result<(), Failure>;
 
-pub fn texto_do_pdf(origem: &Path, letras: usize) -> Option<String>;
+pub fn paint(source: &Path, side: u32, timeout: Duration) -> Result<Bitmap, Failure>;
+
+pub fn pdf_text(source: &Path, max_chars: usize) -> Option<String>;
 ```

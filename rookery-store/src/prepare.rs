@@ -5,7 +5,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageError};
-use rookery_preview::Desenho;
+use rookery_preview::Drawing;
 
 use crate::colors::{self, Tom};
 use crate::signature::Assinatura;
@@ -97,10 +97,10 @@ pub(crate) fn preparar_sem_gravar(origem: &Path) -> Result<Preparado, Erro> {
 }
 
 pub(crate) fn previa(caminho: &Path) -> Previa {
-    let desenho = match rookery_preview::abrir(caminho, LADO_DO_DESENHO) {
+    let desenho = match rookery_preview::open(caminho, LADO_DO_DESENHO) {
         Ok(desenho) => desenho,
-        Err(rookery_preview::Falha::SemPrevia) => return Previa::Nenhuma,
-        Err(rookery_preview::Falha::Danificado(_)) => return Previa::Danificada,
+        Err(rookery_preview::Failure::NoPreview) => return Previa::Nenhuma,
+        Err(rookery_preview::Failure::Damaged(_)) => return Previa::Danificada,
     };
     miniatura(&desenho).map_or(Previa::Danificada, |pronta| {
         Previa::Pronta(Box::new(pronta))
@@ -114,8 +114,8 @@ fn nome(origem: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn miniatura(desenho: &Desenho) -> Result<Miniatura, ImageError> {
-    let imagem = &desenho.imagem;
+fn miniatura(desenho: &Drawing) -> Result<Miniatura, ImageError> {
+    let imagem = &desenho.image;
     let maior = imagem.width().max(imagem.height());
     let reduzida = if maior > LADO_DA_MINIATURA {
         &imagem.resize(LADO_DA_MINIATURA, LADO_DA_MINIATURA, FilterType::Triangle)
@@ -123,8 +123,8 @@ fn miniatura(desenho: &Desenho) -> Result<Miniatura, ImageError> {
         imagem
     };
     Ok(Miniatura {
-        largura: desenho.largura,
-        altura: desenho.altura,
+        largura: desenho.width,
+        altura: desenho.height,
         cor: cor_media(reduzida),
         tons: colors::principais(reduzida),
         dados: comprimir(reduzida)?,

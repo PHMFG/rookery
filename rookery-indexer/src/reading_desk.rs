@@ -38,7 +38,7 @@ fn texto_do_arquivo(arquivo: &Path) -> String {
         .extension()
         .is_some_and(|tipo| tipo.eq_ignore_ascii_case("pdf"));
     if e_pdf {
-        return rookery_macos::texto_do_pdf(arquivo, LETRAS_LIDAS).unwrap_or_default();
+        return rookery_macos::pdf_text(arquivo, LETRAS_LIDAS).unwrap_or_default();
     }
     let mut comeco = Vec::new();
     let _so_a_parte_que_deu_para_ler = File::open(arquivo)
