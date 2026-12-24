@@ -21,6 +21,13 @@ fn publicadas() -> Vec<PathBuf> {
     pastas
 }
 
+fn publicadas_no_formato_2() -> Vec<PathBuf> {
+    let mut antigas = publicadas();
+    antigas.retain(|pasta| pasta.ends_with("v0.1.0") || pasta.ends_with("v0.1.1"));
+    assert_eq!(antigas.len(), 2);
+    antigas
+}
+
 fn copiar(origem: &Path, destino: &Path) {
     for arquivo in arquivos(origem) {
         let novo = destino.join(
@@ -34,7 +41,10 @@ fn copiar(origem: &Path, destino: &Path) {
 }
 
 fn em_cada_versao(provar: impl Fn(&Path, Biblioteca)) {
-    let publicadas = publicadas();
+    em_cada_uma(publicadas(), provar);
+}
+
+fn em_cada_uma(publicadas: Vec<PathBuf>, provar: impl Fn(&Path, Biblioteca)) {
     assert!(!publicadas.is_empty());
     for origem in publicadas {
         let dentro = pasta();
@@ -78,7 +88,7 @@ fn nada_do_que_a_pessoa_organizou_se_perde_ao_mudar_de_versao() {
 
 #[test]
 fn fotos_guardadas_por_uma_versao_antiga_entram_na_busca_por_repetidos() {
-    em_cada_versao(|_, mut biblioteca| {
+    em_cada_uma(publicadas_no_formato_2(), |_, mut biblioteca| {
         assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 4);
         assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 0);
         let leitor = biblioteca.leitor().unwrap();
@@ -88,7 +98,7 @@ fn fotos_guardadas_por_uma_versao_antiga_entram_na_busca_por_repetidos() {
 
 #[test]
 fn biblioteca_de_versao_antiga_aceita_anotacao_e_guarda_uma_copia_antes() {
-    em_cada_versao(|pasta, mut biblioteca| {
+    em_cada_uma(publicadas_no_formato_2(), |pasta, mut biblioteca| {
         assert!(pasta.join("copias/rookery-v2.db").is_file());
         let leitor = biblioteca.leitor().unwrap();
         let item = leitor.identificadores(&Consulta::default()).unwrap()[0];
@@ -96,6 +106,20 @@ fn biblioteca_de_versao_antiga_aceita_anotacao_e_guarda_uma_copia_antes() {
         biblioteca.criar_anotacao(item, meio, "ninho").unwrap();
         let ninho = Consulta::default().com(Regra::Texto("ninho".into()));
         assert_eq!(leitor.identificadores(&ninho).unwrap(), [item]);
+    });
+}
+
+#[test]
+fn anotacao_de_uma_versao_publicada_continua_no_mesmo_ponto() {
+    let mut com_anotacao = publicadas();
+    com_anotacao.retain(|pasta| !publicadas_no_formato_2().contains(pasta));
+    em_cada_uma(com_anotacao, |_, biblioteca| {
+        let leitor = biblioteca.leitor().unwrap();
+        let bico = Consulta::default().com(Regra::Texto("bico".into()));
+        let itens = leitor.identificadores(&bico).unwrap();
+        let anotacoes = leitor.anotacoes(itens[0]).unwrap();
+        assert_eq!(anotacoes[0].texto, "O bico é azul");
+        assert_eq!(anotacoes[0].ponto, Ponto::novo(0.5, 0.25).unwrap());
     });
 }
 
@@ -133,7 +157,7 @@ fn copias_do_formato_2(raiz: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn copia_de_antes_de_atualizar_nunca_e_trocada_por_outra() {
-    for publicada in publicadas() {
+    for publicada in publicadas_no_formato_2() {
         let dentro = pasta();
         let raiz = dentro.path();
         copiar(&publicada, raiz);
@@ -154,7 +178,7 @@ fn copia_de_antes_de_atualizar_nunca_e_trocada_por_outra() {
 
 #[test]
 fn versao_antiga_que_recomecou_vazia_volta_a_copia_com_conteudo() {
-    for publicada in publicadas() {
+    for publicada in publicadas_no_formato_2() {
         let dentro = pasta();
         let raiz = dentro.path();
         copiar(&publicada, raiz);

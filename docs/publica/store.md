@@ -14,7 +14,9 @@ Uma biblioteca é uma pasta:
 
 # Abrir
 
-`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia.
+`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia. O `caminho` de `BancoPerdido` é o do arquivo `rookery.db`, e não o da pasta.
+
+Quem recebe esse conselho precisa do programa `rookery`, que não vem com o app. O guia da linha de comando mostra como instalar. Se as pessoas do seu app não usam o terminal, ofereça o conserto na tela, com `consertar`.
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Essa cópia nunca é apagada nem trocada por outra. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
 
@@ -127,7 +129,7 @@ assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
 # Ok::<(), Erro>(())
 ```
 
-Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga.
+Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga. Procurar e criar são duas chamadas: se dois apps trouxerem a mesma pasta no mesmo instante, ainda podem nascer duas.
 
 `apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
 
