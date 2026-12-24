@@ -1,67 +1,67 @@
-# movimentos
+# motions
 
-São 32, e cada peça já traz o dela. O app não liga nada. Um movimento toca quando aparece na tela, e "Repetir" mostra de novo. O guia [Peças](ui.md#movimento) diz como o app participa.
+There are 32, and each component already brings its own. The app turns nothing on. A motion plays when it appears on screen, and "Replay" shows it again. The [Components](ui.md#motion) guide says how the app takes part.
 
-Quem liga "Reduzir movimento" no macOS vê tudo trocar de uma vez, no app e nesta página.
+If you turn on "Reduce motion" in macOS, everything changes at once, in the app and on this page.
 
-## Varrer
+## Sweep
 
-Uma frente de quadradinhos passa e deixa a cor nova para trás.
+A front of small squares passes and leaves the new color behind.
 
-[[movimento 01-varredura Varredura: A cor de hover entra pelo lado do mouse.]]
-[[movimento 02-rastro Rastro: A chave desliza, e a cor vem atrás dela.]]
-[[movimento 03-chegada Chegada: A foto se abre do canto de cima, uma depois da outra.]]
-[[movimento 04-farejar Farejar: O que não combina com a busca fica cinza.]]
-[[movimento 05-desfiar Desfiar: O item excluído se desfaz, e os vizinhos fecham o espaço.]]
-[[movimento 06-voo-medido Voo medido: A barra corre até o novo valor e freia.]]
-[[movimento 07-anoitecer Anoitecer: O tema novo sobe pela janela.]]
-[[movimento 08-asa Asa: A barra lateral recolhe, e o painel se alarga.]]
-[[movimento 09-tecer Tecer: Fios se cruzam e viram um bloco novo.]]
-[[movimento 10-fio Fio: Uma linha liga dois pontos.]]
-[[movimento 11-arco Arco: Quatro faixas de cor sobem pela base.]]
-[[movimento 12-abertura Abertura: O desenho da marca surge a partir da cabeça.]]
+[[movimento 01-varredura Sweep: The hover color comes in from the side of the pointer.]]
+[[movimento 02-rastro Trail: The knob slides, and the color follows it.]]
+[[movimento 03-chegada Arrival: Photos open from the top corner, one after another.]]
+[[movimento 04-farejar Sniff: What does not match the search turns gray.]]
+[[movimento 05-desfiar Unravel: The deleted item comes apart, and its neighbors close the gap.]]
+[[movimento 06-voo-medido Measured flight: The bar runs to the new value and brakes.]]
+[[movimento 07-anoitecer Nightfall: The new theme rises up the window.]]
+[[movimento 08-asa Wing: The sidebar collapses, and the panel widens.]]
+[[movimento 09-tecer Weave: Threads cross and become a new block.]]
+[[movimento 10-fio Thread: A line links two points.]]
+[[movimento 11-arco Arc: Four bands of color rise from the base.]]
+[[movimento 12-abertura Reveal: The brand drawing appears starting from the head.]]
 
-## Irradiar
+## Radiate
 
-As células saem do ponto que a pessoa tocou.
+The cells spread from the point you touched.
 
-[[movimento 13-bicada Bicada: Um anel sai do ponto do clique.]]
-[[movimento 14-desdobrar Desdobrar: O menu se abre a partir do botão.]]
-[[movimento 15-brilho Brilho: A estrela enche e solta raios.]]
-[[movimento 16-eco Eco: Dois contornos dizem que a cor foi copiada.]]
+[[movimento 13-bicada Peck: A ring leaves the point of the click.]]
+[[movimento 14-desdobrar Unfold: The menu opens from the button.]]
+[[movimento 15-brilho Sparkle: The star fills and throws out rays.]]
+[[movimento 16-eco Echo: Two outlines say that the color was copied.]]
 
-## Contornar
+## Outline
 
-O movimento corre pela borda da peça.
+The motion runs along the edge of the component.
 
-[[movimento 17-pouso Pouso: O anel da seleção dá a volta na foto.]]
-[[movimento 18-alerta Alerta: O contorno do erro percorre o campo.]]
-[[movimento 19-ninho Ninho: A borda fecha quando um arquivo passa por cima.]]
+[[movimento 17-pouso Landing: The selection ring goes around the photo.]]
+[[movimento 18-alerta Warning: The error outline travels around the text field.]]
+[[movimento 19-ninho Nest: The border closes when a file passes over it.]]
 
-## Voar
+## Fly
 
-As células se soltam e pousam em outro lugar.
+The cells come loose and land somewhere else.
 
-[[movimento 20-migracao Migração: A foto voa até a pasta, e a contagem muda.]]
-[[movimento 21-revoada Revoada: O glifo levanta voo e pousa como outro.]]
-[[movimento 22-murmurio Murmúrio: Um bando voa enquanto a imagem não chega.]]
+[[movimento 20-migracao Migration: The photo flies to the folder, and the count changes.]]
+[[movimento 21-revoada Glyph flight: The glyph takes off and lands as another one.]]
+[[movimento 22-murmurio Murmuration: A flock flies while the image has not arrived.]]
 
-## Andar
+## Walk
 
-A peça inteira muda de lugar, sem células.
+The whole component changes place, with no cells.
 
-[[movimento 23-salto Salto: A marca da opção ativa se estica até a próxima.]]
-[[movimento 24-ramo Ramo: As pastas de dentro descem.]]
-[[movimento 25-formacao Formação: Os cartões deslizam do mosaico para a lista.]]
-[[movimento 26-mergulho Mergulho: A foto cresce do lugar dela.]]
-[[movimento 27-bando Bando: Os itens escolhidos seguem o cursor empilhados.]]
-[[movimento 28-poleiro Poleiro: O aviso sobe da base e depois desce.]]
-[[movimento 29-ninhada Ninhada: As cópias saem do lugar da primeira.]]
+[[movimento 23-salto Leap: The marker of the active option stretches to the next one.]]
+[[movimento 24-ramo Branch: The folders inside move down.]]
+[[movimento 25-formacao Formation: The cards slide from mosaic to list.]]
+[[movimento 26-mergulho Dive: The photo grows from its place.]]
+[[movimento 27-bando Flock: The chosen items follow the cursor in a stack.]]
+[[movimento 28-poleiro Perch: The notice rises from the base and then goes down.]]
+[[movimento 29-ninhada Brood: The copies leave from the place of the first one.]]
 
-## Repetir
+## Repeat
 
-Só a espera e o som se repetem.
+Only waiting and sound repeat.
 
-[[movimento 30-respirar Respirar: Uma faixa passa pelos cartões que ainda não chegaram.]]
-[[movimento 31-canto Canto: As barras seguem o volume do som.]]
-[[movimento 32-trinado Trinado: Três peças pulam enquanto a resposta não vem.]]
+[[movimento 30-respirar Breathe: A band passes over the cards that have not arrived yet.]]
+[[movimento 31-canto Song: The bars follow the volume of the sound.]]
+[[movimento 32-trinado Trill: Three pieces hop while the reply has not come.]]

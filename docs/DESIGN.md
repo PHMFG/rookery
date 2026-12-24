@@ -1,7 +1,7 @@
 ---
 version: alpha
-name: Sistema byph
-description: Interface de Magpie, Starling, Weaver e Finch no Mac. Valores do modo Magpie, tema claro. Os outros modos estão em tokens.json e no capítulo Colors.
+name: byph system
+description: Interface for Magpie, Starling, Weaver and Finch on the Mac. Values for Magpie mode, light theme. The other modes are in tokens.json and in the Colors chapter.
 colors:
   primary: "#005DFF"
   primary-hover: "#004AD1"
@@ -26,191 +26,191 @@ colors:
   finch: "#FF3D00"
   reserved-green: "#39C946"
 typography:
-  marca-grande:
+  brand-large:
     fontFamily: Sora
     fontSize: 128px
     fontWeight: 400
     lineHeight: 1.0
     letterSpacing: -0.08em
-  marca-media:
+  brand-medium:
     fontFamily: Sora
     fontSize: 48px
     fontWeight: 400
     lineHeight: 1.05
     letterSpacing: -0.08em
-  marca-pequena:
+  brand-small:
     fontFamily: Sora
     fontSize: 18px
     fontWeight: 400
     lineHeight: 1.1
     letterSpacing: -0.08em
-  titulo-g:
+  title-large:
     fontFamily: Sora
     fontSize: 32px
     fontWeight: 400
     lineHeight: 1.2
     letterSpacing: -0.05em
-  titulo-m:
+  title-medium:
     fontFamily: Sora
     fontSize: 20px
     fontWeight: 400
     lineHeight: 1.3
     letterSpacing: -0.04em
-  titulo-p:
+  title-small:
     fontFamily: Sora
     fontSize: 15px
     fontWeight: 600
     lineHeight: 1.333
     letterSpacing: -0.02em
-  corpo-g:
+  body-large:
     fontFamily: Sora
     fontSize: 15px
     fontWeight: 400
     lineHeight: 1.6
     letterSpacing: -0.01em
-  corpo-m:
+  body-medium:
     fontFamily: Sora
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.385
     letterSpacing: -0.01em
-  rotulo-m:
+  label-medium:
     fontFamily: Sora
     fontSize: 13px
     fontWeight: 600
     lineHeight: 1.385
     letterSpacing: -0.01em
-  rotulo-p:
+  label-small:
     fontFamily: Sora
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.333
     letterSpacing: 0em
 rounded:
-  celula: 4px
-  controle: 8px
-  flutuante: 12px
-  painel: 16px
-  janela: 24px
+  cell: 4px
+  control: 8px
+  floating: 12px
+  panel: 16px
+  window: 24px
 spacing:
-  e2: 2px
-  e4: 4px
-  e8: 8px
-  e12: 12px
-  e16: 16px
-  e24: 24px
-  e32: 32px
+  s2: 2px
+  s4: 4px
+  s8: 8px
+  s12: 12px
+  s16: 16px
+  s24: 24px
+  s32: 32px
 components:
-  janela:
+  window:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-    rounded: "{rounded.janela}"
+    rounded: "{rounded.window}"
     padding: 8px
-  painel:
+  panel:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface}"
-    rounded: "{rounded.painel}"
-  botao-primario:
+    rounded: "{rounded.panel}"
+  button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-    typography: "{typography.rotulo-m}"
-    rounded: "{rounded.controle}"
+    typography: "{typography.label-medium}"
+    rounded: "{rounded.control}"
     height: 28px
-  botao-primario-hover:
+  button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
     textColor: "{colors.on-primary}"
-  botao-secundario:
+  button-secondary:
     backgroundColor: "{colors.surface-control}"
     textColor: "{colors.on-surface}"
-    typography: "{typography.rotulo-m}"
-    rounded: "{rounded.controle}"
+    typography: "{typography.label-medium}"
+    rounded: "{rounded.control}"
     height: 28px
-  botao-secundario-hover:
+  button-secondary-hover:
     backgroundColor: "{colors.surface-control-hover}"
     textColor: "{colors.on-surface}"
-  campo:
+  text-field:
     backgroundColor: "{colors.surface-control}"
     textColor: "{colors.on-surface-weak}"
-    typography: "{typography.corpo-m}"
-    rounded: "{rounded.controle}"
+    typography: "{typography.body-medium}"
+    rounded: "{rounded.control}"
     height: 28px
-  campo-hover:
+  text-field-hover:
     backgroundColor: "{colors.surface-control-hover}"
     textColor: "{colors.on-surface-medium}"
-  etiqueta-removivel:
+  tag-chip-removable:
     backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.accent-text}"
-    typography: "{typography.rotulo-p}"
-    rounded: "{rounded.celula}"
+    typography: "{typography.label-small}"
+    rounded: "{rounded.cell}"
     height: 20px
-  dica:
+  tooltip:
     backgroundColor: "{colors.surface-inverse}"
     textColor: "{colors.on-surface-inverse}"
-    typography: "{typography.rotulo-p}"
-    rounded: "{rounded.controle}"
+    typography: "{typography.label-small}"
+    rounded: "{rounded.control}"
     height: 28px
 ---
 
-# Livro de regras da interface byph
+# byph interface rulebook
 
-Este livro diz como construir a interface de Magpie, Starling, Weaver e Finch. Foi escrito para um agente de IA implementar uma tela sem ver o Figma. Versão 1, de 22/12/2026.
+This book says how to build the interface of Magpie, Starling, Weaver and Finch. It was written so that an AI agent can build a screen without seeing the Figma file. Version 1, December 22, 2026.
 
-## Como usar este livro
+## How to use this book
 
-1. Leia "Leis" e "Overview" inteiros. Depois leia só os capítulos da peça que você vai fazer.
-2. Pegue os valores em `tokens.json`. Nunca copie um número ou uma cor para o código da tela.
-3. Procure a peça em "Components". Se ela existe, use. Se não existe, siga "Quando falta uma peça".
-4. Antes de entregar, passe pela "Lista de conferência", no fim.
+1. Read "Laws" and "Overview" in full. Then read only the chapters for the component you are going to make.
+2. Take the values from `tokens.json`. Never copy a number or a color into the screen's code. The keys in `tokens.json` are still in Portuguese, such as `fundo/painel` for `background/panel`.
+3. Look for the component in "Components". If it exists, use it. If it does not, follow "When a component is missing".
+4. Before you deliver, go through the "Checklist" at the end.
 
-**Força das palavras.** "Deve" e "não pode" são obrigatórios. "Prefira" admite exceção, escrita no código com o motivo.
+**Strength of words.** "Must" and "must not" are mandatory. "Prefer" allows an exception, written in the code with the reason.
 
-**Quem manda quando há conflito.** Pedido novo do ph; depois este livro; depois `tokens.json`; depois o Figma; por último, as convenções do macOS. Se dois deles se contradizem, pare e pergunte.
+**Who wins when there is a conflict.** A new request from ph; then this book; then `tokens.json`; then Figma; last, the macOS conventions. If two of them contradict each other, stop and ask.
 
-**O que já foi decidido.** `[ph]` marca o que o ph decidiu. `[proposta]` marca o que o Claude propôs e o ph ainda não aprovou. Implemente as propostas como estão, mas isole-as em tokens ou em um só componente, porque podem mudar. Regra sem marca segue de uma norma citada ou das medidas dos componentes.
+**What has been decided.** `[ph]` marks what ph decided. `[proposal]` marks what Claude proposed and ph has not approved yet. Build the proposals as they are, but keep them isolated in tokens or in a single component, because they may change. A rule with no mark follows from a cited standard or from the measurements of the components.
 
-| Tema | Situação |
+| Topic | Status |
 |---|---|
-| Nomes e papéis dos quatro apps | [ph] |
-| Azul do Magpie, roxo do Starling, amarelo do Weaver | [ph] |
-| Laranja do Finch, #FF3D00 | [proposta], cor em reserva |
-| Sora, com a marca em minúsculas e letras juntas | [ph] |
-| Bordas redondas com dither; cores chapadas; nenhum gradiente | [ph] |
-| Mesmos componentes nos quatro apps | [ph] |
-| Ícones em pixel, versão 1, 9 × 9 | [ph] |
-| No claro, janela inteira na cor do app | [ph], aprovado em 22/12 |
-| Moldura como ícone do aplicativo Magpie e trama como ícone do Weaver; não são a logo | [ph] |
-| No escuro, cor do app na placa da marca, moldura e barra lateral em cinza puxado para ela, painel em cinza neutro | [ph], aprovado em 22/12 no Magpie e no Weaver |
-| Escala de raios 24, 16, 12, 8, 4 | [proposta] |
-| Animações do capítulo "Motion" | [ph], aprovadas em 22/12 |
-| Tudo em Rust, menos de 100 MB por app | [ph] |
+| Names and roles of the four apps | [ph] |
+| Magpie blue, Starling purple, Weaver yellow | [ph] |
+| Finch orange, #FF3D00 | [proposal], color held in reserve |
+| Sora, with the brand in lowercase and tight letters | [ph] |
+| Round corners with dither; flat colors; no gradient | [ph] |
+| The same components in all four apps | [ph] |
+| Pixel icons, version 1, 9 × 9 | [ph] |
+| In light, the whole window in the app color | [ph], approved on December 22 |
+| The frame as the Magpie application icon and the weave as the Weaver icon; they are not the logo | [ph] |
+| In dark, the app color on the brand plate, frame and sidebar in a gray tinted toward it, panel in neutral gray | [ph], approved on December 22 in Magpie and Weaver |
+| Radius scale 24, 16, 12, 8, 4 | [proposal] |
+| Animations in the "Motion" chapter | [ph], approved on December 22 |
+| Everything in Rust, under 100 MB per app | [ph] |
 
-## Leis
+## Laws
 
-Estas dez regras valem em toda tela, sem exceção.
+These ten rules apply to every screen, with no exception.
 
-1. **Cor chapada.** Todo preenchimento é uma cor só. Não pode haver gradiente, brilho, vidro ou desfoque. [ph]
-2. **Passagem é dither.** Quando uma cor precisa virar outra, ela vira em células quadradas, cada uma com uma das duas cores. Não pode haver cor intermediária nem célula meio transparente. [ph]
-3. **Canto redondo por fora, célula reta por dentro.** O recipiente é redondo. A célula é quadrada. [ph]
-4. **Só cinco raios:** 24, 16, 12, 8 e 4. O anel de foco é a exceção: ele acompanha a peça, 4 para fora.
-5. **Uma janela, uma cor de app.** A cor de outro app só aparece no glifo dele, no botão que leva até ele ou no Finch.
-6. **O conteúdo é o mais colorido do painel.** O painel é neutro para não competir com fotos e textos da pessoa.
-7. **Só flutua o que está por cima.** Sombra existe em menu, aviso, diálogo e janela da extensão. Botão, cartão e painel não têm sombra.
-8. **Um botão primário por painel.**
-9. **A resposta vem antes do movimento.** O clique vale no primeiro quadro. A animação é consequência e nunca atrasa a próxima ação.
-10. **Nada depende só de cor.** Erro tem texto. Item ativo muda fundo e peso. Item selecionado tem anel e glifo.
+1. **Flat color.** Every fill is a single color. There must be no gradient, glow, glass or blur. [ph]
+2. **A change of color is dither.** When one color has to become another, it does so in square cells, each in one of the two colors. There must be no color in between and no half-transparent cell. [ph]
+3. **Round corner outside, straight cell inside.** The container is round. The cell is square. [ph]
+4. **Only five radii:** 24, 16, 12, 8 and 4. The focus ring is the exception: it follows the component, 4 outward.
+5. **One window, one app color.** Another app's color appears only on its glyph, on the button that leads to it or in Finch.
+6. **The content is the most colorful thing in the panel.** The panel is neutral so that it does not compete with the person's photos and text.
+7. **Only what is on top floats.** Shadow exists on menus, notices, dialogs and the extension window. Buttons, cards and panels have no shadow.
+8. **One primary button per panel.**
+9. **The response comes before the motion.** The click counts in the first frame. Animation is a consequence and never delays the next action.
+10. **Nothing depends on color alone.** An error has text. An active item changes background and weight. A selected item has a ring and a glyph.
 
 ## Overview
 
-Quatro ferramentas locais para uma pessoa que cria, com nomes de pássaros. A aparência é moderna e um pouco futurista, com a precisão de uma máquina feita de quadradinhos. É compacta, porque a pessoa quer ver muitas coisas ao mesmo tempo.
+Four local tools for a person who creates, with bird names. The look is modern and a little futuristic, with the precision of a machine made of small squares. It is compact, because the person wants to see many things at once.
 
-| App | O que faz | Cor | Glifo 5 × 5 |
+| App | What it does | Color | 5 × 5 glyph |
 |---|---|---|---|
-| **magpie** | guarda e acha referências; tem pesquisa por significado | azul | moldura com um ponto |
-| **starling** | gera imagens com modelos locais, no formato .plume | roxo | estrela |
-| **weaver** | notas locais, em linha, blocos ou grade | amarelo | trama |
-| **finch** | assistente que usa os outros três | laranja e o arco da família | losango |
+| **magpie** | keeps and finds references; has search by meaning | blue | frame with a dot |
+| **starling** | generates images with local models, in the .plume format | purple | star |
+| **weaver** | local notes, as lines, blocks or grid | yellow | weave |
+| **finch** | assistant that uses the other three | orange and the family arc | diamond |
 
-Desenho dos glifos, em que `#` é célula cheia:
+Glyph drawings, where `#` is a filled cell:
 
 ```
 magpie   starling  weaver   finch
@@ -221,315 +221,315 @@ magpie   starling  weaver   finch
 #####    #.#.#     .#.#.    ..#..
 ```
 
-**Trocar de app é trocar o modo.** A tela é a mesma; mudam a cor, o nome e o glifo. Não pode existir um componente "do Magpie" com raio ou altura diferente.
+**Switching apps is switching the mode.** The screen is the same; the color, the name and the glyph change. There must not be a "Magpie" component with a different radius or height.
 
 ## Colors
 
-As cores têm três camadas: `base` tem os valores; `app` escolhe a família de cor; `tema` escolhe claro ou escuro. A tela só usa nomes de `app` e `tema`, nunca de `base`. As exceções são o arco do Finch e o glifo de outro app.
+Colors come in three layers: `base` holds the values; `app` picks the color family; `theme` picks light or dark. The screen uses only names from `app` and `theme`, never from `base`. The exceptions are the Finch arc and another app's glyph.
 
-### Cor do app
+### App color
 
 | Token | magpie | starling | weaver | finch |
 |---|---|---|---|---|
-| `app/acento` | #005DFF | #8528FF | #FFC100 | #FF3D00 |
-| `app/acento-hover` | #004AD1 | #6B12E0 | #EBAF00 | #F03900 |
-| `app/sobre-acento` | #FFFFFF | #FFFFFF | #0A0A0A | #0A0A0A |
-| `app/sobre-acento-medio` | #FFFFFF a 90% | #FFFFFF a 90% | #0A0A0A a 80% | #0A0A0A a 90% |
-| `app/sobre-acento-hover` | #FFFFFF a 14% | #FFFFFF a 14% | #0A0A0A a 10% | #0A0A0A a 10% |
-| `app/texto-no-claro` | #005DFF | #8528FF | #7A5800 | #C22E00 |
-| `app/texto-no-escuro` | #7DA9FF | #BE92FF | #FFC100 | #FF8A66 |
-| `app/suave-no-claro` | #EBF1FF | #F0E6FF | #FFF1C2 | #FFE8E0 |
-| `app/suave-no-escuro` | #0B2354 | #2F1257 | #3D2E00 | #4A1502 |
+| `app/accent` | #005DFF | #8528FF | #FFC100 | #FF3D00 |
+| `app/accent-hover` | #004AD1 | #6B12E0 | #EBAF00 | #F03900 |
+| `app/on-accent` | #FFFFFF | #FFFFFF | #0A0A0A | #0A0A0A |
+| `app/on-accent-medium` | #FFFFFF at 90% | #FFFFFF at 90% | #0A0A0A at 80% | #0A0A0A at 90% |
+| `app/on-accent-hover` | #FFFFFF at 14% | #FFFFFF at 14% | #0A0A0A at 10% | #0A0A0A at 10% |
+| `app/text-light` | #005DFF | #8528FF | #7A5800 | #C22E00 |
+| `app/text-dark` | #7DA9FF | #BE92FF | #FFC100 | #FF8A66 |
+| `app/soft-light` | #EBF1FF | #F0E6FF | #FFF1C2 | #FFE8E0 |
+| `app/soft-dark` | #0B2354 | #2F1257 | #3D2E00 | #4A1502 |
 
-### Cor do tema
+### Theme color
 
-| Token | Claro | Escuro | Uso |
+| Token | Light | Dark | Use |
 |---|---|---|---|
-| `fundo/painel` | #FFFFFF | #1A1A1A | painel |
-| `fundo/recuo` | #F5F5F5 | #222222 | bloco dentro do painel |
-| `fundo/controle` | #EFEFEF | #2C2C2C | botão secundário, campo, etiqueta |
-| `fundo/controle-hover` | #E4E4E4 | #393939 | os mesmos, com o mouse |
-| `fundo/flutuante` | #FFFFFF | #222222 | menu, aviso, diálogo |
-| `fundo/inverso` | #131313 | #FFFFFF | dica |
-| `texto/forte` | #131313 | #FFFFFF | título, valor, rótulo |
-| `texto/medio` | #545454 | #BDBDBD | explicação, texto em hover |
-| `texto/fraco` | #696969 | #9A9A9A | contagem, formato, exemplo de campo |
-| `texto/inverso` | #FFFFFF | #131313 | texto sobre `fundo/inverso` |
-| `borda/sutil` | #E4E4E4 | #333333 | divisor, contorno do flutuante |
-| `borda/forte` | #8A8A8A | #8A8A8A | caixa vazia, trilho desligado |
-| `borda/amostra` | #131313 | #8A8A8A | contorno de amostra de cor quase preta |
-| `selo/fundo` | #131313 | #131313 | selo sobre foto |
-| `selo/texto` | #FFFFFF | #FFFFFF | texto do selo |
-| `fundo/veu` | #0A0A0A a 45% | #0A0A0A a 45% | atrás do diálogo |
-| `sinal/erro` | #C8102E | #FF7D8A | erro, ação que apaga |
-| `sinal/ok` | #1A7A25 | #39C946 | confirmação escrita |
-| `acento/texto` | `app/texto-no-claro` | `app/texto-no-escuro` | link, ícone ativo, medidor |
-| `acento/suave` | `app/suave-no-claro` | `app/suave-no-escuro` | busca inteligente, etiqueta removível |
+| `background/panel` | #FFFFFF | #1A1A1A | panel |
+| `background/inset` | #F5F5F5 | #222222 | block inside the panel |
+| `background/control` | #EFEFEF | #2C2C2C | secondary button, text field, tag |
+| `background/control-hover` | #E4E4E4 | #393939 | the same, under the pointer |
+| `background/floating` | #FFFFFF | #222222 | menu, notice, dialog |
+| `background/inverse` | #131313 | #FFFFFF | tooltip |
+| `text/strong` | #131313 | #FFFFFF | title, value, label |
+| `text/medium` | #545454 | #BDBDBD | explanation, text on hover |
+| `text/weak` | #696969 | #9A9A9A | count, format, text field placeholder |
+| `text/inverse` | #FFFFFF | #131313 | text on `background/inverse` |
+| `border/subtle` | #E4E4E4 | #333333 | divider, outline of floating surfaces |
+| `border/strong` | #8A8A8A | #8A8A8A | empty box, track of a switch that is off |
+| `border/swatch` | #131313 | #8A8A8A | outline of a nearly black color swatch |
+| `badge/background` | #131313 | #131313 | badge on a photo |
+| `badge/text` | #FFFFFF | #FFFFFF | badge text |
+| `background/veil` | #0A0A0A at 45% | #0A0A0A at 45% | behind a dialog |
+| `signal/error` | #C8102E | #FF7D8A | error, action that deletes |
+| `signal/ok` | #1A7A25 | #39C946 | written confirmation |
+| `accent/text` | `app/text-light` | `app/text-dark` | link, active icon, meter |
+| `accent/soft` | `app/soft-light` | `app/soft-dark` | smart search, removable tag |
 
-### O escuro
+### Dark theme
 
-No escuro, a janela deixa de ser colorida. A moldura e a barra lateral são um cinza levemente puxado para a cor do app, mais claro que o painel. O painel é um cinza neutro, mais escuro. A cor exata fica na placa da marca. Regra e valores aprovados em 22/12 no Magpie e no Weaver [ph]. O Starling e o Finch seguem a mesma conta, mas ainda não têm telas no escuro [proposta].
+In dark, the window stops being colored. The frame and the sidebar are a gray tinted slightly toward the app color, lighter than the panel. The panel is a neutral, darker gray. The exact color stays on the brand plate. Rule and values approved on December 22 in Magpie and Weaver [ph]. Starling and Finch follow the same calculation, but have no dark screens yet [proposal].
 
-| Degrau | magpie | starling | weaver | finch |
+| Step | magpie | starling | weaver | finch |
 |---|---|---|---|---|
-| cinza 1 | #252A33 | #2A2832 | #2E2A20 | #322724 |
-| cinza 2 | #2F343E | #34323D | #38342A | #3D312E |
-| cinza 3 | #393F48 | #3F3D47 | #433E34 | #473B38 |
+| gray 1 | #252A33 | #2A2832 | #2E2A20 | #322724 |
+| gray 2 | #2F343E | #34323D | #38342A | #3D312E |
+| gray 3 | #393F48 | #3F3D47 | #433E34 | #473B38 |
 
-| Token | Claro | Escuro | Uso |
+| Token | Light | Dark | Use |
 |---|---|---|---|
-| `chassi/fundo` | `app/acento` | cinza 1 | moldura e barra lateral |
-| `chassi/texto` | `app/sobre-acento` | #FFFFFF | texto, ícone e foco sobre o chassi |
-| `chassi/texto-medio` | `app/sobre-acento-medio` | #BDBDBD | contagem sobre o chassi |
-| `chassi/hover` | `app/sobre-acento-hover` | cinza 2 | item com o mouse |
-| `chassi/contorno` | `app/acento` | cinza 1 | contorno de 1 em painel e inspetor; some no chassi |
-| `chassi/ativo` | #FFFFFF | cinza 3 | item escolhido na barra lateral |
-| `chassi/ativo-contagem` | #696969 | #BDBDBD | contagem do item escolhido |
+| `chrome/background` | `app/accent` | gray 1 | frame and sidebar |
+| `chrome/text` | `app/on-accent` | #FFFFFF | text, icon and focus on the chrome |
+| `chrome/text-medium` | `app/on-accent-medium` | #BDBDBD | count on the chrome |
+| `chrome/hover` | `app/on-accent-hover` | gray 2 | item under the pointer |
+| `chrome/outline` | `app/accent` | gray 1 | 1 outline on the panel and inspector; disappears into the chrome |
+| `chrome/active` | #FFFFFF | gray 3 | chosen item in the sidebar |
+| `chrome/active-count` | #696969 | #BDBDBD | count of the chosen item |
 
-- A placa da marca usa `app/acento` nos dois temas. No claro, ela some na cor da janela.
-- Cinza com cor só no chassi. Painel, bloco, controle, menu e diálogo usam cinza neutro. Não pode haver preto puro em fundo.
-- O chassi deve ser sempre mais claro que o painel.
-- O cinza é uma cor chapada. Não misture a cor do app por cima com transparência.
-- No Finch, o arco não aparece no escuro. [proposta]
+- The brand plate uses `app/accent` in both themes. In light, it disappears into the window color.
+- Tinted gray goes only on the chrome. Panel, block, control, menu and dialog use neutral gray. No background may be pure black.
+- The chrome must always be lighter than the panel.
+- The gray is a flat color. Do not lay the app color over it with transparency.
+- In Finch, the arc does not appear in dark. [proposal]
 
-### Onde cada cor entra
+### Where each color goes
 
-- **`app/acento`**: placa da marca, chassi da janela no claro, botão primário, interruptor ligado, marca de seleção, etiqueta ativa.
-- **`app/sobre-acento`**: todo texto e ícone sobre `app/acento`. É branco no Magpie e no Starling e preto no Weaver e no Finch.
-- **`acento/texto`**: texto ou ícone colorido sobre o painel. Não use `app/acento` para isso: o amarelo sobre branco tem 1,6:1.
-- **Neutros**: todo o resto.
+- **`app/accent`**: brand plate, window chrome in light, primary button, switch that is on, checkbox, active tag.
+- **`app/on-accent`**: all text and icons on `app/accent`. It is white in Magpie and Starling and black in Weaver and Finch.
+- **`accent/text`**: colored text or icon on the panel. Do not use `app/accent` for this: yellow on white is 1.6:1.
+- **Neutrals**: everything else.
 
-### Contraste
+### Contrast
 
-Texto deve ter 4,5:1 e forma que informa deve ter 3:1 ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Medidas dos pares do sistema:
+Text must have 4.5:1 and a shape that informs must have 3:1 ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Measurements of the system's pairs:
 
-| Par | magpie | starling | weaver | finch |
+| Pair | magpie | starling | weaver | finch |
 |---|---|---|---|---|
-| `sobre-acento` em `acento` | 5,2 | 5,6 | 12,1 | 5,6 |
-| `acento/texto` no painel claro | 5,2 | 5,6 | 6,5 | 5,7 |
-| `acento/texto` em `acento/suave` claro | 4,6 | 4,7 | 5,8 | 4,9 |
-| `acento/texto` no painel escuro | 7,5 | 7,3 | 10,7 | 7,5 |
-| `texto/forte` no painel escuro | 17,4 | 17,4 | 17,4 | 17,4 |
-| `texto/fraco` no painel escuro | 6,2 | 6,2 | 6,2 | 6,2 |
-| `texto/fraco` em `fundo/controle` escuro | 5,0 | 5,0 | 5,0 | 5,0 |
-| `chassi/texto` no chassi escuro | 14,4 | 14,5 | 14,3 | 14,5 |
-| `chassi/texto-medio` no chassi escuro | 7,7 | 7,7 | 7,6 | 7,7 |
+| `on-accent` on `accent` | 5.2 | 5.6 | 12.1 | 5.6 |
+| `accent/text` on the light panel | 5.2 | 5.6 | 6.5 | 5.7 |
+| `accent/text` on light `accent/soft` | 4.6 | 4.7 | 5.8 | 4.9 |
+| `accent/text` on the dark panel | 7.5 | 7.3 | 10.7 | 7.5 |
+| `text/strong` on the dark panel | 17.4 | 17.4 | 17.4 | 17.4 |
+| `text/weak` on the dark panel | 6.2 | 6.2 | 6.2 | 6.2 |
+| `text/weak` on dark `background/control` | 5.0 | 5.0 | 5.0 | 5.0 |
+| `chrome/text` on the dark chrome | 14.4 | 14.5 | 14.3 | 14.5 |
+| `chrome/text-medium` on the dark chrome | 7.7 | 7.7 | 7.6 | 7.7 |
 
-- `texto/fraco` não pode ficar sobre `fundo/controle-hover` em nenhum tema: dá 4,3 no claro e 4,1 no escuro. Em hover, o texto fraco passa a `texto/medio`.
-- `borda/forte` não pode ser a única marca de algo sobre `fundo/controle-hover` (2,7).
-- No Finch, erro e cor do app são parecidos. O erro deve vir com o ícone `aviso` e uma frase.
+- `text/weak` must not sit on `background/control-hover` in either theme: it gives 4.3 in light and 4.1 in dark. On hover, weak text becomes `text/medium`.
+- `border/strong` must not be the only mark of something on `background/control-hover` (2.7).
+- In Finch, the error color and the app color are similar. An error must come with the `alert` icon and a sentence.
 
-### O arco do Finch
+### The Finch arc
 
-O Finch reúne os outros três, então a base da janela dele mostra as cores da família, em faixas chapadas. [proposta]
+Finch brings the other three together, so the base of its window shows the family colors, in flat bands. [proposal]
 
-- No claro, o chassi é `laranja/500`. As faixas ocupam os 42% de baixo da janela.
-- De cima para baixo: `amarelo/500`, `verde/400`, `azul/500`, `roxo/500`.
-- Cada faixa entra na anterior por células de 4 px, com a matriz do capítulo "Dither". Para a célula no centro `y`, com o arco indo de `y0` até a base `h`:
+- In light, the chrome is `orange/500`. The bands take up the bottom 42% of the window.
+- From top to bottom: `yellow/500`, `green/400`, `blue/500`, `purple/500`.
+- Each band enters the one before it through 4 px cells, with the matrix in the "Dither" chapter. For the cell centered at `y`, with the arc running from `y0` to the base `h`:
 
 ```
 u  = (y - y0) / (h - y0) * 4.5
-f  = piso(u)
+f  = floor(u)
 r  = u - f
-faixa = min(4, f + (1 se max(0, (r - 0.35) / 0.65) > bayer(x, y), senão 0))
-faixa 0 = laranja, 1 = amarelo, 2 = verde, 3 = azul, 4 = roxo
+band = min(4, f + (1 if max(0, (r - 0.35) / 0.65) > bayer(x, y), else 0))
+band 0 = orange, 1 = yellow, 2 = green, 3 = blue, 4 = purple
 ```
 
-- Não pode haver texto nem ícone sobre as faixas. Se a barra lateral for longa, as faixas começam abaixo do último item.
-- O arco só existe no chassi do Finch. Não vai em botão, ícone ou painel.
+- There must be no text or icon over the bands. If the sidebar is long, the bands start below the last item.
+- The arc exists only on the Finch chrome. It does not go on buttons, icons or panels.
 
 ## Typography
 
-Sora em tudo, nos pesos 400 e 600. Use só esses dois e embuta a fonte no app.
+Sora everywhere, in weights 400 and 600. Use only these two and embed the font in the app.
 
-| Estilo | Tamanho | Peso | Altura da linha | Entre letras | Uso |
+| Style | Size | Weight | Line height | Letter spacing | Use |
 |---|---|---|---|---|---|
-| `marca/grande` | 128 | 400 | 1.0 | -8% | cartaz e abertura |
-| `marca/media` | 48 | 400 | 1.05 | -8% | capa de seção da marca |
-| `marca/pequena` | 18 | 400 | 1.1 | -8% | nome do app na barra lateral |
-| `titulo/g` | 32 | 400 | 1.2 | -5% | título de página, em minúsculas |
-| `titulo/m` | 20 | 400 | 1.3 | -4% | título de diálogo |
-| `titulo/p` | 15 | 600 | 1.333 | -2% | nome do item no inspetor, título do painel |
-| `corpo/g` | 15 | 400 | 1.6 | -1% | leitura longa, conversa |
-| `corpo/m` | 13 | 400 | 1.385 | -1% | texto da interface |
-| `rotulo/m` | 13 | 600 | 1.385 | -1% | botão, item ativo |
-| `rotulo/p` | 12 | 400 | 1.333 | 0% | contagem, legenda, etiqueta |
+| `brand/large` | 128 | 400 | 1.0 | -8% | poster and opening |
+| `brand/medium` | 48 | 400 | 1.05 | -8% | cover of a brand section |
+| `brand/small` | 18 | 400 | 1.1 | -8% | app name in the sidebar |
+| `title/large` | 32 | 400 | 1.2 | -5% | page title, in lowercase |
+| `title/medium` | 20 | 400 | 1.3 | -4% | dialog title |
+| `title/small` | 15 | 600 | 1.333 | -2% | item name in the inspector, panel title |
+| `body/large` | 15 | 400 | 1.6 | -1% | long reading, chat |
+| `body/medium` | 13 | 400 | 1.385 | -1% | interface text |
+| `label/medium` | 13 | 600 | 1.385 | -1% | button, active item |
+| `label/small` | 12 | 400 | 1.333 | 0% | count, caption, tag |
 
-- Os nomes dos apps são sempre em minúsculas quando aparecem como marca. Em frase, têm inicial maiúscula: "Enviar para o Starling".
-- `titulo/g` e `marca/*` ficam em minúsculas. Todo o resto usa frase normal, com maiúscula só no começo.
-- Não pode haver texto inteiro em maiúsculas, itálico na interface ou sublinhado fora de link.
-- Números que mudam (contagem, tamanho, progresso) usam algarismos de largura igual, se a fonte tiver o recurso `tnum`. Se não tiver, reserve a largura do maior valor.
-- Texto que não cabe em uma linha termina em reticências, e a dica mostra o texto todo. Em nome de arquivo, corte no meio para manter a extensão.
-- Leitura longa: no máximo 70 letras por linha.
-- O texto padrão tem 13, igual ao padrão da Apple para o Mac. O menor tem 12, e o mínimo dela é 10 ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)). O app deve oferecer ajuste de tamanho de 100% a 200%, com Cmd + e Cmd −. [proposta]
+- App names are always lowercase when they appear as a brand. In a sentence, they start with a capital: "Send to Starling".
+- `title/large` and `brand/*` stay lowercase. Everything else uses sentence case, with a capital only at the start.
+- There must be no all-caps text, no italics in the interface and no underline outside links.
+- Numbers that change (count, size, progress) use digits of equal width, if the font has the `tnum` feature. If it does not, reserve the width of the largest value.
+- Text that does not fit on one line ends in an ellipsis, and the tooltip shows all of it. In a file name, cut in the middle to keep the extension.
+- Long reading: at most 70 characters per line.
+- The default text size is 13, the same as Apple's default for the Mac. The smallest is 12, and Apple's minimum is 10 ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)). The app must offer a size setting from 100% to 200%, with Cmd + and Cmd −. [proposal]
 
-### Texto ao lado de ícone
+### Text next to an icon
 
-- O texto precisa parecer centrado no ícone, e não ficar pequeno perto dele. [ph]
-- Alinhe pela linha de base, não pela caixa do texto. Em texto de 12 e 13, a linha de base fica 4 px abaixo do centro do ícone. Em `titulo/p`, 5 px. Assim o centro do ícone cai entre o meio das minúsculas e o meio das maiúsculas. [proposta]
-- Rótulo e contagem na mesma linha têm a mesma linha de base.
-- O nome do app só tem minúsculas. Por isso o glifo desce 1,5 px em relação ao centro da linha e fica no meio delas.
+- Text has to look centered on the icon, and not small beside it. [ph]
+- Align by the baseline, not by the text box. For 12 and 13 text, the baseline sits 4 px below the center of the icon. For `title/small`, 5 px. This way the center of the icon falls between the middle of the lowercase letters and the middle of the capitals. [proposal]
+- A label and a count on the same line share the same baseline.
+- The app name has only lowercase letters. So the glyph drops 1.5 px from the center of the line and sits in the middle of them.
 
 ## Layout
 
-### A janela
+### The window
 
 ```
-┌ chassi: chassi/fundo, raio 24, respiro 8 ───────────────────┐
-│ barra lateral │ painel                        │ inspetor    │
-│ 184           │ cresce                        │ 240         │
-│ placa no topo │ fundo/painel, raio 16         │ raio 16     │
+┌ chrome: chrome/background, radius 24, padding 8 ────────────┐
+│ sidebar       │ panel                         │ inspector   │
+│ 184           │ grows                         │ 240         │
+│ plate on top  │ background/panel, radius 16   │ radius 16   │
 └───────────────┴───────────────────────────────┴─────────────┘
-   entre colunas: 8
+   between columns: 8
 ```
 
-- A barra lateral não tem fundo próprio: ela é o chassi. No topo dela fica a Placa da marca, com os botões da janela, o nome e o glifo.
-- O painel tem uma barra de ferramentas de 44 no topo: respiro 8 e controles de 28.
-- O inspetor mostra o item escolhido. Sem escolha, mostra o resumo do lugar atual. Nunca fica vazio.
+- The sidebar has no background of its own: it is the chrome. At its top sits the brand plate, with the window buttons, the name and the glyph.
+- The panel has a 44 toolbar at the top: padding 8 and 28 controls.
+- The inspector shows the chosen item. With nothing chosen, it shows the summary of the current place. It is never empty.
 
-### Espaços
+### Spacing
 
-Só estes valores: 2, 4, 8, 12, 16, 24, 32. O segundo nível da barra lateral recua 20 porque começa onde o ícone de cima acaba: é a largura do ícone, não um espaço.
+Only these values: 2, 4, 8, 12, 16, 24, 32. The second level of the sidebar indents 20 because it starts where the icon above ends: that is the width of the icon, not a spacing value.
 
-| Valor | Onde |
+| Value | Where |
 |---|---|
-| 2 | entre células do medidor e entre botões colados |
-| 4 | entre ícone e texto; dentro de menu e segmentado; entre etiquetas |
-| 8 | entre controles; dentro da janela; entre painéis |
-| 12 | entre cartões; dentro de botão com texto |
-| 16 | dentro de painel com texto e de diálogo |
-| 24 | entre grupos do inspetor |
-| 32 | entre seções de página |
+| 2 | between the cells of the meter and between joined buttons |
+| 4 | between icon and text; inside menus and segmented controls; between tags |
+| 8 | between controls; inside the window; between panels |
+| 12 | between cards; inside a button with text |
+| 16 | inside a panel with text and inside a dialog |
+| 24 | between groups in the inspector |
+| 32 | between page sections |
 
-### Alturas
+### Heights
 
-20 em etiqueta e ícone; 28 em botão, campo e item; 36 em botão de diálogo e de abertura e em linha de tabela; 44 na barra de ferramentas e no aviso. Fora da escala: 24 na Propriedade, que só mostra um dado, e 50 na Linha de ajuste, que tem duas linhas de texto. Bloco e área de texto crescem com o conteúdo.
+20 for tags and icons; 28 for buttons, text fields and items; 36 for dialog and opening buttons and for table rows; 44 for the toolbar and the notice. Off the scale: 24 for the property row, which only shows one piece of data, and 50 for the setting row, which has two lines of text. Blocks and text areas grow with their content.
 
-### Larguras da janela
+### Window widths
 
-| Largura | O que muda |
+| Width | What changes |
 |---|---|
-| 1120 ou mais | três colunas |
-| 800 a 1119 | o inspetor se recolhe e abre por cima do painel, com `flutua` |
-| 560 a 799 | a barra lateral também se recolhe, com o botão `barra` |
-| 344 a 559 | janela compacta: placa da marca no topo, com 44 de altura, busca e grade de duas colunas |
+| 1120 or more | three columns |
+| 800 to 1119 | the inspector collapses and opens over the panel, with `float` |
+| 560 to 799 | the sidebar collapses too, with the `sidebar` button |
+| 344 to 559 | compact window: brand plate on top, 44 high, search and a two-column grid |
 
-A menor janela é 344 × 480. Recolher uma coluna não pode apagar a escolha nem a posição da rolagem. [proposta]
+The smallest window is 344 × 480. Collapsing a column must not erase the choice or the scroll position. [proposal]
 
-### Grade de itens
+### Item grid
 
-Mosaico com colunas de largura igual e altura livre, espaço 12. O número de colunas é `piso((largura + 12) / (alvo + 12))`, em que `alvo` vai de 120 a 320 pelo deslizante e começa em 180. A foto mantém a proporção original.
+A mosaic with columns of equal width and free height, spacing 12. The number of columns is `floor((width + 12) / (target + 12))`, where `target` goes from 120 to 320 with the slider and starts at 180. The photo keeps its original ratio.
 
-## Dispositivo
+## Device
 
-O alvo é o Mac, com mouse ou trackpad e teclado. [proposta: leitura do pedido "pense no dispositivo"]
+The target is the Mac, with mouse or trackpad and keyboard. [proposal: reading of the request "think about the device"]
 
-### Janela do macOS
+### macOS window
 
-- Use os três botões nativos da janela, com a barra de título transparente. Os círculos do Figma só marcam o lugar: o primeiro começa em x 16 e o centro fica em y 22. A Apple recomenda não recriar moldura e controles de janela ([Apple](https://developer.apple.com/design/human-interface-guidelines/windows)).
-- O raio 24 é o do desenho. Se o sistema impuser outro raio à janela, aceite-o e calcule o do painel como `raio da janela − 8`.
-- Em tela cheia, a janela perde o raio e os painéis mantêm 16.
-- A janela se move ao arrastar qualquer parte vazia do chassi ou da barra de ferramentas.
-- Janela inativa: o chassi mantém a cor, o anel e a marca de seleção passam a `borda/forte`, e as animações de espera param. [proposta]
-- Guarde tamanho, posição, colunas abertas e tema ao fechar.
+- Use the three native window buttons, with a transparent title bar. The circles in Figma only mark the place: the first starts at x 16 and its center is at y 22. Apple recommends not recreating window frames and controls ([Apple](https://developer.apple.com/design/human-interface-guidelines/windows)).
+- The radius of 24 is the one in the design. If the system imposes another radius on the window, accept it and compute the panel's as `window radius − 8`.
+- In full screen, the window loses its radius and the panels keep 16.
+- The window moves when you drag any empty part of the chrome or the toolbar.
+- Inactive window: the chrome keeps its color, the ring and the checkbox become `border/strong`, and waiting animations stop. [proposal]
+- Save size, position, open columns and theme on close.
 
-### Barra de menus
+### Menu bar
 
-Toda ação do app também está na barra de menus, nesta ordem: nome do app, Arquivo, Editar, Formatar, Visualizar, menus próprios, Janela, Ajuda ([Apple](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)). Tire "Formatar" onde não há texto para formatar.
+Every action of the app is also in the menu bar, in this order: app name, File, Edit, Format, View, its own menus, Window, Help ([Apple](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)). Remove "Format" where there is no text to format.
 
-### Teclado
+### Keyboard
 
-| Tecla | Ação |
+| Key | Action |
 |---|---|
-| Tab e Shift Tab | próximo e anterior controle |
-| setas | andar dentro de lista, grade, menu e segmentado |
-| Espaço | prévia rápida do item; ligar ou desligar |
-| Enter | abrir; confirmar o botão primário, salvo se ele apaga algo |
-| Esc | fecha a coisa mais recente: menu, diálogo, busca, seleção |
-| Cmd F | busca; de novo, liga a pesquisa inteligente |
-| Cmd N, Cmd W, Cmd Z, Cmd , | novo, fechar, desfazer, ajustes |
-| Delete | manda para a lixeira, com desfazer |
+| Tab and Shift Tab | next and previous control |
+| arrows | move inside a list, grid, menu and segmented control |
+| Space | quick preview of the item; turn on or off |
+| Enter | open; confirm the primary button, unless it deletes something |
+| Esc | close the most recent thing: menu, dialog, search, selection |
+| Cmd F | search; press again to turn on smart search |
+| Cmd N, Cmd W, Cmd Z, Cmd , | new, close, undo, settings |
+| Delete | move to Trash, with undo |
 
-- O anel de foco só aparece quando a pessoa usa o teclado, exceto em campos, que sempre o mostram.
-- Todo controle deve ser alcançado pelo teclado. A ordem é a da leitura: barra lateral, ferramentas, conteúdo, inspetor.
-- Não troque o sentido de um atalho do sistema.
+- The focus ring appears only when the person uses the keyboard, except on text fields, which always show it.
+- Every control must be reachable by keyboard. The order is the reading order: sidebar, toolbar, content, inspector.
+- Do not change the meaning of a system shortcut.
 
-### Mouse e trackpad
+### Mouse and trackpad
 
-- A menor área clicável é 24 × 24 ([WCAG](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)). O interruptor, a caixa e o fechar da etiqueta têm desenho menor: estenda a área invisível até 24, sem invadir a vizinha.
-- Hover só acrescenta. O que aparece com o mouse também existe no menu de contexto e na barra de menus.
-- Todo item tem menu de contexto. Clique duplo abre. Arrastar move, e com Option copia.
-- Pinça muda o tamanho das miniaturas.
-- Em Mac com tela sensível ao toque, a área clicável cresce para 44 quando a entrada é o dedo; o desenho não muda. [proposta]
+- The smallest clickable area is 24 × 24 ([WCAG](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)). The switch, the checkbox and the close button of a tag are drawn smaller: extend the invisible area to 24, without overlapping the neighbor.
+- Hover only adds. What appears under the pointer also exists in the context menu and the menu bar.
+- Every item has a context menu. Double-click opens. Dragging moves, and with Option copies.
+- Pinching changes the size of the thumbnails.
+- On a Mac with a touch screen, the clickable area grows to 44 when the input is a finger; the drawing does not change. [proposal]
 
-### Telas
+### Screens
 
-- Todas as medidas são em pontos. Uma célula deve cair em pixels inteiros: com escala fracionada, arredonde a célula para o número inteiro de pixels físicos mais próximo.
-- Imagens de dither e ícones ampliam pelo vizinho mais próximo, sem suavização.
-- Siga o tema do sistema por padrão, com opção de fixar claro ou escuro.
+- All measurements are in points. A cell must fall on whole pixels: with fractional scaling, round the cell to the nearest whole number of physical pixels.
+- Dither images and icons scale up by nearest neighbor, with no smoothing.
+- Follow the system theme by default, with the option to lock light or dark.
 
-### Ajustes de acessibilidade do sistema
+### System accessibility settings
 
-| Ajuste | Resposta |
+| Setting | Response |
 |---|---|
-| Reduzir movimento | toda animação vira troca imediata; a espera vira texto parado |
-| Aumentar contraste | `texto/fraco` vira `texto/medio`; `borda/sutil` vira `borda/forte`; painéis ganham contorno de 1 |
-| Reduzir transparência | nada muda, porque o sistema não usa transparência de fundo |
-| VoiceOver | todo controle tem nome, papel e estado; a imagem usa o nome do arquivo e as etiquetas |
+| Reduce motion | every animation becomes an instant change; waiting becomes still text |
+| Increase contrast | `text/weak` becomes `text/medium`; `border/subtle` becomes `border/strong`; panels get a 1 outline |
+| Reduce transparency | nothing changes, because the system uses no background transparency |
+| VoiceOver | every control has a name, role and state; an image uses its file name and tags |
 
 ## Elevation & Depth
 
-A profundidade vem da troca de tom. São três efeitos no sistema inteiro:
+Depth comes from the change of tone. There are three effects in the whole system:
 
-| Efeito | Valor | Onde |
+| Effect | Value | Where |
 |---|---|---|
-| `foco` | anel de 2 em `acento/texto`, afastado 2 pela cor do painel | foco do teclado e item selecionado |
-| `flutua` | sombra 0 2 4 preto a 8% e 0 16 40 −8 preto a 18%, com contorno de 1 em `borda/sutil` | menu, lista do seletor, aviso, diálogo, extensão |
-| dither | células chapadas, no capítulo "Dither" | movimento, imagem de marca, borda de soltar, ponta do progresso |
+| `focus` | 2 ring in `accent/text`, set off 2 by the panel color | keyboard focus and selected item |
+| `float` | shadow 0 2 4 black at 8% and 0 16 40 −8 black at 18%, with a 1 outline in `border/subtle` | menu, select list, notice, dialog, extension |
+| dither | flat cells, in the "Dither" chapter | motion, brand image, drop border, tip of the progress bar |
 
-Sobre o chassi, o foco é um contorno interno de 2 em `chassi/texto`, porque o anel comum sumiria na cor.
+On the chrome, focus is a 2 inner outline in `chrome/text`, because the usual ring would disappear into the color.
 
-Ordem das camadas, de baixo para cima: chassi; painel; conteúdo; barra de rolagem; inspetor recolhido; véu; diálogo; menu; aviso; dica.
+Layer order, from bottom to top: chrome; panel; content; scroll bar; collapsed inspector; veil; dialog; menu; notice; tooltip.
 
 ## Shapes
 
-| Raio | Nome | Peças |
+| Radius | Name | Components |
 |---|---|---|
-| 24 | `raio/janela` | janela |
-| 16 | `raio/painel` | painel, inspetor, diálogo, área de soltar |
-| 12 | `raio/flutuante` | menu, aviso, painel de opções |
-| 8 | `raio/controle` | botão, campo, cartão, item de lista, dica |
-| 4 | `raio/celula` | etiqueta, caixa, opção do segmentado, célula do medidor |
+| 24 | `radius/window` | window |
+| 16 | `radius/panel` | panel, inspector, dialog, drop area |
+| 12 | `radius/floating` | menu, notice, options panel |
+| 8 | `radius/control` | button, text field, card, list item, tooltip |
+| 4 | `radius/cell` | tag, checkbox, segmented control option, meter cell |
 
-**Conta das curvas.** Quando duas bordas são vizinhas, o raio de fora é o de dentro mais o respiro: 24 = 16 + 8, 16 = 8 + 8, 12 = 8 + 4, 8 = 4 + 4. É o princípio dos [cantos concêntricos da Apple](https://developer.apple.com/documentation/swiftui/concentricrectangle). Com respiro maior que 8, a peça usa o raio da própria função.
+**The math of the curves.** When two edges are neighbors, the outer radius is the inner one plus the padding: 24 = 16 + 8, 16 = 8 + 8, 12 = 8 + 4, 8 = 4 + 4. This is the principle of [Apple's concentric corners](https://developer.apple.com/documentation/swiftui/concentricrectangle). With padding larger than 8, the component uses the radius of its own role.
 
-- O anel de foco fica 4 para fora, então tem o raio da peça mais 4.
-- Não pode haver pílula, círculo nem canto reto em recipiente. O ícone de pessoa também usa raio 8 ou 4.
-- Imagem que ocupa toda a largura do painel usa raio 8, com respiro 8.
-- O interruptor tem raio 8 em altura 20; a chave tem raio 4 em 12.
+- The focus ring sits 4 outward, so its radius is the component's plus 4.
+- No container may be a pill, a circle or have a square corner. The person icon also uses radius 8 or 4.
+- An image that takes the full width of the panel uses radius 8, with padding 8.
+- The switch has radius 8 at height 20; the knob has radius 4 at 12.
 
 ## Dither
 
-O dither é a textura da marca e a matéria do movimento.
+Dither is the texture of the brand and the material of motion.
 
-### A célula
+### The cell
 
-Toda célula em movimento tem 4 × 4 px, do botão à janela inteira. O tamanho único é pedido do ph [ph], e o valor 4 foi aprovado com as animações. O ícone parado usa célula de 2 px, a metade exata.
+Every cell in motion is 4 × 4 px, from a button to the whole window. The single size is ph's request [ph], and the value 4 was approved with the animations. A still icon uses a 2 px cell, exactly half.
 
-A frente é a faixa em que a cor de antes e a de depois se misturam. Só ela é desenhada em células. Atrás e adiante, a peça é um retângulo liso.
+The front is the band in which the old color and the new one mix. Only the front is drawn in cells. Behind it and ahead of it, the component is a plain rectangle.
 
-| Frente | Onde |
+| Front | Where |
 |---|---|
-| 4 células | interruptor, marca, progresso, anel do clique, exclusão |
-| 6 células | borda de soltar, cada faixa do arco |
-| 8 células | botão, campo, cartão, menu, painel |
-| 16 células | janela inteira |
+| 4 cells | switch, checkbox, progress bar, click ring, deletion |
+| 6 cells | drop border, each band of the arc |
+| 8 cells | button, text field, card, menu, panel |
+| 16 cells | whole window |
 
-A grade começa no canto superior esquerdo da peça. Célula que voa anda de 4 em 4 px. [ph] Falta medir o desempenho no Mac.
+The grid starts at the top left corner of the component. A flying cell moves in steps of 4 px. [ph] Performance on the Mac still has to be measured.
 
-### A ordem
+### The order
 
-A matriz de Bayer 8 × 8 decide que célula acende antes. `bayer(x, y) = (M[y mod 8][x mod 8] + 0.5) / 64`, em que x e y são a coluna e a linha da célula:
+The 8 × 8 Bayer matrix decides which cell lights up first. `bayer(x, y) = (M[y mod 8][x mod 8] + 0.5) / 64`, where x and y are the column and the row of the cell:
 
 ```
  0 32  8 40  2 34 10 42
@@ -542,353 +542,353 @@ A matriz de Bayer 8 × 8 decide que célula acende antes. `bayer(x, y) = (M[y mo
 63 31 55 23 61 29 53 21
 ```
 
-### O canto
+### The corner
 
-A célula cujo centro cai fora da forma redonda não é desenhada. Se a biblioteca recorta em canto redondo, recorte as células. Se não recorta, a cor de baixo aparece no degrau, e ela já tem a curva certa.
+A cell whose center falls outside the rounded shape is not drawn. If the library clips to a rounded corner, clip the cells. If it does not, the color underneath shows in the step, and it already has the right curve.
 
-### Imagem de marca
+### Brand image
 
-- A foto recortada vira uma grade de mini glifos em preto e branco sobre a cor do app. Tons escuros usam o glifo do app; tons claros usam ponto, anel e cruz.
-- É um PNG pronto, por app e por tamanho. Não é calculado na hora.
-- Só aparece na primeira abertura, na tela Sobre, no site e em cartaz. Não vai atrás de conteúdo.
+- The cut-out photo becomes a grid of mini glyphs in black and white on the app color. Dark tones use the app glyph; light tones use a dot, a ring and a cross.
+- It is a ready-made PNG, one per app and per size. It is not computed on the spot.
+- It appears only at first launch, on the About screen, on the website and on posters. It does not go behind content.
 
-### O que não fazer
+### What not to do
 
-- Aplicar dither sobre a foto da pessoa, sobre texto ou como fundo de painel. O menu que fecha é a exceção: ele sai inteiro, com o texto.
-- Usar ruído aleatório no lugar da matriz.
-- Deixar dither parado em botão, campo ou cartão. Em repouso, a peça é lisa. As exceções são a borda de soltar e a ponta do progresso.
-- Confundir com a trama dos ícones: aquela é um xadrez fixo, de uma célula do ícone, e significa pesquisa por significado.
+- Apply dither over the person's photo, over text or as a panel background. A closing menu is the exception: it leaves whole, with its text.
+- Use random noise instead of the matrix.
+- Leave dither standing still on a button, text field or card. At rest, the component is plain. The exceptions are the drop border and the tip of the progress bar.
+- Confuse it with the weave in the icons: that is a fixed checkerboard, one icon cell in size, and it means search by meaning.
 
 ## Motion
 
-Há dois jeitos de mover, e cada peça usa um só. Cor e desenho em pixel mudam em células, em batidas. Foto, cartão, painel, aviso e chave não são feitos de pixel: andam de forma contínua, passam um pouco do ponto e voltam [ph]. As cores são sempre chapadas. São 32 movimentos em seis gestos, animados e desenhados etapa por etapa na página "Regras · movimento" do Figma. Cor chapada, tamanho único de célula e uso de curvas são pedidos do ph [ph]; os valores e os movimentos foram aprovados em 22/12 [ph].
+There are two ways to move, and each component uses only one. Color and pixel drawing change in cells, in beats. Photos, cards, panels, notices and knobs are not made of pixels: they move continuously, overshoot a little and come back [ph]. Colors are always flat. There are 32 motions in six families, animated and drawn step by step on the Figma page "Regras · movimento". Flat color, a single cell size and the use of curves are ph's requests [ph]; the values and the motions were approved on December 22 [ph].
 
-### Como aplicar
+### How to apply
 
-1. Ache a peça e o evento na tabela "Qual movimento usar". Se não estiver lá, a peça troca de uma vez.
-2. Divida a peça em células de 4 px e meça `D`, a distância de cada célula até a origem, em células: a borda, o ponto tocado ou o começo do contorno.
-3. Escolha a curva pela tabela "As curvas" e calcule a ordem de cada célula com a conta abaixo.
-4. A cada batida, troque a cor das células que já passaram na conta. Se a peça inteira anda, não use batida nem arredonde: anime posição, largura, altura e raio em todos os quadros da tela, com `curva/mola`.
-5. Na última batida, tire as células e desenhe a peça lisa, no estado final.
-6. Se a pessoa inverter no meio, volte a partir da batida atual. O comando roda na hora do clique e nunca espera o movimento.
+1. Find the component and the event in the table "Which motion to use". If it is not there, the component changes all at once.
+2. Divide the component into 4 px cells and measure `D`, the distance from each cell to the origin, in cells: the edge, the point touched or the start of the outline.
+3. Pick the curve from the table "The curves" and compute the order of each cell with the formula below.
+4. On each beat, change the color of the cells that have passed the test. If the whole component moves, use no beats and do not round: animate position, width, height and radius on every screen frame, with `curve/spring`.
+5. On the last beat, remove the cells and draw the component plain, in its final state.
+6. If the person reverses halfway, go back from the current beat. The command runs at the moment of the click and never waits for the motion.
 
 ```
-N       = total de batidas do movimento
-F       = largura da frente, em células (4, 6, 8 ou 16)
-p       = curva(batida / N)             caminho andado, de 0 a 1
-ordem   = (D(x, y) + F * bayer(x, y)) / (maior D + F)
-trocou  = ordem < p
+N       = total beats of the motion
+F       = width of the front, in cells (4, 6, 8 or 16)
+p       = curve(beat / N)               distance covered, from 0 to 1
+order   = (D(x, y) + F * bayer(x, y)) / (largest D + F)
+changed = order < p
 
-peça que anda, a cada quadro da tela:
-posição = início + (fim - início) * mola(tempo / duração)
+moving component, on every screen frame:
+position = start + (end - start) * spring(time / duration)
 ```
 
-### As curvas
+### The curves
 
-| Curva | Valor | Quando usar e por quê |
+| Curve | Value | When to use it and why |
 |---|---|---|
-| `curva/s` | cubic-bezier(0.5, 0, 0.35, 1) | Começa suave, acelera no meio e termina suave. Uma cor, um desenho em células ou a tela inteira muda de estado. É a curva padrão das células. |
-| `curva/freada` | cubic-bezier(0.2, 0.7, 0.3, 1) | Começa rápido e termina suave. Algo entra na tela ou responde à mão: hover, clique, menu, erro, texto que aparece. O começo rápido mostra que o app ouviu; o fim suave dá tempo de ler. |
-| `curva/arrancada` | cubic-bezier(0.8, 0, 0.9, 0.2) | Começa suave e termina rápido. Algo vai embora de vez: item excluído, aviso que sai. O começo suave avisa o que vai sumir. O fim rápido libera a tela. |
-| `curva/mola` | cubic-bezier(0.3, 0.3, 0.3, 1.4) | Corre, passa cerca de 8% do ponto e volta. Uma foto, um cartão ou um aviso muda de lugar ou de tamanho. A volta dá peso à peça e mostra onde ela para. |
-| `curva/mola-curta` | cubic-bezier(0.3, 0.3, 0.3, 1.2) | Igual à mola, mas passa só 3%. Para peça com pouca folga em volta, como o painel que recolhe a barra lateral. |
+| `curve/s` | cubic-bezier(0.5, 0, 0.35, 1) | Starts gently, speeds up in the middle and ends gently. A color, a drawing in cells or the whole screen changes state. It is the default curve for cells. |
+| `curve/ease-out` | cubic-bezier(0.2, 0.7, 0.3, 1) | Starts fast and ends gently. Something comes onto the screen or answers the hand: hover, click, menu, error, text that appears. The fast start shows that the app heard; the gentle end gives time to read. |
+| `curve/ease-in` | cubic-bezier(0.8, 0, 0.9, 0.2) | Starts gently and ends fast. Something leaves for good: a deleted item, a notice that goes away. The gentle start announces what is about to disappear. The fast end frees the screen. |
+| `curve/spring` | cubic-bezier(0.3, 0.3, 0.3, 1.4) | Runs, overshoots by about 8% and comes back. A photo, a card or a notice changes place or size. The return gives the component weight and shows where it stops. |
+| `curve/spring-short` | cubic-bezier(0.3, 0.3, 0.3, 1.2) | Like the spring, but overshoots only 3%. For a component with little room around it, such as the panel that collapses the sidebar. |
 
-- Na dúvida, use `curva/s` para células e `curva/mola` para peça que anda.
-- Não use velocidade constante. A exceção é a peça que segue a mão, como arrastar, deslizante e rolagem: ela não tem curva nem animação.
-- A mola passa do ponto uma vez só. Em percurso maior que 140 px, limite a passagem a 12 px. A peça nunca encosta na borda do recipiente.
-- A curva muda o quanto se anda por batida. Ela não muda o tamanho da célula, o tempo da batida nem cria cor intermediária.
-- A mesma divisão existe no [Material Design](https://raw.githubusercontent.com/material-components/material-components-android/master/docs/theming/Motion.md) e no [Carbon, da IBM](https://carbondesignsystem.com/elements/motion/overview/): uma curva para o que fica na tela, uma para o que entra e uma para o que sai.
+- When in doubt, use `curve/s` for cells and `curve/spring` for a moving component.
+- Do not use constant speed. The exception is a component that follows the hand, such as dragging, a slider and scrolling: it has no curve and no animation.
+- The spring overshoots only once. On a path longer than 140 px, limit the overshoot to 12 px. The component never touches the edge of its container.
+- The curve changes how far things move per beat. It does not change the cell size or the beat time, and it creates no color in between.
+- The same division exists in [Material Design](https://raw.githubusercontent.com/material-components/material-components-android/master/docs/theming/Motion.md) and in [IBM's Carbon](https://carbondesignsystem.com/elements/motion/overview/): one curve for what stays on screen, one for what enters and one for what leaves.
 
-### Tempos
+### Timing
 
-Uma batida dura 1/30 de segundo: 2 quadros em tela de 60 Hz, 4 em tela de 120 Hz. O movimento precisa ser percebido: não use tempos menores que estes. Os valores foram aprovados em 22/12 [ph].
+A beat lasts 1/30 of a second: 2 frames on a 60 Hz screen, 4 on a 120 Hz screen. Motion has to be noticed: do not use shorter times than these. The values were approved on December 22 [ph].
 
-| Token | Valor | Uso |
+| Token | Value | Use |
 |---|---|---|
-| `tempo/texto` | 6 batidas, 200 ms | texto, ícone, dica e contagem que entram |
-| `tempo/resposta` | 10 batidas, 333 ms | hover, aviso que sobe, recolher painel, menu que fecha |
-| `tempo/troca` | 14 batidas, 467 ms | ligar, escolher, abrir menu, abrir pasta |
-| `tempo/aviso` | 14 batidas, 467 ms | clique, erro, soltar |
-| `tempo/deslize` | 12 batidas, 400 ms | foto e cartão que mudam de lugar ou de tamanho |
-| `tempo/conteudo` | 25 batidas, 833 ms | imagem, busca, item que sai, bloco novo |
-| `tempo/travessia` | 36 batidas, 1200 ms | mover para pasta, ir a outro app, tema |
-| `tempo/marca` | 64 batidas, 2133 ms | abertura e arco |
-| `tempo/espera` | 84 batidas, 2800 ms | uma volta da espera |
+| `duration/text` | 6 beats, 200 ms | text, icon, tooltip and count coming in |
+| `duration/response` | 10 beats, 333 ms | hover, notice rising, collapsing a panel, menu closing |
+| `duration/swap` | 14 beats, 467 ms | turning on, choosing, opening a menu, opening a folder |
+| `duration/notice` | 14 beats, 467 ms | click, error, drop |
+| `duration/slide` | 12 beats, 400 ms | photo and card changing place or size |
+| `duration/content` | 25 beats, 833 ms | image, search, item leaving, new block |
+| `duration/crossing` | 36 beats, 1200 ms | moving to a folder, going to another app, theme |
+| `duration/brand` | 64 beats, 2133 ms | opening and arc |
+| `duration/wait` | 84 beats, 2800 ms | one loop of waiting |
 
-### Qual movimento usar
+### Which motion to use
 
-| Peça | Evento principal | Outro evento |
+| Component | Main event | Other event |
 |---|---|---|
-| Botão e Botão de ícone | hover: Varredura | clique: Bicada |
-| Item de menu e navegação | hover: Varredura | clique: Bicada |
-| Aba e Segmentado | trocar: Salto | hover: Varredura |
-| Interruptor | trocar: Rastro | nenhum |
-| Menu | abrir: Desdobrar | fechar: Desdobrar ao contrário |
-| Seletor, Diálogo, Dica | abrir: Desdobrar | fechar: some de uma vez |
-| Marca de seleção | marcar: Pouso | desmarcar: some de uma vez |
-| Campo e Área de texto | erro: Alerta | hover e foco: troca de uma vez |
-| Busca | modo inteligente: Farejar | texto comum: sem animação |
-| Amostra de cor e Propriedade | copiar: Eco | nenhum |
-| Estrela de favorito | marcar: Brilho | desmarcar: troca de uma vez |
-| Cartão de item | carregar: Chegada | escolher: Pouso |
-| Cartão de item | abrir: Mergulho | excluir: Desfiar |
-| Cartão de item | mover: Migração | arrastar vários: Bando |
-| Grade de itens | trocar visualização: Formação | esperar: Respirar |
-| Pasta na barra lateral | abrir: Ramo | receber arquivo: Ninho |
-| Área de soltar | arquivo em cima: Ninho | nenhum |
-| Aviso | entrar e sair: Poleiro | progresso: Voo medido |
-| Janela | recolher lateral: Asa | trocar tema: Anoitecer |
-| Bloco do Weaver | inserir: Tecer | excluir: Desfiar |
-| Notas do Weaver | ligar: Fio | nenhum |
-| Imagem no Starling | gerar: Murmúrio | variar: Ninhada |
-| Finch | abrir: Arco | pensar: Trinado |
-| Som | tocar e ditar: Canto | nenhum |
-| Entre apps | enviar: Revoada | primeira vez: Abertura |
+| Button and icon button | hover: Sweep | click: Peck |
+| Menu command and navigation item | hover: Sweep | click: Peck |
+| Tab and segmented control | change: Leap | hover: Sweep |
+| Switch | change: Trail | none |
+| Popup menu | open: Unfold | close: Unfold in reverse |
+| Select, dialog, tooltip | open: Unfold | close: disappears at once |
+| Checkbox | check: Landing | uncheck: disappears at once |
+| Text field and text area | error: Warning | hover and focus: change at once |
+| Search box | smart mode: Sniff | plain text: no animation |
+| Color swatch and property row | copy: Echo | none |
+| Favorite star | mark: Sparkle | unmark: changes at once |
+| Item card | load: Arrival | choose: Landing |
+| Item card | open: Dive | delete: Unravel |
+| Item card | move: Migration | drag several: Flock |
+| Item grid | change view: Formation | wait: Breathe |
+| Folder in the sidebar | open: Branch | receive a file: Nest |
+| Drop area | file over it: Nest | none |
+| Notice | enter and leave: Perch | progress: Measured flight |
+| Window | collapse sidebar: Wing | change theme: Nightfall |
+| Weaver block | insert: Weave | delete: Unravel |
+| Weaver notes | link: Thread | none |
+| Image in Starling | generate: Murmuration | vary: Brood |
+| Finch | open: Arc | think: Trill |
+| Sound | play and dictate: Song | none |
+| Between apps | send: Glyph flight | first time: Reveal |
 
-### Gesto: varrer
+### Family: sweep
 
-Uma frente de células atravessa a peça em linha reta. Use quando algo muda de estado ou de conteúdo.
+A front of cells crosses the component in a straight line. Use it when something changes state or content.
 
-**Varredura.** Resposta: 10 batidas. **Curva:** freada. **Quando:** o mouse entra na peça. **Como:** A frente parte do lado por onde o mouse entrou e troca a cor de fundo pela cor de hover. Já na primeira batida ela cobre um bom pedaço, e por isso o botão parece responder na hora. Quando o mouse sai, a cor de antes volta a partir do lado da saída. **Onde:** Botão, Botão de ícone, Item de menu, Aba, Item de navegação, Seletor. **Onde não:** Cartão com foto, Campo e linha de tabela: ali o hover troca a cor de uma vez. Frente: 8 células. **Movimento reduzido:** a cor troca de uma vez.
+**Sweep.** Response: 10 beats. **Curve:** ease-out. **When:** the pointer enters the component. **How:** The front starts from the side where the pointer came in and changes the background color to the hover color. In the first beat it already covers a good part, which is why the button seems to answer at once. When the pointer leaves, the previous color comes back from the side it left by. **Where:** button, icon button, menu command, tab, navigation item, select. **Not for:** a card with a photo, a text field and a table row: there hover changes the color at once. Front: 8 cells. **Reduced motion:** the color changes at once.
 
-**Rastro.** Troca: 14 batidas. **Curva:** curva S na cor, mola na chave. **Quando:** a pessoa liga ou desliga. **Como:** A chave desliza de forma contínua, passa um pouco do ponto e volta. A cor vem atrás dela, em células. Para desligar, tudo volta na ordem inversa. **Onde:** Interruptor e Linha de ajuste. **Onde não:** Deslizante: ele segue a mão, sem animação. Frente: 4 células. **Movimento reduzido:** a chave aparece na posição final.
+**Trail.** Swap: 14 beats. **Curve:** S curve for the color, spring for the knob. **When:** the person turns something on or off. **How:** The knob slides continuously, overshoots a little and comes back. The color comes behind it, in cells. To turn off, everything returns in reverse order. **Where:** switch and setting row. **Not for:** the slider: it follows the hand, with no animation. Front: 4 cells. **Reduced motion:** the knob appears in its final position.
 
-**Chegada.** Conteúdo: 25 batidas. **Curva:** freada. **Quando:** a miniatura terminou de carregar. **Como:** Antes, o cartão tem a cor principal da foto. A frente anda do canto superior esquerdo ao inferior direito e abre a foto. Cada cartão começa 3 batidas depois do anterior, até o sexto; os demais começam junto com ele. **Onde:** Cartão de item, imagem do inspetor, capa de página no Weaver. **Onde não:** Foto que já está na memória: ela aparece pronta. Também não anima durante a rolagem. Frente: 8 células. **Movimento reduzido:** a foto aparece pronta.
+**Arrival.** Content: 25 beats. **Curve:** ease-out. **When:** the thumbnail has finished loading. **How:** Before that, the card has the photo's main color. The front moves from the top left corner to the bottom right and reveals the photo. Each card starts 3 beats after the one before, up to the sixth; the rest start together with it. **Where:** item card, inspector image, page cover in Weaver. **Not for:** a photo that is already in memory: it appears ready. It also does not animate during scrolling. Front: 8 cells. **Reduced motion:** the photo appears ready.
 
-**Farejar.** Conteúdo: 25 na busca e 25 no resultado. **Curva:** curva S na busca, freada no resultado. **Quando:** a pesquisa inteligente roda e o resultado chega. **Como:** Uma faixa de células cruza o campo da esquerda para a direita. Depois, a frente cobre com cinza os cartões que não combinam. Quando ela termina, a grade se rearruma de uma vez. **Onde:** Busca no modo inteligente e filtro por cor. **Onde não:** Busca por texto comum: ela responde a cada letra e não anima. Frente: 8 células. **Movimento reduzido:** o resultado aparece pronto.
+**Sniff.** Content: 25 for the search and 25 for the result. **Curve:** S curve for the search, ease-out for the result. **When:** smart search runs and the result arrives. **How:** A band of cells crosses the search box from left to right. Then the front covers the cards that do not match with gray. When it ends, the grid rearranges at once. **Where:** search box in smart mode and color filter. **Not for:** plain text search: it answers each letter and does not animate. Front: 8 cells. **Reduced motion:** the result appears ready.
 
-**Desfiar.** Conteúdo: 25 batidas, mais 400 ms para fechar. **Curva:** arrancada para sair, mola para fechar. **Quando:** a pessoa exclui um item. **Como:** A foto some de baixo para cima, primeiro devagar e depois de uma vez. Uma em cada três células cai, ganhando velocidade, na cor principal da foto. Depois os vizinhos deslizam até fechar o espaço, passam um pouco do ponto e voltam. **Onde:** Cartão de item, linha de lista, Etiqueta removida, bloco do Weaver. **Onde não:** Exclusão de mais de 12 itens: todos somem de uma vez. Frente: 4 células. **Movimento reduzido:** o item some e o espaço fecha.
+**Unravel.** Content: 25 beats, plus 400 ms to close the gap. **Curve:** ease-in to leave, spring to close. **When:** the person deletes an item. **How:** The photo disappears from bottom to top, slowly at first and then all at once. One in every three cells falls, gaining speed, in the photo's main color. Then the neighbors slide to close the space, overshoot a little and come back. **Where:** item card, list row, removed tag, Weaver block. **Not for:** deleting more than 12 items: they all disappear at once. Front: 4 cells. **Reduced motion:** the item disappears and the space closes.
 
-**Voo medido.** O da própria tarefa. **Curva:** freada a cada avanço. **Quando:** uma tarefa tem começo, meio e fim. **Como:** A barra tem 2 células de altura. Quando a tarefa avança, a ponta corre até o novo valor e freia, em 18 batidas. As 4 últimas células ficam desfeitas enquanto a tarefa anda. Em 100%, a ponta fecha. **Onde:** Progresso, Aviso, passos da geração no Starling. **Onde não:** Tarefa sem duração conhecida: use Respirar ou Murmúrio. Frente: 4 células. **Movimento reduzido:** a barra avança sem a ponta desfeita.
+**Measured flight.** That of the task itself. **Curve:** ease-out on each advance. **When:** a task has a beginning, a middle and an end. **How:** The bar is 2 cells high. When the task advances, the tip runs to the new value and brakes, in 18 beats. The last 4 cells stay broken up while the task runs. At 100%, the tip closes. **Where:** progress bar, notice, generation steps in Starling. **Not for:** a task of unknown duration: use Breathe or Murmuration. Front: 4 cells. **Reduced motion:** the bar advances without the broken tip.
 
-**Anoitecer.** Travessia: 36 batidas. **Curva:** curva S. **Quando:** o tema troca entre claro e escuro. **Como:** A cor nova sobe pelo painel. O chassi troca junto, e a cor do app fica só na placa da marca. Texto e cartões trocam de cor quando a frente passa por eles. Ao clarear, a frente desce. **Onde:** Painel, inspetor e diálogo, todos juntos. **Onde não:** Troca automática do sistema com a janela em segundo plano. Frente: 8 no desenho, 16 na janela real. **Movimento reduzido:** o tema troca de uma vez.
+**Nightfall.** Crossing: 36 beats. **Curve:** S curve. **When:** the theme changes between light and dark. **How:** The new color rises up the panel. The chrome changes along with it, and the app color stays only on the brand plate. Text and cards change color as the front passes over them. Going to light, the front goes down. **Where:** panel, inspector and dialog, all together. **Not for:** an automatic system change while the window is in the background. Front: 8 in the design, 16 in the real window. **Reduced motion:** the theme changes at once.
 
-**Asa.** Resposta: 333 ms. **Curva:** mola curta. **Quando:** a barra lateral ou o inspetor recolhe. **Como:** A borda do painel desliza de forma contínua, sem células. Os cartões se alargam junto com ela, na mesma curva. O painel passa só um pouco do ponto e volta, sem encostar na borda da janela. **Onde:** Janela: barra lateral e inspetor. **Onde não:** Mudança de tamanho da janela com o mouse: a borda segue a mão. Não usa frente. **Movimento reduzido:** o painel muda de largura de uma vez.
+**Wing.** Response: 333 ms. **Curve:** short spring. **When:** the sidebar or the inspector collapses. **How:** The edge of the panel slides continuously, with no cells. The cards widen along with it, on the same curve. The panel overshoots only a little and comes back, without touching the edge of the window. **Where:** window: sidebar and inspector. **Not for:** resizing the window with the mouse: the edge follows the hand. It uses no front. **Reduced motion:** the panel changes width at once.
 
-**Tecer.** Conteúdo: 25 batidas, mais 200 ms para o texto. **Curva:** freada. **Quando:** um bloco novo entra na página. **Como:** Fios horizontais entram pelos dois lados, um sim, um não. Os fios verticais cruzam por cima, em um segundo amarelo. A trama vira o fundo liso do bloco e o texto entra suave. **Onde:** Weaver: bloco novo, bloco solto na grade, troca do modo de página. **Onde não:** Texto sendo digitado e bloco que só muda de lugar. Frente: fios de 1 célula. **Movimento reduzido:** o bloco aparece pronto.
+**Weave.** Content: 25 beats, plus 200 ms for the text. **Curve:** ease-out. **When:** a new block enters the page. **How:** Horizontal threads come in from both sides, alternating. Vertical threads cross over them, in a second yellow. The weave becomes the plain background of the block and the text comes in gently. **Where:** Weaver: new block, block dropped on the grid, change of page mode. **Not for:** text being typed and a block that only changes place. Front: threads of 1 cell. **Reduced motion:** the block appears ready.
 
-**Fio.** Conteúdo: 25 batidas. **Curva:** curva S. **Quando:** a pessoa liga duas notas. **Como:** Uma linha de 1 célula sai da primeira nota e chega à segunda. O próprio caminho é um S: sai reto, cruza e entra reto. A nota de destino acende quando a linha encosta. **Onde:** Weaver: ligação entre notas e mapa da grade. **Onde não:** Mapa com muitas ligações ao abrir: elas aparecem prontas. Não usa frente. **Movimento reduzido:** a linha aparece pronta.
+**Thread.** Content: 25 beats. **Curve:** S curve. **When:** the person links two notes. **How:** A line 1 cell wide leaves the first note and reaches the second. The path itself is an S: it leaves straight, crosses over and enters straight. The destination note lights up when the line touches it. **Where:** Weaver: links between notes and the grid map. **Not for:** a map with many links as it opens: they appear ready. It uses no front. **Reduced motion:** the line appears ready.
 
-**Arco.** Marca: 64 batidas. **Curva:** freada. **Quando:** o Finch abre. **Como:** As quatro cores da família sobem pela base do chassi, uma faixa por vez, e assentam devagar no lugar. Cada faixa entra na anterior por células. **Onde:** Finch: chassi da janela, uma vez por abertura. **Onde não:** Os outros três apps, o Finch no tema escuro e o Finch quando a janela só volta à frente. Frente: 6 células por faixa. **Movimento reduzido:** as faixas já aparecem no lugar.
+**Arc.** Brand: 64 beats. **Curve:** ease-out. **When:** Finch opens. **How:** The four family colors rise from the base of the chrome, one band at a time, and settle slowly into place. Each band enters the one before it through cells. **Where:** Finch: window chrome, once per launch. **Not for:** the other three apps, Finch in the dark theme and Finch when the window only comes back to the front. Front: 6 cells per band. **Reduced motion:** the bands appear already in place.
 
-**Abertura.** Marca: 64 batidas. **Curva:** curva S. **Quando:** o app abre pela primeira vez. **Como:** O pássaro do app surge a partir da cabeça, em preto e branco sobre a cor do app. A frase fica parada desde o começo. **Onde:** Primeira abertura e tela Sobre dos quatro apps. **Onde não:** Aberturas seguintes e telas de espera. Frente: 8 células. **Movimento reduzido:** o pássaro aparece pronto.
+**Reveal.** Brand: 64 beats. **Curve:** S curve. **When:** the app opens for the first time. **How:** The app's bird appears starting from the head, in black and white on the app color. The sentence stays still from the start. **Where:** first launch and the About screen of the four apps. **Not for:** later launches and waiting screens. Front: 8 cells. **Reduced motion:** the bird appears ready.
 
-### Gesto: irradiar
+### Family: radiate
 
-As células partem de um ponto. Use quando a pessoa tocou em um lugar preciso.
+The cells spread from a point. Use it when the person touched a precise place.
 
-**Bicada.** Aviso: 14 batidas. **Curva:** freada. **Quando:** a pessoa clica. **Como:** Um anel de 4 células sai do ponto tocado e some na borda. O comando roda no primeiro quadro, sem esperar o anel. **Onde:** Botão, Botão de ícone, Item de menu, Etiqueta, Amostra de cor. **Onde não:** Clique por teclado, que não tem ponto de toque, e clique para posicionar o cursor no texto. Frente: 4 células. **Movimento reduzido:** nada além da cor de pressionado.
+**Peck.** Notice: 14 beats. **Curve:** ease-out. **When:** the person clicks. **How:** A ring of 4 cells leaves the point touched and vanishes at the edge. The command runs in the first frame, without waiting for the ring. **Where:** button, icon button, menu command, tag, color swatch. **Not for:** a click from the keyboard, which has no touch point, and a click to place the cursor in text. Front: 4 cells. **Reduced motion:** nothing beyond the pressed color.
 
-**Desdobrar.** Troca: 14 batidas para abrir. Resposta: 10 batidas para o menu fechar. **Curva:** freada nos dois. **Quando:** um menu ou lista abre, e quando o menu fecha. **Como:** A superfície se fecha a partir do botão que a chamou. Quando o fundo de uma linha está quase completo, o ícone e o texto dela ganham opacidade e sobem 4 px, em 200 ms. A segunda linha começa 67 ms depois. A sombra cresce junto. O menu fecha no caminho inverso [ph]: já no primeiro quadro ele se desfaz em células, do lado mais longe até o ponto de onde nasceu. A célula que some leva junto o pedaço de fundo, borda, sombra, texto e ícone que está nela, e por isso nada fica solto nem sobra caixa vazia. Só a imagem demora: a ação roda, o foco volta e o clique passa para o que está embaixo no mesmo instante. O submenu aberto some na mesma onda. Seletor, Diálogo e Dica ainda somem de uma vez. **Onde:** Menu, Superfície flutuante, lista do Seletor, Diálogo e Dica. **Onde não:** Submenu: abre pronto, para não atrasar o caminho do mouse. Frente: 8 células. **Movimento reduzido:** a superfície aparece pronta e some de uma vez.
+**Unfold.** Swap: 14 beats to open. Response: 10 beats for the menu to close. **Curve:** ease-out for both. **When:** a menu or list opens, and when the menu closes. **How:** The surface takes shape starting from the button that called it. When the background of a row is almost complete, its icon and text gain opacity and rise 4 px, in 200 ms. The second row starts 67 ms later. The shadow grows with it. The menu closes by the reverse path [ph]: already in the first frame it breaks into cells, from the farthest side to the point it came from. A cell that disappears takes with it the piece of background, border, shadow, text and icon that is in it, so nothing is left loose and no empty box remains. Only the picture takes time: the action runs, focus returns and the click passes to what is underneath at the same instant. An open submenu disappears in the same wave. Select, dialog and tooltip still disappear at once. **Where:** popup menu, floating surface, select list, dialog and tooltip. **Not for:** a submenu: it opens ready, so as not to slow the path of the pointer. Front: 8 cells. **Reduced motion:** the surface appears ready and disappears at once.
 
-**Brilho.** Conteúdo: 25 batidas. **Curva:** freada. **Quando:** a pessoa marca um favorito. **Como:** A estrela fica cheia na quarta batida. Quatro raios brancos e quatro pontos na cor do app saltam, freiam e perdem células até sumir. **Onde:** Magpie: estrela do cartão e do inspetor. Só ao marcar. **Onde não:** Desmarcar favorito, marcar vários de uma vez e dar nota. Não usa frente. **Movimento reduzido:** a estrela troca para cheia.
+**Sparkle.** Content: 25 beats. **Curve:** ease-out. **When:** the person marks a favorite. **How:** The star fills on the fourth beat. Four white rays and four dots in the app color jump out, brake and lose cells until they vanish. **Where:** Magpie: star on the card and in the inspector. Only when marking. **Not for:** unmarking a favorite, marking several at once and rating. It uses no front. **Reduced motion:** the star changes to filled.
 
-**Eco.** Conteúdo: 25 batidas. **Curva:** freada. **Quando:** a pessoa copia uma cor ou um valor. **Como:** Dois contornos quadrados saem da amostra, na cor copiada, e perdem células enquanto freiam. A dica "Copiado" entra suave, em 200 ms, e fica 2 segundos. **Onde:** Amostra de cor, Paleta, Propriedade, código no Weaver. **Onde não:** Copiar arquivo ou imagem: ali o aviso escrito basta. Não usa frente. **Movimento reduzido:** só a dica "Copiado".
+**Echo.** Content: 25 beats. **Curve:** ease-out. **When:** the person copies a color or a value. **How:** Two square outlines leave the swatch, in the copied color, and lose cells as they brake. The "Copied" tooltip comes in gently, in 200 ms, and stays 2 seconds. **Where:** color swatch, palette, property row, code in Weaver. **Not for:** copying a file or an image: there the written notice is enough. It uses no front. **Reduced motion:** only the "Copied" tooltip.
 
-### Gesto: contornar
+### Family: outline
 
-As células correm pela borda. Use para chamar atenção para a peça sem mexer no que há dentro.
+The cells run along the edge. Use it to call attention to the component without touching what is inside.
 
-**Pouso.** Troca: 14 batidas. **Curva:** freada. **Quando:** a pessoa escolhe um item. **Como:** A marca se fecha do centro para fora. Ao mesmo tempo, o anel de 2 px corre pelo contorno do cartão, a partir da marca. Ele já nasce com a espessura e os cantos redondos do final; só a ponta é quebrada em pedaços de 4 px. **Onde:** Cartão de item, Cartão de página, Marca de seleção. **Onde não:** Selecionar tudo ou arrastar uma área: as marcas aparecem de uma vez. Frente: 8 pedaços no anel, 4 células na marca. **Movimento reduzido:** anel e marca aparecem prontos.
+**Landing.** Swap: 14 beats. **Curve:** ease-out. **When:** the person chooses an item. **How:** The checkbox takes shape from the center outward. At the same time, the 2 px ring runs around the outline of the card, starting from the checkbox. It is born with the thickness and the round corners of the end state; only the tip is broken into 4 px pieces. **Where:** item card, page card, checkbox. **Not for:** selecting all or dragging over an area: the checkboxes appear at once. Front: 8 pieces on the ring, 4 cells on the checkbox. **Reduced motion:** ring and checkbox appear ready.
 
-**Alerta.** Aviso: 14 batidas. **Curva:** freada. **Quando:** o valor não serve. **Como:** O contorno de 2 px percorre a borda da esquerda para a direita. Ele já nasce com a espessura e os cantos redondos do final; só a ponta é quebrada em pedaços de 4 px. O ícone e a frase entram suaves, em 200 ms. O campo não treme. **Onde:** Campo, Campo numérico, Área de texto, Seletor. **Onde não:** Enquanto a pessoa ainda digita: valide ao sair do campo. Frente: 8 pedaços. **Movimento reduzido:** contorno e frase aparecem prontos.
+**Warning.** Notice: 14 beats. **Curve:** ease-out. **When:** the value will not do. **How:** The 2 px outline travels around the border from left to right. It is born with the thickness and the round corners of the end state; only the tip is broken into 4 px pieces. The icon and the sentence come in gently, in 200 ms. The text field does not shake. **Where:** text field, number field, text area, select. **Not for:** while the person is still typing: validate when focus leaves the field. Front: 8 pieces. **Reduced motion:** outline and sentence appear ready.
 
-**Ninho.** Aviso: 14 batidas. **Curva:** freada. **Quando:** um arquivo passa por cima da área. **Como:** A borda tracejada fecha, muda de cor e cresce até 6 células para dentro, mais densa por fora. Se o arquivo sai, ela volta na mesma ordem. **Onde:** Área de soltar, pasta da barra lateral, espaço vazio na grade do Weaver. **Onde não:** Arquivo que o app não abre: a borda não muda e o cursor avisa. Frente: 6 células. **Movimento reduzido:** a borda fica cheia, com 1 célula.
+**Nest.** Notice: 14 beats. **Curve:** ease-out. **When:** a file passes over the area. **How:** The dashed border closes, changes color and grows up to 6 cells inward, denser on the outside. If the file leaves, it goes back in the same order. **Where:** drop area, sidebar folder, empty space on the Weaver grid. **Not for:** a file the app does not open: the border does not change and the cursor says so. Front: 6 cells. **Reduced motion:** the border turns solid, 1 cell wide.
 
-### Gesto: voar
+### Family: fly
 
-As células saem do lugar e pousam em outro. Use quando algo vai de um ponto a outro.
+The cells leave their place and land somewhere else. Use it when something goes from one point to another.
 
-**Migração.** Travessia: 36 batidas. **Curva:** curva S. **Quando:** um item vai para uma pasta. **Como:** O cartão se desfaz em até 60 células, em três cores tiradas da foto. Elas levantam devagar, cruzam rápido em arco e pousam devagar na pasta. A pasta acende quando as últimas chegam, e só então a contagem muda. **Onde:** Mover para pasta, guardar pelo Firefox, enviar um arquivo do Starling ao Magpie. **Onde não:** Arrastar com a mão até a pasta: a pessoa já fez o caminho. Use só o acender da pasta. Não usa frente. **Movimento reduzido:** a contagem muda e a pasta acende.
+**Migration.** Crossing: 36 beats. **Curve:** S curve. **When:** an item goes to a folder. **How:** The card breaks into up to 60 cells, in three colors taken from the photo. They lift off slowly, cross fast in an arc and land slowly in the folder. The folder lights up when the last ones arrive, and only then does the count change. **Where:** moving to a folder, adding from Firefox, sending a file from Starling to Magpie. **Not for:** dragging to the folder by hand: the person has already made the path. Use only the folder lighting up. It uses no front. **Reduced motion:** the count changes and the folder lights up.
 
-**Revoada.** Travessia: 36 batidas. **Curva:** curva S. **Quando:** um app chama o outro. **Como:** As 17 células do glifo levantam voo, giram e pousam como o glifo do outro app. A cor do chassi troca a partir do glifo, e o nome troca de forma suave: um sai no começo e o outro entra no fim. No tema escuro, só a placa da marca troca de cor. Se o novo glifo tem menos células, as que sobram pousam sobre outra. **Onde:** Botões "Enviar para" e cartões de resultado do Finch. **Onde não:** Troca de app feita pelo macOS. Frente: 8 células. **Movimento reduzido:** cor, glifo e nome trocam de uma vez.
+**Glyph flight.** Crossing: 36 beats. **Curve:** S curve. **When:** one app calls another. **How:** The 17 cells of the glyph take off, turn and land as the other app's glyph. The chrome color changes starting from the glyph, and the name changes gently: one leaves at the start and the other comes in at the end. In the dark theme, only the brand plate changes color. If the new glyph has fewer cells, the spare ones land on top of another. **Where:** "Send to" buttons and result cards in Finch. **Not for:** switching apps through macOS. Front: 8 cells. **Reduced motion:** color, glyph and name change at once.
 
-**Murmúrio.** Espera: volta de 84 batidas, mais 25 no fim. **Curva:** S contínua, freada no fim. **Quando:** o Starling gera uma imagem. **Como:** Um bando de 150 células voa em conjunto, como os estorninhos no fim da tarde. Ele acelera e desacelera duas vezes por volta, sem parar. Quando a imagem fica pronta, o bando se abre e ela aparece do centro para fora. **Onde:** Starling: lugar da imagem em geração. Um bando por vez; as outras variações usam Respirar. **Onde não:** Listas, fundo de tela e espera de menos de 1 segundo. Frente: 8 células, no fim. **Movimento reduzido:** cartão liso com "Passo 9 de 12".
+**Murmuration.** Wait: a loop of 84 beats, plus 25 at the end. **Curve:** continuous S, ease-out at the end. **When:** Starling generates an image. **How:** A flock of 150 cells flies together, like starlings at dusk. It speeds up and slows down twice per loop, without stopping. When the image is ready, the flock opens and the image appears from the center outward. **Where:** Starling: the place of the image being generated. One flock at a time; the other variations use Breathe. **Not for:** lists, screen backgrounds and waits of less than 1 second. Front: 8 cells, at the end. **Reduced motion:** a plain card with "Step 9 of 12".
 
-### Gesto: andar
+### Family: walk
 
-A peça inteira muda de lugar ou de tamanho, sem células e sem batidas. Ela anda de forma contínua, passa um pouco do ponto e volta.
+The whole component changes place or size, with no cells and no beats. It moves continuously, overshoots a little and comes back.
 
-**Salto.** Troca: 467 ms. **Curva:** freada na frente, mola atrás. **Quando:** a pessoa troca a opção ativa. **Como:** O lado da frente da marca corre e freia no lugar. O lado de trás sai 67 ms depois, passa um pouco do ponto e volta. A marca se estica no caminho e se encolhe um instante ao chegar, sem sair da trilha. **Onde:** Segmentado, Aba, modo de página do Weaver. **Onde não:** Item de navegação da barra lateral: ali o fundo troca de uma vez. Não usa frente. **Movimento reduzido:** a marca aparece na nova opção.
+**Leap.** Swap: 467 ms. **Curve:** ease-out in front, spring behind. **When:** the person changes the active option. **How:** The leading side of the marker runs and brakes in place. The trailing side leaves 67 ms later, overshoots a little and comes back. The marker stretches on the way and shrinks for an instant on arrival, without leaving its track. **Where:** segmented control, tab, page mode in Weaver. **Not for:** a navigation item in the sidebar: there the background changes at once. It uses no front. **Reduced motion:** the marker appears on the new option.
 
-**Ramo.** Troca: 467 ms. **Curva:** mola. **Quando:** a pessoa abre uma pasta na barra lateral. **Como:** As linhas de baixo descem de forma contínua, passam um pouco do ponto e voltam. Cada pasta filha entra suave quando há espaço para ela. Para fechar, o caminho é o inverso. **Onde:** Pasta com subpastas, seção do inspetor, grupo recolhível do Weaver. **Onde não:** Lista com mais de 12 filhos: abre de uma vez. Não usa frente. **Movimento reduzido:** a pasta abre pronta.
+**Branch.** Swap: 467 ms. **Curve:** spring. **When:** the person opens a folder in the sidebar. **How:** The rows below move down continuously, overshoot a little and come back. Each child folder comes in gently when there is room for it. To close, the path is the reverse. **Where:** folder with subfolders, inspector section, collapsible group in Weaver. **Not for:** a list with more than 12 children: it opens at once. It uses no front. **Reduced motion:** the folder opens ready.
 
-**Formação.** Deslize: 400 ms por cartão, 633 ms no total. **Curva:** mola. **Quando:** a pessoa troca de mosaico para lista. **Como:** Cada cartão desliza e muda de tamanho até a nova posição, passa um pouco do ponto e volta. Ele sai 33 ms depois do anterior. O texto da linha entra suave quando o cartão chega. Só os visíveis andam. **Onde:** Troca de visualização, mudança de ordem, resultado da busca. **Onde não:** Mudança de largura da janela e rolagem. Não usa frente. **Movimento reduzido:** a nova grade aparece pronta.
+**Formation.** Slide: 400 ms per card, 633 ms in total. **Curve:** spring. **When:** the person switches from mosaic to list. **How:** Each card slides and changes size to its new position, overshoots a little and comes back. It leaves 33 ms after the one before. The row text comes in gently when the card arrives. Only the visible ones move. **Where:** changing the view, changing the sort order, search results. **Not for:** changing the window width and scrolling. It uses no front. **Reduced motion:** the new grid appears ready.
 
-**Mergulho.** Deslize: 400 ms. **Curva:** mola. **Quando:** a pessoa abre um item. **Como:** A foto cresce do lugar dela até um pouco além do tamanho final e volta. Posição, largura, altura e raio mudam juntos, de forma contínua. Para fechar, ela volta ao cartão de origem. **Onde:** Cartão de item, prévia rápida com a barra de espaço, capa no Weaver. **Onde não:** Item aberto a partir de outro app: ele já aparece grande. Não usa frente. **Movimento reduzido:** a foto aparece grande.
+**Dive.** Slide: 400 ms. **Curve:** spring. **When:** the person opens an item. **How:** The photo grows from its place to a little beyond the final size and comes back. Position, width, height and radius change together, continuously. To close, it returns to the card it came from. **Where:** item card, quick preview with the space bar, cover in Weaver. **Not for:** an item opened from another app: it already appears large. It uses no front. **Reduced motion:** the photo appears large.
 
-**Bando.** Deslize: 400 ms por cartão, 533 ms no total. **Curva:** mola. **Quando:** a pessoa arrasta vários itens juntos. **Como:** Os cartões correm até o cursor, passam um pouco do ponto e voltam, empilhados com 8 px de diferença. Cada um sai 33 ms depois do anterior. A contagem entra suave no fim. Com mais de 3 itens, só 3 cartões aparecem na pilha. **Onde:** Seleção múltipla no Magpie, blocos no Weaver. **Onde não:** Arrastar um item só: ele acompanha a mão, sem pilha. Não usa frente. **Movimento reduzido:** a pilha aparece pronta.
+**Flock.** Slide: 400 ms per card, 533 ms in total. **Curve:** spring. **When:** the person drags several items together. **How:** The cards run to the cursor, overshoot a little and come back, stacked 8 px apart. Each one leaves 33 ms after the one before. The count comes in gently at the end. With more than 3 items, only 3 cards appear in the stack. **Where:** multiple selection in Magpie, blocks in Weaver. **Not for:** dragging a single item: it follows the hand, with no stack. It uses no front. **Reduced motion:** the stack appears ready.
 
-**Poleiro.** Resposta: 333 ms para entrar e 333 ms para sair. **Curva:** mola para entrar, arrancada para sair. **Quando:** um aviso aparece e vai embora. **Como:** Ele sobe da base do painel, passa um pouco do ponto e volta para o lugar. Depois do tempo de leitura, desce: começa devagar e termina rápido. **Onde:** Aviso. **Onde não:** Erro em campo, que usa Alerta, e pergunta que exige resposta, que usa Diálogo. Não usa frente. **Movimento reduzido:** o aviso aparece e some de uma vez.
+**Perch.** Response: 333 ms to enter and 333 ms to leave. **Curve:** spring to enter, ease-in to leave. **When:** a notice appears and goes away. **How:** It rises from the base of the panel, overshoots a little and settles back into place. After the reading time, it goes down: it starts slowly and ends fast. **Where:** notice. **Not for:** an error in a text field, which uses Warning, and a question that requires an answer, which uses a dialog. It uses no front. **Reduced motion:** the notice appears and disappears at once.
 
-**Ninhada.** Deslize: 400 ms por cartão, 500 ms no total. **Curva:** mola. **Quando:** uma imagem vira quatro variações. **Como:** As quatro saem do lugar da primeira, cada uma 33 ms depois da outra, passam um pouco do ponto e voltam para a grade. Assim a pessoa vê de onde elas vieram. **Onde:** Starling: variações e lote de imagens. **Onde não:** Imagens sem relação entre si: use Chegada. Não usa frente. **Movimento reduzido:** as quatro aparecem na grade.
+**Brood.** Slide: 400 ms per card, 500 ms in total. **Curve:** spring. **When:** one image becomes four variations. **How:** The four leave from the place of the first one, each 33 ms after the other, overshoot a little and come back to the grid. This way the person sees where they came from. **Where:** Starling: variations and image batches. **Not for:** images unrelated to each other: use Arrival. It uses no front. **Reduced motion:** the four appear in the grid.
 
-### Gesto: repetir
+### Family: repeat
 
-O desenho volta ao começo. Use só enquanto o app espera ou ouve.
+The drawing goes back to the start. Use it only while the app is waiting or listening.
 
-**Respirar.** Espera: volta de 84 batidas. **Curva:** curva S. **Quando:** o conteúdo ainda não chegou. **Como:** Uma faixa de 16 células passa por todos os cartões como se eles fossem uma peça só. Entra devagar, cruza rápido e sai devagar, como uma respiração. **Onde:** Cartão em espera, lista e inspetor vazios durante a carga. **Onde não:** Espera de menos de meio segundo: não mostre nada. Frente: 8 de cada lado. **Movimento reduzido:** cartão liso e parado.
+**Breathe.** Wait: a loop of 84 beats. **Curve:** S curve. **When:** the content has not arrived yet. **How:** A band of 16 cells passes over all the cards as if they were a single component. It comes in slowly, crosses fast and leaves slowly, like a breath. **Where:** placeholder card, empty list and inspector during loading. **Not for:** a wait of less than half a second: show nothing. Front: 8 on each side. **Reduced motion:** a plain, still card.
 
-**Canto.** Enquanto houver som. **Curva:** freada para subir, curva S para descer. **Quando:** há som tocando ou sendo gravado. **Como:** Cada barra tem 1 célula de largura. Ela sobe rápido com o som e desce devagar. A altura segue o volume e é arredondada para células inteiras. **Onde:** Prévia de áudio no Magpie, ditado no Finch e no Weaver. **Onde não:** Arquivo de áudio parado: mostre a onda fixa. Não usa frente. **Movimento reduzido:** onda fixa e o tempo em números.
+**Song.** For as long as there is sound. **Curve:** ease-out to rise, S curve to fall. **When:** sound is playing or being recorded. **How:** Each bar is 1 cell wide. It rises fast with the sound and falls slowly. The height follows the volume and is rounded to whole cells. **Where:** audio preview in Magpie, dictation in Finch and in Weaver. **Not for:** an audio file that is not playing: show the fixed waveform. It uses no front. **Reduced motion:** a fixed waveform and the time in numbers.
 
-**Trinado.** Espera: volta de 84 batidas. **Curva:** freada para subir, arrancada para cair. **Quando:** o Finch está pensando. **Como:** Três peças de 2 × 2 células, nas cores dos três apps que ele consulta, pulam uma depois da outra. Sobem rápido e freiam no alto; caem devagar e ganham velocidade. **Onde:** Finch: conversa, antes da primeira palavra da resposta. **Onde não:** Resposta que já começou: o próprio texto mostra o avanço. Não usa frente. **Movimento reduzido:** três peças paradas e "Pensando".
+**Trill.** Wait: a loop of 84 beats. **Curve:** ease-out to rise, ease-in to fall. **When:** Finch is thinking. **How:** Three pieces of 2 × 2 cells, in the colors of the three apps it consults, hop one after another. They rise fast and brake at the top; they fall slowly and gain speed. **Where:** Finch: chat, before the first word of the reply. **Not for:** a reply that has already started: the text itself shows the progress. It uses no front. **Reduced motion:** three still pieces and "Thinking".
 
-### Regras
+### Rules
 
-- No máximo uma animação de área grande por vez. Em lista, só anime o que está visível; mais de 12 itens chegam juntos, sem fila.
-- A duração não cresce com o tamanho da peça.
-- Texto não se desfaz em células nem surge de uma vez. Ele ganha opacidade e sobe 4 px, em `tempo/texto`. A exceção é o menu que fecha: ali o texto sai com a célula em que está. Em movimento, só texto, ícone, dica e sombra podem usar opacidade. Parada, só a peça desativada usa, a 40%.
-- Contorno que corre pela borda já nasce com a espessura e o canto redondo do final. Só a ponta é quebrada em pedaços de 4 px.
-- Só a espera se repete. Ela para quando a janela perde o foco e, depois de 5 s, ganha um texto que diz o que está acontecendo ([WCAG 2.2.2](https://www.w3.org/WAI/WCAG21/Understanding/pause-stop-hide.html)).
-- Nada pisca mais de três vezes por segundo ([WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)).
-- Não anime rolagem, digitação, arrastar divisória nem mudança de tamanho da janela.
-- Sem animação em curso, o app não pode pedir quadros novos.
+- At most one large-area animation at a time. In a list, animate only what is visible; more than 12 items arrive together, with no queue.
+- The duration does not grow with the size of the component.
+- Text does not break into cells and does not appear all at once. It gains opacity and rises 4 px, in `duration/text`. The exception is a closing menu: there the text leaves with the cell it is in. In motion, only text, icons, tooltips and shadows may use opacity. At rest, only a disabled component uses it, at 40%.
+- An outline that runs along the edge is born with the thickness and the round corner of the end state. Only the tip is broken into 4 px pieces.
+- Only waiting repeats. It stops when the window loses focus and, after 5 s, gains a text that says what is happening ([WCAG 2.2.2](https://www.w3.org/WAI/WCAG21/Understanding/pause-stop-hide.html)).
+- Nothing flashes more than three times a second ([WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)).
+- Do not animate scrolling, typing, dragging a divider or resizing the window.
+- With no animation running, the app must not request new frames.
 
 ## Components
 
-Medidas em pontos. "Ids" são do Figma. Estados que não aparecem seguem esta tabela.
+Measurements in points. "Ids" are from Figma. States that are not listed follow this table.
 
-| Estado | Regra comum |
+| State | Common rule |
 |---|---|
-| hover | um tom acima do fundo, com Varredura em botões |
-| pressionado | igual ao hover, com Bicada |
-| foco | efeito `foco`; no chassi, contorno interno |
-| ativo | fundo próprio e peso 600; ícone cheio, se existir |
-| desativado | peça inteira a 40%, sem hover e fora do Tab; a dica diz por quê |
-| carregando | a peça mantém o tamanho; o texto vira verbo em andamento, "Importando" |
+| hover | one tone above the background, with Sweep on buttons |
+| pressed | same as hover, with Peck |
+| focus | `focus` effect; on the chrome, inner outline |
+| active | its own background and weight 600; filled icon, if there is one |
+| disabled | the whole component at 40%, no hover and out of the Tab order; the tooltip says why |
+| loading | the component keeps its size; the text becomes a verb in progress, "Importing" |
 
-### Ação
+### Actions
 
-**Botão** `2:98`. Altura 28 ou 36, raio 8, respiro 8 à esquerda e 12 à direita com ícone; 12 dos dois lados sem ícone. Ícone 20, espaço 4, texto `rotulo/m`.
+**Button** `2:98`. Height 28 or 36, radius 8, padding 8 on the left and 12 on the right with an icon; 12 on both sides without an icon. Icon 20, gap 4, text `label/medium`.
 
-| Tipo | Fundo | Hover | Texto | Uso |
+| Kind | Background | Hover | Text | Use |
 |---|---|---|---|---|
-| primário | `app/acento` | `app/acento-hover` | `app/sobre-acento` | a ação principal, uma por painel |
-| secundário | `fundo/controle` | `fundo/controle-hover` | `texto/forte` | as outras |
-| fantasma | nenhum | `fundo/controle` | `texto/forte` | ação de baixo peso, dentro de lista ou barra |
+| primary | `app/accent` | `app/accent-hover` | `app/on-accent` | the main action, one per panel |
+| secondary | `background/control` | `background/control-hover` | `text/strong` | the others |
+| ghost | none | `background/control` | `text/strong` | low-weight action, inside a list or a bar |
 
-- Faça: verbo no texto, "Criar pasta". Não faça: "OK", "Sim", dois primários lado a lado ou botão só com cor de erro.
+- Do: a verb in the text, "Create folder". Don't: "OK", "Yes", two primary buttons side by side or a button with only the error color.
 
-**Botão de ícone** `2:117`. 28 × 28, raio 8, ícone 20. `Onde` é painel, chassi ou placa. Ativo: `acento/suave` no painel, `chassi/ativo` no chassi. Sempre tem dica e nome acessível.
+**Icon button** `2:117`. 28 × 28, radius 8, icon 20. `Host` is panel, chrome or plate. Active: `accent/soft` on the panel, `chrome/active` on the chrome. It always has a tooltip and an accessible name.
 
-**Menu** `4:294` e **Superfície flutuante** `22:237`. Raio 12, respiro 4, `fundo/flutuante`, efeito `flutua`. Largura de 180 a 320. Abre 4 abaixo do botão e vira para cima se não couber. Mais de 9 itens pedem grupos.
+**Popup menu** `4:294` and **floating surface** `22:237`. Radius 12, padding 4, `background/floating`, `float` effect. Width from 180 to 320. It opens 4 below the button and flips upward if it does not fit. More than 9 items call for groups.
 
-**Item de menu** `4:255`. Altura 28, raio 8, respiro 4 e 8. Ícone, texto `corpo/m`, atalho em `rotulo/p` `texto/fraco`. O item que apaga usa `sinal/erro` e fica por último, depois de um divisor.
+**Menu command** `4:255`. Height 28, radius 8, padding 4 and 8. Icon, text `body/medium`, shortcut in `label/small` `text/weak`. A command that deletes uses `signal/error` and comes last, after a divider.
 
-**Título de grupo** `22:234`. Altura 28, `rotulo/p`. Três lugares: painel, menu e chassi. **Divisor** `22:235`. Linha de 1 em `borda/sutil`, com 4 acima e abaixo. Prefira espaço a divisor.
+**Group title** `22:234`. Height 28, `label/small`. Three places: panel, menu and chrome. **Divider** `22:235`. A 1 line in `border/subtle`, with 4 above and below. Prefer space to a divider.
 
-### Entrada
+### Input
 
-**Busca** `2:158`. Altura 28, largura de 240 a 480. Um campo só para os dois modos. O botão "Inteligente", de 20, liga a pesquisa por significado: o fundo vira `acento/suave`, o ícone vira `significado` e o botão fica com a cor do app. O modo fica como a pessoa deixou. A busca por texto responde a cada letra; a inteligente responde 300 ms depois da última.
+**Search box** `2:158`. Height 28, width from 240 to 480. A single box for both modes. The "Smart" button, 20, turns on search by meaning: the background becomes `accent/soft`, the icon becomes `meaning` and the button takes the app color. The mode stays as the person left it. Text search answers each letter; smart search answers 300 ms after the last one.
 
-**Campo** `2:126`, **Área de texto** `22:221`, **Campo numérico** `22:214`. Fundo `fundo/controle`, raio 8, respiro 8, `corpo/m`. Em repouso, sem contorno. No foco, fundo do painel e anel. No erro, contorno interno de 2 em `sinal/erro` e uma frase embaixo. O exemplo dentro do campo não substitui o rótulo. No numérico, a seta soma 1 e com Shift soma 10.
+**Text field** `2:126`, **text area** `22:221`, **number field** `22:214`. Background `background/control`, radius 8, padding 8, `body/medium`. At rest, no outline. On focus, panel background and ring. On error, a 2 inner outline in `signal/error` and a sentence below. The placeholder inside the field does not replace the label. In the number field, the arrow adds 1, and with Shift adds 10.
 
-**Seletor** `2:139`. Como o campo, com a seta `baixo` à direita. A lista é uma superfície flutuante com a largura do seletor. Com até 3 opções curtas, prefira o segmentado.
+**Select** `2:139`. Like the text field, with the `down` arrow on the right. The list is a floating surface as wide as the select. With up to 3 short options, prefer the segmented control.
 
-**Segmentado** `2:229`. Altura 28, raio 8, respiro 4; opção de 28 × 20, raio 4. A ativa tem `fundo/painel` e ícone em `acento/texto`. De 2 a 5 opções, todas visíveis.
+**Segmented control** `2:229`. Height 28, radius 8, padding 4; option of 28 × 20, radius 4. The active one has `background/panel` and the icon in `accent/text`. From 2 to 5 options, all visible.
 
-**Interruptor** `2:234`. 36 × 20, raio 8, respiro 4, chave de 12 com raio 4. Desligado `borda/forte`, ligado `app/acento`. Vale na hora. Se a mudança só vale depois de confirmar, use a marca de seleção.
+**Switch** `2:234`. 36 × 20, radius 8, padding 4, knob of 12 with radius 4. Off `border/strong`, on `app/accent`. It takes effect at once. If the change only takes effect after confirming, use a checkbox.
 
-**Marca de seleção** `2:239`. 20 × 20, raio 4. Vazia: contorno de 1 em `borda/forte`. Marcada: `app/acento` com o glifo do app a 10. Parcial: traço de 10 × 2. O glifo substitui o visto em todos os apps.
+**Checkbox** `2:239`. 20 × 20, radius 4. Empty: 1 outline in `border/strong`. Checked: `app/accent` with the app glyph at 10. Partial: a 10 × 2 dash. The glyph replaces the check mark in all apps.
 
-**Deslizante** `4:355`. Trilho de 4, chave de 12 com raio 4. O lado cheio usa `acento/texto`. A dica mostra o valor durante o arraste.
+**Slider** `4:355`. Track of 4, knob of 12 with radius 4. The filled side uses `accent/text`. The tooltip shows the value while dragging.
 
-**Linha de ajuste** `22:222`. Rótulo, ajuda opcional e interruptor. A linha toda é clicável.
+**Setting row** `22:222`. Label, optional help and switch. The whole row is clickable.
 
-### Navegação
+### Navigation
 
-**Janela** `22:309`. O esqueleto do capítulo "Layout", com três espaços para conteúdo.
+**Window** `22:309`. The skeleton in the "Layout" chapter, with three spaces for content.
 
-**Item de navegação** `2:198`. 184 × 28, raio 8, respiro 4 e 8; nível 2 recua para 20. Sobre o chassi: texto em `chassi/texto`, contagem em `chassi/texto-medio`. Ativo: `chassi/ativo`, texto em `rotulo/m`, ícone em `acento/texto`. No máximo dois níveis na barra; o resto se abre no painel.
+**Navigation item** `2:198`. 184 × 28, radius 8, padding 4 and 8; level 2 indents to 20. On the chrome: text in `chrome/text`, count in `chrome/text-medium`. Active: `chrome/active`, text in `label/medium`, icon in `accent/text`. At most two levels in the sidebar; the rest opens in the panel.
 
-**Aba** `22:275`. Altura 28, raio 8, respiro 12, espaço 4 entre abas. A ativa tem `fundo/controle` e peso 600. Troca a visão do mesmo conteúdo, não o lugar.
+**Tab** `22:275`. Height 28, radius 8, padding 12, gap 4 between tabs. The active one has `background/control` and weight 600. It switches the view of the same content, not the place.
 
-**Trilha** `22:276`. Nível anterior em `texto/medio`, atual em `rotulo/m`. Acima de três níveis, os do meio viram reticências com menu.
+**Breadcrumbs** `22:276`. Previous level in `text/medium`, current one in `label/medium`. Above three levels, the middle ones become an ellipsis with a menu.
 
-**Barra de rolagem** `22:308`. Por cima do conteúdo, a 2 da borda. Largura 4, e 8 com o mouse. Some parada, salvo se o macOS estiver ajustado para sempre mostrar.
+**Scroll bar** `22:308`. On top of the content, 2 from the edge. Width 4, and 8 under the pointer. It disappears when still, unless macOS is set to always show it.
 
-**Controles da janela** `4:359`. Só o lugar dos botões nativos.
+**Window controls** `4:359`. Only the place of the native buttons.
 
-**Placa da marca** `44:4633`. Fundo `app/acento` nos dois temas, texto e ícone em `app/sobre-acento`, raio 16. Na barra lateral, 184 × 80. No topo da janela estreita, altura 44. Dentro dela, o botão de ícone usa `Onde` placa.
+**Brand plate** `44:4633`. Background `app/accent` in both themes, text and icon in `app/on-accent`, radius 16. In the sidebar, 184 × 80. At the top of the narrow window, height 44. Inside it, the icon button uses `Host` plate.
 
-### Conteúdo
+### Content
 
-**Cartão de item** `4:88`. Foto com raio 8, sem moldura e sem sombra. Legenda de 16, a 4 da foto: nome em `texto/forte` e formato em `texto/fraco`. Com o mouse, duas ações no canto superior direito. Selecionado: anel, marca de seleção no canto superior esquerdo e nome em `acento/texto`. Selo de duração ou 3D: `selo/fundo` com `selo/texto`, altura 20, raio 4.
+**Item card** `4:88`. Photo with radius 8, no frame and no shadow. Caption of 16, 4 from the photo: name in `text/strong` and format in `text/weak`. Under the pointer, two actions in the top right corner. Selected: ring, checkbox in the top left corner and name in `accent/text`. Duration or 3D badge: `badge/background` with `badge/text`, height 20, radius 4.
 
-**Cartão em espera** `22:302`. O tamanho do cartão final, em `fundo/controle`. O conteúdo não pode empurrar a tela ao chegar.
+**Placeholder card** `22:302`. The size of the final card, in `background/control`. The content must not push the screen when it arrives.
 
-**Etiqueta** `2:167`. Altura 20, raio 4, respiro 8, `rotulo/p`. Normal, ativa (filtro ligado) e removível, com `icone-16/fechar`.
+**Tag chip** `2:167`. Height 20, radius 4, padding 8, `label/small`. Normal, active (filter on) and removable, with `icon-16/close`.
 
-**Propriedade** `4:101`. Linha de 24: nome em `texto/fraco` à esquerda, valor em `texto/forte` à direita. Clicar no valor copia.
+**Property row** `4:101`. A row of 24: name in `text/weak` on the left, value in `text/strong` on the right. Clicking the value copies it.
 
-**Paleta** `4:98` e **Amostra de cor** `4:91`. Paleta: até 6 cores, da mais presente para a menos, altura 28, raio 8. Amostra: 20 × 20, raio 4. Cor quase preta ganha contorno de 1 em `borda/amostra`. Clicar copia o código da cor.
+**Palette** `4:98` and **color swatch** `4:91`. Palette: up to 6 colors, from the most present to the least, height 28, radius 8. Swatch: 20 × 20, radius 4. A nearly black color gets a 1 outline in `border/swatch`. Clicking copies the color code.
 
-**Glifo** `1:312`. 20 × 20, em 5 × 5 células de 4. O desenho segue `app/glifo`: trocar o modo do app troca o glifo. Aparece na placa, na marca de seleção e no que leva a outro app. A moldura é também o ícone do aplicativo Magpie, e a trama, o do Weaver. O glifo não é a logo. [ph]
+**Glyph** `1:312`. 20 × 20, in 5 × 5 cells of 4. The drawing follows `app/glyph`: switching the app mode switches the glyph. It appears on the plate, in the checkbox and on whatever leads to another app. The frame is also the Magpie application icon, and the weave, Weaver's. The glyph is not the logo. [ph]
 
-**Medidor** `4:138`. Cinco células de 12, raio 4, espaço 2. Serve para a nota e para a semelhança. Não mostre a semelhança em porcentagem, porque o número não tem sentido para a pessoa.
+**Meter** `4:138`. Five cells of 12, radius 4, gap 2. It serves for the rating and for similarity. Do not show similarity as a percentage, because the number means nothing to the person.
 
-**Célula de tabela** `18:2509`. Só no Weaver. Cabeçalho 28, linha 36, divisor só embaixo. Texto à esquerda, número à direita.
+**Table cell** `18:2509`. Weaver only. Header 28, row 36, divider only at the bottom. Text on the left, numbers on the right.
 
-### Retorno
+### Feedback
 
-**Aviso** `4:351`. Altura 44, raio 12, na base do painel, a 16 da borda. Um por vez. Tarefa longa mostra progresso. Aviso com "Desfazer" fica 10 s e não some com o mouse em cima.
+**Notice** `4:351`. Height 44, radius 12, at the base of the panel, 16 from the edge. One at a time. A long task shows progress. A notice with "Undo" stays 10 s and does not go away while the pointer is over it.
 
-**Progresso** `4:239`. 144 × 8: 36 células de 4 × 4 por fileira, em duas fileiras, coladas e sem raio. A parte cheia usa `acento/texto` e o resto usa `fundo/controle-hover`. As 4 últimas colunas cheias ficam desfeitas enquanto a tarefa anda e fecham em 100%. A largura cresce de 4 em 4. Sem total conhecido, use a contagem escrita, não uma barra que vai e volta.
+**Progress bar** `4:239`. 144 × 8: 36 cells of 4 × 4 per row, in two rows, joined and with no radius. The filled part uses `accent/text` and the rest uses `background/control-hover`. The last 4 filled columns stay broken up while the task runs and close at 100%. The width grows in steps of 4. With no known total, use a written count, not a bar that goes back and forth.
 
-**Dica** `4:296`. `fundo/inverso`, altura 28, raio 8. Aparece depois de 500 ms, ou na hora se outra acabou de fechar. Nome do controle e atalho, sem ponto final.
+**Tooltip** `4:296`. `background/inverse`, height 28, radius 8. It appears after 500 ms, or at once if another has just closed. Name of the control and shortcut, with no period.
 
-**Diálogo** `22:249`. Largura 440, raio 16, respiro 16, `fundo/flutuante` com contorno de 1 em `borda/sutil`, sobre `fundo/veu`. Título que é uma pergunta, uma frase, até dois botões de 36 com o principal à direita. O foco começa no primeiro campo. Quando a ação apaga, o foco começa em "Cancelar". Se a ação pode ser desfeita, não pergunte: faça e ofereça "Desfazer".
+**Dialog** `22:249`. Width 440, radius 16, padding 16, `background/floating` with a 1 outline in `border/subtle`, over `background/veil`. A title that is a question, one sentence, up to two 36 buttons with the main one on the right. Focus starts on the first text field. When the action deletes, focus starts on "Cancel". If the action can be undone, do not ask: do it and offer "Undo".
 
-**Área de soltar** `22:291`. Raio 16. Em espera, borda de células de 4 em `borda/forte`. Com arquivo por cima, a borda cresce até 24 para dentro, 6 células, em `acento/texto`. Redesenhe a borda a cada tamanho, sem esticar.
+**Drop area** `22:291`. Radius 16. While waiting, a border of 4 cells in `border/strong`. With a file over it, the border grows up to 24 inward, 6 cells, in `accent/text`. Redraw the border at each size, without stretching it.
 
-**Vazio** `22:292`. Ícone a 40 em `texto/fraco`, título em `titulo/p`, uma frase e um botão. Diz o que falta e como começar.
+**Empty state** `22:292`. Icon at 40 in `text/weak`, title in `title/small`, one sentence and one button. It says what is missing and how to start.
 
-### Quando falta uma peça
+### When a component is missing
 
-1. Tente compor com as que existem.
-2. Se não der, crie com os tokens: escolha o raio pela função, a altura entre 20, 28 e 36, e o fundo entre os de `tema`.
-3. Defina todos os estados da tabela comum, nos dois temas e nos quatro apps.
-4. Coloque na biblioteca comum, nunca dentro de um app, e avise o ph.
+1. Try to compose it from the ones that exist.
+2. If that is not possible, create it with the tokens: choose the radius by role, the height among 20, 28 and 36, and the background among those of `theme`.
+3. Define all the states in the common table, in both themes and in all four apps.
+4. Put it in the shared library, never inside an app, and tell ph.
 
 ## Icons
 
-Vale a versão 1: 9 × 9 blocos, uma espessura só. [ph] As regras abaixo foram medidas nos ícones dela.
+Version 1 applies: 9 × 9 blocks, a single thickness. [ph] The rules below were measured on its icons.
 
-### Regras
+### Rules
 
-1. Uma grade só: no máximo 9 × 9 blocos de 2 px, em caixa de 20 px. Nunca use meio bloco.
-2. Uma espessura só: toda linha tem 1 bloco. Não existe linha fina por dentro. [ph]
-3. Peso parecido: perto de 27 blocos cheios por ícone de contorno, entre 12 e 49. Os cheios ficam entre 33 e 64.
-4. O canto redondo é um bloco a menos. Moldura perde 1 bloco em cada quina; círculo perde 2, em degrau.
-5. Diagonal de contorno toca só pela quina. Sinal solto, como o X, a setinha e o certo, tem 2 blocos de largura em cada degrau.
-6. Peça com menos de 4 blocos de lado é cheia, sem furo que feche em tamanho real.
-7. Um detalhe só por dentro da moldura, no centro óptico, com pelo menos 1 bloco vazio em volta.
-8. Objeto simétrico tem largura ímpar, para haver um bloco no eixo. Preencha 9 blocos na altura ou na largura, salvo sinais.
-9. O que não cabe em 9 × 9 perde partes. Guarde a silhueta e o traço que identifica.
-10. Tamanhos: 20 px e seus múltiplos inteiros, como 40. Em 16 px, use os componentes `icone-16/`.
-11. O ícone tem uma cor só, herdada do texto (`currentColor` no SVG, variável `texto/forte` no Figma). Contraste mínimo de 3:1 com o fundo, salvo controle desativado. Sobre o amarelo do Weaver, use preto.
-12. Contorno é o padrão. A versão `-cheio` indica item selecionado ou ligado, junto de outro sinal, como a cor de fundo.
-13. A trama xadrez significa que o app usa inteligência: pesquisa por significado e pasta inteligente. Não tem outro uso.
-14. Ícone sem rótulo só em ação frequente, sempre com dica ao passar o mouse e nome acessível. A área clicável tem no mínimo 24 × 24 px.
+1. A single grid: at most 9 × 9 blocks of 2 px, in a 20 px box. Never use half a block.
+2. A single thickness: every line is 1 block. There is no thinner line inside. [ph]
+3. Similar weight: close to 27 filled blocks per outline icon, between 12 and 49. Filled icons have between 33 and 64.
+4. A round corner is one block fewer. A frame loses 1 block at each corner; a circle loses 2, in a step.
+5. An outline diagonal touches only at the corner. A loose sign, such as the X, the small arrow and the check mark, is 2 blocks wide at each step.
+6. A part less than 4 blocks on a side is filled, with no hole that would close up at actual size.
+7. Only one detail inside the frame, at the optical center, with at least 1 empty block around it.
+8. A symmetrical object has an odd width, so that there is a block on the axis. Fill 9 blocks in height or width, except for signs.
+9. What does not fit in 9 × 9 loses parts. Keep the silhouette and the stroke that identifies it.
+10. Sizes: 20 px and its whole multiples, such as 40. At 16 px, use the `icon-16/` components.
+11. The icon has a single color, inherited from the text (`currentColor` in SVG, the `text/strong` variable in Figma). Minimum contrast of 3:1 with the background, except on a disabled control. On Weaver yellow, use black.
+12. Outline is the default. The `-filled` version marks a selected or turned-on item, together with another signal, such as the background color.
+13. The checkerboard weave means that the app uses intelligence: search by meaning and smart folder. It has no other use.
+14. An icon with no label is only for a frequent action, always with a tooltip on hover and an accessible name. The clickable area is at least 24 × 24 px.
 
-### O que não fazer
+### What not to do
 
-- Usar tamanho fora da lista, que dá bloco quebrado.
-- Girar em ângulos que não sejam múltiplos de 90 graus, inclinar ou esticar.
-- Aplicar raio, sombra, gradiente ou contorno extra ao ícone.
-- Deixar mancha onde havia furo, ou duas linhas sem 1 bloco vazio entre elas.
-- Redesenhar a pasta ou a moldura em cada variação: copie a peça fixa.
-- Aprovar um ícone só ampliado. Confira em 20 px.
-- Usar trama como enfeite, estado desativado ou carregamento.
-- Usar o cheio só para dar destaque. Tocar, pausar, parar, citacao e acao são cheios por natureza.
-- Usar o brilho (`acao`) sem rótulo, ou para a pesquisa inteligente.
+- Use a size off the list, which gives a broken block.
+- Rotate by angles that are not multiples of 90 degrees, skew or stretch.
+- Apply a radius, shadow, gradient or extra outline to the icon.
+- Leave a smudge where there was a hole, or two lines without 1 empty block between them.
+- Redraw the folder or the frame in each variation: copy the fixed part.
+- Approve an icon only when enlarged. Check it at 20 px.
+- Use the weave as decoration, a disabled state or loading.
+- Use the filled version just to add emphasis. Play, pause, stop, quote and action are filled by nature.
+- Use the sparkle (`action`) without a label, or for smart search.
 
-### Peças fixas
+### Fixed parts
 
-Copiar exatamente. `.` é vazio e `#` é bloco.
+Copy them exactly. `.` is empty and `#` is a block.
 
 ```
-moldura     círculo     página    pasta       pessoa      balão       janela
+frame       circle      page      folder      person      balloon     window
 .#######.   ..#####..   .####..   .###.....   ...###...   .#######.   .#######.
 #.......#   .#.....#.   #...##.   #...####.   ..#...#..   #.......#   #.#.#####
 #.......#   #.......#   #...###   #.......#   ..#...#..   #.......#   #########
@@ -900,152 +900,154 @@ moldura     círculo     página    pasta       pessoa      balão       janela
 .#######.   ..#####..   .#####.               #.......#
 ```
 
-- **Seta:** haste de 1 bloco, ponta de 5 de largura em 2 fileiras: `..#..` / `.###.` / `#.#.#` / `..#..`. Ponta diagonal: canto em L com a haste em escada.
-- **Seta ou sinal em moldura ou círculo:** no máximo 5 × 5, no centro.
-- **Letra solta:** 5 × 9 (M e W com 7, I com 3). **Letra em círculo:** 3 × 5 (M, N, W com 5 × 5 se couber sem encostar).
-- **Rosto:** círculo com olhos em x 3 e 5 (2 blocos de altura em y 2 e 3, ou 1 bloco), boca em y 5 e 6.
-- **Selo de ação, embaixo à direita, separado por 1 bloco vazio do resto** (abre-se o contorno ali): mais `.#.` / `###` / `.#.`; menos `###`; X `#.#` / `.#.` / `#.#`.
-- **Desligado (-off):** risco de 9 blocos em diagonal, do canto de cima à esquerda ao de baixo à direita, com os blocos vizinhos ao risco apagados. Ver `bell-off`.
-- **Alinhamento:** régua de 9 blocos e barras cheias. Ver `align-end-horizontal`.
-- **-solid e -glyph:** silhueta cheia; o detalhe interno vira vazio de 1 bloco. Se os dois derem o mesmo desenho, tudo bem.
+- **Arrow:** shaft of 1 block, head 5 wide in 2 rows: `..#..` / `.###.` / `#.#.#` / `..#..`. Diagonal head: an L-shaped corner with a stepped shaft.
+- **Arrow or sign in a frame or circle:** at most 5 × 5, in the center.
+- **Loose letter:** 5 × 9 (M and W with 7, I with 3). **Letter in a circle:** 3 × 5 (M, N, W with 5 × 5 if it fits without touching).
+- **Face:** circle with eyes at x 3 and 5 (2 blocks high at y 2 and 3, or 1 block), mouth at y 5 and 6.
+- **Action badge, bottom right, separated from the rest by 1 empty block** (the outline opens there): plus `.#.` / `###` / `.#.`; minus `###`; X `#.#` / `.#.` / `#.#`.
+- **Off (-off):** a diagonal stroke of 9 blocks, from the top left corner to the bottom right, with the blocks next to the stroke cleared. See `bell-off`.
+- **Alignment:** a ruler of 9 blocks and filled bars. See `align-end-horizontal`.
+- **-solid and -glyph:** filled silhouette; the inner detail becomes a 1-block void. If both give the same drawing, that is fine.
 
-### Nomes e usos
+### Names and uses
 
-Nos componentes, o nome é `icone/<nome>`. Nos arquivos, é `<nome>.svg`.
+In components, the name is `icon/<name>`. In files, it is `<name>.svg`.
 
-**Buscar e organizar:** buscar (pesquisa por texto); significado (pesquisa por significado, achar parecidos); filtro; ordem (ordenar); biblioteca (tudo); entrada (itens a organizar); recente; etiqueta; duplicado (arquivos repetidos); pasta; pasta-inteligente; estrela (favorito); fixar.
+**Search and organize:** search (text search); meaning (search by meaning, find similar); filter; sort; library (everything); inbox (items to organize); recent; tag; duplicate (duplicate files); folder; smart-folder; star (favorite); pin.
 
-**Tipos de arquivo:** imagem; video; audio; modelo-3d; fonte; nota; link; cor (cor ou paleta).
+**File types:** image; video; audio; model3d; font; note; link; color (color or palette).
 
-**Ver e navegar:** inicio; mosaico; grade; lista; barra (mostrar ou esconder a barra lateral); navegador (extensão do Firefox); baixo; cima; direita; esquerda; ver; ocultar; opcoes (mais ações).
+**View and navigate:** home; mosaic; grid; list; sidebar (show or hide the sidebar); browser (Firefox extension); down; up; right; left; show; hide; options (more actions).
 
-**Agir:** mais (adicionar, aumentar); menos (diminuir); fechar; certo (confirmar); importar; exportar (enviar a outro app); abrir-fora (abrir em outro app ou janela); copiar; editar; lixeira; desfazer; refazer; atualizar; bloquear.
+**Act:** plus (add, increase); minus (decrease); close; check (confirm); import; export (send to another app); open-external (open in another app or window); copy; edit; trash; undo; redo; refresh; lock.
 
-**Criar, no Starling:** acao (gerar); modelo (modelo de IA); semente (seed); ampliar; recortar; tocar; pausar; parar.
+**Create, in Starling:** action (generate); model (AI model); seed; enlarge; cut; play; pause; stop.
 
-**Escrever, no Weaver:** titulo; linha (página em linhas); blocos (página em blocos); tarefa; tabela; citacao; codigo; arrastar (alça); agenda.
+**Write, in Weaver:** heading; line (page in lines); blocks (page in blocks); task; table; quote; code; drag (handle); calendar.
 
-**Conversar, no Finch:** conversa; microfone; enviar; conectar (integração).
+**Talk, in Finch:** chat; microphone; send; connect (integration).
 
-**Sistema:** configuracoes (tela de preferências); ajustes (controles do contexto atual); pessoa; sino (avisos); info; ajuda; aviso (atenção).
+**System:** gear (preferences screen); sliders (controls of the current context); person; bell (notifications); info; help; alert (attention).
 
-**Têm versão cheia (`-cheio`):** biblioteca, entrada, recente, etiqueta, pasta, lixeira, estrela, fixar, nota, inicio, sino, conversa.
+**Have a filled version (`-filled`):** library, inbox, recent, tag, folder, trash, star, pin, note, home, bell, chat.
 
-**Componentes de 16 px já criados (`icone-16/`):** buscar, mais, fechar, certo, baixo, cima, direita, esquerda.
+**16 px components already made (`icon-16/`):** search, plus, close, check, down, up, right, left.
 
-**Fora da lista:** a página "Regras · ícones" do Figma tem mais 705 ícones, com nome `biblioteca/<nome em inglês>`. Se existe um `icone/` com o mesmo sentido, use o `icone/`.
+**Off the list:** the Figma page "Regras · ícones" has 705 more icons, named `biblioteca/<English name>`. If there is an `icon/` with the same meaning, use the `icon/`.
 
-### Arquivos
+### Files
 
-- SVG e guia de desenho: `/mnt/project-files/icones-pixel/biblioteca-9x9/`.
-- Os desenhos da biblioteca partem do Pixelarticons, de Gerrit Halfmann, licença MIT. Mantenha o aviso da licença junto dos arquivos.
+- SVG and drawing guide: `/mnt/project-files/icones-pixel/biblioteca-9x9/`.
+- The library drawings start from Pixelarticons, by Gerrit Halfmann, MIT license. Keep the license notice with the files.
 
-### Em aberto
+### Open questions
 
-- [em aberto] Avaliação do ph sobre os 705 ícones extras.
-- [em aberto] Reconhecimento: nenhum ícone foi testado com pessoas.
+- [open] ph's assessment of the 705 extra icons.
+- [open] Recognition: no icon has been tested with people.
 
-## Texto da interface
+## Interface text
 
-- Português do Brasil, com "você", sem gíria e sem emoji.
-- Botão é verbo no infinitivo. Menu também. Título de lugar é substantivo.
-- Erro diz o que aconteceu e o que fazer: "Este formato não abre aqui. Converta para PNG ou JPG."
-- Nunca culpe a pessoa e nunca mostre código de erro sozinho.
-- Número com separador brasileiro: 2.481 itens, 18,4 GB. Data curta: 17 dez. 2026.
-- Diga onde o dado está quando houver dúvida: "Tudo neste Mac".
+- US English, with "you", no slang and no emoji.
+- Sentence case. No exclamation marks.
+- A button is a verb. So is a menu command. The title of a place is a noun.
+- Use macOS words and one term for each idea: Trash, Finder, Settings; "move to Trash", "put back", "empty Trash", "delete permanently"; "add" or "import"; "backup" and "restore".
+- An error says what happened and what to do next: "This format doesn't open here. Convert it to PNG or JPG."
+- Never blame the person and never show an error code on its own.
+- Numbers with US separators: 2,481 items, 18.4 GB. Short date: Dec 17, 2026.
+- Say where the data is when there is doubt: "Everything on this Mac".
 
-## O que muda em cada app
+## What changes in each app
 
 ### Magpie
 
-Tem as funções do Eagle em versão compacta, a extensão do Firefox e a pesquisa por significado com o EmbeddingGemma 2. [ph]
+It has Eagle's features in a compact version, the Firefox extension and search by meaning with EmbeddingGemma 2. [ph]
 
-- Peça central: mosaico de cartões. Inspetor sempre ligado ao item.
-- A pesquisa inteligente mostra a semelhança no medidor e diz em uma frase por que o item apareceu.
-- O modelo lê texto, imagem, vídeo e áudio ([Google](https://ai.google.dev/gemma/docs/embeddinggemma/model_card_2)). Para achar modelos 3D, gere imagens deles e indexe as imagens.
-- A extensão usa os mesmos componentes em uma janela de 320, com raio 16.
+- Central component: a mosaic of cards. The inspector is always tied to the item.
+- Smart search shows similarity on the meter and says in one sentence why the item appeared.
+- The model reads text, image, video and audio ([Google](https://ai.google.dev/gemma/docs/embeddinggemma/model_card_2)). To find 3D models, generate images of them and index the images.
+- The extension uses the same components in a 320 window, with radius 16.
 
 ### Starling
 
-- Peça central: a imagem gerada. O pedido fica na base do painel, em um bloco `fundo/recuo` de raio 12, com o botão "Gerar" e o ícone `acao`.
-- O progresso conta passos, "Passo 9 de 12", e nunca só porcentagem.
-- O que é gerado aparece no Magpie sem exportar. [ph]
+- Central component: the generated image. The prompt sits at the base of the panel, in a `background/inset` block with radius 12, with the "Generate" button and the `action` icon.
+- Progress counts steps, "Step 9 of 12", and never only a percentage.
+- What is generated appears in Magpie without exporting. [ph]
 
 ### Weaver
 
-Três modos de página, escolhidos pela pessoa: linha, blocos e grade. [ph] Peças próprias, na página "Peças · Weaver":
+Three page modes, chosen by the person: lines, blocks and grid. [ph] Its own components, on the page "Peças · Weaver":
 
-| Peça | Id | Regra |
+| Component | Id | Rule |
 |---|---|---|
-| Modo da página | `18:670` | no centro da barra do painel, com ícone e rótulo |
-| Bloco | `18:705` | a largura vem do recipiente e a altura vem do texto |
-| Alça de bloco | `18:711` | só no bloco sob o mouse, à esquerda |
-| Linha | `18:763` | número em margem de 40; só a linha do cursor mostra as marcas do Markdown |
-| Cartão de modo | `18:2276` | um por modo, no painel que abre ao trocar; o ativo usa `app/acento` |
-| Medidor de colunas | `18:2333` | de 2 a 12 colunas; clicar na célula marca a última |
-| Seleção da grade | `18:2181` | 4 para fora do item, raio 12, com a medida em colunas × linhas |
-| Mapa da grade | `18:2338` | página em miniatura; as células cheias são o item |
-| Cartão de página | `18:2514` | `fundo/painel` sobre coluna `fundo/recuo`, sem sombra |
-| Célula da grade | `67:30` | vazia, só o contorno; com o mouse, `acento/suave` e o ícone de mais |
-| Bloco vazio | `67:43` | convite "Escreva ou digite /", que some na primeira tecla |
-| Paleta de comandos | `67:154` | 320 de largura; lista de até 350, rolável; rodapé com as teclas |
+| Page mode | `18:670` | in the center of the panel bar, with icon and label |
+| Block | `18:705` | the width comes from the container and the height comes from the text |
+| Block handle | `18:711` | only on the block under the pointer, on the left |
+| Line | `18:763` | number in a 40 margin; only the cursor's line shows the Markdown marks |
+| Mode card | `18:2276` | one per mode, in the panel that opens on switching; the active one uses `app/accent` |
+| Column meter | `18:2333` | from 2 to 12 columns; clicking a cell marks the last one |
+| Grid selection | `18:2181` | 4 outside the item, radius 12, with the size in columns × rows |
+| Grid map | `18:2338` | page in miniature; the filled cells are the item |
+| Page card | `18:2514` | `background/panel` over a `background/inset` column, no shadow |
+| Grid cell | `67:30` | empty, outline only; under the pointer, `accent/soft` and the plus icon |
+| Empty block | `67:43` | invitation "Write or type /", which disappears at the first key |
+| Command palette | `67:154` | 320 wide; list up to 350, scrollable; footer with the keys |
 
-- Texto da página em `corpo/g`. Trocar de modo não pode apagar nem reordenar conteúdo.
-- No modo grade, clicar em uma célula vazia cria um bloco ali. Depois, a pessoa só redimensiona. [ph] O bloco nasce com 1 célula, escolhido e com o cursor de texto dentro. Clicar e puxar já desenha o tamanho. [proposta]
-- Digitar / abre a Paleta de comandos, nos três modos. [ph] Ela abre só no começo da linha ou depois de um espaço, junto ao cursor, e filtra enquanto a pessoa escreve. Setas escolhem, Enter insere, Esc fecha e deixa a barra como texto. [proposta]
-- A paleta nunca sai da janela: sem espaço embaixo, abre ao lado ou acima. [proposta]
+- Page text in `body/large`. Switching modes must not delete or reorder content.
+- In grid mode, clicking an empty cell creates a block there. After that, the person only resizes it. [ph] The block is born with 1 cell, chosen and with the text cursor inside. Clicking and dragging already draws the size. [proposal]
+- Typing / opens the command palette, in all three modes. [ph] It opens only at the start of a line or after a space, next to the cursor, and filters as the person types. Arrows choose, Enter inserts, Esc closes and leaves the slash as text. [proposal]
+- The palette never leaves the window: with no room below, it opens to the side or above. [proposal]
 
 ### Finch
 
-- Peça central: conversa. A fala da pessoa fica à direita, em `fundo/controle`, raio 12. A resposta não tem balão.
-- O resultado de outro app vem em um cartão com o glifo e a cor daquele app, e abre nele.
-- Antes de apagar, enviar ou gastar, o Finch pergunta. O cartão mostra o que será feito.
+- Central component: chat. What the person says is on the right, in `background/control`, radius 12. The reply has no balloon.
+- The result from another app comes in a card with that app's glyph and color, and opens in it.
+- Before deleting, sending or spending, Finch asks. The card shows what will be done.
 
-## Desempenho
+## Performance
 
-Os apps são inteiramente em Rust e cada um deve ocupar menos de 100 MB. [ph] Falta definir se é disco, memória ou os dois.
+The apps are entirely in Rust and each one must take less than 100 MB. [ph] It is still to be defined whether that is disk, memory or both.
 
-- Desenhe só o que está visível. Listas e mosaicos são virtualizados.
-- Miniaturas têm o tamanho em que aparecem. Não carregue a foto inteira para o cartão.
-- Embuta só os pesos 400 e 600 da Sora, e os ícones em SVG.
-- Não use efeito que dependa de shader próprio ou de desfoque. Tudo neste livro se faz com retângulos, cantos redondos, texto, sombra externa e imagem.
+- Draw only what is visible. Lists and mosaics are virtualized.
+- Thumbnails have the size at which they appear. Do not load the whole photo for a card.
+- Embed only Sora weights 400 and 600, and the icons in SVG.
+- Do not use an effect that depends on a custom shader or on blur. Everything in this book is done with rectangles, round corners, text, outer shadow and images.
 
 ## Do's and Don'ts
 
-| Faça | Não faça |
+| Do | Don't |
 |---|---|
-| Use `acento/texto` para texto colorido no painel | Texto em amarelo #FFC100 sobre branco |
-| Troque cor por células | Dissolver, brilhar ou usar gradiente |
-| Conte o raio de dentro para fora | Pôr raio 16 em um botão porque ele é grande |
-| Deixe a foto sem moldura | Contornar ou sombrear o cartão |
-| Escreva "Mover para a lixeira" | Escrever "Tem certeza?" |
-| Mostre a mesma ação no menu e no teclado | Esconder ação só no hover |
-| Mantenha o tamanho enquanto carrega | Girar um círculo no meio da tela |
-| Use o glifo como marca de seleção | Usar o visto ou inventar outro símbolo |
-| Deixe o painel neutro | Pintar o painel de azul-claro |
-| Use a peça comum e mude o modo do app | Copiar a peça e ajustar no app |
+| Use `accent/text` for colored text on the panel | Put text in yellow #FFC100 on white |
+| Change color through cells | Dissolve, glow or use a gradient |
+| Count the radius from the inside out | Put radius 16 on a button because it is large |
+| Leave the photo without a frame | Outline or shadow the card |
+| Write "Move to Trash" | Write "Are you sure?" |
+| Show the same action in the menu and on the keyboard | Hide an action only in hover |
+| Keep the size while loading | Spin a circle in the middle of the screen |
+| Use the glyph as the checkbox mark | Use a check mark or invent another symbol |
+| Leave the panel neutral | Paint the panel light blue |
+| Use the shared component and change the app mode | Copy the component and adjust it in the app |
 
-## Lista de conferência
+## Checklist
 
-Responda "sim" a tudo antes de entregar uma tela.
+Answer "yes" to everything before delivering a screen.
 
-1. Todas as cores, raios, espaços e tempos vêm de tokens?
-2. Não há gradiente, desfoque nem célula em cor intermediária? A opacidade só aparece em texto, ícone, dica, sombra e peça desativada?
-3. Os raios são 24, 16, 12, 8 ou 4, e as curvas vizinhas fecham a conta?
-4. Há no máximo um botão primário por painel?
-5. A tela funciona nos quatro apps, no claro e no escuro?
-6. O texto tem 4,5:1 e as formas têm 3:1?
-7. Dá para fazer tudo só com o teclado, e o foco aparece?
-8. Todo ícone sem rótulo tem dica e nome acessível?
-9. Existem os estados vazio, carregando, erro e desativado?
-10. A tela funciona em 344, 560, 800, 1120 e 1440 de largura?
-11. Com "Reduzir movimento", nada se move e nada se perde?
-12. Parada, a tela não pede quadros novos?
+1. Do all colors, radii, spacing and timing come from tokens?
+2. Is there no gradient, blur or cell in an in-between color? Does opacity appear only on text, icons, tooltips, shadows and disabled components?
+3. Are the radii 24, 16, 12, 8 or 4, and do neighboring curves add up?
+4. Is there at most one primary button per panel?
+5. Does the screen work in all four apps, in light and dark?
+6. Does text have 4.5:1 and do shapes have 3:1?
+7. Can you do everything with the keyboard alone, and does focus show?
+8. Does every icon without a label have a tooltip and an accessible name?
+9. Do the empty, loading, error and disabled states exist?
+10. Does the screen work at widths of 344, 560, 800, 1120 and 1440?
+11. With "Reduce motion", does nothing move and nothing get lost?
+12. At rest, does the screen request no new frames?
 
-## Onde estão as coisas
+## Where things are
 
-- Ao trocar o ícone de uma instância no Figma, a cor volta ao padrão. Religue a cor à variável do lugar: `chassi/texto` no chassi, `app/sobre-acento` na placa e no botão primário, `acento/texto` no ativo.
-- Base da interface: arquivo no Figma. É o arquivo que vale para regras, componentes, ícones e movimentos. Páginas: Comece aqui, Regras · livro completo, Regras · resumo visual, Regras · movimento, Regras · ícones, Peças · todos os apps, Peças · Weaver.
-- Telas do Magpie e do Weaver: arquivo no Figma. Use só as páginas que começam com "Telas". As páginas de regras e peças desse arquivo não recebem mais mudanças.
-- `tokens.json`, ao lado deste arquivo, no formato [DTCG 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/).
-- Este arquivo segue o formato [DESIGN.md](https://github.com/google-labs-code/design.md), por isso alguns títulos estão em inglês.
+- When you swap the icon of an instance in Figma, the color goes back to the default. Reconnect the color to the variable of the place: `chrome/text` on the chrome, `app/on-accent` on the plate and on the primary button, `accent/text` on the active one.
+- Base of the interface: a Figma file. It is the file that counts for rules, components, icons and motions. Pages: Comece aqui, Regras · livro completo, Regras · resumo visual, Regras · movimento, Regras · ícones, Peças · todos os apps, Peças · Weaver.
+- Magpie and Weaver screens: a Figma file. Use only the pages whose names start with "Telas". The rules and components pages of that file receive no more changes.
+- `tokens.json`, next to this file, in the [DTCG 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) format.
+- This file follows the [DESIGN.md](https://github.com/google-labs-code/design.md) format, which is why some headings have the names the format sets.
