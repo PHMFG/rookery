@@ -88,10 +88,13 @@ impl BotaoDeIcone {
         self
     }
 
-    pub(crate) fn so_se(mut self, pode: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
+    pub(crate) fn so_se(
+        mut self,
+        pode: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
         self.ao_clicar = self.ao_clicar.take().map(|acao| -> AoClicar {
             Box::new(move |clique, janela, cx| {
-                if pode(janela, cx) {
+                if pode(clique, janela, cx) {
                     acao(clique, janela, cx);
                 }
             })

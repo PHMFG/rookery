@@ -79,9 +79,12 @@ impl Mosaico {
             return;
         };
         if evento.click_count == 2 {
-            cx.emit(EventoDoMosaico::Abriu(indice));
+            if self.primeiro_clique.is_none() {
+                cx.emit(EventoDoMosaico::Abriu(indice));
+            }
             return;
         }
+        self.primeiro_clique = None;
         let escolhido = self.selecao().contem(indice);
         let ao_soltar = match (teclas.shift, teclas.platform, escolhido) {
             (true, _, _) => {

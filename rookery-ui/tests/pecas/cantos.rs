@@ -14,7 +14,7 @@ use rookery_ui::{
     Selecao, Vista,
 };
 
-use crate::apoio::{Diario, arvore, clicar_em, montar, quadros_pedidos, teclar};
+use crate::apoio::{Diario, arvore, clicar_em, montar, quadros_pedidos, so_o_clique, teclar};
 
 const DEPOIS_DE_ROLAR: Duration = Duration::from_secs(1);
 
@@ -140,6 +140,21 @@ fn na_estrela(foto: Bounds<Pixels>) -> Point<Pixels> {
     )
 }
 
+const TROCAS: [fn(&mut Prova<'_>); 2] = [
+    |prova| {
+        prova.cx.update(|janela, cx| {
+            prova.mosaico.update(cx, |mosaico, cx| {
+                mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
+            });
+        });
+    },
+    |prova| {
+        prova.mudar(|mosaico, cx| {
+            mosaico.excluir(&Selecao::so(0), Arc::new(ComSelo(299)), cx);
+        });
+    },
+];
+
 #[gpui::test]
 fn as_acoes_acompanham_o_mouse_e_somem_quando_ele_sai(cx: &mut TestAppContext) {
     let mut prova = provar(cx, 300);
@@ -234,21 +249,7 @@ fn o_leitor_de_tela_diz_o_selo_e_a_tela_parada_nao_pede_quadros(cx: &mut TestApp
 
 #[gpui::test]
 fn trocar_a_lista_com_a_acao_apertada_nao_age_em_outro_item(cx: &mut TestAppContext) {
-    let trocas: [fn(&mut Prova<'_>); 2] = [
-        |prova| {
-            prova.cx.update(|janela, cx| {
-                prova.mosaico.update(cx, |mosaico, cx| {
-                    mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
-                });
-            });
-        },
-        |prova| {
-            prova.mudar(|mosaico, cx| {
-                mosaico.excluir(&Selecao::so(0), Arc::new(ComSelo(299)), cx);
-            });
-        },
-    ];
-    for trocar in trocas {
+    for trocar in TROCAS {
         let mut prova = provar(cx, 300);
         prova.passar_em(2);
         let estrela = na_estrela(prova.foto(2));
@@ -330,5 +331,24 @@ fn o_mouse_so_pede_desenho_quando_as_acoes_mudam_de_item(cx: &mut TestAppContext
             prova.passar_no_ponto(meio + point(px(passo as f32), px(0.0)));
         }
         assert_eq!(prova.avisos.get(), antes, "{vista:?}");
+    }
+}
+
+#[gpui::test]
+fn o_segundo_clique_nao_age_no_item_que_tomou_o_lugar_do_primeiro(cx: &mut TestAppContext) {
+    for trocar in TROCAS {
+        let mut prova = provar(cx, 300);
+        prova.passar_em(2);
+        let foto = prova.foto(2);
+        so_o_clique(prova.cx, na_estrela(foto), 1);
+        trocar(&mut prova);
+        prova.cx.run_until_parked();
+        so_o_clique(prova.cx, na_estrela(foto), 2);
+        so_o_clique(prova.cx, foto.center(), 2);
+        assert_eq!(prova.fatos.fatos(), ["favorito 2"]);
+        clicar_em(prova.cx, na_estrela(foto), 2);
+        assert_eq!(prova.fatos.fatos().len(), 3);
+        clicar_em(prova.cx, foto.center(), 2);
+        assert_eq!(prova.fatos.fatos()[3], "abriu 2");
     }
 }

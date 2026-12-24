@@ -19,6 +19,62 @@ fn abrir(cx: &mut App) {
 }
 ```
 
+# Claro e escuro
+
+`iniciar` recebe um modo fixo. Para seguir o macOS, escolha `Aspecto::DoSistema` antes de abrir a janela e chame `acompanhar_sistema` em cada janela que o app abrir:
+
+```no_run
+use gpui::{App, AppContext, Context, IntoElement, Render, Window, WindowOptions};
+use rookery_tokens::{Marca, Modo};
+use rookery_ui::{
+    Aspecto, Palco, Segmentado, acompanhar_sistema, iniciar, trocar_aspecto,
+};
+
+const ASPECTOS: [(&str, Aspecto); 3] = [
+    ("Automático", Aspecto::DoSistema),
+    ("Claro", Aspecto::Claro),
+    ("Escuro", Aspecto::Escuro),
+];
+
+struct Tela {
+    aspecto: usize,
+}
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let escolher = cx.processor(|tela: &mut Self, escolhido: usize, _, cx| {
+            tela.aspecto = escolhido;
+            trocar_aspecto(cx, ASPECTOS[escolhido].1);
+            cx.notify();
+        });
+        ASPECTOS
+            .into_iter()
+            .fold(Segmentado::novo("tema", "Tema", self.aspecto), |tema, (nome, _)| {
+                tema.opcao(nome)
+            })
+            .ao_escolher(escolher)
+    }
+}
+
+fn abrir(aspecto: usize, cx: &mut App) {
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    trocar_aspecto(cx, ASPECTOS[aspecto].1);
+    cx.open_window(WindowOptions::default(), move |janela, cx| {
+        acompanhar_sistema(janela, cx);
+        let tela = cx.new(|_| Tela { aspecto });
+        cx.new(|cx| Palco::novo(tela, janela, cx))
+    })
+    .detach();
+}
+```
+
+- **Sem piscar:** `trocar_aspecto` antes de `open_window` faz a janela já nascer no modo certo.
+- **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Palco`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
+- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
+- **Sem `acompanhar_sistema`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
+- **O que é do macOS:** depois de `trocar_aspecto`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
+- **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `trocar_modo`, ele continua funcionando. Para passar para o `Aspecto`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `trocar_modo` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
+
 # Dois jeitos de usar
 
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
@@ -273,6 +329,36 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
 }
 ```
 
+`acao` põe os botões da placa embaixo, na linha do nome. `no_canto` põe um no canto de cima, na linha dos três botões da janela, que é o lugar de recolher a barra. Na janela compacta, a placa tem uma linha só, e o botão do canto fica no fim dela.
+
+Quando a barra se recolhe, a placa vai junto, e o botão some com ela. Enquanto a placa não aparece, mostre o mesmo botão nas ferramentas:
+
+```no_run
+use gpui::{App, ClickEvent, IntoElement, Window, div};
+use rookery_ui::{BotaoDeIcone, Coluna, Icone, Moldura, Onde, Placa, PorCima, Quebra};
+
+fn placa_a_vista(quebra: Quebra, lateral: Coluna, por_cima: PorCima) -> bool {
+    match quebra {
+        Quebra::Compacta => true,
+        Quebra::Estreita => por_cima == PorCima::Barra,
+        Quebra::Media | Quebra::Larga => lateral == Coluna::Aberta,
+    }
+}
+
+fn janela(
+    a_vista: bool,
+    recolher: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let placa = Placa::nova("exemplo");
+    let botao = BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(recolher);
+    if a_vista {
+        Moldura::nova(placa.no_canto(botao.onde(Onde::Placa)), div())
+    } else {
+        Moldura::nova(placa, div()).ferramenta(botao)
+    }
+}
+```
+
 A moldura guarda o lugar dos três botões da janela, e eles ficam por cima da placa. Para isso, a barra de título precisa ser transparente. Com `WindowOptions::default()`, aparece a barra do macOS e sobra um buraco:
 
 ```no_run
@@ -289,6 +375,8 @@ fn opcoes_da_janela() -> WindowOptions {
     }
 }
 ```
+
+Com um botão no canto da placa, use 19 no lugar de 15: o meio dos botões da janela fica na altura do meio dele.
 
 `coluna_lateral` e `coluna_do_inspetor` recebem uma `Coluna`, aberta ou recolhida, para um botão do app esconder a coluna em janela larga. A borda do painel desliza até o novo lugar. `Ramo` guarda as pastas de dentro: com a `Dobra` aberta, elas descem abaixo da pasta, e com ela fechada, somem.
 
@@ -463,6 +551,7 @@ impl Render for Album {
 ```
 
 - Clicar em uma ação não escolhe nem abre o item. Se ela abrir um menu, diga ao menu qual é o item, como faz "Mais ações". A seleção pode ser outra.
+- O segundo clique de um clique duplo só vale para o item do primeiro. Quem clica duas vezes em "Apagar" não apaga o item que tomou o lugar.
 - Ao trocar a lista, troque também os números. Um clique que começou na lista antiga não faz nada na nova.
 - Tab leva do item às ações dele, e shift Tab volta. Ao fechar o menu ou o diálogo que a ação abriu, o teclado volta para ela. Se o item saiu, volta para o mosaico.
 - As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
