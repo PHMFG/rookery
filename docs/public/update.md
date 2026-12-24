@@ -43,6 +43,8 @@ Todas as funções esperam o disco ou a internet. Chame em segundo plano, nunca 
 | Clique em "Depois" | `postpone`. O aviso não volta até o dia virar no relógio da pessoa |
 | Clique em "Atualizar e reabrir" | `download`, gravar o que a pessoa estava escrevendo, `swap`, `reopen` e fechar o app |
 
+A novidade que `find` entrega diz a versão em `version`, o que mudou em `release_notes` e quantos bytes vão ser baixados em `size`.
+
 `reopen` só agenda. A versão nova abre quando o app atual fechar, de qualquer jeito que ele feche.
 
 `find` responde `NoResponse` quando não há internet, e isso não é um erro. Se ela devolver `Err`, registre no diagnóstico e não mostre à pessoa. Um `Err` de `download`, `swap` ou `reopen` aparece na tela: o texto do erro diz o que aconteceu, e `next_step` diz o próximo passo.

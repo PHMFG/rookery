@@ -31,10 +31,13 @@ fn main() {
     {
         update_as_child(&arguments[1..]);
     } else {
-        run_test("queda_em_cada_etapa", crash_at_each_stage);
-        run_test("queda_durante_a_troca", crash_during_the_swap);
-        run_test("queda_em_qualquer_momento", crash_at_any_moment);
-        run_test("app_reabre_na_versao_nova", app_reopens_on_the_new_version);
+        run_test("crash_at_each_stage", crash_at_each_stage);
+        run_test("crash_during_the_swap", crash_during_the_swap);
+        run_test("crash_at_any_moment", crash_at_any_moment);
+        run_test(
+            "app_reopens_on_the_new_version",
+            app_reopens_on_the_new_version,
+        );
     }
 }
 
