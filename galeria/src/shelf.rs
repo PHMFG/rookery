@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rookery_search::ler;
+use rookery_search::parse;
 use rookery_store::{Error, ItemEntry, Reader};
 use rookery_tokens::{Color, neutral};
 use rookery_ui::{Acervo, Quadro};
@@ -20,7 +20,7 @@ pub(crate) struct Estante {
 impl Estante {
     pub fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Error> {
         let leitor = Reader::open(pasta)?;
-        let consulta = ler(escrito, &leitor.folders()?)?.com_palavras();
+        let consulta = parse(escrito, &leitor.folders()?)?.with_words();
         Ok(Self {
             entradas: leitor.find(&consulta)?,
             leitor: Mutex::new(leitor),

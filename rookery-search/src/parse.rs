@@ -1,112 +1,117 @@
 use rookery_store::{Error, Folder, Place, Query, Rule};
 
-use crate::filter::{Chave, Entendido};
-use crate::split::{Pedaco, cortar};
+use crate::filter::{FilterKey, Understood};
+use crate::split::{Piece, split};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Escrito {
-    pub filtros: Vec<Filtro>,
-    pub palavras: Vec<Rule>,
-    pub frase: String,
-    pub lugar: Place,
-    pub avisos: Vec<Aviso>,
+pub struct ParsedSearch {
+    pub filters: Vec<Filter>,
+    pub words: Vec<Rule>,
+    pub phrase: String,
+    pub place: Place,
+    pub notices: Vec<SearchNotice>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Filtro {
-    pub escrito: String,
-    pub regras: Vec<Rule>,
+pub struct Filter {
+    pub source: String,
+    pub rules: Vec<Rule>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Aviso {
-    pub escrito: String,
-    pub dica: &'static str,
+pub struct SearchNotice {
+    pub source: String,
+    pub hint: &'static str,
 }
 
-impl Escrito {
-    pub fn so_filtros(&self) -> Query {
+impl ParsedSearch {
+    pub fn filters_only(&self) -> Query {
         Query {
             rules: self
-                .filtros
+                .filters
                 .iter()
-                .flat_map(|filtro| filtro.regras.iter().cloned())
+                .flat_map(|filter| filter.rules.iter().cloned())
                 .collect(),
-            place: self.lugar,
+            place: self.place,
             ..Query::default()
         }
     }
 
-    pub fn com_palavras(&self) -> Query {
-        let mut consulta = self.so_filtros();
-        consulta.rules.extend(self.palavras.iter().cloned());
-        consulta
+    pub fn with_words(&self) -> Query {
+        let mut query = self.filters_only();
+        query.rules.extend(self.words.iter().cloned());
+        query
     }
 }
 
-pub fn ler(escrito: &str, pastas: &[Folder]) -> Result<Escrito, Error> {
-    let mut lido = Escrito::default();
-    for pedaco in cortar(escrito) {
-        match pedaco.chave.as_deref().and_then(Chave::do_nome) {
-            Some(chave) => lido.filtrar(pedaco, chave, pastas)?,
-            None => lido.procurar(pedaco),
+pub fn parse(source: &str, folders: &[Folder]) -> Result<ParsedSearch, Error> {
+    let mut parsed = ParsedSearch::default();
+    for piece in split(source) {
+        match piece.key.as_deref().and_then(FilterKey::from_name) {
+            Some(key) => parsed.add_filter(piece, key, folders)?,
+            None => parsed.add_word(piece),
         }
     }
-    Ok(lido)
+    Ok(parsed)
 }
 
-impl Escrito {
-    fn filtrar(&mut self, pedaco: Pedaco, chave: Chave, pastas: &[Folder]) -> Result<(), Error> {
-        match chave.entender(&pedaco.valor, pastas)? {
-            Entendido::Regras(regras) if pedaco.negado => self.filtros.push(Filtro {
-                escrito: pedaco.escrito,
-                regras: vec![negar(regras)],
+impl ParsedSearch {
+    fn add_filter(
+        &mut self,
+        piece: Piece,
+        key: FilterKey,
+        folders: &[Folder],
+    ) -> Result<(), Error> {
+        match key.interpret(&piece.value, folders)? {
+            Understood::Rules(rules) if piece.negated => self.filters.push(Filter {
+                source: piece.source,
+                rules: vec![negate(rules)],
             }),
-            Entendido::Regras(regras) => self.filtros.push(Filtro {
-                escrito: pedaco.escrito,
-                regras,
+            Understood::Rules(rules) => self.filters.push(Filter {
+                source: piece.source,
+                rules,
             }),
-            Entendido::Lugar(lugar) => {
-                if !pedaco.negado {
-                    self.lugar = lugar;
+            Understood::Place(place) => {
+                if !piece.negated {
+                    self.place = place;
                 }
             }
-            Entendido::Nao(dica) => self.avisos.push(Aviso {
-                escrito: pedaco.escrito,
-                dica,
+            Understood::Unknown(hint) => self.notices.push(SearchNotice {
+                source: piece.source,
+                hint,
             }),
         }
         Ok(())
     }
 
-    fn procurar(&mut self, pedaco: Pedaco) {
-        let texto = match pedaco.chave {
-            Some(chave) => format!("{chave}:{}", pedaco.valor),
-            None => pedaco.valor,
+    fn add_word(&mut self, piece: Piece) {
+        let text = match piece.key {
+            Some(key) => format!("{key}:{}", piece.value),
+            None => piece.value,
         };
-        let regra = if pedaco.entre_aspas {
-            Rule::Phrase(texto.clone())
+        let rule = if piece.quoted {
+            Rule::Phrase(text.clone())
         } else {
-            Rule::Text(texto.clone())
+            Rule::Text(text.clone())
         };
-        if pedaco.negado {
-            self.filtros.push(Filtro {
-                escrito: pedaco.escrito,
-                regras: vec![negar(vec![regra])],
+        if piece.negated {
+            self.filters.push(Filter {
+                source: piece.source,
+                rules: vec![negate(vec![rule])],
             });
             return;
         }
-        self.palavras.push(regra);
-        if !self.frase.is_empty() {
-            self.frase.push(' ');
+        self.words.push(rule);
+        if !self.phrase.is_empty() {
+            self.phrase.push(' ');
         }
-        self.frase.push_str(&texto);
+        self.phrase.push_str(&text);
     }
 }
 
-fn negar(mut regras: Vec<Rule>) -> Rule {
-    match (regras.pop(), regras.pop()) {
-        (Some(unica), None) => Rule::Not(Box::new(unica)),
-        (fim, inicio) => Rule::Not(Box::new(Rule::All(inicio.into_iter().chain(fim).collect()))),
+fn negate(mut rules: Vec<Rule>) -> Rule {
+    match (rules.pop(), rules.pop()) {
+        (Some(only), None) => Rule::Not(Box::new(only)),
+        (end, start) => Rule::Not(Box::new(Rule::All(start.into_iter().chain(end).collect()))),
     }
 }

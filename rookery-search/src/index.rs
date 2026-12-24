@@ -3,69 +3,69 @@ use std::path::PathBuf;
 
 use rookery_store::{Error, ItemId};
 
-pub trait Indice {
-    fn procurar(
+pub trait SemanticIndex {
+    fn search(
         &self,
-        frase: &str,
-        quantos: usize,
-        entre: Option<&[ItemId]>,
-    ) -> Result<Vec<Semelhante>, Falta>;
-    fn parecidos(&self, com: &ParaLer, quantos: usize) -> Result<Vec<Semelhante>, Falta>;
-    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta>;
-    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta>;
-    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta>;
-    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta>;
+        phrase: &str,
+        limit: usize,
+        among: Option<&[ItemId]>,
+    ) -> Result<Vec<SimilarItem>, Unavailable>;
+    fn similar(&self, with: &ToRead, limit: usize) -> Result<Vec<SimilarItem>, Unavailable>;
+    fn missing(&self, items: &[ItemId]) -> Result<Vec<ItemId>, Unavailable>;
+    fn store(&self, new_items: &[ToRead]) -> Result<(), Unavailable>;
+    fn forget(&self, items: &[ItemId]) -> Result<(), Unavailable>;
+    fn forget_description(&self, items: &[ItemId]) -> Result<(), Unavailable>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Semelhante {
+pub struct SimilarItem {
     pub item: ItemId,
-    pub semelhanca: f32,
+    pub similarity: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParaLer {
+pub struct ToRead {
     pub item: ItemId,
-    pub leitura: Leitura,
+    pub reading: Reading,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Leitura {
-    Imagem(PathBuf),
-    Texto {
-        titulo: String,
-        texto: String,
-        arquivo: Option<PathBuf>,
+pub enum Reading {
+    Image(PathBuf),
+    Text {
+        title: String,
+        text: String,
+        file: Option<PathBuf>,
     },
 }
 
 #[derive(Debug)]
-pub enum Falta {
-    SemModelo,
-    Parado(String),
-    Biblioteca(Error),
+pub enum Unavailable {
+    ModelMissing,
+    Paused(String),
+    Library(Error),
 }
 
-impl From<Error> for Falta {
-    fn from(erro: Error) -> Self {
-        Self::Biblioteca(erro)
+impl From<Error> for Unavailable {
+    fn from(error: Error) -> Self {
+        Self::Library(error)
     }
 }
 
-impl fmt::Display for Falta {
+impl fmt::Display for Unavailable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SemModelo => write!(
+            Self::ModelMissing => write!(
                 f,
                 "o modelo de pesquisa não está instalado; a busca por texto e filtros continua"
             ),
-            Self::Parado(causa) => write!(
+            Self::Paused(cause) => write!(
                 f,
-                "a pesquisa por significado parou: {causa}; a busca por texto e filtros continua"
+                "a pesquisa por significado parou: {cause}; a busca por texto e filtros continua"
             ),
-            Self::Biblioteca(erro) => erro.fmt(f),
+            Self::Library(error) => error.fmt(f),
         }
     }
 }
 
-impl std::error::Error for Falta {}
+impl std::error::Error for Unavailable {}

@@ -1,67 +1,67 @@
-use crate::vector::NUMEROS;
+use crate::vector::DIMENSIONS;
 
-const BYTES: &[u8; NUMEROS * 4 * 3] = include_bytes!("../../centers/centers.bin");
+const BYTES: &[u8; DIMENSIONS * 4 * 3] = include_bytes!("../../centers/centers.bin");
 
 #[derive(Clone, Copy)]
-pub(super) enum Origem {
-    Frase,
-    Texto,
-    Imagem,
+pub(super) enum Source {
+    Phrase,
+    Text,
+    Image,
 }
 
-pub(super) struct Centros(Option<[Vec<f32>; 3]>);
+pub(super) struct Centers(Option<[Vec<f32>; 3]>);
 
-impl Centros {
-    pub const NENHUM: Self = Self(None);
+impl Centers {
+    pub const NONE: Self = Self(None);
 
-    pub fn do_modelo() -> Self {
-        let numeros: Vec<f32> = BYTES
+    pub fn bundled() -> Self {
+        let numbers: Vec<f32> = BYTES
             .as_chunks::<4>()
             .0
             .iter()
             .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
-        Self(Some(
-            [0, 1, 2].map(|parte| numeros[parte * NUMEROS..][..NUMEROS].to_vec()),
-        ))
+        Self(Some([0, 1, 2].map(|part| {
+            numbers[part * DIMENSIONS..][..DIMENSIONS].to_vec()
+        })))
     }
 
-    pub fn tirar(&self, origem: Origem, numeros: &mut [f32]) {
-        let Some([frase, texto, imagem]) = &self.0 else {
+    pub fn subtract(&self, source: Source, numbers: &mut [f32]) {
+        let Some([phrase, text, image]) = &self.0 else {
             return;
         };
-        let centro = match origem {
-            Origem::Frase => frase,
-            Origem::Texto => texto,
-            Origem::Imagem => imagem,
+        let center = match source {
+            Source::Phrase => phrase,
+            Source::Text => text,
+            Source::Image => image,
         };
-        let tamanho = numeros
+        let length = numbers
             .iter()
-            .map(|numero| numero * numero)
+            .map(|number| number * number)
             .sum::<f32>()
             .sqrt();
-        for (numero, comum) in numeros.iter_mut().zip(centro) {
-            *numero = *numero / tamanho - comum;
+        for (number, mean) in numbers.iter_mut().zip(center) {
+            *number = *number / length - mean;
         }
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn tirar_o_centro_deixa_so_o_que_e_proprio() {
-        let centros = Centros::do_modelo();
-        let Some([frase, ..]) = &centros.0 else {
+    fn subtracting_the_center_leaves_only_what_is_distinctive() {
+        let centers = Centers::bundled();
+        let Some([phrase, ..]) = &centers.0 else {
             unreachable!("os centros do modelo existem");
         };
-        let tamanho = frase.iter().map(|numero| numero * numero).sum::<f32>();
-        assert!(tamanho > 0.1 && tamanho < 1.0, "{tamanho}");
-        let mut proprio = vec![0.0; NUMEROS];
-        proprio[3] = 5.0;
-        centros.tirar(Origem::Frase, &mut proprio);
-        assert!((proprio[3] - (1.0 - frase[3])).abs() < 1e-6);
-        assert!((proprio[4] + frase[4]).abs() < 1e-6);
+        let length = phrase.iter().map(|number| number * number).sum::<f32>();
+        assert!(length > 0.1 && length < 1.0, "{length}");
+        let mut own = vec![0.0; DIMENSIONS];
+        own[3] = 5.0;
+        centers.subtract(Source::Phrase, &mut own);
+        assert!((own[3] - (1.0 - phrase[3])).abs() < 1e-6);
+        assert!((own[4] + phrase[4]).abs() < 1e-6);
     }
 }

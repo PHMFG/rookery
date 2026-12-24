@@ -5,67 +5,76 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Falha {
-    SemModelo,
-    Modelo(String),
-    Ilegivel(String),
-    Banco(String),
-    Pedido(String),
-    Versao { programa: u32 },
+pub enum Failure {
+    #[serde(rename = "SemModelo")]
+    ModelMissing,
+    #[serde(rename = "Modelo")]
+    Model(String),
+    #[serde(rename = "Ilegivel")]
+    Unreadable(String),
+    #[serde(rename = "Banco")]
+    Database(String),
+    #[serde(rename = "Pedido")]
+    Request(String),
+    #[serde(rename = "Versao")]
+    Version {
+        #[serde(rename = "programa")]
+        program: u32,
+    },
 }
 
-impl fmt::Display for Falha {
+impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SemModelo => write!(f, "o modelo de pesquisa não está instalado"),
-            Self::Modelo(causa) => write!(f, "o modelo de pesquisa falhou: {causa}"),
-            Self::Ilegivel(causa) => write!(f, "o conteúdo não pôde ser lido: {causa}"),
-            Self::Banco(causa) => write!(f, "o banco dos vetores falhou: {causa}"),
-            Self::Pedido(causa) => write!(f, "o pedido não foi entendido: {causa}"),
-            Self::Versao { programa } => write!(
+            Self::ModelMissing => write!(f, "o modelo de pesquisa não está instalado"),
+            Self::Model(cause) => write!(f, "o modelo de pesquisa falhou: {cause}"),
+            Self::Unreadable(cause) => write!(f, "o conteúdo não pôde ser lido: {cause}"),
+            Self::Database(cause) => write!(f, "o banco dos vetores falhou: {cause}"),
+            Self::Request(cause) => write!(f, "o pedido não foi entendido: {cause}"),
+            Self::Version { program } => write!(
                 f,
-                "o programa de pesquisa aberto usa o protocolo {programa}, diferente do deste app"
+                "o programa de pesquisa aberto usa o protocolo {program}, diferente do deste app"
             ),
         }
     }
 }
 
-impl std::error::Error for Falha {}
+impl std::error::Error for Failure {}
 
 #[derive(Debug)]
-pub enum Erro {
-    Programa(Falha),
-    Prazo,
-    Parou(String),
-    Arquivo { caminho: PathBuf, causa: io::Error },
-    Conversa(io::Error),
+pub enum Error {
+    Program(Failure),
+    Timeout,
+    Stopped(String),
+    File { path: PathBuf, cause: io::Error },
+    Chat(io::Error),
 }
 
-impl Erro {
-    pub(crate) fn arquivo(caminho: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
-        let caminho = caminho.into();
-        move |causa| Self::Arquivo { caminho, causa }
+impl Error {
+    pub(crate) fn file(path: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
+        let path = path.into();
+        move |cause| Self::File { path, cause }
     }
 }
 
-impl fmt::Display for Erro {
+impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Programa(falha) => falha.fmt(f),
-            Self::Prazo => write!(f, "a pesquisa por significado não respondeu a tempo"),
-            Self::Parou(causa) => write!(f, "o programa de pesquisa parou: {causa}"),
-            Self::Arquivo { caminho, causa } => write!(f, "{}: {causa}", caminho.display()),
-            Self::Conversa(causa) => write!(f, "a conversa com o programa falhou: {causa}"),
+            Self::Program(failure) => failure.fmt(f),
+            Self::Timeout => write!(f, "a pesquisa por significado não respondeu a tempo"),
+            Self::Stopped(cause) => write!(f, "o programa de pesquisa parou: {cause}"),
+            Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
+            Self::Chat(cause) => write!(f, "a conversa com o programa falhou: {cause}"),
         }
     }
 }
 
-impl std::error::Error for Erro {
+impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Programa(falha) => Some(falha),
-            Self::Arquivo { causa, .. } | Self::Conversa(causa) => Some(causa),
-            Self::Prazo | Self::Parou(_) => None,
+            Self::Program(failure) => Some(failure),
+            Self::File { cause, .. } | Self::Chat(cause) => Some(cause),
+            Self::Timeout | Self::Stopped(_) => None,
         }
     }
 }

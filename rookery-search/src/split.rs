@@ -1,80 +1,80 @@
-const NEGACAO: char = '-';
-const ASPAS: char = '"';
+const NEGATION: char = '-';
+const QUOTE: char = '"';
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Pedaco {
-    pub escrito: String,
-    pub negado: bool,
-    pub chave: Option<String>,
-    pub valor: String,
-    pub entre_aspas: bool,
+pub(crate) struct Piece {
+    pub source: String,
+    pub negated: bool,
+    pub key: Option<String>,
+    pub value: String,
+    pub quoted: bool,
 }
 
-pub(crate) fn cortar(escrito: &str) -> Vec<Pedaco> {
-    let mut pedacos = Vec::new();
-    let mut atual = String::new();
-    let mut dentro_de_aspas = false;
-    for letra in escrito.chars().map(endireitar) {
-        if letra == ASPAS {
-            dentro_de_aspas = !dentro_de_aspas;
+pub(crate) fn split(source: &str) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut current = String::new();
+    let mut inside_quotes = false;
+    for letter in source.chars().map(straighten_quote) {
+        if letter == QUOTE {
+            inside_quotes = !inside_quotes;
         }
-        if letra.is_whitespace() && !dentro_de_aspas {
-            pedacos.extend(entender(&std::mem::take(&mut atual)));
+        if letter.is_whitespace() && !inside_quotes {
+            pieces.extend(parse_token(&std::mem::take(&mut current)));
         } else {
-            atual.push(letra);
+            current.push(letter);
         }
     }
-    pedacos.extend(entender(&atual));
-    pedacos
+    pieces.extend(parse_token(&current));
+    pieces
 }
 
-const fn endireitar(letra: char) -> char {
-    match letra {
-        '“' | '”' | '„' => ASPAS,
-        letra => letra,
+const fn straighten_quote(letter: char) -> char {
+    match letter {
+        '“' | '”' | '„' => QUOTE,
+        letter => letter,
     }
 }
 
-fn entender(escrito: &str) -> Option<Pedaco> {
-    let (negado, resto) = match escrito.strip_prefix(NEGACAO) {
-        Some(resto) if !resto.is_empty() => (true, resto),
-        _ => (false, escrito),
+fn parse_token(source: &str) -> Option<Piece> {
+    let (negated, rest) = match source.strip_prefix(NEGATION) {
+        Some(rest) if !rest.is_empty() => (true, rest),
+        _ => (false, source),
     };
-    let fim_da_chave = resto
-        .find([':', ASPAS])
-        .filter(|fim| *fim > 0 && resto[*fim..].starts_with(':'));
-    let (chave, valor) = match fim_da_chave {
-        Some(fim) => (Some(resto[..fim].to_owned()), &resto[fim + 1..]),
-        None => (None, resto),
+    let key_end = rest
+        .find([':', QUOTE])
+        .filter(|end| *end > 0 && rest[*end..].starts_with(':'));
+    let (key, value) = match key_end {
+        Some(end) => (Some(rest[..end].to_owned()), &rest[end + 1..]),
+        None => (None, rest),
     };
-    let limpo: String = valor.chars().filter(|letra| *letra != ASPAS).collect();
-    if limpo.trim().is_empty() && chave.is_none() {
+    let unquoted: String = value.chars().filter(|letter| *letter != QUOTE).collect();
+    if unquoted.trim().is_empty() && key.is_none() {
         return None;
     }
-    Some(Pedaco {
-        escrito: escrito.to_owned(),
-        negado,
-        chave,
-        entre_aspas: valor.starts_with(ASPAS),
-        valor: limpo.trim().to_owned(),
+    Some(Piece {
+        source: source.to_owned(),
+        negated,
+        key,
+        quoted: value.starts_with(QUOTE),
+        value: unquoted.trim().to_owned(),
     })
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn resumo(escrito: &str) -> Vec<(bool, Option<String>, String)> {
-        cortar(escrito)
+    fn summarize(source: &str) -> Vec<(bool, Option<String>, String)> {
+        split(source)
             .into_iter()
-            .map(|pedaco| (pedaco.negado, pedaco.chave, pedaco.valor))
+            .map(|piece| (piece.negated, piece.key, piece.value))
             .collect()
     }
 
     #[test]
-    fn aspas_juntam_e_o_sinal_nega() {
+    fn quotes_group_and_the_minus_sign_negates() {
         assert_eq!(
-            resumo(r#"gato -tag:"arte de rua" "céu azul" -"não isto""#),
+            summarize(r#"gato -tag:"arte de rua" "céu azul" -"não isto""#),
             [
                 (false, None, "gato".into()),
                 (true, Some("tag".into()), "arte de rua".into()),
@@ -85,17 +85,23 @@ mod testes {
     }
 
     #[test]
-    fn aspas_curvas_do_mac_valem_o_mesmo() {
-        assert_eq!(resumo("tag:“arte de rua”"), resumo(r#"tag:"arte de rua""#));
+    fn curly_quotes_from_the_mac_work_the_same() {
+        assert_eq!(
+            summarize("tag:“arte de rua”"),
+            summarize(r#"tag:"arte de rua""#)
+        );
     }
 
     #[test]
-    fn escrita_pela_metade_nao_atrapalha() {
-        assert_eq!(resumo("  "), []);
-        assert_eq!(resumo("-"), [(false, None, "-".into())]);
-        assert_eq!(resumo("\"gato pre"), [(false, None, "gato pre".into())]);
-        assert_eq!(resumo("tag:"), [(false, Some("tag".into()), String::new())]);
-        assert_eq!(resumo(":x"), [(false, None, ":x".into())]);
-        assert_eq!(resumo("\"a:b\""), [(false, None, "a:b".into())]);
+    fn half_typed_input_does_no_harm() {
+        assert_eq!(summarize("  "), []);
+        assert_eq!(summarize("-"), [(false, None, "-".into())]);
+        assert_eq!(summarize("\"gato pre"), [(false, None, "gato pre".into())]);
+        assert_eq!(
+            summarize("tag:"),
+            [(false, Some("tag".into()), String::new())]
+        );
+        assert_eq!(summarize(":x"), [(false, None, ":x".into())]);
+        assert_eq!(summarize("\"a:b\""), [(false, None, "a:b".into())]);
     }
 }

@@ -1,126 +1,131 @@
 use candle_core::{DType, Device, Result, Tensor};
 use candle_nn::{Linear, Module};
 
-use super::weights::Pesos;
+use super::weights::Weights;
 
-const MENOR_DIVISOR: f32 = 1e-6;
+const MIN_DIVISOR: f32 = 1e-6;
 
-pub(super) fn linear(pesos: &Pesos, nome: &str, entra: usize, sai: usize) -> Result<Linear> {
-    let peso = pesos.inteiro(&format!("{nome}.weight"), [sai, entra])?;
-    Ok(Linear::new(peso, None))
+pub(super) fn linear(
+    weights: &Weights,
+    name: &str,
+    in_width: usize,
+    out_width: usize,
+) -> Result<Linear> {
+    let weight = weights.tensor(&format!("{name}.weight"), [out_width, in_width])?;
+    Ok(Linear::new(weight, None))
 }
 
-pub(super) struct Norma {
-    escala: Tensor,
+pub(super) struct RmsNorm {
+    scale: Tensor,
 }
 
-impl Norma {
-    pub fn nova(pesos: &Pesos, nome: &str, tamanho: usize) -> Result<Self> {
-        let escala = pesos.inteiro(&format!("{nome}.weight"), [tamanho])?;
-        Ok(Self { escala })
+impl RmsNorm {
+    pub fn new(weights: &Weights, name: &str, size: usize) -> Result<Self> {
+        let scale = weights.tensor(&format!("{name}.weight"), [size])?;
+        Ok(Self { scale })
     }
 
-    pub fn sem_escala(aparelho: &Device, tamanho: usize) -> Result<Self> {
-        let escala = Tensor::ones(tamanho, DType::BF16, aparelho)?;
-        Ok(Self { escala })
+    pub fn unscaled(device: &Device, size: usize) -> Result<Self> {
+        let scale = Tensor::ones(size, DType::BF16, device)?;
+        Ok(Self { scale })
     }
 
-    pub fn aplicar(&self, x: &Tensor) -> Result<Tensor> {
-        candle_nn::ops::rms_norm(&x.contiguous()?, &self.escala, MENOR_DIVISOR)
+    pub fn apply(&self, x: &Tensor) -> Result<Tensor> {
+        candle_nn::ops::rms_norm(&x.contiguous()?, &self.scale, MIN_DIVISOR)
     }
 }
 
-pub(super) struct Giro {
-    cosseno: Tensor,
-    seno: Tensor,
+pub(super) struct Rotation {
+    cosine: Tensor,
+    sine: Tensor,
 }
 
-impl Giro {
-    pub fn novo(
+impl Rotation {
+    pub fn new(
         base: f64,
-        lado: usize,
-        posicoes: impl IntoIterator<Item = u32>,
-        aparelho: &Device,
+        head_width: usize,
+        positions: impl IntoIterator<Item = u32>,
+        device: &Device,
     ) -> Result<Self> {
-        let frequencias: Vec<f32> = (0..lado / 2)
-            .map(|i| base.powf(-2.0 * i as f64 / lado as f64) as f32)
+        let frequencies: Vec<f32> = (0..head_width / 2)
+            .map(|i| base.powf(-2.0 * i as f64 / head_width as f64) as f32)
             .collect();
-        let angulos: Vec<f32> = posicoes
+        let angles: Vec<f32> = positions
             .into_iter()
-            .flat_map(|posicao| frequencias.iter().map(move |f| posicao as f32 * f))
+            .flat_map(|position| frequencies.iter().map(move |f| position as f32 * f))
             .collect();
-        let forma = (angulos.len() / frequencias.len(), frequencias.len());
-        let angulos = Tensor::from_vec(angulos, forma, &Device::Cpu)?;
-        let pronto = |x: Tensor| x.to_dtype(DType::BF16)?.to_device(aparelho);
+        let shape = (angles.len() / frequencies.len(), frequencies.len());
+        let angles = Tensor::from_vec(angles, shape, &Device::Cpu)?;
+        let on_device = |x: Tensor| x.to_dtype(DType::BF16)?.to_device(device);
         Ok(Self {
-            cosseno: pronto(angulos.cos()?)?,
-            seno: pronto(angulos.sin()?)?,
+            cosine: on_device(angles.cos()?)?,
+            sine: on_device(angles.sin()?)?,
         })
     }
 
-    pub fn aplicar(&self, x: &Tensor) -> Result<Tensor> {
-        candle_nn::rotary_emb::rope(&x.contiguous()?, &self.cosseno, &self.seno)
+    pub fn apply(&self, x: &Tensor) -> Result<Tensor> {
+        candle_nn::rotary_emb::rope(&x.contiguous()?, &self.cosine, &self.sine)
     }
 }
 
-pub(super) struct Mistura {
-    porta: Linear,
-    sobe: Linear,
-    desce: Linear,
+pub(super) struct FeedForward {
+    gate: Linear,
+    up: Linear,
+    down: Linear,
 }
 
-impl Mistura {
-    pub fn nova(
-        pesos: &Pesos,
-        [porta, sobe, desce]: [String; 3],
-        largura: usize,
-        meio: usize,
+impl FeedForward {
+    pub fn new(
+        weights: &Weights,
+        [gate, up, down]: [String; 3],
+        width: usize,
+        hidden: usize,
     ) -> Result<Self> {
         Ok(Self {
-            porta: linear(pesos, &porta, largura, meio)?,
-            sobe: linear(pesos, &sobe, largura, meio)?,
-            desce: linear(pesos, &desce, meio, largura)?,
+            gate: linear(weights, &gate, width, hidden)?,
+            up: linear(weights, &up, width, hidden)?,
+            down: linear(weights, &down, hidden, width)?,
         })
     }
 
-    pub fn aplicar(&self, x: &Tensor) -> Result<Tensor> {
-        let porta = self.porta.forward(x)?.gelu()?;
-        self.desce.forward(&(porta * self.sobe.forward(x)?)?)
+    pub fn apply(&self, x: &Tensor) -> Result<Tensor> {
+        let gate = self.gate.forward(x)?.gelu()?;
+        self.down.forward(&(gate * self.up.forward(x)?)?)
     }
 }
 
-pub(super) fn separar_cabecas(x: &Tensor, cabecas: usize) -> Result<Tensor> {
-    let (lote, palavras, largura) = x.dims3()?;
-    x.reshape((lote, palavras, cabecas, largura / cabecas))?
+pub(super) fn split_heads(x: &Tensor, heads: usize) -> Result<Tensor> {
+    let (batch, tokens, width) = x.dims3()?;
+    x.reshape((batch, tokens, heads, width / heads))?
         .transpose(1, 2)
 }
 
-pub(super) fn juntar_cabecas(x: &Tensor) -> Result<Tensor> {
+pub(super) fn merge_heads(x: &Tensor) -> Result<Tensor> {
     x.transpose(1, 2)?.contiguous()?.flatten_from(2)
 }
 
-pub(super) fn atencao(
-    pergunta: &Tensor,
-    chave: &Tensor,
-    valor: &Tensor,
-    mascara: Option<&Tensor>,
+pub(super) fn attention(
+    query: &Tensor,
+    key: &Tensor,
+    value: &Tensor,
+    mask: Option<&Tensor>,
 ) -> Result<Tensor> {
-    let mascara = mascara
-        .map(|mascara| {
-            let (lote, cabecas, perguntas, _) = pergunta.dims4()?;
-            mascara.broadcast_as((lote, cabecas, perguntas, chave.dim(2)?))
+    let mask = mask
+        .map(|mask| {
+            let (batch, heads, queries, _) = query.dims4()?;
+            mask.broadcast_as((batch, heads, queries, key.dim(2)?))
         })
         .transpose()?;
-    candle_nn::ops::sdpa(pergunta, chave, valor, mascara.as_ref(), false, 1.0, 1.0)
+    candle_nn::ops::sdpa(query, key, value, mask.as_ref(), false, 1.0, 1.0)
 }
 
-pub(super) fn atencao_larga(pergunta: &Tensor, chave: &Tensor, valor: &Tensor) -> Result<Tensor> {
-    let (lote, cabecas, _, _) = pergunta.dims4()?;
-    let repetido = |x: &Tensor| {
-        let (_, _, palavras, lado) = x.dims4()?;
-        x.broadcast_as((lote, cabecas, palavras, lado))?
+pub(super) fn global_attention(query: &Tensor, key: &Tensor, value: &Tensor) -> Result<Tensor> {
+    let (batch, heads, _, _) = query.dims4()?;
+    let repeated = |x: &Tensor| {
+        let (_, _, tokens, head_width) = x.dims4()?;
+        x.broadcast_as((batch, heads, tokens, head_width))?
             .contiguous()
     };
-    let pesos = pergunta.matmul(&repetido(chave)?.transpose(2, 3)?)?;
-    candle_nn::ops::softmax_last_dim(&pesos)?.matmul(&repetido(valor)?)
+    let weights = query.matmul(&repeated(key)?.transpose(2, 3)?)?;
+    candle_nn::ops::softmax_last_dim(&weights)?.matmul(&repeated(value)?)
 }

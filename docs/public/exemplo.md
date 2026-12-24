@@ -141,7 +141,7 @@ struct Lista {
 impl Lista {
     fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Error> {
         let leitor = Reader::open(pasta)?;
-        let consulta = search::ler(escrito, &leitor.folders()?)?.com_palavras();
+        let consulta = search::parse(escrito, &leitor.folders()?)?.with_words();
         let (fotos, nomes) = leitor.find_with_names(&consulta)?;
         Ok(Self {
             fotos,

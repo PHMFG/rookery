@@ -2,147 +2,155 @@ use std::collections::BTreeSet;
 
 use rookery_store::{ChangeKind, Condition, Error, FileKind, ItemDetails, ItemId, Query, Reader};
 
-use crate::{Falta, Indice, Leitura, ParaLer};
+use crate::{Reading, SemanticIndex, ToRead, Unavailable};
 
-const LOTE: usize = 256;
-const COM_TEXTO_DENTRO: [&str; 4] = ["pdf", "txt", "md", "markdown"];
+const BATCH_SIZE: usize = 256;
+const WITH_INNER_TEXT: [&str; 4] = ["pdf", "txt", "md", "markdown"];
 
-pub fn por_em_dia(leitor: &Reader, indice: &impl Indice, desde: Option<u64>) -> Result<u64, Falta> {
-    let ate = leitor.last_change()?;
-    let Some(desde) = desde else {
-        ler_os_que_faltam(leitor, indice)?;
-        return Ok(ate);
+pub fn bring_up_to_date(
+    reader: &Reader,
+    index: &impl SemanticIndex,
+    since: Option<u64>,
+) -> Result<u64, Unavailable> {
+    let until = reader.last_change()?;
+    let Some(since) = since else {
+        read_missing(reader, index)?;
+        return Ok(until);
     };
-    let mut apagados = BTreeSet::new();
-    let mut novos = BTreeSet::new();
-    let mut descritos = BTreeSet::new();
-    for mudanca in leitor.changes_since(desde)? {
-        if mudanca.kind == ChangeKind::RolledBack {
-            ler_os_que_faltam(leitor, indice)?;
+    let mut deleted = BTreeSet::new();
+    let mut new_items = BTreeSet::new();
+    let mut described = BTreeSet::new();
+    for change in reader.changes_since(since)? {
+        if change.kind == ChangeKind::RolledBack {
+            read_missing(reader, index)?;
         }
-        let Some(item) = mudanca.item else {
+        let Some(item) = change.item else {
             continue;
         };
-        match mudanca.kind {
+        match change.kind {
             ChangeKind::Deleted => {
-                novos.remove(&item.bytes());
-                descritos.remove(&item.bytes());
-                apagados.insert(item.bytes());
+                new_items.remove(&item.bytes());
+                described.remove(&item.bytes());
+                deleted.insert(item.bytes());
             }
             ChangeKind::Added | ChangeKind::Restored | ChangeKind::Replaced => {
-                novos.insert(item.bytes());
+                new_items.insert(item.bytes());
             }
             ChangeKind::Changed => {
-                descritos.insert(item.bytes());
+                described.insert(item.bytes());
             }
             ChangeKind::Trashed | ChangeKind::Organized | ChangeKind::RolledBack => {}
         }
     }
-    let apagados: Vec<ItemId> = apagados.into_iter().map(ItemId::from_bytes).collect();
-    if !apagados.is_empty() {
-        indice.esquecer(&apagados)?;
+    let deleted: Vec<ItemId> = deleted.into_iter().map(ItemId::from_bytes).collect();
+    if !deleted.is_empty() {
+        index.forget(&deleted)?;
     }
-    descritos.retain(|item| !novos.contains(item));
-    let novos: Vec<ItemId> = novos.into_iter().map(ItemId::from_bytes).collect();
-    for lote in novos.chunks(LOTE) {
-        enviar(leitor, indice, lote)?;
+    described.retain(|item| !new_items.contains(item));
+    let new_items: Vec<ItemId> = new_items.into_iter().map(ItemId::from_bytes).collect();
+    for batch in new_items.chunks(BATCH_SIZE) {
+        send(reader, index, batch)?;
     }
-    let descritos: Vec<ItemId> = descritos.into_iter().map(ItemId::from_bytes).collect();
-    for lote in descritos.chunks(LOTE) {
-        descrever(leitor, indice, lote)?;
+    let described: Vec<ItemId> = described.into_iter().map(ItemId::from_bytes).collect();
+    for batch in described.chunks(BATCH_SIZE) {
+        describe(reader, index, batch)?;
     }
-    Ok(ate)
+    Ok(until)
 }
 
-fn ler_os_que_faltam(leitor: &Reader, indice: &impl Indice) -> Result<(), Falta> {
-    let itens = leitor.item_ids(&Query::default())?;
-    for lote in itens.chunks(LOTE) {
-        enviar(leitor, indice, &indice.faltam(lote)?)?;
+fn read_missing(reader: &Reader, index: &impl SemanticIndex) -> Result<(), Unavailable> {
+    let items = reader.item_ids(&Query::default())?;
+    for batch in items.chunks(BATCH_SIZE) {
+        send(reader, index, &index.missing(batch)?)?;
     }
     Ok(())
 }
 
-fn enviar(leitor: &Reader, indice: &impl Indice, itens: &[ItemId]) -> Result<(), Falta> {
-    let mut lote = Vec::with_capacity(itens.len());
-    for item in itens {
-        if let Some(ficha) = ficha(leitor, *item)? {
-            lote.extend(leituras(&ficha).map(|leitura| ParaLer {
+fn send(reader: &Reader, index: &impl SemanticIndex, items: &[ItemId]) -> Result<(), Unavailable> {
+    let mut batch = Vec::with_capacity(items.len());
+    for item in items {
+        if let Some(details) = details(reader, *item)? {
+            batch.extend(readings(&details).map(|reading| ToRead {
                 item: *item,
-                leitura,
+                reading,
             }));
         }
     }
-    if lote.is_empty() {
+    if batch.is_empty() {
         Ok(())
     } else {
-        indice.guardar(&lote)
+        index.store(&batch)
     }
 }
 
-fn descrever(leitor: &Reader, indice: &impl Indice, itens: &[ItemId]) -> Result<(), Falta> {
-    let (mut com, mut sem) = (Vec::new(), Vec::new());
-    for item in itens {
-        let Some(ficha) = ficha(leitor, *item)? else {
+fn describe(
+    reader: &Reader,
+    index: &impl SemanticIndex,
+    items: &[ItemId],
+) -> Result<(), Unavailable> {
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for item in items {
+        let Some(details) = details(reader, *item)? else {
             continue;
         };
-        match descricao(&ficha) {
-            Some(leitura) => com.push(ParaLer {
+        match description(&details) {
+            Some(reading) => with.push(ToRead {
                 item: *item,
-                leitura,
+                reading,
             }),
-            None => sem.push(*item),
+            None => without.push(*item),
         }
     }
-    if !com.is_empty() {
-        indice.guardar(&com)?;
+    if !with.is_empty() {
+        index.store(&with)?;
     }
-    if !sem.is_empty() {
-        indice.esquecer_descricao(&sem)?;
+    if !without.is_empty() {
+        index.forget_description(&without)?;
     }
     Ok(())
 }
 
-fn ficha(leitor: &Reader, item: ItemId) -> Result<Option<ItemDetails>, Error> {
-    match leitor.details(item) {
-        Ok(ficha) => Ok(Some(ficha)),
+fn details(reader: &Reader, item: ItemId) -> Result<Option<ItemDetails>, Error> {
+    match reader.details(item) {
+        Ok(details) => Ok(Some(details)),
         Err(Error::ItemNotFound) => Ok(None),
-        Err(erro) => Err(erro),
+        Err(error) => Err(error),
     }
 }
 
-pub(crate) fn leituras(ficha: &ItemDetails) -> impl Iterator<Item = Leitura> {
-    [aparencia(ficha), descricao(ficha)].into_iter().flatten()
+pub(crate) fn readings(details: &ItemDetails) -> impl Iterator<Item = Reading> {
+    [appearance(details), description(details)]
+        .into_iter()
+        .flatten()
 }
 
-fn aparencia(ficha: &ItemDetails) -> Option<Leitura> {
-    (ficha.condition == Condition::Intact).then(|| Leitura::Imagem(ficha.original.clone()))
+fn appearance(details: &ItemDetails) -> Option<Reading> {
+    (details.condition == Condition::Intact).then(|| Reading::Image(details.original.clone()))
 }
 
-fn descricao(ficha: &ItemDetails) -> Option<Leitura> {
-    if !matches!(ficha.condition, Condition::Intact | Condition::NoPreview) {
+fn description(details: &ItemDetails) -> Option<Reading> {
+    if !matches!(details.condition, Condition::Intact | Condition::NoPreview) {
         return None;
     }
-    let escrito = [ficha.tags.join(", "), ficha.note.clone()];
-    let texto = escrito
+    let source = [details.tags.join(", "), details.note.clone()];
+    let text = source
         .iter()
-        .filter(|parte| !parte.is_empty())
+        .filter(|part| !part.is_empty())
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join("\n");
-    let so_a_foto_diz = ficha.kind == FileKind::Image && texto.is_empty();
-    if so_a_foto_diz && ficha.condition == Condition::Intact {
+    let only_image_speaks = details.kind == FileKind::Image && text.is_empty();
+    if only_image_speaks && details.condition == Condition::Intact {
         return None;
     }
-    let tem_texto_dentro = COM_TEXTO_DENTRO.contains(&ficha.format.as_str());
-    Some(Leitura::Texto {
-        titulo: sem_extensao(&ficha.name).to_owned(),
-        texto,
-        arquivo: tem_texto_dentro.then(|| ficha.original.clone()),
+    let has_inner_text = WITH_INNER_TEXT.contains(&details.format.as_str());
+    Some(Reading::Text {
+        title: without_extension(&details.name).to_owned(),
+        text,
+        file: has_inner_text.then(|| details.original.clone()),
     })
 }
 
-fn sem_extensao(nome: &str) -> &str {
-    nome.rsplit_once('.')
-        .map_or(nome, |(inicio, _)| inicio)
-        .trim()
+fn without_extension(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem).trim()
 }

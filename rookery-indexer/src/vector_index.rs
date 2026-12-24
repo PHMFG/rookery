@@ -1,155 +1,162 @@
 use std::collections::HashSet;
 
-use crate::protocol::Parte;
-use crate::store::{Armazem, Lugar};
-use crate::vector::{inverso_do_tamanho, produto};
-use crate::{Falha, Identidade, Onde, Vetor};
+use crate::protocol::Part;
+use crate::store::{Slot, VectorStore};
+use crate::vector::{dot, inverse_norm};
+use crate::{Candidates, Failure, ItemKey, Vector};
 
-const NUMEROS: usize = 256;
-const CONFERIDOS: usize = 500;
+const COARSE_DIMENSIONS: usize = 256;
+const MIN_CHECKED: usize = 500;
 
 #[derive(Default)]
-pub(crate) struct Peneira {
-    lugares: Vec<Lugar>,
-    numeros: Vec<i8>,
-    inversos: Vec<f32>,
+pub(crate) struct VectorIndex {
+    slots: Vec<Slot>,
+    numbers: Vec<i8>,
+    inverses: Vec<f32>,
 }
 
-impl Peneira {
-    pub fn carregar(armazem: &dyn Armazem) -> Result<Self, Falha> {
-        let mut peneira = Self::default();
-        armazem.ler_todos(&mut |lugar, vetor| peneira.acrescentar(lugar, &vetor))?;
-        Ok(peneira)
+impl VectorIndex {
+    pub fn load(store: &dyn VectorStore) -> Result<Self, Failure> {
+        let mut vector_index = Self::default();
+        store.read_all(&mut |slot, vector| vector_index.append(slot, &vector))?;
+        Ok(vector_index)
     }
 
-    pub fn tamanho(&self) -> usize {
-        self.itens().len()
+    pub fn size(&self) -> usize {
+        self.items().len()
     }
 
-    pub fn itens(&self) -> HashSet<Identidade> {
-        self.lugares.iter().map(|lugar| lugar.item).collect()
+    pub fn items(&self) -> HashSet<ItemKey> {
+        self.slots.iter().map(|slot| slot.item).collect()
     }
 
-    pub fn por(&mut self, novo: Lugar, vetor: &Vetor) {
-        match self.lugares.iter().position(|outro| *outro == novo) {
-            Some(lugar) => {
-                let numeros = comeco(vetor);
-                self.numeros[lugar * NUMEROS..][..NUMEROS].copy_from_slice(numeros);
-                self.inversos[lugar] = inverso_do_tamanho(numeros);
+    pub fn upsert(&mut self, new_slot: Slot, vector: &Vector) {
+        match self.slots.iter().position(|other| *other == new_slot) {
+            Some(slot) => {
+                let numbers = prefix(vector);
+                self.numbers[slot * COARSE_DIMENSIONS..][..COARSE_DIMENSIONS]
+                    .copy_from_slice(numbers);
+                self.inverses[slot] = inverse_norm(numbers);
             }
-            None => self.acrescentar(novo, vetor),
+            None => self.append(new_slot, vector),
         }
     }
 
-    pub fn tirar(&mut self, lugares: &[Lugar]) {
-        let fora: HashSet<_> = lugares.iter().collect();
-        let mut ficam = 0;
-        for lugar in 0..self.lugares.len() {
-            if fora.contains(&self.lugares[lugar]) {
+    pub fn remove(&mut self, slots: &[Slot]) {
+        let removed: HashSet<_> = slots.iter().collect();
+        let mut kept = 0;
+        for slot in 0..self.slots.len() {
+            if removed.contains(&self.slots[slot]) {
                 continue;
             }
-            self.lugares[ficam] = self.lugares[lugar];
-            self.inversos[ficam] = self.inversos[lugar];
-            self.numeros
-                .copy_within(lugar * NUMEROS..(lugar + 1) * NUMEROS, ficam * NUMEROS);
-            ficam += 1;
+            self.slots[kept] = self.slots[slot];
+            self.inverses[kept] = self.inverses[slot];
+            self.numbers.copy_within(
+                slot * COARSE_DIMENSIONS..(slot + 1) * COARSE_DIMENSIONS,
+                kept * COARSE_DIMENSIONS,
+            );
+            kept += 1;
         }
-        self.lugares.truncate(ficam);
-        self.inversos.truncate(ficam);
-        self.numeros.truncate(ficam * NUMEROS);
+        self.slots.truncate(kept);
+        self.inverses.truncate(kept);
+        self.numbers.truncate(kept * COARSE_DIMENSIONS);
     }
 
-    pub fn candidatos(&self, vetor: &Vetor, quantos: usize, onde: &Onde) -> Vec<Lugar> {
-        let quantos = (quantos * Parte::TODAS.len()).max(CONFERIDOS);
-        let mut notas = match onde {
-            Onde::EmTudo => self.notas(vetor, |_| true),
-            Onde::Entre(itens) => {
-                let itens: HashSet<_> = itens.iter().copied().collect();
-                self.notas(vetor, |item| itens.contains(&item))
+    pub fn candidates(&self, vector: &Vector, limit: usize, candidates: &Candidates) -> Vec<Slot> {
+        let limit = (limit * Part::ALL.len()).max(MIN_CHECKED);
+        let mut scores = match candidates {
+            Candidates::All => self.scores(vector, |_| true),
+            Candidates::Only(items) => {
+                let items: HashSet<_> = items.iter().copied().collect();
+                self.scores(vector, |item| items.contains(&item))
             }
         };
-        if notas.len() > quantos {
-            notas.select_nth_unstable_by(quantos, |(a, _), (b, _)| b.total_cmp(a));
-            notas.truncate(quantos);
+        if scores.len() > limit {
+            scores.select_nth_unstable_by(limit, |(a, _), (b, _)| b.total_cmp(a));
+            scores.truncate(limit);
         }
-        notas
+        scores
             .into_iter()
-            .map(|(_, lugar)| self.lugares[lugar])
+            .map(|(_, slot)| self.slots[slot])
             .collect()
     }
 
-    fn notas(&self, vetor: &Vetor, aceita: impl Fn(Identidade) -> bool) -> Vec<(f32, usize)> {
-        let pergunta = comeco(vetor);
-        self.numeros
-            .as_chunks::<NUMEROS>()
+    fn scores(&self, vector: &Vector, accepts: impl Fn(ItemKey) -> bool) -> Vec<(f32, usize)> {
+        let query = prefix(vector);
+        self.numbers
+            .as_chunks::<COARSE_DIMENSIONS>()
             .0
             .iter()
-            .zip(&self.inversos)
+            .zip(&self.inverses)
             .enumerate()
-            .filter(|(lugar, _)| aceita(self.lugares[*lugar].item))
-            .map(|(lugar, (numeros, inverso))| (produto(pergunta, numeros) as f32 * inverso, lugar))
+            .filter(|(slot, _)| accepts(self.slots[*slot].item))
+            .map(|(slot, (numbers, inverse))| (dot(query, numbers) as f32 * inverse, slot))
             .collect()
     }
 
-    fn acrescentar(&mut self, novo: Lugar, vetor: &Vetor) {
-        let numeros = comeco(vetor);
-        self.lugares.push(novo);
-        self.numeros.extend_from_slice(numeros);
-        self.inversos.push(inverso_do_tamanho(numeros));
+    fn append(&mut self, new_slot: Slot, vector: &Vector) {
+        let numbers = prefix(vector);
+        self.slots.push(new_slot);
+        self.numbers.extend_from_slice(numbers);
+        self.inverses.push(inverse_norm(numbers));
     }
 }
 
-fn comeco(vetor: &Vetor) -> &[i8] {
-    &vetor.numeros()[..NUMEROS]
+fn prefix(vector: &Vector) -> &[i8] {
+    &vector.numbers()[..COARSE_DIMENSIONS]
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
     use crate::vector;
 
-    fn vetor(semente: u32) -> Vetor {
-        let numeros: Vec<f32> = (0..vector::NUMEROS as u32)
-            .map(|i| (i.wrapping_mul(2_654_435_761) ^ semente.wrapping_mul(40_503)) as f32)
-            .map(|numero| (numero * 1e-3).sin())
+    fn vector(seed: u32) -> Vector {
+        let numbers: Vec<f32> = (0..vector::DIMENSIONS as u32)
+            .map(|i| (i.wrapping_mul(2_654_435_761) ^ seed.wrapping_mul(40_503)) as f32)
+            .map(|number| (number * 1e-3).sin())
             .collect();
-        Vetor::novo(&numeros).expect("a onda é um vetor válido")
+        Vector::new(&numbers).expect("a onda é um vetor válido")
     }
 
-    fn item(numero: u32) -> Lugar {
-        Lugar {
-            item: Identidade::from(u128::from(numero).to_be_bytes()),
-            parte: Parte::Aparencia,
+    fn item(number: u32) -> Slot {
+        Slot {
+            item: ItemKey::from(u128::from(number).to_be_bytes()),
+            part: Part::Appearance,
         }
     }
 
-    fn melhor(peneira: &Peneira, vetor: &Vetor) -> Lugar {
-        let notas = peneira.notas(vetor, |_| true);
-        let (_, lugar) = notas
+    fn best(vector_index: &VectorIndex, vector: &Vector) -> Slot {
+        let scores = vector_index.scores(vector, |_| true);
+        let (_, slot) = scores
             .iter()
             .max_by(|(a, _), (b, _)| a.total_cmp(b))
             .expect("a peneira tem itens");
-        peneira.lugares[*lugar]
+        vector_index.slots[*slot]
     }
 
     #[test]
-    fn trocar_e_tirar_valem_na_pesquisa_seguinte() {
-        let mut peneira = Peneira::default();
-        (0..600).for_each(|n| peneira.por(item(n), &vetor(n)));
-        peneira.tirar(&[item(0), item(300), item(599)]);
-        peneira.por(item(1), &vetor(9000));
-        assert_eq!(peneira.tamanho(), 597);
-        assert!(!peneira.itens().contains(&item(300).item));
-        assert_eq!(melhor(&peneira, &vetor(9000)), item(1));
-        assert_eq!(melhor(&peneira, &vetor(301)), item(301));
-        assert_eq!(melhor(&peneira, &vetor(598)), item(598));
+    fn replacing_and_removing_apply_to_the_next_search() {
+        let mut vector_index = VectorIndex::default();
+        (0..600).for_each(|n| vector_index.upsert(item(n), &vector(n)));
+        vector_index.remove(&[item(0), item(300), item(599)]);
+        vector_index.upsert(item(1), &vector(9000));
+        assert_eq!(vector_index.size(), 597);
+        assert!(!vector_index.items().contains(&item(300).item));
+        assert_eq!(best(&vector_index, &vector(9000)), item(1));
+        assert_eq!(best(&vector_index, &vector(301)), item(301));
+        assert_eq!(best(&vector_index, &vector(598)), item(598));
     }
 
     #[test]
-    fn passam_no_minimo_quinhentos_para_a_conferencia() {
-        let mut peneira = Peneira::default();
-        (0..600).for_each(|n| peneira.por(item(n), &vetor(n)));
-        let candidatos = |quantos| peneira.candidatos(&vetor(1), quantos, &Onde::EmTudo).len();
-        assert_eq!([10, 260, 5000].map(candidatos), [500, 520, 600]);
+    fn at_least_five_hundred_go_on_to_be_checked() {
+        let mut vector_index = VectorIndex::default();
+        (0..600).for_each(|n| vector_index.upsert(item(n), &vector(n)));
+        let candidates = |limit| {
+            vector_index
+                .candidates(&vector(1), limit, &Candidates::All)
+                .len()
+        };
+        assert_eq!([10, 260, 5000].map(candidates), [500, 520, 600]);
     }
 }

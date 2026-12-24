@@ -8,194 +8,205 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::collection::Acervo;
-use crate::listener::Porta;
-use crate::model::conferir_modelo;
-use crate::protocol::{Conversa, Pedido, Recebido, Resposta, VERSAO};
-use crate::reading_desk::{AbrirLeitor, Mesa, preparar, preparar_a_fila, trancar};
-use crate::workbench::{Bancada, Leitura};
-use crate::{Erro, Falha, Leitor, NAO_ABRIU, Onde, Vetor};
+use crate::collection::Collection;
+use crate::listener::Listener;
+use crate::model::verify_model;
+use crate::protocol::{Chat, Received, Reply, Request, VERSION};
+use crate::reading_desk::{OpenEmbedder, ReadingDesk, lock_collection, prepare, prepare_queue};
+use crate::workbench::{ModelInput, Workbench};
+use crate::{Candidates, EXIT_NOT_OPENED, Embedder, Error, Failure, Vector};
 
-const MENOR_DESCANSO: Duration = Duration::from_secs(1);
-const PRAZO_DA_CONVERSA: Duration = Duration::from_secs(10);
-const PRAZO_DO_MODELO: Duration = Duration::from_secs(120);
-const ENTRE_TENTATIVAS: Duration = Duration::from_millis(10);
-const CAIU: i32 = 3;
+const MIN_IDLE_TIMEOUT: Duration = Duration::from_secs(1);
+const CHAT_TIMEOUT: Duration = Duration::from_secs(10);
+const MODEL_TIMEOUT: Duration = Duration::from_secs(120);
+const BETWEEN_ATTEMPTS: Duration = Duration::from_millis(10);
+const EXIT_CRASHED: i32 = 3;
 
-pub fn programa(abrir: fn(&Path) -> Result<Box<dyn Leitor>, Falha>) -> ExitCode {
-    let argumentos: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let [biblioteca, modelo, descanso] = argumentos.as_slice() else {
-        return desistir("use: rookery-indexer BIBLIOTECA MODELO DESCANSO_EM_MILISSEGUNDOS");
+pub fn run_program(open: fn(&Path) -> Result<Box<dyn Embedder>, Failure>) -> ExitCode {
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let [library, model, idle_timeout] = arguments.as_slice() else {
+        return give_up("use: rookery-indexer BIBLIOTECA MODELO DESCANSO_EM_MILISSEGUNDOS");
     };
-    let Some(descanso) = descanso.to_str().and_then(|texto| texto.parse().ok()) else {
-        return desistir("o descanso é um número de milissegundos");
+    let Some(idle_timeout) = idle_timeout.to_str().and_then(|text| text.parse().ok()) else {
+        return give_up("o descanso é um número de milissegundos");
     };
-    let modelo = PathBuf::from(modelo);
-    match servir(
-        Path::new(biblioteca),
-        modelo,
-        Duration::from_millis(descanso),
-        abrir,
+    let model = PathBuf::from(model);
+    match serve(
+        Path::new(library),
+        model,
+        Duration::from_millis(idle_timeout),
+        open,
     ) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(erro) => desistir(&erro.to_string()),
+        Err(error) => give_up(&error.to_string()),
     }
 }
 
-fn desistir(motivo: &str) -> ExitCode {
-    let _sem_quem_ler = writeln!(io::stderr(), "{motivo}");
-    ExitCode::from(NAO_ABRIU)
+fn give_up(reason: &str) -> ExitCode {
+    let _no_one_reading = writeln!(io::stderr(), "{reason}");
+    ExitCode::from(EXIT_NOT_OPENED)
 }
 
-fn servir(
-    biblioteca: &Path,
-    modelo: PathBuf,
-    descanso: Duration,
-    abrir: fn(&Path) -> Result<Box<dyn Leitor>, Falha>,
-) -> Result<(), Erro> {
-    let Some(porta) = Porta::abrir(biblioteca)? else {
+fn serve(
+    library: &Path,
+    model: PathBuf,
+    idle_timeout: Duration,
+    open: fn(&Path) -> Result<Box<dyn Embedder>, Failure>,
+) -> Result<(), Error> {
+    let Some(listener) = Listener::open(library)? else {
         return Ok(());
     };
-    let acervo = Acervo::abrir(biblioteca).map_err(Erro::Programa)?;
-    let escuta = porta
-        .escuta
+    let collection = Collection::open(library).map_err(Error::Program)?;
+    let socket = listener
+        .socket
         .try_clone()
-        .map_err(Erro::arquivo(&porta.endereco))?;
-    let balcao = Arc::new(Balcao {
-        bancada: Bancada::nova(),
-        acervo: Arc::new(Mutex::new(acervo)),
-        modelo: modelo.clone(),
+        .map_err(Error::file(&listener.address))?;
+    let desk = Arc::new(Desk {
+        workbench: Workbench::new(),
+        collection: Arc::new(Mutex::new(collection)),
+        model: model.clone(),
     });
-    let bancada = Arc::clone(&balcao.bancada);
-    abrir_as_linhas(&balcao, escuta, Box::new(move || abrir(&modelo)));
-    bancada.esperar_descanso(descanso.max(MENOR_DESCANSO));
-    drop(porta);
+    let workbench = Arc::clone(&desk.workbench);
+    spawn_threads(&desk, socket, Box::new(move || open(&model)));
+    workbench.wait_until_idle(idle_timeout.max(MIN_IDLE_TIMEOUT));
+    drop(listener);
     Ok(())
 }
 
-fn abrir_as_linhas(balcao: &Arc<Balcao>, escuta: UnixListener, abrir: AbrirLeitor) {
-    let (bancada, acervo) = (Arc::clone(&balcao.bancada), Arc::clone(&balcao.acervo));
-    essencial(move || Mesa::nova(bancada, acervo, abrir).trabalhar());
-    let (bancada, acervo) = (Arc::clone(&balcao.bancada), Arc::clone(&balcao.acervo));
-    essencial(move || preparar_a_fila(&bancada, &acervo));
-    let balcao = Arc::clone(balcao);
-    essencial(move || balcao.receber(&escuta));
+fn spawn_threads(desk: &Arc<Desk>, socket: UnixListener, open: OpenEmbedder) {
+    let (workbench, collection) = (Arc::clone(&desk.workbench), Arc::clone(&desk.collection));
+    spawn_essential(move || ReadingDesk::new(workbench, collection, open).run());
+    let (workbench, collection) = (Arc::clone(&desk.workbench), Arc::clone(&desk.collection));
+    spawn_essential(move || prepare_queue(&workbench, &collection));
+    let desk = Arc::clone(desk);
+    spawn_essential(move || desk.accept_connections(&socket));
 }
 
-fn essencial(linha: impl FnOnce() + Send + 'static) {
+fn spawn_essential(body: impl FnOnce() + Send + 'static) {
     thread::spawn(move || {
-        let _parou = catch_unwind(AssertUnwindSafe(linha));
-        process::exit(CAIU);
+        let _stopped = catch_unwind(AssertUnwindSafe(body));
+        process::exit(EXIT_CRASHED);
     });
 }
 
 #[derive(PartialEq, Eq)]
-enum Depois {
-    Continuar,
-    DarLugar,
+enum After {
+    Continue,
+    StepAside,
 }
 
-struct Balcao {
-    bancada: Arc<Bancada>,
-    acervo: Arc<Mutex<Acervo>>,
-    modelo: PathBuf,
+struct Desk {
+    workbench: Arc<Workbench>,
+    collection: Arc<Mutex<Collection>>,
+    model: PathBuf,
 }
 
-impl Balcao {
-    fn receber(self: &Arc<Self>, escuta: &UnixListener) {
-        for ligacao in escuta.incoming() {
-            let Ok(ligacao) = ligacao else {
-                thread::sleep(ENTRE_TENTATIVAS);
+impl Desk {
+    fn accept_connections(self: &Arc<Self>, socket: &UnixListener) {
+        for stream in socket.incoming() {
+            let Ok(stream) = stream else {
+                thread::sleep(BETWEEN_ATTEMPTS);
                 continue;
             };
-            let trabalho = self.bancada.comecar();
-            let balcao = Arc::clone(self);
+            let work = self.workbench.start();
+            let desk = Arc::clone(self);
             thread::spawn(move || {
-                let _quem_pediu_foi_embora = balcao.atender(ligacao);
-                drop(trabalho);
+                let _requester_gone = desk.handle(stream);
+                drop(work);
             });
         }
     }
 
-    fn atender(&self, ligacao: UnixStream) -> io::Result<()> {
-        let mut conversa = Conversa::nova(ligacao, Instant::now() + PRAZO_DA_CONVERSA);
-        let (resposta, depois) = match conversa.receber()? {
-            Recebido::Entendido(pedido) => {
-                self.bancada.acordar();
-                let resposta = self.responder(pedido).unwrap_or_else(Resposta::Falha);
-                (resposta, Depois::Continuar)
+    fn handle(&self, stream: UnixStream) -> io::Result<()> {
+        let mut chat = Chat::new(stream, Instant::now() + CHAT_TIMEOUT);
+        let (reply, after) = match chat.receive()? {
+            Received::Understood(request) => {
+                self.workbench.wake();
+                let reply = self.answer(request).unwrap_or_else(Reply::Failure);
+                (reply, After::Continue)
             }
-            Recebido::OutraVersao(versao) => {
-                let depois = if versao > VERSAO {
-                    Depois::DarLugar
+            Received::OtherVersion(version) => {
+                let after = if version > VERSION {
+                    After::StepAside
                 } else {
-                    Depois::Continuar
+                    After::Continue
                 };
-                let falha = Falha::Versao { programa: VERSAO };
-                (Resposta::Falha(falha), depois)
+                let failure = Failure::Version { program: VERSION };
+                (Reply::Failure(failure), after)
             }
         };
-        conversa.adiar(Instant::now() + PRAZO_DA_CONVERSA);
-        let enviada = conversa.enviar(&resposta);
-        if depois == Depois::DarLugar {
-            self.bancada.fechar();
+        chat.extend_deadline(Instant::now() + CHAT_TIMEOUT);
+        let sent = chat.send(&reply);
+        if after == After::StepAside {
+            self.workbench.close();
         }
-        enviada
+        sent
     }
 
-    fn responder(&self, pedido: Pedido) -> Result<Resposta, Falha> {
-        match pedido {
-            Pedido::Aquecer => {
-                self.ler(Leitura::Frase(String::new()))?;
-                Ok(Resposta::Feito)
+    fn answer(&self, request: Request) -> Result<Reply, Failure> {
+        match request {
+            Request::WarmUp => {
+                self.embed(ModelInput::Phrase(String::new()))?;
+                Ok(Reply::Done)
             }
-            Pedido::LerFrase(frase) => self.ler(Leitura::Frase(frase)).map(Resposta::Vetor),
-            Pedido::LerConteudo(conteudo) => self.ler(preparar(conteudo)?).map(Resposta::Vetor),
-            Pedido::LerGuardado(item) => {
-                trancar(&self.acervo).vetor_de(item).map(Resposta::Guardado)
+            Request::EmbedPhrase(phrase) => {
+                self.embed(ModelInput::Phrase(phrase)).map(Reply::Vector)
             }
-            Pedido::Pesquisar {
-                frase,
-                quantos,
-                onde,
-            } => self.proximos(&self.ler(Leitura::Frase(frase))?, quantos, &onde),
-            Pedido::Proximos {
-                vetor,
-                quantos,
-                onde,
-            } => self.proximos(&vetor, quantos, &onde),
-            Pedido::Indexar(novos) => {
-                trancar(&self.acervo).enfileirar(&novos)?;
-                self.bancada.avisar();
-                Ok(Resposta::Feito)
+            Request::EmbedContent(content) => self.embed(prepare(content)?).map(Reply::Vector),
+            Request::ReadStored(item) => lock_collection(&self.collection)
+                .vector_of(item)
+                .map(Reply::Stored),
+            Request::Search {
+                phrase,
+                limit,
+                candidates,
+            } => self.nearest(&self.embed(ModelInput::Phrase(phrase))?, limit, &candidates),
+            Request::Nearest {
+                vector,
+                limit,
+                candidates,
+            } => self.nearest(&vector, limit, &candidates),
+            Request::Index(new_items) => {
+                lock_collection(&self.collection).enqueue(&new_items)?;
+                self.workbench.notify();
+                Ok(Reply::Done)
             }
-            Pedido::Esquecer(itens) => {
-                trancar(&self.acervo).esquecer(&itens)?;
-                Ok(Resposta::Feito)
+            Request::Forget(items) => {
+                lock_collection(&self.collection).forget(&items)?;
+                Ok(Reply::Done)
             }
-            Pedido::EsquecerDescricao(itens) => {
-                trancar(&self.acervo).esquecer_descricao(&itens)?;
-                Ok(Resposta::Feito)
+            Request::ForgetDescription(items) => {
+                lock_collection(&self.collection).forget_description(&items)?;
+                Ok(Reply::Done)
             }
-            Pedido::Faltam(itens) => trancar(&self.acervo).faltam(itens).map(Resposta::Itens),
-            Pedido::Situacao => trancar(&self.acervo).situacao().map(Resposta::Situacao),
-            Pedido::ConferirModelo => {
-                conferir_modelo(&self.modelo)?;
-                Ok(Resposta::Feito)
+            Request::Missing(items) => lock_collection(&self.collection)
+                .missing(items)
+                .map(Reply::Items),
+            Request::IndexStatus => lock_collection(&self.collection)
+                .status()
+                .map(Reply::IndexStatus),
+            Request::VerifyModel => {
+                verify_model(&self.model)?;
+                Ok(Reply::Done)
             }
         }
     }
 
-    fn proximos(&self, vetor: &Vetor, quantos: usize, onde: &Onde) -> Result<Resposta, Falha> {
-        trancar(&self.acervo)
-            .proximos(vetor, quantos, onde)
-            .map(Resposta::Achados)
+    fn nearest(
+        &self,
+        vector: &Vector,
+        limit: usize,
+        candidates: &Candidates,
+    ) -> Result<Reply, Failure> {
+        lock_collection(&self.collection)
+            .nearest(vector, limit, candidates)
+            .map(Reply::Matches)
     }
 
-    fn ler(&self, leitura: Leitura) -> Result<Vetor, Falha> {
-        self.bancada
-            .pedir(leitura)
-            .recv_timeout(PRAZO_DO_MODELO)
-            .unwrap_or_else(|_| process::exit(CAIU))
+    fn embed(&self, input: ModelInput) -> Result<Vector, Failure> {
+        self.workbench
+            .request(input)
+            .recv_timeout(MODEL_TIMEOUT)
+            .unwrap_or_else(|_| process::exit(EXIT_CRASHED))
     }
 }

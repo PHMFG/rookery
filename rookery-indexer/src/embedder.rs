@@ -1,15 +1,16 @@
-use crate::image::Imagem;
-use crate::{Falha, Vetor};
+use crate::image::DecodedImage;
+use crate::{Failure, Vector};
 
-pub trait Leitor {
-    fn ler_frase(&self, frase: &str) -> Result<Vetor, Falha>;
+pub trait Embedder {
+    fn embed_phrase(&self, phrase: &str) -> Result<Vector, Failure>;
 
-    fn ler_texto(
+    fn embed_text(
         &self,
-        titulo: Option<&str>,
-        texto: &str,
-        pausa: &mut dyn FnMut(),
-    ) -> Result<Vetor, Falha>;
+        title: Option<&str>,
+        text: &str,
+        pause: &mut dyn FnMut(),
+    ) -> Result<Vector, Failure>;
 
-    fn ler_imagem(&self, imagem: &Imagem, pausa: &mut dyn FnMut()) -> Result<Vetor, Falha>;
+    fn embed_image(&self, image: &DecodedImage, pause: &mut dyn FnMut())
+    -> Result<Vector, Failure>;
 }

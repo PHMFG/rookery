@@ -30,19 +30,19 @@ mod vector_index;
 #[cfg(feature = "programa")]
 mod workbench;
 
-pub use client::Cliente;
-pub use error::{Erro, Falha};
-pub use item_key::Identidade;
-pub use protocol::{Achado, Conteudo, Danificado, Novo, Onde, Situacao};
-pub use vector::{NUMEROS, Vetor};
+pub use client::Client;
+pub use error::{Error, Failure};
+pub use item_key::ItemKey;
+pub use protocol::{Candidates, Content, DamagedItem, IndexStatus, Match, NewItem};
+pub use vector::{DIMENSIONS, Vector};
 
 #[cfg(feature = "programa")]
-pub use embedder::Leitor;
+pub use embedder::Embedder;
 #[cfg(feature = "programa")]
-pub use image::Imagem;
+pub use image::DecodedImage;
 #[cfg(feature = "programa")]
-pub use model::{Modelo, conferir_modelo};
+pub use model::{Model, verify_model};
 #[cfg(feature = "programa")]
-pub use server::programa;
+pub use server::run_program;
 
-const NAO_ABRIU: u8 = 2;
+const EXIT_NOT_OPENED: u8 = 2;

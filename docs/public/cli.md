@@ -84,7 +84,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use rookery_cli::{Argumento, Codigo, Comando, Falha, Pedido, Programa, Resposta, contar};
-use rookery_search::ler;
+use rookery_search::parse;
 use rookery_store::{Error, ItemDetails, ItemId, Library, Reader};
 use serde_json::{Value, json};
 
@@ -124,13 +124,13 @@ fn mostrar_escolhidos(pedido: &Pedido) -> Result<Resposta, Falha> {
 
 pub fn achados(biblioteca: &Path, escrito: &str) -> Result<Vec<ItemDetails>, Falha> {
     let leitor = Reader::open(biblioteca)?;
-    let escrito = ler(escrito, &leitor.folders()?)?;
-    if let Some(aviso) = escrito.avisos.first() {
-        let mensagem = format!("não entendi {}", aviso.escrito);
-        return Err(Falha::nova(Codigo::UsoErrado, mensagem, aviso.dica));
+    let escrito = parse(escrito, &leitor.folders()?)?;
+    if let Some(aviso) = escrito.notices.first() {
+        let mensagem = format!("não entendi {}", aviso.source);
+        return Err(Falha::nova(Codigo::UsoErrado, mensagem, aviso.hint));
     }
     leitor
-        .find(&escrito.com_palavras())?
+        .find(&escrito.with_words())?
         .into_iter()
         .map(|entrada| Ok(leitor.details(leitor.item_id(entrada.sequence)?)?))
         .collect()

@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
-use rookery_indexer::{Modelo, programa};
+use rookery_indexer::{Model, run_program};
 
 fn main() -> ExitCode {
-    programa(|pasta| Ok(Box::new(Modelo::abrir(pasta)?)))
+    run_program(|folder| Ok(Box::new(Model::open(folder)?)))
 }

@@ -4,98 +4,95 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use image::{Rgb, RgbImage};
-use rookery_indexer::Cliente;
+use rookery_indexer::Client;
 use rookery_search::{
-    Achado, Falta, Modo, Pesquisa, Resultado, ler, parecidos, pesquisar, por_em_dia,
+    Search, SearchMatch, SearchMode, SearchResults, Unavailable, bring_up_to_date, parse, search,
+    similar,
 };
 use rookery_store::{Author, ItemId, Library, Reader};
 use tempfile::TempDir;
 
-const PROGRAMA: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
-const PACIENCIA: Duration = Duration::from_secs(30);
-const VERDE: [u8; 3] = [10, 200, 10];
-const VERMELHO: [u8; 3] = [200, 10, 10];
+const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
+const PATIENCE: Duration = Duration::from_secs(30);
+const GREEN: [u8; 3] = [10, 200, 10];
+const RED: [u8; 3] = [200, 10, 10];
 
-struct Cena {
-    raiz: TempDir,
-    biblioteca: Library,
-    indice: Cliente,
+struct Scene {
+    root: TempDir,
+    library: Library,
+    index: Client,
 }
 
-impl Cena {
-    fn nova() -> Self {
-        let raiz = tempfile::tempdir().expect("a pasta é criada");
-        let pasta = raiz.path().join("biblioteca");
-        let modelo = raiz.path().join("modelo");
-        fs::create_dir(&modelo).expect("o modelo de teste é criado");
-        let biblioteca = Library::open_or_create(&pasta, Author::screen("teste"))
+impl Scene {
+    fn new() -> Self {
+        let root = tempfile::tempdir().expect("a pasta é criada");
+        let folder = root.path().join("biblioteca");
+        let model = root.path().join("modelo");
+        fs::create_dir(&model).expect("o modelo de teste é criado");
+        let library = Library::open_or_create(&folder, Author::screen("teste"))
             .expect("a biblioteca é criada");
-        let indice = Cliente::novo(&pasta, &modelo)
-            .com_programa(PROGRAMA)
-            .com_descanso(Duration::from_secs(5));
+        let index = Client::new(&folder, &model)
+            .with_program(PROGRAM)
+            .with_idle_timeout(Duration::from_secs(5));
         Self {
-            raiz,
-            biblioteca,
-            indice,
+            root,
+            library,
+            index,
         }
     }
 
-    fn modelo(&self) -> PathBuf {
-        self.raiz.path().join("modelo")
+    fn model(&self) -> PathBuf {
+        self.root.path().join("modelo")
     }
 
-    fn foto(&mut self, nome: &str, cor: [u8; 3], largura: u32) -> ItemId {
-        let origem = self.raiz.path().join(nome);
-        RgbImage::from_pixel(largura, 48, Rgb(cor))
-            .save(&origem)
+    fn photo(&mut self, name: &str, color: [u8; 3], width: u32) -> ItemId {
+        let source = self.root.path().join(name);
+        RgbImage::from_pixel(width, 48, Rgb(color))
+            .save(&source)
             .expect("a imagem é escrita");
-        self.biblioteca
-            .add(&origem)
+        self.library
+            .add(&source)
             .expect("a imagem é guardada")
             .item()
     }
 
-    fn leitor(&self) -> Reader {
-        self.biblioteca.reader().expect("a leitura abre")
+    fn reader(&self) -> Reader {
+        self.library.reader().expect("a leitura abre")
     }
 
-    fn em_dia(&self) {
-        por_em_dia(&self.leitor(), &self.indice, None).expect("o índice recebe os itens");
-        let fim = Instant::now() + PACIENCIA;
-        while self.indice.situacao().expect("o programa responde").na_fila > 0 {
-            assert!(Instant::now() < fim, "a fila demorou demais");
+    fn bring_up_to_date(&self) {
+        bring_up_to_date(&self.reader(), &self.index, None).expect("o índice recebe os itens");
+        let deadline = Instant::now() + PATIENCE;
+        while self.index.status().expect("o programa responde").queued > 0 {
+            assert!(Instant::now() < deadline, "a fila demorou demais");
             thread::sleep(Duration::from_millis(10));
         }
     }
 
-    fn procurar(&self, escrito: &str) -> Resultado {
-        let escrito = ler(escrito, &[]).expect("a busca é lida");
-        pesquisar(
-            &self.leitor(),
-            &self.indice,
-            &escrito,
-            &Pesquisa {
-                modo: Modo::Significado,
-                ..Pesquisa::default()
+    fn search(&self, query: &str) -> SearchResults {
+        let query = parse(query, &[]).expect("a busca é lida");
+        search(
+            &self.reader(),
+            &self.index,
+            &query,
+            &Search {
+                mode: SearchMode::Meaning,
+                ..Search::default()
             },
         )
         .expect("a busca responde")
     }
 
-    fn itens(&self, achados: &[Achado]) -> Vec<ItemId> {
-        let leitor = self.leitor();
-        achados
+    fn items(&self, matches: &[SearchMatch]) -> Vec<ItemId> {
+        let reader = self.reader();
+        matches
             .iter()
-            .map(|achado| {
-                leitor
-                    .item_id(achado.entrada.sequence)
-                    .expect("o item existe")
-            })
+            .map(|hit| reader.item_id(hit.entry.sequence).expect("o item existe"))
             .collect()
     }
 
-    fn leituras(&self) -> usize {
-        fs::read_to_string(self.modelo().join("leituras"))
+    fn reads(&self) -> usize {
+        fs::read_to_string(self.model().join("leituras"))
             .unwrap_or_default()
             .lines()
             .count()
@@ -103,46 +100,49 @@ impl Cena {
 }
 
 #[test]
-fn a_foto_sem_nome_e_achada_pelo_que_mostra() {
-    let mut cena = Cena::nova();
-    let gato = cena.foto("IMG_0042.png", VERDE, 64);
-    let carro = cena.foto("IMG_0043.png", VERMELHO, 64);
-    cena.em_dia();
-    assert_eq!(cena.itens(&cena.procurar("gatos").achados), [gato]);
-    assert_eq!(cena.itens(&cena.procurar("automóvel").achados), [carro]);
-    let so_carros = cena.procurar("gatos -formato:png");
-    assert!(so_carros.achados.is_empty());
+fn a_photo_without_a_name_is_found_by_what_it_shows() {
+    let mut scene = Scene::new();
+    let cat = scene.photo("IMG_0042.png", GREEN, 64);
+    let car = scene.photo("IMG_0043.png", RED, 64);
+    scene.bring_up_to_date();
+    assert_eq!(scene.items(&scene.search("gatos").matches), [cat]);
+    assert_eq!(scene.items(&scene.search("automóvel").matches), [car]);
+    let cars_only = scene.search("gatos -formato:png");
+    assert!(cars_only.matches.is_empty());
 }
 
 #[test]
-fn parecidos_usa_o_que_ja_foi_lido() {
-    let mut cena = Cena::nova();
-    let gato = cena.foto("um.png", VERDE, 64);
-    let outro_gato = cena.foto("dois.png", VERDE, 80);
-    cena.foto("carro.png", VERMELHO, 64);
-    cena.em_dia();
-    let antes = cena.leituras();
-    let resultado = parecidos(&cena.leitor(), &cena.indice, gato, &Pesquisa::default()).unwrap();
-    assert_eq!(cena.itens(&resultado.achados), [outro_gato]);
-    assert_eq!(cena.leituras(), antes);
+fn similar_uses_what_was_already_read() {
+    let mut scene = Scene::new();
+    let cat = scene.photo("um.png", GREEN, 64);
+    let other_cat = scene.photo("dois.png", GREEN, 80);
+    scene.photo("carro.png", RED, 64);
+    scene.bring_up_to_date();
+    let before = scene.reads();
+    let results = similar(&scene.reader(), &scene.index, cat, &Search::default()).unwrap();
+    assert_eq!(scene.items(&results.matches), [other_cat]);
+    assert_eq!(scene.reads(), before);
 }
 
 #[test]
-fn parecidos_le_na_hora_o_item_que_ainda_esta_fora_do_indice() {
-    let mut cena = Cena::nova();
-    let gato = cena.foto("um.png", VERDE, 64);
-    cena.em_dia();
-    let novo = cena.foto("dois.png", VERDE, 80);
-    let resultado = parecidos(&cena.leitor(), &cena.indice, novo, &Pesquisa::default()).unwrap();
-    assert_eq!(cena.itens(&resultado.achados), [gato]);
+fn similar_reads_on_the_spot_an_item_not_yet_in_the_index() {
+    let mut scene = Scene::new();
+    let cat = scene.photo("um.png", GREEN, 64);
+    scene.bring_up_to_date();
+    let new = scene.photo("dois.png", GREEN, 80);
+    let results = similar(&scene.reader(), &scene.index, new, &Search::default()).unwrap();
+    assert_eq!(scene.items(&results.matches), [cat]);
 }
 
 #[test]
-fn sem_o_modelo_a_falta_e_dita_e_o_texto_continua() {
-    let mut cena = Cena::nova();
-    let gato = cena.foto("gatos.png", VERDE, 64);
-    fs::remove_dir(cena.modelo()).unwrap();
-    let resultado = cena.procurar("gatos");
-    assert!(matches!(resultado.sem_significado, Some(Falta::SemModelo)));
-    assert_eq!(cena.itens(&resultado.achados), [gato]);
+fn without_the_model_the_absence_is_reported_and_text_search_still_works() {
+    let mut scene = Scene::new();
+    let cat = scene.photo("gatos.png", GREEN, 64);
+    fs::remove_dir(scene.model()).unwrap();
+    let results = scene.search("gatos");
+    assert!(matches!(
+        results.semantic_unavailable,
+        Some(Unavailable::ModelMissing)
+    ));
+    assert_eq!(scene.items(&results.matches), [cat]);
 }

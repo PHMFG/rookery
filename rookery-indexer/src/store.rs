@@ -3,132 +3,142 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::protocol::Parte;
-use crate::{Falha, Identidade, Vetor};
+use crate::protocol::Part;
+use crate::{Failure, ItemKey, Vector};
 
-const RECEITA: u32 = 3;
-const FORMATO: u32 = 2;
-const ESPERA: Duration = Duration::from_secs(5);
+const RECIPE: u32 = 3;
+const SCHEMA_VERSION: u32 = 2;
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub(crate) type Resumo = [u8; 32];
+pub(crate) type Fingerprint = [u8; 32];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Lugar {
-    pub item: Identidade,
-    pub parte: Parte,
+pub(crate) struct Slot {
+    pub item: ItemKey,
+    pub part: Part,
 }
 
-pub(crate) trait Armazem: Send {
-    fn ler_todos(&self, receber: &mut dyn FnMut(Lugar, Vetor)) -> Result<(), Falha>;
-    fn ler(&self, lugar: Lugar) -> Result<Option<Vetor>, Falha>;
-    fn resumo(&self, lugar: Lugar) -> Result<Option<Resumo>, Falha>;
-    fn gravar(&mut self, lugar: Lugar, resumo: Resumo, vetor: &Vetor) -> Result<(), Falha>;
-    fn apagar(&mut self, lugares: &[Lugar]) -> Result<(), Falha>;
+pub(crate) trait VectorStore: Send {
+    fn read_all(&self, receive: &mut dyn FnMut(Slot, Vector)) -> Result<(), Failure>;
+    fn read(&self, slot: Slot) -> Result<Option<Vector>, Failure>;
+    fn fingerprint(&self, slot: Slot) -> Result<Option<Fingerprint>, Failure>;
+    fn write(
+        &mut self,
+        slot: Slot,
+        fingerprint: Fingerprint,
+        vector: &Vector,
+    ) -> Result<(), Failure>;
+    fn delete(&mut self, slots: &[Slot]) -> Result<(), Failure>;
 }
 
-pub(crate) struct Vetores {
-    conexao: Connection,
+pub(crate) struct SqliteVectors {
+    connection: Connection,
 }
 
-impl Vetores {
-    pub fn abrir(biblioteca: &Path) -> Result<Self, Falha> {
+impl SqliteVectors {
+    pub fn open(library: &Path) -> Result<Self, Failure> {
         Ok(Self {
-            conexao: conectar(biblioteca)?,
+            connection: connect(library)?,
         })
     }
 }
 
-impl Armazem for Vetores {
-    fn ler_todos(&self, receber: &mut dyn FnMut(Lugar, Vetor)) -> Result<(), Falha> {
-        let mut consulta = self
-            .conexao
+impl VectorStore for SqliteVectors {
+    fn read_all(&self, receive: &mut dyn FnMut(Slot, Vector)) -> Result<(), Failure> {
+        let mut statement = self
+            .connection
             .prepare("SELECT item, parte, numeros FROM vetor WHERE receita = ?1")?;
-        let mut linhas = consulta.query([RECEITA])?;
-        while let Some(linha) = linhas.next()? {
-            let lugar = Lugar {
-                item: Identidade::from(linha.get::<_, [u8; 16]>(0)?),
-                parte: Parte::do_codigo(linha.get(1)?),
+        let mut rows = statement.query([RECIPE])?;
+        while let Some(row) = rows.next()? {
+            let slot = Slot {
+                item: ItemKey::from(row.get::<_, [u8; 16]>(0)?),
+                part: Part::from_code(row.get(1)?),
             };
-            receber(lugar, Vetor::de_bytes(linha.get(2)?));
+            receive(slot, Vector::from_bytes(row.get(2)?));
         }
         Ok(())
     }
 
-    fn ler(&self, lugar: Lugar) -> Result<Option<Vetor>, Falha> {
+    fn read(&self, slot: Slot) -> Result<Option<Vector>, Failure> {
         let bytes = self
-            .conexao
+            .connection
             .prepare_cached(
                 "SELECT numeros FROM vetor WHERE item = ?1 AND parte = ?2 AND receita = ?3",
             )?
             .query_row(
-                params![lugar.item.bytes(), lugar.parte.codigo(), RECEITA],
-                |linha| linha.get(0),
+                params![slot.item.bytes(), slot.part.code(), RECIPE],
+                |row| row.get(0),
             )
             .optional()?;
-        Ok(bytes.map(Vetor::de_bytes))
+        Ok(bytes.map(Vector::from_bytes))
     }
 
-    fn resumo(&self, lugar: Lugar) -> Result<Option<Resumo>, Falha> {
+    fn fingerprint(&self, slot: Slot) -> Result<Option<Fingerprint>, Failure> {
         Ok(self
-            .conexao
+            .connection
             .prepare_cached(
                 "SELECT resumo FROM vetor WHERE item = ?1 AND parte = ?2 AND receita = ?3",
             )?
             .query_row(
-                params![lugar.item.bytes(), lugar.parte.codigo(), RECEITA],
-                |linha| linha.get(0),
+                params![slot.item.bytes(), slot.part.code(), RECIPE],
+                |row| row.get(0),
             )
             .optional()?)
     }
 
-    fn gravar(&mut self, lugar: Lugar, resumo: Resumo, vetor: &Vetor) -> Result<(), Falha> {
-        self.conexao
+    fn write(
+        &mut self,
+        slot: Slot,
+        fingerprint: Fingerprint,
+        vector: &Vector,
+    ) -> Result<(), Failure> {
+        self.connection
             .prepare_cached(
                 "INSERT OR REPLACE INTO vetor (item, parte, receita, resumo, numeros)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
             )?
             .execute(params![
-                lugar.item.bytes(),
-                lugar.parte.codigo(),
-                RECEITA,
-                resumo,
-                vetor.em_bytes()
+                slot.item.bytes(),
+                slot.part.code(),
+                RECIPE,
+                fingerprint,
+                vector.to_bytes()
             ])?;
         Ok(())
     }
 
-    fn apagar(&mut self, lugares: &[Lugar]) -> Result<(), Falha> {
-        let transacao = self
-            .conexao
+    fn delete(&mut self, slots: &[Slot]) -> Result<(), Failure> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for lugar in lugares {
-            transacao
+        for slot in slots {
+            transaction
                 .prepare_cached("DELETE FROM vetor WHERE item = ?1 AND parte = ?2")?
-                .execute(params![lugar.item.bytes(), lugar.parte.codigo()])?;
+                .execute(params![slot.item.bytes(), slot.part.code()])?;
         }
-        transacao.commit()?;
+        transaction.commit()?;
         Ok(())
     }
 }
 
-pub(crate) fn conectar(biblioteca: &Path) -> Result<Connection, Falha> {
-    let mut conexao = Connection::open(biblioteca.join("vetores.db"))?;
-    conexao.busy_timeout(ESPERA)?;
-    conexao.execute_batch(
+pub(crate) fn connect(library: &Path) -> Result<Connection, Failure> {
+    let mut connection = Connection::open(library.join("vetores.db"))?;
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    connection.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA cache_size = -2048;
          PRAGMA mmap_size = 0;",
     )?;
-    preparar_tabelas(&mut conexao)?;
-    Ok(conexao)
+    prepare_tables(&mut connection)?;
+    Ok(connection)
 }
 
-fn preparar_tabelas(conexao: &mut Connection) -> Result<(), Falha> {
-    let transacao = conexao.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let formato: u32 = transacao.query_row("PRAGMA user_version", [], |linha| linha.get(0))?;
-    if formato != FORMATO {
-        transacao.execute_batch(&format!(
+fn prepare_tables(connection: &mut Connection) -> Result<(), Failure> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: u32 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version != SCHEMA_VERSION {
+        transaction.execute_batch(&format!(
             "DROP TABLE IF EXISTS vetor;
              DROP TABLE IF EXISTS pendente;
              DROP TABLE IF EXISTS danificado;
@@ -154,96 +164,96 @@ fn preparar_tabelas(conexao: &mut Connection) -> Result<(), Falha> {
                  motivo TEXT NOT NULL,
                  PRIMARY KEY (item, parte)
              ) STRICT;
-             PRAGMA user_version = {FORMATO};"
+             PRAGMA user_version = {SCHEMA_VERSION};"
         ))?;
     }
-    transacao.commit()?;
+    transaction.commit()?;
     Ok(())
 }
 
-impl From<rusqlite::Error> for Falha {
-    fn from(causa: rusqlite::Error) -> Self {
-        Self::Banco(causa.to_string())
+impl From<rusqlite::Error> for Failure {
+    fn from(cause: rusqlite::Error) -> Self {
+        Self::Database(cause.to_string())
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
-    use crate::vector::NUMEROS;
+    use crate::vector::DIMENSIONS;
 
-    fn vetor(semente: f32) -> Vetor {
-        let numeros: Vec<f32> = (0..NUMEROS).map(|i| (i as f32 * semente).sin()).collect();
-        Vetor::novo(&numeros).expect("a onda é um vetor válido")
+    fn vector(seed: f32) -> Vector {
+        let numbers: Vec<f32> = (0..DIMENSIONS).map(|i| (i as f32 * seed).sin()).collect();
+        Vector::new(&numbers).expect("a onda é um vetor válido")
     }
 
-    fn lugares(vetores: &Vetores) -> Vec<Lugar> {
-        let mut lugares = Vec::new();
-        vetores
-            .ler_todos(&mut |lugar, _| lugares.push(lugar))
+    fn slots(vectors: &SqliteVectors) -> Vec<Slot> {
+        let mut slots = Vec::new();
+        vectors
+            .read_all(&mut |slot, _| slots.push(slot))
             .expect("o banco de teste pode ser lido");
-        lugares
+        slots
     }
 
-    fn aparencia(numero: u8) -> Lugar {
-        Lugar {
-            item: Identidade::from([numero; 16]),
-            parte: Parte::Aparencia,
+    fn appearance(number: u8) -> Slot {
+        Slot {
+            item: ItemKey::from([number; 16]),
+            part: Part::Appearance,
         }
     }
 
     #[test]
-    fn o_que_foi_gravado_volta_igual_depois_de_reabrir() {
-        let pasta = tempfile::tempdir().unwrap();
-        let lugar = aparencia(7);
-        let mut vetores = Vetores::abrir(pasta.path()).unwrap();
-        vetores.gravar(lugar, [1; 32], &vetor(0.1)).unwrap();
-        vetores.gravar(lugar, [2; 32], &vetor(0.2)).unwrap();
-        drop(vetores);
-        let vetores = Vetores::abrir(pasta.path()).unwrap();
-        assert_eq!(vetores.ler(lugar).unwrap(), Some(vetor(0.2)));
-        assert_eq!(vetores.resumo(lugar).unwrap(), Some([2; 32]));
-        assert_eq!(lugares(&vetores), [lugar]);
+    fn what_was_written_comes_back_the_same_after_reopening() {
+        let folder = tempfile::tempdir().unwrap();
+        let slot = appearance(7);
+        let mut vectors = SqliteVectors::open(folder.path()).unwrap();
+        vectors.write(slot, [1; 32], &vector(0.1)).unwrap();
+        vectors.write(slot, [2; 32], &vector(0.2)).unwrap();
+        drop(vectors);
+        let vectors = SqliteVectors::open(folder.path()).unwrap();
+        assert_eq!(vectors.read(slot).unwrap(), Some(vector(0.2)));
+        assert_eq!(vectors.fingerprint(slot).unwrap(), Some([2; 32]));
+        assert_eq!(slots(&vectors), [slot]);
     }
 
     #[test]
-    fn aparencia_e_descricao_do_mesmo_item_convivem() {
-        let pasta = tempfile::tempdir().unwrap();
-        let mut vetores = Vetores::abrir(pasta.path()).unwrap();
-        let foto = aparencia(1);
-        let nota = Lugar {
-            parte: Parte::Descricao,
-            ..foto
+    fn appearance_and_description_of_the_same_item_coexist() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut vectors = SqliteVectors::open(folder.path()).unwrap();
+        let photo = appearance(1);
+        let score = Slot {
+            part: Part::Description,
+            ..photo
         };
-        vetores.gravar(foto, [0; 32], &vetor(0.1)).unwrap();
-        vetores.gravar(nota, [0; 32], &vetor(0.2)).unwrap();
-        vetores.apagar(&[nota, aparencia(9)]).unwrap();
-        assert_eq!(lugares(&vetores), [foto]);
+        vectors.write(photo, [0; 32], &vector(0.1)).unwrap();
+        vectors.write(score, [0; 32], &vector(0.2)).unwrap();
+        vectors.delete(&[score, appearance(9)]).unwrap();
+        assert_eq!(slots(&vectors), [photo]);
     }
 
     #[test]
-    fn vetor_feito_por_outro_modelo_nao_entra_na_comparacao() {
-        let pasta = tempfile::tempdir().unwrap();
-        let lugar = aparencia(7);
-        let mut vetores = Vetores::abrir(pasta.path()).unwrap();
-        vetores.gravar(lugar, [0; 32], &vetor(0.1)).unwrap();
-        vetores
-            .conexao
+    fn a_vector_made_by_another_model_is_left_out_of_the_comparison() {
+        let folder = tempfile::tempdir().unwrap();
+        let slot = appearance(7);
+        let mut vectors = SqliteVectors::open(folder.path()).unwrap();
+        vectors.write(slot, [0; 32], &vector(0.1)).unwrap();
+        vectors
+            .connection
             .execute("UPDATE vetor SET receita = 0", [])
             .unwrap();
-        assert!(lugares(&vetores).is_empty());
-        assert_eq!(vetores.ler(lugar).unwrap(), None);
+        assert!(slots(&vectors).is_empty());
+        assert_eq!(vectors.read(slot).unwrap(), None);
     }
 
     #[test]
-    fn banco_de_um_formato_antigo_e_refeito() {
-        let pasta = tempfile::tempdir().unwrap();
-        Connection::open(pasta.path().join("vetores.db"))
+    fn a_database_in_an_old_format_is_rebuilt() {
+        let folder = tempfile::tempdir().unwrap();
+        Connection::open(folder.path().join("vetores.db"))
             .unwrap()
             .execute_batch("CREATE TABLE vetor (item BLOB PRIMARY KEY, receita, numeros)")
             .unwrap();
-        let mut vetores = Vetores::abrir(pasta.path()).unwrap();
-        vetores.gravar(aparencia(1), [0; 32], &vetor(0.1)).unwrap();
-        assert_eq!(lugares(&vetores), [aparencia(1)]);
+        let mut vectors = SqliteVectors::open(folder.path()).unwrap();
+        vectors.write(appearance(1), [0; 32], &vector(0.1)).unwrap();
+        assert_eq!(slots(&vectors), [appearance(1)]);
     }
 }
