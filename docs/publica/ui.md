@@ -374,10 +374,10 @@ impl Render for Barra {
 
 | Ação | Tecla | Quem já responde |
 | :- | :- | :- |
-| `Fechar` | Esc | `Menu`, `Dialogo`, `Previa`, `Seletor`, `Busca`, a `Moldura` com algo por cima, e o `Mosaico` com itens escolhidos |
+| `Fechar` | Esc | `Menu`, `Dialogo`, `Previa`, `Seletor`, `Busca`, a `Moldura` com algo por cima, o `CampoComSugestoes` com a lista aberta, e o `Mosaico` com itens escolhidos |
 | `Procurar` | ⌘F | Ninguém: o app chama `Busca::chamar` |
 | `Avancar`, `Voltar` | Tab, shift Tab | O Rookery, que leva o foco à peça seguinte ou à anterior |
-| `Confirmar` | Enter no `Campo`, ⌘Enter na `AreaDeTexto` | O campo, que avisa com `EventoDoCampo::Confirmou`, e o `Dialogo` em volta dele |
+| `Confirmar` | Enter no `Campo`, ⌘Enter na `AreaDeTexto` | O campo, que avisa com `EventoDoCampo::Confirmou`, e o `Dialogo` em volta dele. No `CampoComSugestoes`, o aviso é `EventoDasSugestoes::Confirmou`; com uma opção em destaque, o Enter só escolhe a opção, e o `Dialogo` não confirma |
 | `EscolherTudo` | ⌘A em um campo ou no mosaico | O campo ou o mosaico |
 | `Copiar`, `Recortar`, `Colar` | ⌘C, ⌘X, ⌘V em um campo | O campo |
 | `Desfazer`, `Refazer` | ⌘Z, shift ⌘Z em um campo | O campo |
