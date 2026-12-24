@@ -9,7 +9,10 @@ use rookery_ui::{
     Resposta, Seletor,
 };
 
-use crate::apoio::{Diario, arvore, clicar, montar, teclar};
+use crate::apoio::{
+    Diario, arvore, arvore_do_ultimo_quadro, clicar, montar, montar_sem_leitor, quadros_pedidos,
+    teclar,
+};
 
 fn entradas(diario: &Diario) -> Vec<Entrada> {
     vec![
@@ -254,8 +257,14 @@ fn dialogo_que_apaga_comeca_no_cancelar_e_enter_no_campo_nao_apaga(cx: &mut Test
 }
 
 fn com_avisos(cx: &mut TestAppContext) -> (Entity<Avisos>, &mut VisualTestContext) {
+    let (avisos, cx) = com_avisos_sem_leitor(cx);
+    cx.simulate_accessibility_activation();
+    (avisos, cx)
+}
+
+fn com_avisos_sem_leitor(cx: &mut TestAppContext) -> (Entity<Avisos>, &mut VisualTestContext) {
     let mut guardados = None;
-    let cx = montar(cx, |_, cx| {
+    let cx = montar_sem_leitor(cx, |_, cx| {
         let avisos = cx.new(Avisos::novos);
         guardados = Some(avisos.clone());
         Box::new(move |_, _| div().size_full().child(avisos.clone()))
@@ -321,4 +330,78 @@ fn andamento_fica_ate_o_app_trocar_e_erro_usa_papel_de_alerta(cx: &mut TestAppCo
     arvore(cx).no("ProgressIndicator", "Importando");
     mostrar(&avisos, Aviso::erro("O disco está cheio"), cx);
     arvore(cx).no("Alert", "O disco está cheio");
+}
+
+fn dito_ao_mostrar(
+    avisos: &Entity<Avisos>,
+    aviso: Aviso,
+    papel: &str,
+    frase: &str,
+    cx: &mut VisualTestContext,
+) -> String {
+    mostrar(avisos, aviso, cx);
+    let dito = arvore_do_ultimo_quadro(cx)
+        .no(papel, frase)
+        .valor()
+        .to_owned();
+    quadros_pedidos(cx);
+    assert_eq!(quadros_pedidos(cx), 0, "o aviso parado pede quadros");
+    let depois = arvore_do_ultimo_quadro(cx).no(papel, frase);
+    assert_eq!(depois.valor(), "", "a frase ficou para ser lida outra vez");
+    dito
+}
+
+#[gpui::test]
+fn o_leitor_de_tela_diz_cada_aviso_uma_vez(cx: &mut TestAppContext) {
+    let (avisos, cx) = com_avisos(cx);
+    for _ in 0..2 {
+        let aviso = Aviso::novo("Item apagado").oferecer("Desfazer", |_, _| {});
+        let dito = dito_ao_mostrar(&avisos, aviso, "Status", "Item apagado", cx);
+        assert_eq!(dito, "Item apagado. Desfazer");
+    }
+    let erro = Aviso::erro("O disco está cheio.");
+    let dito = dito_ao_mostrar(&avisos, erro, "Alert", "O disco está cheio.", cx);
+    assert_eq!(dito, "O disco está cheio.");
+}
+
+#[gpui::test]
+fn o_leitor_de_tela_diz_so_o_comeco_e_o_fim_do_andamento(cx: &mut TestAppContext) {
+    let (avisos, cx) = com_avisos(cx);
+    let passo = |frase: &'static str, fracao| Aviso::andamento(frase, fracao);
+    let mut ditos = Vec::new();
+    for (frase, aviso) in [
+        ("Guardando 1 de 3", passo("Guardando 1 de 3", 0.3)),
+        ("Guardando 2 de 3", passo("Guardando 2 de 3", 0.6)),
+        ("3 guardados", Aviso::novo("3 guardados")),
+        ("Guardando 1 de 2", passo("Guardando 1 de 2", 0.5)),
+    ] {
+        ditos.push(dito_ao_mostrar(&avisos, aviso, "Status", frase, cx));
+    }
+    assert_eq!(
+        ditos,
+        ["Guardando 1 de 3", "", "3 guardados", "Guardando 1 de 2"]
+    );
+}
+
+#[gpui::test]
+fn andamento_que_anda_antes_do_primeiro_quadro_ainda_e_dito(cx: &mut TestAppContext) {
+    let (avisos, cx) = com_avisos(cx);
+    cx.update(|janela, cx| {
+        avisos.update(cx, |avisos, cx| {
+            avisos.mostrar(Aviso::andamento("Guardando 1 de 3", 0.3), janela, cx);
+            avisos.mostrar(Aviso::andamento("Guardando 2 de 3", 0.6), janela, cx);
+        });
+    });
+    let arvore = arvore_do_ultimo_quadro(cx);
+    assert_eq!(
+        arvore.no("Status", "Guardando 2 de 3").valor(),
+        "Guardando 2 de 3"
+    );
+}
+
+#[gpui::test]
+fn sem_leitor_de_tela_o_aviso_nao_pede_quadro_a_mais(cx: &mut TestAppContext) {
+    let (avisos, cx) = com_avisos_sem_leitor(cx);
+    mostrar(&avisos, Aviso::novo("Item apagado"), cx);
+    assert_eq!(quadros_pedidos(cx), 0);
 }
