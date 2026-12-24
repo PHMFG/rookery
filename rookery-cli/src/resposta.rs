@@ -151,10 +151,11 @@ impl From<Erro> for Falha {
             Erro::BibliotecaNaoEncontrada { .. } => Codigo::BibliotecaNaoEncontrada,
             Erro::BibliotecaEmUso => Codigo::BibliotecaEmUso,
             Erro::DiscoCheio { .. } => Codigo::DiscoCheio,
-            Erro::ItemInexistente | Erro::PastaInexistente | Erro::EtiquetaInexistente => {
-                Codigo::NaoExiste
-            }
-            Erro::NomeVazio => Codigo::UsoErrado,
+            Erro::ItemInexistente
+            | Erro::PastaInexistente
+            | Erro::EtiquetaInexistente
+            | Erro::AnotacaoInexistente => Codigo::NaoExiste,
+            Erro::NomeVazio | Erro::AnotacaoVazia => Codigo::UsoErrado,
             Erro::PastaOcupada { .. }
             | Erro::CopiaDentroDaBiblioteca
             | Erro::PastaDentroDela

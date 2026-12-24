@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Bounds, Context, Entity, Focusable, InteractiveElement, Modifiers, ParentElement,
-    Pixels, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Bounds, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
+    ParentElement, Pixels, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_tokens::neutro;
 use rookery_ui::{Acervo, Legenda, Mosaico, Quadro, Selecao, Vista};
@@ -198,4 +198,28 @@ fn na_grade_a_legenda_abre_espaco_e_o_leitor_de_tela_diz_os_itens(cx: &mut TestA
     assert_eq!(de_baixo.top() - de_cima.bottom(), px(12.0 + 4.0 + 16.0));
     let arvore = arvore(cx);
     assert!(arvore.no("ListBoxOption", "Item 2").aceita("Click"));
+}
+
+#[gpui::test]
+fn na_grade_o_retangulo_escolhe_so_os_quadros_que_toca(cx: &mut TestAppContext) {
+    let (mosaico, cx) = com_mosaico(cx);
+    mudar(&mosaico, cx, |mosaico, cx| {
+        mosaico.trocar_vista(Vista::Grade, cx);
+        mosaico.mostrar_legendas(Legenda::Visivel, cx);
+    });
+    let visiveis = a_vista(&mosaico, cx);
+    let (primeiro, ultimo) = (visiveis[0].1, visiveis[4].1);
+    let sem_teclas = Modifiers::default();
+    let vao = primeiro.origin - point(px(6.0), px(6.0));
+    cx.simulate_mouse_down(vao, MouseButton::Left, sem_teclas);
+    cx.simulate_mouse_move(ultimo.center(), MouseButton::Left, sem_teclas);
+    cx.simulate_mouse_up(ultimo.center(), MouseButton::Left, sem_teclas);
+    let tocados: Vec<usize> = visiveis
+        .iter()
+        .filter(|(_, foto)| foto.left() < ultimo.center().x && foto.top() < ultimo.center().y)
+        .map(|(indice, _)| *indice)
+        .collect();
+    let escolhidos: Vec<usize> = cx.update(|_, cx| mosaico.read(cx).selecao().indices().collect());
+    assert_eq!(escolhidos, tocados);
+    assert_eq!(escolhidos, [0, 1, 3, 4]);
 }

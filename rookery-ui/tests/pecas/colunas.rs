@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, Modifiers, ParentElement, Pixels,
-    Point, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
+    ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_tokens::neutro;
 use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Selecao, Vista};
@@ -199,4 +199,29 @@ fn tirar_as_colunas_no_fim_da_lista_nao_passa_do_fim(cx: &mut TestAppContext) {
         (mosaico.rolagem(), mosaico.rolagem_maxima())
     });
     assert_eq!(rolagem, maxima);
+}
+
+#[gpui::test]
+fn com_o_cabecalho_o_retangulo_escolhe_as_linhas_que_toca(cx: &mut TestAppContext) {
+    let (mosaico, cx) = em_lista(cx);
+    let canto = lugar(cx, "mosaico").origin;
+    for primeira in [1, 101] {
+        mudar(&mosaico, cx, |mosaico, cx| {
+            mosaico.rolar_ate((primeira - 1) as f64 * LINHA, cx);
+        });
+        let na_linha = |indice: usize, x: f32, cx: &mut VisualTestContext| {
+            let foto = cx.update(|_, cx| mosaico.read(cx).foto(indice));
+            let foto = foto.expect("a linha está na tela").origem();
+            point(canto.x + px(x), foto.center().y)
+        };
+        let (de, ate) = (
+            na_linha(primeira, 5.0, cx),
+            na_linha(primeira + 2, 300.0, cx),
+        );
+        cx.simulate_mouse_down(de, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(ate, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(ate, MouseButton::Left, Modifiers::default());
+        let tocadas: Vec<usize> = (primeira..=primeira + 2).collect();
+        assert_eq!(escolhidos(&mosaico, cx), tocadas);
+    }
 }

@@ -22,6 +22,11 @@ const TABELA_DAS_MINIATURAS: &str = "CREATE TABLE IF NOT EXISTS miniaturas.minia
      dados BLOB NOT NULL
  ) STRICT";
 
+pub(crate) const TABELA_DAS_ASSINATURAS: &str = "CREATE TABLE IF NOT EXISTS miniaturas.assinatura (
+     impressao BLOB PRIMARY KEY NOT NULL REFERENCES miniatura (impressao) ON DELETE CASCADE,
+     dados BLOB NOT NULL
+ ) STRICT, WITHOUT ROWID";
+
 pub(crate) type Uso = Arc<File>;
 
 pub(crate) fn caminho_do_banco(pasta: &Path) -> PathBuf {
@@ -158,7 +163,10 @@ pub(crate) fn preparar_miniaturas(conexao: &Connection) -> Result<(), Erro> {
          PRAGMA miniaturas.journal_mode = WAL;",
     )?;
     conexao.execute_batch(TABELA_DAS_MINIATURAS)?;
-    Ok(())
+    match conexao.execute_batch(TABELA_DAS_ASSINATURAS) {
+        Err(causa) if !esta_danificado(&causa) => Err(causa.into()),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn marcar_uso(pasta: &Path) -> Result<Uso, Erro> {
