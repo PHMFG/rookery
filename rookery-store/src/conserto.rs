@@ -52,8 +52,11 @@ pub fn consertar(
         });
     }
     let danificado = exame.problemas.contains(&Problema::BancoDanificado);
+    let nao_nasceu = Problema::FormatoAntigo { versao: 0 };
     let mut copia = if danificado {
         Some(voltar_a_uma_copia(pasta)?)
+    } else if exame.problemas.contains(&nao_nasceu) {
+        None
     } else {
         Some(guardar_o_atual(pasta, "antes-do-conserto")?)
     };
