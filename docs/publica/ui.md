@@ -273,6 +273,36 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
 }
 ```
 
+`acao` põe os botões da placa embaixo, na linha do nome. `no_canto` põe um no canto de cima, na linha dos três botões da janela, que é o lugar de recolher a barra. Na janela compacta, a placa tem uma linha só, e o botão do canto fica no fim dela.
+
+Quando a barra se recolhe, a placa vai junto, e o botão some com ela. Enquanto a placa não aparece, mostre o mesmo botão nas ferramentas:
+
+```no_run
+use gpui::{App, ClickEvent, IntoElement, Window, div};
+use rookery_ui::{BotaoDeIcone, Coluna, Icone, Moldura, Onde, Placa, PorCima, Quebra};
+
+fn placa_a_vista(quebra: Quebra, lateral: Coluna, por_cima: PorCima) -> bool {
+    match quebra {
+        Quebra::Compacta => true,
+        Quebra::Estreita => por_cima == PorCima::Barra,
+        Quebra::Media | Quebra::Larga => lateral == Coluna::Aberta,
+    }
+}
+
+fn janela(
+    a_vista: bool,
+    recolher: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let placa = Placa::nova("exemplo");
+    let botao = BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(recolher);
+    if a_vista {
+        Moldura::nova(placa.no_canto(botao.onde(Onde::Placa)), div())
+    } else {
+        Moldura::nova(placa, div()).ferramenta(botao)
+    }
+}
+```
+
 A moldura guarda o lugar dos três botões da janela, e eles ficam por cima da placa. Para isso, a barra de título precisa ser transparente. Com `WindowOptions::default()`, aparece a barra do macOS e sobra um buraco:
 
 ```no_run
@@ -289,6 +319,8 @@ fn opcoes_da_janela() -> WindowOptions {
     }
 }
 ```
+
+Com um botão no canto da placa, use 19 no lugar de 15: o meio dos botões da janela fica na altura do meio dele.
 
 `coluna_lateral` e `coluna_do_inspetor` recebem uma `Coluna`, aberta ou recolhida, para um botão do app esconder a coluna em janela larga. A borda do painel desliza até o novo lugar. `Ramo` guarda as pastas de dentro: com a `Dobra` aberta, elas descem abaixo da pasta, e com ela fechada, somem.
 

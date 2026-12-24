@@ -598,6 +598,7 @@ impl Paleta {
 pub struct Placa { .. }
 impl Placa {
     pub fn nova(nome: impl Into<SharedString>) -> Self;
+    pub fn no_canto(mut self, botao: impl IntoElement) -> Self;
     pub fn acao(mut self, botao: impl IntoElement) -> Self;
 }
 
