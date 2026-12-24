@@ -169,6 +169,16 @@ fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
     let miniaturas = relato["data"]["thumbnails_backup"].as_str().unwrap();
     assert_eq!(fs::read(miniaturas).unwrap(), [9; 20_000]);
 
+    Connection::open(casa.biblioteca().join("miniaturas.db"))
+        .and_then(|conexao| {
+            let sem_dono = "INSERT INTO miniatura VALUES (zeroblob(32), x'FFD8FF')";
+            conexao.execute(sem_dono, [])
+        })
+        .unwrap();
+    let feito = escrito(&["repair"]);
+    let frase = "1 miniatura sem original ficou guardada";
+    assert!(feito.contains(frase), "{feito}");
+
     fs::remove_file(&banco).unwrap();
     let (_, relato) = casa.json(&["repair", "--dry-run"]);
     let volta = &relato["data"]["restored"];

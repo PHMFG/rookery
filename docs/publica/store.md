@@ -403,6 +403,8 @@ Miniaturas danificadas são refeitas a partir dos arquivos. As antigas vão para
 
 Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
 
+Quando o banco volta de uma cópia, pode sobrar a miniatura de uma foto que ele não conhece mais. Se o original estiver na pasta, a foto volta para Recuperados com a miniatura que já tinha. Se não estiver, `consertar` guarda a miniatura como imagem em uma pasta dentro de `copias/`, e `miniaturas_salvas` diz onde e quantas são. Mostre isso à pessoa: pode ser tudo o que restou da foto.
+
 `RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `consertar` volta a essa cópia e guarda o banco vazio.
 
 `volta` diz de onde veio o banco quando `consertar` precisa trocá-lo. `Volta::Copia` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Volta::CopiaVazia` e `Volta::BancoNovo` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Efeito::Simular`, `volta` diz o que aconteceria.
