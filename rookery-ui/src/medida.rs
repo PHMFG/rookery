@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::{BoxShadow, px};
-use rookery_tokens::Cor;
+use rookery_tokens::{Cor, espaco};
 
 use crate::aparencia::tinta;
 
@@ -15,6 +15,7 @@ pub(crate) const ALTURA_DA_PROPRIEDADE: f32 = 24.0;
 pub(crate) const ALTURA_DO_AJUSTE: f32 = 50.0;
 pub(crate) const ALTURA_DA_LEGENDA: f32 = 16.0;
 pub(crate) const RECUO_DO_SEGUNDO_NIVEL: f32 = 20.0;
+pub(crate) const RECUO_DO_CANTO: f32 = espaco::E4;
 
 pub(crate) const FLUTUANTE_MINIMA: f32 = 180.0;
 pub(crate) const FLUTUANTE_MAXIMA: f32 = 320.0;

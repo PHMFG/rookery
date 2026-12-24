@@ -8,6 +8,7 @@ mod documentacao;
 mod movimentos;
 #[path = "../../src/pecas/mod.rs"]
 mod pecas;
+mod selos;
 mod tiras;
 
 use std::path::{Path, PathBuf};
@@ -16,23 +17,27 @@ use std::time::Duration;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
-    ParentElement, Render, Styled, Window, div, px, size,
+    MouseMoveEvent, ParentElement, Pixels, PlatformInput, Point, Render, Styled, Window, div,
+    point, px, size,
 };
 use image::RgbaImage;
 use rookery_tokens::{Marca, Modo, espaco};
 use rookery_ui::{
-    Aviso, Avisos, Botao, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone, ItemDeMenu,
-    Legenda, Menu, Mosaico, Movimento, Natureza, Selecao, Vista, iniciar, tinta, trocar_movimento,
+    Aviso, Avisos, Botao, BotaoDeIcone, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone,
+    ItemDeMenu, Legenda, Menu, Mosaico, Movimento, Natureza, Selecao, Vista, iniciar, tinta,
+    trocar_movimento,
 };
 
 use movimentos::Movimentos;
 use movimentos::fotos::Aves;
 use pecas::{Assunto, Exemplo, Pecas};
+use selos::ComSelos;
 
 const PEDIDO: &str = "--retratar";
 const DOCUMENTACAO: &str = "--documentar";
 const CRONOMETRO: &str = "--cronometrar";
 const ATE_EXPLICAR: Duration = Duration::from_secs(6);
+const NO_TUIUIU: Point<Pixels> = point(px(260.0), px(230.0));
 const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 
 struct Fundo {
@@ -104,6 +109,22 @@ fn com_aves(janela: &mut Window, cx: &mut App, vista: Vista) -> AnyView {
     mosaico.into()
 }
 
+fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
+    let mosaico = cx.new(|cx| {
+        let mut mosaico = Mosaico::novo(ComSelos::novas(18), cx).com_acoes(|_, _| {
+            vec![
+                BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito"),
+                BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações"),
+            ]
+        });
+        mosaico.mostrar_legendas(Legenda::Visivel, cx);
+        mosaico.trocar_selecao(Selecao::so(1), cx);
+        mosaico
+    });
+    mosaico.focus_handle(cx).focus(janela, cx);
+    mosaico.into()
+}
+
 fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
     let avisos = cx.new(Avisos::novos);
     avisos.update(cx, |avisos, cx| {
@@ -134,7 +155,15 @@ fn retratar(
 }
 
 fn fotografar(
+    tamanho: (f32, f32),
+    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+) -> Vec<(RgbaImage, &'static str)> {
+    fotografar_apontando(tamanho, None, montar)
+}
+
+fn fotografar_apontando(
     (largura, altura): (f32, f32),
+    mouse: Option<Point<Pixels>>,
     montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) -> Vec<(RgbaImage, &'static str)> {
     let mut cx = sem_janela();
@@ -154,6 +183,17 @@ fn fotografar(
             cx.run_until_parked();
             cx.advance_clock(ATE_EXPLICAR);
             cx.run_until_parked();
+            if let Some(position) = mouse {
+                let movimento = MouseMoveEvent {
+                    position,
+                    ..MouseMoveEvent::default()
+                };
+                cx.update_window(janela.into(), |_, janela, cx| {
+                    janela.dispatch_event(PlatformInput::MouseMove(movimento), cx);
+                })
+                .expect("a janela sem tela está aberta");
+                cx.run_until_parked();
+            }
             let imagem = cx
                 .capture_screenshot(janela.into())
                 .expect("a placa de vídeo desenha");
@@ -186,6 +226,11 @@ fn main() {
     retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
+    for (imagem, sufixo) in fotografar_apontando((640.0, 480.0), Some(NO_TUIUIU), com_selos) {
+        imagem
+            .save(pasta.join(format!("selos-{sufixo}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
     retratar(&pasta, "grade", (640.0, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Grade)
     });

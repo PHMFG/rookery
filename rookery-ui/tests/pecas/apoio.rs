@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent,
-    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Render,
-    Styled, TestAppContext, VisualTestContext, Window, div, px,
+    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, Styled, TestAppContext, VisualTestContext, Window, div, px,
 };
 use rookery_tokens::{Marca, Modo};
 use rookery_ui::Movimento;
@@ -138,22 +138,28 @@ pub fn clicar(cx: &mut VisualTestContext, marca: &'static str) {
 }
 
 pub fn clicar_vezes(cx: &mut VisualTestContext, marca: &'static str, vezes: usize) {
-    let position = lugar(cx, marca).center();
-    for click_count in 1..=vezes {
-        cx.simulate_event(MouseDownEvent {
-            position,
-            modifiers: Modifiers::default(),
-            button: MouseButton::Left,
-            click_count,
-            first_mouse: false,
-        });
-        cx.simulate_event(MouseUpEvent {
-            position,
-            modifiers: Modifiers::default(),
-            button: MouseButton::Left,
-            click_count,
-        });
-    }
+    let ponto = lugar(cx, marca).center();
+    clicar_em(cx, ponto, vezes);
+}
+
+pub fn clicar_em(cx: &mut VisualTestContext, position: Point<Pixels>, vezes: usize) {
+    (1..=vezes).for_each(|vez| so_o_clique(cx, position, vez));
+}
+
+pub fn so_o_clique(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    cx.simulate_event(MouseDownEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count,
+        first_mouse: false,
+    });
+    cx.simulate_event(MouseUpEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count,
+    });
 }
 
 #[derive(Clone, Debug)]
