@@ -260,7 +260,7 @@ Os `itens` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais a
 
 A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `repetidos` pode mostrar só os `Iguais`, e `preparar_repetidos` responde com `Erro::Banco`. `rookery repair` refaz esse arquivo a partir dos originais.
 
-**`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. A mesma foto em HEIC e em JPEG pode não ser achada quando usa cores amplas, como o Display P3 do iPhone. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
+**`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
 
 Para achar imagens de assunto parecido, e não cópias, use `parecidos`, do `rookery-search`.
 
@@ -354,6 +354,8 @@ if !exame.tudo_bem() {
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 
 `refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.
+
+**Miniaturas feitas até a `v0.1.1`.** Elas ignoravam o perfil de cor do arquivo, então as fotos em Display P3, como as do iPhone, ficaram com a cor um pouco errada. As miniaturas guardadas continuam assim: o Rookery não refaz nada sozinho. Para corrigir, chame `refazer_miniaturas(Quais::Todas, …)` uma vez, ou rode `rookery rebuild`. Isso lê todos os arquivos e refaz a miniatura, a cor média, os tons e a assinatura visual de cada um. Até lá, a mesma foto guardada antes e depois da atualização pode não aparecer em `repetidos`.
 
 `copiar_o_dia` guarda o banco uma vez por dia. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
 

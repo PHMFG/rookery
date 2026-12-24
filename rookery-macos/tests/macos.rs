@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::Duration;
 
-use rookery_macos::{Falha, desenhar, texto_do_pdf};
+use rookery_macos::{Falha, desenhar, pintar, texto_do_pdf};
 
 fn pdf(frase: &str) -> Vec<u8> {
     let desenho = format!("BT /F1 24 Tf 40 100 Td ({frase}) Tj ET");
@@ -45,6 +45,19 @@ fn o_texto_e_a_primeira_pagina_do_pdf_saem() {
 }
 
 #[test]
+fn a_pintura_traz_os_pontos_da_pagina_em_srgb() {
+    let pasta = tempfile::tempdir().unwrap();
+    let origem = pasta.path().join("receita.pdf");
+    fs::write(&origem, pdf("Bolo de cenoura")).unwrap();
+    let pintura = pintar(&origem, 256, Duration::from_secs(20)).unwrap();
+    assert_eq!((pintura.largura, pintura.altura), (256, 128));
+    let (pontos, sobra) = pintura.rgba.as_chunks::<4>();
+    assert_eq!((pontos.len(), sobra.len()), (256 * 128, 0));
+    assert_eq!(pontos[256 * 64 + 5], [255; 4]);
+    assert!(pontos.iter().any(|[vermelho, ..]| *vermelho < 90));
+}
+
+#[test]
 fn arquivo_que_o_macos_nao_conhece_vira_falha() {
     let pasta = tempfile::tempdir().unwrap();
     let origem = pasta.path().join("nada.xyz");
@@ -54,4 +67,6 @@ fn arquivo_que_o_macos_nao_conhece_vira_falha() {
     let falha = desenhar(&origem, &destino, 256, Duration::from_secs(20)).unwrap_err();
     assert!(matches!(falha, Falha::SemPrevia(_)), "{falha}");
     assert!(!destino.exists());
+    let falha = pintar(&origem, 256, Duration::from_secs(20)).unwrap_err();
+    assert!(matches!(falha, Falha::SemPrevia(_)), "{falha}");
 }
