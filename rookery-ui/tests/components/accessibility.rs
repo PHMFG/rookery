@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, Entity, IntoElement, ParentElement, Point, Render, Styled,
     TestAppContext, VisualTestContext, Window, div, point, px,
 };
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{
     Abas, Abertura, Acervo, AmostraDeCor, Arco, AreaDeSoltar, AreaDeTexto, Aviso, Avisos,
     BarraDeRolagem, Botao, BotaoDeIcone, Busca, Campo, CampoComSugestoes, CampoNumerico, Canto,
@@ -87,8 +87,8 @@ const EXAMES: &[Exame] = &[
         preparo: |_, _| {
             fixa(|| {
                 div()
-                    .child(AmostraDeCor::nova("a", neutro::N300))
-                    .child(Paleta::nova("p", [neutro::N0, neutro::N900]))
+                    .child(AmostraDeCor::nova("a", neutral::N300))
+                    .child(Paleta::nova("p", [neutral::N0, neutral::N900]))
             })
         },
         paradas: &[
@@ -243,7 +243,7 @@ const EXAMES: &[Exame] = &[
         preparo: |_, cx| {
             let visor = cx.new(|cx| {
                 let mut visor = Visor::novo(cx);
-                let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), 0.75);
+                let foto = Foto::nova("gralha", neutral::N300, Bounds::default(), 0.75);
                 visor.mostrar(foto, || None, cx);
                 visor
             });
@@ -318,8 +318,8 @@ const EXAMES: &[Exame] = &[
         preparo: |_, _| {
             fixa(|| {
                 Fila::nova("f", Eixo::Deitado)
-                    .peca("a", neutro::N100, Botao::novo("a", "Um"))
-                    .peca("b", neutro::N100, Botao::novo("b", "Dois"))
+                    .peca("a", neutral::N100, Botao::novo("a", "Um"))
+                    .peca("b", neutral::N100, Botao::novo("b", "Dois"))
             })
         },
         paradas: &[("Button", "Um"), ("Button", "Dois")],
@@ -346,7 +346,7 @@ const EXAMES: &[Exame] = &[
         preparo: |janela, cx| {
             let previa = cx.new(Previa::nova);
             previa.update(cx, |previa, cx| {
-                let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), 0.75);
+                let foto = Foto::nova("gralha", neutral::N300, Bounds::default(), 0.75);
                 previa.abrir(foto, janela, cx);
             });
             viva(previa)
@@ -361,7 +361,7 @@ const EXAMES: &[Exame] = &[
             Box::new(move |_, _| {
                 div()
                     .size(px(300.0))
-                    .child(Chao::novo(|tema| tema.fundo.painel))
+                    .child(Chao::novo(|tema| tema.background.panel))
                     .child(palco.clone())
                     .into_any_element()
             })
@@ -372,8 +372,8 @@ const EXAMES: &[Exame] = &[
         peca: "Abertura, Arco, Canto, Fio, Murmurio e Trinado",
         preparo: |_, _| {
             fixa(|| {
-                let cores = [neutro::N300, neutro::N500, neutro::N700];
-                let faixas = [neutro::N100, neutro::N300, neutro::N500, neutro::N700];
+                let cores = [neutral::N300, neutral::N500, neutral::N700];
+                let faixas = [neutral::N100, neutral::N300, neutral::N500, neutral::N700];
                 let (saida, chegada) = (Point::default(), point(px(80.0), px(40.0)));
                 div()
                     .relative()
@@ -397,12 +397,12 @@ const EXAMES: &[Exame] = &[
         preparo: |_, _| {
             fixa(|| {
                 div()
-                    .child(Texto::novo("Uma frase", rookery_tokens::texto::CORPO_MEDIO))
+                    .child(Texto::novo("Uma frase", rookery_tokens::text::BODY_MEDIUM))
                     .child(TituloDeGrupo::novo("Pastas"))
                     .child(Progresso::novo("p", "Importando", 0.4))
                     .child(Divisor)
                     .child(SuperficieFlutuante::nova())
-                    .child(Chegada::nova("c", neutro::N300, Carga::Esperando, div()))
+                    .child(Chegada::nova("c", neutral::N300, Carga::Esperando, div()))
                     .child(Etiqueta::nova("e", "azul"))
                     .child(Botao::novo("d", "Exportar").desativado("Nada escolhido"))
             })
@@ -422,7 +422,7 @@ impl Acervo for Tres {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 

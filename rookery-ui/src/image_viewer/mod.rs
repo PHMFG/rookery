@@ -14,7 +14,7 @@ use gpui::{
     RenderImage, Role, StatefulInteractiveElement, Styled, Task, Window, div, size,
 };
 use image::DynamicImage;
-use rookery_tokens::{Cor, Tema, raio};
+use rookery_tokens::{Color, Theme, radius};
 
 pub use framing::PontoDaImagem;
 
@@ -32,7 +32,7 @@ const FOLGA: u32 = 1;
 const PASSO_DO_DESLIZANTE: f32 = 0.01;
 const DESCANSO: Duration = Duration::from_secs(2);
 
-type Tom = fn(&Tema) -> Cor;
+type Tom = fn(&Theme) -> Color;
 type Prender = Rc<dyn Fn(&mut App) -> Vec<Preso>>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,12 +109,12 @@ impl Visor {
             enquadre: None,
             mao: Mao::Solta,
             prender: None,
-            tom: |tema| tema.fundo.painel,
+            tom: |tema| tema.background.panel,
             foco: cx.focus_handle().tab_stop(true),
         }
     }
 
-    pub fn com_fundo(mut self, tom: fn(&Tema) -> Cor) -> Self {
+    pub fn com_fundo(mut self, tom: fn(&Theme) -> Color) -> Self {
         self.tom = tom;
         self
     }
@@ -493,7 +493,7 @@ impl Render for Visor {
             .child(tela(cx.entity()))
             .children(
                 foco_visivel(&self.foco, janela)
-                    .then(|| contorno_interno(raio::CONTROLE, cor_do_anel(janela, cx))),
+                    .then(|| contorno_interno(radius::CONTROL, cor_do_anel(janela, cx))),
             )
     }
 }
@@ -501,7 +501,7 @@ impl Render for Visor {
 #[cfg(test)]
 mod testes {
     use gpui::{TestAppContext, VisualTestContext, point, px};
-    use rookery_tokens::{Marca, Modo, neutro};
+    use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
 
@@ -509,11 +509,11 @@ mod testes {
     const ALTURA: u32 = 7000;
 
     fn aberto(cx: &mut TestAppContext) -> (Entity<Visor>, &mut VisualTestContext) {
-        cx.update(|cx| crate::iniciar(cx, Marca::NEUTRA, Modo::Claro))
+        cx.update(|cx| crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
         let (visor, cx) = cx.add_window_view(|_, cx| {
             let mut visor = Visor::novo(cx);
-            let foto = Foto::nova("prova", neutro::N300, Bounds::default(), 0.75);
+            let foto = Foto::nova("prova", neutral::N300, Bounds::default(), 0.75);
             let abrir = || Some(DynamicImage::new_rgb8(LARGURA, ALTURA));
             visor.mostrar(foto, abrir, cx);
             visor
@@ -596,7 +596,7 @@ mod testes {
         let (visor, cx) = aberto(cx);
         for transparente in [false, true] {
             visor.update(cx, |visor, cx| {
-                let foto = Foto::nova("prova", neutro::N300, Bounds::default(), 0.75);
+                let foto = Foto::nova("prova", neutral::N300, Bounds::default(), 0.75);
                 let abrir = move || {
                     Some(if transparente {
                         DynamicImage::new_rgba8(LARGURA, ALTURA)

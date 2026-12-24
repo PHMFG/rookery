@@ -9,7 +9,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, ScrollHandle, Stateful, StatefulInteractiveElement,
     Styled, Task, Window, canvas, div, point, px, size,
 };
-use rookery_tokens::{espaco, raio};
+use rookery_tokens::{radius, space};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -17,7 +17,7 @@ use crate::motion::painting::pintar_liso;
 
 const PARADA: f32 = 4.0;
 const COM_O_MOUSE: f32 = 8.0;
-const FOLGA: f32 = espaco::E2;
+const FOLGA: f32 = space::S2;
 pub(crate) const LARGURA: f32 = COM_O_MOUSE + 2.0 * FOLGA;
 const MENOR_PEGADOR: f32 = 24.0;
 const SOME_DEPOIS: Duration = Duration::from_millis(1000);
@@ -278,8 +278,8 @@ impl RenderOnce for BarraDeRolagem {
                 let Some(desenho) = desenho else {
                     return;
                 };
-                let cor = cx.tema().borda.forte;
-                pintar_liso(desenho.pegador, raio::CELULA, cor, janela);
+                let cor = cx.tema().border.strong;
+                pintar_liso(desenho.pegador, radius::CELL, cor, janela);
                 if let Some(acao) = acao {
                     desenho.ouvir(barra, acao, janela, cx);
                 }

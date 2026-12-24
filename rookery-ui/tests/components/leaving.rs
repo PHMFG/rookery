@@ -5,7 +5,7 @@ use gpui::{
     AppContext, Entity, InteractiveElement, Modifiers, ParentElement, Pixels, Point, ScrollDelta,
     ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
-use rookery_tokens::tempo;
+use rookery_tokens::duration;
 use rookery_ui::{Botao, Entrada, Estado, Icone, ItemDeMenu, Menu, Movimento, trocar_movimento};
 
 use crate::support::{
@@ -110,7 +110,7 @@ impl Cena<'_> {
 
     fn abrir_por_inteiro(&mut self) {
         self.abrir();
-        passar(self.cx, tempo::TROCA * 2);
+        passar(self.cx, duration::SWAP * 2);
     }
 
     fn aberto(&mut self) -> bool {
@@ -135,7 +135,7 @@ impl Cena<'_> {
     }
 
     fn terminar(&mut self) {
-        passar(self.cx, tempo::RESPOSTA + tempo::BATIDA);
+        passar(self.cx, duration::RESPONSE + duration::BEAT);
     }
 }
 
@@ -177,7 +177,7 @@ fn abrir_durante_a_saida_mostra_um_menu_so_e_ele_fica(cx: &mut TestAppContext) {
     cena.abrir_por_inteiro();
     let inteiro = cena.riscos();
     cena.fechar();
-    passar(cena.cx, tempo::BATIDA);
+    passar(cena.cx, duration::BEAT);
     cena.abrir();
     assert!(cena.aberto());
     let menus = arvore(cena.cx)
@@ -187,7 +187,7 @@ fn abrir_durante_a_saida_mostra_um_menu_so_e_ele_fica(cx: &mut TestAppContext) {
         .count();
     assert_eq!(menus, 1);
     assert!(cena.riscos().is_empty(), "a abertura começa sem linhas");
-    passar(cena.cx, tempo::TROCA * 2);
+    passar(cena.cx, duration::SWAP * 2);
     assert!(cena.aberto());
     assert_eq!(cena.riscos(), inteiro);
     teclar(cena.cx, "escape");
@@ -200,7 +200,7 @@ fn o_submenu_sai_junto_e_nada_troca_de_lugar(cx: &mut TestAppContext) {
     cena.abrir_por_inteiro();
     let sem_submenu = cena.riscos();
     teclar(cena.cx, "down down right");
-    passar(cena.cx, tempo::RESPOSTA);
+    passar(cena.cx, duration::RESPONSE);
     let abertos = cena.riscos();
     assert!(abertos.len() > sem_submenu.len());
     cena.fechar();

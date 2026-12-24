@@ -3,7 +3,7 @@ use gpui::{
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Position, Size,
     Style, Window, point, px, size,
 };
-use rookery_tokens::espaco;
+use rookery_tokens::space;
 
 use crate::appearance::{Papel, papel};
 
@@ -54,7 +54,7 @@ impl Posicao {
             Self::JanelaInteira => tela.map(AvailableSpace::Definite),
             Self::EmVolta(folga) => alvo.dilate(px(folga)).size.map(AvailableSpace::Definite),
             Self::NaBase { .. } => size(
-                AvailableSpace::Definite(alvo.size.width - px(2.0 * espaco::E16)),
+                AvailableSpace::Definite(alvo.size.width - px(2.0 * space::S16)),
                 AvailableSpace::MaxContent,
             ),
             Self::AbaixoComAMesmaLargura => size(
@@ -73,14 +73,14 @@ impl Posicao {
         tamanho: Size<Pixels>,
         tela: Size<Pixels>,
     ) -> Point<Pixels> {
-        let vao = px(espaco::E4);
+        let vao = px(space::S4);
         let origem = match self {
             Self::JanelaInteira => return Point::default(),
             Self::EmVolta(folga) => return alvo.dilate(px(folga)).origin,
             Self::NaBase { descida } => {
                 return point(
                     (alvo.center().x - tamanho.width / 2.0).round(),
-                    alvo.bottom() - px(espaco::E16) - tamanho.height + px(descida),
+                    alvo.bottom() - px(space::S16) - tamanho.height + px(descida),
                 );
             }
             Self::Abaixo | Self::AbaixoComAMesmaLargura => point(
@@ -118,7 +118,7 @@ impl Posicao {
 }
 
 fn do_lado_que_cabe(primeiro: Pixels, oposto: Pixels, tamanho: Pixels, limite: Pixels) -> Pixels {
-    let margem = px(espaco::E8);
+    let margem = px(space::S8);
     if primeiro + tamanho > limite - margem && oposto >= margem {
         oposto
     } else {
@@ -127,7 +127,7 @@ fn do_lado_que_cabe(primeiro: Pixels, oposto: Pixels, tamanho: Pixels, limite: P
 }
 
 fn dentro(inicio: Pixels, tamanho: Pixels, limite: Pixels) -> Pixels {
-    let margem = px(espaco::E8);
+    let margem = px(space::S8);
     inicio.min(limite - margem - tamanho).max(margem).round()
 }
 

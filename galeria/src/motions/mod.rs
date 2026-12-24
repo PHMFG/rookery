@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{espaco, raio, texto};
+use rookery_tokens::{radius, space, text};
 use rookery_ui::{
     Avisos, Botao, Busca, Campo, Carga, ComTema, Menu, Mosaico, Previa, Texto, tinta,
 };
@@ -100,8 +100,8 @@ impl Render for Demonstracao {
                     demonstracao.repetir(janela, cx);
                 }))
                 .into_any_element(),
-            Gatilho::Mao(instrucao) => Texto::novo(instrucao, texto::ROTULO_PEQUENO)
-                .cor(tema.texto.medio)
+            Gatilho::Mao(instrucao) => Texto::novo(instrucao, text::LABEL_SMALL)
+                .cor(tema.text.medium)
                 .into_any_element(),
         };
         div()
@@ -110,15 +110,15 @@ impl Render for Demonstracao {
             .flex_col()
             .w(px(LARGURA))
             .h(px(ALTURA))
-            .gap(px(espaco::E8))
+            .gap(px(space::S8))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(raio::FLUTUANTE))
-                    .border(px(rookery_tokens::traco::FINO))
-                    .border_color(tinta(tema.borda.sutil))
+                    .rounded(px(radius::FLOATING))
+                    .border(px(rookery_tokens::stroke::THIN))
+                    .border_color(tinta(tema.border.subtle))
                     .child(desenho),
             )
             .child(
@@ -127,16 +127,16 @@ impl Render for Demonstracao {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .h(px(rookery_tokens::altura::CONTROLE))
+                    .h(px(rookery_tokens::height::CONTROL))
                     .child(
                         div()
                             .flex()
-                            .gap(px(espaco::E8))
-                            .child(Texto::novo(cena.nome, texto::ROTULO_MEDIO))
+                            .gap(px(space::S8))
+                            .child(Texto::novo(cena.nome, text::LABEL_MEDIUM))
                             .child(
-                                Texto::novo(cena.gesto, texto::CORPO_MEDIO)
+                                Texto::novo(cena.gesto, text::BODY_MEDIUM)
                                     .id(cena.gesto)
-                                    .cor(tema.texto.fraco),
+                                    .cor(tema.text.weak),
                             ),
                     )
                     .child(rodape),
@@ -164,10 +164,10 @@ impl Render for Movimentos {
             .id("movimentos")
             .size_full()
             .overflow_y_scroll()
-            .p(px(espaco::E24))
+            .p(px(space::S24))
             .flex()
             .flex_wrap()
-            .gap(px(espaco::E24))
+            .gap(px(space::S24))
             .children(self.demonstracoes.iter().cloned())
     }
 }

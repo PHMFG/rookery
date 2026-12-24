@@ -5,7 +5,7 @@ use gpui::{
     App, Div, ElementId, FocusHandle, InteractiveElement, ParentElement, Role, SharedString,
     Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 
 use crate::appearance::{ComTema, Papel, papel, tinta};
 use crate::motion::background::{Fundo, Tons};
@@ -168,21 +168,21 @@ pub(crate) fn contorno(raio: f32, onde: Onde, janela: &Window, cx: &App) -> Div 
     let tema = cx.tema();
     match onde {
         Onde::Painel => anel(raio, cor_do_anel(janela, cx)),
-        Onde::Chassi => contorno_interno(raio, tema.chassi.texto),
-        Onde::Placa => contorno_interno(raio, tema.sobre_acento),
+        Onde::Chassi => contorno_interno(raio, tema.chrome.text),
+        Onde::Placa => contorno_interno(raio, tema.on_accent),
     }
 }
 
-pub(crate) fn cor_do_anel(janela: &Window, cx: &App) -> Cor {
+pub(crate) fn cor_do_anel(janela: &Window, cx: &App) -> Color {
     let tema = cx.tema();
     if janela.is_window_active() {
-        tema.texto_acento
+        tema.accent_text
     } else {
-        tema.borda.forte
+        tema.border.strong
     }
 }
 
-pub(crate) fn anel(raio: f32, cor: Cor) -> Div {
+pub(crate) fn anel(raio: f32, cor: Color) -> Div {
     let fora = size::ANEL + size::FOLGA_DO_ANEL;
     div()
         .absolute()
@@ -192,7 +192,7 @@ pub(crate) fn anel(raio: f32, cor: Cor) -> Div {
         .border_color(tinta(cor))
 }
 
-pub(crate) fn contorno_interno(raio: f32, cor: Cor) -> Div {
+pub(crate) fn contorno_interno(raio: f32, cor: Color) -> Div {
     div()
         .absolute()
         .inset_0()

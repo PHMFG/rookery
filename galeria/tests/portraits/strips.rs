@@ -6,7 +6,7 @@ use gpui::{
     MouseUpEvent, ParentElement, Render, Styled, Window, div, point, px, size,
 };
 use image::{Rgba, RgbaImage, imageops};
-use rookery_tokens::{Marca, Modo, altura, espaco, tempo};
+use rookery_tokens::{Brand, ColorMode, duration, height, space};
 use rookery_ui::{Chao, Movimento, Palco, iniciar, trocar_movimento};
 
 use crate::files::{em_gif, em_imagem};
@@ -117,7 +117,7 @@ impl Camera<'_> {
 
     pub fn passar(&mut self, batidas: u32) {
         for _ in 0..batidas {
-            self.cx.advance_clock(tempo::BATIDA);
+            self.cx.advance_clock(duration::BEAT);
             self.cx
                 .update_window(self.janela, |_, janela, cx| {
                     janela.simulate_next_frame(cx);
@@ -184,7 +184,7 @@ impl Render for Folha {
             .relative()
             .size_full()
             .p(px(MARGEM))
-            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Chao::novo(|tema| tema.background.panel))
             .child(self.demonstracao.clone())
     }
 }
@@ -192,7 +192,7 @@ impl Render for Folha {
 fn filmar(
     cx: &mut HeadlessAppContext,
     filme: &Filme,
-    modo: Modo,
+    modo: ColorMode,
     batidas: impl IntoIterator<Item = u32>,
 ) -> Vec<RgbaImage> {
     let cena = CENAS
@@ -200,7 +200,7 @@ fn filmar(
         .find(|cena| cena.nome == filme.cena)
         .expect("a cena está na galeria");
     cx.update(|cx| {
-        iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+        iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
         trocar_movimento(cx, Movimento::Completo);
     });
     let (janela, ator) = preparar(cx, cena);
@@ -238,7 +238,7 @@ fn gravar(filme: &Filme, pasta: &Path) {
 fn so_o_palco(quadro: &RgbaImage) -> RgbaImage {
     let escala = quadro.height() as f32 / (ALTURA + 2.0 * MARGEM);
     let pontos = |medida: f32| (medida * escala) as u32;
-    let altura = ALTURA - altura::CONTROLE - espaco::E8;
+    let altura = ALTURA - height::CONTROL - space::S8;
     imageops::crop_imm(
         quadro,
         pontos(MARGEM),

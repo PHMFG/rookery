@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{AppContext, Bounds, Entity, HeadlessAppContext, Pixels, Point, point, px, size};
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, load_from_memory};
-use rookery_tokens::{Marca, Modo, neutro};
+use rookery_tokens::{Brand, ColorMode, neutral};
 use rookery_ui::{Foto, Movimento, PontoDaImagem, Visor, iniciar, trocar_movimento};
 
 use crate::image_page::Imagem;
@@ -74,9 +74,9 @@ pub(crate) fn fotografar(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
         .collect()
 }
 
-fn preparar(cx: &mut HeadlessAppContext, modo: Modo) {
+fn preparar(cx: &mut HeadlessAppContext, modo: ColorMode) {
     cx.update(|cx| {
-        iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+        iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
         trocar_movimento(cx, Movimento::Reduzido);
     });
 }
@@ -104,7 +104,7 @@ fn abrir_visor(
             janela.activate_window();
             let visor = cx.new(|cx| {
                 let mut visor = Visor::novo(cx);
-                let foto = Foto::nova("prova", neutro::N300, Bounds::default(), proporcao);
+                let foto = Foto::nova("prova", neutral::N300, Bounds::default(), proporcao);
                 visor.mostrar(foto, abrir, cx);
                 visor
             });
@@ -158,7 +158,7 @@ fn medir(foto: &Arquivo) {
     let nome = foto.nome;
     let caminho = std::env::var(CAMINHO).expect("quem chama diz onde está a foto");
     let mut cx = sem_janela();
-    preparar(&mut cx, Modo::Claro);
+    preparar(&mut cx, ColorMode::Light);
     let proporcao = foto.altura as f32 / foto.largura as f32;
     let (visor, janela) = abrir_visor(&mut cx, proporcao, move || image::open(&caminho).ok());
     println!("{nome}: {:.1} MB antes de abrir", em_mega());
@@ -244,7 +244,7 @@ fn comparar_com_o_original() {
     let (largura, altura) = (6000, 4000);
     let dados = gravada(largura, altura, ImageFormat::Png);
     let mut cx = sem_janela();
-    preparar(&mut cx, Modo::Claro);
+    preparar(&mut cx, ColorMode::Light);
     let (visor, janela) = abrir_visor(&mut cx, altura as f32 / largura as f32, move || {
         load_from_memory(&dados).ok()
     });
@@ -301,7 +301,7 @@ fn faixa_translucida(x: u32, _: u32) -> Rgba<u8> {
 fn conferir_transparencia() {
     let (largura, altura) = (6000, 4000);
     let mut cx = sem_janela();
-    preparar(&mut cx, Modo::Claro);
+    preparar(&mut cx, ColorMode::Light);
     let (visor, janela) = abrir_visor(&mut cx, altura as f32 / largura as f32, move || {
         Some(RgbaImage::from_fn(largura, altura, faixa_translucida).into())
     });

@@ -3,7 +3,7 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio};
+use rookery_tokens::{height, radius, space};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::{Uso, anel, cor_do_anel};
@@ -115,11 +115,11 @@ impl Render for Campo {
         div()
             .flex()
             .flex_col()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .child(
                 caixa(&foco, &self.uso, janela, cx)
                     .child(self.editor.clone())
-                    .children(self.alerta.contorno(raio::CONTROLE)),
+                    .children(self.alerta.contorno(radius::CONTROL)),
             )
             .children(self.alerta.legenda(janela, cx))
     }
@@ -133,18 +133,18 @@ pub(crate) fn caixa(foco: &FocusHandle, uso: &Uso, janela: &Window, cx: &App) ->
         .flex()
         .items_center()
         .w_full()
-        .h(px(altura::CONTROLE))
-        .rounded(px(raio::CONTROLE));
+        .h(px(height::CONTROL))
+        .rounded(px(radius::CONTROL));
     match uso {
         Uso::Desativado(motivo) => base
-            .bg(tinta(tema.fundo.controle))
+            .bg(tinta(tema.background.control))
             .opacity(size::DESATIVADO)
             .tooltip(Dica::nova(motivo.clone()).ao_passar()),
         Uso::Livre if foco.is_focused(janela) => base
-            .bg(tinta(tema.fundo.painel))
-            .child(anel(raio::CONTROLE, cor_do_anel(janela, cx))),
+            .bg(tinta(tema.background.panel))
+            .child(anel(radius::CONTROL, cor_do_anel(janela, cx))),
         Uso::Livre => base
-            .bg(tinta(tema.fundo.controle))
-            .hover(|caixa| caixa.bg(tinta(tema.fundo.controle_hover))),
+            .bg(tinta(tema.background.control))
+            .hover(|caixa| caixa.bg(tinta(tema.background.control_hover))),
     }
 }

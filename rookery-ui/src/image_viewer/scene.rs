@@ -5,7 +5,7 @@ use gpui::{
     IntoElement, MouseButton, ParentElement, Pixels, RenderImage, Styled, Window, canvas, div, px,
     quad, transparent_black,
 };
-use rookery_tokens::{Cor, raio};
+use rookery_tokens::{Color, radius};
 
 use super::Visor;
 use super::gestures::ouvir_arrasto;
@@ -56,10 +56,10 @@ fn por_presos(
         .collect()
 }
 
-fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Cor, janela: &mut Window, cx: &mut App) {
+fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Color, janela: &mut Window, cx: &mut App) {
     let mascara = Some(ContentMask { bounds: area });
     janela.with_content_mask(mascara, |janela| {
-        let raio_da_foto = if cena.cabe { raio::CONTROLE } else { 0.0 };
+        let raio_da_foto = if cena.cabe { radius::CONTROL } else { 0.0 };
         match cena.base {
             Some(base) => {
                 for parte in cena.base_em {
@@ -92,8 +92,8 @@ fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Cor, janela: &mut Window, cx:
     });
 }
 
-fn arredondar(area: Bounds<Pixels>, fundo: Cor, janela: &mut Window) {
-    let canto = px(raio::CONTROLE);
+fn arredondar(area: Bounds<Pixels>, fundo: Color, janela: &mut Window) {
+    let canto = px(radius::CONTROL);
     janela.paint_quad(quad(
         area.dilate(canto),
         canto * 2.0,

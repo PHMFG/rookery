@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
-use rookery_tokens::{espaco, texto};
+use rookery_tokens::{space, text};
 
 use crate::appearance::ComTema;
 use crate::icon::Icone;
@@ -44,19 +44,16 @@ impl RenderOnce for Vazio {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(espaco::E16))
-            .child(
-                self.icone
-                    .no_tamanho(size::ICONE_DO_VAZIO, tema.texto.fraco),
-            )
+            .gap(px(space::S16))
+            .child(self.icone.no_tamanho(size::ICONE_DO_VAZIO, tema.text.weak))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(espaco::E4))
-                    .child(Texto::novo(self.titulo, texto::TITULO_PEQUENO))
-                    .child(Texto::novo(self.frase, texto::CORPO_MEDIO).cor(tema.texto.medio)),
+                    .gap(px(space::S4))
+                    .child(Texto::novo(self.titulo, text::TITLE_SMALL))
+                    .child(Texto::novo(self.frase, text::BODY_MEDIUM).cor(tema.text.medium)),
             )
             .children(self.acao)
     }

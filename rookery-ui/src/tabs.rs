@@ -5,7 +5,7 @@ use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Peca, Uso, parte};
@@ -62,9 +62,9 @@ impl RenderOnce for Abas {
             .map(|(indice, nome)| {
                 let ativa = indice == escolhida;
                 let (estilo, cor) = if ativa {
-                    (texto::ROTULO_MEDIO, tema.texto.forte)
+                    (text::LABEL_MEDIUM, tema.text.strong)
                 } else {
-                    (texto::CORPO_MEDIO, tema.texto.medio)
+                    (text::BODY_MEDIUM, tema.text.medium)
                 };
                 com_estilo(div(), estilo)
                     .id(("aba", indice))
@@ -76,8 +76,8 @@ impl RenderOnce for Abas {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .h(px(altura::CONTROLE))
-                    .px(px(espaco::E12))
+                    .h(px(height::CONTROL))
+                    .px(px(space::S12))
                     .relative()
                     .text_color(tinta(cor))
                     .whitespace_nowrap()
@@ -88,9 +88,9 @@ impl RenderOnce for Abas {
                         } else {
                             peca.child(Fundo::novo(
                                 ("hover", indice).into(),
-                                raio::CONTROLE,
+                                radius::CONTROL,
                                 Tons {
-                                    hover: Some(tema.fundo.recuo),
+                                    hover: Some(tema.background.inset),
                                     ..Tons::default()
                                 },
                             ))
@@ -102,13 +102,13 @@ impl RenderOnce for Abas {
                     })
             })
             .collect();
-        Peca::nova(self.id, Role::TabList, self.nome, raio::CONTROLE)
+        Peca::nova(self.id, Role::TabList, self.nome, radius::CONTROL)
             .montar(div(), &Uso::Livre, janela, cx)
             .flex()
             .flex_none()
-            .gap(px(espaco::E4))
-            .rounded(px(raio::CONTROLE))
-            .child(salto.marca(escolhida, raio::CONTROLE, tema.fundo.controle))
+            .gap(px(space::S4))
+            .rounded(px(radius::CONTROL))
+            .child(salto.marca(escolhida, radius::CONTROL, tema.background.control))
             .children(abas)
             .when_some(acao, |peca, acao| {
                 peca.on_key_down(com_setas(escolhida, total, acao))

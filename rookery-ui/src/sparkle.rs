@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use gpui::{App, Bounds, ElementId, IntoElement, Pixels, Styled, Window, canvas, point, px};
-use rookery_tokens::{Cor, celula, curva, tempo};
+use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::control::Estado;
 use crate::layer::{Camada, Posicao, suspender};
@@ -32,7 +32,7 @@ impl Brilho {
     fn mudar(&mut self, estado: Estado, agora: Instant, parado: bool) {
         if estado != self.estado {
             let marcou = estado == Estado::Ativo && !parado;
-            self.marcha = marcou.then(|| Marcha::nova(tempo::CONTEUDO, agora));
+            self.marcha = marcou.then(|| Marcha::nova(duration::CONTENT, agora));
             self.estado = estado;
         }
         self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
@@ -71,12 +71,12 @@ enum Fagulha {
 }
 
 fn fagulhas(tempo: f32) -> Vec<(Fagulha, f32, f32)> {
-    let comeco = BATIDA_DA_ESTRELA_CHEIA as f32 / batidas(tempo::CONTEUDO) as f32;
+    let comeco = BATIDA_DA_ESTRELA_CHEIA as f32 / batidas(duration::CONTENT) as f32;
     let parte = trecho(tempo, comeco, 1.0);
     if parte <= 0.0 || parte >= 1.0 {
         return Vec::new();
     }
-    let distancia = PERTO + (LONGE - PERTO) * andado(curva::FREADA, parte);
+    let distancia = PERTO + (LONGE - PERTO) * andado(curve::EASE_OUT, parte);
     let inteiras = (f32::from(CELULAS_DO_RAIO) * (1.0 - parte) * 1.5).ceil() as u8;
     let raios = DIRECOES.into_iter().flat_map(move |(x, y)| {
         (0..inteiras.min(CELULAS_DO_RAIO)).map(move |celula| {
@@ -95,10 +95,10 @@ fn fagulhas(tempo: f32) -> Vec<(Fagulha, f32, f32)> {
     raios.chain(pontos).collect()
 }
 
-fn pintar(area: Bounds<Pixels>, tempo: f32, raio: Cor, ponto: Cor, janela: &mut Window) {
-    let meio = area.center() - point(px(celula::MOVIMENTO / 2.0), px(celula::MOVIMENTO / 2.0));
+fn pintar(area: Bounds<Pixels>, tempo: f32, raio: Color, ponto: Color, janela: &mut Window) {
+    let meio = area.center() - point(px(cell::MOTION / 2.0), px(cell::MOTION / 2.0));
     for (fagulha, x, y) in fagulhas(tempo) {
-        let passo = |celulas: f32| px(celulas.round() * celula::MOVIMENTO);
+        let passo = |celulas: f32| px(celulas.round() * cell::MOTION);
         let cor = match fagulha {
             Fagulha::Raio => raio,
             Fagulha::Ponto => ponto,
@@ -108,7 +108,7 @@ fn pintar(area: Bounds<Pixels>, tempo: f32, raio: Cor, ponto: Cor, janela: &mut 
 }
 
 impl Momento {
-    pub fn fagulhas(self, raio: Cor, ponto: Cor) -> Option<impl IntoElement> {
+    pub fn fagulhas(self, raio: Color, ponto: Color) -> Option<impl IntoElement> {
         let marcha = self.marcha?;
         let desenho = canvas(
             |_, _, _| (),
@@ -136,7 +136,7 @@ mod testes {
             marcha: None,
         };
         brilho.mudar(Estado::Ativo, inicio, false);
-        let cheia = |batida| brilho.momento(inicio + tempo::BATIDA * batida).cheia;
+        let cheia = |batida| brilho.momento(inicio + duration::BEAT * batida).cheia;
         assert_eq!([0, 1, 2, 3].map(cheia), [false, false, false, true]);
     }
 

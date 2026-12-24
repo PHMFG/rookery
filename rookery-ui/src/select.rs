@@ -4,7 +4,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Estado, Peca, Uso};
@@ -188,7 +188,7 @@ impl Seletor {
         janela: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let limite = janela.viewport_size().height - px(2.0 * espaco::E8);
+        let limite = janela.viewport_size().height - px(2.0 * space::S8);
         let (desdobra, agora) = (self.desdobra, agora(cx));
         desdobra.acompanhar(self.opcoes.len(), janela, cx);
         let opcoes: Vec<_> = self
@@ -197,17 +197,17 @@ impl Seletor {
             .enumerate()
             .map(|(indice, opcao)| {
                 let escolhida = self.escolhida == Some(indice);
-                let cor = cx.tema().texto_acento;
+                let cor = cx.tema().accent_text;
                 let conteudo = div()
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .items_center()
-                    .gap(px(espaco::E4))
+                    .gap(px(space::S4))
                     .child(if escolhida {
                         Icone::Certo.desenhar(cor).into_any_element()
                     } else {
-                        div().flex_none().size(px(altura::ICONE)).into_any_element()
+                        div().flex_none().size(px(height::ICON)).into_any_element()
                     })
                     .child(div().flex_1().min_w_0().truncate().child(opcao.clone()));
                 linha_da_lista(
@@ -248,56 +248,61 @@ impl Render for Seletor {
         let tema = cx.tema();
         let escolhida = self.escolhida.map(|indice| self.opcoes[indice].clone());
         let cor = match escolhida {
-            Some(_) => tema.texto.forte,
-            None => tema.texto.fraco,
+            Some(_) => tema.text.strong,
+            None => tema.text.weak,
         };
         let mostrado = escolhida.clone().unwrap_or_else(|| self.exemplo.clone());
         let aberto = self.lista != Lista::Fechada;
         let livre = self.uso.livre();
-        let gatilho = Peca::nova("seletor", Role::ComboBox, self.nome.clone(), raio::CONTROLE)
-            .tons(Tons {
-                repouso: Some(tema.fundo.controle),
-                hover: Some(tema.fundo.controle_hover),
-                bicada: Some(tema.fundo.controle),
-            })
-            .montar_com_foco(
-                com_estilo(div(), texto::CORPO_MEDIO),
-                &self.uso,
-                &self.foco,
-                janela,
-                cx,
-            )
-            .aria_value(mostrado.clone())
-            .aria_expanded(aberto)
-            .when_some(self.alerta.frase(), |gatilho, erro| {
-                gatilho.aria_description(erro)
-            })
-            .flex()
-            .items_center()
-            .gap(px(espaco::E4))
-            .w_full()
-            .h(px(altura::CONTROLE))
-            .pl(px(espaco::E8))
-            .pr(px(espaco::E4))
-            .rounded(px(raio::CONTROLE))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(tinta(cor))
-                    .child(mostrado),
-            )
-            .child(Icone::Baixo.desenhar(tema.texto.medio))
-            .when(livre, |gatilho| {
-                gatilho
-                    .on_key_down(cx.listener(Self::teclar_fechado))
-                    .on_click(cx.listener(|seletor, _, janela, cx| seletor.alternar(janela, cx)))
-            });
+        let gatilho = Peca::nova(
+            "seletor",
+            Role::ComboBox,
+            self.nome.clone(),
+            radius::CONTROL,
+        )
+        .tons(Tons {
+            repouso: Some(tema.background.control),
+            hover: Some(tema.background.control_hover),
+            bicada: Some(tema.background.control),
+        })
+        .montar_com_foco(
+            com_estilo(div(), text::BODY_MEDIUM),
+            &self.uso,
+            &self.foco,
+            janela,
+            cx,
+        )
+        .aria_value(mostrado.clone())
+        .aria_expanded(aberto)
+        .when_some(self.alerta.frase(), |gatilho, erro| {
+            gatilho.aria_description(erro)
+        })
+        .flex()
+        .items_center()
+        .gap(px(space::S4))
+        .w_full()
+        .h(px(height::CONTROL))
+        .pl(px(space::S8))
+        .pr(px(space::S4))
+        .rounded(px(radius::CONTROL))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(tinta(cor))
+                .child(mostrado),
+        )
+        .child(Icone::Baixo.desenhar(tema.text.medium))
+        .when(livre, |gatilho| {
+            gatilho
+                .on_key_down(cx.listener(Self::teclar_fechado))
+                .on_click(cx.listener(|seletor, _, janela, cx| seletor.alternar(janela, cx)))
+        });
         let raiz = div()
             .relative()
             .w_full()
-            .child(gatilho.children(self.alerta.contorno(raio::CONTROLE)));
+            .child(gatilho.children(self.alerta.contorno(radius::CONTROL)));
         let raiz = match self.lista {
             Lista::Fechada => raiz,
             Lista::Aberta { destaque } => {
@@ -316,7 +321,7 @@ impl Render for Seletor {
         div()
             .flex()
             .flex_col()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .w_full()
             .child(raiz)
             .children(self.alerta.legenda(janela, cx))

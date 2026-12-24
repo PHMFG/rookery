@@ -4,7 +4,7 @@ use gpui::{
     MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::card_frame::EscolhaDoCartao;
@@ -87,15 +87,15 @@ fn pede_para_abrir(clique: &ClickEvent) -> bool {
 
 pub(crate) fn selo(dizer: impl IntoElement, cx: &App) -> Div {
     let tema = cx.tema();
-    com_estilo(div(), texto::ROTULO_PEQUENO)
+    com_estilo(div(), text::LABEL_SMALL)
         .flex()
         .flex_none()
         .items_center()
-        .h(px(altura::CHIP))
-        .px(px(espaco::E8))
-        .rounded(px(raio::CELULA))
-        .bg(tinta(tema.selo.fundo))
-        .text_color(tinta(tema.selo.texto))
+        .h(px(height::CHIP))
+        .px(px(space::S8))
+        .rounded(px(radius::CELL))
+        .bg(tinta(tema.badge.background))
+        .text_color(tinta(tema.badge.text))
         .child(dizer)
 }
 
@@ -103,15 +103,15 @@ pub(crate) fn barra_de_acoes(cx: &App) -> Div {
     div()
         .flex()
         .flex_none()
-        .gap(px(espaco::E2))
-        .p(px(espaco::E2))
-        .rounded(px(raio::CONTROLE))
-        .bg(tinta(cx.tema().fundo.flutuante))
+        .gap(px(space::S2))
+        .p(px(space::S2))
+        .rounded(px(radius::CONTROL))
+        .bg(tinta(cx.tema().background.floating))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 pub(crate) fn canto_de_cima(selo: Option<AnyElement>, acoes: Option<AnyElement>) -> Div {
-    let depois_da_marca = 2.0 * size::RECUO_DO_CANTO + altura::CHIP;
+    let depois_da_marca = 2.0 * size::RECUO_DO_CANTO + height::CHIP;
     div()
         .absolute()
         .top(px(size::RECUO_DO_CANTO))
@@ -121,7 +121,7 @@ pub(crate) fn canto_de_cima(selo: Option<AnyElement>, acoes: Option<AnyElement>)
         .flex_wrap_reverse()
         .justify_end()
         .items_end()
-        .gap(px(espaco::E4))
+        .gap(px(space::S4))
         .children(acoes)
         .children(selo)
 }
@@ -133,14 +133,14 @@ impl RenderOnce for CartaoDeItem {
         let com_teclado = janela.last_input_was_keyboard() && foco.contains_focused(janela, cx);
         let ativo = self.estado == Estado::Ativo;
         let cor_do_nome = if ativo {
-            tema.texto_acento
+            tema.accent_text
         } else {
-            tema.texto.forte
+            tema.text.strong
         };
         let foto = div()
             .relative()
             .w_full()
-            .rounded(px(raio::CONTROLE))
+            .rounded(px(radius::CONTROL))
             .child(self.foto)
             .child(EscolhaDoCartao::nova(parte(&self.id, "escolha"), ativo))
             .child(canto_de_cima(
@@ -156,9 +156,9 @@ impl RenderOnce for CartaoDeItem {
                         .into_any_element()
                 }),
             ));
-        let legenda = com_estilo(div(), texto::ROTULO_PEQUENO)
+        let legenda = com_estilo(div(), text::LABEL_SMALL)
             .flex()
-            .gap(px(espaco::E8))
+            .gap(px(space::S8))
             .justify_between()
             .h(px(size::ALTURA_DA_LEGENDA))
             .child(
@@ -173,7 +173,7 @@ impl RenderOnce for CartaoDeItem {
             .child(
                 div()
                     .flex_none()
-                    .text_color(tinta(tema.texto.fraco))
+                    .text_color(tinta(tema.text.weak))
                     .child(self.formato.clone()),
             );
         let (ao_escolher, ao_abrir) = (self.ao_escolher, self.ao_abrir);
@@ -181,14 +181,14 @@ impl RenderOnce for CartaoDeItem {
             self.id,
             Role::ListItem,
             format!("{}, {}", self.nome, self.formato),
-            raio::CONTROLE,
+            radius::CONTROL,
         )
         .montar_com_foco(div(), &Uso::Livre, &foco, janela, cx)
         .group(GRUPO)
         .aria_selected(ativo)
         .flex()
         .flex_col()
-        .gap(px(espaco::E4))
+        .gap(px(space::S4))
         .child(foto)
         .child(legenda)
         .on_click(move |clique, janela, cx| {

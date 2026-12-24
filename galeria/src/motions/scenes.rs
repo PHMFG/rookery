@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, Window, div, point, px,
 };
-use rookery_tokens::{Cor, Marca, Modo, espaco, neutro, raio, texto};
+use rookery_tokens::{Brand, Color, ColorMode, neutral, radius, space, text};
 use rookery_ui::{
     Abas, Abertura, AmostraDeCor, Arco, AreaDeSoltar, Aviso, Avisos, Botao, BotaoDeIcone, Busca,
     Campo, Canto, Carga, CartaoDeItem, CartaoEmEspera, Chave, Chegada, Coluna, ComMenu, ComTema,
@@ -27,24 +27,24 @@ const REPETIR: &str = "repetir";
 const FOTOS: usize = 18;
 const BARRAS: usize = 28;
 const CARREGANDO: Duration = Duration::from_millis(400);
-const COLORIDA: Marca = Marca {
-    acento_no_claro: rookery_tokens::Acento {
-        fundo: Cor::hex(0x3A5F8A),
-        hover: Cor::hex(0x2C4A6D),
-        sobre: neutro::N0,
+const COLORIDA: Brand = Brand {
+    accent_light: rookery_tokens::Accent {
+        background: Color::hex(0x3A5F8A),
+        hover: Color::hex(0x2C4A6D),
+        on_accent: neutral::N0,
     },
-    acento_no_escuro: rookery_tokens::Acento {
-        fundo: Cor::hex(0x3A5F8A),
-        hover: Cor::hex(0x2C4A6D),
-        sobre: neutro::N0,
+    accent_dark: rookery_tokens::Accent {
+        background: Color::hex(0x3A5F8A),
+        hover: Color::hex(0x2C4A6D),
+        on_accent: neutral::N0,
     },
-    chassi_claro: rookery_tokens::Chassi {
-        fundo: Cor::hex(0x3A5F8A),
-        hover: Cor::hex(0x4E719A),
-        contorno: Cor::hex(0x3A5F8A),
-        ..Marca::NEUTRA.chassi_claro
+    chrome_light: rookery_tokens::Chrome {
+        background: Color::hex(0x3A5F8A),
+        hover: Color::hex(0x4E719A),
+        outline: Color::hex(0x3A5F8A),
+        ..Brand::NEUTRAL.chrome_light
     },
-    ..Marca::NEUTRA
+    ..Brand::NEUTRAL
 };
 const GLIFO_NOVO: Glifo = Glifo::novo([0b11011, 0b10101, 0b01110, 0b10101, 0b11011]);
 
@@ -193,8 +193,8 @@ fn no_meio(peca: impl IntoElement) -> AnyElement {
         .items_center()
         .justify_center()
         .content_center()
-        .gap(px(espaco::E12))
-        .p(px(espaco::E16))
+        .gap(px(space::S12))
+        .p(px(space::S16))
         .child(peca)
         .into_any_element()
 }
@@ -205,7 +205,7 @@ fn em_coluna(pecas: Vec<AnyElement>) -> AnyElement {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(espaco::E12))
+            .gap(px(space::S12))
             .w_full()
             .children(pecas),
     )
@@ -266,7 +266,7 @@ fn chegada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(espaco::E12))
+            .gap(px(space::S12))
             .children(grade),
     )
 }
@@ -303,7 +303,7 @@ fn farejo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyE
         .flex_col()
         .child(
             div()
-                .p(px(espaco::E12))
+                .p(px(space::S12))
                 .pb_0()
                 .children(demonstracao.atores.busca.clone()),
         )
@@ -363,13 +363,13 @@ fn desfiado(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
         .enumerate()
         .filter(|(indice, _)| *indice != 1 || volta.is_multiple_of(2))
         .fold(Fila::nova("etiquetas", Eixo::Deitado), |fila, (_, nome)| {
-            fila.peca(nome, tema.fundo.controle, Etiqueta::nova(nome, nome))
+            fila.peca(nome, tema.background.control, Etiqueta::nova(nome, nome))
         });
     div()
         .size_full()
         .flex()
         .flex_col()
-        .child(div().p(px(espaco::E12)).child(etiquetas))
+        .child(div().p(px(space::S12)).child(etiquetas))
         .child(
             div()
                 .flex_1()
@@ -386,16 +386,16 @@ fn voo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElem
 }
 
 fn anoitecer(_: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    let outro = match cx.tema().modo {
-        Modo::Claro => Modo::Escuro,
-        Modo::Escuro => Modo::Claro,
+    let outro = match cx.tema().mode {
+        ColorMode::Light => ColorMode::Dark,
+        ColorMode::Dark => ColorMode::Light,
     };
     trocar_modo(cx, outro);
 }
 
 fn noite(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     em_coluna(vec![
-        Texto::novo("A cor nova sobe pela janela inteira.", texto::CORPO_MEDIO).into_any_element(),
+        Texto::novo("A cor nova sobe pela janela inteira.", text::BODY_MEDIUM).into_any_element(),
         Botao::novo("botao", "Exportar arquivos").into_any_element(),
         Progresso::novo("progresso", "Exemplo", 0.6).into_any_element(),
     ])
@@ -410,14 +410,14 @@ fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElem
     let cartoes = (0..4).map(|qual| {
         div()
             .flex_1()
-            .rounded(px(raio::CONTROLE))
+            .rounded(px(radius::CONTROL))
             .child(Foto::nova(qual, 60.0))
     });
     let painel = div()
         .size_full()
         .flex()
-        .gap(px(espaco::E8))
-        .p(px(espaco::E8))
+        .gap(px(space::S8))
+        .p(px(space::S8))
         .children(cartoes.take(2));
     Moldura::nova(Placa::nova("galeria"), painel)
         .na_barra(ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo").estado(Estado::Ativo))
@@ -429,13 +429,13 @@ fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElem
 fn tecer(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let bloco = div()
         .w(px(280.0))
-        .p(px(espaco::E16))
-        .child(Texto::novo("Um bloco novo na página.", texto::CORPO_GRANDE))
+        .p(px(space::S16))
+        .child(Texto::novo("Um bloco novo na página.", text::BODY_LARGE))
         .child(Texto::novo(
             "O texto entra depois da trama.",
-            texto::CORPO_MEDIO,
+            text::BODY_MEDIUM,
         ));
-    no_meio(Tecer::novo(("bloco", demonstracao.volta), bloco).raio(raio::FLUTUANTE))
+    no_meio(Tecer::novo(("bloco", demonstracao.volta), bloco).raio(radius::FLOATING))
 }
 
 fn desligar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
@@ -445,9 +445,9 @@ fn desligar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
 fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
     let tema = cx.tema();
     let borda = if acesa {
-        tema.texto_acento
+        tema.accent_text
     } else {
-        tema.borda.sutil
+        tema.border.subtle
     };
     div()
         .absolute()
@@ -456,11 +456,11 @@ fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(raio::CONTROLE))
+        .rounded(px(radius::CONTROL))
         .border_2()
         .border_color(rookery_ui::tinta(borda))
-        .bg(rookery_ui::tinta(tema.fundo.recuo))
-        .child(Texto::novo(nome, texto::CORPO_MEDIO))
+        .bg(rookery_ui::tinta(tema.background.inset))
+        .child(Texto::novo(nome, text::BODY_MEDIUM))
 }
 
 fn fio(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
@@ -491,15 +491,15 @@ fn fio(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEle
 
 fn arco(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     let faixas = [
-        Cor::hex(0xE0B040),
-        Cor::hex(0x4F9A5A),
-        Cor::hex(0x3A5F8A),
-        Cor::hex(0x6A4A7A),
+        Color::hex(0xE0B040),
+        Color::hex(0x4F9A5A),
+        Color::hex(0x3A5F8A),
+        Color::hex(0x6A4A7A),
     ];
     div()
         .relative()
         .size_full()
-        .bg(rookery_ui::tinta(cx.tema().chassi.fundo))
+        .bg(rookery_ui::tinta(cx.tema().chrome.background))
         .child(Arco::novo(("arco", demonstracao.volta), faixas))
         .into_any_element()
 }
@@ -507,8 +507,8 @@ fn arco(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEl
 fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     let tema = cx.tema();
     let passaro = Passaro {
-        cor: tema.sobre_acento,
-        olho: tema.acento,
+        cor: tema.on_accent,
+        olho: tema.accent,
     };
     div()
         .size_full()
@@ -560,7 +560,7 @@ fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> A
             div()
                 .flex()
                 .flex_none()
-                .p(px(espaco::E12))
+                .p(px(space::S12))
                 .pb_0()
                 .children(menu),
         )
@@ -632,7 +632,7 @@ fn alerta(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyE
 fn ninho(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     div()
         .size_full()
-        .p(px(espaco::E8))
+        .p(px(space::S8))
         .child(
             AreaDeSoltar::nova("area", "Soltar arquivos")
                 .ao_soltar(|_, _, _| {})
@@ -663,9 +663,9 @@ fn migracao(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
                 .flex_none()
                 .w(px(132.0))
                 .h_full()
-                .p(px(espaco::E8))
-                .rounded_l(px(raio::FLUTUANTE))
-                .bg(rookery_ui::tinta(cx.tema().chassi.fundo))
+                .p(px(space::S8))
+                .rounded_l(px(radius::FLOATING))
+                .bg(rookery_ui::tinta(cx.tema().chrome.background))
                 .child(
                     ItemDeNavegacao::novo("pasta-de-viagens", Icone::Pasta, "Viagens")
                         .contagem(contagem),
@@ -685,7 +685,7 @@ fn revoar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     if demonstracao.ligado {
         trocar_marca(cx, COLORIDA, GLIFO_NOVO);
     } else {
-        trocar_marca(cx, Marca::NEUTRA, Glifo::TORRE);
+        trocar_marca(cx, Brand::NEUTRAL, Glifo::TORRE);
     }
 }
 
@@ -752,12 +752,12 @@ fn ramo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEl
     };
     div()
         .size_full()
-        .p(px(espaco::E8))
-        .rounded(px(raio::FLUTUANTE))
-        .bg(rookery_ui::tinta(cx.tema().chassi.fundo))
+        .p(px(space::S8))
+        .rounded(px(radius::FLOATING))
+        .bg(rookery_ui::tinta(cx.tema().chrome.background))
         .flex()
         .flex_col()
-        .gap(px(espaco::E2))
+        .gap(px(space::S2))
         .child(
             ItemDeNavegacao::novo("viagens", Icone::Pasta, "Viagens")
                 .contagem("312")
@@ -865,7 +865,7 @@ fn respirar(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
         )
     });
     let cartoes: Vec<_> = cartoes.collect();
-    no_meio(div().w_full().flex().gap(px(espaco::E12)).children(cartoes))
+    no_meio(div().w_full().flex().gap(px(space::S12)).children(cartoes))
 }
 
 fn cantar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {

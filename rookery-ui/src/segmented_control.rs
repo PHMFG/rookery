@@ -5,7 +5,7 @@ use gpui::{
     App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Peca, Uso, parte};
@@ -103,21 +103,21 @@ impl RenderOnce for Segmentado {
         let opcoes = self.opcoes.into_iter().enumerate().map(|(indice, opcao)| {
             let ativa = indice == escolhida;
             let cor = if ativa {
-                tema.texto_acento
+                tema.accent_text
             } else {
-                tema.texto.medio
+                tema.text.medium
             };
             let rotulo = match opcao.icone {
                 Some(icone) => icone.desenhar(cor).into_any_element(),
-                None => com_estilo(div(), texto::ROTULO_PEQUENO)
-                    .text_color(tinta(if ativa { tema.texto.forte } else { cor }))
+                None => com_estilo(div(), text::LABEL_SMALL)
+                    .text_color(tinta(if ativa { tema.text.strong } else { cor }))
                     .whitespace_nowrap()
                     .child(opcao.nome.clone())
                     .into_any_element(),
             };
             let respiro = match opcao.icone {
-                Some(_) => espaco::E4,
-                None => espaco::E8,
+                Some(_) => space::S4,
+                None => space::S8,
             };
             div()
                 .id(("opcao", indice))
@@ -136,17 +136,17 @@ impl RenderOnce for Segmentado {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .min_w(px(altura::CONTROLE))
-                        .h(px(altura::CHIP))
+                        .min_w(px(height::CONTROL))
+                        .h(px(height::CHIP))
                         .px(px(respiro))
                         .relative()
                         .child(salto.medir_opcao(indice))
                         .when(livre && !ativa, |peca| {
                             peca.child(Fundo::novo(
                                 ("hover", indice).into(),
-                                raio::CELULA,
+                                radius::CELL,
                                 Tons {
-                                    hover: Some(tema.fundo.controle_hover),
+                                    hover: Some(tema.background.control_hover),
                                     ..Tons::default()
                                 },
                             ))
@@ -162,15 +162,15 @@ impl RenderOnce for Segmentado {
                 })
         });
         let opcoes: Vec<_> = opcoes.collect();
-        Peca::nova(self.id, Role::RadioGroup, self.nome, raio::CONTROLE)
+        Peca::nova(self.id, Role::RadioGroup, self.nome, radius::CONTROL)
             .montar(div(), &self.uso, janela, cx)
             .flex()
             .flex_none()
-            .h(px(altura::CONTROLE))
-            .px(px(espaco::E4))
-            .rounded(px(raio::CONTROLE))
-            .bg(tinta(tema.fundo.controle))
-            .child(salto.marca(escolhida, raio::CELULA, tema.fundo.painel))
+            .h(px(height::CONTROL))
+            .px(px(space::S4))
+            .rounded(px(radius::CONTROL))
+            .bg(tinta(tema.background.control))
+            .child(salto.marca(escolhida, radius::CELL, tema.background.panel))
             .children(opcoes)
             .when_some(acao, |peca, acao| {
                 peca.on_key_down(com_setas(escolhida, total, acao))

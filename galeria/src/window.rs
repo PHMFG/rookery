@@ -10,7 +10,7 @@ use gpui::{
 };
 use rookery_cli::contar;
 use rookery_store::{Erro, Leitor};
-use rookery_tokens::{Marca, Modo, espaco, texto};
+use rookery_tokens::{Brand, ColorMode, space, text};
 use rookery_ui::{
     Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ColunaDaLista, ComTema, Deslizante, Estado,
     Icone, Mosaico, Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
@@ -64,11 +64,11 @@ pub(crate) struct Galeria {
 pub(crate) fn abrir(pedido: Pedido, abertura: Instant) {
     gpui_platform::application().run(move |cx: &mut App| {
         let modo = if pedido.escuro {
-            Modo::Escuro
+            ColorMode::Dark
         } else {
-            Modo::Claro
+            ColorMode::Light
         };
-        if let Err(erro) = iniciar(cx, Marca::NEUTRA, modo) {
+        if let Err(erro) = iniciar(cx, Brand::NEUTRAL, modo) {
             eprintln!("{erro}");
             return cx.quit();
         }
@@ -351,7 +351,7 @@ impl Acervo for SemItens {
         rookery_ui::Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: rookery_tokens::neutro::N100,
+            cor: rookery_tokens::neutral::N100,
         }
     }
 
@@ -363,26 +363,26 @@ impl Acervo for SemItens {
 impl Render for Galeria {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tema = cx.tema();
-        let (rotulo, seguinte) = match tema.modo {
-            Modo::Claro => ("Escuro", Modo::Escuro),
-            Modo::Escuro => ("Claro", Modo::Claro),
+        let (rotulo, seguinte) = match tema.mode {
+            ColorMode::Light => ("Escuro", ColorMode::Dark),
+            ColorMode::Dark => ("Claro", ColorMode::Light),
         };
         div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Chao::novo(|tema| tema.background.panel))
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .px(px(espaco::E12))
-                    .py(px(espaco::E8))
-                    .gap(px(espaco::E12))
-                    .child(Texto::novo(self.aviso.clone(), texto::CORPO_MEDIO))
+                    .px(px(space::S12))
+                    .py(px(space::S8))
+                    .gap(px(space::S12))
+                    .child(Texto::novo(self.aviso.clone(), text::BODY_MEDIUM))
                     .child(div().w(px(LARGURA_DA_BUSCA)).child(self.busca.clone()))
                     .children(self.ferramentas_do_mosaico(cx))
                     .child(self.abas(cx))

@@ -6,7 +6,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Pixels, Render, RenderImage, Role, SharedString, Size,
     StatefulInteractiveElement, Styled, Window, canvas, div, point, px, size,
 };
-use rookery_tokens::{Cor, curva, espaco, raio, tempo};
+use rookery_tokens::{Color, curve, duration, radius, space};
 
 use crate::appearance::{ComTema, tinta};
 use crate::image::{Miniatura, cobrir};
@@ -17,7 +17,7 @@ use crate::motion::curve::entre;
 use crate::motion::painting::pintar_liso;
 use crate::motion::playback::Deslize;
 
-const MARGEM: f32 = espaco::E32;
+const MARGEM: f32 = space::S32;
 
 #[derive(Clone)]
 enum Imagem {
@@ -29,7 +29,7 @@ enum Imagem {
 #[derive(Clone)]
 pub struct Foto {
     nome: SharedString,
-    cor: Cor,
+    cor: Color,
     origem: Bounds<Pixels>,
     proporcao: f32,
     imagem: Imagem,
@@ -38,7 +38,7 @@ pub struct Foto {
 impl Foto {
     pub fn nova(
         nome: impl Into<SharedString>,
-        cor: Cor,
+        cor: Color,
         origem: Bounds<Pixels>,
         altura_por_largura: f32,
     ) -> Self {
@@ -62,7 +62,7 @@ impl Foto {
         self.origem
     }
 
-    pub fn cor(&self) -> Cor {
+    pub fn cor(&self) -> Color {
         self.cor
     }
 
@@ -125,7 +125,7 @@ impl Mergulho {
             Rumo::Fechando => 0.0,
         };
         self.deslize.map_or(fim, |deslize| {
-            entre(self.partida, fim, deslize.andado(curva::MOLA, agora))
+            entre(self.partida, fim, deslize.andado(curve::SPRING, agora))
         })
     }
 
@@ -147,7 +147,7 @@ impl Mergulho {
                 eixo(de.size.height, para.size.height).max(px(1.0)),
             ),
         );
-        let raio = raio::CONTROLE + (raio::PAINEL - raio::CONTROLE) * aberto.clamp(0.0, 1.0);
+        let raio = radius::CONTROL + (radius::PANEL - radius::CONTROL) * aberto.clamp(0.0, 1.0);
         (lugar, raio)
     }
 
@@ -196,7 +196,7 @@ impl Previa {
             foto,
             rumo: Rumo::Abrindo,
             partida: 0.0,
-            deslize: (!parado(cx)).then(|| Deslize::novo(tempo::DESLIZE, agora(cx))),
+            deslize: (!parado(cx)).then(|| Deslize::novo(duration::SLIDE, agora(cx))),
         });
         self.foco.focus(janela, cx);
         cx.notify();
@@ -219,7 +219,7 @@ impl Previa {
             Mergulho {
                 rumo: Rumo::Fechando,
                 partida,
-                deslize: Some(Deslize::novo(tempo::DESLIZE, agora)),
+                deslize: Some(Deslize::novo(duration::SLIDE, agora)),
                 ..mergulho
             }
         });
@@ -282,7 +282,7 @@ impl Render for Previa {
             .track_focus(&self.foco)
             .occlude()
             .size_full()
-            .bg(tinta(cx.tema().fundo.veu))
+            .bg(tinta(cx.tema().background.veil))
             .on_key_down(cx.listener(Self::teclar))
             .on_action(|_: &Avancar, _, _| {})
             .on_action(|_: &Voltar, _, _| {})
@@ -297,7 +297,7 @@ impl Render for Previa {
 mod testes {
     use std::time::Duration;
 
-    use rookery_tokens::neutro;
+    use rookery_tokens::neutral;
 
     use super::*;
 
@@ -309,10 +309,10 @@ mod testes {
     fn mergulho(inicio: Instant) -> Mergulho {
         let origem = Bounds::new(point(px(20.0), px(40.0)), size(px(100.0), px(75.0)));
         Mergulho {
-            foto: Foto::nova("gralha", neutro::N300, origem, 0.75),
+            foto: Foto::nova("gralha", neutral::N300, origem, 0.75),
             rumo: Rumo::Abrindo,
             partida: 0.0,
-            deslize: Some(Deslize::novo(tempo::DESLIZE, inicio)),
+            deslize: Some(Deslize::novo(duration::SLIDE, inicio)),
         }
     }
 
@@ -321,10 +321,10 @@ mod testes {
         let inicio = Instant::now();
         let mergulho = mergulho(inicio);
         let em = |ms| mergulho.lugar(TELA, inicio + Duration::from_millis(ms));
-        assert_eq!(em(0), (mergulho.foto.origem, raio::CONTROLE));
+        assert_eq!(em(0), (mergulho.foto.origem, radius::CONTROL));
         let (fim, raio_no_fim) = em(400);
         assert_eq!(fim.size, size(px(800.0), px(600.0)));
-        assert_eq!(raio_no_fim, raio::PAINEL);
+        assert_eq!(raio_no_fim, radius::PANEL);
         assert!((0..40).any(|passo| em(passo * 10).0.size.width > px(805.0)));
         assert!((0..40).all(|passo| em(passo * 10).0.size.width <= px(812.0)));
     }
@@ -344,11 +344,11 @@ mod testes {
         let voltando = Mergulho {
             rumo: Rumo::Fechando,
             partida: indo.aberto(meio),
-            deslize: Some(Deslize::novo(tempo::DESLIZE, meio)),
+            deslize: Some(Deslize::novo(duration::SLIDE, meio)),
             foto: indo.foto.clone(),
         };
         assert_eq!(voltando.lugar(TELA, meio), indo.lugar(TELA, meio));
-        let fim = voltando.lugar(TELA, meio + tempo::DESLIZE);
+        let fim = voltando.lugar(TELA, meio + duration::SLIDE);
         assert_eq!(fim.0, voltando.foto.origem);
     }
 }

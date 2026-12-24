@@ -109,7 +109,7 @@ use gpui::{
     App, AppContext, Context, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
     WindowOptions, div,
 };
-use rookery::tokens::{Marca, Modo};
+use rookery::tokens::{Brand, ColorMode};
 use rookery::ui::{
     Aspecto, Chao, Icone, Palco, Vazio, acompanhar_sistema, iniciar, trocar_aspecto,
 };
@@ -123,7 +123,7 @@ impl Render for Tela {
             .size_full()
             .flex()
             .justify_center()
-            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Chao::novo(|tema| tema.background.panel))
             .child(Vazio::novo(
                 Icone::Importar,
                 "Nada aqui ainda",
@@ -133,7 +133,7 @@ impl Render for Tela {
 }
 
 pub fn abrir(cx: &mut App) {
-    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     trocar_aspecto(cx, Aspecto::DoSistema);
     let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
         acompanhar_sistema(janela, cx);

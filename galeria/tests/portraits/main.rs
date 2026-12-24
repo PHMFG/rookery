@@ -24,7 +24,7 @@ use gpui::{
     div, point, px, size,
 };
 use image::RgbaImage;
-use rookery_tokens::{Marca, Modo, espaco};
+use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
     Aviso, Avisos, Botao, BotaoDeIcone, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone,
     ItemDeMenu, Legenda, Menu, Mosaico, Movimento, Natureza, Selecao, Vista, iniciar, tinta,
@@ -48,7 +48,7 @@ const ESCREVER_SA: [Gesto; 4] = [
     Gesto::Teclar("down"),
     Gesto::Teclar("down"),
 ];
-const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
+const NOMES: [(ColorMode, &str); 2] = [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
 
 struct Fundo {
     conteudo: AnyView,
@@ -58,7 +58,7 @@ impl Render for Fundo {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .bg(tinta(cx.tema().fundo.painel))
+            .bg(tinta(cx.tema().background.panel))
             .child(self.conteudo.clone())
     }
 }
@@ -86,7 +86,7 @@ struct Ancora {
 impl Render for Ancora {
     fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .p(px(espaco::E24))
+            .p(px(space::S24))
             .child(ComMenu::novo(Botao::novo("acoes", "Ações"), &self.menu))
     }
 }
@@ -123,7 +123,7 @@ struct Coluna {
 impl Render for Coluna {
     fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .p(px(espaco::E24))
+            .p(px(space::S24))
             .child(div().w(px(240.0)).child(self.conteudo.clone()))
     }
 }
@@ -238,7 +238,7 @@ fn fotografar_depois(
         .into_iter()
         .map(|(modo, sufixo)| {
             cx.update(|cx| {
-                iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+                iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
                 trocar_movimento(cx, Movimento::Reduzido);
             });
             let janela = cx

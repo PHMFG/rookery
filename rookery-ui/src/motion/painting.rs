@@ -4,7 +4,7 @@ use gpui::{
     BorderStyle, Bounds, ContentMask, Pixels, Point, Window, fill, point, px, quad, size,
     transparent_black,
 };
-use rookery_tokens::{Cor, celula, frente};
+use rookery_tokens::{Color, cell, front};
 
 use crate::appearance::tinta;
 use crate::motion::bands::{Celula, Faixa, juntar_na_janela};
@@ -12,21 +12,20 @@ use crate::motion::clip::Recorte;
 use crate::motion::outline::{Contorno, Partida};
 
 pub(crate) fn grade_de(area: Bounds<Pixels>) -> (usize, usize) {
-    let quantas =
-        |tamanho: Pixels| (f32::from(tamanho) / celula::MOVIMENTO).ceil().max(0.0) as usize;
+    let quantas = |tamanho: Pixels| (f32::from(tamanho) / cell::MOTION).ceil().max(0.0) as usize;
     (quantas(area.size.width), quantas(area.size.height))
 }
 
 pub(crate) fn em_celulas(area: Bounds<Pixels>, ponto: Point<Pixels>) -> (f32, f32) {
     let dentro = ponto - area.origin;
     (
-        f32::from(dentro.x) / celula::MOVIMENTO,
-        f32::from(dentro.y) / celula::MOVIMENTO,
+        f32::from(dentro.x) / cell::MOTION,
+        f32::from(dentro.y) / cell::MOTION,
     )
 }
 
 fn lugar_da(faixa: Faixa, area: Bounds<Pixels>) -> Bounds<Pixels> {
-    let lado = px(celula::MOVIMENTO);
+    let lado = px(cell::MOTION);
     let origem = area.origin + point(lado * faixa.coluna as f32, lado * faixa.linha as f32);
     let tamanho = size(lado * faixa.colunas as f32, lado * faixa.linhas as f32);
     Bounds::new(origem, tamanho).intersect(&area)
@@ -42,10 +41,10 @@ fn faixa_visivel(
         return (0..0, 0..0);
     }
     let inicio = |pos: Pixels, base: Pixels, limite: usize| {
-        ((f32::from(pos - base) / celula::MOVIMENTO).floor().max(0.0) as usize).min(limite)
+        ((f32::from(pos - base) / cell::MOTION).floor().max(0.0) as usize).min(limite)
     };
     let fim = |pos: Pixels, base: Pixels, limite: usize| {
-        ((f32::from(pos - base) / celula::MOVIMENTO).ceil().max(0.0) as usize).min(limite)
+        ((f32::from(pos - base) / cell::MOTION).ceil().max(0.0) as usize).min(limite)
     };
     (
         inicio(visivel.left(), area.left(), colunas)..fim(visivel.right(), area.left(), colunas),
@@ -77,7 +76,7 @@ pub(crate) fn so_as_celulas(area: Bounds<Pixels>, acesa: impl Fn(Celula) -> bool
 pub(crate) fn pintar_celulas(
     area: Bounds<Pixels>,
     raio: f32,
-    cor: Cor,
+    cor: Color,
     acesa: impl Fn(Celula) -> bool,
     janela: &mut Window,
 ) {
@@ -100,19 +99,19 @@ fn toca_o_canto(lugar: Bounds<Pixels>, area: Bounds<Pixels>, raio: Pixels) -> bo
     perto_na_largura && perto_na_altura
 }
 
-pub(crate) fn pintar_liso(area: Bounds<Pixels>, raio: f32, cor: Cor, janela: &mut Window) {
+pub(crate) fn pintar_liso(area: Bounds<Pixels>, raio: f32, cor: Color, janela: &mut Window) {
     janela.paint_quad(fill(area, tinta(cor)).corner_radii(px(raio)));
 }
 
-pub(crate) fn pintar_celula(origem: Point<Pixels>, cor: Cor, janela: &mut Window) {
-    let lado = px(celula::MOVIMENTO);
+pub(crate) fn pintar_celula(origem: Point<Pixels>, cor: Color, janela: &mut Window) {
+    let lado = px(cell::MOTION);
     janela.paint_quad(fill(Bounds::new(origem, size(lado, lado)), tinta(cor)));
 }
 
 pub(crate) struct Traco {
     pub raio: f32,
     pub espessura: f32,
-    pub cor: Cor,
+    pub cor: Color,
 }
 
 pub(crate) fn pintar_traco(area: Bounds<Pixels>, traco: &Traco, janela: &mut Window) {
@@ -138,12 +137,12 @@ pub(crate) fn correr_traco(
     }
     let contorno = Contorno {
         grade: grade_de(area),
-        canto: (traco.raio / celula::MOVIMENTO).ceil() as usize,
+        canto: (traco.raio / cell::MOTION).ceil() as usize,
         partida,
     };
     recortar(
         area,
-        contorno.passou(frente::MEDIA, andado),
+        contorno.passou(front::MEDIUM, andado),
         janela,
         |janela| pintar_traco(area, traco, janela),
     );

@@ -7,7 +7,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, deferred, div, px,
 };
-use rookery_tokens::{altura, curva, espaco, raio, tempo};
+use rookery_tokens::{curve, duration, height, radius, space};
 
 use crate::appearance::{ComTema, tinta};
 use crate::backdrop::Chao;
@@ -112,9 +112,9 @@ impl RenderOnce for Placa {
         let assinatura = div()
             .flex()
             .items_center()
-            .h(px(altura::CONTROLE))
-            .gap(px(espaco::E8))
-            .child(GlifoDaPlaca::novo(tema.sobre_acento))
+            .h(px(height::CONTROL))
+            .gap(px(space::S8))
+            .child(GlifoDaPlaca::novo(tema.on_accent))
             .child(NomeDaPlaca::novo("nome-da-placa".into(), self.nome.clone()));
         let placa = div()
             .id("placa")
@@ -125,21 +125,25 @@ impl RenderOnce for Placa {
             .w_full()
             .justify_between()
             .relative()
-            .child(Chao::novo(|tema| tema.acento).raio(raio::PAINEL).da_placa())
+            .child(
+                Chao::novo(|tema| tema.accent)
+                    .raio(radius::PANEL)
+                    .da_placa(),
+            )
             .on_mouse_down(MouseButton::Left, mover_janela);
-        let acoes = div().flex().gap(px(espaco::E2)).children(self.acoes);
+        let acoes = div().flex().gap(px(space::S2)).children(self.acoes);
         match quebra {
             Quebra::Compacta => placa
                 .items_center()
                 .h(px(size::FAIXA))
                 .pl(px(LUGAR_DOS_BOTOES_DA_JANELA))
-                .pr(px(espaco::E8))
+                .pr(px(space::S8))
                 .child(assinatura)
                 .child(acoes.children(self.canto)),
             Quebra::Estreita | Quebra::Media | Quebra::Larga => placa
                 .items_end()
                 .h(px(size::ALTURA_DA_PLACA))
-                .p(px(espaco::E12))
+                .p(px(space::S12))
                 .children(self.canto.map(no_canto_de_cima))
                 .child(assinatura)
                 .child(acoes),
@@ -150,8 +154,8 @@ impl RenderOnce for Placa {
 fn no_canto_de_cima(botao: AnyElement) -> Div {
     div()
         .absolute()
-        .top(px(espaco::E4))
-        .right(px(espaco::E4))
+        .top(px(space::S4))
+        .right(px(space::S4))
         .child(botao)
 }
 
@@ -242,10 +246,10 @@ impl RenderOnce for Moldura {
             .then(|| Asa::da("detalhes", self.detalhes, size::INSPETOR, janela, cx));
         let recuo_das_ferramentas = match quebra {
             Quebra::Estreita => LUGAR_DOS_BOTOES_DA_JANELA,
-            Quebra::Compacta => espaco::E8,
+            Quebra::Compacta => space::S8,
             Quebra::Media | Quebra::Larga => {
                 let fechada = lateral.map_or(0.0, |asa| 1.0 - asa.aberta.clamp(0.0, 1.0));
-                espaco::E8 + (LUGAR_DOS_BOTOES_DA_JANELA - espaco::E8) * fechada
+                space::S8 + (LUGAR_DOS_BOTOES_DA_JANELA - space::S8) * fechada
             }
         };
         let painel = painel(self.ferramentas, self.painel, recuo_das_ferramentas);
@@ -262,14 +266,17 @@ impl RenderOnce for Moldura {
         let (barra_fixa, barra_solta) = if quebra >= Quebra::Media {
             (lateral.and_then(|asa| asa.vestir(barra, 0.0)), None)
         } else {
-            let mostrada = (self.por_cima == PorCima::Barra)
-                .then(|| barra.p(px(espaco::E8)).bg(tinta(cx.tema().chassi.fundo)));
+            let mostrada = (self.por_cima == PorCima::Barra).then(|| {
+                barra
+                    .p(px(space::S8))
+                    .bg(tinta(cx.tema().chrome.background))
+            });
             (None, mostrada)
         };
         let (inspetor_fixo, inspetor_solto) = if quebra == Quebra::Larga {
             let vestido = inspetor
                 .zip(detalhes)
-                .and_then(|(inspetor, asa)| asa.vestir(inspetor, espaco::E8));
+                .and_then(|(inspetor, asa)| asa.vestir(inspetor, space::S8));
             (vestido, None)
         } else {
             (
@@ -306,11 +313,11 @@ impl RenderOnce for Moldura {
             .size_full()
             .relative()
             .flex()
-            .p(px(espaco::E8))
-            .child(Chao::novo(|tema| tema.chassi.fundo))
+            .p(px(space::S8))
+            .child(Chao::novo(|tema| tema.chrome.background))
             .on_mouse_down(MouseButton::Left, mover_janela)
             .when(quebra == Quebra::Compacta, |moldura| {
-                moldura.flex_col().gap(px(espaco::E8))
+                moldura.flex_col().gap(px(space::S8))
             })
             .when_some(fechar, |moldura, recolher| {
                 moldura.on_action(move |_: &Fechar, janela, cx| recolher(janela, cx))
@@ -341,7 +348,7 @@ impl Recolhimento {
     fn aberta(&self, agora: Instant) -> f32 {
         let fim = self.coluna.fim();
         self.batida.map_or(fim, |batida| {
-            let andado = batida.deslize.andado(curva::MOLA_CURTA, agora);
+            let andado = batida.deslize.andado(curve::SPRING_SHORT, agora);
             batida.de + (fim - batida.de) * andado
         })
     }
@@ -351,7 +358,7 @@ impl Recolhimento {
             let de = self.aberta(agora);
             self.batida = (!parado).then_some(Batida {
                 de,
-                deslize: Deslize::novo(tempo::RESPOSTA, agora),
+                deslize: Deslize::novo(duration::RESPONSE, agora),
             });
             self.coluna = coluna;
         }
@@ -389,7 +396,7 @@ impl Asa {
     }
 
     fn lugar(self) -> f32 {
-        self.aberta * (self.largura + espaco::E8)
+        self.aberta * (self.largura + space::S8)
     }
 
     fn invasao(self) -> f32 {
@@ -410,7 +417,7 @@ impl Asa {
 fn barra(placa: Option<Placa>, itens: Vec<AnyElement>, rolagem: &ScrollHandle) -> Stateful<Div> {
     regiao("barra", Role::Navigation, "Barra lateral")
         .flex_none()
-        .rounded(px(raio::PAINEL))
+        .rounded(px(radius::PANEL))
         .children(placa)
         .child(
             div()
@@ -428,8 +435,8 @@ fn barra(placa: Option<Placa>, itens: Vec<AnyElement>, rolagem: &ScrollHandle) -
                         .flex_1()
                         .min_h_0()
                         .w(px(size::BARRA))
-                        .gap(px(espaco::E2))
-                        .py(px(espaco::E8))
+                        .gap(px(space::S2))
+                        .py(px(space::S8))
                         .overflow_y_scroll()
                         .children(itens),
                 )
@@ -442,10 +449,10 @@ fn painel(ferramentas: Vec<AnyElement>, conteudo: AnyElement, recuo: f32) -> Sta
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(espaco::E8))
+        .gap(px(space::S8))
         .h(px(size::FAIXA))
         .pl(px(recuo))
-        .pr(px(espaco::E8))
+        .pr(px(space::S8))
         .on_mouse_down(MouseButton::Left, mover_janela)
         .children(ferramentas);
     regiao("painel", Role::Main, "Conteúdo")
@@ -454,7 +461,7 @@ fn painel(ferramentas: Vec<AnyElement>, conteudo: AnyElement, recuo: f32) -> Sta
         .min_w_0()
         .min_h_0()
         .relative()
-        .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
+        .child(Chao::novo(|tema| tema.background.panel).raio(radius::PANEL))
         .child(ferramentas)
         .child(div().relative().flex_1().min_h_0().child(conteudo))
 }
@@ -463,9 +470,9 @@ fn inspetor(conteudo: AnyElement, rolagem: &ScrollHandle) -> Stateful<Div> {
     regiao("inspetor", Role::Complementary, "Inspetor")
         .flex_none()
         .w(px(size::INSPETOR))
-        .p(px(espaco::E16))
+        .p(px(space::S16))
         .relative()
-        .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
+        .child(Chao::novo(|tema| tema.background.panel).raio(radius::PANEL))
         .child(
             div()
                 .id("detalhes")
@@ -512,7 +519,7 @@ mod testes {
         };
         assert_eq!((em(0), em(333)), (192.0, 0.0));
         let menor = (0..=33).map(|passo| em(passo * 10)).fold(0.0, f32::min);
-        assert!(menor < -1.0 && menor > -espaco::E8, "{menor}");
+        assert!(menor < -1.0 && menor > -space::S8, "{menor}");
     }
 
     #[test]

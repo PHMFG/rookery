@@ -5,7 +5,7 @@ use gpui::{
     AnyWindowHandle, AppContext, Context, Entity, HeadlessAppContext, IntoElement, ParentElement,
     Render, Styled, Window, div, px, size,
 };
-use rookery_tokens::{Marca, Modo, tempo};
+use rookery_tokens::{Brand, ColorMode, duration};
 use rookery_ui::{
     Botao, Chao, Mosaico, Movimento, Palco, Vista, iniciar, trocar_modo, trocar_movimento,
 };
@@ -39,7 +39,7 @@ impl Render for Tela {
             .size_full()
             .flex()
             .flex_col()
-            .child(Chao::novo(|tema| tema.fundo.painel))
+            .child(Chao::novo(|tema| tema.background.panel))
             .child(div().flex().flex_none().children(barra))
             .child(div().flex_1().min_h_0().child(self.mosaico.clone()))
     }
@@ -52,7 +52,7 @@ pub(crate) struct Prova<'a> {
 
 impl Prova<'_> {
     fn quadro(&mut self) -> Duration {
-        self.cx.advance_clock(tempo::BATIDA);
+        self.cx.advance_clock(duration::BEAT);
         let inicio = Instant::now();
         self.cx
             .update_window(self.janela, |_, janela, cx| {
@@ -191,7 +191,7 @@ fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
 pub(crate) fn cronometrar() {
     let mut cx = sem_janela();
     cx.update(|cx| {
-        iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+        iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
         trocar_movimento(cx, Movimento::Completo);
     });
     let mut guardado = None;
@@ -213,7 +213,7 @@ pub(crate) fn cronometrar() {
     ler_o_ajuste(prova.cx);
     prova.medir("chegada das fotos", 40);
     prova.medir("parada, redesenhando", 60);
-    prova.cx.update(|cx| trocar_modo(cx, Modo::Escuro));
+    prova.cx.update(|cx| trocar_modo(cx, ColorMode::Dark));
     prova.medir("anoitecer na janela inteira", 36);
     prova.cx.update(|cx| {
         mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(Vista::Lista, cx));

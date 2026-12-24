@@ -3,14 +3,14 @@ use gpui::{
     Render, Role, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use image::{Rgb, RgbImage};
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{Color, height, radius, space, text};
 use rookery_ui::{
     Botao, ComTema, Dica, EventoDoVisor, Foto, PontoDaImagem, Preso, Texto, Visor, tinta,
 };
 
-const CEU: Cor = Cor::hex(0xE8C9A8);
-const MORRO: Cor = Cor::hex(0x8A5A3A);
-const SOL: Cor = Cor::hex(0x6A4A7A);
+const CEU: Color = Color::hex(0xE8C9A8);
+const MORRO: Color = Color::hex(0x8A5A3A);
+const SOL: Color = Color::hex(0x6A4A7A);
 const MEDIDA: (u32, u32) = (3000, 2000);
 const LARGURA_DO_ZOOM: f32 = 96.0;
 const PRIMEIRAS: [PontoDaImagem; 2] = [
@@ -68,7 +68,7 @@ fn paisagem(largura: u32, altura: u32) -> RgbImage {
     })
 }
 
-fn cor_em(x: f32, y: f32) -> Cor {
+fn cor_em(x: f32, y: f32) -> Color {
     let encosta = 0.75 - 0.45 * (1.0 - (x - 0.42).abs() * 2.2).max(0.0);
     if y > encosta {
         MORRO
@@ -90,12 +90,12 @@ fn marca(numero: usize, cx: &App) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .size(px(altura::CHIP))
-        .rounded(px(raio::CELULA))
-        .bg(tinta(tema.acento))
+        .size(px(height::CHIP))
+        .rounded(px(radius::CELL))
+        .bg(tinta(tema.accent))
         .child(
-            Texto::novo(numero.to_string(), texto::ROTULO_PEQUENO)
-                .cor(tema.sobre_acento)
+            Texto::novo(numero.to_string(), text::LABEL_SMALL)
+                .cor(tema.on_accent)
                 .mudo(),
         )
 }
@@ -115,22 +115,22 @@ impl Render for Imagem {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(espaco::E8))
-            .p(px(espaco::E12))
+            .gap(px(space::S8))
+            .p(px(space::S12))
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .gap(px(espaco::E12))
-                    .child(Texto::novo(recado, texto::ROTULO_PEQUENO).cor(cx.tema().texto.fraco))
+                    .gap(px(space::S12))
+                    .child(Texto::novo(recado, text::LABEL_SMALL).cor(cx.tema().text.weak))
                     .child(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
-                            .gap(px(espaco::E12))
+                            .gap(px(space::S12))
                             .child(anotar)
                             .child(
                                 div()

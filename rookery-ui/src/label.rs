@@ -4,7 +4,7 @@ use std::sync::Arc;
 use gpui::{
     App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Text, Window, div,
 };
-use rookery_tokens::{Cor, Estilo};
+use rookery_tokens::{Color, TypeStyle};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 
@@ -19,14 +19,14 @@ enum Corte {
 pub struct Texto {
     id: Option<ElementId>,
     conteudo: SharedString,
-    estilo: Estilo,
-    cor: Option<Cor>,
+    estilo: TypeStyle,
+    cor: Option<Color>,
     corte: Corte,
 }
 
 impl Texto {
     #[track_caller]
-    pub fn novo(conteudo: impl Into<SharedString>, estilo: Estilo) -> Self {
+    pub fn novo(conteudo: impl Into<SharedString>, estilo: TypeStyle) -> Self {
         let conteudo = conteudo.into();
         let lugar = ElementId::CodeLocation(*Location::caller());
         Self {
@@ -48,7 +48,7 @@ impl Texto {
         self
     }
 
-    pub fn cor(mut self, cor: Cor) -> Self {
+    pub fn cor(mut self, cor: Color) -> Self {
         self.cor = Some(cor);
         self
     }
@@ -66,7 +66,7 @@ impl Texto {
 
 impl RenderOnce for Texto {
     fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cor = self.cor.unwrap_or_else(|| cx.tema().texto.forte);
+        let cor = self.cor.unwrap_or_else(|| cx.tema().text.strong);
         let caixa = com_estilo(div(), self.estilo).text_color(tinta(cor));
         let caixa = match self.corte {
             Corte::Nenhum => caixa,

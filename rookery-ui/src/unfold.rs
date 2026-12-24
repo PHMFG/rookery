@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, BoxShadow, ContentMask, Div, InteractiveElement, ParentElement, Pixels, Point,
     Styled, Window, canvas, div, point, px,
 };
-use rookery_tokens::{Cor, celula, curva, espaco, frente, raio, tempo, traco};
+use rookery_tokens::{Color, cell, curve, duration, front, radius, space, stroke};
 
 use crate::appearance::{ComTema, tinta};
 use crate::motion::bands::Celula;
@@ -21,7 +21,7 @@ const FUNDO_QUASE_PRONTO: Duration = Duration::from_millis(100);
 const ENTRE_LINHAS: Duration = Duration::from_millis(67);
 const LINHAS_EM_FILA: usize = 5;
 const CELULAS_DA_SOMBRA: usize = 16;
-const ALCANCE_DA_SOMBRA: f32 = CELULAS_DA_SOMBRA as f32 * celula::MOVIMENTO;
+const ALCANCE_DA_SOMBRA: f32 = CELULAS_DA_SOMBRA as f32 * cell::MOTION;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Desdobra {
@@ -42,8 +42,8 @@ pub(crate) struct Desmanche {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Folha {
     pub raio: f32,
-    pub fundo: Cor,
-    pub borda: Option<Cor>,
+    pub fundo: Color,
+    pub borda: Option<Color>,
 }
 
 impl Folha {
@@ -51,15 +51,15 @@ impl Folha {
         let tema = cx.tema();
         Self {
             raio,
-            fundo: tema.fundo.flutuante,
-            borda: Some(tema.borda.sutil),
+            fundo: tema.background.floating,
+            borda: Some(tema.border.subtle),
         }
     }
 
     fn traco(&self) -> Option<Traco> {
         self.borda.map(|cor| Traco {
             raio: self.raio,
-            espessura: traco::FINO,
+            espessura: stroke::THIN,
             cor,
         })
     }
@@ -88,7 +88,7 @@ impl Desdobra {
         };
         let vez = indice.min(LINHAS_EM_FILA) as u32;
         let desde = desde + FUNDO_QUASE_PRONTO + ENTRE_LINHAS * vez;
-        Deslize::novo(tempo::TEXTO, desde).andado(curva::FREADA, agora)
+        Deslize::novo(duration::TEXT, desde).andado(curve::EASE_OUT, agora)
     }
 
     pub fn acompanhar(&self, linhas: usize, janela: &Window, cx: &App) {
@@ -98,12 +98,12 @@ impl Desdobra {
     }
 
     fn marcha(&self) -> Option<Marcha> {
-        self.desde.map(|desde| Marcha::nova(tempo::TROCA, desde))
+        self.desde.map(|desde| Marcha::nova(duration::SWAP, desde))
     }
 
     fn andado(&self, agora: Instant) -> f32 {
         self.marcha()
-            .map_or(1.0, |marcha| marcha.andado(curva::FREADA, agora))
+            .map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora))
     }
 
     fn ponto_em(&self, area: Bounds<Pixels>) -> Point<Pixels> {
@@ -124,7 +124,7 @@ impl Desdobra {
             aberta,
             alcance: aberta,
             sombra: andado * andado,
-            marcha: Marcha::nova(tempo::RESPOSTA, agora),
+            marcha: Marcha::nova(duration::RESPONSE, agora),
         }
     }
 
@@ -135,7 +135,7 @@ impl Desdobra {
     pub fn abrir(self, folha: Folha, cx: &App) -> Div {
         let moldura = div().relative().rounded(px(folha.raio));
         let com_borda = |peca: Div, cor| match folha.borda {
-            Some(_) => peca.border(px(traco::FINO)).border_color(cor),
+            Some(_) => peca.border(px(stroke::THIN)).border_color(cor),
             None => peca,
         };
         let borda = folha.borda.map_or(tinta(folha.fundo), tinta);
@@ -147,7 +147,7 @@ impl Desdobra {
             };
         }
         let fora = match folha.borda {
-            Some(_) => -traco::FINO,
+            Some(_) => -stroke::THIN,
             None => 0.0,
         };
         com_borda(moldura, gpui::transparent_black()).child(
@@ -167,7 +167,7 @@ impl Desdobra {
         };
         let andado = self.andado(agora);
         let ponto = em_celulas(area, self.ponto_em(area));
-        let passou = Avanco::do_ponto(ponto, frente::MEDIA, andado).na(grade_de(area));
+        let passou = Avanco::do_ponto(ponto, front::MEDIUM, andado).na(grade_de(area));
         if folha.borda.is_some() {
             pintar_sombra(area, folha.raio, andado * andado, janela);
         }
@@ -204,7 +204,7 @@ impl Desmanche {
         let grade = grade_de(self.area);
         let (coluna, linha) = em_celulas(self.area, self.ponto);
         let origem = Origem::Ponto { coluna, linha };
-        let falta = 1.0 - self.marcha.andado(curva::FREADA, agora);
+        let falta = 1.0 - self.marcha.andado(curve::EASE_OUT, agora);
         let limite = self.aberta.min(self.alcance * falta);
         let na_folha = move |celula: usize, total: usize| {
             celula.saturating_sub(em_volta).min(total.saturating_sub(1))
@@ -215,7 +215,7 @@ impl Desmanche {
                 linha: na_folha(celula.linha, grade.1),
             };
             let ordem = origem.distancia(mais_perto, grade)
-                + frente::MEDIA * bayer(celula.coluna, celula.linha);
+                + front::MEDIUM * bayer(celula.coluna, celula.linha);
             ordem < limite
         }
     }
@@ -253,7 +253,7 @@ impl Desmanche {
                 na_batida(self.marcha.proxima(agora), janela, cx);
             },
         );
-        let borda = folha.borda.map_or(0.0, |_| traco::FINO);
+        let borda = folha.borda.map_or(0.0, |_| stroke::THIN);
         div()
             .relative()
             .w(self.area.size.width)
@@ -266,7 +266,7 @@ impl Desmanche {
 
 fn caminho_ate_o_fim(area: Bounds<Pixels>, ponto: Point<Pixels>) -> f32 {
     let (coluna, linha) = em_celulas(area, ponto);
-    Origem::Ponto { coluna, linha }.maior(grade_de(area)) + frente::MEDIA
+    Origem::Ponto { coluna, linha }.maior(grade_de(area)) + front::MEDIUM
 }
 
 fn dentro(area: Bounds<Pixels>, ponto: Point<Pixels>) -> Point<Pixels> {
@@ -305,11 +305,11 @@ fn pintar_sombra(area: Bounds<Pixels>, raio: f32, forca: f32, janela: &mut Windo
 
 pub(crate) fn superficie(desdobra: Desdobra, cx: &App) -> Div {
     desdobra
-        .abrir(Folha::flutuante(raio::FLUTUANTE, cx), cx)
+        .abrir(Folha::flutuante(radius::FLOATING, cx), cx)
         .occlude()
         .flex()
         .flex_col()
-        .p(px(espaco::E4))
+        .p(px(space::S4))
 }
 
 #[cfg(test)]
@@ -342,7 +342,7 @@ mod testes {
         assert_eq!(Desdobra::pronta().chegada_da_linha(3, agora), 1.0);
         assert!(Desdobra::pronta().acabou(agora));
         assert!(!aberta(agora).acabou(agora));
-        assert!(aberta(agora).acabou(agora + tempo::TROCA));
+        assert!(aberta(agora).acabou(agora + duration::SWAP));
     }
 
     #[test]
@@ -382,7 +382,7 @@ mod testes {
         };
         let desmanche = desdobra.desmanche(folha(20.0), inicio);
         let quadros: Vec<_> = (0..10)
-            .map(|batida| restam(&desmanche, inicio + tempo::BATIDA * batida))
+            .map(|batida| restam(&desmanche, inicio + duration::BEAT * batida))
             .collect();
         let inteira = 45 * 33;
         assert!((inteira / 3..inteira * 9 / 10).contains(&quadros[0].len()));
@@ -390,11 +390,11 @@ mod testes {
             assert!(par[1].iter().all(|celula| par[0].contains(celula)));
         }
         assert!(quadros[4].iter().all(|(coluna, linha)| {
-            coluna.abs_diff(22) <= frente::MEDIA as usize
-                && linha.abs_diff(12) <= frente::MEDIA as usize
+            coluna.abs_diff(22) <= front::MEDIUM as usize
+                && linha.abs_diff(12) <= front::MEDIUM as usize
         }));
         assert!(!quadros[4].is_empty() && quadros[9].is_empty());
-        assert!(desmanche.acabou(inicio + tempo::RESPOSTA));
+        assert!(desmanche.acabou(inicio + duration::RESPONSE));
     }
 
     #[test]
@@ -402,10 +402,10 @@ mod testes {
         let inicio = Instant::now();
         let desdobra = aberta(inicio);
         let area = folha(20.0);
-        let agora = inicio + tempo::BATIDA;
+        let agora = inicio + duration::BEAT;
         let ponto = em_celulas(area, area.origin);
         let andado = desdobra.andado(agora);
-        let ja_aberta = Avanco::do_ponto(ponto, frente::MEDIA, andado).na(grade_de(area));
+        let ja_aberta = Avanco::do_ponto(ponto, front::MEDIUM, andado).na(grade_de(area));
         let restam = restam(&desdobra.desmanche(area, agora), agora);
         assert!(!restam.is_empty());
         assert!(restam.iter().all(|(coluna, linha)| ja_aberta(Celula {
@@ -421,7 +421,7 @@ mod testes {
             .desmanche(folha(20.0), inicio)
             .com_outra(folha(204.0));
         let em = |desmanche: &Desmanche, batida| {
-            restam(desmanche, inicio + tempo::BATIDA * batida).len()
+            restam(desmanche, inicio + duration::BEAT * batida).len()
         };
         assert!(em(&perto, 0) > em(&longe, 0) && em(&longe, 0) > 0);
         assert!(em(&perto, 2) > 0 && em(&longe, 2) == 0);

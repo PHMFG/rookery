@@ -1,187 +1,191 @@
 use rookery_tokens::{
-    Cor, Marca, Modo, Tema, altura, celula, curva, espaco, frente, raio, tempo, texto,
+    Brand, Color, ColorMode, Theme, cell, curve, duration, front, height, radius, space, text,
 };
 use serde_json::Value;
 
-fn fonte() -> Value {
+fn source() -> Value {
     serde_json::from_str(include_str!("../../docs/tokens.json")).expect("tokens.json é válido")
 }
 
-fn cor(fonte: &Value, caminho: &str) -> Cor {
-    let valor = fonte.pointer(&format!("/{caminho}/$value")).expect(caminho);
-    if let Some(referencia) = valor.as_str() {
-        let alvo = referencia.trim_matches(['{', '}']).replace('.', "/");
-        return cor(fonte, &alvo);
+fn color(source: &Value, path: &str) -> Color {
+    let value = source.pointer(&format!("/{path}/$value")).expect(path);
+    if let Some(reference) = value.as_str() {
+        let target = reference.trim_matches(['{', '}']).replace('.', "/");
+        return color(source, &target);
     }
-    let hex = valor["hex"].as_str().expect("cor tem hex");
-    let base = Cor::hex(u32::from_str_radix(&hex[1..], 16).expect("hex válido"));
-    match valor["alpha"].as_f64() {
-        Some(alfa) => base.com_opacidade((alfa * 100.0).round() as u8),
+    let hex = value["hex"].as_str().expect("cor tem hex");
+    let base = Color::hex(u32::from_str_radix(&hex[1..], 16).expect("hex válido"));
+    match value["alpha"].as_f64() {
+        Some(alpha) => base.with_opacity((alpha * 100.0).round() as u8),
         None => base,
     }
 }
 
-fn numero(fonte: &Value, caminho: &str) -> f64 {
-    fonte
-        .pointer(&format!("/{caminho}/$value/value"))
+fn number(source: &Value, path: &str) -> f64 {
+    source
+        .pointer(&format!("/{path}/$value/value"))
         .and_then(Value::as_f64)
-        .expect(caminho)
+        .expect(path)
 }
 
 #[test]
-fn cores_dos_dois_modos_sao_as_da_fonte() {
-    let fonte = fonte();
-    for (modo, nome) in [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")] {
-        let tema = Tema::novo(&Marca::NEUTRA, modo);
-        for (atual, caminho) in [
-            (tema.fundo.painel, "fundo/painel"),
-            (tema.fundo.recuo, "fundo/recuo"),
-            (tema.fundo.controle, "fundo/controle"),
-            (tema.fundo.controle_hover, "fundo/controle-hover"),
-            (tema.fundo.flutuante, "fundo/flutuante"),
-            (tema.fundo.inverso, "fundo/inverso"),
-            (tema.fundo.veu, "fundo/veu"),
-            (tema.texto.forte, "texto/forte"),
-            (tema.texto.medio, "texto/medio"),
-            (tema.texto.fraco, "texto/fraco"),
-            (tema.texto.inverso, "texto/inverso"),
-            (tema.borda.sutil, "borda/sutil"),
-            (tema.borda.forte, "borda/forte"),
-            (tema.borda.amostra, "borda/amostra"),
-            (tema.selo.fundo, "selo/fundo"),
-            (tema.selo.texto, "selo/texto"),
-            (tema.sinal.erro, "sinal/erro"),
-            (tema.sinal.ok, "sinal/ok"),
+fn colors_of_both_modes_match_the_source() {
+    let source = source();
+    for (mode, name) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
+        let theme = Theme::new(&Brand::NEUTRAL, mode);
+        for (actual, path) in [
+            (theme.background.panel, "fundo/painel"),
+            (theme.background.inset, "fundo/recuo"),
+            (theme.background.control, "fundo/controle"),
+            (theme.background.control_hover, "fundo/controle-hover"),
+            (theme.background.floating, "fundo/flutuante"),
+            (theme.background.inverse, "fundo/inverso"),
+            (theme.background.veil, "fundo/veu"),
+            (theme.text.strong, "texto/forte"),
+            (theme.text.medium, "texto/medio"),
+            (theme.text.weak, "texto/fraco"),
+            (theme.text.inverse, "texto/inverso"),
+            (theme.border.subtle, "borda/sutil"),
+            (theme.border.strong, "borda/forte"),
+            (theme.border.swatch, "borda/amostra"),
+            (theme.badge.background, "selo/fundo"),
+            (theme.badge.text, "selo/texto"),
+            (theme.signal.error, "sinal/erro"),
+            (theme.signal.ok, "sinal/ok"),
         ] {
             assert_eq!(
-                atual,
-                cor(&fonte, &format!("tema/{nome}/{caminho}")),
-                "{nome}/{caminho}"
+                actual,
+                color(&source, &format!("tema/{name}/{path}")),
+                "{name}/{path}"
             );
         }
     }
 }
 
 #[test]
-fn medidas_sao_as_da_fonte() {
-    let fonte = fonte();
-    for (atual, caminho) in [
-        (raio::CELULA, "raio/celula"),
-        (raio::CONTROLE, "raio/controle"),
-        (raio::FLUTUANTE, "raio/flutuante"),
-        (raio::PAINEL, "raio/painel"),
-        (raio::JANELA, "raio/janela"),
-        (espaco::E2, "espaco/2"),
-        (espaco::E32, "espaco/32"),
-        (altura::CHIP, "altura/chip"),
-        (altura::CONTROLE, "altura/controle"),
-        (altura::CONTROLE_GRANDE, "altura/controle-g"),
-        (altura::ICONE, "altura/icone"),
-        (celula::MOVIMENTO, "celula/movimento"),
-        (celula::ICONE, "celula/icone"),
+fn sizes_match_the_source() {
+    let source = source();
+    for (actual, path) in [
+        (radius::CELL, "raio/celula"),
+        (radius::CONTROL, "raio/controle"),
+        (radius::FLOATING, "raio/flutuante"),
+        (radius::PANEL, "raio/painel"),
+        (radius::WINDOW, "raio/janela"),
+        (space::S2, "espaco/2"),
+        (space::S32, "espaco/32"),
+        (height::CHIP, "altura/chip"),
+        (height::CONTROL, "altura/controle"),
+        (height::CONTROL_LARGE, "altura/controle-g"),
+        (height::ICON, "altura/icone"),
+        (cell::MOTION, "celula/movimento"),
+        (cell::ICON, "celula/icone"),
     ] {
-        assert_eq!(f64::from(atual), numero(&fonte, caminho), "{caminho}");
+        assert_eq!(f64::from(actual), number(&source, path), "{path}");
     }
 }
 
 #[test]
-fn tempos_sao_os_da_fonte() {
-    let fonte = fonte();
-    for (atual, caminho) in [
-        (tempo::BATIDA, "tempo/batida"),
-        (tempo::TEXTO, "tempo/texto"),
-        (tempo::RESPOSTA, "tempo/resposta"),
-        (tempo::DESLIZE, "tempo/deslize"),
-        (tempo::TROCA, "tempo/troca"),
-        (tempo::AVISO, "tempo/aviso"),
-        (tempo::CONTEUDO, "tempo/conteudo"),
-        (tempo::TRAVESSIA, "tempo/travessia"),
-        (tempo::MARCA, "tempo/marca"),
-        (tempo::ESPERA, "tempo/espera"),
+fn durations_match_the_source() {
+    let source = source();
+    for (actual, path) in [
+        (duration::BEAT, "tempo/batida"),
+        (duration::TEXT, "tempo/texto"),
+        (duration::RESPONSE, "tempo/resposta"),
+        (duration::SLIDE, "tempo/deslize"),
+        (duration::SWAP, "tempo/troca"),
+        (duration::NOTICE, "tempo/aviso"),
+        (duration::CONTENT, "tempo/conteudo"),
+        (duration::CROSSING, "tempo/travessia"),
+        (duration::BRAND, "tempo/marca"),
+        (duration::WAIT, "tempo/espera"),
     ] {
-        let milissegundos = atual.as_secs_f64() * 1000.0;
+        let milliseconds = actual.as_secs_f64() * 1000.0;
         assert!(
-            (milissegundos - numero(&fonte, caminho)).abs() < 0.01,
-            "{caminho}"
+            (milliseconds - number(&source, path)).abs() < 0.01,
+            "{path}"
         );
     }
 }
 
 #[test]
-fn curvas_sao_as_da_fonte() {
-    let fonte = fonte();
-    for (atual, nome) in [
-        (curva::S, "s"),
-        (curva::FREADA, "freada"),
-        (curva::ARRANCADA, "arrancada"),
-        (curva::MOLA, "mola"),
-        (curva::MOLA_CURTA, "mola-curta"),
+fn curves_match_the_source() {
+    let source = source();
+    for (actual, name) in [
+        (curve::S, "s"),
+        (curve::EASE_OUT, "freada"),
+        (curve::EASE_IN, "arrancada"),
+        (curve::SPRING, "mola"),
+        (curve::SPRING_SHORT, "mola-curta"),
     ] {
-        let escrita: Vec<f32> = fonte["curva"][nome]["$value"]
+        let written: Vec<f32> = source["curva"][name]["$value"]
             .as_array()
-            .expect(nome)
+            .expect(name)
             .iter()
-            .filter_map(|ponto| ponto.as_f64().map(|ponto| ponto as f32))
+            .filter_map(|point| point.as_f64().map(|point| point as f32))
             .collect();
         assert_eq!(
-            [atual.x1, atual.y1, atual.x2, atual.y2],
-            escrita.as_slice(),
-            "{nome}"
+            [actual.x1, actual.y1, actual.x2, actual.y2],
+            written.as_slice(),
+            "{name}"
         );
     }
 }
 
 #[test]
-fn frentes_sao_as_da_fonte() {
-    let fonte = fonte();
-    for (atual, nome) in [
-        (frente::PEQUENA, "pequena"),
-        (frente::MEDIA, "media"),
-        (frente::JANELA, "janela"),
+fn fronts_match_the_source() {
+    let source = source();
+    for (actual, name) in [
+        (front::SMALL, "pequena"),
+        (front::MEDIUM, "media"),
+        (front::WINDOW, "janela"),
     ] {
-        let escrita = fonte["frente"][nome]["$value"].as_f64();
-        assert_eq!(Some(f64::from(atual)), escrita, "{nome}");
+        let written = source["frente"][name]["$value"].as_f64();
+        assert_eq!(Some(f64::from(actual)), written, "{name}");
     }
 }
 
 #[test]
-fn tamanhos_de_texto_sao_os_da_fonte() {
-    let fonte = fonte();
-    for (estilo, nome) in [
-        (texto::MARCA_GRANDE, "marca-grande"),
-        (texto::MARCA_MEDIA, "marca-media"),
-        (texto::MARCA_PEQUENA, "marca-pequena"),
-        (texto::TITULO_GRANDE, "titulo-g"),
-        (texto::TITULO_MEDIO, "titulo-m"),
-        (texto::TITULO_PEQUENO, "titulo-p"),
-        (texto::CORPO_GRANDE, "corpo-g"),
-        (texto::CORPO_MEDIO, "corpo-m"),
-        (texto::ROTULO_MEDIO, "rotulo-m"),
-        (texto::ROTULO_PEQUENO, "rotulo-p"),
+fn text_sizes_match_the_source() {
+    let source = source();
+    for (style, name) in [
+        (text::BRAND_LARGE, "marca-grande"),
+        (text::BRAND_MEDIUM, "marca-media"),
+        (text::BRAND_SMALL, "marca-pequena"),
+        (text::TITLE_LARGE, "titulo-g"),
+        (text::TITLE_MEDIUM, "titulo-m"),
+        (text::TITLE_SMALL, "titulo-p"),
+        (text::BODY_LARGE, "corpo-g"),
+        (text::BODY_MEDIUM, "corpo-m"),
+        (text::LABEL_MEDIUM, "rotulo-m"),
+        (text::LABEL_SMALL, "rotulo-p"),
     ] {
-        let valor = &fonte["tipo"][nome]["$value"];
+        let value = &source["tipo"][name]["$value"];
         assert_eq!(
-            valor["fontSize"]["value"].as_f64(),
-            Some(f64::from(estilo.tamanho)),
-            "{nome}"
+            value["fontSize"]["value"].as_f64(),
+            Some(f64::from(style.size)),
+            "{name}"
         );
         assert_eq!(
-            valor["fontWeight"].as_u64(),
-            Some(u64::from(estilo.peso)),
-            "{nome}"
+            value["fontWeight"].as_u64(),
+            Some(u64::from(style.weight)),
+            "{name}"
         );
     }
 }
 
 #[test]
-fn texto_sobre_fundo_passa_de_4_5_nos_dois_modos() {
-    for modo in [Modo::Claro, Modo::Escuro] {
-        let tema = Tema::novo(&Marca::NEUTRA, modo);
-        for fundo in [tema.fundo.painel, tema.fundo.recuo, tema.fundo.controle] {
-            for texto in [tema.texto.forte, tema.texto.medio, tema.texto.fraco] {
+fn text_on_background_exceeds_4_5_contrast_in_both_modes() {
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        let theme = Theme::new(&Brand::NEUTRAL, mode);
+        for background in [
+            theme.background.panel,
+            theme.background.inset,
+            theme.background.control,
+        ] {
+            for text in [theme.text.strong, theme.text.medium, theme.text.weak] {
                 assert!(
-                    texto.contraste(fundo) >= 4.5,
-                    "{modo:?} {texto:?} em {fundo:?}"
+                    text.contrast(background) >= 4.5,
+                    "{mode:?} {text:?} em {background:?}"
                 );
             }
         }
@@ -189,17 +193,17 @@ fn texto_sobre_fundo_passa_de_4_5_nos_dois_modos() {
 }
 
 #[test]
-fn o_destaque_aparece_sobre_o_painel_nos_dois_modos() {
-    for modo in [Modo::Claro, Modo::Escuro] {
-        let tema = Tema::novo(&Marca::NEUTRA, modo);
+fn accent_stands_out_against_the_panel_in_both_modes() {
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        let theme = Theme::new(&Brand::NEUTRAL, mode);
         assert!(
-            tema.acento.contraste(tema.fundo.painel) >= 3.0,
-            "o destaque some no painel, no modo {modo:?}"
+            theme.accent.contrast(theme.background.panel) >= 3.0,
+            "o destaque some no painel, no modo {mode:?}"
         );
-        for fundo in [tema.acento, tema.acento_hover] {
+        for background in [theme.accent, theme.accent_hover] {
             assert!(
-                tema.sobre_acento.contraste(fundo) >= 4.5,
-                "não dá para ler o que fica sobre o destaque, no modo {modo:?}"
+                theme.on_accent.contrast(background) >= 4.5,
+                "não dá para ler o que fica sobre o destaque, no modo {mode:?}"
             );
         }
     }

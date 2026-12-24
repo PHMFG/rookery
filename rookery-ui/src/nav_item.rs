@@ -5,7 +5,7 @@ use gpui::{
     App, ClickEvent, ElementId, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::button::AoClicar;
@@ -113,36 +113,36 @@ impl RenderOnce for ItemDeNavegacao {
         let ativo = self.estado == Estado::Ativo;
         let (estilo, cor, cor_do_icone, cor_da_contagem, icone) = if ativo {
             (
-                texto::ROTULO_MEDIO,
-                tema.texto.forte,
-                tema.texto_acento,
-                tema.chassi.ativo_contagem,
+                text::LABEL_MEDIUM,
+                tema.text.strong,
+                tema.accent_text,
+                tema.chrome.active_count,
                 self.icone.cheio(),
             )
         } else {
             (
-                texto::CORPO_MEDIO,
-                tema.chassi.texto,
-                tema.chassi.texto,
-                tema.chassi.texto_medio,
+                text::BODY_MEDIUM,
+                tema.chrome.text,
+                tema.chrome.text,
+                tema.chrome.text_medium,
                 self.icone,
             )
         };
         let recuo = match self.nivel {
-            NivelDaBarra::Primeiro => espaco::E4,
+            NivelDaBarra::Primeiro => space::S4,
             NivelDaBarra::Segundo => size::RECUO_DO_SEGUNDO_NIVEL,
         };
         let tons = if ativo {
             Tons {
-                repouso: Some(tema.chassi.ativo),
+                repouso: Some(tema.chrome.active),
                 hover: None,
-                bicada: Some(tema.fundo.controle_hover),
+                bicada: Some(tema.background.control_hover),
             }
         } else {
             Tons {
                 repouso: None,
-                hover: Some(tema.chassi.hover),
-                bicada: Some(tema.chassi.fundo),
+                hover: Some(tema.chrome.hover),
+                bicada: Some(tema.chrome.background),
             }
         };
         let ninho = Ninho::da(parte(&self.id, "ninho"), janela, cx);
@@ -150,16 +150,16 @@ impl RenderOnce for ItemDeNavegacao {
         let contagem = contagem_a_mostra(&self.id, self.contagem, pouso, janela, cx);
         let (lugar, pasta) = (marcar_lugar(self.id.clone()), self.id.clone());
         let borda = Borda {
-            raio: raio::CONTROLE,
+            raio: radius::CONTROL,
             tracejada: None,
             fundura: 1,
             cor: if ativo {
-                tema.texto_acento
+                tema.accent_text
             } else {
-                tema.chassi.texto
+                tema.chrome.text
             },
         };
-        Peca::nova(self.id, Role::Button, self.nome.clone(), raio::CONTROLE)
+        Peca::nova(self.id, Role::Button, self.nome.clone(), radius::CONTROL)
             .onde(if ativo { Onde::Painel } else { Onde::Chassi })
             .tons(tons)
             .montar(com_estilo(div(), estilo), &Uso::Livre, janela, cx)
@@ -168,19 +168,19 @@ impl RenderOnce for ItemDeNavegacao {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .w_full()
-            .h(px(altura::CONTROLE))
+            .h(px(height::CONTROL))
             .pl(px(recuo))
-            .pr(px(espaco::E8))
-            .rounded(px(raio::CONTROLE))
+            .pr(px(space::S8))
+            .rounded(px(radius::CONTROL))
             .text_color(tinta(cor))
             .child(lugar)
             .child(borda_do_ninho(&ninho, borda, pouso == Pouso::Aceso))
             .child(icone.desenhar(cor_do_icone))
             .child(div().flex_1().min_w_0().truncate().child(self.nome))
             .children(contagem.map(|contagem| {
-                com_estilo(div(), texto::ROTULO_PEQUENO)
+                com_estilo(div(), text::LABEL_SMALL)
                     .flex_none()
                     .text_color(tinta(cor_da_contagem))
                     .child(contagem)

@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
-use rookery_tokens::{Cor, texto};
+use rookery_tokens::{Color, text};
 use rookery_ui::{
     AmostraDeCor, AreaDeSoltar, BarraDeRolagem, Botao, BotaoDeIcone, CartaoDeItem, CartaoEmEspera,
     ComTema, Divisor, Estado, Etiqueta, Icone, Paleta, Progresso, Propriedade, Rolagem, Texto,
@@ -27,20 +27,20 @@ impl RenderOnce for Frases {
         div()
             .flex()
             .flex_col()
-            .child(Texto::novo("Título", texto::TITULO_MEDIO))
+            .child(Texto::novo("Título", text::TITLE_MEDIUM))
             .child(
-                Texto::novo(frase, texto::CORPO_MEDIO)
+                Texto::novo(frase, text::BODY_MEDIUM)
                     .id("cortada")
                     .cortado(),
             )
             .child(
-                Texto::novo(frase, texto::CORPO_MEDIO)
+                Texto::novo(frase, text::BODY_MEDIUM)
                     .id("no-meio")
-                    .cor(tema.texto.medio)
+                    .cor(tema.text.medium)
                     .cortado_no_meio(),
             )
             .child(Divisor)
-            .child(Texto::novo("Rótulo", texto::ROTULO_PEQUENO).cor(tema.texto.fraco))
+            .child(Texto::novo("Rótulo", text::LABEL_SMALL).cor(tema.text.weak))
     }
 }
 
@@ -91,7 +91,7 @@ fn propriedades() -> impl IntoElement {
 }
 
 fn cores() -> Vec<AnyElement> {
-    let paleta = [0x3A5F8A, 0x9CC4E4, 0xB08A3C, 0xE8C9A8, 0x4F7A4A, 0x101010].map(Cor::hex);
+    let paleta = [0x3A5F8A, 0x9CC4E4, 0xB08A3C, 0xE8C9A8, 0x4F7A4A, 0x101010].map(Color::hex);
     vec![
         AmostraDeCor::nova("azul", paleta[0]).into_any_element(),
         AmostraDeCor::nova("preta", paleta[5]).into_any_element(),

@@ -10,7 +10,7 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     px,
 };
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{Color, height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Estado, Uso, desativar};
@@ -500,7 +500,7 @@ impl Menu {
             Nivel::Primeiro => &self.foco,
             Nivel::Submenu => &self.foco_do_submenu,
         };
-        let limite = janela.viewport_size().height - px(2.0 * espaco::E8);
+        let limite = janela.viewport_size().height - px(2.0 * space::S8);
         let desdobra = match nivel {
             Nivel::Primeiro => self.desdobra(),
             Nivel::Submenu => Desdobra::pronta(),
@@ -634,12 +634,12 @@ impl Menu {
     fn conteudo(item: &ItemDeMenu, destaque: Estado, recorte: &Recorte, cx: &App) -> Div {
         let tema = cx.tema();
         let cor = match item.natureza {
-            Natureza::Comum => tema.texto.forte,
-            Natureza::Apagar => tema.sinal.erro,
+            Natureza::Comum => tema.text.strong,
+            Natureza::Apagar => tema.signal.error,
         };
         let cor_do_atalho = match destaque {
-            Estado::Ativo => tema.texto.medio,
-            Estado::Comum => tema.texto.fraco,
+            Estado::Ativo => tema.text.medium,
+            Estado::Comum => tema.text.weak,
         };
         let icone = match item.marca {
             Some(Estado::Ativo) => Some(Icone::Certo),
@@ -651,10 +651,10 @@ impl Menu {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .children(icone.map(|icone| recorte.em(icone.desenhar(cor))))
             .when(reserva_lugar, |linha| {
-                linha.child(div().flex_none().size(px(altura::ICONE)))
+                linha.child(div().flex_none().size(px(height::ICON)))
             })
             .child(
                 div()
@@ -665,9 +665,9 @@ impl Menu {
                     .child(recorte.em(item.rotulo.clone())),
             )
             .children(item.atalho.clone().map(|atalho| {
-                com_estilo(div(), texto::ROTULO_PEQUENO)
+                com_estilo(div(), text::LABEL_SMALL)
                     .flex_none()
-                    .pl(px(espaco::E12))
+                    .pl(px(space::S12))
                     .text_color(tinta(cor_do_atalho))
                     .child(recorte.em(atalho))
             }))
@@ -736,19 +736,19 @@ pub(crate) fn comeca_com(rotulo: &str, letra: &str) -> bool {
 }
 
 fn lugar_da_linha(cx: &App) -> Div {
-    com_estilo(div(), texto::CORPO_MEDIO)
+    com_estilo(div(), text::BODY_MEDIUM)
         .relative()
         .flex()
         .flex_none()
         .items_center()
-        .h(px(altura::CONTROLE))
-        .pl(px(espaco::E4))
-        .pr(px(espaco::E8))
-        .text_color(tinta(cx.tema().texto.forte))
+        .h(px(height::CONTROL))
+        .pl(px(space::S4))
+        .pr(px(space::S8))
+        .text_color(tinta(cx.tema().text.strong))
 }
 
-fn tom_do_destaque(cx: &App) -> Cor {
-    cx.tema().fundo.controle_hover
+fn tom_do_destaque(cx: &App) -> Color {
+    cx.tema().background.control_hover
 }
 
 pub(crate) fn linha_muda(
@@ -759,11 +759,11 @@ pub(crate) fn linha_muda(
     let tema = cx.tema();
     let fundo = Fundo::novo(
         "fundo".into(),
-        raio::CONTROLE,
+        radius::CONTROL,
         Tons {
             repouso: None,
             hover: Some(tom_do_destaque(cx)),
-            bicada: Some(tema.fundo.controle),
+            bicada: Some(tema.background.control),
         },
     );
     lugar_da_linha(cx)
@@ -860,19 +860,19 @@ impl RenderOnce for ComMenu {
 #[cfg(test)]
 mod testes {
     use gpui::TestAppContext;
-    use rookery_tokens::{Marca, Modo};
+    use rookery_tokens::{Brand, ColorMode};
 
     use super::*;
 
     #[gpui::test]
     fn o_destaque_se_ve_e_o_texto_se_le_nos_dois_modos(cx: &mut TestAppContext) {
-        for modo in [Modo::Claro, Modo::Escuro] {
+        for modo in [ColorMode::Light, ColorMode::Dark] {
             cx.update(|cx| {
-                crate::iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+                crate::iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
                 let (tema, tom) = (cx.tema(), tom_do_destaque(cx));
-                assert!(tom.contraste(tema.fundo.flutuante) > 1.25);
-                for texto in [tema.texto.forte, tema.texto.medio, tema.sinal.erro] {
-                    assert!(texto.contraste(tom) >= 4.5);
+                assert!(tom.contrast(tema.background.floating) > 1.25);
+                for texto in [tema.text.strong, tema.text.medium, tema.signal.error] {
+                    assert!(texto.contrast(tom) >= 4.5);
                 }
             });
         }

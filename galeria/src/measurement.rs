@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{AsyncWindowContext, Context, Entity, WeakEntity, Window};
-use rookery_tokens::Modo;
+use rookery_tokens::ColorMode;
 use rookery_ui::{ComTema, Mosaico, Movimento, trocar_modo, trocar_movimento};
 
 use crate::window::Galeria;
@@ -52,9 +52,9 @@ const ENSAIOS: [Ensaio; 3] = [
         vezes: 4,
         cada: Duration::from_millis(1_300),
         agir: |_, _, cx| {
-            let outro = match cx.tema().modo {
-                Modo::Claro => Modo::Escuro,
-                Modo::Escuro => Modo::Claro,
+            let outro = match cx.tema().mode {
+                ColorMode::Light => ColorMode::Dark,
+                ColorMode::Dark => ColorMode::Light,
             };
             trocar_modo(cx, outro);
         },

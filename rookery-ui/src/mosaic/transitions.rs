@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Context, ImageId, Window};
-use rookery_tokens::{Cor, tempo};
+use rookery_tokens::{Color, duration};
 
 use super::arrangement::Olhar;
 use super::motions::{Adeus, Despedida, Fantasma, Mudanca, OndeEstava};
@@ -122,12 +122,12 @@ impl Mosaico {
         self.guardar_imagens(Rc::clone(&onde_estava));
         self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
             fantasmas,
-            marcha: Marcha::nova(tempo::CONTEUDO, agora(cx)),
+            marcha: Marcha::nova(duration::CONTENT, agora(cx)),
             rolagem: self.rolagem,
             esconde_os_novos: false,
         });
         let espera = match self.despedida {
-            Some(_) => tempo::CONTEUDO,
+            Some(_) => duration::CONTENT,
             None => Duration::ZERO,
         };
         self.formar(onde_estava, espera, cx);
@@ -169,7 +169,7 @@ impl Mosaico {
         self.guardar_imagens(Rc::new(move |novo| de_onde_vieram.get(&novo).copied()));
         self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
             fantasmas,
-            marcha: Marcha::nova(tempo::CONTEUDO, agora(cx)),
+            marcha: Marcha::nova(duration::CONTENT, agora(cx)),
             rolagem: 0.0,
             esconde_os_novos: true,
         });
@@ -179,7 +179,7 @@ impl Mosaico {
 
     fn despedir(
         &self,
-        decidir: impl Fn(&Self, usize) -> Option<(Adeus, Option<usize>, Cor)>,
+        decidir: impl Fn(&Self, usize) -> Option<(Adeus, Option<usize>, Color)>,
     ) -> Vec<Fantasma> {
         self.vistos
             .iter()

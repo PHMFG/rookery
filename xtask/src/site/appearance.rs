@@ -1,6 +1,6 @@
 use std::fs;
 
-use rookery_tokens::{Cor, Marca, Modo, Tema, neutro};
+use rookery_tokens::{Brand, Color, ColorMode, Theme, neutral};
 
 use super::PARTES;
 use super::pages::{icone, ordem};
@@ -77,44 +77,49 @@ fn menu() -> String {
 }
 
 pub fn cores() -> String {
-    let claro = Tema::novo(&Marca::NEUTRA, Modo::Claro);
-    let escuro = Tema::novo(&Marca::NEUTRA, Modo::Escuro);
+    let claro = Theme::new(&Brand::NEUTRAL, ColorMode::Light);
+    let escuro = Theme::new(&Brand::NEUTRAL, ColorMode::Dark);
     format!(
         ":root{{{};color-scheme:light}}\n:root[data-tema=escuro]{{{};color-scheme:dark}}\n",
-        variaveis(&claro, neutro::N300, claro.chassi.fundo, claro.chassi.ativo),
-        variaveis(&escuro, neutro::N600, neutro::N775, neutro::N675),
+        variaveis(
+            &claro,
+            neutral::N300,
+            claro.chrome.background,
+            claro.chrome.active
+        ),
+        variaveis(&escuro, neutral::N600, neutral::N775, neutral::N675),
     )
 }
 
-fn variaveis(tema: &Tema, borda_hover: Cor, chassi: Cor, ativo: Cor) -> String {
-    let texto_do_ativo = match tema.modo {
-        Modo::Claro => neutro::N900,
-        Modo::Escuro => neutro::N0,
+fn variaveis(tema: &Theme, borda_hover: Color, chassi: Color, ativo: Color) -> String {
+    let texto_do_ativo = match tema.mode {
+        ColorMode::Light => neutral::N900,
+        ColorMode::Dark => neutral::N0,
     };
     let cores = [
-        ("painel", tema.fundo.painel),
-        ("recuo", tema.fundo.recuo),
-        ("controle", tema.fundo.controle),
-        ("controle-hover", tema.fundo.controle_hover),
-        ("flutuante", tema.fundo.flutuante),
-        ("inverso", tema.fundo.inverso),
-        ("veu", tema.fundo.veu),
-        ("forte", tema.texto.forte),
-        ("medio", tema.texto.medio),
-        ("fraco", tema.texto.fraco),
-        ("texto-inverso", tema.texto.inverso),
-        ("sutil", tema.borda.sutil),
-        ("borda-forte", tema.borda.forte),
+        ("painel", tema.background.panel),
+        ("recuo", tema.background.inset),
+        ("controle", tema.background.control),
+        ("controle-hover", tema.background.control_hover),
+        ("flutuante", tema.background.floating),
+        ("inverso", tema.background.inverse),
+        ("veu", tema.background.veil),
+        ("forte", tema.text.strong),
+        ("medio", tema.text.medium),
+        ("fraco", tema.text.weak),
+        ("texto-inverso", tema.text.inverse),
+        ("sutil", tema.border.subtle),
+        ("borda-forte", tema.border.strong),
         ("borda-hover", borda_hover),
-        ("acento", tema.acento),
-        ("acento-hover", tema.acento_hover),
-        ("sobre-acento", tema.sobre_acento),
-        ("placa", tema.acento),
-        ("placa-texto", tema.sobre_acento),
+        ("acento", tema.accent),
+        ("acento-hover", tema.accent_hover),
+        ("sobre-acento", tema.on_accent),
+        ("placa", tema.accent),
+        ("placa-texto", tema.on_accent),
         ("chassi", chassi),
-        ("chassi-texto", tema.chassi.texto),
-        ("chassi-medio", tema.chassi.texto_medio),
-        ("chassi-hover", tema.chassi.hover),
+        ("chassi-texto", tema.chrome.text),
+        ("chassi-medio", tema.chrome.text_medium),
+        ("chassi-hover", tema.chrome.hover),
         ("ativo", ativo),
         ("ativo-texto", texto_do_ativo),
     ];
@@ -131,9 +136,9 @@ mod testes {
 
     #[test]
     fn o_chassi_e_mais_claro_que_o_painel_no_escuro() {
-        let escuro = Tema::novo(&Marca::NEUTRA, Modo::Escuro);
-        let luz = |cor: Cor| Cor::hex(0).contraste(cor);
-        assert!(luz(neutro::N775) > luz(escuro.fundo.painel));
+        let escuro = Theme::new(&Brand::NEUTRAL, ColorMode::Dark);
+        let luz = |cor: Color| Color::hex(0).contrast(cor);
+        assert!(luz(neutral::N775) > luz(escuro.background.panel));
         assert!(cores().contains("--chassi:#2c2c2cff"));
     }
 

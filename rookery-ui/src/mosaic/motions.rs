@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{Bounds, Pixels, Window, px};
-use rookery_tokens::{Cor, curva, frente, raio, tempo};
+use rookery_tokens::{Color, curve, duration, front, radius};
 
 use super::arrangement::{Arranjo, Olhar, Posto, a_caminho};
 use crate::brood::ENTRE_CARTOES;
@@ -30,12 +30,12 @@ pub(super) struct Mudanca {
 impl Mudanca {
     fn deslize(&self, vez: usize) -> Deslize {
         let espera = ENTRE_CARTOES * vez.min(CARTOES_EM_FILA) as u32;
-        Deslize::novo(tempo::DESLIZE, self.desde + espera)
+        Deslize::novo(duration::SLIDE, self.desde + espera)
     }
 
     pub fn acabou(&self, agora: Instant) -> bool {
         let ultimo = self.desde + ENTRE_CARTOES * CARTOES_EM_FILA as u32;
-        agora >= ultimo + tempo::DESLIZE + tempo::TEXTO
+        agora >= ultimo + duration::SLIDE + duration::TEXT
     }
 
     pub fn posto(
@@ -52,7 +52,7 @@ impl Mudanca {
         let Some(antigo) = antigo else {
             return novo;
         };
-        let andado = self.deslize(vez).andado(curva::MOLA, agora);
+        let andado = self.deslize(vez).andado(curve::SPRING, agora);
         Posto {
             foto: a_caminho(antigo.foto, novo.foto, andado),
             item: a_caminho(antigo.item, novo.item, andado),
@@ -65,11 +65,11 @@ impl Mudanca {
     }
 
     pub fn texto(&self, vez: usize, agora: Instant) -> f32 {
-        let chegou = self.desde + tempo::DESLIZE + ENTRE_CARTOES * vez.min(CARTOES_EM_FILA) as u32;
+        let chegou = self.desde + duration::SLIDE + ENTRE_CARTOES * vez.min(CARTOES_EM_FILA) as u32;
         if agora < self.desde {
             return 0.0;
         }
-        Deslize::novo(tempo::TEXTO, chegou).andado(curva::FREADA, agora)
+        Deslize::novo(duration::TEXT, chegou).andado(curve::EASE_OUT, agora)
     }
 }
 
@@ -83,7 +83,7 @@ pub(super) enum Adeus {
 pub(super) struct Fantasma {
     pub foto: Bounds<Pixels>,
     pub item: Bounds<Pixels>,
-    pub cor: Cor,
+    pub cor: Color,
     pub imagem: Option<Miniatura>,
     pub adeus: Adeus,
     pub novo: Option<usize>,
@@ -99,7 +99,7 @@ pub(super) struct Despedida {
 pub(super) fn pintar_foto(
     foto: Bounds<Pixels>,
     raio: f32,
-    cor: Cor,
+    cor: Color,
     imagem: Option<&Miniatura>,
     janela: &mut Window,
 ) {
@@ -119,7 +119,7 @@ pub(super) fn pintar_foto(
 }
 
 impl Despedida {
-    pub fn pintar(&self, rolagem: f64, cinza: Cor, agora: Instant, janela: &mut Window) {
+    pub fn pintar(&self, rolagem: f64, cinza: Color, agora: Instant, janela: &mut Window) {
         let subiu = px((self.rolagem - rolagem) as f32);
         for fantasma in &self.fantasmas {
             let mut foto = fantasma.foto;
@@ -128,10 +128,10 @@ impl Despedida {
                 Adeus::Desfiar => fantasma.desfiar(foto, self.marcha.batida(agora), janela),
                 Adeus::Cobrir => {
                     fantasma.mostrar(foto, janela);
-                    let andado = self.marcha.andado(curva::FREADA, agora);
+                    let andado = self.marcha.andado(curve::EASE_OUT, agora);
                     let cobriu =
-                        Avanco::do_lado(Lado::Esquerda, frente::MEDIA, andado).na(grade_de(foto));
-                    pintar_celulas(foto, raio::CONTROLE, cinza, cobriu, janela);
+                        Avanco::do_lado(Lado::Esquerda, front::MEDIUM, andado).na(grade_de(foto));
+                    pintar_celulas(foto, radius::CONTROL, cinza, cobriu, janela);
                 }
                 Adeus::Ficar => fantasma.mostrar(foto, janela),
             }
@@ -141,7 +141,13 @@ impl Despedida {
 
 impl Fantasma {
     fn mostrar(&self, foto: Bounds<Pixels>, janela: &mut Window) {
-        pintar_foto(foto, raio::CONTROLE, self.cor, self.imagem.as_ref(), janela);
+        pintar_foto(
+            foto,
+            radius::CONTROL,
+            self.cor,
+            self.imagem.as_ref(),
+            janela,
+        );
     }
 
     fn desfiar(&self, foto: Bounds<Pixels>, batida: u32, janela: &mut Window) {
@@ -180,13 +186,13 @@ impl Chegadas {
         if rolando {
             return;
         }
-        let dura = tempo::CONTEUDO;
+        let dura = duration::CONTENT;
         let (inicio, ordem) = match self.onda {
             Some((inicio, ordem)) if agora < inicio + dura => (inicio, ordem + 1),
             Some(_) | None => (agora, 0),
         };
         self.onda = Some((inicio, ordem));
-        let vez = tempo::BATIDA * (BATIDAS_ENTRE_FOTOS * ordem.min(FOTOS_EM_FILA));
+        let vez = duration::BEAT * (BATIDAS_ENTRE_FOTOS * ordem.min(FOTOS_EM_FILA));
         self.marchas
             .insert(indice, Marcha::nova(dura, (inicio + vez).max(agora)));
     }
@@ -199,7 +205,7 @@ impl Chegadas {
             self.marchas.remove(&indice);
             return 1.0;
         }
-        marcha.andado(curva::FREADA, agora)
+        marcha.andado(curve::EASE_OUT, agora)
     }
 
     pub fn proxima(&self, agora: Instant) -> Option<Instant> {
@@ -216,7 +222,7 @@ mod testes {
 
     fn comeca_em(chegadas: &Chegadas, indice: usize, inicio: Instant) -> Option<u32> {
         let marcha = chegadas.marchas.get(&indice)?;
-        (0..60).find(|batida| marcha.batida(inicio + tempo::BATIDA * *batida) == 1)
+        (0..60).find(|batida| marcha.batida(inicio + duration::BEAT * *batida) == 1)
     }
 
     #[test]
@@ -253,7 +259,7 @@ mod testes {
         let mut chegadas = Chegadas::default();
         chegadas.chegar(0, inicio);
         chegadas.chegar(1, inicio);
-        let depois = inicio + tempo::CONTEUDO * 2;
+        let depois = inicio + duration::CONTENT * 2;
         chegadas.chegar(9, depois);
         assert_eq!(comeca_em(&chegadas, 9, depois), Some(0));
     }

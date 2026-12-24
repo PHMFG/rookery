@@ -4,7 +4,7 @@ use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
-use rookery_tokens::{celula, curva};
+use rookery_tokens::{cell, curve};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -67,7 +67,7 @@ impl Voo {
 
     fn colunas(&self, agora: Instant) -> f32 {
         self.marcha.map_or(self.para, |marcha| {
-            entre(self.de, self.para, marcha.andado(curva::FREADA, agora))
+            entre(self.de, self.para, marcha.andado(curve::EASE_OUT, agora))
         })
     }
 
@@ -118,8 +118,8 @@ impl RenderOnce for Progresso {
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(100.0)
             .flex_none()
-            .w(px(celula::MOVIMENTO * COLUNAS as f32))
-            .h(px(celula::MOVIMENTO * FILEIRAS as f32))
+            .w(px(cell::MOTION * COLUNAS as f32))
+            .h(px(cell::MOTION * FILEIRAS as f32))
             .child(
                 canvas(
                     |_, _, _| (),
@@ -130,9 +130,9 @@ impl RenderOnce for Progresso {
                             let proxima = voo.marcha.and_then(|marcha| marcha.proxima(agora));
                             (voo.ponta(agora, parado), proxima)
                         });
-                        pintar_liso(area, 0.0, tema.fundo.controle_hover, janela);
+                        pintar_liso(area, 0.0, tema.background.control_hover, janela);
                         let acesa = |celula| ponta.acesa(celula);
-                        pintar_celulas(area, 0.0, tema.texto_acento, acesa, janela);
+                        pintar_celulas(area, 0.0, tema.accent_text, acesa, janela);
                         na_batida(proxima, janela, cx);
                     },
                 )
@@ -143,7 +143,7 @@ impl RenderOnce for Progresso {
 
 #[cfg(test)]
 mod testes {
-    use rookery_tokens::tempo;
+    use rookery_tokens::duration;
 
     use super::*;
 
@@ -184,7 +184,7 @@ mod testes {
         let inicio = Instant::now();
         let mut voo = Voo::parado_em(4.0);
         voo.ir(24.0, inicio, false);
-        let em = |batida| voo.colunas(inicio + tempo::BATIDA * batida);
+        let em = |batida| voo.colunas(inicio + duration::BEAT * batida);
         assert!(em(0) > 4.0 && em(5) > 16.0 && em(16) < 24.0);
         assert_eq!(em(17), 24.0);
     }

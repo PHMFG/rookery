@@ -5,7 +5,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point,
     px,
 };
-use rookery_tokens::{Cor, celula, curva, espaco, frente, raio, tempo, texto};
+use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -32,7 +32,7 @@ impl Revoar {
     fn mudar(&mut self, carga: Carga, agora: Instant, parado: bool) {
         if carga != self.carga {
             let abriu = carga == Carga::Pronta && !parado;
-            self.marcha = abriu.then(|| Marcha::nova(tempo::CONTEUDO, agora));
+            self.marcha = abriu.then(|| Marcha::nova(duration::CONTENT, agora));
             self.carga = carga;
         }
         self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
@@ -40,13 +40,13 @@ impl Revoar {
 }
 
 fn na_volta(decorrido: Duration) -> f32 {
-    volta(decorrido, tempo::ESPERA) as f32 / batidas(tempo::ESPERA) as f32
+    volta(decorrido, duration::WAIT) as f32 / batidas(duration::WAIT) as f32
 }
 
-fn pintar_bando(area: Bounds<Pixels>, volta: f32, abertura: f32, cor: Cor, janela: &mut Window) {
+fn pintar_bando(area: Bounds<Pixels>, volta: f32, abertura: f32, cor: Color, janela: &mut Window) {
     let em_celulas = |tamanho: Pixels, parte: f32| {
         let metade = f32::from(tamanho) / 2.0;
-        px(((metade + metade * parte) / celula::MOVIMENTO).floor() * celula::MOVIMENTO)
+        px(((metade + metade * parte) / cell::MOTION).floor() * cell::MOTION)
     };
     let foram = trecho(abertura, COMECAM_A_SUMIR, 1.0);
     for numero in (0..AVES).filter(|numero| sorte(*numero) >= foram) {
@@ -96,7 +96,7 @@ impl RenderOnce for Murmurio {
             ultima_volta: 0.0,
         });
         let tema = cx.tema();
-        let (fundo, aves) = (tema.fundo.controle, tema.texto_acento);
+        let (fundo, aves) = (tema.background.control, tema.accent_text);
         let bando = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
@@ -108,14 +108,14 @@ impl RenderOnce for Murmurio {
                 if let Some(marcha) = marcha {
                     let grade = grade_de(area);
                     let meio = (grade.0 as f32 / 2.0, grade.1 as f32 / 2.0);
-                    let andado = marcha.andado(curva::FREADA, agora);
-                    let abriu = Avanco::do_ponto(meio, frente::MEDIA, andado).na(grade);
+                    let andado = marcha.andado(curve::EASE_OUT, agora);
+                    let abriu = Avanco::do_ponto(meio, front::MEDIUM, andado).na(grade);
                     let coberta = |celula: Celula| !abriu(celula);
-                    pintar_celulas(area, raio::CONTROLE, fundo, coberta, janela);
+                    pintar_celulas(area, radius::CONTROL, fundo, coberta, janela);
                     pintar_bando(area, ultima, andado, aves, janela);
                     na_batida(marcha.proxima(agora), janela, cx);
                 } else if carga == Carga::Esperando {
-                    pintar_liso(area, raio::CONTROLE, fundo, janela);
+                    pintar_liso(area, radius::CONTROL, fundo, janela);
                     if let Some(decorrido) = esperando(janela, cx) {
                         let volta = na_volta(decorrido);
                         revoar.update(cx, |revoar, _| revoar.ultima_volta = volta);
@@ -136,12 +136,12 @@ impl RenderOnce for Murmurio {
             .children(explica.then(|| {
                 div()
                     .absolute()
-                    .left(px(espaco::E12))
-                    .bottom(px(espaco::E12))
+                    .left(px(space::S12))
+                    .bottom(px(space::S12))
                     .child(
-                        Texto::novo(self.passo, texto::ROTULO_PEQUENO)
+                        Texto::novo(self.passo, text::LABEL_SMALL)
                             .mudo()
-                            .cor(tema.texto.medio),
+                            .cor(tema.text.medium),
                     )
             }))
     }

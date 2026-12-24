@@ -6,7 +6,7 @@ use gpui::{
     Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     canvas, div, point, px, size,
 };
-use rookery_tokens::{Cor, celula, curva, espaco, frente, raio, tempo, texto};
+use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::parte;
@@ -75,15 +75,15 @@ impl Demora {
 }
 
 fn meio_da_faixa(decorrido: Duration, celulas: f32) -> f32 {
-    let batida = volta(decorrido, tempo::ESPERA);
-    let andado = andado(curva::S, batida as f32 / batidas(tempo::ESPERA) as f32);
-    andado * (celulas + 2.0 * frente::MEDIA) - frente::MEDIA
+    let batida = volta(decorrido, duration::WAIT);
+    let andado = andado(curve::S, batida as f32 / batidas(duration::WAIT) as f32);
+    andado * (celulas + 2.0 * front::MEDIUM) - front::MEDIUM
 }
 
 pub(crate) fn pintar_respiro(
     area: Bounds<Pixels>,
     raio: f32,
-    [liso, faixa]: [Cor; 2],
+    [liso, faixa]: [Color; 2],
     decorrido: Option<Duration>,
     janela: &mut Window,
 ) {
@@ -92,12 +92,12 @@ pub(crate) fn pintar_respiro(
         return;
     };
     let palco = janela.content_mask().bounds;
-    let em_celulas = |tamanho: Pixels| f32::from(tamanho) / celula::MOVIMENTO;
+    let em_celulas = |tamanho: Pixels| f32::from(tamanho) / cell::MOTION;
     let meio = meio_da_faixa(decorrido, em_celulas(palco.size.width));
     let recuo = em_celulas(area.left() - palco.left());
     let acesa = |celula: Celula| {
         let distancia = recuo + celula.coluna as f32 + 0.5 - meio;
-        na_faixa(distancia, celula, frente::MEDIA)
+        na_faixa(distancia, celula, front::MEDIUM)
     };
     pintar_celulas(area, raio, faixa, acesa, janela);
 }
@@ -128,12 +128,12 @@ impl RenderOnce for CartaoEmEspera {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let paciencia = Demora::da(self.id.clone(), janela, cx);
         let tema = cx.tema();
-        let cores = [tema.fundo.controle, tema.fundo.controle_hover];
+        let cores = [tema.background.control, tema.background.control_hover];
         let respiro = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
                 let decorrido = esperando(janela, cx);
-                pintar_respiro(area, raio::CONTROLE, cores, decorrido, janela);
+                pintar_respiro(area, radius::CONTROL, cores, decorrido, janela);
             },
         );
         let aparece = paciencia >= Paciencia::Mostrar;
@@ -150,13 +150,13 @@ impl RenderOnce for CartaoEmEspera {
             .justify_center()
             .w_full()
             .h(px(self.altura))
-            .p(px(espaco::E8))
+            .p(px(space::S8))
             .children(aparece.then(|| respiro.absolute().inset(px(0.0))))
             .children(frase.map(|frase| {
                 div().relative().min_w_0().child(
-                    Texto::novo(frase, texto::ROTULO_PEQUENO)
+                    Texto::novo(frase, text::LABEL_SMALL)
                         .mudo()
-                        .cor(tema.texto.medio),
+                        .cor(tema.text.medium),
                 )
             }))
     }
@@ -193,26 +193,23 @@ impl RenderOnce for GradeEmEspera {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let paciencia = Demora::da(self.id, janela, cx);
         let (tema, coluna, proporcoes) = (cx.tema(), self.coluna, self.proporcoes);
-        let cores = [tema.fundo.controle, tema.fundo.controle_hover];
+        let cores = [tema.background.control, tema.background.control_hover];
         let cartoes = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
-                let largura = f32::from(area.size.width) - 2.0 * espaco::E12;
+                let largura = f32::from(area.size.width) - 2.0 * space::S12;
                 let alturas =
                     (0..CARTOES_DA_GRADE).map(|indice| proporcoes[indice % proporcoes.len()]);
-                let disposicao = Disposicao::calcular(alturas, largura, coluna, espaco::E12);
+                let disposicao = Disposicao::calcular(alturas, largura, coluna, space::S12);
                 let decorrido = esperando(janela, cx);
                 let fim = f64::from(f32::from(area.size.height));
                 for lugar in disposicao.na_faixa(0.0..fim) {
-                    let canto = point(
-                        px(lugar.x + espaco::E12),
-                        px(lugar.topo as f32 + espaco::E12),
-                    );
+                    let canto = point(px(lugar.x + space::S12), px(lugar.topo as f32 + space::S12));
                     let cartao = Bounds::new(
                         area.origin + canto,
                         size(px(lugar.largura), px(lugar.altura)),
                     );
-                    pintar_respiro(cartao, raio::CONTROLE, cores, decorrido, janela);
+                    pintar_respiro(cartao, radius::CONTROL, cores, decorrido, janela);
                 }
             },
         );
@@ -230,13 +227,13 @@ impl RenderOnce for GradeEmEspera {
             .children(explica.then(|| {
                 div()
                     .relative()
-                    .p(px(espaco::E8))
-                    .rounded(px(raio::CONTROLE))
-                    .bg(tinta(tema.fundo.painel))
+                    .p(px(space::S8))
+                    .rounded(px(radius::CONTROL))
+                    .bg(tinta(tema.background.panel))
                     .child(
-                        Texto::novo(self.frase, texto::CORPO_MEDIO)
+                        Texto::novo(self.frase, text::BODY_MEDIUM)
                             .mudo()
-                            .cor(tema.texto.medio),
+                            .cor(tema.text.medium),
                     )
             }))
     }
@@ -248,7 +245,7 @@ mod testes {
 
     #[test]
     fn a_faixa_comeca_e_termina_fora_dos_cartoes() {
-        let em = |batida: u32| meio_da_faixa(tempo::BATIDA * batida, 100.0);
+        let em = |batida: u32| meio_da_faixa(duration::BEAT * batida, 100.0);
         assert_eq!(em(0), -8.0);
         assert!(em(83) > 107.0);
         assert_eq!(em(84), em(0));
@@ -256,7 +253,7 @@ mod testes {
 
     #[test]
     fn a_faixa_entra_devagar_e_cruza_rapido() {
-        let em = |batida: u32| meio_da_faixa(tempo::BATIDA * batida, 100.0);
+        let em = |batida: u32| meio_da_faixa(duration::BEAT * batida, 100.0);
         assert!(em(10) - em(0) < 5.0);
         assert!(em(45) - em(35) > 20.0);
     }

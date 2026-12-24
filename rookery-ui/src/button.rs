@@ -3,7 +3,7 @@ use gpui::{
     App, ClickEvent, ElementId, FocusHandle, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{Color, height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Peca, Uso, alca};
@@ -28,8 +28,8 @@ pub enum Tamanho {
 impl Tamanho {
     fn altura(self) -> f32 {
         match self {
-            Self::Medio => altura::CONTROLE,
-            Self::Grande => altura::CONTROLE_GRANDE,
+            Self::Medio => height::CONTROL,
+            Self::Grande => height::CONTROL_LARGE,
         }
     }
 }
@@ -47,10 +47,10 @@ pub struct Botao {
 }
 
 struct Cores {
-    fundo: Option<Cor>,
-    hover: Cor,
-    bicada: Cor,
-    texto: Cor,
+    fundo: Option<Color>,
+    hover: Color,
+    bicada: Color,
+    texto: Color,
 }
 
 impl Botao {
@@ -104,22 +104,22 @@ impl Botao {
         let tema = cx.tema();
         match self.destaque {
             Destaque::Primario => Cores {
-                fundo: Some(tema.acento),
-                hover: tema.acento_hover,
-                bicada: tema.acento,
-                texto: tema.sobre_acento,
+                fundo: Some(tema.accent),
+                hover: tema.accent_hover,
+                bicada: tema.accent,
+                texto: tema.on_accent,
             },
             Destaque::Secundario => Cores {
-                fundo: Some(tema.fundo.controle),
-                hover: tema.fundo.controle_hover,
-                bicada: tema.fundo.controle,
-                texto: tema.texto.forte,
+                fundo: Some(tema.background.control),
+                hover: tema.background.control_hover,
+                bicada: tema.background.control,
+                texto: tema.text.strong,
             },
             Destaque::Fantasma => Cores {
                 fundo: None,
-                hover: tema.fundo.controle,
-                bicada: tema.fundo.controle_hover,
-                texto: tema.texto.forte,
+                hover: tema.background.control,
+                bicada: tema.background.control_hover,
+                texto: tema.text.strong,
             },
         }
     }
@@ -133,18 +133,18 @@ impl RenderOnce for Botao {
             None => alca(&self.id, janela, cx),
         };
         let respiro_da_esquerda = match self.icone {
-            Some(_) => espaco::E8,
-            None => espaco::E12,
+            Some(_) => space::S8,
+            None => space::S12,
         };
         let livre = self.uso.livre();
-        Peca::nova(self.id, Role::Button, self.rotulo.clone(), raio::CONTROLE)
+        Peca::nova(self.id, Role::Button, self.rotulo.clone(), radius::CONTROL)
             .tons(Tons {
                 repouso: cores.fundo,
                 hover: Some(cores.hover),
                 bicada: Some(cores.bicada),
             })
             .montar_com_foco(
-                com_estilo(div(), texto::ROTULO_MEDIO),
+                com_estilo(div(), text::LABEL_MEDIUM),
                 &self.uso,
                 &foco,
                 janela,
@@ -153,11 +153,11 @@ impl RenderOnce for Botao {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .h(px(self.tamanho.altura()))
             .pl(px(respiro_da_esquerda))
-            .pr(px(espaco::E12))
-            .rounded(px(raio::CONTROLE))
+            .pr(px(space::S12))
+            .rounded(px(radius::CONTROL))
             .whitespace_nowrap()
             .text_color(tinta(cores.texto))
             .children(self.icone.map(|icone| icone.desenhar(cores.texto)))

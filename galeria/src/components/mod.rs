@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{espaco, texto};
+use rookery_tokens::{space, text};
 use rookery_ui::{Avisos, Texto};
 
 pub(crate) use window_frame::Exemplo;
@@ -92,10 +92,10 @@ impl Render for Pecas {
                     .id("pecas")
                     .size_full()
                     .overflow_y_scroll()
-                    .p(px(espaco::E12))
+                    .p(px(space::S12))
                     .flex()
                     .flex_col()
-                    .gap(px(espaco::E16))
+                    .gap(px(space::S16))
                     .children(self.assuntos.iter().map(|assunto| self.desenhar(*assunto))),
             )
             .child(self.avisos.clone())
@@ -103,23 +103,19 @@ impl Render for Pecas {
 }
 
 fn grupo(linhas: Vec<AnyElement>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(espaco::E16))
-        .children(linhas)
+    div().flex().flex_col().gap(px(space::S16)).children(linhas)
 }
 
 fn linha(nome: impl Into<SharedString>, exemplos: Vec<AnyElement>) -> AnyElement {
     let nome = nome.into();
     div()
         .flex()
-        .gap(px(espaco::E16))
+        .gap(px(space::S16))
         .child(
             div()
                 .flex_none()
                 .w(px(LARGURA_DO_NOME))
-                .child(Texto::novo(nome.clone(), texto::ROTULO_MEDIO).id(nome)),
+                .child(Texto::novo(nome.clone(), text::LABEL_MEDIUM).id(nome)),
         )
         .child(
             div()
@@ -127,7 +123,7 @@ fn linha(nome: impl Into<SharedString>, exemplos: Vec<AnyElement>) -> AnyElement
                 .flex_1()
                 .flex_wrap()
                 .items_start()
-                .gap(px(espaco::E12))
+                .gap(px(space::S12))
                 .children(exemplos),
         )
         .into_any_element()

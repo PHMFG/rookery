@@ -3,13 +3,13 @@ use std::sync::Mutex;
 
 use rookery_search::ler;
 use rookery_store::{Entrada, Erro, Leitor};
-use rookery_tokens::{Cor, neutro};
+use rookery_tokens::{Color, neutral};
 use rookery_ui::{Acervo, Quadro};
 
 const SEM_MINIATURA: Quadro = Quadro {
     largura: 1.0,
     altura: 1.0,
-    cor: neutro::N300,
+    cor: neutral::N300,
 };
 
 pub(crate) struct Estante {
@@ -42,7 +42,7 @@ impl Acervo for Estante {
         Quadro {
             largura: f32::from(entrada.largura),
             altura: f32::from(entrada.altura),
-            cor: Cor::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
+            cor: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
         }
     }
 

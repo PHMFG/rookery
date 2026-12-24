@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render,
     Window, div,
 };
-use rookery_tokens::texto;
+use rookery_tokens::text;
 use rookery_ui::{
     Aviso, Avisos, Botao, Campo, ComMenu, Dialogo, Dica, Entrada, Estado, Icone, ItemDeMenu, Menu,
     Natureza, SuperficieFlutuante, Texto,
@@ -138,7 +138,7 @@ impl Render for Flutuantes {
                 "Superfície flutuante",
                 vec![
                     SuperficieFlutuante::nova()
-                        .child(Texto::novo("Qualquer conteúdo", texto::CORPO_MEDIO))
+                        .child(Texto::novo("Qualquer conteúdo", text::BODY_MEDIUM))
                         .into_any_element(),
                 ],
             ),

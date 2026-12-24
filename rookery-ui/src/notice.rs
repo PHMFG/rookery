@@ -7,7 +7,7 @@ use gpui::{
     App, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
 };
-use rookery_tokens::{curva, espaco, raio, tempo, texto, traco};
+use rookery_tokens::{curve, duration, radius, space, stroke, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::button::{Botao, Destaque};
@@ -19,7 +19,7 @@ use crate::motion::playback::Deslize;
 use crate::progress_bar::Progresso;
 use crate::size;
 
-const PERCURSO: f32 = size::FAIXA + espaco::E24;
+const PERCURSO: f32 = size::FAIXA + space::S24;
 
 type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -147,7 +147,7 @@ impl Avisos {
 
     pub fn mostrar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
         if self.atual.is_none() && !parado(cx) {
-            self.entrada = Some(Deslize::novo(tempo::RESPOSTA, agora(cx)));
+            self.entrada = Some(Deslize::novo(duration::RESPONSE, agora(cx)));
         }
         self.saida = None;
         let continua = aviso.em_andamento() && self.atual.as_ref().is_some_and(Aviso::em_andamento);
@@ -166,7 +166,7 @@ impl Avisos {
         let anima = !parado(cx);
         self.saida = self.atual.take().filter(|_| anima).map(|aviso| Saida {
             aviso,
-            deslize: Deslize::novo(tempo::RESPOSTA, agora(cx)),
+            deslize: Deslize::novo(duration::RESPONSE, agora(cx)),
         });
         self.entrada = None;
         self.espera = None;
@@ -218,11 +218,11 @@ impl Avisos {
         match (self.entrada, &self.saida) {
             (Some(entrada), _) => {
                 no_proximo_quadro(janela);
-                entre(PERCURSO, 0.0, entrada.andado(curva::MOLA, agora))
+                entre(PERCURSO, 0.0, entrada.andado(curve::SPRING, agora))
             }
             (None, Some(saida)) => {
                 no_proximo_quadro(janela);
-                entre(0.0, PERCURSO, saida.deslize.andado(curva::ARRANCADA, agora))
+                entre(0.0, PERCURSO, saida.deslize.andado(curve::EASE_IN, agora))
             }
             (None, None) => 0.0,
         }
@@ -274,25 +274,25 @@ impl Avisos {
 
 fn desenho(aviso: &Aviso, cx: &App) -> Div {
     let tema = cx.tema();
-    com_estilo(div(), texto::CORPO_MEDIO)
+    com_estilo(div(), text::BODY_MEDIUM)
         .flex()
         .items_center()
-        .gap(px(espaco::E8))
+        .gap(px(space::S8))
         .h(px(size::FAIXA))
         .max_w_full()
-        .pl(px(espaco::E12))
+        .pl(px(space::S12))
         .pr(px(match aviso.oferta {
-            Some(_) => espaco::E8,
-            None => espaco::E12,
+            Some(_) => space::S8,
+            None => space::S12,
         }))
-        .rounded(px(raio::FLUTUANTE))
-        .bg(tinta(tema.fundo.flutuante))
-        .border(px(traco::FINO))
-        .border_color(tinta(tema.borda.sutil))
+        .rounded(px(radius::FLOATING))
+        .bg(tinta(tema.background.floating))
+        .border(px(stroke::THIN))
+        .border_color(tinta(tema.border.subtle))
         .shadow(size::flutua())
-        .text_color(tinta(tema.texto.forte))
+        .text_color(tinta(tema.text.strong))
         .when(aviso.tom == Tom::Erro, |cartao| {
-            cartao.child(Icone::Aviso.desenhar(tema.sinal.erro))
+            cartao.child(Icone::Aviso.desenhar(tema.signal.error))
         })
         .child(div().min_w_0().truncate().child(aviso.frase.clone()))
         .map(|cartao| match aviso.tom {

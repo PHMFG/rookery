@@ -4,7 +4,7 @@ use gpui::{
     IntoElement, KeyBinding, ParentElement, Render, Role, SharedString, StatefulInteractiveElement,
     Styled, Subscription, Task, Toggled, Window, actions, canvas, div, px,
 };
-use rookery_tokens::{altura, curva, espaco, frente, raio, tempo};
+use rookery_tokens::{curve, duration, front, height, radius, space};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::{Peca, Uso, com_alvo_minimo};
@@ -128,7 +128,7 @@ impl Busca {
     fn procurar(&mut self, cx: &mut Context<Self>) {
         self.espera = None;
         let fareja = self.modo == ModoDeBusca::Inteligente && !self.texto(cx).is_empty();
-        self.farejo = (fareja && !parado(cx)).then(|| Marcha::nova(tempo::CONTEUDO, agora(cx)));
+        self.farejo = (fareja && !parado(cx)).then(|| Marcha::nova(duration::CONTENT, agora(cx)));
         cx.emit(Procurou {
             texto: self.texto(cx).to_owned().into(),
             modo: self.modo,
@@ -150,13 +150,13 @@ impl Busca {
             |_, _, _| (),
             move |area, (), janela, cx| {
                 let agora = agora(cx);
-                let percurso = grade_de(area).0 as f32 + 2.0 * frente::MEDIA;
-                let meio = marcha.andado(curva::S, agora) * percurso - frente::MEDIA;
-                let cor = cx.tema().fundo.controle_hover;
+                let percurso = grade_de(area).0 as f32 + 2.0 * front::MEDIUM;
+                let meio = marcha.andado(curve::S, agora) * percurso - front::MEDIUM;
+                let cor = cx.tema().background.control_hover;
                 let acesa = |celula: Celula| {
-                    na_faixa(celula.coluna as f32 + 0.5 - meio, celula, frente::MEDIA)
+                    na_faixa(celula.coluna as f32 + 0.5 - meio, celula, front::MEDIUM)
                 };
-                pintar_celulas(area, raio::CONTROLE, cor, acesa, janela);
+                pintar_celulas(area, radius::CONTROL, cor, acesa, janela);
                 na_batida(marcha.proxima(agora), janela, cx);
             },
         );
@@ -166,8 +166,8 @@ impl Busca {
     fn botao_do_modo(&self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tema = cx.tema();
         let ativo = self.modo == ModoDeBusca::Inteligente;
-        let botao = Peca::nova("modo", Role::Button, NOME_DO_MODO, raio::CELULA)
-            .recuar_anel((size::ALVO_MINIMO - altura::CHIP) / 2.0)
+        let botao = Peca::nova("modo", Role::Button, NOME_DO_MODO, radius::CELL)
+            .recuar_anel((size::ALVO_MINIMO - height::CHIP) / 2.0)
             .montar(div(), &Uso::Livre, janela, cx)
             .aria_toggled(if ativo { Toggled::True } else { Toggled::False })
             .flex_none()
@@ -176,21 +176,21 @@ impl Busca {
             .on_click(cx.listener(|busca, _, _, cx| busca.trocar_modo(cx)))
             .child(
                 div()
-                    .size(px(altura::CHIP))
-                    .rounded(px(raio::CELULA))
+                    .size(px(height::CHIP))
+                    .rounded(px(radius::CELL))
                     .map(|botao| {
                         if ativo {
                             botao
-                                .bg(tinta(tema.acento))
-                                .child(Icone::Significado.cheio().desenhar(tema.sobre_acento))
+                                .bg(tinta(tema.accent))
+                                .child(Icone::Significado.cheio().desenhar(tema.on_accent))
                         } else {
                             botao
-                                .hover(|botao| botao.bg(tinta(tema.fundo.controle_hover)))
-                                .child(Icone::Significado.desenhar(tema.texto.medio))
+                                .hover(|botao| botao.bg(tinta(tema.background.control_hover)))
+                                .child(Icone::Significado.desenhar(tema.text.medium))
                         }
                     }),
             );
-        com_alvo_minimo(botao, altura::CHIP)
+        com_alvo_minimo(botao, height::CHIP)
     }
 }
 
@@ -200,15 +200,15 @@ impl Render for Busca {
         let foco = self.focus_handle(cx);
         let inteligente = self.modo == ModoDeBusca::Inteligente;
         let (icone, cor) = if inteligente {
-            (Icone::Significado, tema.texto_acento)
+            (Icone::Significado, tema.accent_text)
         } else {
-            (Icone::Buscar, tema.texto.medio)
+            (Icone::Buscar, tema.text.medium)
         };
         caixa(&foco, &Uso::Livre, janela, cx)
-            .when(inteligente, |caixa| caixa.bg(tinta(tema.suave)))
+            .when(inteligente, |caixa| caixa.bg(tinta(tema.soft)))
             .min_w(px(size::BUSCA_MINIMA))
             .max_w(px(size::BUSCA_MAXIMA))
-            .px(px(espaco::E4))
+            .px(px(space::S4))
             .on_action(cx.listener(Self::ao_fechar))
             .children(self.faixa(cx))
             .child(icone.desenhar(cor))

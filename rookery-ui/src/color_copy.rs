@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ClipboardItem, ElementId, Entity, IntoElement, Pixels, SharedString, Styled, Task,
     Window, canvas,
 };
-use rookery_tokens::{Cor, celula, curva, tempo};
+use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::layer::{Camada, Posicao, suspender};
 use crate::motion::bands::Celula;
@@ -21,7 +21,7 @@ use crate::unfold::Desdobra;
 const ALCANCE: usize = 6;
 const ENTRE_CONTORNOS: f32 = 0.2;
 const COMECA_A_PERDER: f32 = 0.35;
-const FOLGA: f32 = ALCANCE as f32 * celula::MOVIMENTO;
+const FOLGA: f32 = ALCANCE as f32 * cell::MOTION;
 
 #[derive(Default)]
 pub(crate) struct Copia {
@@ -69,13 +69,13 @@ fn no_contorno(celula: Celula, grade: (usize, usize), tempo: f32) -> bool {
     let distancia = ALCANCE - da_beira;
     [0.0, ENTRE_CONTORNOS].into_iter().any(|atraso| {
         let parte = trecho(tempo, atraso, 1.0 - ENTRE_CONTORNOS + atraso);
-        let onde = (andado(curva::FREADA, parte) * ALCANCE as f32).ceil() as usize;
+        let onde = (andado(curve::EASE_OUT, parte) * ALCANCE as f32).ceil() as usize;
         let perdidas = trecho(parte, COMECA_A_PERDER, 1.0);
         parte > 0.0 && distancia == onde && bayer(celula.coluna, celula.linha) >= perdidas
     })
 }
 
-fn pintar(area: Bounds<Pixels>, marcha: Marcha, cor: Cor, janela: &mut Window, cx: &App) {
+fn pintar(area: Bounds<Pixels>, marcha: Marcha, cor: Color, janela: &mut Window, cx: &App) {
     let agora = agora(cx);
     if marcha.acabou(agora) {
         return;
@@ -93,7 +93,7 @@ fn pintar(area: Bounds<Pixels>, marcha: Marcha, cor: Cor, janela: &mut Window, c
 
 pub(crate) fn resposta(
     copia: &Entity<Copia>,
-    cor: Cor,
+    cor: Color,
     janela: &Window,
     cx: &App,
 ) -> Vec<impl IntoElement + use<>> {
@@ -102,7 +102,7 @@ pub(crate) fn resposta(
         return Vec::new();
     };
     let chegada = if copia.com_eco {
-        Deslize::novo(tempo::TEXTO, feita).andado(curva::FREADA, agora(cx))
+        Deslize::novo(duration::TEXT, feita).andado(curve::EASE_OUT, agora(cx))
     } else {
         1.0
     };
@@ -118,7 +118,7 @@ pub(crate) fn resposta(
         Camada::Aviso,
     );
     let eco = copia.com_eco.then(|| {
-        let marcha = Marcha::nova(tempo::CONTEUDO, feita);
+        let marcha = Marcha::nova(duration::CONTENT, feita);
         let contornos = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| pintar(area, marcha, cor, janela, cx),

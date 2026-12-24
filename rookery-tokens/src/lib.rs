@@ -6,8 +6,11 @@ mod size;
 mod theme;
 mod typography;
 
-pub use color::Cor;
-pub use motion::{Curva, curva, tempo};
-pub use size::{altura, celula, espaco, frente, raio, traco};
-pub use theme::{Acento, Bordas, Chassi, Fundos, Marca, Modo, Selo, Sinais, Tema, Textos, neutro};
-pub use typography::{Estilo, FAMILIA, texto};
+pub use color::Color;
+pub use motion::{Curve, curve, duration};
+pub use size::{cell, front, height, radius, space, stroke};
+pub use theme::{
+    Accent, Backgrounds, Badge, Borders, Brand, Chrome, ColorMode, Signals, TextColors, Theme,
+    neutral,
+};
+pub use typography::{FAMILY, TypeStyle, text};

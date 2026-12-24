@@ -3,7 +3,7 @@ use std::time::Instant;
 use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, relative,
 };
-use rookery_tokens::{Cor, Modo, curva, raio, tempo};
+use rookery_tokens::{Color, ColorMode, curve, duration, radius};
 
 use crate::appearance::ComTema;
 use crate::motion::bands::Celula;
@@ -20,8 +20,8 @@ const BATIDAS_ENTRE_FAIXAS: u32 = 10;
 
 fn marcha_da_faixa(indice: usize, nasceu: Instant) -> Marcha {
     let espera = BATIDAS_ENTRE_FAIXAS * indice as u32;
-    let duracao = batidas(tempo::MARCA) - BATIDAS_ENTRE_FAIXAS * (FAIXAS as u32 - 1);
-    Marcha::de_batidas(duracao, nasceu + tempo::BATIDA * espera)
+    let duracao = batidas(duration::BRAND) - BATIDAS_ENTRE_FAIXAS * (FAIXAS as u32 - 1);
+    Marcha::de_batidas(duracao, nasceu + duration::BEAT * espera)
 }
 
 fn na_faixa(indice: usize, altura: f32, celula: Celula, subida: f32) -> bool {
@@ -33,11 +33,11 @@ fn na_faixa(indice: usize, altura: f32, celula: Celula, subida: f32) -> bool {
 #[derive(IntoElement)]
 pub struct Arco {
     id: ElementId,
-    faixas: [Cor; FAIXAS],
+    faixas: [Color; FAIXAS],
 }
 
 impl Arco {
-    pub fn novo(id: impl Into<ElementId>, faixas: [Cor; FAIXAS]) -> Self {
+    pub fn novo(id: impl Into<ElementId>, faixas: [Color; FAIXAS]) -> Self {
         Self {
             id: id.into(),
             faixas,
@@ -47,7 +47,7 @@ impl Arco {
 
 fn pintar(
     area: Bounds<Pixels>,
-    faixas: [Cor; FAIXAS],
+    faixas: [Color; FAIXAS],
     subidas: [f32; FAIXAS],
     janela: &mut Window,
 ) {
@@ -59,14 +59,14 @@ fn pintar(
     for (indice, cor) in faixas.into_iter().enumerate() {
         let acesa =
             |celula| nela(indice, celula) && !(indice + 1..FAIXAS).any(|acima| nela(acima, celula));
-        pintar_celulas(area, raio::JANELA, cor, acesa, janela);
+        pintar_celulas(area, radius::WINDOW, cor, acesa, janela);
     }
 }
 
 impl RenderOnce for Arco {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let nasceu = nascimento(self.id, janela, cx);
-        let (faixas, claro) = (self.faixas, cx.tema().modo == Modo::Claro);
+        let (faixas, claro) = (self.faixas, cx.tema().mode == ColorMode::Light);
         canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
@@ -78,7 +78,7 @@ impl RenderOnce for Arco {
                     nasceu.map(|nasceu| marcha_da_faixa(indice, nasceu))
                 });
                 let subidas = marchas.map(|marcha: Option<Marcha>| {
-                    marcha.map_or(1.0, |marcha| marcha.andado(curva::FREADA, agora))
+                    marcha.map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora))
                 });
                 pintar(area, faixas, subidas, janela);
                 let proxima = marchas
@@ -124,12 +124,12 @@ mod testes {
     fn no_comeco_nada_aparece_e_as_faixas_saem_uma_por_vez() {
         assert_eq!(faixa_em(1.0, 0.0), 0);
         let nasceu = Instant::now();
-        let meio = nasceu + tempo::BATIDA * 12;
+        let meio = nasceu + duration::BEAT * 12;
         let andadas: Vec<u32> = (0..FAIXAS)
             .map(|indice| marcha_da_faixa(indice, nasceu).batida(meio))
             .collect();
         assert_eq!(andadas, [13, 3, 0, 0]);
-        let fim = nasceu + tempo::MARCA;
+        let fim = nasceu + duration::BRAND;
         assert!((0..FAIXAS).all(|indice| marcha_da_faixa(indice, nasceu).acabou(fim)));
     }
 }

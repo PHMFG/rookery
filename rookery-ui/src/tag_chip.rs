@@ -6,7 +6,7 @@ use gpui::{
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
     Window, div, px,
 };
-use rookery_tokens::{Cor, altura, espaco, raio, texto};
+use rookery_tokens::{Color, height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::button::AoClicar;
@@ -27,9 +27,9 @@ pub struct Etiqueta {
 }
 
 struct Cores {
-    fundo: Cor,
-    hover: Cor,
-    texto: Cor,
+    fundo: Color,
+    hover: Color,
+    texto: Color,
 }
 
 impl Etiqueta {
@@ -65,19 +65,19 @@ impl Etiqueta {
         let tema = cx.tema();
         match (self.estado, &self.ao_remover) {
             (Estado::Ativo, _) => Cores {
-                fundo: tema.acento,
-                hover: tema.acento_hover,
-                texto: tema.sobre_acento,
+                fundo: tema.accent,
+                hover: tema.accent_hover,
+                texto: tema.on_accent,
             },
             (Estado::Comum, Some(_)) => Cores {
-                fundo: tema.suave,
-                hover: tema.suave,
-                texto: tema.texto_acento,
+                fundo: tema.soft,
+                hover: tema.soft,
+                texto: tema.accent_text,
             },
             (Estado::Comum, None) => Cores {
-                fundo: tema.fundo.controle,
-                hover: tema.fundo.controle_hover,
-                texto: tema.texto.forte,
+                fundo: tema.background.control,
+                hover: tema.background.control_hover,
+                texto: tema.text.strong,
             },
         }
     }
@@ -87,18 +87,18 @@ impl RenderOnce for Etiqueta {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let cores = self.cores(cx);
         let respiro_da_direita = match self.ao_remover {
-            Some(_) => espaco::E2,
-            None => espaco::E8,
+            Some(_) => space::S2,
+            None => space::S8,
         };
-        let base = com_estilo(div(), texto::ROTULO_PEQUENO)
+        let base = com_estilo(div(), text::LABEL_SMALL)
             .flex()
             .flex_none()
             .items_center()
-            .h(px(altura::CHIP))
-            .pl(px(espaco::E8))
+            .h(px(height::CHIP))
+            .pl(px(space::S8))
             .pr(px(respiro_da_direita))
-            .gap(px(espaco::E2))
-            .rounded(px(raio::CELULA))
+            .gap(px(space::S2))
+            .rounded(px(radius::CELL))
             .text_color(tinta(cores.texto))
             .whitespace_nowrap();
         let nome = self.nome.clone();
@@ -107,7 +107,7 @@ impl RenderOnce for Etiqueta {
                 "fechar",
                 Role::Button,
                 format!("Tirar {}", self.nome),
-                raio::CELULA,
+                radius::CELL,
             )
             .montar(div(), &Uso::Livre, janela, cx)
             .flex_none()
@@ -128,7 +128,7 @@ impl RenderOnce for Etiqueta {
                 .into_any_element();
         };
         let estado = self.estado;
-        Peca::nova(self.id, Role::Button, self.nome, raio::CELULA)
+        Peca::nova(self.id, Role::Button, self.nome, radius::CELL)
             .tons(Tons {
                 bicada: Some(cores.fundo),
                 ..Tons::default()
