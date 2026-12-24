@@ -352,3 +352,16 @@ fn o_segundo_clique_nao_age_no_item_que_tomou_o_lugar_do_primeiro(cx: &mut TestA
         assert_eq!(prova.fatos.fatos()[3], "abriu 2");
     }
 }
+
+#[gpui::test]
+fn enter_repetido_na_acao_age_uma_vez_so(cx: &mut TestAppContext) {
+    for trocar in TROCAS {
+        let mut prova = provar(cx, 300);
+        teclar(prova.cx, "right right tab enter");
+        trocar(&mut prova);
+        teclar(prova.cx, "enter enter");
+        let fatos = prova.fatos.fatos();
+        let da_acao = fatos.iter().filter(|fato| fato.starts_with("favorito"));
+        assert_eq!(da_acao.collect::<Vec<_>>(), ["favorito 1"]);
+    }
+}
