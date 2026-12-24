@@ -13,7 +13,7 @@ use rookery_ui::{Acervo, Mosaico, Movimento, Quadro, Selecao, Vista, iniciar, tr
 use crate::pintor::PintorDeFotos;
 
 const MUITO: Duration = Duration::from_secs(3);
-const VISTAS: [Vista; 2] = [Vista::Mosaico, Vista::Lista];
+const VISTAS: [Vista; 3] = [Vista::Mosaico, Vista::Grade, Vista::Lista];
 const MOVIMENTOS: [Movimento; 2] = [Movimento::Reduzido, Movimento::Completo];
 
 struct Coloridas {
@@ -252,7 +252,8 @@ fn excluir_antes_de_trocar_a_vista_deixa_cada_foto_no_proprio_item() {
             mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=4), cx);
             let outra = match vista {
                 Vista::Lista => Vista::Mosaico,
-                Vista::Mosaico => Vista::Lista,
+                Vista::Mosaico => Vista::Grade,
+                Vista::Grade => Vista::Lista,
             };
             mosaico.trocar_vista(outra, cx);
         });

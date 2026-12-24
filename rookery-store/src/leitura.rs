@@ -9,8 +9,8 @@ use crate::conexao::{Uso, abrir_para_ler, marcar_uso};
 use crate::cores::Tom;
 use crate::preparo::separar;
 use crate::{
-    Avaliacao, BibliotecaId, Consulta, ConsultaId, Erro, EtiquetaId, Gesto, ItemId, Ordem, PastaId,
-    Porta, Situacao, Tipo, migracao, original,
+    Anotacao, Avaliacao, BibliotecaId, Consulta, ConsultaId, Erro, EtiquetaId, Gesto, ItemId,
+    Ordem, PastaId, Porta, Situacao, Tipo, migracao, original,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +93,7 @@ pub struct Ficha {
     pub etiquetas: Vec<String>,
     pub pastas: Vec<PastaId>,
     pub usos: Vec<Referencia>,
+    pub anotacoes: Vec<Anotacao>,
     pub versoes: usize,
 }
 
@@ -294,6 +295,7 @@ impl Leitor {
             |linha| linha.get(0),
         )?;
         ficha.usos = self.usos(item)?;
+        ficha.anotacoes = self.anotacoes(item)?;
         Ok(ficha)
     }
 
@@ -484,6 +486,7 @@ impl Leitor {
             etiquetas: Vec::new(),
             pastas: Vec::new(),
             usos: Vec::new(),
+            anotacoes: Vec::new(),
         })
     }
 

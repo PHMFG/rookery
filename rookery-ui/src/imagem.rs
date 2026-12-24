@@ -2,13 +2,14 @@ use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use gpui::{Bounds, Pixels, RenderImage, point, size};
+use gpui::{Bounds, Pixels, RenderImage, point, px, size};
 use image::{ColorType, DynamicImage, Frame, ImageDecoder, ImageReader, RgbaImage};
 
 const LADO: usize = 256;
 const BORDA: usize = 1;
 const BYTES_NA_PLACA: usize = 4;
 const LINHA_DA_PLACA: usize = LADO * BYTES_NA_PLACA;
+const MENOR_CORTE: Pixels = px(1.0);
 
 #[derive(Clone)]
 pub(crate) struct Miniatura {
@@ -18,7 +19,12 @@ pub(crate) struct Miniatura {
 }
 
 impl Miniatura {
-    pub fn placa_em(&self, lugar: Bounds<Pixels>) -> Bounds<Pixels> {
+    pub fn placa_cobrindo(&self, lugar: Bounds<Pixels>) -> Bounds<Pixels> {
+        let proporcao = self.altura.pontos as f32 / self.largura.pontos as f32;
+        self.placa_em(cobrir(lugar, proporcao))
+    }
+
+    fn placa_em(&self, lugar: Bounds<Pixels>) -> Bounds<Pixels> {
         let coluna = lugar.size.width / self.largura.a_mostra as f32;
         let linha = lugar.size.height / self.altura.a_mostra as f32;
         Bounds::new(
@@ -26,6 +32,17 @@ impl Miniatura {
             size(coluna * LADO as f32, linha * LADO as f32),
         )
     }
+}
+
+pub(crate) fn cobrir(lugar: Bounds<Pixels>, altura_por_largura: f32) -> Bounds<Pixels> {
+    let medida = lugar.size;
+    let largura = medida.width.max(medida.height / altura_por_largura);
+    let inteira = size(largura, largura * altura_por_largura);
+    let sobra = (inteira.width - medida.width).max(inteira.height - medida.height);
+    if sobra < MENOR_CORTE {
+        return lugar;
+    }
+    Bounds::centered_at(lugar.center(), inteira)
 }
 
 #[derive(Clone, Copy)]
@@ -139,10 +156,15 @@ fn espalhar(origem: &[u8], bytes_por_ponto: usize, largura: Eixo, destino: &mut 
 
 #[cfg(test)]
 mod testes {
-    use gpui::{point, px};
     use image::{ImageFormat, Rgba};
 
     use super::*;
+
+    impl Eixo {
+        fn meio(self) -> f32 {
+            BORDA as f32 + self.a_mostra as f32 / 2.0
+        }
+    }
 
     const MEDIDAS: [(u32, u32); 8] = [
         (1, 1),
@@ -240,5 +262,34 @@ mod testes {
         let placa = miniatura.placa_em(lugar);
         assert_eq!(placa.origin, point(px(3.0), px(6.0)));
         assert_eq!(placa.size, size(px(512.0), px(256.0)));
+    }
+
+    #[test]
+    fn em_um_quadro_de_outra_forma_a_foto_e_cortada_e_nao_deformada() {
+        for (largura, altura) in [(256, 100), (30, 200), (128, 128)] {
+            let miniatura = abrir(&png(largura, altura)).unwrap();
+            let quadro = Bounds::new(point(px(5.0), px(7.0)), size(px(180.0), px(180.0)));
+            let placa = miniatura.placa_cobrindo(quadro);
+            let deformada = (placa.size.width / placa.size.height - 1.0).abs();
+            assert!(deformada <= 2.0 * BORDA as f32 / (LADO - 2 * BORDA) as f32);
+            assert!(placa.contains(&quadro.origin) && placa.contains(&quadro.bottom_right()));
+            let meio_da_foto = placa.origin
+                + point(
+                    placa.size.width * (miniatura.largura.meio() / LADO as f32),
+                    placa.size.height * (miniatura.altura.meio() / LADO as f32),
+                );
+            let desvio = meio_da_foto - quadro.center();
+            assert!(desvio.x.abs() < px(0.01) && desvio.y.abs() < px(0.01));
+        }
+    }
+
+    #[test]
+    fn no_quadro_da_propria_forma_a_foto_aparece_inteira() {
+        let miniatura = abrir(&png(256, 171)).unwrap();
+        for largura in [120.0, 183.3, 320.0] {
+            let altura = f32::round(largura * 2.0 / 3.0);
+            let lugar = Bounds::new(point(px(5.0), px(7.0)), size(px(largura), px(altura)));
+            assert_eq!(miniatura.placa_cobrindo(lugar), miniatura.placa_em(lugar));
+        }
     }
 }

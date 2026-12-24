@@ -3,9 +3,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use image::imageops;
-use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits, RgbaImage};
 
-use crate::{gltf, medidas};
+use crate::{cor, gltf, medidas};
 
 const MEMORIA_AO_ABRIR: u64 = 512 * 1024 * 1024;
 const PRAZO: Duration = Duration::from_secs(20);
@@ -90,17 +90,20 @@ fn aqui_mesmo(caminho: &Path) -> Result<DynamicImage, ImageError> {
     leitor.limits(limites);
     let mut decodificador = leitor.into_decoder()?;
     let rotacao = decodificador.orientation()?;
+    let perfil = decodificador.icc_profile().ok().flatten();
     let mut imagem = DynamicImage::from_decoder(decodificador)?;
+    if let Some(perfil) = perfil {
+        cor::passar_para_srgb(&mut imagem, &perfil);
+    }
     imagem.apply_orientation(rotacao);
     Ok(imagem)
 }
 
 fn pelo_sistema(caminho: &Path, lado: u32) -> Result<Desenho, Falha> {
-    let pasta = tempfile::tempdir().map_err(|_| Falha::SemPrevia)?;
-    let destino = pasta.path().join("previa.png");
-    rookery_macos::desenhar(caminho, &destino, lado, PRAZO).map_err(|_| Falha::SemPrevia)?;
-    let imagem = aqui_mesmo(&destino).map_err(|_| Falha::SemPrevia)?;
-    Ok(Desenho::do_tamanho(imagem))
+    let pintura = rookery_macos::pintar(caminho, lado, PRAZO).map_err(|_| Falha::SemPrevia)?;
+    RgbaImage::from_raw(pintura.largura, pintura.altura, pintura.rgba)
+        .map(|imagem| Desenho::do_tamanho(imagem.into()))
+        .ok_or(Falha::SemPrevia)
 }
 
 impl Desenho {

@@ -269,11 +269,9 @@ const EXAMES: &[Exame] = &[
         peca: "Moldura e Placa",
         preparo: |_, _| {
             fixa(|| {
-                let placa = Placa::nova("galeria").acao(BotaoDeIcone::novo(
-                    "nova",
-                    Icone::Mais,
-                    "Nova janela",
-                ));
+                let placa = Placa::nova("galeria")
+                    .no_canto(BotaoDeIcone::novo("c", Icone::Barra, "Barra lateral"))
+                    .acao(BotaoDeIcone::novo("nova", Icone::Mais, "Nova janela"));
                 Moldura::nova(placa, Botao::novo("p", "No painel"))
                     .na_barra(ItemDeNavegacao::novo("n", Icone::Biblioteca, "Biblioteca"))
                     .ferramenta(Botao::novo("f", "Nas ferramentas"))
@@ -281,6 +279,7 @@ const EXAMES: &[Exame] = &[
             })
         },
         paradas: &[
+            ("Button", "Barra lateral"),
             ("Button", "Nova janela"),
             ("Button", "Biblioteca"),
             ("Button", "Nas ferramentas"),
@@ -448,6 +447,7 @@ fn toda_peca_interativa_tem_papel_nome_e_parada_de_teclado() {
 
 const NAO_SAO_PECAS: &[&str] = &[
     "Acervo",
+    "Aspecto",
     "Aviso",
     "Carga",
     "Chave",

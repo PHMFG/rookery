@@ -129,7 +129,7 @@ impl Galeria {
         self.mosaico.update(cx, |mosaico, cx| {
             let outra = match mosaico.vista() {
                 rookery_ui::Vista::Mosaico => rookery_ui::Vista::Lista,
-                rookery_ui::Vista::Lista => rookery_ui::Vista::Mosaico,
+                rookery_ui::Vista::Grade | rookery_ui::Vista::Lista => rookery_ui::Vista::Mosaico,
             };
             mosaico.trocar_vista(outra, cx);
         });
@@ -231,10 +231,15 @@ impl Galeria {
                 mosaico.update(cx, |mosaico, cx| mosaico.trocar_coluna(nova, cx));
             });
         let mosaico = self.mosaico.clone();
-        let vistas = [rookery_ui::Vista::Mosaico, rookery_ui::Vista::Lista];
+        let vistas = [
+            rookery_ui::Vista::Mosaico,
+            rookery_ui::Vista::Grade,
+            rookery_ui::Vista::Lista,
+        ];
         let escolhida = vistas.iter().position(|outra| *outra == vista);
         let troca = Segmentado::novo("vista", "Vista", escolhida.unwrap_or_default())
             .opcao_com_icone(Icone::Mosaico, "Mosaico")
+            .opcao_com_icone(Icone::Grade, "Grade")
             .opcao_com_icone(Icone::Lista, "Lista")
             .ao_escolher(move |nova, _, cx| {
                 mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(vistas[nova], cx));

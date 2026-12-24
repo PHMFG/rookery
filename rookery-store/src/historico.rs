@@ -25,7 +25,7 @@ impl Estado {
     }
 }
 
-const TABELAS_QUE_VOLTAM: [&str; 7] = [
+const TABELAS_QUE_VOLTAM: [&str; 8] = [
     "item",
     "pasta",
     "etiqueta",
@@ -33,6 +33,7 @@ const TABELAS_QUE_VOLTAM: [&str; 7] = [
     "item_etiqueta",
     "item_versao",
     "consulta_salva",
+    "anotacao",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,10 +58,13 @@ pub enum Gesto {
     ApagarConsulta,
     Consertar,
     Juntar,
+    CriarAnotacao,
+    MudarAnotacao,
+    ApagarAnotacao,
 }
 
 impl Gesto {
-    const TODOS: [Self; 20] = [
+    const TODOS: [Self; 23] = [
         Self::Guardar,
         Self::MandarParaLixeira,
         Self::TrazerDaLixeira,
@@ -81,6 +85,9 @@ impl Gesto {
         Self::ApagarConsulta,
         Self::Consertar,
         Self::Juntar,
+        Self::CriarAnotacao,
+        Self::MudarAnotacao,
+        Self::ApagarAnotacao,
     ];
 
     pub(crate) const fn codigo(self) -> u8 {
@@ -105,6 +112,9 @@ impl Gesto {
             Self::ApagarConsulta => 18,
             Self::Consertar => 19,
             Self::Juntar => 20,
+            Self::CriarAnotacao => 21,
+            Self::MudarAnotacao => 22,
+            Self::ApagarAnotacao => 23,
         }
     }
 

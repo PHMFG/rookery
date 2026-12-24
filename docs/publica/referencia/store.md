@@ -24,6 +24,23 @@ impl Ajustes {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Anotacao {
+    pub id: AnotacaoId,
+    pub ponto: Ponto,
+    pub texto: String,
+    pub criada_em: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AnotacaoId(Uuid);
+impl AnotacaoId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for AnotacaoId {}
+impl FromStr for AnotacaoId {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Autor { .. }
 impl Autor {
     pub fn tela(app: impl Into<String>) -> Self;
@@ -41,6 +58,12 @@ impl Avaliacao {
     pub const fn estrelas(self) -> u8;
 }
 
+impl Biblioteca {
+    pub fn criar_anotacao(&mut self, item: ItemId, ponto: Ponto, texto: &str) -> Result<AnotacaoId, Erro>;
+    pub fn mudar_anotacao(&mut self, anotacao: AnotacaoId, texto: &str) -> Result<(), Erro>;
+    pub fn mover_anotacao(&mut self, anotacao: AnotacaoId, ponto: Ponto) -> Result<(), Erro>;
+    pub fn apagar_anotacao(&mut self, anotacao: AnotacaoId) -> Result<(), Erro>;
+}
 pub struct Biblioteca { .. }
 impl Biblioteca {
     pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
@@ -195,8 +218,10 @@ pub enum Erro {
     ItemInexistente,
     PastaInexistente,
     EtiquetaInexistente,
+    AnotacaoInexistente,
     PastaDentroDela,
     NomeVazio,
+    AnotacaoVazia,
     MudouDepois,
     NadaParaDesfazer,
     ConsultaIlegivel(serde_json::Error),
@@ -257,6 +282,7 @@ pub struct Ficha {
     pub etiquetas: Vec<String>,
     pub pastas: Vec<PastaId>,
     pub usos: Vec<Referencia>,
+    pub anotacoes: Vec<Anotacao>,
     pub versoes: usize,
 }
 
@@ -288,6 +314,9 @@ pub enum Gesto {
     ApagarConsulta,
     Consertar,
     Juntar,
+    CriarAnotacao,
+    MudarAnotacao,
+    ApagarAnotacao,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -321,6 +350,9 @@ pub enum Juncao {
 
 pub const LADO_DA_MINIATURA: u32 = 256;
 
+impl Leitor {
+    pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro>;
+}
 pub struct Leitor { .. }
 impl Leitor {
     pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro>;
@@ -438,6 +470,14 @@ pub struct Periodo {
 }
 impl Periodo {
     pub fn ler(escrito: &str) -> Result<Option<Self>, Erro>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ponto { .. }
+impl Ponto {
+    pub fn novo(x: f32, y: f32) -> Option<Self>;
+    pub fn x(self) -> f32;
+    pub fn y(self) -> f32;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

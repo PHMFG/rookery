@@ -108,6 +108,12 @@ struct Visto {
     item: Bounds<Pixels>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ancora {
+    indice: usize,
+    andado: f64,
+}
+
 struct Tela {
     pinturas: Vec<Pintura>,
     laco: Option<Bounds<Pixels>>,
@@ -118,7 +124,7 @@ pub struct Mosaico {
     arranjo: Option<Arranjo>,
     vista: Vista,
     legenda: Legenda,
-    ancora: Option<usize>,
+    ancora: Option<Ancora>,
     imagens: HashMap<usize, Imagem>,
     sobras: Option<Sobras>,
     a_soltar: Vec<Miniatura>,
@@ -206,9 +212,23 @@ impl Mosaico {
     }
 
     fn refazer(&mut self, cx: &mut Context<Self>) {
-        self.ancora = self.primeiro_visivel.filter(|_| self.rolagem > 0.0);
+        self.ancorar();
         self.arranjo = None;
         cx.notify();
+    }
+
+    fn ancorar(&mut self) {
+        if self.ancora.is_some() || self.rolagem <= 0.0 {
+            return;
+        }
+        let lugar = self
+            .primeiro_visivel
+            .zip(self.arranjo.as_ref())
+            .and_then(|(indice, arranjo)| arranjo.disposicao.lugar_do(indice));
+        self.ancora = lugar.map(|lugar| Ancora {
+            indice: lugar.indice,
+            andado: (self.rolagem - lugar.topo) / f64::from(lugar.altura),
+        });
     }
 
     pub fn vista(&self) -> Vista {
@@ -218,6 +238,7 @@ impl Mosaico {
     pub fn trocar_vista(&mut self, vista: Vista, cx: &mut Context<Self>) {
         if vista != self.vista {
             self.vista = vista;
+            self.ancorar();
             self.formar(Rc::new(Some), Duration::ZERO, cx);
             self.refazer(cx);
         }
@@ -316,6 +337,9 @@ impl Mosaico {
         if nova != self.rolagem {
             self.preparo.rolou(self.rolagem, nova, agora(cx));
             self.rolagem = nova;
+            if self.arranjo.is_some() {
+                self.ancora = None;
+            }
             self.chegadas.rolou(agora(cx));
             self.soltar_quando_parar(cx);
             cx.notify();
@@ -399,9 +423,11 @@ impl Mosaico {
             self.vista,
             self.legenda,
         );
-        let ancora = self.ancora.take();
-        if let Some(lugar) = ancora.and_then(|indice| arranjo.disposicao.lugar_do(indice)) {
-            self.rolagem = lugar.topo;
+        if let Some((ancora, lugar)) = self.ancora.and_then(|ancora| {
+            let lugar = arranjo.disposicao.lugar_do(ancora.indice)?;
+            Some((ancora, lugar))
+        }) {
+            self.rolagem = lugar.topo + ancora.andado * f64::from(lugar.altura);
         }
         self.arranjo = Some(arranjo);
         self.rolagem = self.rolagem.min(self.rolagem_maxima());
@@ -605,7 +631,11 @@ impl Render for Mosaico {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::soltar))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::soltar));
         if let Some(frase) = self.espera.clone() {
-            return area.child(GradeEmEspera::nova("espera", self.coluna_minima, frase));
+            let espera = GradeEmEspera::nova("espera", self.coluna_minima, frase);
+            return area.child(match self.vista {
+                Vista::Grade => espera.em_quadrados(),
+                Vista::Mosaico | Vista::Lista => espera,
+            });
         }
         let mosaico = cx.entity();
         let rolagem = Rolagem {

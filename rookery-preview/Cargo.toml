@@ -14,7 +14,10 @@ workspace = true
 base64.workspace = true
 image.workspace = true
 imagesize.workspace = true
+moxcms.workspace = true
 rookery-macos.workspace = true
 rookery-report.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
 tempfile.workspace = true
