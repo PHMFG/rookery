@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use crate::aviso::tocar;
 use crate::banco::{Banco, exigir_banco};
 use crate::conexao::{
-    Uso, abrir_para_gravar, agora, apagar_miniaturas, cabecalho_das_miniaturas_abre,
+    ESPERA, Uso, abrir_para_gravar, agora, apagar_miniaturas, cabecalho_das_miniaturas_abre,
     esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas, travar_abertura,
     usar_sozinho_na_vez,
 };
@@ -62,7 +62,7 @@ impl Biblioteca {
         let pasta = pasta.into();
         fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
         let tem_outros = tem_outros_arquivos(&pasta)?;
-        match Banco::em(&pasta)? {
+        match Banco::em(&pasta, ESPERA)? {
             Banco::Ausente if tem_outros => return Err(Erro::PastaOcupada { caminho: pasta }),
             Banco::Ausente => {}
             _ => exigir_banco(&pasta)?,

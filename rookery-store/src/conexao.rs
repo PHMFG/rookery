@@ -11,8 +11,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 use crate::simples::{comparar_nomes, simplificar};
 use crate::{Erro, Tipo};
 
-const ESPERA: Duration = Duration::from_secs(20);
-const ESPERA_DO_EXAME: Duration = Duration::from_secs(3);
+pub(crate) const ESPERA: Duration = Duration::from_secs(20);
+pub(crate) const ESPERA_DO_EXAME: Duration = Duration::from_secs(3);
 const ESPERA_CURTA: Duration = Duration::from_millis(150);
 const PAUSA: Duration = Duration::from_millis(5);
 const MOTOR_DA_BUSCA: &str = "fts5";
@@ -120,18 +120,21 @@ pub(crate) fn integridade(caminho: &Path, pergunta: &str) -> Result<Integridade,
     }
 }
 
-pub(crate) fn abrir_sem_tocar_no_diario(caminho: &Path) -> rusqlite::Result<Connection> {
+pub(crate) fn abrir_sem_tocar_no_diario(
+    caminho: &Path,
+    espera: Duration,
+) -> rusqlite::Result<Connection> {
     let conexao = Connection::open_with_flags(
         caminho,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    conexao.busy_timeout(ESPERA_DO_EXAME)?;
+    conexao.busy_timeout(espera)?;
     conexao.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     Ok(conexao)
 }
 
 fn perguntar(caminho: &Path, pergunta: &str) -> rusqlite::Result<Vec<String>> {
-    let conexao = abrir_sem_tocar_no_diario(caminho)?;
+    let conexao = abrir_sem_tocar_no_diario(caminho, ESPERA_DO_EXAME)?;
     let mut consulta = conexao.prepare(pergunta)?;
     consulta
         .query_map([], |linha| linha.get(0))?
@@ -145,7 +148,7 @@ pub(crate) fn esta_danificado(causa: &rusqlite::Error) -> bool {
     )
 }
 
-fn esta_ocupado(causa: &rusqlite::Error) -> bool {
+pub(crate) fn esta_ocupado(causa: &rusqlite::Error) -> bool {
     matches!(
         causa.sqlite_error_code(),
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
@@ -226,7 +229,11 @@ fn insistir(
 }
 
 pub(crate) fn agora() -> i64 {
-    SystemTime::now()
+    em_milissegundos(SystemTime::now())
+}
+
+pub(crate) fn em_milissegundos(quando: SystemTime) -> i64 {
+    quando
         .duration_since(UNIX_EPOCH)
         .map_or(0, |desde| desde.as_millis() as i64)
 }
