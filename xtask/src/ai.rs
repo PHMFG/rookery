@@ -10,7 +10,13 @@ pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 pub const SITE: &str = "https://phmfg.github.io/rookery";
 pub const PASTA: &str = "docs/ai";
 const MODELO: &str = "docs/ai/template.md";
-const GUIAS_NO_GITHUB: &str = "https://github.com/PHMFG/rookery/tree/main/docs/public";
+const REPOSITORIO: &str = "https://github.com/PHMFG/rookery";
+
+#[derive(Debug, PartialEq, Eq)]
+struct Pastas {
+    guias: &'static str,
+    referencia: &'static str,
+}
 
 struct Gerado {
     caminho: String,
@@ -61,14 +67,36 @@ fn todos() -> Resultado<Vec<Gerado>> {
     Ok(gerados)
 }
 
+fn pastas_da_versao(versao: &str) -> Pastas {
+    if versao == "0.2.0" {
+        Pastas {
+            guias: "docs/publica",
+            referencia: "referencia",
+        }
+    } else {
+        Pastas {
+            guias: guides::PASTA,
+            referencia: "reference",
+        }
+    }
+}
+
+fn guias_no_github(versao: &str) -> String {
+    let pasta = pastas_da_versao(versao).guias;
+    format!("{REPOSITORIO}/tree/v{versao}/{pasta}")
+}
+
 fn skill() -> Resultado<String> {
     let modelo = fs::read_to_string(raiz().join(MODELO))?;
+    let pastas = pastas_da_versao(VERSAO);
     let comecar = rebaixar_titulos(
         &com_a_lingua_dita(&com_linhas_escondidas_a_mostra(&PRINCIPAL.texto()?)),
         2,
     );
     Ok(modelo
-        .replace("{{endereco}}", GUIAS_NO_GITHUB)
+        .replace("{{endereco}}", &guias_no_github(VERSAO))
+        .replace("{{pasta}}", pastas.guias)
+        .replace("{{referencia}}", pastas.referencia)
         .replace("{{versao}}", VERSAO)
         .replace("{{guias}}", tabela_de_guias()?.trim_end())
         .replace("{{comecar}}", comecar.trim_end()))
@@ -109,4 +137,33 @@ fn linha_do_indice(guia: &Guia) -> Resultado<String> {
         guia.arquivo,
         guia.resumo()?
     ))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn versao_publicada_antes_da_mudanca_continua_com_as_pastas_dela() {
+        assert_eq!(
+            guias_no_github("0.2.0"),
+            "https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica"
+        );
+    }
+
+    #[test]
+    fn versao_nova_usa_as_pastas_que_existem_aqui() {
+        let pastas = pastas_da_versao("0.3.0");
+        let guias = raiz().join(pastas.guias);
+        assert!(guias.is_dir());
+        assert!(guias.join(pastas.referencia).is_dir());
+        assert!(guias_no_github("0.3.0").contains("/tree/v0.3.0/"));
+    }
+
+    #[test]
+    fn skill_nao_manda_ninguem_para_o_main() {
+        let skill = skill().expect("a skill se monta");
+        assert!(!skill.contains("/tree/main/"));
+        assert!(!skill.contains("{{"));
+    }
 }
