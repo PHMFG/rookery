@@ -71,6 +71,42 @@ fn apagar_pasta_leva_as_de_dentro_e_nunca_os_itens() {
 }
 
 #[test]
+fn pasta_e_achada_pelo_nome_com_a_regra_de_quem_grava() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let leitor = biblioteca.leitor().unwrap();
+    let achar = |nome: &str, mae| leitor.achar_pasta(nome, mae).unwrap();
+
+    let ferias = biblioteca
+        .criar_pasta("Fe\u{301}rias  de   verão", None)
+        .unwrap();
+    for escrito in [
+        "Férias de verão",
+        "Fe\u{301}rias de vera\u{303}o",
+        "  Férias   de verão ",
+    ] {
+        assert_eq!(achar(escrito, None), Some(ferias), "{escrito:?}");
+    }
+    assert_eq!(achar("Ferias de verao", None), None);
+    assert_eq!(achar("  ", None), None);
+
+    let avo = biblioteca.criar_pasta("Avô", None).unwrap();
+    assert_eq!(achar("Avó", None), None);
+    assert_eq!(achar("Férias de verão", Some(avo)), None);
+    let de_dentro = biblioteca
+        .criar_pasta("Férias de verão", Some(avo))
+        .unwrap();
+    assert_eq!(achar("Férias de verão", Some(avo)), Some(de_dentro));
+    assert_eq!(achar("Férias de verão", None), Some(ferias));
+
+    let repetida = biblioteca.criar_pasta("Avô", None).unwrap();
+    assert_eq!(achar("Avô", None), Some(avo), "vale a mais antiga");
+    biblioteca.apagar_pasta(avo).unwrap();
+    assert_eq!(achar("Avô", None), Some(repetida));
+    assert_eq!(achar("Férias de verão", Some(avo)), None);
+}
+
+#[test]
 fn etiqueta_nao_se_repete_por_causa_de_maiuscula_ou_espaco() {
     let dentro = pasta();
     let mut biblioteca = abrir(dentro.path());

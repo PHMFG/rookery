@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use super::Mosaico;
+use super::arranjo::Vista;
 use super::pintura::{Marca, Pintura};
 
 pub(super) struct Falado {
@@ -19,7 +20,7 @@ pub(super) struct Falado {
 
 struct Dito {
     nome: String,
-    selo: Option<String>,
+    detalhe: Option<String>,
 }
 
 pub(super) type Falados = Rc<RefCell<Vec<Falado>>>;
@@ -33,21 +34,24 @@ impl Mosaico {
             .filter(|pintura| em_foco != Some(pintura.indice))
             .map(|pintura| Falado {
                 indice: pintura.indice,
-                no: no_do_item(pintura, self.dito(pintura.indice), total, janela),
+                no: no_do_item(pintura, self.dito(pintura), total, janela),
                 chave: None,
             })
             .collect();
         let atual = pinturas
             .iter()
             .find(|pintura| em_foco == Some(pintura.indice))
-            .map(|pintura| item_em_foco(pintura, self.dito(pintura.indice), total));
+            .map(|pintura| item_em_foco(pintura, self.dito(pintura), total));
         (falados, atual)
     }
 
-    fn dito(&self, indice: usize) -> Dito {
+    fn dito(&self, pintura: &Pintura) -> Dito {
         Dito {
-            nome: self.acervo.nome(indice),
-            selo: self.acervo.selo(indice),
+            nome: self.acervo.nome(pintura.indice),
+            detalhe: match self.vista {
+                Vista::Mosaico | Vista::Grade => self.acervo.selo(pintura.indice),
+                Vista::Lista => self.dados_ditos(&pintura.dados),
+            },
         }
     }
 
@@ -68,8 +72,8 @@ fn no_do_item(pintura: &Pintura, dito: Dito, total: usize, janela: &Window) -> a
     let em_pixels = |ponto: Pixels| f64::from(f32::from(ponto) * escala);
     let mut no = accesskit::Node::new(Role::ListBoxOption);
     no.set_label(dito.nome);
-    if let Some(selo) = dito.selo {
-        no.set_description(selo);
+    if let Some(detalhe) = dito.detalhe {
+        no.set_description(detalhe);
     }
     no.set_selected(pintura.marca == Marca::Escolhido);
     no.set_position_in_set(pintura.indice + 1);
@@ -89,7 +93,7 @@ fn item_em_foco(pintura: &Pintura, dito: Dito, total: usize) -> AnyElement {
         .id(("item", pintura.indice))
         .role(Role::ListBoxOption)
         .aria_label(dito.nome)
-        .when_some(dito.selo, |item, selo| item.aria_description(selo))
+        .when_some(dito.detalhe, |item, detalhe| item.aria_description(detalhe))
         .aria_selected(pintura.marca == Marca::Escolhido)
         .aria_position_in_set(pintura.indice + 1)
         .aria_size_of_set(total)

@@ -50,4 +50,14 @@ impl Acervo for Estante {
         let ordem = self.entradas.get(indice)?.ordem;
         self.leitor.lock().ok()?.miniatura(ordem).ok()?
     }
+
+    fn dado(&self, indice: usize, _coluna: usize) -> String {
+        let Entrada {
+            largura, altura, ..
+        } = self.entradas[indice];
+        if largura == 0 || altura == 0 {
+            return String::new();
+        }
+        format!("{largura} × {altura}")
+    }
 }

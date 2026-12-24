@@ -12,7 +12,7 @@ use rookery_ui::{
     Etiqueta, Fila, Fio, Foto, Icone, Interruptor, ItemDeMenu, ItemDeNavegacao, LinhaDeAjuste,
     MarcaDeSelecao, Marcacao, Medidor, Menu, Moldura, Mosaico, Murmurio, Ninhada, Palco, Paleta,
     Placa, Previa, Progresso, Propriedade, Quadro, Ramo, Rolagem, Segmentado, Seletor, Som,
-    SuperficieFlutuante, Tecer, Texto, TituloDeGrupo, Trilha, Trinado, Vazio,
+    SuperficieFlutuante, Tecer, Texto, TituloDeGrupo, Trilha, Trinado, Vazio, Visor,
 };
 
 use crate::apoio::{No, arvore, montar, teclar};
@@ -229,6 +229,24 @@ const EXAMES: &[Exame] = &[
             })
         },
         paradas: &[("ListBoxOption", "Item 1")],
+    },
+    Exame {
+        peca: "Visor",
+        preparo: |_, cx| {
+            let visor = cx.new(|cx| {
+                let mut visor = Visor::novo(cx);
+                let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), 0.75);
+                visor.mostrar(foto, || None, cx);
+                visor
+            });
+            Box::new(move |_, _| {
+                div()
+                    .size(px(400.0))
+                    .child(visor.clone())
+                    .into_any_element()
+            })
+        },
+        paradas: &[("Image", "gralha")],
     },
     Exame {
         peca: "Avisos",
@@ -452,6 +470,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Carga",
     "Chave",
     "Coluna",
+    "ColunaDaLista",
     "ComTema",
     "Contagem",
     "Destaque",
@@ -464,6 +483,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Estado",
     "EventoDoCampo",
     "EventoDoMosaico",
+    "EventoDoVisor",
     "FechouPrevia",
     "Foto",
     "Glifo",
@@ -479,7 +499,9 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Natureza",
     "NivelDaBarra",
     "Onde",
+    "PontoDaImagem",
     "PorCima",
+    "Preso",
     "Procurou",
     "Quadro",
     "Quebra",

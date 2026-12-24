@@ -25,6 +25,7 @@ pub trait Acervo: Send + Sync + 'static {
     fn nome(&self, indice: usize) -> String { .. }
     fn formato(&self, _indice: usize) -> String { .. }
     fn selo(&self, _indice: usize) -> Option<String> { .. }
+    fn dado(&self, _indice: usize, _coluna: usize) -> String { .. }
 }
 
 #[derive(IntoElement)]
@@ -219,6 +220,13 @@ impl Coluna {
     pub fn outra(self) -> Self;
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColunaDaLista { .. }
+impl ColunaDaLista {
+    pub fn nova(nome: impl Into<SharedString>, largura: f32) -> Self;
+    pub fn numero(mut self) -> Self;
+}
+
 #[derive(IntoElement)]
 pub struct ComMenu { .. }
 impl ComMenu {
@@ -340,6 +348,12 @@ pub enum EventoDoMosaico {
     Abriu(usize),
     PediuPrevia(usize),
     PediuMenu(Point<Pixels>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EventoDoVisor {
+    Clicou(PontoDaImagem),
+    NaoAbriu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -525,6 +539,9 @@ impl Moldura {
 impl Mosaico {
     pub fn com_acoes(mut self, acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static) -> Self;
 }
+impl Mosaico {
+    pub fn mostrar_colunas(&mut self, colunas: impl IntoIterator<Item = ColunaDaLista>, cx: &mut Context<Self>);
+}
 pub struct Mosaico { .. }
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
 impl Focusable for Mosaico {}
@@ -614,12 +631,23 @@ impl Placa {
     pub fn acao(mut self, botao: impl IntoElement) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PontoDaImagem {
+    pub x: f32,
+    pub y: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PorCima {
     #[default]
     Nada,
     Barra,
     Inspetor,
+}
+
+pub struct Preso { .. }
+impl Preso {
+    pub fn novo(ponto: PontoDaImagem, peca: impl IntoElement) -> Self;
 }
 
 pub struct Previa { .. }
@@ -792,6 +820,23 @@ pub struct Vazio { .. }
 impl Vazio {
     pub fn novo(icone: Icone, titulo: impl Into<SharedString>, frase: impl Into<SharedString>) -> Self;
     pub fn acao(mut self, acao: impl IntoElement) -> Self;
+}
+
+pub struct Visor { .. }
+impl EventEmitter<EventoDoVisor> for Visor {}
+impl Focusable for Visor {}
+impl Visor {
+    pub fn novo(cx: &mut Context<Self>) -> Self;
+    pub fn com_fundo(mut self, tom: fn(&Tema) -> Cor) -> Self;
+    pub fn prender(mut self, presos: impl Fn(&mut App) -> Vec<Preso> + 'static) -> Self;
+    pub fn mostrar(&mut self, foto: Foto, abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static, cx: &mut Context<Self>);
+    pub fn tirar(&mut self, cx: &mut Context<Self>);
+    pub fn zoom(&self) -> Option<f32>;
+    pub fn trocar_zoom(&mut self, zoom: f32, cx: &mut Context<Self>);
+    pub fn mostrar_inteira(&mut self, cx: &mut Context<Self>);
+    pub fn na_tela(&self, ponto: PontoDaImagem) -> Option<Point<Pixels>>;
+    pub fn na_imagem(&self, ponto: Point<Pixels>) -> Option<PontoDaImagem>;
+    pub fn deslizante(visor: &Entity<Self>, cx: &App) -> Deslizante;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

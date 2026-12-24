@@ -107,6 +107,52 @@ biblioteca.refazer()?;
 
 `Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `contar` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `criar_pasta` não junta. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
 
+Para trazer uma pasta do disco sem repetir a que já existe, procure antes com `achar_pasta`:
+
+```
+# use rookery_store::{Autor, Biblioteca, Erro, PastaId};
+# let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path(), Autor::tela("galeria"))?;
+fn trazer(biblioteca: &mut Biblioteca, nome: &str) -> Result<PastaId, Erro> {
+    match biblioteca.leitor()?.achar_pasta(nome, None)? {
+        Some(pasta) => Ok(pasta),
+        None => biblioteca.criar_pasta(nome, None),
+    }
+}
+
+let do_finder = "Fe\u{301}rias  2026";
+let primeira = trazer(&mut biblioteca, do_finder)?;
+assert_eq!(trazer(&mut biblioteca, do_finder)?, primeira);
+assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
+# Ok::<(), Erro>(())
+```
+
+Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga.
+
+`apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
+
+```
+# use rookery_store::{Autor, Biblioteca, Erro};
+# let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+# let foto = raiz.path().join("praia.txt");
+# std::fs::write(&foto, "praia").expect("a pasta temporária aceita escrita");
+# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path().join("b"), Autor::tela("galeria"))?;
+# let item = biblioteca.guardar(&foto)?.item();
+let viagem = biblioteca.criar_pasta("Viagem", None)?;
+let praia = biblioteca.criar_pasta("Praia", Some(viagem))?;
+biblioteca.por_na_pasta(&[item], praia)?;
+
+biblioteca.apagar_pasta(viagem)?;
+let leitor = biblioteca.leitor()?;
+assert!(leitor.pastas()?.is_empty());
+assert_eq!(leitor.quantos()?, 1);
+
+biblioteca.trazer_pasta(viagem)?;
+assert_eq!(leitor.pastas()?.len(), 2);
+assert_eq!(leitor.ficha(item)?.pastas, [praia]);
+# Ok::<(), Erro>(())
+```
+
 Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
