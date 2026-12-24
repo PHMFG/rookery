@@ -4,12 +4,15 @@ mod album;
 mod arquivos;
 mod cronometro;
 mod documentacao;
+#[path = "../../src/imagem.rs"]
+mod imagem;
 #[path = "../../src/movimentos/mod.rs"]
 mod movimentos;
 #[path = "../../src/pecas/mod.rs"]
 mod pecas;
 mod selos;
 mod tiras;
+mod visor;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,6 +39,7 @@ use selos::ComSelos;
 const PEDIDO: &str = "--retratar";
 const DOCUMENTACAO: &str = "--documentar";
 const CRONOMETRO: &str = "--cronometrar";
+const VISOR: &str = "--cronometrar-visor";
 const ATE_EXPLICAR: Duration = Duration::from_secs(6);
 const NO_TUIUIU: Point<Pixels> = point(px(260.0), px(230.0));
 const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
@@ -125,6 +129,18 @@ fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
     mosaico.into()
 }
 
+fn com_colunas(janela: &mut Window, cx: &mut App) -> AnyView {
+    let mosaico = cx.new(|cx| {
+        let mut mosaico = Mosaico::novo(ComSelos::novas(18), cx);
+        mosaico.mostrar_colunas(selos::colunas(), cx);
+        mosaico.trocar_vista(Vista::Lista, cx);
+        mosaico.trocar_selecao(Selecao::da_faixa(1..3), cx);
+        mosaico
+    });
+    mosaico.focus_handle(cx).focus(janela, cx);
+    mosaico.into()
+}
+
 fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
     let avisos = cx.new(Avisos::novos);
     avisos.update(cx, |avisos, cx| {
@@ -206,6 +222,9 @@ fn main() {
     if std::env::args().any(|argumento| argumento == CRONOMETRO) {
         return cronometro::cronometrar();
     }
+    if std::env::args().any(|argumento| argumento == VISOR) {
+        return visor::cronometrar();
+    }
     if std::env::args().any(|argumento| argumento == DOCUMENTACAO) {
         return documentacao::ilustrar();
     }
@@ -237,10 +256,19 @@ fn main() {
     retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
         com_aves(janela, cx, Vista::Lista)
     });
+    retratar(&pasta, "colunas", (640.0, 320.0), com_colunas);
+    retratar(&pasta, "colunas-estreita", (400.0, 320.0), com_colunas);
     for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
         retratar(&pasta, nome, (largura, 420.0), |_, cx| {
             cx.new(Exemplo::novo).into()
         });
+    }
+    for (nome, zoom) in visor::ZOOMS {
+        for (imagem, sufixo) in visor::fotografar(zoom) {
+            imagem
+                .save(pasta.join(format!("{nome}-{sufixo}.png")))
+                .expect("a pasta temporária aceita escrita");
+        }
     }
     tiras::tirar(&pasta);
     println!("retratos em {}", pasta.display());

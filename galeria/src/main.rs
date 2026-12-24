@@ -1,6 +1,7 @@
 #![doc = include_str!("../../docs/publica/galeria.md")]
 
 mod estante;
+mod imagem;
 mod janela;
 mod medicao;
 mod movimentos;
@@ -14,7 +15,7 @@ use janela::Vista;
 use rookery_cli::criar_amostra;
 use rookery_store::{Autor, Biblioteca, Erro};
 
-const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos] [--escuro] [--itens N] [--pasta CAMINHO]";
+const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
 const NOME: &str = "galeria";
 const ITENS: usize = 100_000;
 
@@ -77,6 +78,7 @@ fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
             "--so-criar" => pedido.so_criar = true,
             "--pecas" => pedido.vista = Vista::Pecas,
             "--movimentos" => pedido.vista = Vista::Movimentos,
+            "--imagem" => pedido.vista = Vista::Imagem,
             "--escuro" => pedido.escuro = true,
             "--itens" => pedido.itens = argumentos.next()?.parse().ok()?,
             "--pasta" => pedido.pasta = argumentos.next()?.into(),

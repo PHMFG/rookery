@@ -78,7 +78,7 @@ fn abrir(aspecto: usize, cx: &mut App) {
 # Dois jeitos de usar
 
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
-- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Palco` e `Mosaico`.
+- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Visor`, `Palco` e `Mosaico`.
 
 O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um destes, conforme o que o aviso entrega:
 
@@ -299,7 +299,7 @@ impl Render for Barra {
 }
 ```
 
-- **Menu:** `marcado` põe o sinal de escolhido, e `trocar_entradas` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `Menu::abrir_em` abre em um ponto, para o botão direito.
+- **Menu:** `marcado` põe o sinal de escolhido, e `trocar_entradas` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `Menu::abrir_em` abre em um ponto, para o botão direito. Ao fechar, `aberto` já responde `false`, o foco volta e a ação roda na hora; só a imagem demora um terço de segundo para se desfazer, sem receber clique nem tecla. Por isso, deixe a `Entity<Menu>` sempre na tela, e não só enquanto `aberto` for verdadeiro.
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Natureza::Apagar`, começa no Cancelar, e Enter em um campo não confirma. `Dialogo::conteudo` recebe um campo.
 - **Pergunta que muda:** o texto do `Dialogo` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
 - **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
@@ -446,6 +446,7 @@ impl Biblioteca {
 - **Vista:** `trocar_vista` recebe uma `Vista`. `Mosaico` guarda a proporção de cada foto, `Grade` põe todas em quadros iguais e `Lista` dá uma linha a cada item. Na grade, a foto não é deformada: o que passa do quadro é cortado, com o centro à mostra. A troca mantém a seleção e o ponto da rolagem, e voltar para a vista de antes volta ao mesmo lugar. Para lembrar a vista de cada pasta, guarde o que `vista` responde. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
 - **Selo:** `Acervo::selo` escreve sobre a foto o que a pessoa precisa saber antes de abrir, como "3D" ou a duração de um vídeo. O leitor de tela lê o selo depois do nome. Na lista, ele não aparece.
 - **Ações:** `com_acoes` põe botões no canto da foto, como mostra o exemplo abaixo.
+- **Dados na lista:** `mostrar_colunas` recebe as colunas que o app escolheu, na ordem. `Acervo::dado` diz o texto de cada uma, pela posição da coluna. O exemplo está abaixo.
 - **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrumar` e `excluir` mantêm a rolagem, e `farejar` volta ao começo.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
 - **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Foto` de um item que vai sair, peça antes.
@@ -557,9 +558,148 @@ impl Render for Album {
 - Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
 - Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.
 
+Para a lista mostrar os dados dos itens em colunas:
+
+```no_run
+use std::sync::Arc;
+
+use gpui::Context;
+use rookery_tokens::Cor;
+use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Vista};
+
+struct Fotos;
+
+impl Acervo for Fotos {
+    fn total(&self) -> usize {
+        300
+    }
+
+    fn quadro(&self, _indice: usize) -> Quadro {
+        Quadro {
+            largura: 4.0,
+            altura: 3.0,
+            cor: Cor::hex(0x3A5F8A),
+        }
+    }
+
+    fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn dado(&self, _indice: usize, coluna: usize) -> String {
+        match coluna {
+            0 => "PNG".to_owned(),
+            1 => "4032 × 3024".to_owned(),
+            _ => String::new(),
+        }
+    }
+}
+
+fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
+    let mut mosaico = Mosaico::novo(Arc::new(Fotos), cx);
+    mosaico.mostrar_colunas(
+        [
+            ColunaDaLista::nova("Formato", 56.0),
+            ColunaDaLista::nova("Medidas", 88.0).numero(),
+        ],
+        cx,
+    );
+    mosaico.trocar_vista(Vista::Lista, cx);
+    mosaico
+}
+```
+
+- A coluna do nome vem sempre primeiro e fica com a largura que sobra. As outras têm a largura pedida, em pontos.
+- `numero` encosta o texto na direita, para comparar tamanhos e medidas.
+- Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
+- O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
+- `dado` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
+- Com colunas, o `Acervo::formato` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
+
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
 
 `Disposicao::calcular` arruma os quadros em colunas sem abrir janela, e `na_faixa` diz o que aparece entre duas alturas. Servem para testar e para montar outra lista com o mesmo desenho.
+
+# Imagem com zoom
+
+A `Previa` mostra uma foto por cima da tela e fecha. O `Visor` fica dentro da tela, ocupa o espaço que o app der e serve para olhar de perto: mostra a imagem inteira e aproxima até cada ponto dela ocupar um ponto da tela, sem borrar.
+
+```no_run
+use std::path::PathBuf;
+
+use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use rookery_ui::{Botao, EventoDoVisor, Foto, PontoDaImagem, Preso, Visor};
+
+struct Aberta {
+    visor: Entity<Visor>,
+    anotando: bool,
+}
+
+impl Aberta {
+    fn nova(foto: Foto, caminho: PathBuf, cx: &mut Context<Self>) -> Self {
+        let notas = cx.new(|_| vec![(PontoDaImagem { x: 0.5, y: 0.25 }, "O bico é azul")]);
+        let presas = notas.clone();
+        let visor = cx.new(|cx| {
+            let mut visor = Visor::novo(cx).prender(move |cx| {
+                let notas = presas.read(cx).iter().enumerate();
+                notas
+                    .map(|(indice, (ponto, texto))| {
+                        let texto = *texto;
+                        let marca = Botao::novo(("nota", indice), format!("{}", indice + 1))
+                            .ao_clicar(move |_, _, _| println!("{texto}"));
+                        Preso::novo(*ponto, marca)
+                    })
+                    .collect()
+            });
+            let abrir = move || Some(rookery_preview::abrir(&caminho, 2048).ok()?.imagem);
+            visor.mostrar(foto, abrir, cx);
+            visor
+        });
+        cx.observe(&visor, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&visor, move |aberta, visor, evento, cx| match evento {
+            EventoDoVisor::Clicou(ponto) => {
+                if std::mem::take(&mut aberta.anotando) {
+                    notas.update(cx, |notas, _| notas.push((*ponto, "Nota nova")));
+                    visor.update(cx, |_, cx| cx.notify());
+                }
+            }
+            EventoDoVisor::NaoAbriu => println!("a imagem não abriu"),
+        })
+        .detach();
+        Self {
+            visor,
+            anotando: false,
+        }
+    }
+}
+
+impl Render for Aberta {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let anotar = Botao::novo("anotar", "Anotar")
+            .ao_clicar(cx.listener(|aberta, _, _, _| aberta.anotando = true));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(anotar)
+            .child(div().w(px(96.0)).child(Visor::deslizante(&self.visor, cx)))
+            .child(div().flex_1().min_h_0().child(self.visor.clone()))
+    }
+}
+```
+
+- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
+- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::abrir` já entrega a imagem de pé. O `image::open` ignora a rotação.
+- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
+- **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo, e sai da memória dois segundos depois que ele deixa de precisar dela.
+- **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
+- **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. A imagem menor que o espaço aparece ampliada até caber, mesmo que passe de quatro vezes, e o menor zoom dela é o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
+- **Mouse e trackpad:** a pinça e ⌘ com a rolagem aproximam no lugar do mouse. A rolagem e o arrasto movem. O clique duplo alterna entre a imagem inteira e o tamanho real.
+- **Teclado:** `+` e `-` mudam o zoom, `0` vai ao tamanho real e `9` mostra a imagem inteira, com ou sem ⌘. As setas movem a imagem, e com shift movem mais. Quando a imagem cabe na tela, o visor não usa as setas: elas chegam ao app, que pode passar para a próxima.
+- **Prender a um ponto:** `prender` recebe a função que devolve o que fica por cima da imagem, cada peça com um `PontoDaImagem`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
+- **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
+- **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
+- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
 
 # Rolagem e espera
 
@@ -587,7 +727,7 @@ fn vazio() -> impl IntoElement {
 
 # Movimento
 
-Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
+Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão e se desfaz de volta até ele. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
 
 `trocar_movimento`, chamado depois de `iniciar`, diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
 

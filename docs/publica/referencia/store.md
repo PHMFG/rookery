@@ -385,6 +385,7 @@ impl Leitor {
     pub fn ficha(&self, item: ItemId) -> Result<Ficha, Erro>;
     pub fn usos(&self, item: ItemId) -> Result<Vec<Referencia>, Erro>;
     pub fn pastas(&self) -> Result<Vec<Pasta>, Erro>;
+    pub fn achar_pasta(&self, nome: &str, mae: Option<PastaId>) -> Result<Option<PastaId>, Erro>;
     pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro>;
     pub fn consultas_salvas(&self) -> Result<Vec<ConsultaSalva>, Erro>;
     pub fn dado(&self, app: &str, chave: &str) -> Result<Option<Vec<u8>>, Erro>;

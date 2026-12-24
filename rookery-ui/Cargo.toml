@@ -18,4 +18,5 @@ rookery-tokens.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+rookery-preview.workspace = true
 serde_json.workspace = true
