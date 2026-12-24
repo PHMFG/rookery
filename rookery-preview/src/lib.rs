@@ -7,4 +7,4 @@ mod matrix;
 mod mesh;
 mod preview;
 
-pub use preview::{Desenho, Falha, abrir};
+pub use preview::{Drawing, Failure, open};

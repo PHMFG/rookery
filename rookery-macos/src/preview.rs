@@ -14,33 +14,42 @@ use objc2_quick_look_thumbnailing::{
 
 use objc2_uniform_type_identifiers::UTType;
 
-use crate::{Falha, Pintura};
+use crate::{Bitmap, Failure};
 
-const TIPO_PNG: &str = "public.png";
+const PNG_TYPE: &str = "public.png";
 
 #[expect(
     unsafe_code,
     reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
 )]
-pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Result<(), Falha> {
+pub fn draw(
+    source: &Path,
+    destination: &Path,
+    side: u32,
+    timeout: Duration,
+) -> Result<(), Failure> {
     autoreleasepool(|_| {
-        let tipo = UTType::typeWithIdentifier(&NSString::from_str(TIPO_PNG))
-            .ok_or_else(|| Falha::SemPrevia("o sistema não conhece PNG".to_owned()))?;
-        esperar(&pedido(origem, lado), prazo, |gerador, pedido, avisar| {
-            let ao_terminar = RcBlock::new(move |erro: *mut NSError| {
-                let resposta = causa(erro).map_or(Ok(()), |causa| Err(Falha::SemPrevia(causa)));
-                let _ninguem_espera_mais = avisar.send(resposta);
-            });
-            unsafe {
-                gerador
+        let png_type = UTType::typeWithIdentifier(&NSString::from_str(PNG_TYPE))
+            .ok_or_else(|| Failure::NoPreview("o sistema não conhece PNG".to_owned()))?;
+        wait_for(
+            &request(source, side),
+            timeout,
+            |generator, request, sender| {
+                let on_done = RcBlock::new(move |error: *mut NSError| {
+                    let reply = cause(error).map_or(Ok(()), |cause| Err(Failure::NoPreview(cause)));
+                    let _nobody_is_waiting = sender.send(reply);
+                });
+                unsafe {
+                    generator
                     .saveBestRepresentationForRequest_toFileAtURL_asContentType_completionHandler(
-                        pedido,
-                        &endereco(destino),
-                        &tipo,
-                        &ao_terminar,
+                        request,
+                        &file_url(destination),
+                        &png_type,
+                        &on_done,
                     );
-            }
-        })
+                }
+            },
+        )
     })
 }
 
@@ -48,24 +57,30 @@ pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Re
     unsafe_code,
     reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
 )]
-pub fn pintar(origem: &Path, lado: u32, prazo: Duration) -> Result<Pintura, Falha> {
+pub fn paint(source: &Path, side: u32, timeout: Duration) -> Result<Bitmap, Failure> {
     autoreleasepool(|_| {
-        esperar(&pedido(origem, lado), prazo, |gerador, pedido, avisar| {
-            let ao_terminar = RcBlock::new(
-                move |previa: *mut QLThumbnailRepresentation, erro: *mut NSError| {
-                    let imagem = unsafe { previa.as_ref().map(|previa| previa.CGImage()) };
-                    let pintura = imagem.and_then(|imagem| Pintura::em_srgb(&imagem));
-                    let resposta = pintura.ok_or_else(|| {
-                        Falha::SemPrevia(causa(erro).unwrap_or_else(|| "sem imagem".to_owned()))
-                    });
-                    let _ninguem_espera_mais = avisar.send(resposta);
-                },
-            );
-            unsafe {
-                gerador
-                    .generateBestRepresentationForRequest_completionHandler(pedido, &ao_terminar);
-            }
-        })
+        wait_for(
+            &request(source, side),
+            timeout,
+            |generator, request, sender| {
+                let on_done = RcBlock::new(
+                    move |preview: *mut QLThumbnailRepresentation, error: *mut NSError| {
+                        let image = unsafe { preview.as_ref().map(|preview| preview.CGImage()) };
+                        let bitmap = image.and_then(|image| Bitmap::in_srgb(&image));
+                        let reply = bitmap.ok_or_else(|| {
+                            Failure::NoPreview(
+                                cause(error).unwrap_or_else(|| "sem imagem".to_owned()),
+                            )
+                        });
+                        let _nobody_is_waiting = sender.send(reply);
+                    },
+                );
+                unsafe {
+                    generator
+                        .generateBestRepresentationForRequest_completionHandler(request, &on_done);
+                }
+            },
+        )
     })
 }
 
@@ -73,21 +88,21 @@ pub fn pintar(origem: &Path, lado: u32, prazo: Duration) -> Result<Pintura, Falh
     unsafe_code,
     reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
 )]
-fn esperar<T>(
-    pedido: &QLThumbnailGenerationRequest,
-    prazo: Duration,
-    comecar: impl FnOnce(
+fn wait_for<T>(
+    request: &QLThumbnailGenerationRequest,
+    timeout: Duration,
+    start: impl FnOnce(
         &QLThumbnailGenerator,
         &QLThumbnailGenerationRequest,
-        mpsc::Sender<Result<T, Falha>>,
+        mpsc::Sender<Result<T, Failure>>,
     ),
-) -> Result<T, Falha> {
-    let (avisar, chegada) = mpsc::channel();
-    let gerador = unsafe { QLThumbnailGenerator::sharedGenerator() }.retain();
-    comecar(&gerador, pedido, avisar);
-    chegada.recv_timeout(prazo).unwrap_or_else(|_| {
-        unsafe { gerador.cancelRequest(pedido) };
-        Err(Falha::Demorou)
+) -> Result<T, Failure> {
+    let (sender, receiver) = mpsc::channel();
+    let generator = unsafe { QLThumbnailGenerator::sharedGenerator() }.retain();
+    start(&generator, request, sender);
+    receiver.recv_timeout(timeout).unwrap_or_else(|_| {
+        unsafe { generator.cancelRequest(request) };
+        Err(Failure::TimedOut)
     })
 }
 
@@ -95,15 +110,15 @@ fn esperar<T>(
     unsafe_code,
     reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
 )]
-fn pedido(origem: &Path, lado: u32) -> Retained<QLThumbnailGenerationRequest> {
-    let lado = f64::from(lado);
+fn request(source: &Path, side: u32) -> Retained<QLThumbnailGenerationRequest> {
+    let side = f64::from(side);
     unsafe {
         QLThumbnailGenerationRequest::initWithFileAtURL_size_scale_representationTypes(
             QLThumbnailGenerationRequest::alloc(),
-            &endereco(origem),
+            &file_url(source),
             CGSize {
-                width: lado,
-                height: lado,
+                width: side,
+                height: side,
             },
             1.0,
             QLThumbnailGenerationRequestRepresentationTypes::Thumbnail,
@@ -115,10 +130,10 @@ fn pedido(origem: &Path, lado: u32) -> Retained<QLThumbnailGenerationRequest> {
     unsafe_code,
     reason = "o macOS entrega o erro como um ponteiro que pode ser nulo"
 )]
-fn causa(erro: *mut NSError) -> Option<String> {
-    unsafe { erro.as_ref() }.map(|erro| erro.localizedDescription().to_string())
+fn cause(error: *mut NSError) -> Option<String> {
+    unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string())
 }
 
-pub(crate) fn endereco(caminho: &Path) -> Retained<NSURL> {
-    NSURL::fileURLWithPath(&NSString::from_str(&caminho.to_string_lossy()))
+pub(crate) fn file_url(path: &Path) -> Retained<NSURL> {
+    NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()))
 }

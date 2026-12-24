@@ -19,10 +19,10 @@ pub struct Imagem {
 
 impl Imagem {
     pub fn abrir(caminho: &Path) -> Result<Self, Falha> {
-        let desenho = rookery_preview::abrir(caminho, LADO_DO_DESENHO)
+        let desenho = rookery_preview::open(caminho, LADO_DO_DESENHO)
             .map_err(|falha| Falha::Ilegivel(falha.to_string()))?;
-        let (largura, altura) = medidas(desenho.imagem.width(), desenho.imagem.height());
-        let cores = sobre_o_branco(&desenho.imagem);
+        let (largura, altura) = medidas(desenho.image.width(), desenho.image.height());
+        let cores = sobre_o_branco(&desenho.image);
         let cores = image::imageops::resize(&cores, largura, altura, FilterType::CatmullRom);
         Ok(Self {
             largura,

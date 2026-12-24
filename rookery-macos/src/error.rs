@@ -1,18 +1,18 @@
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Falha {
-    SemPrevia(String),
-    Demorou,
+pub enum Failure {
+    NoPreview(String),
+    TimedOut,
 }
 
-impl fmt::Display for Falha {
+impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SemPrevia(causa) => write!(f, "o macOS não fez a prévia: {causa}"),
-            Self::Demorou => write!(f, "o macOS demorou demais para fazer a prévia"),
+            Self::NoPreview(cause) => write!(f, "o macOS não fez a prévia: {cause}"),
+            Self::TimedOut => write!(f, "o macOS demorou demais para fazer a prévia"),
         }
     }
 }
 
-impl std::error::Error for Falha {}
+impl std::error::Error for Failure {}

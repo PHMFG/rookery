@@ -4,7 +4,7 @@ use std::fs;
 use rookery_cli::{
     Comando, Falha, Pedido, Resposta, contar, escrever_bytes, escrever_numero, tabela,
 };
-use rookery_report::{Relato, ler, pasta_do_usuario};
+use rookery_report::{CrashReport, read_reports, user_folder};
 use rookery_store::{Leitor, Resumo, Rigor, Tipo, dia_escrito, em_uso, examinar};
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ fn diagnosticar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let aberta = em_uso(&pasta);
     let resumo = Leitor::abrir(&pasta).and_then(|leitor| leitor.resumo());
     let exame = examinar(&pasta, Rigor::Rapido, &|_, _| {});
-    let quedas = pasta_do_usuario().map_or_else(Vec::new, |pasta| ler(&pasta));
+    let quedas = user_folder().map_or_else(Vec::new, |pasta| read_reports(&pasta));
     let quedas = &quedas[..quedas.len().min(QUEDAS_MOSTRADAS)];
     let macos = versao_do_macos();
     let (problemas, conferencia) = match &exame {
@@ -137,7 +137,7 @@ const fn nome(tipo: Tipo) -> &'static str {
     }
 }
 
-fn escrever_quedas(quedas: &[Relato]) -> String {
+fn escrever_quedas(quedas: &[CrashReport]) -> String {
     if quedas.is_empty() {
         return "Nenhuma queda guardada.".to_owned();
     }
@@ -145,7 +145,7 @@ fn escrever_quedas(quedas: &[Relato]) -> String {
         .iter()
         .map(|queda| {
             let funcoes: Vec<&str> = queda
-                .funcoes
+                .functions
                 .iter()
                 .take(FUNCOES_MOSTRADAS)
                 .map(String::as_str)
@@ -153,10 +153,10 @@ fn escrever_quedas(quedas: &[Relato]) -> String {
             format!(
                 "{} {} em {}, {}:{}\n    {}",
                 queda.app,
-                queda.versao,
-                dia_escrito(queda.em).unwrap_or_default(),
-                queda.arquivo,
-                queda.linha,
+                queda.version,
+                dia_escrito(queda.at).unwrap_or_default(),
+                queda.file,
+                queda.line,
                 funcoes.join("\n    ")
             )
         })
@@ -164,14 +164,14 @@ fn escrever_quedas(quedas: &[Relato]) -> String {
     format!("Últimas quedas\n  {}", escritas.join("\n  "))
 }
 
-fn queda_em_json(queda: &Relato) -> Value {
+fn queda_em_json(queda: &CrashReport) -> Value {
     json!({
         "app": queda.app,
-        "version": queda.versao,
-        "day": dia_escrito(queda.em).unwrap_or_default(),
-        "file": queda.arquivo,
-        "line": queda.linha,
-        "functions": queda.funcoes,
+        "version": queda.version,
+        "day": dia_escrito(queda.at).unwrap_or_default(),
+        "file": queda.file,
+        "line": queda.line,
+        "functions": queda.functions,
     })
 }
 

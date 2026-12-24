@@ -4,7 +4,7 @@ mod problems;
 use std::process::ExitCode;
 
 use rookery_cli::Programa;
-use rookery_report::{Identidade, instalar, pasta_do_usuario};
+use rookery_report::{AppIdentity, install, user_folder};
 
 const VERSAO: &str = env!("CARGO_PKG_VERSION");
 const AUTOR: &str = "rookery";
@@ -26,12 +26,12 @@ const ROOKERY: Programa = Programa {
 };
 
 fn main() -> ExitCode {
-    if let Some(pasta) = pasta_do_usuario() {
-        let identidade = Identidade {
+    if let Some(pasta) = user_folder() {
+        let identidade = AppIdentity {
             app: AUTOR.to_owned(),
-            versao: VERSAO.to_owned(),
+            version: VERSAO.to_owned(),
         };
-        instalar(identidade, pasta);
+        install(identidade, pasta);
     }
     ROOKERY.rodar(std::env::args().skip(1))
 }

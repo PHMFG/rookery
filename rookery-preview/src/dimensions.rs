@@ -2,74 +2,74 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-const CAIXAS_COM_TRILHA: [&[u8; 4]; 2] = [b"moov", b"trak"];
-const CAIXA_DA_TRILHA: &[u8; 4] = b"tkhd";
-const CABECALHO_DA_CAIXA: u64 = 8;
-const TAMANHO_COMPRIDO: u64 = 8;
-const MAIOR_TRILHA: u64 = 256;
+const TRACK_CONTAINER_BOXES: [&[u8; 4]; 2] = [b"moov", b"trak"];
+const TRACK_HEADER_BOX: &[u8; 4] = b"tkhd";
+const BOX_HEADER: u64 = 8;
+const LONG_SIZE: u64 = 8;
+const LARGEST_TRACK_HEADER: u64 = 256;
 
-pub(crate) fn da_imagem(caminho: &Path) -> Option<(u32, u32)> {
-    let medida = imagesize::size(caminho).ok()?;
+pub(crate) fn of_image(path: &Path) -> Option<(u32, u32)> {
+    let dimensions = imagesize::size(path).ok()?;
     Some((
-        lado(u32::try_from(medida.width).ok()?),
-        lado(u32::try_from(medida.height).ok()?),
+        side(u32::try_from(dimensions.width).ok()?),
+        side(u32::try_from(dimensions.height).ok()?),
     ))
 }
 
-const fn lado(medida: u32) -> u32 {
-    medida.cast_signed().unsigned_abs()
+const fn side(length: u32) -> u32 {
+    length.cast_signed().unsigned_abs()
 }
 
-pub(crate) fn do_video(caminho: &Path) -> Option<(u32, u32)> {
-    let mut arquivo = File::open(caminho).ok()?;
-    let fim = arquivo.metadata().ok()?.len();
-    procurar_trilha(&mut arquivo, 0, fim)
+pub(crate) fn of_video(path: &Path) -> Option<(u32, u32)> {
+    let mut file = File::open(path).ok()?;
+    let end = file.metadata().ok()?.len();
+    find_track_header(&mut file, 0, end)
 }
 
-fn procurar_trilha(arquivo: &mut File, mut aqui: u64, fim: u64) -> Option<(u32, u32)> {
-    while aqui.checked_add(CABECALHO_DA_CAIXA)? <= fim {
-        arquivo.seek(SeekFrom::Start(aqui)).ok()?;
-        let mut cabecalho = [0; 8];
-        arquivo.read_exact(&mut cabecalho).ok()?;
-        let [a, b, c, d, nome @ ..] = cabecalho;
-        let mut comeco = aqui + CABECALHO_DA_CAIXA;
-        let depois = match u32::from_be_bytes([a, b, c, d]) {
-            0 => fim,
+fn find_track_header(file: &mut File, mut offset: u64, end: u64) -> Option<(u32, u32)> {
+    while offset.checked_add(BOX_HEADER)? <= end {
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        let mut header = [0; 8];
+        file.read_exact(&mut header).ok()?;
+        let [a, b, c, d, name @ ..] = header;
+        let mut start = offset + BOX_HEADER;
+        let after = match u32::from_be_bytes([a, b, c, d]) {
+            0 => end,
             1 => {
-                let mut comprido = [0; 8];
-                arquivo.read_exact(&mut comprido).ok()?;
-                comeco += TAMANHO_COMPRIDO;
-                aqui.checked_add(u64::from_be_bytes(comprido))?
+                let mut long_size = [0; 8];
+                file.read_exact(&mut long_size).ok()?;
+                start += LONG_SIZE;
+                offset.checked_add(u64::from_be_bytes(long_size))?
             }
-            tamanho => aqui + u64::from(tamanho),
+            size => offset + u64::from(size),
         };
-        if depois <= aqui || depois > fim {
+        if after <= offset || after > end {
             return None;
         }
-        if &nome == CAIXA_DA_TRILHA {
-            return ler_trilha(arquivo, comeco, depois);
+        if &name == TRACK_HEADER_BOX {
+            return read_track_header(file, start, after);
         }
-        if CAIXAS_COM_TRILHA.contains(&&nome)
-            && let Some(medida) = procurar_trilha(arquivo, comeco, depois)
+        if TRACK_CONTAINER_BOXES.contains(&&name)
+            && let Some(dimensions) = find_track_header(file, start, after)
         {
-            return Some(medida);
+            return Some(dimensions);
         }
-        aqui = depois;
+        offset = after;
     }
     None
 }
 
-fn ler_trilha(arquivo: &mut File, comeco: u64, fim: u64) -> Option<(u32, u32)> {
-    let tamanho = fim
-        .checked_sub(comeco)
-        .filter(|bytes| *bytes <= MAIOR_TRILHA)?;
-    let mut trilha = vec![0; usize::try_from(tamanho).ok()?];
-    arquivo.seek(SeekFrom::Start(comeco)).ok()?;
-    arquivo.read_exact(&mut trilha).ok()?;
-    let [a, b, _, _, c, d, _, _] = *trilha.last_chunk::<8>()?;
-    let medida = (
+fn read_track_header(file: &mut File, start: u64, end: u64) -> Option<(u32, u32)> {
+    let size = end
+        .checked_sub(start)
+        .filter(|bytes| *bytes <= LARGEST_TRACK_HEADER)?;
+    let mut track = vec![0; usize::try_from(size).ok()?];
+    file.seek(SeekFrom::Start(start)).ok()?;
+    file.read_exact(&mut track).ok()?;
+    let [a, b, _, _, c, d, _, _] = *track.last_chunk::<8>()?;
+    let dimensions = (
         u32::from(u16::from_be_bytes([a, b])),
         u32::from(u16::from_be_bytes([c, d])),
     );
-    (medida.0 > 0 && medida.1 > 0).then_some(medida)
+    (dimensions.0 > 0 && dimensions.1 > 0).then_some(dimensions)
 }

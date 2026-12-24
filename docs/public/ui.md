@@ -796,7 +796,7 @@ impl Aberta {
                     })
                     .collect()
             });
-            let abrir = move || Some(rookery_preview::abrir(&caminho, 2048).ok()?.imagem);
+            let abrir = move || Some(rookery_preview::open(&caminho, 2048).ok()?.image);
             visor.mostrar(foto, abrir, cx);
             visor
         });
@@ -880,7 +880,7 @@ impl Album {
         let Some(arquivo) = self.arquivos.get(indice).cloned() else {
             return;
         };
-        let ler = move || Some(rookery_preview::abrir(&arquivo, 2048).ok()?.imagem);
+        let ler = move || Some(rookery_preview::open(&arquivo, 2048).ok()?.image);
         self.visor
             .update(cx, |visor, cx| visor.mostrar(foto, ler, cx));
         self.visor.focus_handle(cx).focus(janela, cx);
@@ -911,8 +911,8 @@ impl Render for Album {
 ```
 
 - **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
-- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::abrir` já entrega a imagem de pé. O `image::open` ignora a rotação.
-- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
+- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::open` já entrega a imagem de pé. O `image::open` ignora a rotação.
+- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::open` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Failure::NoPreview`.
 - **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo, e sai da memória dois segundos depois que ele deixa de precisar dela.
 - **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
 - **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. A imagem menor que o espaço aparece ampliada até caber, mesmo que passe de quatro vezes, e o menor zoom dela é o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
