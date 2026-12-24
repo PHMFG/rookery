@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rookery_ui::{Acervo, Quadro};
+use rookery_ui::{Acervo, ColunaDaLista, Quadro};
 
 use crate::movimentos::fotos::Aves;
 
@@ -20,6 +20,54 @@ const VIDEO: Selada = Selada {
     formato: "MP4",
     selo: "0:12",
 };
+
+struct Ficha {
+    medidas: &'static str,
+    tamanho: &'static str,
+    mudou: &'static str,
+}
+
+const FICHAS: [Ficha; 6] = [
+    Ficha {
+        medidas: "4032 × 3024",
+        tamanho: "3,2 MB",
+        mudou: "22 dez. 2026",
+    },
+    Ficha {
+        medidas: "",
+        tamanho: "18,4 MB",
+        mudou: "9 dez. 2026",
+    },
+    Ficha {
+        medidas: "2048 × 2048",
+        tamanho: "940 KB",
+        mudou: "30 nov. 2026",
+    },
+    Ficha {
+        medidas: "6000 × 3960",
+        tamanho: "11,7 MB",
+        mudou: "4 out. 2026",
+    },
+    Ficha {
+        medidas: "1080 × 1920",
+        tamanho: "126 MB",
+        mudou: "17 ago. 2026",
+    },
+    Ficha {
+        medidas: "800 × 640",
+        tamanho: "88 KB",
+        mudou: "2 fev. 2026",
+    },
+];
+
+pub(crate) fn colunas() -> [ColunaDaLista; 4] {
+    [
+        ColunaDaLista::nova("Formato", 56.0),
+        ColunaDaLista::nova("Medidas", 88.0).numero(),
+        ColunaDaLista::nova("Tamanho", 64.0).numero(),
+        ColunaDaLista::nova("Mudou em", 88.0),
+    ]
+}
 
 pub(crate) struct ComSelos {
     aves: Arc<Aves>,
@@ -70,5 +118,15 @@ impl Acervo for ComSelos {
 
     fn selo(&self, indice: usize) -> Option<String> {
         Some(selada(indice)?.selo.to_owned())
+    }
+
+    fn dado(&self, indice: usize, coluna: usize) -> String {
+        let ficha = &FICHAS[indice % FICHAS.len()];
+        match coluna {
+            0 => self.formato(indice),
+            1 => ficha.medidas.to_owned(),
+            2 => ficha.tamanho.to_owned(),
+            _ => ficha.mudou.to_owned(),
+        }
     }
 }

@@ -12,11 +12,12 @@ use rookery_cli::contar;
 use rookery_store::{Erro, Leitor};
 use rookery_tokens::{Marca, Modo, espaco, texto};
 use rookery_ui::{
-    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ComTema, Deslizante, Estado, Icone, Mosaico,
-    Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
+    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ColunaDaLista, ComTema, Deslizante, Estado,
+    Icone, Mosaico, Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
 };
 
 use crate::estante::Estante;
+use crate::imagem::Imagem;
 use crate::movimentos::Movimentos;
 use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{Pedido, medicao};
@@ -25,6 +26,7 @@ const LARGURA: f32 = 1280.0;
 const ALTURA: f32 = 800.0;
 const LARGURA_DA_BUSCA: f32 = 280.0;
 const LARGURA_DO_DESLIZANTE: f32 = 96.0;
+const LARGURA_DAS_MEDIDAS: f32 = 96.0;
 const LIMITE_DA_ESPERA: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,13 +34,15 @@ pub(crate) enum Vista {
     Mosaico,
     Pecas,
     Movimentos,
+    Imagem,
     Moldura,
 }
 
-const VISTAS: [(Vista, &str); 4] = [
+const VISTAS: [(Vista, &str); 5] = [
     (Vista::Mosaico, "Mosaico"),
     (Vista::Pecas, "Peças"),
     (Vista::Movimentos, "Movimentos"),
+    (Vista::Imagem, "Imagem"),
     (Vista::Moldura, "Moldura"),
 ];
 
@@ -50,6 +54,7 @@ pub(crate) struct Galeria {
     mosaico: Entity<Mosaico>,
     pecas: Option<Entity<Pecas>>,
     movimentos: Option<Entity<Movimentos>>,
+    imagem: Option<Entity<Imagem>>,
     exemplo: Option<Entity<Exemplo>>,
     favoritos: HashSet<usize>,
     aviso: SharedString,
@@ -101,8 +106,13 @@ impl Galeria {
     ) -> Self {
         let galeria = cx.weak_entity();
         let mosaico = cx.new(|cx| {
-            Mosaico::novo(Arc::new(SemItens), cx)
-                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)])
+            let mut mosaico = Mosaico::novo(Arc::new(SemItens), cx)
+                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)]);
+            mosaico.mostrar_colunas(
+                [ColunaDaLista::nova("Medidas", LARGURA_DAS_MEDIDAS).numero()],
+                cx,
+            );
+            mosaico
         });
         cx.observe(&mosaico, |_, _, cx| cx.notify()).detach();
         if pedido.medir {
@@ -122,6 +132,7 @@ impl Galeria {
             mosaico,
             pecas: None,
             movimentos: None,
+            imagem: None,
             exemplo: None,
             favoritos: HashSet::new(),
             aviso: "Abrindo".into(),
@@ -168,6 +179,9 @@ impl Galeria {
                 self.movimentos
                     .get_or_insert_with(|| Movimentos::novos(janela, cx));
             }
+            Vista::Imagem => {
+                self.imagem.get_or_insert_with(|| cx.new(Imagem::nova));
+            }
             Vista::Moldura => {
                 self.exemplo.get_or_insert_with(|| cx.new(Exemplo::novo));
             }
@@ -180,6 +194,7 @@ impl Galeria {
             Vista::Mosaico => None,
             Vista::Pecas => self.pecas.clone().map(IntoElement::into_any_element),
             Vista::Movimentos => self.movimentos.clone().map(IntoElement::into_any_element),
+            Vista::Imagem => self.imagem.clone().map(IntoElement::into_any_element),
             Vista::Moldura => self.exemplo.clone().map(IntoElement::into_any_element),
         };
         escolhida.unwrap_or_else(|| self.itens())

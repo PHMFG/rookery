@@ -5137,6 +5137,7 @@ dependencies = [
  "gpui",
  "image",
  "objc2-app-kit 0.3.2",
+ "rookery-preview",
  "rookery-tokens",
  "serde_json",
 ]

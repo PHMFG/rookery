@@ -554,7 +554,7 @@ A célula cujo centro cai fora da forma redonda não é desenhada. Se a bibliote
 
 ### O que não fazer
 
-- Aplicar dither sobre a foto da pessoa, sobre texto ou como fundo de painel.
+- Aplicar dither sobre a foto da pessoa, sobre texto ou como fundo de painel. O menu que fecha é a exceção: ele sai inteiro, com o texto.
 - Usar ruído aleatório no lugar da matriz.
 - Deixar dither parado em botão, campo ou cartão. Em repouso, a peça é lisa. As exceções são a borda de soltar e a ponta do progresso.
 - Confundir com a trama dos ícones: aquela é um xadrez fixo, de uma célula do ícone, e significa pesquisa por significado.
@@ -606,7 +606,7 @@ Uma batida dura 1/30 de segundo: 2 quadros em tela de 60 Hz, 4 em tela de 120 Hz
 | Token | Valor | Uso |
 |---|---|---|
 | `tempo/texto` | 6 batidas, 200 ms | texto, ícone, dica e contagem que entram |
-| `tempo/resposta` | 10 batidas, 333 ms | hover, aviso que sobe, recolher painel |
+| `tempo/resposta` | 10 batidas, 333 ms | hover, aviso que sobe, recolher painel, menu que fecha |
 | `tempo/troca` | 14 batidas, 467 ms | ligar, escolher, abrir menu, abrir pasta |
 | `tempo/aviso` | 14 batidas, 467 ms | clique, erro, soltar |
 | `tempo/deslize` | 12 batidas, 400 ms | foto e cartão que mudam de lugar ou de tamanho |
@@ -623,7 +623,8 @@ Uma batida dura 1/30 de segundo: 2 quadros em tela de 60 Hz, 4 em tela de 120 Hz
 | Item de menu e navegação | hover: Varredura | clique: Bicada |
 | Aba e Segmentado | trocar: Salto | hover: Varredura |
 | Interruptor | trocar: Rastro | nenhum |
-| Menu, Seletor, Diálogo, Dica | abrir: Desdobrar | fechar: some de uma vez |
+| Menu | abrir: Desdobrar | fechar: Desdobrar ao contrário |
+| Seletor, Diálogo, Dica | abrir: Desdobrar | fechar: some de uma vez |
 | Marca de seleção | marcar: Pouso | desmarcar: some de uma vez |
 | Campo e Área de texto | erro: Alerta | hover e foco: troca de uma vez |
 | Busca | modo inteligente: Farejar | texto comum: sem animação |
@@ -678,7 +679,7 @@ As células partem de um ponto. Use quando a pessoa tocou em um lugar preciso.
 
 **Bicada.** Aviso: 14 batidas. **Curva:** freada. **Quando:** a pessoa clica. **Como:** Um anel de 4 células sai do ponto tocado e some na borda. O comando roda no primeiro quadro, sem esperar o anel. **Onde:** Botão, Botão de ícone, Item de menu, Etiqueta, Amostra de cor. **Onde não:** Clique por teclado, que não tem ponto de toque, e clique para posicionar o cursor no texto. Frente: 4 células. **Movimento reduzido:** nada além da cor de pressionado.
 
-**Desdobrar.** Troca: 14 batidas para abrir. **Curva:** freada. **Quando:** um menu ou lista abre. **Como:** A superfície se fecha a partir do botão que a chamou. Quando o fundo de uma linha está quase completo, o ícone e o texto dela ganham opacidade e sobem 4 px, em 200 ms. A segunda linha começa 67 ms depois. A sombra cresce junto. Para fechar, tudo some de uma vez. **Onde:** Menu, Superfície flutuante, lista do Seletor, Diálogo e Dica. **Onde não:** Submenu: abre pronto, para não atrasar o caminho do mouse. Frente: 8 células. **Movimento reduzido:** a superfície aparece pronta.
+**Desdobrar.** Troca: 14 batidas para abrir. Resposta: 10 batidas para o menu fechar. **Curva:** freada nos dois. **Quando:** um menu ou lista abre, e quando o menu fecha. **Como:** A superfície se fecha a partir do botão que a chamou. Quando o fundo de uma linha está quase completo, o ícone e o texto dela ganham opacidade e sobem 4 px, em 200 ms. A segunda linha começa 67 ms depois. A sombra cresce junto. O menu fecha no caminho inverso [ph]: já no primeiro quadro ele se desfaz em células, do lado mais longe até o ponto de onde nasceu. A célula que some leva junto o pedaço de fundo, borda, sombra, texto e ícone que está nela, e por isso nada fica solto nem sobra caixa vazia. Só a imagem demora: a ação roda, o foco volta e o clique passa para o que está embaixo no mesmo instante. O submenu aberto some na mesma onda. Seletor, Diálogo e Dica ainda somem de uma vez. **Onde:** Menu, Superfície flutuante, lista do Seletor, Diálogo e Dica. **Onde não:** Submenu: abre pronto, para não atrasar o caminho do mouse. Frente: 8 células. **Movimento reduzido:** a superfície aparece pronta e some de uma vez.
 
 **Brilho.** Conteúdo: 25 batidas. **Curva:** freada. **Quando:** a pessoa marca um favorito. **Como:** A estrela fica cheia na quarta batida. Quatro raios brancos e quatro pontos na cor do app saltam, freiam e perdem células até sumir. **Onde:** Magpie: estrela do cartão e do inspetor. Só ao marcar. **Onde não:** Desmarcar favorito, marcar vários de uma vez e dar nota. Não usa frente. **Movimento reduzido:** a estrela troca para cheia.
 
@@ -736,7 +737,7 @@ O desenho volta ao começo. Use só enquanto o app espera ou ouve.
 
 - No máximo uma animação de área grande por vez. Em lista, só anime o que está visível; mais de 12 itens chegam juntos, sem fila.
 - A duração não cresce com o tamanho da peça.
-- Texto não se desfaz em células nem surge de uma vez. Ele ganha opacidade e sobe 4 px, em `tempo/texto`. Em movimento, só texto, ícone, dica e sombra podem usar opacidade. Parada, só a peça desativada usa, a 40%.
+- Texto não se desfaz em células nem surge de uma vez. Ele ganha opacidade e sobe 4 px, em `tempo/texto`. A exceção é o menu que fecha: ali o texto sai com a célula em que está. Em movimento, só texto, ícone, dica e sombra podem usar opacidade. Parada, só a peça desativada usa, a 40%.
 - Contorno que corre pela borda já nasce com a espessura e o canto redondo do final. Só a ponta é quebrada em pedaços de 4 px.
 - Só a espera se repete. Ela para quando a janela perde o foco e, depois de 5 s, ganha um texto que diz o que está acontecendo ([WCAG 2.2.2](https://www.w3.org/WAI/WCAG21/Understanding/pause-stop-hide.html)).
 - Nada pisca mais de três vezes por segundo ([WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)).

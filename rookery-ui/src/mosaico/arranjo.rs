@@ -9,6 +9,7 @@ use crate::movimento::curva::entre;
 pub(super) const MARGEM: f64 = espaco::E12 as f64;
 const LINHA: f32 = altura::CONTROLE_GRANDE;
 const FOTO_NA_LINHA: (f32, f32) = (40.0, 28.0);
+pub(super) const RECUO_DO_NOME: f32 = FOTO_NA_LINHA.0 + espaco::E4 + espaco::E8;
 const QUADRADO: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,6 +99,10 @@ impl Arranjo {
         }
     }
 
+    pub fn largura_da_linha(&self) -> Pixels {
+        self.largura - px(2.0 * espaco::E12)
+    }
+
     pub fn mostra_selo(&self) -> bool {
         self.vista != Vista::Lista
     }
@@ -136,13 +141,10 @@ impl Arranjo {
                 point(posto.foto.left(), posto.foto.bottom() + px(espaco::E4)),
                 size(posto.foto.size.width, px(medida::ALTURA_DA_LEGENDA)),
             ),
-            Vista::Lista => {
-                let recuo = px(FOTO_NA_LINHA.0 + espaco::E4 + espaco::E8);
-                Bounds::from_corners(
-                    point(posto.item.left() + recuo, posto.item.top()),
-                    point(posto.item.right() - px(espaco::E8), posto.item.bottom()),
-                )
-            }
+            Vista::Lista => Bounds::from_corners(
+                point(posto.item.left() + px(RECUO_DO_NOME), posto.item.top()),
+                point(posto.item.right() - px(espaco::E8), posto.item.bottom()),
+            ),
         }
     }
 }
