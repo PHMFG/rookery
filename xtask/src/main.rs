@@ -1,3 +1,4 @@
+mod apps;
 mod assinatura;
 mod documentacao;
 mod guias;
@@ -10,7 +11,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const REPOSITORIO: &str = "https://github.com/PHMFG/rookery";
 const APPS: [&str; 2] = ["magpie", "weaver"];
 const PACOTE_COM_UNSAFE: &str = "rookery-macos";
 const REGRAS_DE_TODOS: &str = "[lints]\nworkspace = true";
@@ -33,7 +33,7 @@ fn main() -> ExitCode {
         "ia" => ia::gerar(),
         "site" => site::montar(),
         "verificar" => verificar(),
-        "testar-apps" => testar_apps(),
+        "testar-apps" => apps::test_all(),
         "medir" => medir(),
         "quedas" => forcar_quedas(),
         "chave" => assinatura::criar_chave(&argumentos),
@@ -154,54 +154,6 @@ fn cargo(argumentos: &[&str]) -> Resultado<()> {
     } else {
         Err(format!("falhou: cargo {}", argumentos.join(" ")).into())
     }
-}
-
-fn testar_apps() -> Resultado<()> {
-    let trocas = trocas_do_rookery()?;
-    let mut falhas = Vec::new();
-    for app in APPS {
-        let pasta = raiz().join("..").join(app);
-        if !pasta.join("Cargo.toml").exists() {
-            return Err(format!("não encontrei o {app} ao lado do rookery").into());
-        }
-        println!("testando {app} com o rookery desta pasta");
-        if !testar_com_trocas(&pasta, &trocas)? {
-            falhas.push(app);
-        }
-    }
-    if falhas.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("esta mudança quebra: {}", falhas.join(", ")).into())
-    }
-}
-
-fn trocas_do_rookery() -> Resultado<Vec<String>> {
-    let mut trocas = Vec::new();
-    for entrada in fs::read_dir(raiz())? {
-        let entrada = entrada?;
-        let nome = entrada.file_name().to_string_lossy().into_owned();
-        if nome.starts_with("rookery") && entrada.path().join("Cargo.toml").exists() {
-            let caminho = entrada.path().canonicalize()?;
-            trocas.push(format!(
-                "patch.'{REPOSITORIO}'.{nome}.path='{}'",
-                caminho.display()
-            ));
-        }
-    }
-    Ok(trocas)
-}
-
-fn testar_com_trocas(pasta: &Path, trocas: &[String]) -> Resultado<bool> {
-    let trava = pasta.join("Cargo.lock");
-    let original = fs::read(&trava)?;
-    let situacao = Command::new("cargo")
-        .args(["test", "--workspace"])
-        .args(trocas.iter().flat_map(|troca| ["--config", troca]))
-        .current_dir(pasta)
-        .status();
-    fs::write(&trava, original)?;
-    Ok(situacao?.success())
 }
 
 fn raiz() -> PathBuf {
