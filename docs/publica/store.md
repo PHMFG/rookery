@@ -407,6 +407,8 @@ Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `F
 
 `volta` diz de onde veio o banco quando `consertar` precisa trocá-lo. `Volta::Copia` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Volta::CopiaVazia` e `Volta::BancoNovo` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Efeito::Simular`, `volta` diz o que aconteceria.
 
+`Leitor::copia_de_outra_biblioteca` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `consertar` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restaurar` troca o banco atual por essa cópia e guarda o atual antes.
+
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 
 `refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.

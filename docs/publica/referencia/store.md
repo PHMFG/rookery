@@ -362,6 +362,9 @@ pub const LADO_DA_MINIATURA: u32 = 256;
 impl Leitor {
     pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro>;
 }
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro>;
+}
 pub struct Leitor { .. }
 impl Leitor {
     pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro>;

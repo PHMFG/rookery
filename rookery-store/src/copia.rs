@@ -13,7 +13,7 @@ use crate::conexao::{
 use crate::leitura::{Acao, identidade};
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{
-    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, espaco, migracao, original,
+    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, Leitor, espaco, migracao, original,
 };
 
 const DIAS_GUARDADOS: usize = 7;
@@ -410,18 +410,32 @@ pub(crate) fn copia_de_antes_do_recomeco(
     conexao: &Connection,
 ) -> Result<Option<CopiaDoBanco>, Erro> {
     if tem_conteudo(conexao)? {
-        return Ok(None);
+        Ok(None)
+    } else {
+        copia_de_outra(pasta, conexao)
     }
+}
+
+fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<CopiaDoBanco>, Erro> {
     let atual = identidade_se_houver(conexao)?;
-    let de_antes = |copia: &PathBuf| -> Result<bool, Erro> {
-        let conexao = conferir_copia(copia)?;
+    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
+        let conexao = abrir_copia(copia)?;
         Ok(identidade_se_houver(&conexao)? != atual && tem_conteudo(&conexao)?)
     };
     copias_da_mais_nova(pasta)?
         .into_iter()
-        .find(|copia| de_antes(copia).unwrap_or(false))
-        .map(|copia| abrir_copia(&copia).and_then(|conexao| descrever(copia, &conexao)))
+        .filter(|copia| e_de_outra(copia).unwrap_or(false))
+        .find_map(|copia| {
+            let conexao = conferir_copia(&copia).ok()?;
+            Some(descrever(copia, &conexao))
+        })
         .transpose()
+}
+
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro> {
+        copia_de_outra(self.pasta(), &self.conexao)
+    }
 }
 
 fn ultima_com_conteudo(copias: &[PathBuf]) -> Option<PathBuf> {
