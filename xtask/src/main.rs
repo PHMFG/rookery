@@ -53,6 +53,7 @@ fn main() -> ExitCode {
 }
 
 fn verificar() -> Resultado<()> {
+    dizer_o_que_verifica()?;
     recusar_comentarios()?;
     recusar_nomes_de_app()?;
     recusar_unsafe_fora_do_lugar()?;
@@ -204,10 +205,29 @@ fn testar_com_trocas(pasta: &Path, trocas: &[String]) -> Resultado<bool> {
 }
 
 fn raiz() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .as_ref()
+        .and_then(|xtask| Path::new(xtask).parent())
         .map(Path::to_path_buf)
-        .expect("xtask fica dentro da raiz do projeto")
+        .expect("o xtask roda por `cargo xtask`, que diz em que pasta ele está")
+}
+
+fn dizer_o_que_verifica() -> Resultado<()> {
+    let git = |argumentos: &[&str]| -> Resultado<String> {
+        let saida = Command::new("git")
+            .args(argumentos)
+            .current_dir(raiz())
+            .output()?;
+        Ok(String::from_utf8_lossy(&saida.stdout).trim().to_owned())
+    };
+    let commit = git(&["log", "-1", "--format=%h %s"])?;
+    let pendente = if git(&["status", "--short"])?.is_empty() {
+        ""
+    } else {
+        "\ncom mudanças fora do commit"
+    };
+    println!("Verificando {}\n{commit}{pendente}", raiz().display());
+    Ok(())
 }
 
 fn recusar_comentarios() -> Resultado<()> {
