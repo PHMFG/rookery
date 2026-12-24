@@ -5,7 +5,7 @@ use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::{Erro, Impressao, ItemId, espaco};
+use crate::{Erro, Impressao, ItemId, disk_space};
 
 const SO_LEITURA: u32 = 0o444;
 const TRAVAS_DO_FINDER: u32 = 0x0006_0006;
@@ -82,7 +82,7 @@ pub(crate) fn caminho(pasta: &Path, impressao: Impressao, extensao: &str) -> Pat
 pub(crate) fn copiar(pasta: &Path, origem: &Path) -> Result<Copia, Erro> {
     let entrada = pasta_de_entrada(pasta);
     fs::create_dir_all(&entrada).map_err(Erro::arquivo(&entrada))?;
-    espaco::exigir_para_copia(pasta, origem)?;
+    disk_space::exigir_para_copia(pasta, origem)?;
     let provisorio = entrada.join(ItemId::novo().to_string());
     let resultado = receber(pasta, origem, &provisorio);
     match fs::remove_file(&provisorio) {
@@ -122,11 +122,12 @@ pub(crate) fn duplicar(origem: &Path, destino: &Path) -> Result<u64, Erro> {
     } else {
         fs::copy(origem, destino)
     };
-    let bytes = copiado.map_err(|causa| espaco::traduzir(causa, origem, 0))?;
+    let bytes = copiado.map_err(|causa| disk_space::traduzir(causa, origem, 0))?;
     fs::set_permissions(destino, Permissions::from_mode(SO_LEITURA))
         .map_err(Erro::arquivo(destino))?;
     let arquivo = File::open(destino).map_err(Erro::arquivo(destino))?;
-    rustix::fs::fsync(&arquivo).map_err(|causa| espaco::traduzir(causa.into(), destino, bytes))?;
+    rustix::fs::fsync(&arquivo)
+        .map_err(|causa| disk_space::traduzir(causa.into(), destino, bytes))?;
     Ok(bytes)
 }
 

@@ -1,13 +1,13 @@
-#![doc = include_str!("../../docs/publica/tokens.md")]
+#![doc = include_str!("../../docs/public/tokens.md")]
 
-mod cor;
-mod medida;
-mod movimento;
-mod tema;
-mod tipografia;
+mod color;
+mod motion;
+mod size;
+mod theme;
+mod typography;
 
-pub use cor::Cor;
-pub use medida::{altura, celula, espaco, frente, raio, traco};
-pub use movimento::{Curva, curva, tempo};
-pub use tema::{Acento, Bordas, Chassi, Fundos, Marca, Modo, Selo, Sinais, Tema, Textos, neutro};
-pub use tipografia::{Estilo, FAMILIA, texto};
+pub use color::Cor;
+pub use motion::{Curva, curva, tempo};
+pub use size::{altura, celula, espaco, frente, raio, traco};
+pub use theme::{Acento, Bordas, Chassi, Fundos, Marca, Modo, Selo, Sinais, Tema, Textos, neutro};
+pub use typography::{Estilo, FAMILIA, texto};

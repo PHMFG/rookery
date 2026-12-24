@@ -5,8 +5,8 @@ use base64::prelude::BASE64_STANDARD;
 use image::{RgbaImage, imageops};
 use serde_json::Value;
 
-use crate::malha::{Acabamento, Malha, Triangulo, Vertice};
-use crate::matriz::{Matriz, unitario};
+use crate::matrix::{Matriz, unitario};
+use crate::mesh::{Acabamento, Malha, Triangulo, Vertice};
 
 const CABECALHO: usize = 12;
 const CABECALHO_DO_PEDACO: usize = 8;

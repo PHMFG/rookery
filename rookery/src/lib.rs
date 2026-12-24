@@ -1,4 +1,4 @@
-#![doc = include_str!("../../docs/publica/rookery.md")]
+#![doc = include_str!("../../docs/public/rookery.md")]
 
 #[cfg(feature = "cli")]
 pub use rookery_cli as cli;
@@ -20,5 +20,5 @@ pub use rookery_ui as ui;
 pub use rookery_update as update;
 
 #[cfg(doctest)]
-#[doc = include_str!("../../docs/publica/exemplo.md")]
+#[doc = include_str!("../../docs/public/exemplo.md")]
 pub struct GuiaDoExemplo;

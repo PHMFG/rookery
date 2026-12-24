@@ -1,0 +1,17 @@
+mod accessibility;
+mod columns;
+mod commands;
+mod corners;
+mod floating;
+mod image_viewer;
+mod leaving;
+mod mosaic;
+mod motions;
+mod new_components;
+mod painter;
+mod suggestions;
+mod support;
+mod text;
+mod thumbnails;
+mod views;
+mod window;

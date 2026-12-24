@@ -1,11 +1,11 @@
-#![doc = include_str!("../../docs/publica/macos.md")]
+#![doc = include_str!("../../docs/public/macos.md")]
 
-mod erro;
+mod bitmap;
+mod error;
 mod pdf;
-mod pintura;
-mod previa;
+mod preview;
 
-pub use erro::Falha;
+pub use bitmap::Pintura;
+pub use error::Falha;
 pub use pdf::texto_do_pdf;
-pub use pintura::Pintura;
-pub use previa::{desenhar, pintar};
+pub use preview::{desenhar, pintar};

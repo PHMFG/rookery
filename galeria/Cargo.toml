@@ -28,9 +28,9 @@ rookery = { path = "../rookery" }
 tempfile.workspace = true
 
 [[test]]
-name = "retratos"
+name = "portraits"
 harness = false
 
 [[test]]
-name = "tema"
+name = "theme"
 harness = false

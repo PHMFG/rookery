@@ -1,19 +1,19 @@
-#![doc = include_str!("../../docs/publica/galeria.md")]
+#![doc = include_str!("../../docs/public/galeria.md")]
 
-mod estante;
-mod imagem;
-mod janela;
-mod medicao;
-mod movimentos;
-mod pecas;
+mod components;
+mod image_page;
+mod measurement;
+mod motions;
+mod shelf;
+mod window;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use janela::Vista;
 use rookery_cli::criar_amostra;
 use rookery_store::{Autor, Biblioteca, Erro};
+use window::Vista;
 
 const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
 const NOME: &str = "galeria";
@@ -48,7 +48,7 @@ fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Erro> {
     if pedido.so_criar {
         return Ok(());
     }
-    janela::abrir(pedido, abertura);
+    window::abrir(pedido, abertura);
     Ok(())
 }
 
@@ -95,7 +95,7 @@ mod testes {
     use rookery_ui::Acervo;
 
     use super::*;
-    use crate::movimentos::fotos::Aves;
+    use crate::motions::photos::Aves;
 
     fn textos(texto: &str) -> impl Iterator<Item = String> {
         texto.split_whitespace().map(String::from)
@@ -136,7 +136,7 @@ mod testes {
             .filter_map(|linha| linha.strip_prefix("**")?.split_once(".**"))
             .map(|(nome, _)| nome)
             .collect();
-        let da_galeria: BTreeSet<&str> = movimentos::CENAS.iter().map(|cena| cena.nome).collect();
+        let da_galeria: BTreeSet<&str> = motions::CENAS.iter().map(|cena| cena.nome).collect();
         assert_eq!(do_livro.len(), 32);
         assert_eq!(da_galeria, do_livro);
     }

@@ -1,7 +1,7 @@
-#![doc = include_str!("../../docs/publica/report.md")]
+#![doc = include_str!("../../docs/public/report.md")]
 
-mod gancho;
-mod relato;
+mod crash_report;
+mod hook;
 
-pub use gancho::{instalar, tentar};
-pub use relato::{Identidade, Relato, ler, pasta_do_usuario};
+pub use crash_report::{Identidade, Relato, ler, pasta_do_usuario};
+pub use hook::{instalar, tentar};

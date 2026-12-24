@@ -1,24 +1,24 @@
-mod aparencia;
-mod figuras;
-mod paginas;
+mod appearance;
+mod figures;
+mod pages;
 
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::guias::{
+use crate::guides::{
     COMPLETO, GRUPOS, PRINCIPAL, com_a_lingua_dita, com_linhas_escondidas_a_mostra,
 };
-use crate::{Resultado, ia, raiz, referencia};
+use crate::{Resultado, ai, raiz, reference};
 
 const DESTINO: &str = "target/site";
 const PARTES: &str = "docs/site";
-const IMAGENS: &str = "docs/publica/imagens";
-const CAPA: &str = "docs/marca/capa.png";
+const IMAGENS: &str = "docs/public/images";
+const CAPA: &str = "docs/brand/capa.png";
 const LETRAS: [(&str, &str); 3] = [
-    ("rookery-ui/fontes", "Sora-Regular.ttf"),
-    ("rookery-ui/fontes", "Sora-SemiBold.ttf"),
-    ("terceiros", "LICENSE-sora.txt"),
+    ("rookery-ui/fonts", "Sora-Regular.ttf"),
+    ("rookery-ui/fonts", "Sora-SemiBold.ttf"),
+    ("third-party", "LICENSE-sora.txt"),
 ];
 const DO_TEMA: [&str; 3] = ["estilo.css", "movimento.js", "site.js"];
 const SEM_USO: [&str; 10] = [
@@ -64,7 +64,7 @@ pub fn montar() -> Resultado<()> {
         fs::remove_dir_all(&destino)?;
     }
     gravar(&destino.join("book.toml"), LIVRO)?;
-    for pagina in paginas::todas()? {
+    for pagina in pages::todas()? {
         gravar(&destino.join("src").join(pagina.arquivo), &pagina.texto)?;
     }
     copiar_o_que_nao_e_texto(&destino.join("src"))?;
@@ -78,8 +78,8 @@ pub fn montar() -> Resultado<()> {
 }
 
 pub fn exigir() -> Resultado<()> {
-    paginas::todas()?;
-    aparencia::pagina_modelo()?;
+    pages::todas()?;
+    appearance::pagina_modelo()?;
     Ok(())
 }
 
@@ -122,8 +122,8 @@ fn copiar_o_que_nao_e_texto(paginas: &Path) -> Resultado<()> {
 }
 
 fn escrever_o_tema(tema: &Path) -> Resultado<()> {
-    gravar(&tema.join("index.hbs"), &aparencia::pagina_modelo()?)?;
-    gravar(&tema.join("cores.css"), &aparencia::cores())?;
+    gravar(&tema.join("index.hbs"), &appearance::pagina_modelo()?)?;
+    gravar(&tema.join("cores.css"), &appearance::cores())?;
     for nome in DO_TEMA {
         copiar(&raiz().join(PARTES).join(nome), &tema.join(nome))?;
     }
@@ -167,11 +167,11 @@ fn tirar_o_que_ninguem_usa(livro: &Path) -> Resultado<()> {
 
 fn entregar_aos_agentes(livro: &Path) -> Resultado<()> {
     copiar(
-        &raiz().join(ia::PASTA).join("SKILL.md"),
+        &raiz().join(ai::PASTA).join("SKILL.md"),
         &livro.join("SKILL.md"),
     )?;
     copiar(
-        &raiz().join(ia::PASTA).join("llms.txt"),
+        &raiz().join(ai::PASTA).join("llms.txt"),
         &livro.join("llms.txt"),
     )?;
     let com_ia = livro.join("ia.html");
@@ -183,7 +183,7 @@ fn entregar_aos_agentes(livro: &Path) -> Resultado<()> {
         let caminho = livro.join("guias").join(format!("{}.md", guia.arquivo));
         gravar(&caminho, &texto)?;
     }
-    for referencia in referencia::todas()? {
+    for referencia in reference::todas()? {
         let caminho = livro.join("guias/referencia").join(referencia.arquivo);
         gravar(&caminho, &referencia.texto)?;
     }

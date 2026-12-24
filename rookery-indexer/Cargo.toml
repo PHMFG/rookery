@@ -50,19 +50,19 @@ doc = false
 
 [[bin]]
 name = "rookery-indexer-falso"
-path = "tests/falso/programa.rs"
+path = "tests/fake/program.rs"
 required-features = ["programa"]
 test = false
 doc = false
 
 [[example]]
-name = "medir"
+name = "measure"
 required-features = ["programa"]
 
 [[example]]
-name = "procurar"
+name = "search"
 required-features = ["programa"]
 
 [[example]]
-name = "centrar"
+name = "make_centers"
 required-features = ["programa"]

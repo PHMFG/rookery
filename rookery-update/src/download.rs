@@ -5,7 +5,7 @@ use std::path::Path;
 
 use blake3::Hasher;
 
-use crate::rede::Rede;
+use crate::network::Rede;
 use crate::{Erro, Novidade};
 
 const BLOCO: usize = 256 * 1024;
