@@ -7,11 +7,12 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use crate::banco::Banco;
 use crate::calendario::dia_escrito;
 use crate::conexao::{
-    agora, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes, esta_danificado, usar_sozinho,
+    agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos, ensinar_funcoes,
+    esta_danificado, usar_sozinho,
 };
 use crate::leitura::{Acao, identidade};
 use crate::paralelo::{Progresso, em_paralelo};
-use crate::{Biblioteca, Efeito, Erro, Impressao, ItemId, espaco, migracao, original};
+use crate::{Biblioteca, Efeito, Erro, Impressao, ItemId, Leitor, espaco, migracao, original};
 
 const DIAS_GUARDADOS: usize = 7;
 const PREFIXO_DO_DIA: &str = "dia-";
@@ -26,6 +27,13 @@ pub struct Copiado {
     pub bytes: u64,
     pub faltando: usize,
     pub alterados: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopiaDeOutra {
+    pub caminho: PathBuf,
+    pub feita_em: i64,
+    pub itens: usize,
 }
 
 struct ConteudoGuardado {
@@ -323,17 +331,44 @@ pub(crate) fn copia_de_antes_do_recomeco(
     pasta: &Path,
     conexao: &Connection,
 ) -> Result<Option<PathBuf>, Erro> {
-    if !sem_organizacao(conexao)? {
-        return Ok(None);
+    if sem_organizacao(conexao)? {
+        copia_de_outra(pasta, conexao)
+    } else {
+        Ok(None)
     }
+}
+
+fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<PathBuf>, Erro> {
     let atual = identidade(conexao)?;
-    let de_antes = |copia: &PathBuf| -> Result<bool, Erro> {
-        let conexao = conferir_copia(copia)?;
+    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
+        let conexao = abrir_copia(copia)?;
         Ok(identidade(&conexao)? != atual && !sem_organizacao(&conexao)?)
     };
     Ok(copias_da_mais_nova(pasta)?
         .into_iter()
-        .find(|copia| de_antes(copia).unwrap_or(false)))
+        .filter(|copia| e_de_outra(copia).unwrap_or(false))
+        .find(|copia| conferir_copia(copia).is_ok()))
+}
+
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDeOutra>, Erro> {
+        let Some(caminho) = copia_de_outra(self.pasta(), &self.conexao)? else {
+            return Ok(None);
+        };
+        let feita_em = fs::metadata(&caminho)
+            .and_then(|dados| dados.modified())
+            .map_err(Erro::arquivo(&caminho))?;
+        let itens = abrir_copia(&caminho)?.query_row(
+            "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
+            [],
+            |linha| linha.get(0),
+        )?;
+        Ok(Some(CopiaDeOutra {
+            caminho,
+            feita_em: em_milissegundos(feita_em),
+            itens,
+        }))
+    }
 }
 
 fn sem_organizacao(conexao: &Connection) -> Result<bool, Erro> {

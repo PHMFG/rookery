@@ -226,7 +226,11 @@ fn insistir(
 }
 
 pub(crate) fn agora() -> i64 {
-    SystemTime::now()
+    em_milissegundos(SystemTime::now())
+}
+
+pub(crate) fn em_milissegundos(quando: SystemTime) -> i64 {
+    quando
         .duration_since(UNIX_EPOCH)
         .map_or(0, |desde| desde.as_millis() as i64)
 }

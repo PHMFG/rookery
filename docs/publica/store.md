@@ -355,6 +355,8 @@ Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `F
 
 `RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia com itens, pastas, etiquetas ou pesquisas salvas de antes. `consertar` volta a essa cópia e guarda o banco vazio.
 
+`Leitor::copia_de_outra_biblioteca` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `consertar` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restaurar` troca o banco atual por essa cópia e guarda o atual antes.
+
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 
 `refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.

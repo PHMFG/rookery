@@ -1,6 +1,6 @@
 use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
-use rookery_store::{Exame, Problema, Rigor, examinar};
-use serde_json::json;
+use rookery_store::{CopiaDeOutra, Exame, Leitor, Problema, Rigor, dia_escrito, examinar};
+use serde_json::{Value, json};
 
 use crate::problemas::{agrupar, em_json, escrever, um_a_um};
 
@@ -17,17 +17,20 @@ pub(crate) const CHECK: Comando = Comando {
     fazer: conferir,
 };
 
+const COMO_TROCAR: &str = "\nPara trocar a atual por ela: rookery restore <cópia>. \
+                           O banco atual é guardado antes.";
+
 fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     let rigor = if pedido.tem("quick") {
         Rigor::Rapido
     } else {
         Rigor::Completo
     };
-    let exame = examinar(
-        &pedido.biblioteca()?,
-        rigor,
-        &pedido.progresso("Conferindo"),
-    )?;
+    let pasta = pedido.biblioteca()?;
+    let exame = examinar(&pasta, rigor, &pedido.progresso("Conferindo"))?;
+    let copia = Leitor::abrir(&pasta)
+        .and_then(|leitor| leitor.copia_de_outra_biblioteca())
+        .unwrap_or_default();
     let grupos = agrupar(&exame.problemas);
     let dados = json!({
         "healthy": exame.tudo_bem(),
@@ -36,11 +39,17 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
         "bytes": exame.bytes,
         "summary": em_json(&grupos),
         "problems": um_a_um(&exame.problemas),
+        "other_library_copy": copia.as_ref().map_or(Ok(Value::Null), copia_em_json)?,
     });
+    let mut aviso = copia.as_ref().map_or(Ok(String::new()), avisar)?;
+    let recomecou = |problema| matches!(problema, &Problema::RecomecouVazia { .. });
+    if copia.is_some() && !exame.problemas.iter().any(recomecou) {
+        aviso.push_str(COMO_TROCAR);
+    }
     if exame.tudo_bem() {
         return Ok(Resposta::certa(
             dados,
-            format!("Tudo bem. {} conferidos.", tamanho(&exame)),
+            format!("Tudo bem. {} conferidos.{aviso}", tamanho(&exame)),
         ));
     }
     let proximo = if exame.problemas.iter().any(Problema::tem_conserto) {
@@ -49,7 +58,7 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
         "O que falta só volta de uma cópia: rookery restore <cópia>"
     };
     let texto = format!(
-        "{} em {}.\n\n{}\n\n{proximo}",
+        "{} em {}.\n\n{}\n\n{proximo}{aviso}",
         contar(
             exame.problemas.len(),
             "problema encontrado",
@@ -59,6 +68,23 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
         escrever(&grupos),
     );
     Ok(Resposta::certa(dados, texto).com_codigo(Codigo::ProblemasEncontrados))
+}
+
+fn copia_em_json(copia: &CopiaDeOutra) -> Result<Value, Falha> {
+    Ok(json!({
+        "path": copia.caminho,
+        "date": dia_escrito(copia.feita_em)?,
+        "items": copia.itens,
+    }))
+}
+
+fn avisar(copia: &CopiaDeOutra) -> Result<String, Falha> {
+    Ok(format!(
+        "\n\nAviso: aqui há uma cópia de outra biblioteca, de {}, com {}:\n  {}",
+        dia_escrito(copia.feita_em)?,
+        contar(copia.itens, "item", "itens"),
+        copia.caminho.display(),
+    ))
 }
 
 fn tamanho(exame: &Exame) -> String {

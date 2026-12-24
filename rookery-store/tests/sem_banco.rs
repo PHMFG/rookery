@@ -2,6 +2,7 @@ mod comum;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use comum::{abrir, arquivos, guardar_texto, pasta, texto};
 use rookery_store::{
@@ -256,4 +257,22 @@ fn copia_inteira_volta_para_uma_biblioteca_sem_banco() {
     let leitor = Leitor::abrir(dentro.path()).unwrap();
     assert_eq!(leitor.quantos().unwrap(), 1);
     assert_eq!(leitor.pastas().unwrap()[0].nome, "Viagem");
+}
+
+#[test]
+fn copia_de_outra_biblioteca_e_achada_mesmo_com_coisas_novas_no_banco() {
+    let (dentro, antiga) = recomecada_vazia();
+    let mut biblioteca = abrir(dentro.path());
+    guardar_texto(&mut biblioteca, "novo.txt", "novo");
+    guardar_a_copia_do_dia(&biblioteca, "2026-12-01");
+    let leitor = biblioteca.leitor().unwrap();
+    let achada = leitor.copia_de_outra_biblioteca().unwrap().unwrap();
+    assert_eq!((achada.caminho, achada.itens), (antiga.clone(), 0));
+
+    let feita_em = fs::metadata(&antiga).unwrap().modified().unwrap();
+    let desde = feita_em.duration_since(UNIX_EPOCH).unwrap();
+    assert_eq!(u128::try_from(achada.feita_em).unwrap(), desde.as_millis());
+
+    fs::write(&antiga, [3; 60_000]).unwrap();
+    assert_eq!(leitor.copia_de_outra_biblioteca().unwrap(), None);
 }

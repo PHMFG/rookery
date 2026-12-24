@@ -170,6 +170,13 @@ pub struct ConsultaSalva {
     pub consulta: Consulta,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopiaDeOutra {
+    pub caminho: PathBuf,
+    pub feita_em: i64,
+    pub itens: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Copiado {
     pub originais: usize,
@@ -352,6 +359,9 @@ pub const LADO_DA_MINIATURA: u32 = 256;
 
 impl Leitor {
     pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro>;
+}
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDeOutra>, Erro>;
 }
 pub struct Leitor { .. }
 impl Leitor {
