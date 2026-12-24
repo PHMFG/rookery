@@ -125,6 +125,18 @@ fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
     mosaico.into()
 }
 
+fn com_colunas(janela: &mut Window, cx: &mut App) -> AnyView {
+    let mosaico = cx.new(|cx| {
+        let mut mosaico = Mosaico::novo(ComSelos::novas(18), cx);
+        mosaico.mostrar_colunas(selos::colunas(), cx);
+        mosaico.trocar_vista(Vista::Lista, cx);
+        mosaico.trocar_selecao(Selecao::da_faixa(1..3), cx);
+        mosaico
+    });
+    mosaico.focus_handle(cx).focus(janela, cx);
+    mosaico.into()
+}
+
 fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
     let avisos = cx.new(Avisos::novos);
     avisos.update(cx, |avisos, cx| {
@@ -237,6 +249,8 @@ fn main() {
     retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
         com_aves(janela, cx, Vista::Lista)
     });
+    retratar(&pasta, "colunas", (640.0, 320.0), com_colunas);
+    retratar(&pasta, "colunas-estreita", (400.0, 320.0), com_colunas);
     for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
         retratar(&pasta, nome, (largura, 420.0), |_, cx| {
             cx.new(Exemplo::novo).into()

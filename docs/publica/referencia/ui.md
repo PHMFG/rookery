@@ -25,6 +25,7 @@ pub trait Acervo: Send + Sync + 'static {
     fn nome(&self, indice: usize) -> String { .. }
     fn formato(&self, _indice: usize) -> String { .. }
     fn selo(&self, _indice: usize) -> Option<String> { .. }
+    fn dado(&self, _indice: usize, _coluna: usize) -> String { .. }
 }
 
 #[derive(IntoElement)]
@@ -217,6 +218,13 @@ pub enum Coluna {
 }
 impl Coluna {
     pub fn outra(self) -> Self;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColunaDaLista { .. }
+impl ColunaDaLista {
+    pub fn nova(nome: impl Into<SharedString>, largura: f32) -> Self;
+    pub fn numero(mut self) -> Self;
 }
 
 #[derive(IntoElement)]
@@ -524,6 +532,9 @@ impl Moldura {
 
 impl Mosaico {
     pub fn com_acoes(mut self, acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static) -> Self;
+}
+impl Mosaico {
+    pub fn mostrar_colunas(&mut self, colunas: impl IntoIterator<Item = ColunaDaLista>, cx: &mut Context<Self>);
 }
 pub struct Mosaico { .. }
 impl EventEmitter<EventoDoMosaico> for Mosaico {}

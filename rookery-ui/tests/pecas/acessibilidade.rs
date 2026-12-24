@@ -452,6 +452,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Carga",
     "Chave",
     "Coluna",
+    "ColunaDaLista",
     "ComTema",
     "Contagem",
     "Destaque",

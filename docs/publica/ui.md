@@ -446,6 +446,7 @@ impl Biblioteca {
 - **Vista:** `trocar_vista` recebe uma `Vista`. `Mosaico` guarda a proporção de cada foto, `Grade` põe todas em quadros iguais e `Lista` dá uma linha a cada item. Na grade, a foto não é deformada: o que passa do quadro é cortado, com o centro à mostra. A troca mantém a seleção e o ponto da rolagem, e voltar para a vista de antes volta ao mesmo lugar. Para lembrar a vista de cada pasta, guarde o que `vista` responde. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
 - **Selo:** `Acervo::selo` escreve sobre a foto o que a pessoa precisa saber antes de abrir, como "3D" ou a duração de um vídeo. O leitor de tela lê o selo depois do nome. Na lista, ele não aparece.
 - **Ações:** `com_acoes` põe botões no canto da foto, como mostra o exemplo abaixo.
+- **Dados na lista:** `mostrar_colunas` recebe as colunas que o app escolheu, na ordem. `Acervo::dado` diz o texto de cada uma, pela posição da coluna. O exemplo está abaixo.
 - **Trocar com movimento:** `rearrumar` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `excluir` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `farejar` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrumar` e `excluir` mantêm a rolagem, e `farejar` volta ao começo.
 - **Esperar:** `esperar` mostra cartões vazios no lugar até a próxima `trocar_acervo`, e a frase aparece depois de cinco segundos.
 - **Abrir:** `foto` entrega a `Foto` de um item que está na tela, com o lugar dela em `origem`, para a `Previa` e para `migrar`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Foto` de um item que vai sair, peça antes.
@@ -556,6 +557,64 @@ impl Render for Album {
 - As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
 - Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
 - Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.
+
+Para a lista mostrar os dados dos itens em colunas:
+
+```no_run
+use std::sync::Arc;
+
+use gpui::Context;
+use rookery_tokens::Cor;
+use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Vista};
+
+struct Fotos;
+
+impl Acervo for Fotos {
+    fn total(&self) -> usize {
+        300
+    }
+
+    fn quadro(&self, _indice: usize) -> Quadro {
+        Quadro {
+            largura: 4.0,
+            altura: 3.0,
+            cor: Cor::hex(0x3A5F8A),
+        }
+    }
+
+    fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn dado(&self, _indice: usize, coluna: usize) -> String {
+        match coluna {
+            0 => "PNG".to_owned(),
+            1 => "4032 × 3024".to_owned(),
+            _ => String::new(),
+        }
+    }
+}
+
+fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
+    let mut mosaico = Mosaico::novo(Arc::new(Fotos), cx);
+    mosaico.mostrar_colunas(
+        [
+            ColunaDaLista::nova("Formato", 56.0),
+            ColunaDaLista::nova("Medidas", 88.0).numero(),
+        ],
+        cx,
+    );
+    mosaico.trocar_vista(Vista::Lista, cx);
+    mosaico
+}
+```
+
+- A coluna do nome vem sempre primeiro e fica com a largura que sobra. As outras têm a largura pedida, em pontos.
+- `numero` encosta o texto na direita, para comparar tamanhos e medidas.
+- Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
+- O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
+- `dado` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
+- Com colunas, o `Acervo::formato` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
 
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
 
