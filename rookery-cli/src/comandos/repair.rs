@@ -41,6 +41,11 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
         "restored": conserto.volta.as_ref().map_or(Ok(Value::Null), volta_em_json)?,
         "changes": em_json(&com_conserto),
         "lost": em_json(&perdidos),
+        "thumbnails_backup": conserto.miniaturas_de_lado,
+        "orphan_thumbnails": conserto.miniaturas_salvas.as_ref().map(|salvas| json!({
+            "path": salvas.pasta,
+            "count": salvas.quantas,
+        })),
         "skipped": conserto.ficaram,
     });
     let mut partes = Vec::new();
@@ -58,6 +63,23 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
     }
     if let Some(copia) = &conserto.copia {
         partes.push(format!("O banco de antes está em {}", copia.display()));
+    }
+    if let Some(miniaturas) = &conserto.miniaturas_de_lado {
+        partes.push(format!(
+            "As miniaturas danificadas ficaram guardadas, porque pode faltar o original de alguma foto:\n  {}",
+            miniaturas.display()
+        ));
+    }
+    if let Some(salvas) = &conserto.miniaturas_salvas {
+        partes.push(format!(
+            "{}, porque pode ser a única imagem de uma foto:\n  {}",
+            contar(
+                salvas.quantas,
+                "miniatura sem original ficou guardada",
+                "miniaturas sem original ficaram guardadas"
+            ),
+            salvas.pasta.display()
+        ));
     }
     if !perdidos.is_empty() {
         partes.push(format!(

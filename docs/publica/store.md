@@ -14,7 +14,9 @@ Uma biblioteca é uma pasta:
 
 # Abrir
 
-`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia.
+`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia. O `caminho` de `BancoPerdido` é o do arquivo `rookery.db`, e não o da pasta.
+
+Quem recebe esse conselho precisa do programa `rookery`, que não vem com o app. O guia da linha de comando mostra como instalar. Se as pessoas do seu app não usam o terminal, ofereça o conserto na tela, com `consertar`.
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Essa cópia nunca é apagada nem trocada por outra. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
 
@@ -127,7 +129,7 @@ assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
 # Ok::<(), Erro>(())
 ```
 
-Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga.
+Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga. Procurar e criar são duas chamadas: se dois apps trouxerem a mesma pasta no mesmo instante, ainda podem nascer duas.
 
 `apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
 
@@ -397,11 +399,19 @@ if !exame.tudo_bem() {
 
 `examinar` não altera nada e funciona com os apps abertos. `consertar` pede os apps fechados, guarda uma cópia do banco e só então muda. Um arquivo sem registro volta como item, na pasta Recuperados. Um original perdido é marcado, e volta com uma cópia ou guardando o mesmo arquivo de novo. O que não deu para ler ou tirar vem em `ficaram`. Atalhos dentro de `originais/` são ignorados.
 
+Só conta como danificado o que o SQLite confirma. Se o banco, as miniaturas ou uma cópia estão ocupados por outro programa ou sem permissão, `examinar` e `consertar` respondem com o erro, e nada é apagado nem trocado.
+
+Miniaturas danificadas são refeitas a partir dos arquivos. As antigas vão para `copias/` se faltar o original de alguma foto ou se o banco também precisou ser trocado, porque podem ser a única imagem que restou. O caminho vem em `miniaturas_de_lado`. Ao abrir, uma biblioteca com o cabeçalho das miniaturas danificado também as põe em `copias/`.
+
 Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
+
+Quando o banco volta de uma cópia, pode sobrar a miniatura de uma foto que ele não conhece mais. Se o original estiver na pasta, a foto volta para Recuperados com a miniatura que já tinha. Se não estiver, `consertar` guarda a miniatura como imagem em uma pasta dentro de `copias/`, e `miniaturas_salvas` diz onde e quantas são. Mostre isso à pessoa: pode ser tudo o que restou da foto.
 
 `RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `consertar` volta a essa cópia e guarda o banco vazio.
 
 `volta` diz de onde veio o banco quando `consertar` precisa trocá-lo. `Volta::Copia` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Volta::CopiaVazia` e `Volta::BancoNovo` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Efeito::Simular`, `volta` diz o que aconteceria.
+
+`Leitor::copia_de_outra_biblioteca` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `consertar` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restaurar` troca o banco atual por essa cópia e guarda o atual antes.
 
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 

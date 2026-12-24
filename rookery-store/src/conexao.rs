@@ -1,4 +1,4 @@
-use std::fs::{self, File, TryLockError};
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -86,14 +86,24 @@ pub(crate) fn abrir_so_o_banco(pasta: &Path) -> Result<Connection, Erro> {
     Ok(conexao)
 }
 
-pub(crate) fn cabecalho_das_miniaturas_abre(pasta: &Path) -> bool {
+pub(crate) fn exigir_leitura(caminho: &Path) -> Result<(), Erro> {
+    File::open(caminho)
+        .map(drop)
+        .map_err(Erro::arquivo(caminho))
+}
+
+pub(crate) fn cabecalho_das_miniaturas_danificado(pasta: &Path) -> Result<bool, Erro> {
     let caminho = caminho_das_miniaturas(pasta);
-    let abre = || {
-        Connection::open(&caminho)?.query_row("SELECT count(*) FROM sqlite_schema", [], |linha| {
+    if !caminho.exists() {
+        return Ok(false);
+    }
+    exigir_leitura(&caminho)?;
+    let lido = abrir_sem_tocar_no_diario(&caminho, ESPERA_CURTA).and_then(|conexao| {
+        conexao.query_row("SELECT count(*) FROM sqlite_schema", [], |linha| {
             linha.get::<_, u32>(0)
         })
-    };
-    !caminho.exists() || abre().is_ok()
+    });
+    Ok(lido.is_err_and(|causa| esta_danificado(&causa)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,21 +158,18 @@ pub(crate) fn esta_danificado(causa: &rusqlite::Error) -> bool {
     )
 }
 
+pub(crate) fn dizer_se_esta_em_uso(erro: Erro) -> Erro {
+    match erro {
+        Erro::Banco(causa) if esta_ocupado(&causa) => Erro::BibliotecaEmUso,
+        outro => outro,
+    }
+}
+
 pub(crate) fn esta_ocupado(causa: &rusqlite::Error) -> bool {
     matches!(
         causa.sqlite_error_code(),
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
     )
-}
-
-pub(crate) fn apagar_miniaturas(pasta: &Path) -> Result<(), Erro> {
-    for nome in ["miniaturas.db", "miniaturas.db-wal", "miniaturas.db-shm"] {
-        let caminho = pasta.join(nome);
-        if caminho.exists() {
-            fs::remove_file(&caminho).map_err(Erro::arquivo(&caminho))?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn preparar_miniaturas(conexao: &Connection) -> Result<(), Erro> {

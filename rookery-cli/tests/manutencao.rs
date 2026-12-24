@@ -67,6 +67,49 @@ fn texto(bytes: &[u8]) -> String {
 }
 
 #[test]
+fn check_avisa_que_ha_copia_de_outra_biblioteca_sem_dizer_que_e_problema() {
+    let casa = Casa::nova();
+    let abrir = |pasta: &Path| Biblioteca::abrir_ou_criar(pasta, Autor::tela("galeria")).unwrap();
+    let copia = abrir(&casa.biblioteca()).copiar_o_dia().unwrap().unwrap();
+    let (_, antes) = casa.json(&["check"]);
+    assert_eq!(antes["data"]["other_library_copy"], Value::Null);
+
+    let nova = Casa::nova();
+    drop(abrir(&nova.biblioteca()));
+    fs::copy(
+        nova.biblioteca().join("rookery.db"),
+        casa.biblioteca().join("rookery.db"),
+    )
+    .unwrap();
+    let (codigo, relato) = casa.json(&["check"]);
+    assert_eq!(
+        (codigo, &relato["data"]["healthy"]),
+        (0, &Value::Bool(true))
+    );
+    let aviso = &relato["data"]["other_library_copy"];
+    assert_eq!(aviso["path"], copia.to_str().unwrap());
+    assert_eq!(aviso["items"], 1);
+    let dia = aviso["date"].as_str().unwrap();
+    assert!(copia.ends_with(format!("dia-{dia}.db")), "{dia}");
+
+    let escrito = texto(&casa.rodar(&["check"]).stdout);
+    for trecho in ["Tudo bem", dia, "1 item", "rookery restore"] {
+        assert!(escrito.contains(trecho), "falta {trecho}: {escrito}");
+    }
+
+    let vazia = casa.raiz.path().join("vazia");
+    drop(abrir(&vazia));
+    fs::copy(
+        vazia.join("rookery.db"),
+        casa.biblioteca().join("rookery.db"),
+    )
+    .unwrap();
+    let escrito = texto(&casa.rodar(&["check"]).stdout);
+    assert!(escrito.contains("rookery repair"), "{escrito}");
+    assert!(!escrito.contains("rookery restore"), "{escrito}");
+}
+
+#[test]
 fn check_diz_que_esta_tudo_bem_e_acha_o_que_sumiu() {
     let casa = Casa::nova();
     let (codigo, tudo_bem) = casa.json(&["check"]);
@@ -119,6 +162,22 @@ fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
     let frase = format!("O banco voltou à cópia de {dia}, com 1 item:");
     assert!(feito.contains(&frase), "{feito}");
     assert_eq!(casa.json(&["repair"]).1["data"]["restored"], Value::Null);
+
+    fs::remove_file(&banco).unwrap();
+    fs::write(casa.biblioteca().join("miniaturas.db"), [9; 20_000]).unwrap();
+    let (_, relato) = casa.json(&["repair"]);
+    let miniaturas = relato["data"]["thumbnails_backup"].as_str().unwrap();
+    assert_eq!(fs::read(miniaturas).unwrap(), [9; 20_000]);
+
+    Connection::open(casa.biblioteca().join("miniaturas.db"))
+        .and_then(|conexao| {
+            let sem_dono = "INSERT INTO miniatura VALUES (zeroblob(32), x'FFD8FF')";
+            conexao.execute(sem_dono, [])
+        })
+        .unwrap();
+    let feito = escrito(&["repair"]);
+    let frase = "1 miniatura sem original ficou guardada";
+    assert!(feito.contains(frase), "{feito}");
 
     fs::remove_file(&banco).unwrap();
     let (_, relato) = casa.json(&["repair", "--dry-run"]);

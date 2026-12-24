@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{Rgb, RgbImage};
-use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Regra, Tipo};
+use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Ponto, Regra, Tipo};
 
 const CORES: [(&str, [u8; 3]); 4] = [
     ("gralha.png", [40, 60, 90]),
@@ -57,6 +57,8 @@ fn montar(destino: &Path, oficina: &Path) -> Result<(), Box<dyn Error>> {
     biblioteca.guardar_dado("largura", b"320")?;
     biblioteca.mandar_para_lixeira(&itens[3..4])?;
     biblioteca.renomear(itens[1], "pinheiro.png")?;
+    let ponto = Ponto::novo(0.5, 0.25).ok_or("o ponto está dentro da imagem")?;
+    biblioteca.criar_anotacao(itens[0], ponto, "O bico é azul")?;
     Ok(())
 }
 

@@ -8,12 +8,12 @@ use crate::banco::Banco;
 use crate::calendario::dia_escrito;
 use crate::conexao::{
     ESPERA_DO_EXAME, agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos,
-    ensinar_funcoes, esta_danificado, usar_sozinho,
+    ensinar_funcoes, esta_danificado, exigir_leitura, usar_sozinho,
 };
 use crate::leitura::{Acao, identidade};
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{
-    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, espaco, migracao, original,
+    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, Leitor, espaco, migracao, original,
 };
 
 const DIAS_GUARDADOS: usize = 7;
@@ -283,6 +283,29 @@ pub(crate) fn guardar_o_danificado(pasta: &Path) -> Result<Option<PathBuf>, Erro
     Ok(guardado.is_file().then_some(guardado))
 }
 
+pub(crate) fn por_miniaturas_de_lado(pasta: &Path) -> Result<PathBuf, Erro> {
+    let miniaturas = caminho_das_miniaturas(pasta);
+    let nome = format!("{PREFIXO_DO_DANIFICADO}miniaturas-{}.db", agora());
+    let de_lado = pasta_das_copias(pasta)?.join(nome);
+    for anexo in ["-shm", "-wal", ""] {
+        let de = com_final(&miniaturas, anexo);
+        if de.exists() {
+            fs::rename(&de, com_final(&de_lado, anexo)).map_err(Erro::arquivo(&de))?;
+        }
+    }
+    Ok(de_lado)
+}
+
+pub(crate) fn apagar_miniaturas_de_lado(de_lado: &Path) -> Result<(), Erro> {
+    for anexo in ["-shm", "-wal", ""] {
+        let de = com_final(de_lado, anexo);
+        if de.exists() {
+            fs::remove_file(&de).map_err(Erro::arquivo(&de))?;
+        }
+    }
+    Ok(())
+}
+
 fn com_final(caminho: &Path, anexo: &str) -> PathBuf {
     let mut nome = caminho.as_os_str().to_owned();
     nome.push(anexo);
@@ -368,6 +391,7 @@ fn itens_que_mudaram(novo: &Connection, atual: &Path) -> Result<Vec<ItemId>, Err
 pub(crate) fn melhor_volta(pasta: &Path) -> Result<Volta, Erro> {
     let mut vazia = None;
     for caminho in copias_da_mais_nova(pasta)? {
+        exigir_leitura(&caminho)?;
         let conferida =
             conferir_copia(&caminho).and_then(|conexao| Ok((tem_conteudo(&conexao)?, conexao)));
         match conferida {
@@ -386,18 +410,32 @@ pub(crate) fn copia_de_antes_do_recomeco(
     conexao: &Connection,
 ) -> Result<Option<CopiaDoBanco>, Erro> {
     if tem_conteudo(conexao)? {
-        return Ok(None);
+        Ok(None)
+    } else {
+        copia_de_outra(pasta, conexao)
     }
+}
+
+fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<CopiaDoBanco>, Erro> {
     let atual = identidade_se_houver(conexao)?;
-    let de_antes = |copia: &PathBuf| -> Result<bool, Erro> {
-        let conexao = conferir_copia(copia)?;
+    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
+        let conexao = abrir_copia(copia)?;
         Ok(identidade_se_houver(&conexao)? != atual && tem_conteudo(&conexao)?)
     };
     copias_da_mais_nova(pasta)?
         .into_iter()
-        .find(|copia| de_antes(copia).unwrap_or(false))
-        .map(|copia| abrir_copia(&copia).and_then(|conexao| descrever(copia, &conexao)))
+        .filter(|copia| e_de_outra(copia).unwrap_or(false))
+        .find_map(|copia| {
+            let conexao = conferir_copia(&copia).ok()?;
+            Some(descrever(copia, &conexao))
+        })
         .transpose()
+}
+
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro> {
+        copia_de_outra(self.pasta(), &self.conexao)
+    }
 }
 
 fn ultima_com_conteudo(copias: &[PathBuf]) -> Option<PathBuf> {

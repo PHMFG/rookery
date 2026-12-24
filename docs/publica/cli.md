@@ -224,11 +224,27 @@ O número de `format` só muda em uma versão anunciada. Campos novos podem apar
 
 # O programa `rookery`
 
+Ele confere e conserta uma biblioteca, e não vem dentro dos apps. Para instalar, você precisa do [Rust](https://rustup.rs) e do Xcode:
+
+```bash
+rustup run --install 1.100.1 cargo install --locked --git https://github.com/PHMFG/rookery --tag v0.2.0 rookery-cli
+```
+
+O começo do comando baixa a versão certa do Rust, se faltar. Depois, com os apps fechados, veja o que o conserto faria antes de consertar. Sem `--library`, vale a última biblioteca que um app abriu:
+
+```bash
+rookery repair --library PASTA_DA_BIBLIOTECA --dry-run
+```
+
+```bash
+rookery repair --library PASTA_DA_BIBLIOTECA
+```
+
 | Comando | O que faz |
 | :- | :- |
 | `rookery check` | Diz se está tudo bem. Não muda nada e funciona com os apps abertos |
 | `rookery status` | Onde está, o tamanho, a versão e quais apps conseguem abrir |
-| `rookery repair` | Conserta o que a conferência achou, com uma cópia antes. Se o banco foi trocado, `restored` diz por qual cópia. O que não deu para ler vem em `skipped` |
+| `rookery repair` | Conserta o que a conferência achou, com uma cópia antes. Se o banco foi trocado, `restored` diz por qual cópia. Se as miniaturas danificadas foram guardadas, `thumbnails_backup` diz onde. `orphan_thumbnails` diz onde ficaram as miniaturas de fotos sem original. O que não deu para ler vem em `skipped` |
 | `rookery rebuild` | Refaz as miniaturas e o índice da pesquisa |
 | `rookery backup <destino>` | Copia a biblioteca inteira |
 | `rookery restore <cópia>` | Volta a uma cópia |
