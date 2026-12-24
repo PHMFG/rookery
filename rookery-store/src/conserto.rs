@@ -10,7 +10,7 @@ use crate::biblioteca::{
 };
 use crate::conexao::{apagar_miniaturas, ensinar_funcoes, usar_sozinho};
 use crate::copia::{guardar_o_atual, guardar_o_danificado, melhor_copia, trocar_banco, voltar_a};
-use crate::exame::{Exame, Problema, Rigor, examinar_sem_travar};
+use crate::exame::{Exame, Problema, Rigor, examinar_sem_travar, miniaturas_presentes};
 use crate::historico::Registro;
 use crate::leitura::Acao;
 use crate::paralelo::{Progresso, em_paralelo};
@@ -66,7 +66,7 @@ pub fn consertar(
             voltar_a(pasta, copia)?;
         }
     }
-    if exame.problemas.contains(&Problema::MiniaturasDanificadas) {
+    if miniaturas_presentes(pasta).is_none() {
         apagar_miniaturas(pasta)?;
     }
     let mut biblioteca =

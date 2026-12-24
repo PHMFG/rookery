@@ -332,7 +332,7 @@ fn conferir_miniaturas(
         .collect())
 }
 
-fn miniaturas_presentes(pasta: &Path) -> Option<HashSet<Impressao>> {
+pub(crate) fn miniaturas_presentes(pasta: &Path) -> Option<HashSet<Impressao>> {
     let caminho = caminho_das_miniaturas(pasta);
     if !caminho.is_file() {
         return Some(HashSet::new());

@@ -5,12 +5,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
-use comum::{abrir, arquivos, guardar_texto, pasta, texto};
+use comum::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
 use rookery_store::{
     Autor, Biblioteca, Conserto, Efeito, Erro, ItemId, Leitor, Problema, Rigor, consertar, em_uso,
     examinar, restaurar,
 };
 use rusqlite::Connection;
+use tempfile::TempDir;
 
 fn conserto(raiz: &Path) -> Result<Conserto, Erro> {
     consertar(raiz, Autor::manutencao("teste"), Efeito::Gravar, &|_, _| {})
@@ -100,6 +101,60 @@ fn banco_danificado_e_guardado_com_o_que_ainda_estava_no_diario() {
         "o diário com as últimas mudanças foi apagado sem cópia: {:?}",
         arquivos(&queda.join("copias"))
     );
+}
+
+fn banco_ilegivel(raiz: &Path) {
+    fs::write(raiz.join("rookery.db"), [3; 60_000]).expect("o teste prepara o que precisa");
+}
+
+fn com_foto() -> TempDir {
+    let (dentro, fora) = (pasta(), pasta());
+    abrir(dentro.path())
+        .guardar(&imagem(fora.path(), "foto.png", [10, 20, 200]))
+        .expect("o teste prepara o que precisa");
+    dentro
+}
+
+fn quantas_miniaturas(raiz: &Path) -> u32 {
+    Connection::open(raiz.join("miniaturas.db"))
+        .and_then(|conexao| {
+            conexao.query_row("SELECT count(*) FROM miniatura", [], |linha| linha.get(0))
+        })
+        .expect("as miniaturas podem ser lidas")
+}
+
+#[test]
+fn banco_e_miniaturas_danificados_juntos_se_consertam_de_uma_vez() {
+    for (onde, bytes) in [("no cabeçalho", 0), ("no meio", 4_096)] {
+        let dentro = com_foto();
+        let raiz = dentro.path();
+        banco_ilegivel(raiz);
+        let miniaturas = raiz.join("miniaturas.db");
+        let mut conteudo = fs::read(&miniaturas).unwrap();
+        conteudo[bytes..].fill(9);
+        fs::write(&miniaturas, conteudo).unwrap();
+        let feito = conserto(raiz);
+        assert!(feito.is_ok(), "{onde}: {feito:?}");
+        assert_eq!(problemas(raiz), [], "{onde}");
+        assert_eq!(quantas_miniaturas(raiz), 1, "{onde}");
+    }
+}
+
+#[test]
+fn conserto_do_banco_nao_refaz_miniaturas_inteiras() {
+    let dentro = com_foto();
+    let raiz = dentro.path();
+    abrir(raiz).copiar_o_dia().unwrap();
+    let marca = |sql: &str| {
+        Connection::open(raiz.join("miniaturas.db"))
+            .unwrap()
+            .execute(sql, [])
+            .unwrap()
+    };
+    marca("UPDATE miniatura SET dados = x'0102'");
+    banco_ilegivel(raiz);
+    conserto(raiz).unwrap();
+    assert_eq!(marca("DELETE FROM miniatura WHERE dados = x'0102'"), 1);
 }
 
 fn copiar_pasta(de: &Path, para: &Path) {
