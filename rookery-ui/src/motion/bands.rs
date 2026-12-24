@@ -1,132 +1,132 @@
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Celula {
-    pub coluna: usize,
-    pub linha: usize,
+pub(crate) struct GridCell {
+    pub column: usize,
+    pub row: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Faixa {
-    pub coluna: usize,
-    pub linha: usize,
-    pub colunas: usize,
-    pub linhas: usize,
+pub(crate) struct Band {
+    pub column: usize,
+    pub row: usize,
+    pub columns: usize,
+    pub rows: usize,
 }
 
 #[cfg(test)]
-fn juntar((colunas, linhas): (usize, usize), acesa: impl Fn(Celula) -> bool) -> Vec<Faixa> {
-    juntar_na_janela(0..colunas, 0..linhas, acesa)
+fn add_range((columns, rows): (usize, usize), lit: impl Fn(GridCell) -> bool) -> Vec<Band> {
+    merge_into_window(0..columns, 0..rows, lit)
 }
 
-pub(crate) fn juntar_na_janela(
-    colunas: Range<usize>,
-    linhas: Range<usize>,
-    acesa: impl Fn(Celula) -> bool,
-) -> Vec<Faixa> {
-    if colunas.is_empty() || linhas.is_empty() {
+pub(crate) fn merge_into_window(
+    columns: Range<usize>,
+    rows: Range<usize>,
+    lit: impl Fn(GridCell) -> bool,
+) -> Vec<Band> {
+    if columns.is_empty() || rows.is_empty() {
         return Vec::new();
     }
-    let mut prontas = Vec::new();
-    let mut abertas: Vec<Faixa> = Vec::new();
-    for linha in linhas {
-        let mut seguem = Vec::with_capacity(abertas.len());
-        let mut acima = abertas.into_iter().peekable();
-        for trecho in trechos(colunas.clone(), linha, &acesa) {
-            while let Some(passada) = acima.next_if(|faixa| faixa.coluna < trecho.coluna) {
-                prontas.push(passada);
+    let mut ready = Vec::new();
+    let mut open_bands: Vec<Band> = Vec::new();
+    for row in rows {
+        let mut still_open = Vec::with_capacity(open_bands.len());
+        let mut above = open_bands.into_iter().peekable();
+        for span in runs(columns.clone(), row, &lit) {
+            while let Some(previous) = above.next_if(|band| band.column < span.column) {
+                ready.push(previous);
             }
-            let continua = acima
-                .next_if(|faixa| faixa.coluna == trecho.coluna && faixa.colunas == trecho.colunas);
-            seguem.push(match continua {
-                Some(faixa) => Faixa {
-                    linhas: faixa.linhas + 1,
-                    ..faixa
+            let continues =
+                above.next_if(|band| band.column == span.column && band.columns == span.columns);
+            still_open.push(match continues {
+                Some(band) => Band {
+                    rows: band.rows + 1,
+                    ..band
                 },
-                None => trecho,
+                None => span,
             });
         }
-        prontas.extend(acima);
-        abertas = seguem;
+        ready.extend(above);
+        open_bands = still_open;
     }
-    prontas.extend(abertas);
-    prontas
+    ready.extend(open_bands);
+    ready
 }
 
-fn trechos(
-    colunas: Range<usize>,
-    linha: usize,
-    acesa: &impl Fn(Celula) -> bool,
-) -> impl Iterator<Item = Faixa> {
-    let mut coluna = colunas.start;
-    let fim = colunas.end;
+fn runs(
+    columns: Range<usize>,
+    row: usize,
+    lit: &impl Fn(GridCell) -> bool,
+) -> impl Iterator<Item = Band> {
+    let mut column = columns.start;
+    let end = columns.end;
     std::iter::from_fn(move || {
-        while coluna < fim && !acesa(Celula { coluna, linha }) {
-            coluna += 1;
+        while column < end && !lit(GridCell { column, row }) {
+            column += 1;
         }
-        let inicio = coluna;
-        while coluna < fim && acesa(Celula { coluna, linha }) {
-            coluna += 1;
+        let start = column;
+        while column < end && lit(GridCell { column, row }) {
+            column += 1;
         }
-        (coluna > inicio).then(|| Faixa {
-            coluna: inicio,
-            linha,
-            colunas: coluna - inicio,
-            linhas: 1,
+        (column > start).then(|| Band {
+            column: start,
+            row,
+            columns: column - start,
+            rows: 1,
         })
     })
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn cobertas(faixas: &[Faixa], celula: Celula) -> usize {
-        faixas
+    fn coverage(bands: &[Band], cell: GridCell) -> usize {
+        bands
             .iter()
-            .filter(|faixa| {
-                (faixa.coluna..faixa.coluna + faixa.colunas).contains(&celula.coluna)
-                    && (faixa.linha..faixa.linha + faixa.linhas).contains(&celula.linha)
+            .filter(|band| {
+                (band.column..band.column + band.columns).contains(&cell.column)
+                    && (band.row..band.row + band.rows).contains(&cell.row)
             })
             .count()
     }
 
     #[test]
-    fn area_cheia_vira_um_retangulo_so() {
+    fn a_full_area_becomes_a_single_rectangle() {
         assert_eq!(
-            juntar((320, 200), |_| true),
-            [Faixa {
-                coluna: 0,
-                linha: 0,
-                colunas: 320,
-                linhas: 200
+            add_range((320, 200), |_| true),
+            [Band {
+                column: 0,
+                row: 0,
+                columns: 320,
+                rows: 200
             }]
         );
-        assert!(juntar((320, 200), |_| false).is_empty());
+        assert!(add_range((320, 200), |_| false).is_empty());
     }
 
     #[test]
-    fn cada_celula_acesa_e_coberta_uma_vez_so() {
-        let desenhos: [fn(Celula) -> bool; 4] = [
-            |celula| (celula.coluna + celula.linha).is_multiple_of(2),
-            |celula| celula.coluna * 3 > celula.linha * 2 && celula.coluna != 5,
-            |celula| celula.linha == 3 || celula.coluna == 4,
-            |celula| (celula.coluna * 7 + celula.linha * 5) % 11 < 6,
+    fn each_lit_cell_is_covered_only_once() {
+        let drawings: [fn(GridCell) -> bool; 4] = [
+            |cell| (cell.column + cell.row).is_multiple_of(2),
+            |cell| cell.column * 3 > cell.row * 2 && cell.column != 5,
+            |cell| cell.row == 3 || cell.column == 4,
+            |cell| (cell.column * 7 + cell.row * 5) % 11 < 6,
         ];
-        for acesa in desenhos {
-            let faixas = juntar((13, 9), acesa);
-            for linha in 0..9 {
-                for coluna in 0..13 {
-                    let celula = Celula { coluna, linha };
-                    assert_eq!(cobertas(&faixas, celula), usize::from(acesa(celula)));
+        for lit in drawings {
+            let bands = add_range((13, 9), lit);
+            for row in 0..9 {
+                for column in 0..13 {
+                    let cell = GridCell { column, row };
+                    assert_eq!(coverage(&bands, cell), usize::from(lit(cell)));
                 }
             }
         }
     }
 
     #[test]
-    fn meia_area_lisa_nao_multiplica_os_retangulos() {
-        let faixas = juntar((320, 200), |celula| celula.linha < 100);
-        assert_eq!(faixas.len(), 1);
+    fn half_a_plain_area_does_not_multiply_the_rectangles() {
+        let bands = add_range((320, 200), |cell| cell.row < 100);
+        assert_eq!(bands.len(), 1);
     }
 }

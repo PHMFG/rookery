@@ -6,276 +6,276 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::{Estado, Peca, Uso};
-use crate::icon::Icone;
-use crate::keyboard::{Fechar, Sentido, vizinho};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::background::Tons;
-use crate::motion::clock::agora;
-use crate::motion::entrance::surgir;
-use crate::popup_menu::{Rolavel, comeca_com, cortina, linha_da_lista};
-use crate::unfold::{Desdobra, superficie};
-use crate::warning::Alerta;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::{Availability, ControlParts, State};
+use crate::icon::Icon;
+use crate::keyboard::{Close, Direction, neighbor};
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::background::Tones;
+use crate::motion::clock::now;
+use crate::motion::entrance::fade_in;
+use crate::popup_menu::{Scrollable, list_row, scrim, starts_with};
+use crate::unfold::{Unfold, surface};
+use crate::warning::Warning;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Escolheu(pub usize);
+pub struct Chosen(pub usize);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Lista {
-    Fechada,
-    Aberta { destaque: Option<usize> },
+enum List {
+    Closed,
+    Open { highlight: Option<usize> },
 }
 
-pub struct Seletor {
-    nome: SharedString,
-    exemplo: SharedString,
-    opcoes: Vec<SharedString>,
-    escolhida: Option<usize>,
-    lista: Lista,
-    alerta: Alerta,
-    desdobra: Desdobra,
-    uso: Uso,
-    foco: FocusHandle,
-    foco_da_lista: FocusHandle,
+pub struct Select {
+    name: SharedString,
+    placeholder: SharedString,
+    options: Vec<SharedString>,
+    chosen: Option<usize>,
+    list: List,
+    warning: Warning,
+    unfold: Unfold,
+    availability: Availability,
+    focus: FocusHandle,
+    list_focus: FocusHandle,
 }
 
-impl EventEmitter<Escolheu> for Seletor {}
+impl EventEmitter<Chosen> for Select {}
 
-impl Focusable for Seletor {
+impl Focusable for Select {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl Seletor {
-    pub fn novo(
-        nome: impl Into<SharedString>,
-        opcoes: impl IntoIterator<Item = impl Into<SharedString>>,
+impl Select {
+    pub fn new(
+        name: impl Into<SharedString>,
+        options: impl IntoIterator<Item = impl Into<SharedString>>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
-            nome: nome.into(),
-            exemplo: "Escolher".into(),
-            opcoes: opcoes.into_iter().map(Into::into).collect(),
-            escolhida: None,
-            lista: Lista::Fechada,
-            alerta: Alerta::default(),
-            desdobra: Desdobra::pronta(),
-            uso: Uso::Livre,
-            foco: cx.focus_handle().tab_stop(true),
-            foco_da_lista: cx.focus_handle(),
+            name: name.into(),
+            placeholder: "Escolher".into(),
+            options: options.into_iter().map(Into::into).collect(),
+            chosen: None,
+            list: List::Closed,
+            warning: Warning::default(),
+            unfold: Unfold::ready(),
+            availability: Availability::Enabled,
+            focus: cx.focus_handle().tab_stop(true),
+            list_focus: cx.focus_handle(),
         }
     }
 
-    pub fn exemplo(mut self, exemplo: impl Into<SharedString>) -> Self {
-        self.exemplo = exemplo.into();
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
         self
     }
 
-    pub fn escolhida(&self) -> Option<usize> {
-        self.escolhida
+    pub fn chosen(&self) -> Option<usize> {
+        self.chosen
     }
 
-    pub fn escolher(&mut self, indice: Option<usize>, cx: &mut Context<Self>) {
-        self.escolhida = indice.filter(|indice| *indice < self.opcoes.len());
+    pub fn choose(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
+        self.chosen = index.filter(|index| *index < self.options.len());
         cx.notify();
     }
 
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>) {
-        self.alerta.trocar(erro, cx);
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
+        self.warning.set(error, cx);
         cx.notify();
     }
 
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.uso = Uso::Desativado(motivo.into());
-        self.lista = Lista::Fechada;
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.availability = Availability::Disabled(reason.into());
+        self.list = List::Closed;
         cx.notify();
     }
 
-    pub fn ativar(&mut self, cx: &mut Context<Self>) {
-        self.uso = Uso::Livre;
+    pub fn enable(&mut self, cx: &mut Context<Self>) {
+        self.availability = Availability::Enabled;
         cx.notify();
     }
 
-    fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        self.lista = Lista::Aberta {
-            destaque: self.escolhida.or(Some(0)),
+    fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.list = List::Open {
+            highlight: self.chosen.or(Some(0)),
         };
-        self.desdobra = Desdobra::da_mao(janela, cx);
-        self.foco_da_lista.focus(janela, cx);
+        self.unfold = Unfold::from_pointer(window, cx);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 
-    fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        self.lista = Lista::Fechada;
-        self.foco.focus(janela, cx);
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.list = List::Closed;
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
-    fn alternar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        match self.lista {
-            Lista::Fechada => self.abrir(janela, cx),
-            Lista::Aberta { .. } => self.fechar(janela, cx),
+    fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.list {
+            List::Closed => self.open(window, cx),
+            List::Open { .. } => self.close(window, cx),
         }
     }
 
-    fn confirmar(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
-        self.escolher(Some(indice), cx);
-        self.fechar(janela, cx);
-        cx.emit(Escolheu(indice));
+    fn confirm(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose(Some(index), cx);
+        self.close(window, cx);
+        cx.emit(Chosen(index));
     }
 
-    fn destacar(&mut self, destaque: Option<usize>, cx: &mut Context<Self>) {
-        if self.lista != (Lista::Aberta { destaque }) {
-            self.lista = Lista::Aberta { destaque };
+    fn set_highlight(&mut self, highlight: Option<usize>, cx: &mut Context<Self>) {
+        if self.list != (List::Open { highlight }) {
+            self.list = List::Open { highlight };
             cx.notify();
         }
     }
 
-    fn teclar_fechado(
+    fn press_key_while_closed(
         &mut self,
-        evento: &KeyDownEvent,
-        janela: &mut Window,
+        event: &KeyDownEvent,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let abre = matches!(evento.keystroke.key.as_str(), "up" | "down");
-        if abre && self.lista == Lista::Fechada && !evento.keystroke.modifiers.modified() {
-            self.abrir(janela, cx);
+        let opens = matches!(event.keystroke.key.as_str(), "up" | "down");
+        if opens && self.list == List::Closed && !event.keystroke.modifiers.modified() {
+            self.open(window, cx);
             cx.stop_propagation();
         }
     }
 
-    fn teclar_aberto(
+    fn press_key_while_open(
         &mut self,
-        evento: &KeyDownEvent,
-        janela: &mut Window,
+        event: &KeyDownEvent,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Lista::Aberta { destaque } = self.lista else {
+        let List::Open { highlight } = self.list else {
             return;
         };
-        if evento.keystroke.modifiers.modified() {
+        if event.keystroke.modifiers.modified() {
             return;
         }
-        let total = self.opcoes.len();
-        let todas = |_| true;
-        match evento.keystroke.key.as_str() {
-            "down" => self.destacar(vizinho(destaque, Sentido::Seguinte, total, todas), cx),
-            "up" => self.destacar(vizinho(destaque, Sentido::Anterior, total, todas), cx),
-            "home" => self.destacar(vizinho(None, Sentido::Seguinte, total, todas), cx),
-            "end" => self.destacar(vizinho(None, Sentido::Anterior, total, todas), cx),
+        let total = self.options.len();
+        let all = |_| true;
+        match event.keystroke.key.as_str() {
+            "down" => self.set_highlight(neighbor(highlight, Direction::Next, total, all), cx),
+            "up" => self.set_highlight(neighbor(highlight, Direction::Previous, total, all), cx),
+            "home" => self.set_highlight(neighbor(None, Direction::Next, total, all), cx),
+            "end" => self.set_highlight(neighbor(None, Direction::Previous, total, all), cx),
             "enter" | "space" => {
-                if let Some(destaque) = destaque {
-                    self.confirmar(destaque, janela, cx);
+                if let Some(highlight) = highlight {
+                    self.confirm(highlight, window, cx);
                 }
             }
-            letra => {
-                let achada = vizinho(destaque, Sentido::Seguinte, total, |indice| {
-                    comeca_com(&self.opcoes[indice], letra)
+            letter => {
+                let found = neighbor(highlight, Direction::Next, total, |index| {
+                    starts_with(&self.options[index], letter)
                 });
-                if achada.is_some() {
-                    self.destacar(achada, cx);
+                if found.is_some() {
+                    self.set_highlight(found, cx);
                 }
             }
         }
         cx.stop_propagation();
     }
 
-    fn lista_aberta(
+    fn open_list(
         &self,
-        destaque: Option<usize>,
-        janela: &Window,
+        highlight: Option<usize>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let limite = janela.viewport_size().height - px(2.0 * space::S8);
-        let (desdobra, agora) = (self.desdobra, agora(cx));
-        desdobra.acompanhar(self.opcoes.len(), janela, cx);
-        let opcoes: Vec<_> = self
-            .opcoes
+        let limit = window.viewport_size().height - px(2.0 * space::S8);
+        let (unfold, now) = (self.unfold, now(cx));
+        unfold.follow(self.options.len(), window, cx);
+        let options: Vec<_> = self
+            .options
             .iter()
             .enumerate()
-            .map(|(indice, opcao)| {
-                let escolhida = self.escolhida == Some(indice);
-                let cor = cx.tema().accent_text;
-                let conteudo = div()
+            .map(|(index, option)| {
+                let chosen = self.chosen == Some(index);
+                let color = cx.theme().accent_text;
+                let content = div()
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .items_center()
                     .gap(px(space::S4))
-                    .child(if escolhida {
-                        Icone::Certo.desenhar(cor).into_any_element()
+                    .child(if chosen {
+                        Icon::Check.draw(color).into_any_element()
                     } else {
                         div().flex_none().size(px(height::ICON)).into_any_element()
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(opcao.clone()));
-                linha_da_lista(
-                    ("opcao", indice),
+                    .child(div().flex_1().min_w_0().truncate().child(option.clone()));
+                list_row(
+                    ("opcao", index),
                     Role::ListBoxOption,
-                    opcao.clone(),
-                    Estado::from(destaque == Some(indice)),
+                    option.clone(),
+                    State::from(highlight == Some(index)),
                     cx,
                 )
-                .aria_selected(escolhida)
-                .child(surgir(conteudo, desdobra.chegada_da_linha(indice, agora)))
-                .on_mouse_move(cx.listener(move |seletor, _, _, cx| {
-                    seletor.destacar(Some(indice), cx);
+                .aria_selected(chosen)
+                .child(fade_in(content, unfold.row_arrival(index, now)))
+                .on_mouse_move(cx.listener(move |select, _, _, cx| {
+                    select.set_highlight(Some(index), cx);
                 }))
-                .on_click(cx.listener(move |seletor, _, janela, cx| {
-                    seletor.confirmar(indice, janela, cx);
+                .on_click(cx.listener(move |select, _, window, cx| {
+                    select.confirm(index, window, cx);
                 }))
                 .into_any_element()
             })
             .collect();
-        superficie(desdobra, cx)
+        surface(unfold, cx)
             .id("lista")
             .role(Role::ListBox)
-            .aria_label(self.nome.clone())
-            .track_focus(&self.foco_da_lista)
+            .aria_label(self.name.clone())
+            .track_focus(&self.list_focus)
             .w_full()
-            .max_h(limite)
-            .on_key_down(cx.listener(Self::teclar_aberto))
-            .on_action(cx.listener(|seletor, _: &Fechar, janela, cx| {
-                seletor.fechar(janela, cx);
+            .max_h(limit)
+            .on_key_down(cx.listener(Self::press_key_while_open))
+            .on_action(cx.listener(|select, _: &Close, window, cx| {
+                select.close(window, cx);
             }))
-            .child(Rolavel::novo("opcoes", opcoes))
+            .child(Scrollable::new("opcoes", options))
     }
 }
 
-impl Render for Seletor {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
-        let escolhida = self.escolhida.map(|indice| self.opcoes[indice].clone());
-        let cor = match escolhida {
-            Some(_) => tema.text.strong,
-            None => tema.text.weak,
+impl Render for Select {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let chosen = self.chosen.map(|index| self.options[index].clone());
+        let color = match chosen {
+            Some(_) => theme.text.strong,
+            None => theme.text.weak,
         };
-        let mostrado = escolhida.clone().unwrap_or_else(|| self.exemplo.clone());
-        let aberto = self.lista != Lista::Fechada;
-        let livre = self.uso.livre();
-        let gatilho = Peca::nova(
+        let shown = chosen.clone().unwrap_or_else(|| self.placeholder.clone());
+        let is_open = self.list != List::Closed;
+        let enabled = self.availability.is_enabled();
+        let trigger = ControlParts::new(
             "seletor",
             Role::ComboBox,
-            self.nome.clone(),
+            self.name.clone(),
             radius::CONTROL,
         )
-        .tons(Tons {
-            repouso: Some(tema.background.control),
-            hover: Some(tema.background.control_hover),
-            bicada: Some(tema.background.control),
+        .tones(Tones {
+            rest: Some(theme.background.control),
+            hover: Some(theme.background.control_hover),
+            peck: Some(theme.background.control),
         })
-        .montar_com_foco(
-            com_estilo(div(), text::BODY_MEDIUM),
-            &self.uso,
-            &self.foco,
-            janela,
+        .build_with_focus(
+            with_style(div(), text::BODY_MEDIUM),
+            &self.availability,
+            &self.focus,
+            window,
             cx,
         )
-        .aria_value(mostrado.clone())
-        .aria_expanded(aberto)
-        .when_some(self.alerta.frase(), |gatilho, erro| {
-            gatilho.aria_description(erro)
+        .aria_value(shown.clone())
+        .aria_expanded(is_open)
+        .when_some(self.warning.phrase(), |trigger, error| {
+            trigger.aria_description(error)
         })
         .flex()
         .items_center()
@@ -290,31 +290,31 @@ impl Render for Seletor {
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_color(tinta(cor))
-                .child(mostrado),
+                .text_color(to_hsla(color))
+                .child(shown),
         )
-        .child(Icone::Baixo.desenhar(tema.text.medium))
-        .when(livre, |gatilho| {
-            gatilho
-                .on_key_down(cx.listener(Self::teclar_fechado))
-                .on_click(cx.listener(|seletor, _, janela, cx| seletor.alternar(janela, cx)))
+        .child(Icon::Down.draw(theme.text.medium))
+        .when(enabled, |trigger| {
+            trigger
+                .on_key_down(cx.listener(Self::press_key_while_closed))
+                .on_click(cx.listener(|select, _, window, cx| select.toggle(window, cx)))
         });
-        let raiz = div()
+        let root = div()
             .relative()
             .w_full()
-            .child(gatilho.children(self.alerta.contorno(radius::CONTROL)));
-        let raiz = match self.lista {
-            Lista::Fechada => raiz,
-            Lista::Aberta { destaque } => {
-                let lista = self.lista_aberta(destaque, janela, cx);
-                let seletor = cx.entity();
-                raiz.child(cortina(Camada::Menu, move |janela, cx| {
-                    seletor.update(cx, |seletor, cx| seletor.fechar(janela, cx));
+            .child(trigger.children(self.warning.outline(radius::CONTROL)));
+        let root = match self.list {
+            List::Closed => root,
+            List::Open { highlight } => {
+                let list = self.open_list(highlight, window, cx);
+                let select = cx.entity();
+                root.child(scrim(Layer::PopupMenu, move |window, cx| {
+                    select.update(cx, |select, cx| select.close(window, cx));
                 }))
-                .child(suspender(
-                    lista,
-                    Posicao::AbaixoComAMesmaLargura,
-                    Camada::Menu,
+                .child(suspend(
+                    list,
+                    Placement::BelowSameWidth,
+                    Layer::PopupMenu,
                 ))
             }
         };
@@ -323,7 +323,7 @@ impl Render for Seletor {
             .flex_col()
             .gap(px(space::S4))
             .w_full()
-            .child(raiz)
-            .children(self.alerta.legenda(janela, cx))
+            .child(root)
+            .children(self.warning.caption(window, cx))
     }
 }

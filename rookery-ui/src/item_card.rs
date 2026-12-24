@@ -6,198 +6,198 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::card_frame::EscolhaDoCartao;
-use crate::control::{Estado, Peca, Uso, alca, parte};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::card_frame::CardChoice;
+use crate::control::{Availability, ControlParts, State, handle, part};
 use crate::size;
 
-const GRUPO: &str = "cartao";
+const GROUP: &str = "cartao";
 
-type Acao = Box<dyn Fn(&mut Window, &mut App)>;
-type AoEscolher = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type Callback = Box<dyn Fn(&mut Window, &mut App)>;
+type OnChoose = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct CartaoDeItem {
+pub struct ItemCard {
     id: ElementId,
-    nome: SharedString,
-    formato: SharedString,
-    foto: AnyElement,
-    selo: Option<SharedString>,
-    estado: Estado,
-    acoes: Vec<AnyElement>,
-    ao_escolher: Option<AoEscolher>,
-    ao_abrir: Option<Acao>,
+    name: SharedString,
+    format: SharedString,
+    photo: AnyElement,
+    badge: Option<SharedString>,
+    state: State,
+    actions: Vec<AnyElement>,
+    on_choose: Option<OnChoose>,
+    on_open: Option<Callback>,
 }
 
-impl CartaoDeItem {
-    pub fn novo(
+impl ItemCard {
+    pub fn new(
         id: impl Into<ElementId>,
-        nome: impl Into<SharedString>,
-        formato: impl Into<SharedString>,
-        foto: impl IntoElement,
+        name: impl Into<SharedString>,
+        format: impl Into<SharedString>,
+        photo: impl IntoElement,
     ) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            formato: formato.into(),
-            foto: foto.into_any_element(),
-            selo: None,
-            estado: Estado::Comum,
-            acoes: Vec::new(),
-            ao_escolher: None,
-            ao_abrir: None,
+            name: name.into(),
+            format: format.into(),
+            photo: photo.into_any_element(),
+            badge: None,
+            state: State::Normal,
+            actions: Vec::new(),
+            on_choose: None,
+            on_open: None,
         }
     }
 
-    pub fn selo(mut self, selo: impl Into<SharedString>) -> Self {
-        self.selo = Some(selo.into());
+    pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
+        self.badge = Some(badge.into());
         self
     }
 
-    pub fn estado(mut self, estado: Estado) -> Self {
-        self.estado = estado;
+    pub fn state(mut self, state: State) -> Self {
+        self.state = state;
         self
     }
 
-    pub fn acao(mut self, botao: impl IntoElement) -> Self {
-        self.acoes.push(botao.into_any_element());
+    pub fn action(mut self, button: impl IntoElement) -> Self {
+        self.actions.push(button.into_any_element());
         self
     }
 
-    pub fn ao_escolher(
+    pub fn on_choose(
         mut self,
-        acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_escolher = Some(Box::new(acao));
+        self.on_choose = Some(Box::new(action));
         self
     }
 
-    pub fn ao_abrir(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.ao_abrir = Some(Box::new(acao));
+    pub fn on_open(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Box::new(action));
         self
     }
 }
 
-fn pede_para_abrir(clique: &ClickEvent) -> bool {
-    match clique {
-        ClickEvent::Keyboard(tecla) => tecla.button == KeyboardButton::Enter,
-        ClickEvent::Mouse(_) | ClickEvent::Touch(_) => clique.click_count() == 2,
+fn asks_to_open(click: &ClickEvent) -> bool {
+    match click {
+        ClickEvent::Keyboard(key) => key.button == KeyboardButton::Enter,
+        ClickEvent::Mouse(_) | ClickEvent::Touch(_) => click.click_count() == 2,
     }
 }
 
-pub(crate) fn selo(dizer: impl IntoElement, cx: &App) -> Div {
-    let tema = cx.tema();
-    com_estilo(div(), text::LABEL_SMALL)
+pub(crate) fn badge(describe: impl IntoElement, cx: &App) -> Div {
+    let theme = cx.theme();
+    with_style(div(), text::LABEL_SMALL)
         .flex()
         .flex_none()
         .items_center()
         .h(px(height::CHIP))
         .px(px(space::S8))
         .rounded(px(radius::CELL))
-        .bg(tinta(tema.badge.background))
-        .text_color(tinta(tema.badge.text))
-        .child(dizer)
+        .bg(to_hsla(theme.badge.background))
+        .text_color(to_hsla(theme.badge.text))
+        .child(describe)
 }
 
-pub(crate) fn barra_de_acoes(cx: &App) -> Div {
+pub(crate) fn action_bar(cx: &App) -> Div {
     div()
         .flex()
         .flex_none()
         .gap(px(space::S2))
         .p(px(space::S2))
         .rounded(px(radius::CONTROL))
-        .bg(tinta(cx.tema().background.floating))
+        .bg(to_hsla(cx.theme().background.floating))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
-pub(crate) fn canto_de_cima(selo: Option<AnyElement>, acoes: Option<AnyElement>) -> Div {
-    let depois_da_marca = 2.0 * size::RECUO_DO_CANTO + height::CHIP;
+pub(crate) fn top_corner(badge: Option<AnyElement>, actions: Option<AnyElement>) -> Div {
+    let after_the_mark = 2.0 * size::CORNER_INSET + height::CHIP;
     div()
         .absolute()
-        .top(px(size::RECUO_DO_CANTO))
-        .right(px(size::RECUO_DO_CANTO))
-        .left(px(depois_da_marca))
+        .top(px(size::CORNER_INSET))
+        .right(px(size::CORNER_INSET))
+        .left(px(after_the_mark))
         .flex()
         .flex_wrap_reverse()
         .justify_end()
         .items_end()
         .gap(px(space::S4))
-        .children(acoes)
-        .children(selo)
+        .children(actions)
+        .children(badge)
 }
 
-impl RenderOnce for CartaoDeItem {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let foco = alca(&self.id, janela, cx);
-        let com_teclado = janela.last_input_was_keyboard() && foco.contains_focused(janela, cx);
-        let ativo = self.estado == Estado::Ativo;
-        let cor_do_nome = if ativo {
-            tema.accent_text
+impl RenderOnce for ItemCard {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let focus = handle(&self.id, window, cx);
+        let by_keyboard = window.last_input_was_keyboard() && focus.contains_focused(window, cx);
+        let active = self.state == State::Active;
+        let name_color = if active {
+            theme.accent_text
         } else {
-            tema.text.strong
+            theme.text.strong
         };
-        let foto = div()
+        let photo = div()
             .relative()
             .w_full()
             .rounded(px(radius::CONTROL))
-            .child(self.foto)
-            .child(EscolhaDoCartao::nova(parte(&self.id, "escolha"), ativo))
-            .child(canto_de_cima(
-                self.selo.map(|texto| selo(texto, cx).into_any_element()),
-                (!self.acoes.is_empty()).then(|| {
-                    barra_de_acoes(cx)
-                        .when(!com_teclado, |acoes| {
-                            acoes
+            .child(self.photo)
+            .child(CardChoice::new(part(&self.id, "escolha"), active))
+            .child(top_corner(
+                self.badge.map(|text| badge(text, cx).into_any_element()),
+                (!self.actions.is_empty()).then(|| {
+                    action_bar(cx)
+                        .when(!by_keyboard, |actions| {
+                            actions
                                 .invisible()
-                                .group_hover(GRUPO, |acoes| acoes.visible())
+                                .group_hover(GROUP, |actions| actions.visible())
                         })
-                        .children(self.acoes)
+                        .children(self.actions)
                         .into_any_element()
                 }),
             ));
-        let legenda = com_estilo(div(), text::LABEL_SMALL)
+        let caption = with_style(div(), text::LABEL_SMALL)
             .flex()
             .gap(px(space::S8))
             .justify_between()
-            .h(px(size::ALTURA_DA_LEGENDA))
+            .h(px(size::CAPTION_HEIGHT))
             .child(
                 div()
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis_middle()
-                    .text_color(tinta(cor_do_nome))
-                    .child(self.nome.clone()),
+                    .text_color(to_hsla(name_color))
+                    .child(self.name.clone()),
             )
             .child(
                 div()
                     .flex_none()
-                    .text_color(tinta(tema.text.weak))
-                    .child(self.formato.clone()),
+                    .text_color(to_hsla(theme.text.weak))
+                    .child(self.format.clone()),
             );
-        let (ao_escolher, ao_abrir) = (self.ao_escolher, self.ao_abrir);
-        Peca::nova(
+        let (on_choose, on_open) = (self.on_choose, self.on_open);
+        ControlParts::new(
             self.id,
             Role::ListItem,
-            format!("{}, {}", self.nome, self.formato),
+            format!("{}, {}", self.name, self.format),
             radius::CONTROL,
         )
-        .montar_com_foco(div(), &Uso::Livre, &foco, janela, cx)
-        .group(GRUPO)
-        .aria_selected(ativo)
+        .build_with_focus(div(), &Availability::Enabled, &focus, window, cx)
+        .group(GROUP)
+        .aria_selected(active)
         .flex()
         .flex_col()
         .gap(px(space::S4))
-        .child(foto)
-        .child(legenda)
-        .on_click(move |clique, janela, cx| {
-            if pede_para_abrir(clique) {
-                if let Some(abrir) = &ao_abrir {
-                    abrir(janela, cx);
+        .child(photo)
+        .child(caption)
+        .on_click(move |click, window, cx| {
+            if asks_to_open(click) {
+                if let Some(open) = &on_open {
+                    open(window, cx);
                 }
-            } else if let Some(escolher) = &ao_escolher {
-                escolher(clique, janela, cx);
+            } else if let Some(select) = &on_choose {
+                select(click, window, cx);
             }
         })
     }

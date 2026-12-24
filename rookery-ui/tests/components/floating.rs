@@ -5,403 +5,408 @@ use gpui::{
     TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_ui::{
-    Aviso, Avisos, Botao, Campo, ComMenu, Dialogo, Entrada, Escolheu, ItemDeMenu, Menu, Natureza,
-    Resposta, Seletor,
+    Button, Chosen, Dialog, DialogAnswer, Intent, MenuAnchor, MenuCommand, MenuEntry, Notice,
+    Notices, PopupMenu, Select, TextField,
 };
 
 use crate::support::{
-    Diario, arvore, arvore_do_ultimo_quadro, clicar, montar, montar_sem_leitor, quadros_pedidos,
-    teclar,
+    EventLog, build, build_without_reader, click, last_frame_tree, press_key, requested_frames,
+    tree,
 };
 
-fn entradas(diario: &Diario) -> Vec<Entrada> {
+fn entries(log: &EventLog) -> Vec<MenuEntry> {
     vec![
-        ItemDeMenu::novo("Abrir")
-            .atalho("↩")
-            .ao_escolher(diario.ao_agir("abriu"))
+        MenuCommand::new("Abrir")
+            .shortcut("↩")
+            .on_choose(log.on_action("abriu"))
             .into(),
-        ItemDeMenu::novo("Exportar")
-            .desativado("Escolha um item")
-            .ao_escolher(diario.ao_agir("exportou"))
+        MenuCommand::new("Exportar")
+            .disabled("Escolha um item")
+            .on_choose(log.on_action("exportou"))
             .into(),
-        ItemDeMenu::novo("Mover para")
+        MenuCommand::new("Mover para")
             .submenu([
-                ItemDeMenu::novo("Entrada")
-                    .ao_escolher(diario.ao_agir("moveu para a entrada"))
+                MenuCommand::new("Entrada")
+                    .on_choose(log.on_action("moveu para a entrada"))
                     .into(),
-                ItemDeMenu::novo("Arquivo")
-                    .ao_escolher(diario.ao_agir("moveu para o arquivo"))
+                MenuCommand::new("Arquivo")
+                    .on_choose(log.on_action("moveu para o arquivo"))
                     .into(),
             ])
             .into(),
-        Entrada::Divisor,
-        ItemDeMenu::novo("Apagar")
-            .natureza(Natureza::Apagar)
-            .ao_escolher(diario.ao_agir("apagou"))
+        MenuEntry::Divider,
+        MenuCommand::new("Apagar")
+            .intent(Intent::Destructive)
+            .on_choose(log.on_action("apagou"))
             .into(),
     ]
 }
 
-fn com_menu(cx: &mut TestAppContext) -> (Entity<Menu>, Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let mut guardado = None;
-    let itens = entradas(&diario);
-    let cx = montar(cx, |_, cx| {
-        let menu = cx.new(|cx| Menu::novo("Ações", itens, cx));
-        guardado = Some(menu.clone());
+fn with_popup_menu(
+    cx: &mut TestAppContext,
+) -> (Entity<PopupMenu>, EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let mut kept = None;
+    let items = entries(&log);
+    let cx = build(cx, |_, cx| {
+        let menu = cx.new(|cx| PopupMenu::new("Ações", items, cx));
+        kept = Some(menu.clone());
         Box::new(move |_, _| {
-            let gatilho = div()
+            let trigger = div()
                 .debug_selector(|| "gatilho".into())
-                .child(Botao::novo("g", "Ações do item").ao_clicar(Menu::alternador(&menu)));
-            ComMenu::novo(gatilho, &menu)
+                .child(Button::new("g", "Ações do item").on_click(PopupMenu::toggler(&menu)));
+            MenuAnchor::new(trigger, &menu)
         })
     });
-    (guardado.expect("o menu foi montado"), diario, cx)
+    (kept.expect("o menu foi montado"), log, cx)
 }
 
-fn aberto(menu: &Entity<Menu>, cx: &mut VisualTestContext) -> bool {
-    cx.update(|_, cx| menu.read(cx).aberto())
-}
-
-#[gpui::test]
-fn menu_abre_no_primeiro_item_pelo_teclado_e_devolve_o_foco(cx: &mut TestAppContext) {
-    let (menu, _, cx) = com_menu(cx);
-    teclar(cx, "tab enter");
-    assert_eq!(arvore(cx).nome_em_foco(), "Abrir");
-    teclar(cx, "escape");
-    assert!(!aberto(&menu, cx));
-    assert_eq!(arvore(cx).nome_em_foco(), "Ações do item");
+fn is_open(menu: &Entity<PopupMenu>, cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| menu.read(cx).is_open())
 }
 
 #[gpui::test]
-fn setas_pulam_o_desativado_e_o_divisor_e_enter_escolhe(cx: &mut TestAppContext) {
-    let (menu, diario, cx) = com_menu(cx);
-    teclar(cx, "tab enter down");
-    assert_eq!(arvore(cx).nome_em_foco(), "Mover para");
-    teclar(cx, "down");
-    assert_eq!(arvore(cx).nome_em_foco(), "Apagar");
-    teclar(cx, "down");
-    assert_eq!(arvore(cx).nome_em_foco(), "Abrir");
-    teclar(cx, "up enter");
-    assert_eq!(diario.fatos(), ["apagou"]);
-    assert!(!aberto(&menu, cx));
+fn menu_opens_on_the_first_item_from_the_keyboard_and_returns_focus(cx: &mut TestAppContext) {
+    let (menu, _, cx) = with_popup_menu(cx);
+    press_key(cx, "tab enter");
+    assert_eq!(tree(cx).focused_name(), "Abrir");
+    press_key(cx, "escape");
+    assert!(!is_open(&menu, cx));
+    assert_eq!(tree(cx).focused_name(), "Ações do item");
 }
 
 #[gpui::test]
-fn letra_leva_ao_item_e_a_ponta_responde_a_home_e_end(cx: &mut TestAppContext) {
-    let (_, _, cx) = com_menu(cx);
-    teclar(cx, "tab enter m");
-    assert_eq!(arvore(cx).nome_em_foco(), "Mover para");
-    teclar(cx, "end");
-    assert_eq!(arvore(cx).nome_em_foco(), "Apagar");
-    teclar(cx, "home");
-    assert_eq!(arvore(cx).nome_em_foco(), "Abrir");
+fn arrows_skip_the_disabled_one_and_the_divider_and_enter_chooses(cx: &mut TestAppContext) {
+    let (menu, log, cx) = with_popup_menu(cx);
+    press_key(cx, "tab enter down");
+    assert_eq!(tree(cx).focused_name(), "Mover para");
+    press_key(cx, "down");
+    assert_eq!(tree(cx).focused_name(), "Apagar");
+    press_key(cx, "down");
+    assert_eq!(tree(cx).focused_name(), "Abrir");
+    press_key(cx, "up enter");
+    assert_eq!(log.events(), ["apagou"]);
+    assert!(!is_open(&menu, cx));
 }
 
 #[gpui::test]
-fn submenu_abre_para_a_direita_e_esc_fecha_um_de_cada_vez(cx: &mut TestAppContext) {
-    let (menu, diario, cx) = com_menu(cx);
-    teclar(cx, "tab enter down right");
-    assert_eq!(arvore(cx).nome_em_foco(), "Entrada");
+fn letter_jumps_to_the_item_and_the_ends_respond_to_home_and_end(cx: &mut TestAppContext) {
+    let (_, _, cx) = with_popup_menu(cx);
+    press_key(cx, "tab enter m");
+    assert_eq!(tree(cx).focused_name(), "Mover para");
+    press_key(cx, "end");
+    assert_eq!(tree(cx).focused_name(), "Apagar");
+    press_key(cx, "home");
+    assert_eq!(tree(cx).focused_name(), "Abrir");
+}
+
+#[gpui::test]
+fn submenu_opens_to_the_right_and_esc_closes_one_at_a_time(cx: &mut TestAppContext) {
+    let (menu, log, cx) = with_popup_menu(cx);
+    press_key(cx, "tab enter down right");
+    assert_eq!(tree(cx).focused_name(), "Entrada");
     assert_eq!(
-        arvore(cx).no("MenuItem", "Mover para").expandido(),
+        tree(cx).node("MenuItem", "Mover para").expanded(),
         Some(true)
     );
-    teclar(cx, "escape");
-    assert!(aberto(&menu, cx));
-    assert_eq!(arvore(cx).nome_em_foco(), "Mover para");
-    teclar(cx, "right down enter");
-    assert_eq!(diario.fatos(), ["moveu para o arquivo"]);
-    assert!(!aberto(&menu, cx));
+    press_key(cx, "escape");
+    assert!(is_open(&menu, cx));
+    assert_eq!(tree(cx).focused_name(), "Mover para");
+    press_key(cx, "right down enter");
+    assert_eq!(log.events(), ["moveu para o arquivo"]);
+    assert!(!is_open(&menu, cx));
 }
 
 #[gpui::test]
-fn clique_fora_fecha_o_menu_sem_acionar_o_que_esta_embaixo(cx: &mut TestAppContext) {
-    let (menu, diario, cx) = com_menu(cx);
-    clicar(cx, "gatilho");
-    assert!(aberto(&menu, cx));
-    clicar(cx, "gatilho");
-    assert!(!aberto(&menu, cx));
-    assert!(diario.fatos().is_empty());
+fn clicking_outside_closes_the_menu_without_triggering_what_is_under_it(cx: &mut TestAppContext) {
+    let (menu, log, cx) = with_popup_menu(cx);
+    click(cx, "gatilho");
+    assert!(is_open(&menu, cx));
+    click(cx, "gatilho");
+    assert!(!is_open(&menu, cx));
+    assert!(log.events().is_empty());
 }
 
 #[gpui::test]
-fn menu_de_contexto_abre_no_ponto_e_o_clique_escolhe(cx: &mut TestAppContext) {
-    let (menu, diario, cx) = com_menu(cx);
-    let ponto = point(px(200.0), px(200.0));
-    cx.update(|janela, cx| {
-        menu.update(cx, |menu, cx| menu.abrir_em(ponto, janela, cx));
+fn context_menu_opens_at_the_point_and_a_click_chooses(cx: &mut TestAppContext) {
+    let (menu, log, cx) = with_popup_menu(cx);
+    let spot = point(px(200.0), px(200.0));
+    cx.update(|window, cx| {
+        menu.update(cx, |menu, cx| menu.open_at(spot, window, cx));
     });
     cx.run_until_parked();
-    cx.simulate_click(ponto + point(px(20.0), px(15.0)), Modifiers::default());
-    assert_eq!(diario.fatos(), ["abriu"]);
+    cx.simulate_click(spot + point(px(20.0), px(15.0)), Modifiers::default());
+    assert_eq!(log.events(), ["abriu"]);
 }
 
 #[gpui::test]
-fn item_desativado_do_menu_nao_age_com_clique(cx: &mut TestAppContext) {
-    let (menu, diario, cx) = com_menu(cx);
-    let ponto = point(px(200.0), px(200.0));
-    cx.update(|janela, cx| {
-        menu.update(cx, |menu, cx| menu.abrir_em(ponto, janela, cx));
+fn disabled_menu_item_does_not_act_on_click(cx: &mut TestAppContext) {
+    let (menu, log, cx) = with_popup_menu(cx);
+    let spot = point(px(200.0), px(200.0));
+    cx.update(|window, cx| {
+        menu.update(cx, |menu, cx| menu.open_at(spot, window, cx));
     });
     cx.run_until_parked();
-    cx.simulate_click(ponto + point(px(20.0), px(45.0)), Modifiers::default());
-    assert!(aberto(&menu, cx));
-    assert!(diario.fatos().is_empty());
+    cx.simulate_click(spot + point(px(20.0), px(45.0)), Modifiers::default());
+    assert!(is_open(&menu, cx));
+    assert!(log.events().is_empty());
 }
 
 #[gpui::test]
-fn seletor_abre_na_escolhida_e_confirma_com_enter(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = montar(cx, |_, cx| {
-        let seletor = cx.new(|cx| Seletor::novo("Ordem", ["Nome", "Data", "Tamanho"], cx));
-        seletor.update(cx, |seletor, cx| seletor.escolher(Some(1), cx));
-        cx.subscribe(&seletor, move |_, Escolheu(indice), _| {
-            diario.anotar(indice.to_string());
+fn select_opens_on_the_chosen_one_and_confirms_with_enter(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = build(cx, |_, cx| {
+        let select = cx.new(|cx| Select::new("Ordem", ["Nome", "Data", "Tamanho"], cx));
+        select.update(cx, |select, cx| select.choose(Some(1), cx));
+        cx.subscribe(&select, move |_, Chosen(index), _| {
+            log.annotate(index.to_string());
         })
         .detach();
-        Box::new(move |_, _| div().w(px(200.0)).child(seletor.clone()))
+        Box::new(move |_, _| div().w(px(200.0)).child(select.clone()))
     });
-    assert_eq!(arvore(cx).no("ComboBox", "Ordem").valor(), "Data");
-    teclar(cx, "tab down");
-    assert_eq!(arvore(cx).nome_em_foco(), "Data");
-    teclar(cx, "down enter");
-    assert_eq!(fatos.fatos(), ["2"]);
-    let depois = arvore(cx);
-    assert_eq!(depois.nome_em_foco(), "Ordem");
-    assert_eq!(depois.no("ComboBox", "Ordem").valor(), "Tamanho");
-    teclar(cx, "enter up escape");
-    assert_eq!(fatos.fatos(), ["2"]);
+    assert_eq!(tree(cx).node("ComboBox", "Ordem").value(), "Data");
+    press_key(cx, "tab down");
+    assert_eq!(tree(cx).focused_name(), "Data");
+    press_key(cx, "down enter");
+    assert_eq!(events.events(), ["2"]);
+    let after = tree(cx);
+    assert_eq!(after.focused_name(), "Ordem");
+    assert_eq!(after.node("ComboBox", "Ordem").value(), "Tamanho");
+    press_key(cx, "enter up escape");
+    assert_eq!(events.events(), ["2"]);
 }
 
-fn com_dialogo(
+fn with_dialog(
     cx: &mut TestAppContext,
-    natureza: Natureza,
-) -> (Entity<Dialogo>, Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let mut guardado = None;
-    let cx = montar(cx, |_, cx| {
-        let campo = cx.new(|cx| Campo::novo("Nome da pasta", cx));
-        let primeiro = campo.focus_handle(cx);
-        let dialogo = cx.new(|cx| {
-            Dialogo::novo("Criar a pasta?", "Ela fica na biblioteca.", "Criar", cx)
-                .natureza(natureza)
-                .conteudo(campo, Some(primeiro))
+    intent: Intent,
+) -> (Entity<Dialog>, EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let mut kept = None;
+    let cx = build(cx, |_, cx| {
+        let field = cx.new(|cx| TextField::new("Nome da pasta", cx));
+        let first = field.focus_handle(cx);
+        let dialog = cx.new(|cx| {
+            Dialog::new("Criar a pasta?", "Ela fica na biblioteca.", "Criar", cx)
+                .intent(intent)
+                .content(field, Some(first))
         });
-        cx.subscribe(&dialogo, move |_, resposta: &Resposta, _| {
-            diario.anotar(format!("{resposta:?}"));
+        cx.subscribe(&dialog, move |_, feedback: &DialogAnswer, _| {
+            log.annotate(format!("{feedback:?}"));
         })
         .detach();
-        guardado = Some(dialogo.clone());
+        kept = Some(dialog.clone());
         Box::new(move |_, _| {
-            let abrir = dialogo.clone();
+            let open = dialog.clone();
             div()
                 .child(
-                    Botao::novo("nova", "Nova pasta").ao_clicar(move |_, janela, cx| {
-                        abrir.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+                    Button::new("nova", "Nova pasta").on_click(move |_, window, cx| {
+                        open.update(cx, |dialog, cx| dialog.open(window, cx));
                     }),
                 )
-                .child(Botao::novo("outro", "Outro"))
-                .child(dialogo.clone())
+                .child(Button::new("outro", "Outro"))
+                .child(dialog.clone())
         })
     });
-    (guardado.expect("o diálogo foi montado"), fatos, cx)
+    (kept.expect("o diálogo foi montado"), events, cx)
 }
 
 #[gpui::test]
-fn dialogo_prende_o_foco_nos_dois_sentidos(cx: &mut TestAppContext) {
-    let (_, _, cx) = com_dialogo(cx, Natureza::Comum);
-    teclar(cx, "tab enter");
-    let mut nomes = vec![arvore(cx).nome_em_foco()];
+fn the_dialog_traps_focus_in_both_directions(cx: &mut TestAppContext) {
+    let (_, _, cx) = with_dialog(cx, Intent::Normal);
+    press_key(cx, "tab enter");
+    let mut names = vec![tree(cx).focused_name()];
     for _ in 0..3 {
-        teclar(cx, "tab");
-        nomes.push(arvore(cx).nome_em_foco());
+        press_key(cx, "tab");
+        names.push(tree(cx).focused_name());
     }
     assert_eq!(
-        nomes,
+        names,
         ["Nome da pasta", "Cancelar", "Criar", "Nome da pasta"]
     );
-    teclar(cx, "shift-tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Criar");
+    press_key(cx, "shift-tab");
+    assert_eq!(tree(cx).focused_name(), "Criar");
 }
 
 #[gpui::test]
-fn enter_no_campo_confirma_e_o_foco_volta_ao_botao(cx: &mut TestAppContext) {
-    let (dialogo, fatos, cx) = com_dialogo(cx, Natureza::Comum);
-    teclar(cx, "tab enter");
+fn enter_in_the_field_confirms_and_focus_returns_to_the_button(cx: &mut TestAppContext) {
+    let (dialog, events, cx) = with_dialog(cx, Intent::Normal);
+    press_key(cx, "tab enter");
     cx.simulate_input("Aves");
-    teclar(cx, "enter");
-    assert_eq!(fatos.fatos(), ["Confirmou"]);
-    assert!(!cx.update(|_, cx| dialogo.read(cx).aberto()));
-    assert_eq!(arvore(cx).nome_em_foco(), "Nova pasta");
+    press_key(cx, "enter");
+    assert_eq!(events.events(), ["Confirmou"]);
+    assert!(!cx.update(|_, cx| dialog.read(cx).is_open()));
+    assert_eq!(tree(cx).focused_name(), "Nova pasta");
 }
 
 #[gpui::test]
-fn esc_cancela_e_enter_no_cancelar_nao_confirma(cx: &mut TestAppContext) {
-    let (_, fatos, cx) = com_dialogo(cx, Natureza::Comum);
-    teclar(cx, "tab enter escape");
-    teclar(cx, "enter tab enter");
-    assert_eq!(fatos.fatos(), ["Cancelou", "Cancelou"]);
+fn esc_cancels_and_enter_on_cancel_does_not_confirm(cx: &mut TestAppContext) {
+    let (_, events, cx) = with_dialog(cx, Intent::Normal);
+    press_key(cx, "tab enter escape");
+    press_key(cx, "enter tab enter");
+    assert_eq!(events.events(), ["Cancelou", "Cancelou"]);
 }
 
 #[gpui::test]
-fn dialogo_que_apaga_comeca_no_cancelar_e_enter_no_campo_nao_apaga(cx: &mut TestAppContext) {
-    let (dialogo, fatos, cx) = com_dialogo(cx, Natureza::Apagar);
-    teclar(cx, "tab enter");
-    assert_eq!(arvore(cx).nome_em_foco(), "Cancelar");
-    teclar(cx, "shift-tab enter");
-    assert!(fatos.fatos().is_empty());
-    assert!(cx.update(|_, cx| dialogo.read(cx).aberto()));
+fn a_dialog_that_deletes_starts_on_cancel_and_enter_in_the_field_does_not_delete(
+    cx: &mut TestAppContext,
+) {
+    let (dialog, events, cx) = with_dialog(cx, Intent::Destructive);
+    press_key(cx, "tab enter");
+    assert_eq!(tree(cx).focused_name(), "Cancelar");
+    press_key(cx, "shift-tab enter");
+    assert!(events.events().is_empty());
+    assert!(cx.update(|_, cx| dialog.read(cx).is_open()));
 }
 
-fn com_avisos(cx: &mut TestAppContext) -> (Entity<Avisos>, &mut VisualTestContext) {
-    let (avisos, cx) = com_avisos_sem_leitor(cx);
+fn with_notices(cx: &mut TestAppContext) -> (Entity<Notices>, &mut VisualTestContext) {
+    let (notices, cx) = with_notices_without_reader(cx);
     cx.simulate_accessibility_activation();
-    (avisos, cx)
+    (notices, cx)
 }
 
-fn com_avisos_sem_leitor(cx: &mut TestAppContext) -> (Entity<Avisos>, &mut VisualTestContext) {
-    let mut guardados = None;
-    let cx = montar_sem_leitor(cx, |_, cx| {
-        let avisos = cx.new(Avisos::novos);
-        guardados = Some(avisos.clone());
-        Box::new(move |_, _| div().size_full().child(avisos.clone()))
+fn with_notices_without_reader(
+    cx: &mut TestAppContext,
+) -> (Entity<Notices>, &mut VisualTestContext) {
+    let mut kept = None;
+    let cx = build_without_reader(cx, |_, cx| {
+        let notices = cx.new(Notices::new);
+        kept = Some(notices.clone());
+        Box::new(move |_, _| div().size_full().child(notices.clone()))
     });
-    (guardados.expect("os avisos foram montados"), cx)
+    (kept.expect("os avisos foram montados"), cx)
 }
 
-fn mostrar(avisos: &Entity<Avisos>, aviso: Aviso, cx: &mut VisualTestContext) {
-    cx.update(|janela, cx| {
-        avisos.update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+fn show(notices: &Entity<Notices>, notice: Notice, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        notices.update(cx, |notices, cx| notices.show(notice, window, cx));
     });
 }
 
-fn passar(segundos: u64, cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_secs(segundos));
+fn advance(seconds: u64, cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_secs(seconds));
     cx.run_until_parked();
 }
 
 #[gpui::test]
-fn aviso_com_desfazer_fica_dez_segundos(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
-    let diario = Diario::default();
-    let aviso = Aviso::novo("3 itens na lixeira").oferecer("Desfazer", diario.ao_agir("desfez"));
-    mostrar(&avisos, aviso.clone(), cx);
-    passar(9, cx);
-    arvore(cx).no("Status", "3 itens na lixeira");
-    passar(1, cx);
-    assert!(!cx.update(|_, cx| avisos.read(cx).aberto()));
-    mostrar(&avisos, aviso, cx);
-    teclar(cx, "tab enter");
-    assert_eq!(diario.fatos(), ["desfez"]);
-    assert!(!cx.update(|_, cx| avisos.read(cx).aberto()));
+fn a_notice_with_undo_stays_ten_seconds(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices(cx);
+    let log = EventLog::default();
+    let notice = Notice::new("3 itens na lixeira").offer("Desfazer", log.on_action("desfez"));
+    show(&notices, notice.clone(), cx);
+    advance(9, cx);
+    tree(cx).node("Status", "3 itens na lixeira");
+    advance(1, cx);
+    assert!(!cx.update(|_, cx| notices.read(cx).is_open()));
+    show(&notices, notice, cx);
+    press_key(cx, "tab enter");
+    assert_eq!(log.events(), ["desfez"]);
+    assert!(!cx.update(|_, cx| notices.read(cx).is_open()));
 }
 
 #[gpui::test]
-fn aviso_nao_some_com_o_mouse_em_cima_nem_com_o_foco_dentro(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
-    let diario = Diario::default();
-    mostrar(
-        &avisos,
-        Aviso::novo("Item apagado").oferecer("Desfazer", diario.ao_agir("desfez")),
+fn a_notice_stays_while_the_mouse_is_over_it_or_focus_is_inside(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices(cx);
+    let log = EventLog::default();
+    show(
+        &notices,
+        Notice::new("Item apagado").offer("Desfazer", log.on_action("desfez")),
         cx,
     );
-    teclar(cx, "tab");
-    passar(60, cx);
-    assert!(cx.update(|_, cx| avisos.read(cx).aberto()));
-    let tela = cx.update(|janela, _| janela.viewport_size());
-    let em_cima = point(tela.width / 2.0, tela.height - px(70.0));
-    cx.update(|janela, cx| janela.blur(cx));
-    cx.simulate_mouse_move(em_cima, None, Modifiers::default());
-    passar(60, cx);
-    assert!(cx.update(|_, cx| avisos.read(cx).aberto()));
+    press_key(cx, "tab");
+    advance(60, cx);
+    assert!(cx.update(|_, cx| notices.read(cx).is_open()));
+    let screen = cx.update(|window, _| window.viewport_size());
+    let hovered = point(screen.width / 2.0, screen.height - px(70.0));
+    cx.update(|window, cx| window.blur(cx));
+    cx.simulate_mouse_move(hovered, None, Modifiers::default());
+    advance(60, cx);
+    assert!(cx.update(|_, cx| notices.read(cx).is_open()));
     cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
-    passar(10, cx);
-    assert!(!cx.update(|_, cx| avisos.read(cx).aberto()));
+    advance(10, cx);
+    assert!(!cx.update(|_, cx| notices.read(cx).is_open()));
 }
 
 #[gpui::test]
-fn andamento_fica_ate_o_app_trocar_e_erro_usa_papel_de_alerta(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
-    mostrar(&avisos, Aviso::andamento("Importando", 0.5), cx);
-    passar(600, cx);
-    arvore(cx).no("ProgressIndicator", "Importando");
-    mostrar(&avisos, Aviso::erro("O disco está cheio"), cx);
-    arvore(cx).no("Alert", "O disco está cheio");
+fn progress_stays_until_the_app_replaces_it_and_an_error_uses_the_alert_role(
+    cx: &mut TestAppContext,
+) {
+    let (notices, cx) = with_notices(cx);
+    show(&notices, Notice::progress("Importando", 0.5), cx);
+    advance(600, cx);
+    tree(cx).node("ProgressIndicator", "Importando");
+    show(&notices, Notice::error("O disco está cheio"), cx);
+    tree(cx).node("Alert", "O disco está cheio");
 }
 
-fn dito_ao_mostrar(
-    avisos: &Entity<Avisos>,
-    aviso: Aviso,
-    papel: &str,
-    frase: &str,
+fn spoken_when_shown(
+    notices: &Entity<Notices>,
+    notice: Notice,
+    role: &str,
+    phrase: &str,
     cx: &mut VisualTestContext,
 ) -> String {
-    mostrar(avisos, aviso, cx);
-    let dito = arvore_do_ultimo_quadro(cx)
-        .no(papel, frase)
-        .valor()
-        .to_owned();
-    quadros_pedidos(cx);
-    assert_eq!(quadros_pedidos(cx), 0, "o aviso parado pede quadros");
-    let depois = arvore_do_ultimo_quadro(cx).no(papel, frase);
-    assert_eq!(depois.valor(), "", "a frase ficou para ser lida outra vez");
-    dito
+    show(notices, notice, cx);
+    let spoken = last_frame_tree(cx).node(role, phrase).value().to_owned();
+    requested_frames(cx);
+    assert_eq!(requested_frames(cx), 0, "o aviso parado pede quadros");
+    let after = last_frame_tree(cx).node(role, phrase);
+    assert_eq!(after.value(), "", "a frase ficou para ser lida outra vez");
+    spoken
 }
 
 #[gpui::test]
-fn o_leitor_de_tela_diz_cada_aviso_uma_vez(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
+fn screen_reader_says_each_notice_once(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices(cx);
     for _ in 0..2 {
-        let aviso = Aviso::novo("Item apagado").oferecer("Desfazer", |_, _| {});
-        let dito = dito_ao_mostrar(&avisos, aviso, "Status", "Item apagado", cx);
-        assert_eq!(dito, "Item apagado. Desfazer");
+        let notice = Notice::new("Item apagado").offer("Desfazer", |_, _| {});
+        let spoken = spoken_when_shown(&notices, notice, "Status", "Item apagado", cx);
+        assert_eq!(spoken, "Item apagado. Desfazer");
     }
-    let erro = Aviso::erro("O disco está cheio.");
-    let dito = dito_ao_mostrar(&avisos, erro, "Alert", "O disco está cheio.", cx);
-    assert_eq!(dito, "O disco está cheio.");
+    let error = Notice::error("O disco está cheio.");
+    let spoken = spoken_when_shown(&notices, error, "Alert", "O disco está cheio.", cx);
+    assert_eq!(spoken, "O disco está cheio.");
 }
 
 #[gpui::test]
-fn o_leitor_de_tela_diz_so_o_comeco_e_o_fim_do_andamento(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
-    let passo = |frase: &'static str, fracao| Aviso::andamento(frase, fracao);
-    let mut ditos = Vec::new();
-    for (frase, aviso) in [
-        ("Guardando 1 de 3", passo("Guardando 1 de 3", 0.3)),
-        ("Guardando 2 de 3", passo("Guardando 2 de 3", 0.6)),
-        ("3 guardados", Aviso::novo("3 guardados")),
-        ("Guardando 1 de 2", passo("Guardando 1 de 2", 0.5)),
+fn screen_reader_says_only_the_start_and_the_end_of_the_progress(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices(cx);
+    let step = |phrase: &'static str, fraction| Notice::progress(phrase, fraction);
+    let mut spoken = Vec::new();
+    for (phrase, notice) in [
+        ("Guardando 1 de 3", step("Guardando 1 de 3", 0.3)),
+        ("Guardando 2 de 3", step("Guardando 2 de 3", 0.6)),
+        ("3 guardados", Notice::new("3 guardados")),
+        ("Guardando 1 de 2", step("Guardando 1 de 2", 0.5)),
     ] {
-        ditos.push(dito_ao_mostrar(&avisos, aviso, "Status", frase, cx));
+        spoken.push(spoken_when_shown(&notices, notice, "Status", phrase, cx));
     }
     assert_eq!(
-        ditos,
+        spoken,
         ["Guardando 1 de 3", "", "3 guardados", "Guardando 1 de 2"]
     );
 }
 
 #[gpui::test]
-fn andamento_que_anda_antes_do_primeiro_quadro_ainda_e_dito(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos(cx);
-    cx.update(|janela, cx| {
-        avisos.update(cx, |avisos, cx| {
-            avisos.mostrar(Aviso::andamento("Guardando 1 de 3", 0.3), janela, cx);
-            avisos.mostrar(Aviso::andamento("Guardando 2 de 3", 0.6), janela, cx);
+fn progress_moving_before_the_first_frame_is_still_announced(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices(cx);
+    cx.update(|window, cx| {
+        notices.update(cx, |notices, cx| {
+            notices.show(Notice::progress("Guardando 1 de 3", 0.3), window, cx);
+            notices.show(Notice::progress("Guardando 2 de 3", 0.6), window, cx);
         });
     });
-    let arvore = arvore_do_ultimo_quadro(cx);
+    let tree = last_frame_tree(cx);
     assert_eq!(
-        arvore.no("Status", "Guardando 2 de 3").valor(),
+        tree.node("Status", "Guardando 2 de 3").value(),
         "Guardando 2 de 3"
     );
 }
 
 #[gpui::test]
-fn sem_leitor_de_tela_o_aviso_nao_pede_quadro_a_mais(cx: &mut TestAppContext) {
-    let (avisos, cx) = com_avisos_sem_leitor(cx);
-    mostrar(&avisos, Aviso::novo("Item apagado"), cx);
-    assert_eq!(quadros_pedidos(cx), 0);
+fn without_a_screen_reader_the_notice_requests_no_extra_frame(cx: &mut TestAppContext) {
+    let (notices, cx) = with_notices_without_reader(cx);
+    show(&notices, Notice::new("Item apagado"), cx);
+    assert_eq!(requested_frames(cx), 0);
 }

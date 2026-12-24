@@ -4,46 +4,46 @@ use gpui::{
 };
 use rookery_tokens::{radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::color_copy::{Copia, copiar, resposta};
-use crate::control::{Peca, Uso, parte};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::color_copy::{CopyFeedback, copy_value, feedback};
+use crate::control::{Availability, ControlParts, part};
 use crate::size;
 
 #[derive(IntoElement)]
-pub struct Propriedade {
+pub struct PropertyRow {
     id: ElementId,
-    nome: SharedString,
-    valor: SharedString,
+    name: SharedString,
+    value: SharedString,
 }
 
-impl Propriedade {
-    pub fn nova(
+impl PropertyRow {
+    pub fn new(
         id: impl Into<ElementId>,
-        nome: impl Into<SharedString>,
-        valor: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
     ) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            valor: valor.into(),
+            name: name.into(),
+            value: value.into(),
         }
     }
 }
 
-impl RenderOnce for Propriedade {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let copia = Copia::da(parte(&self.id, "copia"), janela, cx);
-        let resposta = resposta(&copia, tema.accent_text, janela, cx);
-        let valor = self.valor.clone();
-        let botao = Peca::nova(
+impl RenderOnce for PropertyRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let copy = CopyFeedback::of(part(&self.id, "copia"), window, cx);
+        let feedback = feedback(&copy, theme.accent_text, window, cx);
+        let value = self.value.clone();
+        let button = ControlParts::new(
             self.id,
             Role::Button,
-            format!("Copiar {}", self.nome),
+            format!("Copiar {}", self.name),
             radius::CELL,
         )
-        .montar(div(), &Uso::Livre, janela, cx)
-        .aria_value(self.valor.clone())
+        .build(div(), &Availability::Enabled, window, cx)
+        .aria_value(self.value.clone())
         .flex()
         .items_center()
         .min_w_0()
@@ -51,29 +51,29 @@ impl RenderOnce for Propriedade {
         .px(px(space::S4))
         .mr(px(-space::S4))
         .rounded(px(radius::CELL))
-        .hover(|peca| peca.bg(tinta(tema.background.control)))
+        .hover(|element| element.bg(to_hsla(theme.background.control)))
         .child(
             div()
                 .min_w_0()
                 .truncate()
-                .text_color(tinta(tema.text.strong))
-                .child(self.valor),
+                .text_color(to_hsla(theme.text.strong))
+                .child(self.value),
         )
-        .on_click(move |_, _, cx| copiar(&copia, &valor, cx))
-        .children(resposta);
-        com_estilo(div(), text::BODY_MEDIUM)
+        .on_click(move |_, _, cx| copy_value(&copy, &value, cx))
+        .children(feedback);
+        with_style(div(), text::BODY_MEDIUM)
             .flex()
             .w_full()
             .items_center()
             .justify_between()
             .gap(px(space::S8))
-            .h(px(size::ALTURA_DA_PROPRIEDADE))
+            .h(px(size::PROPERTY_HEIGHT))
             .child(
                 div()
                     .flex_none()
-                    .text_color(tinta(tema.text.weak))
-                    .child(self.nome),
+                    .text_color(to_hsla(theme.text.weak))
+                    .child(self.name),
             )
-            .child(botao)
+            .child(button)
     }
 }

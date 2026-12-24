@@ -6,100 +6,100 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, space};
 
-use crate::control::parte;
-use crate::motion::clock::{agora, nascimento, no_proximo_quadro};
-use crate::motion::curve::entre;
-use crate::motion::playback::Deslize;
-use crate::motion::shift::Deslocar;
+use crate::control::part;
+use crate::motion::clock::{birth, now, on_next_frame};
+use crate::motion::curve::between;
+use crate::motion::playback::Slide;
+use crate::motion::shift::Shift;
 
-pub(crate) const ENTRE_CARTOES: Duration = Duration::from_millis(33);
+pub(crate) const BETWEEN_CARDS: Duration = Duration::from_millis(33);
 
 #[derive(IntoElement)]
-pub struct Ninhada {
+pub struct Brood {
     id: ElementId,
-    colunas: usize,
-    filhos: Vec<AnyElement>,
+    columns: usize,
+    children: Vec<AnyElement>,
 }
 
-impl Ninhada {
-    pub fn nova(id: impl Into<ElementId>, colunas: usize) -> Self {
+impl Brood {
+    pub fn new(id: impl Into<ElementId>, columns: usize) -> Self {
         Self {
             id: id.into(),
-            colunas: colunas.max(1),
-            filhos: Vec::new(),
+            columns: columns.max(1),
+            children: Vec::new(),
         }
     }
 }
 
-impl ParentElement for Ninhada {
-    fn extend(&mut self, elementos: impl IntoIterator<Item = AnyElement>) {
-        self.filhos.extend(elementos);
+impl ParentElement for Brood {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
     }
 }
 
-fn desvio(
-    primeira: Point<Pixels>,
-    lugar: Point<Pixels>,
-    indice: usize,
-    nasceu: Instant,
-    agora: Instant,
+fn offset(
+    first: Point<Pixels>,
+    place: Point<Pixels>,
+    index: usize,
+    born_at: Instant,
+    now: Instant,
 ) -> Point<Pixels> {
-    let deslize = Deslize::novo(duration::SLIDE, nasceu + ENTRE_CARTOES * indice as u32);
-    let andado = deslize.andado(curve::SPRING, agora);
-    let eixo = |de: Pixels, para: Pixels| px(entre(f32::from(de), f32::from(para), andado)) - para;
-    point(eixo(primeira.x, lugar.x), eixo(primeira.y, lugar.y))
+    let slide = Slide::new(duration::SLIDE, born_at + BETWEEN_CARDS * index as u32);
+    let progress = slide.progress(curve::SPRING, now);
+    let axis =
+        |from: Pixels, to: Pixels| px(between(f32::from(from), f32::from(to), progress)) - to;
+    point(axis(first.x, place.x), axis(first.y, place.y))
 }
 
-impl RenderOnce for Ninhada {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let primeira =
-            janela.use_keyed_state(parte(&self.id, "primeira"), cx, |_, _| Point::default());
-        let agora = agora(cx);
-        let total = self.filhos.len() as u32;
-        let nasceu = nascimento(self.id, janela, cx)
-            .filter(|nasceu| agora < *nasceu + duration::SLIDE + ENTRE_CARTOES * total);
-        if nasceu.is_some() {
-            no_proximo_quadro(janela);
+impl RenderOnce for Brood {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let first = window.use_keyed_state(part(&self.id, "primeira"), cx, |_, _| Point::default());
+        let now = now(cx);
+        let total = self.children.len() as u32;
+        let born_at = birth(self.id, window, cx)
+            .filter(|born_at| now < *born_at + duration::SLIDE + BETWEEN_CARDS * total);
+        if born_at.is_some() {
+            on_next_frame(window);
         }
-        let largura = relative(1.0 / self.colunas as f32);
-        let meio_vao = px(space::S12 / 2.0);
-        let filhos = self.filhos.into_iter().enumerate().map(|(indice, filho)| {
-            let primeira = primeira.clone();
-            let peca = div().w(largura).p(meio_vao).child(filho);
-            Deslocar::novo(peca, move |area, _, cx| {
-                if indice == 0 {
-                    primeira.update(cx, |primeira, _| *primeira = area.origin);
+        let width = relative(1.0 / self.columns as f32);
+        let half_gap = px(space::S12 / 2.0);
+        let children = self.children.into_iter().enumerate().map(|(index, child)| {
+            let first = first.clone();
+            let element = div().w(width).p(half_gap).child(child);
+            Shift::new(element, move |area, _, cx| {
+                if index == 0 {
+                    first.update(cx, |first, _| *first = area.origin);
                 }
-                nasceu.map_or(Point::default(), |nasceu| {
-                    desvio(*primeira.read(cx), area.origin, indice, nasceu, agora)
+                born_at.map_or(Point::default(), |born_at| {
+                    offset(*first.read(cx), area.origin, index, born_at, now)
                 })
             })
         });
-        let filhos: Vec<Deslocar> = filhos.collect();
-        div().flex().flex_wrap().m(-meio_vao).children(filhos)
+        let children: Vec<Shift> = children.collect();
+        div().flex().flex_wrap().m(-half_gap).children(children)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn todas_saem_do_lugar_da_primeira_e_chegam_ao_delas() {
-        let nasceu = Instant::now();
-        let em = |indice, ms| {
-            desvio(
+    fn all_leave_from_the_first_ones_place_and_arrive_at_their_own() {
+        let born_at = Instant::now();
+        let at = |index, ms| {
+            offset(
                 point(px(0.0), px(0.0)),
                 point(px(100.0), px(80.0)),
-                indice,
-                nasceu,
-                nasceu + Duration::from_millis(ms),
+                index,
+                born_at,
+                born_at + Duration::from_millis(ms),
             )
         };
-        assert_eq!(em(3, 0), point(px(-100.0), px(-80.0)));
-        assert_eq!(em(3, 99), point(px(-100.0), px(-80.0)));
-        assert!(em(1, 120).x > em(3, 120).x);
-        assert_eq!(em(3, 500), point(px(0.0), px(0.0)));
-        assert!((0..50).any(|passo| em(1, passo * 10).x > px(5.0)));
+        assert_eq!(at(3, 0), point(px(-100.0), px(-80.0)));
+        assert_eq!(at(3, 99), point(px(-100.0), px(-80.0)));
+        assert!(at(1, 120).x > at(3, 120).x);
+        assert_eq!(at(3, 500), point(px(0.0), px(0.0)));
+        assert!((0..50).any(|step| at(1, step * 10).x > px(5.0)));
     }
 }

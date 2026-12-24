@@ -6,172 +6,174 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, duration, front, radius};
 
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::front::{Avanco, Origem};
-use crate::motion::painting::{grade_de, pintar_celulas};
-use crate::motion::playback::Marcha;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::front::{Advance, Origin};
+use crate::motion::painting::{grid_of, paint_cells};
+use crate::motion::playback::Timeline;
 
-const BATIDAS_ENTRE_CARTOES: u32 = 3;
-const CARTOES_EM_FILA: u32 = 5;
+const BEATS_BETWEEN_CARDS: u32 = 3;
+const CARDS_IN_QUEUE: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Carga {
-    Esperando,
-    Pronta,
+pub enum LoadState {
+    Loading,
+    Ready,
 }
 
-pub(crate) fn marcha_da_chegada(ordem: usize, agora: Instant) -> Marcha {
-    let vez = u32::try_from(ordem)
-        .unwrap_or(CARTOES_EM_FILA)
-        .min(CARTOES_EM_FILA);
-    let desde = agora + duration::BEAT * (BATIDAS_ENTRE_CARTOES * vez);
-    Marcha::nova(duration::CONTENT, desde)
+pub(crate) fn arrival_timeline(order: usize, now: Instant) -> Timeline {
+    let turn = u32::try_from(order)
+        .unwrap_or(CARDS_IN_QUEUE)
+        .min(CARDS_IN_QUEUE);
+    let since = now + duration::BEAT * (BEATS_BETWEEN_CARDS * turn);
+    Timeline::new(duration::CONTENT, since)
 }
 
-pub(crate) fn pintar_cobertura(
+pub(crate) fn paint_cover(
     area: Bounds<Pixels>,
-    raio: f32,
-    cor: Color,
-    andado: f32,
-    janela: &mut Window,
+    radius: f32,
+    color: Color,
+    progress: f32,
+    window: &mut Window,
 ) {
-    let avanco = Avanco {
-        origem: Origem::Canto,
-        largura: front::MEDIUM,
-        andado,
+    let advance = Advance {
+        origin: Origin::Corner,
+        width: front::MEDIUM,
+        progress,
     };
-    let abriu = avanco.na(grade_de(area));
-    pintar_celulas(area, raio, cor, |celula: Celula| !abriu(celula), janela);
+    let opened = advance.on_grid(grid_of(area));
+    paint_cells(area, radius, color, |cell: GridCell| !opened(cell), window);
 }
 
-struct Abertura {
-    carga: Carga,
-    marcha: Option<Marcha>,
+struct Reveal {
+    load: LoadState,
+    timeline: Option<Timeline>,
 }
 
-impl Abertura {
-    fn mudar(&mut self, carga: Carga, ordem: usize, agora: Instant, parado: bool) {
-        if carga != self.carga {
-            let chegou = carga == Carga::Pronta && !parado;
-            self.marcha = chegou.then(|| marcha_da_chegada(ordem, agora));
-            self.carga = carga;
+impl Reveal {
+    fn change(&mut self, load: LoadState, order: usize, now: Instant, still: bool) {
+        if load != self.load {
+            let arrived = load == LoadState::Ready && !still;
+            self.timeline = arrived.then(|| arrival_timeline(order, now));
+            self.load = load;
         }
-        self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
+        self.timeline = self.timeline.filter(|timeline| !timeline.finished(now));
     }
 
-    fn andado(&self, agora: Instant) -> f32 {
-        match (self.carga, self.marcha) {
-            (Carga::Esperando, _) => 0.0,
-            (Carga::Pronta, None) => 1.0,
-            (Carga::Pronta, Some(marcha)) => marcha.andado(curve::EASE_OUT, agora),
+    fn progress(&self, now: Instant) -> f32 {
+        match (self.load, self.timeline) {
+            (LoadState::Loading, _) => 0.0,
+            (LoadState::Ready, None) => 1.0,
+            (LoadState::Ready, Some(timeline)) => timeline.progress(curve::EASE_OUT, now),
         }
     }
 }
 
 #[derive(IntoElement)]
-pub struct Chegada {
+pub struct PhotoReveal {
     id: ElementId,
-    cor: Color,
-    carga: Carga,
-    foto: AnyElement,
-    raio: f32,
-    ordem: usize,
+    color: Color,
+    load: LoadState,
+    photo: AnyElement,
+    radius: f32,
+    order: usize,
 }
 
-impl Chegada {
-    pub fn nova(
+impl PhotoReveal {
+    pub fn new(
         id: impl Into<ElementId>,
-        cor: Color,
-        carga: Carga,
-        foto: impl IntoElement,
+        color: Color,
+        load: LoadState,
+        photo: impl IntoElement,
     ) -> Self {
         Self {
             id: id.into(),
-            cor,
-            carga,
-            foto: foto.into_any_element(),
-            raio: radius::CONTROL,
-            ordem: 0,
+            color,
+            load,
+            photo: photo.into_any_element(),
+            radius: radius::CONTROL,
+            order: 0,
         }
     }
 
-    pub fn ordem(mut self, ordem: usize) -> Self {
-        self.ordem = ordem;
+    pub fn order(mut self, order: usize) -> Self {
+        self.order = order;
         self
     }
 
-    pub fn raio(mut self, raio: f32) -> Self {
-        self.raio = raio;
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
         self
     }
 }
 
-impl RenderOnce for Chegada {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (cor, carga, raio, ordem) = (self.cor, self.carga, self.raio, self.ordem);
-        let abertura = janela.use_keyed_state(self.id, cx, |_, _| Abertura {
-            carga,
-            marcha: None,
+impl RenderOnce for PhotoReveal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (color, load, radius, order) = (self.color, self.load, self.radius, self.order);
+        let opening = window.use_keyed_state(self.id, cx, |_, _| Reveal {
+            load,
+            timeline: None,
         });
-        let cobertura = canvas(
+        let veil = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (andado, proxima) = abertura.update(cx, |abertura, _| {
-                    abertura.mudar(carga, ordem, agora, parado);
-                    let proxima = abertura.marcha.and_then(|marcha| marcha.proxima(agora));
-                    (abertura.andado(agora), proxima)
+            move |area, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (progress, next_tick) = opening.update(cx, |opening, _| {
+                    opening.change(load, order, now, still);
+                    let next_tick = opening
+                        .timeline
+                        .and_then(|timeline| timeline.next_tick(now));
+                    (opening.progress(now), next_tick)
                 });
-                if andado < 1.0 {
-                    pintar_cobertura(area, raio, cor, andado, janela);
+                if progress < 1.0 {
+                    paint_cover(area, radius, color, progress, window);
                 }
-                na_batida(proxima, janela, cx);
+                on_beat(next_tick, window, cx);
             },
         )
         .absolute()
         .inset(px(0.0));
-        div().relative().child(self.foto).child(cobertura)
+        div().relative().child(self.photo).child(veil)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn foto_que_ja_estava_pronta_nao_anima() {
-        let inicio = Instant::now();
-        let mut abertura = Abertura {
-            carga: Carga::Pronta,
-            marcha: None,
+    fn a_photo_that_was_already_ready_does_not_animate() {
+        let start = Instant::now();
+        let mut opening = Reveal {
+            load: LoadState::Ready,
+            timeline: None,
         };
-        abertura.mudar(Carga::Pronta, 0, inicio, false);
-        assert_eq!(abertura.andado(inicio), 1.0);
+        opening.change(LoadState::Ready, 0, start, false);
+        assert_eq!(opening.progress(start), 1.0);
     }
 
     #[test]
-    fn cada_cartao_sai_tres_batidas_depois_ate_o_sexto() {
-        let inicio = Instant::now();
-        let comeco = |ordem| {
-            (0..40).find(|batida| {
-                marcha_da_chegada(ordem, inicio).batida(inicio + duration::BEAT * *batida) == 1
+    fn each_card_leaves_three_beats_later_up_to_the_sixth() {
+        let start = Instant::now();
+        let first_beat = |order| {
+            (0..40).find(|beat| {
+                arrival_timeline(order, start).beat(start + duration::BEAT * *beat) == 1
             })
         };
         assert_eq!(
-            [0, 1, 5, 6, 400].map(comeco),
+            [0, 1, 5, 6, 400].map(first_beat),
             [Some(0), Some(3), Some(15), Some(15), Some(15)]
         );
     }
 
     #[test]
-    fn com_movimento_reduzido_a_foto_aparece_pronta() {
-        let inicio = Instant::now();
-        let mut abertura = Abertura {
-            carga: Carga::Esperando,
-            marcha: None,
+    fn with_reduced_motion_the_photo_appears_ready() {
+        let start = Instant::now();
+        let mut opening = Reveal {
+            load: LoadState::Loading,
+            timeline: None,
         };
-        abertura.mudar(Carga::Pronta, 3, inicio, true);
-        assert_eq!(abertura.andado(inicio), 1.0);
+        opening.change(LoadState::Ready, 3, start, true);
+        assert_eq!(opening.progress(start), 1.0);
     }
 }

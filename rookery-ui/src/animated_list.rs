@@ -8,321 +8,325 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, duration, radius, space};
 
-use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
-use crate::motion::painting::pintar_celulas;
-use crate::motion::playback::{Deslize, Marcha};
-use crate::motion::unravel::Desfiado;
+use crate::motion::clock::{now, on_beat, on_next_frame, still};
+use crate::motion::painting::paint_cells;
+use crate::motion::playback::{Slide, Timeline};
+use crate::motion::unravel::Unravel;
 
-const MAIOR_EXCLUSAO: usize = 12;
+const MAX_ANIMATED_REMOVALS: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Eixo {
-    Deitado,
-    EmPe,
+pub enum Axis {
+    Horizontal,
+    Vertical,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Corpo {
-    tamanho: Size<Pixels>,
-    cor: Color,
+struct Body {
+    size: Size<Pixels>,
+    color: Color,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Fantasma {
-    chave: ElementId,
-    corpo: Corpo,
-    marcha: Marcha,
+struct Ghost {
+    key: ElementId,
+    body: Body,
+    timeline: Timeline,
 }
 
-impl Fantasma {
-    fn fechamento(&self) -> Deslize {
-        Deslize::novo(duration::SLIDE, self.marcha.fim())
+impl Ghost {
+    fn closing_slide(&self) -> Slide {
+        Slide::new(duration::SLIDE, self.timeline.end())
     }
 
-    fn sobra(&self, agora: Instant) -> f32 {
-        if agora < self.marcha.fim() {
+    fn remaining_share(&self, now: Instant) -> f32 {
+        if now < self.timeline.end() {
             1.0
         } else {
-            1.0 - self.fechamento().andado(curve::SPRING, agora)
+            1.0 - self.closing_slide().progress(curve::SPRING, now)
         }
     }
 }
 
 #[derive(Default)]
-struct Memoria {
-    ordem: Vec<ElementId>,
-    corpos: HashMap<ElementId, Corpo>,
-    saindo: Vec<Fantasma>,
+struct Memory {
+    order: Vec<ElementId>,
+    bodies: HashMap<ElementId, Body>,
+    leaving: Vec<Ghost>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Lugar {
-    Peca(ElementId),
-    Saindo(ElementId),
+enum ListSlot {
+    Child(ElementId),
+    Leaving(ElementId),
 }
 
-impl Memoria {
-    fn conferir(&mut self, chaves: &[ElementId], agora: Instant, parado: bool) -> Vec<Lugar> {
-        self.saindo.retain(|fantasma| {
-            !fantasma.fechamento().acabou(agora) && !chaves.contains(&fantasma.chave)
-        });
-        let sairam: Vec<ElementId> = self
-            .ordem
+impl Memory {
+    fn check(&mut self, keys: &[ElementId], now: Instant, still: bool) -> Vec<ListSlot> {
+        self.leaving
+            .retain(|ghost| !ghost.closing_slide().finished(now) && !keys.contains(&ghost.key));
+        let departed: Vec<ElementId> = self
+            .order
             .iter()
-            .filter(|chave| !chaves.contains(chave) && !self.sai(chave))
+            .filter(|key| !keys.contains(key) && !self.is_leaving(key))
             .cloned()
             .collect();
-        if !parado && sairam.len() <= MAIOR_EXCLUSAO {
-            for chave in sairam {
-                if let Some(corpo) = self.corpos.remove(&chave) {
-                    self.saindo.push(Fantasma {
-                        chave,
-                        corpo,
-                        marcha: Marcha::nova(duration::CONTENT, agora),
+        if !still && departed.len() <= MAX_ANIMATED_REMOVALS {
+            for key in departed {
+                if let Some(body) = self.bodies.remove(&key) {
+                    self.leaving.push(Ghost {
+                        key,
+                        body,
+                        timeline: Timeline::new(duration::CONTENT, now),
                     });
                 }
             }
         }
-        let lugares = self.misturar(chaves);
-        self.ordem = lugares
+        let places = self.merge_leaving(keys);
+        self.order = places
             .iter()
-            .map(|lugar| match lugar {
-                Lugar::Peca(chave) | Lugar::Saindo(chave) => chave.clone(),
+            .map(|place| match place {
+                ListSlot::Child(key) | ListSlot::Leaving(key) => key.clone(),
             })
             .collect();
-        lugares
+        places
     }
 
-    fn sai(&self, chave: &ElementId) -> bool {
-        self.saindo.iter().any(|fantasma| fantasma.chave == *chave)
+    fn is_leaving(&self, key: &ElementId) -> bool {
+        self.leaving.iter().any(|ghost| ghost.key == *key)
     }
 
-    fn misturar(&self, chaves: &[ElementId]) -> Vec<Lugar> {
-        let mut lugares: Vec<Lugar> = chaves.iter().cloned().map(Lugar::Peca).collect();
-        for (posicao, chave) in self.ordem.iter().enumerate() {
-            if !self.sai(chave) {
+    fn merge_leaving(&self, keys: &[ElementId]) -> Vec<ListSlot> {
+        let mut places: Vec<ListSlot> = keys.iter().cloned().map(ListSlot::Child).collect();
+        for (position, key) in self.order.iter().enumerate() {
+            if !self.is_leaving(key) {
                 continue;
             }
-            let vizinha = self.ordem[posicao + 1..]
+            let neighbor = self.order[position + 1..]
                 .iter()
-                .find_map(|depois| {
-                    lugares
+                .find_map(|after| {
+                    places
                         .iter()
-                        .position(|lugar| *lugar == Lugar::Peca(depois.clone()))
+                        .position(|place| *place == ListSlot::Child(after.clone()))
                 })
-                .unwrap_or(lugares.len());
-            lugares.insert(vizinha, Lugar::Saindo(chave.clone()));
+                .unwrap_or(places.len());
+            places.insert(neighbor, ListSlot::Leaving(key.clone()));
         }
-        lugares
+        places
     }
 }
 
 #[derive(IntoElement)]
-pub struct Fila {
+pub struct AnimatedList {
     id: ElementId,
-    eixo: Eixo,
-    vao: f32,
-    raio: f32,
-    pecas: Vec<(ElementId, Color, AnyElement)>,
+    axis: Axis,
+    gap: f32,
+    radius: f32,
+    children: Vec<(ElementId, Color, AnyElement)>,
 }
 
-impl Fila {
-    pub fn nova(id: impl Into<ElementId>, eixo: Eixo) -> Self {
+impl AnimatedList {
+    pub fn new(id: impl Into<ElementId>, axis: Axis) -> Self {
         Self {
             id: id.into(),
-            eixo,
-            vao: space::S4,
-            raio: radius::CELL,
-            pecas: Vec::new(),
+            axis,
+            gap: space::S4,
+            radius: radius::CELL,
+            children: Vec::new(),
         }
     }
 
-    pub fn vao(mut self, vao: f32) -> Self {
-        self.vao = vao;
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
         self
     }
 
-    pub fn raio(mut self, raio: f32) -> Self {
-        self.raio = raio;
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
         self
     }
 
-    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Color, peca: impl IntoElement) -> Self {
-        self.pecas
-            .push((chave.into(), cor, peca.into_any_element()));
+    pub fn child(
+        mut self,
+        key: impl Into<ElementId>,
+        color: Color,
+        child: impl IntoElement,
+    ) -> Self {
+        self.children
+            .push((key.into(), color, child.into_any_element()));
         self
     }
 }
 
-fn com_folga(peca: Div, eixo: Eixo, folga: f32) -> Div {
-    match eixo {
-        Eixo::Deitado => peca.mr(px(folga)),
-        Eixo::EmPe => peca.mb(px(folga)),
+fn with_gap(child: Div, axis: Axis, gap: f32) -> Div {
+    match axis {
+        Axis::Horizontal => child.mr(px(gap)),
+        Axis::Vertical => child.mb(px(gap)),
     }
 }
 
-fn viva(chave: ElementId, cor: Color, peca: AnyElement, memoria: &Entity<Memoria>) -> Div {
-    let memoria = memoria.clone();
-    let medir = canvas(
+fn live_child(key: ElementId, color: Color, child: AnyElement, memory: &Entity<Memory>) -> Div {
+    let memory = memory.clone();
+    let measure = canvas(
         move |area, _, cx| {
-            memoria.update(cx, |memoria, _| {
-                let corpo = Corpo {
-                    tamanho: area.size,
-                    cor,
+            memory.update(cx, |memory, _| {
+                let body = Body {
+                    size: area.size,
+                    color,
                 };
-                memoria.corpos.insert(chave, corpo);
+                memory.bodies.insert(key, body);
             });
         },
         |_, (), _, _| {},
     );
     div()
         .relative()
-        .child(medir.absolute().inset(px(0.0)))
-        .child(peca)
+        .child(measure.absolute().inset(px(0.0)))
+        .child(child)
 }
 
-fn desenhar_fantasma(fantasma: &Fantasma, fila: (Eixo, f32, f32), agora: Instant) -> Div {
-    let (eixo, vao, raio) = fila;
-    let Corpo { tamanho, cor } = fantasma.corpo;
-    let marcha = fantasma.marcha;
-    let corpo = canvas(
+fn draw_ghost(ghost: &Ghost, queue: (Axis, f32, f32), now: Instant) -> Div {
+    let (axis, gap, radius) = queue;
+    let Body { size, color } = ghost.body;
+    let timeline = ghost.timeline;
+    let body = canvas(
         |_, _, _| (),
-        move |area, (), janela, _| {
-            if marcha.acabou(agora) {
+        move |area, (), window, _| {
+            if timeline.finished(now) {
                 return;
             }
-            let area = Bounds::new(area.origin, tamanho);
-            let desfiado = Desfiado::novo(area, marcha.batida(agora));
-            pintar_celulas(area, raio, cor, |celula| desfiado.resta(celula), janela);
-            desfiado.pintar_queda(area, cor, janela);
+            let area = Bounds::new(area.origin, size);
+            let unravel = Unravel::new(area, timeline.beat(now));
+            paint_cells(area, radius, color, |cell| unravel.remains(cell), window);
+            unravel.paint_falling(area, color, window);
         },
     );
-    let (ao_longo, ao_lado) = match eixo {
-        Eixo::Deitado => (tamanho.width, tamanho.height),
-        Eixo::EmPe => (tamanho.height, tamanho.width),
+    let (along, beside) = match axis {
+        Axis::Horizontal => (size.width, size.height),
+        Axis::Vertical => (size.height, size.width),
     };
-    let sobra = (f32::from(ao_longo) + vao) * fantasma.sobra(agora);
-    let peca = com_folga(div().relative().flex_none(), eixo, sobra.min(0.0))
-        .child(corpo.absolute().size_full());
-    match eixo {
-        Eixo::Deitado => peca.w(px(sobra.max(0.0))).h(ao_lado),
-        Eixo::EmPe => peca.h(px(sobra.max(0.0))).w(ao_lado),
+    let leftover = (f32::from(along) + gap) * ghost.remaining_share(now);
+    let child = with_gap(div().relative().flex_none(), axis, leftover.min(0.0))
+        .child(body.absolute().size_full());
+    match axis {
+        Axis::Horizontal => child.w(px(leftover.max(0.0))).h(beside),
+        Axis::Vertical => child.h(px(leftover.max(0.0))).w(beside),
     }
 }
 
-impl RenderOnce for Fila {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let memoria = janela.use_keyed_state(self.id.clone(), cx, |_, _| Memoria::default());
-        let (agora, parado) = (agora(cx), parado(cx));
-        let chaves: Vec<ElementId> = self
-            .pecas
+impl RenderOnce for AnimatedList {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let memory = window.use_keyed_state(self.id.clone(), cx, |_, _| Memory::default());
+        let (now, still) = (now(cx), still(cx));
+        let keys: Vec<ElementId> = self
+            .children
             .iter()
-            .map(|(chave, _, _)| chave.clone())
+            .map(|(key, _, _)| key.clone())
             .collect();
-        let (lugares, saindo) = memoria.update(cx, |memoria, _| {
-            let lugares = memoria.conferir(&chaves, agora, parado);
-            (lugares, memoria.saindo.clone())
+        let (places, leaving) = memory.update(cx, |memory, _| {
+            let places = memory.check(&keys, now, still);
+            (places, memory.leaving.clone())
         });
-        if saindo.iter().any(|fantasma| fantasma.marcha.acabou(agora)) {
-            no_proximo_quadro(janela);
+        if leaving.iter().any(|ghost| ghost.timeline.finished(now)) {
+            on_next_frame(window);
         }
-        let proxima = saindo
+        let next_tick = leaving
             .iter()
-            .filter_map(|fantasma| fantasma.marcha.proxima(agora))
+            .filter_map(|ghost| ghost.timeline.next_tick(now))
             .min();
-        na_batida(proxima, janela, cx);
-        let (eixo, vao, raio) = (self.eixo, self.vao, self.raio);
-        let mut pecas = self.pecas.into_iter();
-        let desenhadas = lugares.into_iter().filter_map(|lugar| match lugar {
-            Lugar::Peca(_) => pecas
-                .next()
-                .map(|(chave, cor, peca)| com_folga(viva(chave, cor, peca, &memoria), eixo, vao)),
-            Lugar::Saindo(chave) => saindo
+        on_beat(next_tick, window, cx);
+        let (axis, gap, radius) = (self.axis, self.gap, self.radius);
+        let mut children = self.children.into_iter();
+        let drawn = places.into_iter().filter_map(|place| match place {
+            ListSlot::Child(_) => children.next().map(|(key, color, child)| {
+                with_gap(live_child(key, color, child, &memory), axis, gap)
+            }),
+            ListSlot::Leaving(key) => leaving
                 .iter()
-                .find(|fantasma| fantasma.chave == chave)
-                .map(|fantasma| desenhar_fantasma(fantasma, (eixo, vao, raio), agora)),
+                .find(|ghost| ghost.key == key)
+                .map(|ghost| draw_ghost(ghost, (axis, gap, radius), now)),
         });
-        let desenhadas: Vec<Div> = desenhadas.collect();
+        let drawn: Vec<Div> = drawn.collect();
         div()
             .id(self.id)
             .flex()
-            .map(|fila| match eixo {
-                Eixo::Deitado => fila.flex_wrap().items_start().gap_y(px(vao)),
-                Eixo::EmPe => fila.flex_col(),
+            .map(|queue| match axis {
+                Axis::Horizontal => queue.flex_wrap().items_start().gap_y(px(gap)),
+                Axis::Vertical => queue.flex_col(),
             })
-            .children(desenhadas)
+            .children(drawn)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::size;
     use rookery_tokens::neutral;
 
     use super::*;
 
-    fn chaves(nomes: &[&'static str]) -> Vec<ElementId> {
-        nomes.iter().map(|nome| ElementId::from(*nome)).collect()
+    fn keys(names: &[&'static str]) -> Vec<ElementId> {
+        names.iter().map(|name| ElementId::from(*name)).collect()
     }
 
-    fn com(nomes: &[&'static str], agora: Instant) -> Memoria {
-        let mut memoria = Memoria::default();
-        for chave in chaves(nomes) {
-            let corpo = Corpo {
-                tamanho: size(px(40.0), px(20.0)),
-                cor: neutral::N300,
+    fn with(names: &[&'static str], now: Instant) -> Memory {
+        let mut memory = Memory::default();
+        for key in keys(names) {
+            let body = Body {
+                size: size(px(40.0), px(20.0)),
+                color: neutral::N300,
             };
-            memoria.corpos.insert(chave, corpo);
+            memory.bodies.insert(key, body);
         }
-        memoria.conferir(&chaves(nomes), agora, false);
-        memoria
+        memory.check(&keys(names), now, false);
+        memory
     }
 
-    fn escrita(lugares: &[Lugar]) -> Vec<String> {
-        lugares
+    fn labels(places: &[ListSlot]) -> Vec<String> {
+        places
             .iter()
-            .map(|lugar| match lugar {
-                Lugar::Peca(chave) => chave.to_string(),
-                Lugar::Saindo(chave) => format!("-{chave}"),
+            .map(|place| match place {
+                ListSlot::Child(key) => key.to_string(),
+                ListSlot::Leaving(key) => format!("-{key}"),
             })
             .collect()
     }
 
     #[test]
-    fn quem_sai_guarda_o_lugar_ate_os_vizinhos_fecharem() {
-        let inicio = Instant::now();
-        let mut memoria = com(&["a", "b", "c"], inicio);
-        let sem_b = chaves(&["a", "c"]);
-        let ver = |memoria: &mut Memoria, agora| escrita(&memoria.conferir(&sem_b, agora, false));
-        assert_eq!(ver(&mut memoria, inicio), ["a", "-b", "c"]);
-        let fechando = inicio + duration::CONTENT + duration::SLIDE / 4;
-        assert_eq!(ver(&mut memoria, fechando), ["a", "-b", "c"]);
-        assert!(memoria.saindo[0].sobra(fechando) < 1.0);
-        let fim = inicio + duration::CONTENT + duration::SLIDE * 2;
-        assert_eq!(ver(&mut memoria, fim), ["a", "c"]);
+    fn leaving_one_keeps_its_place_until_the_neighbors_close_in() {
+        let start = Instant::now();
+        let mut memory = with(&["a", "b", "c"], start);
+        let without_b = keys(&["a", "c"]);
+        let see = |memory: &mut Memory, now| labels(&memory.check(&without_b, now, false));
+        assert_eq!(see(&mut memory, start), ["a", "-b", "c"]);
+        let closing = start + duration::CONTENT + duration::SLIDE / 4;
+        assert_eq!(see(&mut memory, closing), ["a", "-b", "c"]);
+        assert!(memory.leaving[0].remaining_share(closing) < 1.0);
+        let end = start + duration::CONTENT + duration::SLIDE * 2;
+        assert_eq!(see(&mut memory, end), ["a", "c"]);
     }
 
     #[test]
-    fn dois_que_saem_juntos_mantem_a_ordem() {
-        let inicio = Instant::now();
-        let mut memoria = com(&["a", "b", "c", "d"], inicio);
-        let lugares = memoria.conferir(&chaves(&["a", "d"]), inicio, false);
-        assert_eq!(escrita(&lugares), ["a", "-b", "-c", "d"]);
-        let mut memoria = com(&["a", "b"], inicio);
-        let lugares = memoria.conferir(&chaves(&["a"]), inicio, false);
-        assert_eq!(escrita(&lugares), ["a", "-b"]);
+    fn two_that_leave_together_keep_their_order() {
+        let start = Instant::now();
+        let mut memory = with(&["a", "b", "c", "d"], start);
+        let places = memory.check(&keys(&["a", "d"]), start, false);
+        assert_eq!(labels(&places), ["a", "-b", "-c", "d"]);
+        let mut memory = with(&["a", "b"], start);
+        let places = memory.check(&keys(&["a"]), start, false);
+        assert_eq!(labels(&places), ["a", "-b"]);
     }
 
     #[test]
-    fn exclusao_grande_ou_movimento_reduzido_some_de_uma_vez() {
-        let inicio = Instant::now();
-        let nomes = [
+    fn a_large_removal_or_reduced_motion_vanishes_at_once() {
+        let start = Instant::now();
+        let names = [
             "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
         ];
-        let mut memoria = com(&nomes, inicio);
-        assert!(memoria.conferir(&[], inicio, false).is_empty());
-        let mut memoria = com(&["a", "b"], inicio);
-        let lugares = memoria.conferir(&chaves(&["a"]), inicio, true);
-        assert_eq!(escrita(&lugares), ["a"]);
+        let mut memory = with(&names, start);
+        assert!(memory.check(&[], start, false).is_empty());
+        let mut memory = with(&["a", "b"], start);
+        let places = memory.check(&keys(&["a"]), start, true);
+        assert_eq!(labels(&places), ["a"]);
     }
 }

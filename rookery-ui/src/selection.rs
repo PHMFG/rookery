@@ -1,213 +1,215 @@
 use std::ops::Range;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Selecao {
-    faixas: Vec<Range<usize>>,
+pub struct Selection {
+    ranges: Vec<Range<usize>>,
 }
 
-impl Selecao {
-    pub fn nenhuma() -> Self {
+impl Selection {
+    pub fn none() -> Self {
         Self::default()
     }
 
-    pub fn so(indice: usize) -> Self {
-        Self::da_faixa(indice..indice + 1)
+    pub fn only(index: usize) -> Self {
+        Self::from_range(index..index + 1)
     }
 
-    pub fn da_faixa(faixa: Range<usize>) -> Self {
+    pub fn from_range(range: Range<usize>) -> Self {
         Self {
-            faixas: if faixa.is_empty() {
+            ranges: if range.is_empty() {
                 Vec::new()
             } else {
-                vec![faixa]
+                vec![range]
             },
         }
     }
 
-    pub fn vazia(&self) -> bool {
-        self.faixas.is_empty()
+    pub fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
     }
 
-    pub fn quantos(&self) -> usize {
-        self.faixas.iter().map(ExactSizeIterator::len).sum()
+    pub fn len(&self) -> usize {
+        self.ranges.iter().map(ExactSizeIterator::len).sum()
     }
 
-    pub fn contem(&self, indice: usize) -> bool {
-        let seguinte = self.faixas.partition_point(|faixa| faixa.end <= indice);
-        self.faixas
-            .get(seguinte)
-            .is_some_and(|faixa| faixa.contains(&indice))
+    pub fn contains(&self, index: usize) -> bool {
+        let next = self.ranges.partition_point(|range| range.end <= index);
+        self.ranges
+            .get(next)
+            .is_some_and(|range| range.contains(&index))
     }
 
     pub fn indices(&self) -> impl Iterator<Item = usize> + '_ {
-        self.faixas.iter().cloned().flatten()
+        self.ranges.iter().cloned().flatten()
     }
 
-    pub fn faixas(&self) -> &[Range<usize>] {
-        &self.faixas
+    pub fn ranges(&self) -> &[Range<usize>] {
+        &self.ranges
     }
 
-    pub(crate) fn sem_os_escolhidos(&self, antigo: usize) -> Option<usize> {
-        let mut antes = 0;
-        for faixa in &self.faixas {
-            if faixa.contains(&antigo) {
+    pub(crate) fn index_without_selected(&self, old: usize) -> Option<usize> {
+        let mut before = 0;
+        for range in &self.ranges {
+            if range.contains(&old) {
                 return None;
             }
-            if faixa.start > antigo {
+            if range.start > old {
                 break;
             }
-            antes += faixa.len();
+            before += range.len();
         }
-        Some(antigo - antes)
+        Some(old - before)
     }
 
-    pub(crate) fn onde_estava(&self, novo: usize) -> usize {
-        self.faixas.iter().fold(novo, |posicao, faixa| {
-            if faixa.start <= posicao {
-                posicao + faixa.len()
+    pub(crate) fn where_it_was(&self, new: usize) -> usize {
+        self.ranges.iter().fold(new, |position, range| {
+            if range.start <= position {
+                position + range.len()
             } else {
-                posicao
+                position
             }
         })
     }
 
-    pub fn juntar(&mut self, nova: Range<usize>) {
-        if nova.is_empty() {
+    pub fn add_range(&mut self, new: Range<usize>) {
+        if new.is_empty() {
             return;
         }
-        let primeira = self.faixas.partition_point(|faixa| faixa.end < nova.start);
-        let depois = self.faixas.partition_point(|faixa| faixa.start <= nova.end);
-        let tocadas = &self.faixas[primeira..depois];
-        let inicio = tocadas
+        let first = self.ranges.partition_point(|range| range.end < new.start);
+        let after = self.ranges.partition_point(|range| range.start <= new.end);
+        let touched = &self.ranges[first..after];
+        let start = touched
             .first()
-            .map_or(nova.start, |faixa| faixa.start.min(nova.start));
-        let fim = tocadas
+            .map_or(new.start, |range| range.start.min(new.start));
+        let end = touched
             .last()
-            .map_or(nova.end, |faixa| faixa.end.max(nova.end));
-        self.faixas
-            .splice(primeira..depois, std::iter::once(inicio..fim));
+            .map_or(new.end, |range| range.end.max(new.end));
+        self.ranges
+            .splice(first..after, std::iter::once(start..end));
     }
 
-    pub fn tirar(&mut self, indice: usize) {
-        let achada = self.faixas.partition_point(|faixa| faixa.end <= indice);
-        let Some(faixa) = self.faixas.get(achada).cloned() else {
+    pub fn remove(&mut self, index: usize) {
+        let found = self.ranges.partition_point(|range| range.end <= index);
+        let Some(range) = self.ranges.get(found).cloned() else {
             return;
         };
-        if faixa.contains(&indice) {
-            let restos = [faixa.start..indice, indice + 1..faixa.end];
-            self.faixas.splice(
-                achada..=achada,
-                restos.into_iter().filter(|resto| !resto.is_empty()),
+        if range.contains(&index) {
+            let remainders = [range.start..index, index + 1..range.end];
+            self.ranges.splice(
+                found..=found,
+                remainders
+                    .into_iter()
+                    .filter(|remainder| !remainder.is_empty()),
             );
         }
     }
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Escolha {
-    selecao: Selecao,
-    antes_da_ancora: Selecao,
-    ancora: Option<usize>,
-    em_foco: Option<usize>,
+pub(crate) struct Choice {
+    selection: Selection,
+    before_anchor: Selection,
+    anchor: Option<usize>,
+    focused: Option<usize>,
 }
 
-impl Escolha {
-    pub fn selecao(&self) -> &Selecao {
-        &self.selecao
+impl Choice {
+    pub fn selection(&self) -> &Selection {
+        &self.selection
     }
 
-    pub fn em_foco(&self) -> Option<usize> {
-        self.em_foco
+    pub fn focused(&self) -> Option<usize> {
+        self.focused
     }
 
-    pub fn trocar(&mut self, selecao: Selecao) {
-        self.antes_da_ancora = Selecao::nenhuma();
-        self.ancora = None;
-        self.em_foco = self
-            .em_foco
-            .filter(|indice| selecao.contem(*indice))
-            .or_else(|| selecao.indices().next());
-        self.selecao = selecao;
+    pub fn replace(&mut self, selection: Selection) {
+        self.before_anchor = Selection::none();
+        self.anchor = None;
+        self.focused = self
+            .focused
+            .filter(|index| selection.contains(*index))
+            .or_else(|| selection.indices().next());
+        self.selection = selection;
     }
 
-    pub fn so(&mut self, indice: usize) {
-        self.antes_da_ancora = Selecao::nenhuma();
-        self.fincar(indice);
-        self.selecao = Selecao::so(indice);
+    pub fn only(&mut self, index: usize) {
+        self.before_anchor = Selection::none();
+        self.set_anchor(index);
+        self.selection = Selection::only(index);
     }
 
-    pub fn somar(&mut self, indice: usize) {
-        self.antes_da_ancora = self.selecao.clone();
-        self.fincar(indice);
-        self.selecao.juntar(indice..indice + 1);
+    pub fn add(&mut self, index: usize) {
+        self.before_anchor = self.selection.clone();
+        self.set_anchor(index);
+        self.selection.add_range(index..index + 1);
     }
 
-    pub fn tirar(&mut self, indice: usize) {
-        self.selecao.tirar(indice);
-        self.antes_da_ancora = self.selecao.clone();
-        self.fincar(indice);
+    pub fn remove(&mut self, index: usize) {
+        self.selection.remove(index);
+        self.before_anchor = self.selection.clone();
+        self.set_anchor(index);
     }
 
-    pub fn estender_ate(&mut self, indice: usize) {
-        let ancora = *self.ancora.get_or_insert(self.em_foco.unwrap_or(indice));
-        let faixa = ancora.min(indice)..ancora.max(indice) + 1;
-        self.selecao = self.antes_da_ancora.clone();
-        self.selecao.juntar(faixa);
-        self.em_foco = Some(indice);
+    pub fn extend_to(&mut self, index: usize) {
+        let anchor = *self.anchor.get_or_insert(self.focused.unwrap_or(index));
+        let range = anchor.min(index)..anchor.max(index) + 1;
+        self.selection = self.before_anchor.clone();
+        self.selection.add_range(range);
+        self.focused = Some(index);
     }
 
-    fn fincar(&mut self, indice: usize) {
-        self.ancora = Some(indice);
-        self.em_foco = Some(indice);
+    fn set_anchor(&mut self, index: usize) {
+        self.anchor = Some(index);
+        self.focused = Some(index);
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn com(faixas: &[Range<usize>]) -> Selecao {
-        let mut selecao = Selecao::nenhuma();
-        for faixa in faixas {
-            selecao.juntar(faixa.clone());
+    fn with(ranges: &[Range<usize>]) -> Selection {
+        let mut selection = Selection::none();
+        for range in ranges {
+            selection.add_range(range.clone());
         }
-        selecao
+        selection
     }
 
     #[test]
-    fn faixas_que_se_tocam_viram_uma() {
-        assert_eq!(com(&[5..6, 0..2, 2..5, 9..10]).faixas(), [0..6, 9..10]);
-        assert_eq!(com(&[0..10, 3..4]).faixas(), [Range { start: 0, end: 10 }]);
-        assert_eq!(com(&[4..5, 8..9, 0..20]).quantos(), 20);
+    fn touching_ranges_become_one() {
+        assert_eq!(with(&[5..6, 0..2, 2..5, 9..10]).ranges(), [0..6, 9..10]);
+        assert_eq!(with(&[0..10, 3..4]).ranges(), [Range { start: 0, end: 10 }]);
+        assert_eq!(with(&[4..5, 8..9, 0..20]).len(), 20);
     }
 
     #[test]
-    fn tirar_do_meio_parte_a_faixa() {
-        let mut selecao = com(&[Range { start: 0, end: 5 }]);
-        selecao.tirar(2);
-        assert_eq!(selecao.faixas(), [0..2, 3..5]);
-        selecao.tirar(9);
-        selecao.tirar(0);
-        assert_eq!(selecao.indices().collect::<Vec<_>>(), [1, 3, 4]);
-        assert!(!selecao.contem(0) && selecao.contem(3) && !selecao.contem(5));
+    fn removing_from_the_middle_splits_the_range() {
+        let mut selection = with(&[Range { start: 0, end: 5 }]);
+        selection.remove(2);
+        assert_eq!(selection.ranges(), [0..2, 3..5]);
+        selection.remove(9);
+        selection.remove(0);
+        assert_eq!(selection.indices().collect::<Vec<_>>(), [1, 3, 4]);
+        assert!(!selection.contains(0) && selection.contains(3) && !selection.contains(5));
     }
 
     #[test]
-    fn shift_troca_a_faixa_e_guarda_o_que_veio_antes() {
-        let mut escolha = Escolha::default();
-        escolha.so(2);
-        escolha.somar(10);
-        escolha.estender_ate(13);
-        assert_eq!(escolha.selecao().faixas(), [2..3, 10..14]);
-        escolha.estender_ate(8);
-        assert_eq!(escolha.selecao().faixas(), [2..3, 8..11]);
-        assert_eq!(escolha.em_foco(), Some(8));
+    fn shift_replaces_the_range_and_keeps_what_came_before() {
+        let mut choice = Choice::default();
+        choice.only(2);
+        choice.add(10);
+        choice.extend_to(13);
+        assert_eq!(choice.selection().ranges(), [2..3, 10..14]);
+        choice.extend_to(8);
+        assert_eq!(choice.selection().ranges(), [2..3, 8..11]);
+        assert_eq!(choice.focused(), Some(8));
     }
 
     #[test]
-    fn cem_mil_itens_escolhidos_ocupam_uma_faixa() {
-        let tudo = Selecao::da_faixa(0..100_000);
-        assert_eq!((tudo.quantos(), tudo.faixas().len()), (100_000, 1));
-        assert!(tudo.contem(99_999));
+    fn a_hundred_thousand_selected_items_take_up_one_range() {
+        let all = Selection::from_range(0..100_000);
+        assert_eq!((all.len(), all.ranges().len()), (100_000, 1));
+        assert!(all.contains(99_999));
     }
 }

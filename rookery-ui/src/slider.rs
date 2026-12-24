@@ -11,282 +11,283 @@ use gpui::{
 };
 use rookery_tokens::{height, radius};
 
-use crate::appearance::{ComTema, tinta};
-use crate::control::{Peca, Uso, parte};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::tooltip::balao;
-use crate::unfold::Desdobra;
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::control::{Availability, ControlParts, part};
+use crate::layer::{Layer, Placement, suspend};
+use crate::tooltip::bubble;
+use crate::unfold::Unfold;
 
-const TRILHO: f32 = 4.0;
-const CHAVE: f32 = 12.0;
-const PASSOS_NA_FAIXA: f32 = 100.0;
-const PASSOS_LARGOS: f32 = 10.0;
+const TRACK: f32 = 4.0;
+const KNOB: f32 = 12.0;
+const STEPS_IN_RANGE: f32 = 100.0;
+const LARGE_STEPS: f32 = 10.0;
 
-type AoMudar = Rc<dyn Fn(f32, &mut Window, &mut App)>;
-type Dizer = Rc<dyn Fn(f32) -> String>;
+type OnChange = Rc<dyn Fn(f32, &mut Window, &mut App)>;
+type Describe = Rc<dyn Fn(f32) -> String>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Mao {
+enum Hand {
     #[default]
-    Solta,
-    Arrastando,
+    Released,
+    Dragging,
 }
 
 #[derive(IntoElement)]
-pub struct Deslizante {
+pub struct Slider {
     id: ElementId,
-    nome: SharedString,
-    valor: f32,
-    escala: Escala,
-    dizer: Dizer,
-    uso: Uso,
-    ao_mudar: Option<AoMudar>,
+    name: SharedString,
+    value: f32,
+    scale: Scale,
+    describe: Describe,
+    availability: Availability,
+    on_change: Option<OnChange>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Escala {
-    menor: f32,
-    maior: f32,
-    passo: f32,
+struct Scale {
+    min: f32,
+    max: f32,
+    step: f32,
 }
 
-impl Escala {
-    fn encaixar(self, valor: f32) -> f32 {
-        let passos = ((valor - self.menor) / self.passo).round();
-        (self.menor + passos * self.passo).clamp(self.menor, self.maior)
+impl Scale {
+    fn snap(self, value: f32) -> f32 {
+        let steps = ((value - self.min) / self.step).round();
+        (self.min + steps * self.step).clamp(self.min, self.max)
     }
 
-    fn fracao(self, valor: f32) -> f32 {
-        let largura = self.maior - self.menor;
-        if largura > 0.0 {
-            ((valor - self.menor) / largura).clamp(0.0, 1.0)
+    fn fraction(self, value: f32) -> f32 {
+        let width = self.max - self.min;
+        if width > 0.0 {
+            ((value - self.min) / width).clamp(0.0, 1.0)
         } else {
             0.0
         }
     }
 
-    fn no_ponto(self, x: Pixels, area: Bounds<Pixels>) -> f32 {
-        let percurso = f32::from(area.size.width) - CHAVE;
-        let fracao = (f32::from(x - area.left()) - CHAVE / 2.0) / percurso.max(1.0);
-        self.encaixar(self.menor + fracao.clamp(0.0, 1.0) * (self.maior - self.menor))
+    fn at_point(self, x: Pixels, area: Bounds<Pixels>) -> f32 {
+        let route = f32::from(area.size.width) - KNOB;
+        let fraction = (f32::from(x - area.left()) - KNOB / 2.0) / route.max(1.0);
+        self.snap(self.min + fraction.clamp(0.0, 1.0) * (self.max - self.min))
     }
 
-    fn pela_tecla(self, evento: &KeyDownEvent, valor: f32) -> Option<f32> {
-        let teclas = &evento.keystroke;
-        if teclas.modifiers.platform || teclas.modifiers.control || teclas.modifiers.alt {
+    fn value_for_key(self, event: &KeyDownEvent, value: f32) -> Option<f32> {
+        let keys = &event.keystroke;
+        if keys.modifiers.platform || keys.modifiers.control || keys.modifiers.alt {
             return None;
         }
-        let passo = if teclas.modifiers.shift {
-            self.passo * PASSOS_LARGOS
+        let step = if keys.modifiers.shift {
+            self.step * LARGE_STEPS
         } else {
-            self.passo
+            self.step
         };
-        let novo = match teclas.key.as_str() {
-            "right" | "up" => valor + passo,
-            "left" | "down" => valor - passo,
-            "home" => self.menor,
-            "end" => self.maior,
+        let new = match keys.key.as_str() {
+            "right" | "up" => value + step,
+            "left" | "down" => value - step,
+            "home" => self.min,
+            "end" => self.max,
             _ => return None,
         };
-        Some(self.encaixar(novo))
+        Some(self.snap(new))
     }
 }
 
-impl Deslizante {
-    pub fn novo(
+impl Slider {
+    pub fn new(
         id: impl Into<ElementId>,
-        nome: impl Into<SharedString>,
-        valor: f32,
-        faixa: RangeInclusive<f32>,
+        name: impl Into<SharedString>,
+        value: f32,
+        range: RangeInclusive<f32>,
     ) -> Self {
-        let (menor, maior) = (*faixa.start(), faixa.end().max(*faixa.start()));
+        let (smallest, largest) = (*range.start(), range.end().max(*range.start()));
         Self {
             id: id.into(),
-            nome: nome.into(),
-            valor: valor.clamp(menor, maior),
-            escala: Escala {
-                menor,
-                maior,
-                passo: ((maior - menor) / PASSOS_NA_FAIXA).max(f32::EPSILON),
+            name: name.into(),
+            value: value.clamp(smallest, largest),
+            scale: Scale {
+                min: smallest,
+                max: largest,
+                step: ((largest - smallest) / STEPS_IN_RANGE).max(f32::EPSILON),
             },
-            dizer: Rc::new(|valor| format!("{valor:.0}")),
-            uso: Uso::Livre,
-            ao_mudar: None,
+            describe: Rc::new(|value| format!("{value:.0}")),
+            availability: Availability::Enabled,
+            on_change: None,
         }
     }
 
-    pub fn passo(mut self, passo: f32) -> Self {
-        self.escala.passo = passo.max(f32::EPSILON);
+    pub fn step(mut self, step: f32) -> Self {
+        self.scale.step = step.max(f32::EPSILON);
         self
     }
 
-    pub fn dizer(mut self, dizer: impl Fn(f32) -> String + 'static) -> Self {
-        self.dizer = Rc::new(dizer);
+    pub fn describe(mut self, describe: impl Fn(f32) -> String + 'static) -> Self {
+        self.describe = Rc::new(describe);
         self
     }
 
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
-        self.uso = Uso::Desativado(motivo.into());
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.availability = Availability::Disabled(reason.into());
         self
     }
 
-    pub fn ao_mudar(mut self, acao: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
-        self.ao_mudar = Some(Rc::new(acao));
+    pub fn on_change(mut self, action: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(action));
         self
     }
 }
 
-fn seguir_a_mao(
-    alvo: Hitbox,
-    mao: &Entity<Mao>,
-    escala: Escala,
-    acao: &AoMudar,
-    janela: &mut Window,
+fn follow_hand(
+    target: Hitbox,
+    hand: &Entity<Hand>,
+    scale: Scale,
+    action: &OnChange,
+    window: &mut Window,
     cx: &App,
 ) {
-    let area = alvo.bounds;
-    let (ao_apertar, segurar) = (Rc::clone(acao), mao.clone());
-    janela.on_mouse_event(move |evento: &MouseDownEvent, fase, janela, cx| {
-        let no_trilho = evento.button == MouseButton::Left && alvo.is_hovered(janela);
-        if fase.bubble() && no_trilho {
-            segurar.update(cx, |mao, cx| {
-                *mao = Mao::Arrastando;
+    let area = target.bounds;
+    let (on_press, held_hand) = (Rc::clone(action), hand.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let on_track = event.button == MouseButton::Left && target.is_hovered(window);
+        if phase.bubble() && on_track {
+            held_hand.update(cx, |hand, cx| {
+                *hand = Hand::Dragging;
                 cx.notify();
             });
-            ao_apertar(escala.no_ponto(evento.position.x, area), janela, cx);
+            on_press(scale.at_point(event.position.x, area), window, cx);
         }
     });
-    if *mao.read(cx) == Mao::Solta {
+    if *hand.read(cx) == Hand::Released {
         return;
     }
-    let ao_mover = Rc::clone(acao);
-    janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, janela, cx| {
-        if fase.bubble() && evento.pressed_button == Some(MouseButton::Left) {
-            ao_mover(escala.no_ponto(evento.position.x, area), janela, cx);
+    let on_move = Rc::clone(action);
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
+            on_move(scale.at_point(event.position.x, area), window, cx);
         }
     });
-    let soltar = mao.clone();
-    janela.on_mouse_event(move |_: &MouseUpEvent, fase, _, cx| {
-        if fase.bubble() {
-            soltar.update(cx, |mao, cx| {
-                *mao = Mao::Solta;
+    let release = hand.clone();
+    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+        if phase.bubble() {
+            release.update(cx, |hand, cx| {
+                *hand = Hand::Released;
                 cx.notify();
             });
         }
     });
 }
 
-impl RenderOnce for Deslizante {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let (valor, escala) = (self.valor, self.escala);
-        let fracao = escala.fracao(valor);
-        let dito = SharedString::from((self.dizer)(valor));
-        let mao = janela.use_keyed_state(parte(&self.id, "mao"), cx, |_, _| Mao::default());
-        let arrastando = *mao.read(cx) == Mao::Arrastando;
-        let acao = self.ao_mudar.filter(|_| self.uso.livre());
-        let trilho = div()
+impl RenderOnce for Slider {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (value, scale) = (self.value, self.scale);
+        let fraction = scale.fraction(value);
+        let spoken = SharedString::from((self.describe)(value));
+        let hand = window.use_keyed_state(part(&self.id, "mao"), cx, |_, _| Hand::default());
+        let dragging = *hand.read(cx) == Hand::Dragging;
+        let action = self.on_change.filter(|_| self.availability.is_enabled());
+        let track = div()
             .absolute()
             .left_0()
             .right_0()
-            .top(px((height::CONTROL - TRILHO) / 2.0))
-            .h(px(TRILHO))
+            .top(px((height::CONTROL - TRACK) / 2.0))
+            .h(px(TRACK))
             .rounded(px(radius::CELL))
-            .bg(tinta(tema.background.control_hover))
+            .bg(to_hsla(theme.background.control_hover))
             .child(
                 div()
                     .h_full()
-                    .w(relative(fracao))
+                    .w(relative(fraction))
                     .rounded(px(radius::CELL))
-                    .bg(tinta(tema.accent_text)),
+                    .bg(to_hsla(theme.accent_text)),
             );
-        let chave = div()
+        let key = div()
             .absolute()
-            .top(px((height::CONTROL - CHAVE) / 2.0))
-            .left(relative(fracao))
-            .ml(px(-CHAVE * fracao))
-            .size(px(CHAVE))
+            .top(px((height::CONTROL - KNOB) / 2.0))
+            .left(relative(fraction))
+            .ml(px(-KNOB * fraction))
+            .size(px(KNOB))
             .rounded(px(radius::CELL))
-            .bg(tinta(tema.accent_text))
-            .children(arrastando.then(|| {
-                let dica = balao(dito.clone(), None, Desdobra::pronta(), cx);
-                suspender(dica, Posicao::Abaixo, Camada::Aviso)
+            .bg(to_hsla(theme.accent_text))
+            .children(dragging.then(|| {
+                let tooltip = bubble(spoken.clone(), None, Unfold::ready(), cx);
+                suspend(tooltip, Placement::Below, Layer::Notice)
             }));
-        let da_mao = acao.clone().map(|acao| {
+        let from_pointer = action.clone().map(|action| {
             canvas(
-                |area, janela, _| janela.insert_hitbox(area, HitboxBehavior::Normal),
-                move |_, alvo, janela, cx| seguir_a_mao(alvo, &mao, escala, &acao, janela, cx),
+                |area, window, _| window.insert_hitbox(area, HitboxBehavior::Normal),
+                move |_, target, window, cx| follow_hand(target, &hand, scale, &action, window, cx),
             )
             .absolute()
             .inset(px(0.0))
         });
-        Peca::nova(self.id, Role::Slider, self.nome, radius::CONTROL)
-            .montar(div(), &self.uso, janela, cx)
-            .aria_value(dito)
-            .aria_numeric_value(f64::from(valor))
-            .aria_min_numeric_value(f64::from(escala.menor))
-            .aria_max_numeric_value(f64::from(escala.maior))
-            .aria_numeric_value_step(f64::from(escala.passo))
+        ControlParts::new(self.id, Role::Slider, self.name, radius::CONTROL)
+            .build(div(), &self.availability, window, cx)
+            .aria_value(spoken)
+            .aria_numeric_value(f64::from(value))
+            .aria_min_numeric_value(f64::from(scale.min))
+            .aria_max_numeric_value(f64::from(scale.max))
+            .aria_numeric_value_step(f64::from(scale.step))
             .w_full()
             .h(px(height::CONTROL))
-            .child(trilho)
-            .child(chave)
-            .children(da_mao)
-            .when_some(acao, |peca, acao| {
-                let (somar, tirar, escrever) =
-                    (Rc::clone(&acao), Rc::clone(&acao), Rc::clone(&acao));
-                peca.on_a11y_action(AccessibleAction::Increment, move |_, janela, cx| {
-                    somar(escala.encaixar(valor + escala.passo), janela, cx);
-                })
-                .on_a11y_action(AccessibleAction::Decrement, move |_, janela, cx| {
-                    tirar(escala.encaixar(valor - escala.passo), janela, cx);
-                })
-                .on_a11y_action(AccessibleAction::SetValue, move |novo, janela, cx| {
-                    if let Some(ActionData::NumericValue(novo)) = novo {
-                        escrever(escala.encaixar(*novo as f32), janela, cx);
-                    }
-                })
-                .on_key_down(move |evento, janela, cx| {
-                    if let Some(novo) = escala.pela_tecla(evento, valor) {
-                        if novo != valor {
-                            acao(novo, janela, cx);
+            .child(track)
+            .child(key)
+            .children(from_pointer)
+            .when_some(action, |element, action| {
+                let (add, remove, write) =
+                    (Rc::clone(&action), Rc::clone(&action), Rc::clone(&action));
+                element
+                    .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
+                        add(scale.snap(value + scale.step), window, cx);
+                    })
+                    .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
+                        remove(scale.snap(value - scale.step), window, cx);
+                    })
+                    .on_a11y_action(AccessibleAction::SetValue, move |new, window, cx| {
+                        if let Some(ActionData::NumericValue(new)) = new {
+                            write(scale.snap(*new as f32), window, cx);
                         }
-                        cx.stop_propagation();
-                    }
-                })
+                    })
+                    .on_key_down(move |event, window, cx| {
+                        if let Some(new) = scale.value_for_key(event, value) {
+                            if new != value {
+                                action(new, window, cx);
+                            }
+                            cx.stop_propagation();
+                        }
+                    })
             })
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::{point, size};
 
     use super::*;
 
-    const ESCALA: Escala = Escala {
-        menor: 120.0,
-        maior: 320.0,
-        passo: 10.0,
+    const SCALE: Scale = Scale {
+        min: 120.0,
+        max: 320.0,
+        step: 10.0,
     };
 
     #[test]
-    fn o_ponto_vira_valor_encaixado_no_passo() {
+    fn point_becomes_a_value_snapped_to_the_step() {
         let area = Bounds::new(point(px(50.0), px(0.0)), size(px(212.0), px(28.0)));
-        let em = |x: f32| ESCALA.no_ponto(px(x), area);
-        assert_eq!((em(0.0), em(56.0)), (120.0, 120.0));
-        assert_eq!(em(156.0), 220.0);
-        assert_eq!(em(160.0), 220.0);
-        assert_eq!((em(256.0), em(999.0)), (320.0, 320.0));
+        let at = |x: f32| SCALE.at_point(px(x), area);
+        assert_eq!((at(0.0), at(56.0)), (120.0, 120.0));
+        assert_eq!(at(156.0), 220.0);
+        assert_eq!(at(160.0), 220.0);
+        assert_eq!((at(256.0), at(999.0)), (320.0, 320.0));
     }
 
     #[test]
-    fn faixa_de_um_valor_so_nao_quebra() {
-        let escala = Escala {
-            menor: 5.0,
-            maior: 5.0,
-            passo: 1.0,
+    fn a_range_of_a_single_value_does_not_break() {
+        let scale = Scale {
+            min: 5.0,
+            max: 5.0,
+            step: 1.0,
         };
-        assert_eq!((escala.fracao(5.0), escala.encaixar(9.0)), (0.0, 5.0));
+        assert_eq!((scale.fraction(5.0), scale.snap(9.0)), (0.0, 5.0));
     }
 }

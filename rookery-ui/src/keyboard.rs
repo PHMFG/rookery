@@ -1,71 +1,74 @@
 use gpui::{App, KeyBinding, Window, actions};
 
-actions!(peca, [Avancar, Voltar, Fechar, Confirmar]);
+actions!(element, [FocusNext, FocusPrevious, Close, Confirm]);
 
-pub(crate) fn ligar(cx: &mut App) {
+pub(crate) fn register(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("tab", Avancar, None),
-        KeyBinding::new("shift-tab", Voltar, None),
-        KeyBinding::new("escape", Fechar, None),
+        KeyBinding::new("tab", FocusNext, None),
+        KeyBinding::new("shift-tab", FocusPrevious, None),
+        KeyBinding::new("escape", Close, None),
     ]);
-    cx.on_action(|_: &Avancar, cx| na_janela_ativa(cx, Window::focus_next));
-    cx.on_action(|_: &Voltar, cx| na_janela_ativa(cx, Window::focus_prev));
+    cx.on_action(|_: &FocusNext, cx| in_active_window(cx, Window::focus_next));
+    cx.on_action(|_: &FocusPrevious, cx| in_active_window(cx, Window::focus_prev));
 }
 
-fn na_janela_ativa(cx: &mut App, passo: fn(&mut Window, &mut App)) {
+fn in_active_window(cx: &mut App, step: fn(&mut Window, &mut App)) {
     cx.defer(move |cx| {
-        if let Some(janela) = cx.active_window() {
-            let _janela_fechou = janela.update(cx, |_, janela, cx| passo(janela, cx));
+        if let Some(window) = cx.active_window() {
+            let _window_closed = window.update(cx, |_, window, cx| step(window, cx));
         }
     });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sentido {
-    Anterior,
-    Seguinte,
+pub(crate) enum Direction {
+    Previous,
+    Next,
 }
 
-pub(crate) fn vizinho(
-    atual: Option<usize>,
-    sentido: Sentido,
+pub(crate) fn neighbor(
+    current: Option<usize>,
+    direction: Direction,
     total: usize,
-    escolhivel: impl Fn(usize) -> bool,
+    selectable: impl Fn(usize) -> bool,
 ) -> Option<usize> {
-    let passos = 1..=total;
-    match sentido {
-        Sentido::Seguinte => {
-            let inicio = atual.unwrap_or(total.saturating_sub(1));
-            passos
-                .map(|passo| (inicio + passo) % total)
-                .find(|indice| escolhivel(*indice))
+    let steps = 1..=total;
+    match direction {
+        Direction::Next => {
+            let start = current.unwrap_or(total.saturating_sub(1));
+            steps
+                .map(|step| (start + step) % total)
+                .find(|index| selectable(*index))
         }
-        Sentido::Anterior => {
-            let inicio = atual.unwrap_or(0);
-            passos
-                .map(|passo| (inicio + total - passo) % total)
-                .find(|indice| escolhivel(*indice))
+        Direction::Previous => {
+            let start = current.unwrap_or(0);
+            steps
+                .map(|step| (start + total - step) % total)
+                .find(|index| selectable(*index))
         }
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn seta_pula_o_que_nao_pode_ser_escolhido_e_da_a_volta() {
-        let escolhivel = |indice| indice != 1;
-        assert_eq!(vizinho(None, Sentido::Seguinte, 3, escolhivel), Some(0));
-        assert_eq!(vizinho(Some(0), Sentido::Seguinte, 3, escolhivel), Some(2));
-        assert_eq!(vizinho(Some(2), Sentido::Seguinte, 3, escolhivel), Some(0));
-        assert_eq!(vizinho(None, Sentido::Anterior, 3, escolhivel), Some(2));
-        assert_eq!(vizinho(Some(2), Sentido::Anterior, 3, escolhivel), Some(0));
+    fn arrow_skips_what_cannot_be_chosen_and_wraps_around() {
+        let selectable = |index| index != 1;
+        assert_eq!(neighbor(None, Direction::Next, 3, selectable), Some(0));
+        assert_eq!(neighbor(Some(0), Direction::Next, 3, selectable), Some(2));
+        assert_eq!(neighbor(Some(2), Direction::Next, 3, selectable), Some(0));
+        assert_eq!(neighbor(None, Direction::Previous, 3, selectable), Some(2));
+        assert_eq!(
+            neighbor(Some(2), Direction::Previous, 3, selectable),
+            Some(0)
+        );
     }
 
     #[test]
-    fn lista_sem_nada_para_escolher_nao_tem_vizinho() {
-        assert_eq!(vizinho(None, Sentido::Seguinte, 0, |_| true), None);
-        assert_eq!(vizinho(Some(1), Sentido::Anterior, 3, |_| false), None);
+    fn list_with_nothing_to_choose_has_no_neighbor() {
+        assert_eq!(neighbor(None, Direction::Next, 0, |_| true), None);
+        assert_eq!(neighbor(Some(1), Direction::Previous, 3, |_| false), None);
     }
 }

@@ -6,207 +6,201 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, duration, front, height, radius, space};
 
-use crate::appearance::ComTema;
-use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
-use crate::motion::curve::entre;
-use crate::motion::front::{Avanco, Lado};
-use crate::motion::painting::{grade_de, pintar_celulas, pintar_liso, recortar};
-use crate::motion::playback::{Deslize, Marcha};
-use crate::switch::Chave;
+use crate::appearance::ThemeExt;
+use crate::motion::clock::{now, on_beat, on_next_frame, still};
+use crate::motion::curve::between;
+use crate::motion::front::{Advance, Side};
+use crate::motion::painting::{clip, grid_of, paint_cells, paint_plain};
+use crate::motion::playback::{Slide, Timeline};
+use crate::switch::SwitchState;
 
-pub(crate) const LARGURA: f32 = 36.0;
-const LADO_DA_CHAVE: f32 = 12.0;
+pub(crate) const WIDTH: f32 = 36.0;
+const KNOB_SIDE: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Corrida {
-    de: f32,
-    deslize: Deslize,
+struct Run {
+    from: f32,
+    slide: Slide,
 }
 
-struct Rastro {
-    chave: Chave,
-    cor: Option<Marcha>,
-    corrida: Option<Corrida>,
+struct Trail {
+    knob: SwitchState,
+    color: Option<Timeline>,
+    run: Option<Run>,
 }
 
-fn parada(chave: Chave) -> f32 {
-    match chave {
-        Chave::Desligada => space::S4,
-        Chave::Ligada => LARGURA - space::S4 - LADO_DA_CHAVE,
+fn stop_position(knob: SwitchState) -> f32 {
+    match knob {
+        SwitchState::Off => space::S4,
+        SwitchState::On => WIDTH - space::S4 - KNOB_SIDE,
     }
 }
 
-impl Rastro {
-    fn em_repouso(chave: Chave) -> Self {
+impl Trail {
+    fn at_rest(knob: SwitchState) -> Self {
         Self {
-            chave,
-            cor: None,
-            corrida: None,
+            knob,
+            color: None,
+            run: None,
         }
     }
 
-    fn trocar(&mut self, chave: Chave, agora: Instant, parado: bool) {
-        if parado {
-            *self = Self::em_repouso(chave);
-        } else if chave != self.chave {
-            let de = self.posicao(agora);
-            self.cor = Some(match self.cor {
-                Some(mut cor) => {
-                    cor.inverter(agora);
-                    cor
+    fn move_to(&mut self, knob: SwitchState, now: Instant, still: bool) {
+        if still {
+            *self = Self::at_rest(knob);
+        } else if knob != self.knob {
+            let from = self.position(now);
+            self.color = Some(match self.color {
+                Some(mut color) => {
+                    color.reverse(now);
+                    color
                 }
-                None if chave == Chave::Ligada => Marcha::nova(duration::SWAP, agora),
+                None if knob == SwitchState::On => Timeline::new(duration::SWAP, now),
                 None => {
-                    let mut cor = Marcha::no_fim(duration::SWAP, agora);
-                    cor.inverter(agora);
-                    cor
+                    let mut color = Timeline::at_end(duration::SWAP, now);
+                    color.reverse(now);
+                    color
                 }
             });
-            self.corrida = Some(Corrida {
-                de,
-                deslize: Deslize::novo(duration::SWAP, agora),
+            self.run = Some(Run {
+                from,
+                slide: Slide::new(duration::SWAP, now),
             });
-            self.chave = chave;
+            self.knob = knob;
         }
-        self.cor = self.cor.filter(|cor| !cor.acabou(agora));
-        self.corrida = self
-            .corrida
-            .filter(|corrida| !corrida.deslize.acabou(agora));
+        self.color = self.color.filter(|color| !color.finished(now));
+        self.run = self.run.filter(|run| !run.slide.finished(now));
     }
 
-    fn posicao(&self, agora: Instant) -> f32 {
-        let fim = parada(self.chave);
-        self.corrida.map_or(fim, |corrida| {
-            entre(
-                corrida.de,
-                fim,
-                corrida.deslize.andado(curve::SPRING, agora),
-            )
+    fn position(&self, now: Instant) -> f32 {
+        let end = stop_position(self.knob);
+        self.run.map_or(end, |run| {
+            between(run.from, end, run.slide.progress(curve::SPRING, now))
         })
     }
 
-    fn andado(&self, agora: Instant) -> f32 {
-        match (self.cor, self.chave) {
-            (Some(cor), _) => cor.andado(curve::S, agora),
-            (None, Chave::Desligada) => 0.0,
-            (None, Chave::Ligada) => 1.0,
+    fn progress(&self, now: Instant) -> f32 {
+        match (self.color, self.knob) {
+            (Some(color), _) => color.progress(curve::S, now),
+            (None, SwitchState::Off) => 0.0,
+            (None, SwitchState::On) => 1.0,
         }
     }
 }
 
 #[derive(Clone, Copy)]
-struct Cores {
-    trilho: Color,
-    chave: Color,
+struct Colors {
+    track: Color,
+    knob: Color,
 }
 
 #[derive(IntoElement)]
-pub(crate) struct Trilho {
+pub(crate) struct Track {
     id: ElementId,
-    chave: Chave,
+    knob: SwitchState,
 }
 
-impl Trilho {
-    pub fn novo(id: ElementId, chave: Chave) -> Self {
-        Self { id, chave }
+impl Track {
+    pub fn new(id: ElementId, knob: SwitchState) -> Self {
+        Self { id, knob }
     }
 }
 
-fn pintar(
+fn paint(
     area: Bounds<Pixels>,
-    (x, andado): (f32, f32),
-    [desligada, ligada]: [Cores; 2],
-    janela: &mut Window,
+    (x, progress): (f32, f32),
+    [desligada, ligada]: [Colors; 2],
+    window: &mut Window,
 ) {
-    let lado = px(LADO_DA_CHAVE);
-    let chave = Bounds::new(area.origin + point(px(x), px(space::S4)), size(lado, lado));
-    let passou = Avanco::do_lado(Lado::Esquerda, front::SMALL, andado).na(grade_de(area));
-    pintar_liso(area, radius::CONTROL, desligada.trilho, janela);
-    pintar_celulas(area, radius::CONTROL, ligada.trilho, passou, janela);
-    pintar_liso(chave, radius::CELL, desligada.chave, janela);
-    recortar(area, passou, janela, |janela| {
-        pintar_liso(chave, radius::CELL, ligada.chave, janela);
+    let side = px(KNOB_SIDE);
+    let knob = Bounds::new(area.origin + point(px(x), px(space::S4)), size(side, side));
+    let elapsed = Advance::from_side(Side::Left, front::SMALL, progress).on_grid(grid_of(area));
+    paint_plain(area, radius::CONTROL, desligada.track, window);
+    paint_cells(area, radius::CONTROL, ligada.track, elapsed, window);
+    paint_plain(knob, radius::CELL, desligada.knob, window);
+    clip(area, elapsed, window, |window| {
+        paint_plain(knob, radius::CELL, ligada.knob, window);
     });
 }
 
-impl RenderOnce for Trilho {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let chave = self.chave;
-        let rastro = janela.use_keyed_state(self.id, cx, |_, _| Rastro::em_repouso(chave));
-        let tema = cx.tema();
-        let cores = [
-            Cores {
-                trilho: tema.border.strong,
-                chave: tema.background.panel,
+impl RenderOnce for Track {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let knob = self.knob;
+        let trail = window.use_keyed_state(self.id, cx, |_, _| Trail::at_rest(knob));
+        let theme = cx.theme();
+        let colors = [
+            Colors {
+                track: theme.border.strong,
+                knob: theme.background.panel,
             },
-            Cores {
-                trilho: tema.accent,
-                chave: tema.on_accent,
+            Colors {
+                track: theme.accent,
+                knob: theme.on_accent,
             },
         ];
         canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (lugar, proxima, correndo) = rastro.update(cx, |rastro, _| {
-                    rastro.trocar(chave, agora, parado);
+            move |area, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (place, next_tick, running) = trail.update(cx, |trail, _| {
+                    trail.move_to(knob, now, still);
                     (
-                        (rastro.posicao(agora), rastro.andado(agora)),
-                        rastro.cor.and_then(|cor| cor.proxima(agora)),
-                        rastro.corrida.is_some(),
+                        (trail.position(now), trail.progress(now)),
+                        trail.color.and_then(|color| color.next_tick(now)),
+                        trail.run.is_some(),
                     )
                 });
-                pintar(area, lugar, cores, janela);
-                na_batida(proxima, janela, cx);
-                if correndo {
-                    no_proximo_quadro(janela);
+                paint(area, place, colors, window);
+                on_beat(next_tick, window, cx);
+                if running {
+                    on_next_frame(window);
                 }
             },
         )
         .flex_none()
-        .w(px(LARGURA))
+        .w(px(WIDTH))
         .h(px(height::CHIP))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn a_chave_passa_um_pouco_do_ponto_sem_encostar_na_borda() {
-        let inicio = Instant::now();
-        let mut rastro = Rastro::em_repouso(Chave::Desligada);
-        rastro.trocar(Chave::Ligada, inicio, false);
-        let posicoes: Vec<f32> = (0..=14)
-            .map(|batida| rastro.posicao(inicio + duration::BEAT * batida))
+    fn the_knob_overshoots_a_little_without_touching_the_border() {
+        let start = Instant::now();
+        let mut trail = Trail::at_rest(SwitchState::Off);
+        trail.move_to(SwitchState::On, start, false);
+        let positions: Vec<f32> = (0..=14)
+            .map(|beat| trail.position(start + duration::BEAT * beat))
             .collect();
-        assert_eq!(posicoes[0], 4.0);
-        assert!(posicoes.iter().any(|x| *x > 20.5));
-        assert!(posicoes.iter().all(|x| *x + LADO_DA_CHAVE < LARGURA));
+        assert_eq!(positions[0], 4.0);
+        assert!(positions.iter().any(|x| *x > 20.5));
+        assert!(positions.iter().all(|x| *x + KNOB_SIDE < WIDTH));
     }
 
     #[test]
-    fn desligar_no_meio_volta_da_batida_e_do_lugar_em_que_estava() {
-        let inicio = Instant::now();
-        let mut rastro = Rastro::em_repouso(Chave::Desligada);
-        rastro.trocar(Chave::Ligada, inicio, false);
-        let meio = inicio + duration::BEAT * 5;
-        let (x, cor) = (rastro.posicao(meio), rastro.andado(meio));
-        rastro.trocar(Chave::Desligada, meio, false);
-        assert_eq!(rastro.posicao(meio), x);
-        assert!(rastro.andado(meio) < cor);
-        let fim = meio + duration::SWAP;
-        rastro.trocar(Chave::Desligada, fim, false);
-        assert_eq!((rastro.posicao(fim), rastro.andado(fim)), (4.0, 0.0));
-        assert!(rastro.cor.is_none() && rastro.corrida.is_none());
+    fn turning_off_midway_returns_from_the_beat_and_place_it_was_at() {
+        let start = Instant::now();
+        let mut trail = Trail::at_rest(SwitchState::Off);
+        trail.move_to(SwitchState::On, start, false);
+        let middle = start + duration::BEAT * 5;
+        let (x, color) = (trail.position(middle), trail.progress(middle));
+        trail.move_to(SwitchState::Off, middle, false);
+        assert_eq!(trail.position(middle), x);
+        assert!(trail.progress(middle) < color);
+        let end = middle + duration::SWAP;
+        trail.move_to(SwitchState::Off, end, false);
+        assert_eq!((trail.position(end), trail.progress(end)), (4.0, 0.0));
+        assert!(trail.color.is_none() && trail.run.is_none());
     }
 
     #[test]
-    fn com_movimento_reduzido_a_chave_aparece_no_fim() {
-        let inicio = Instant::now();
-        let mut rastro = Rastro::em_repouso(Chave::Desligada);
-        rastro.trocar(Chave::Ligada, inicio, true);
-        assert_eq!((rastro.posicao(inicio), rastro.andado(inicio)), (20.0, 1.0));
+    fn with_reduced_motion_the_knob_appears_at_the_end() {
+        let start = Instant::now();
+        let mut trail = Trail::at_rest(SwitchState::Off);
+        trail.move_to(SwitchState::On, start, true);
+        assert_eq!((trail.position(start), trail.progress(start)), (20.0, 1.0));
     }
 }

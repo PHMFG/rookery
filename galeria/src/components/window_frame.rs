@@ -1,37 +1,37 @@
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 use rookery_ui::{
-    BotaoDeIcone, Busca, Coluna, Estado, Icone, ItemDeNavegacao, Moldura, Onde, Placa, PorCima,
-    Propriedade, Quebra, TituloDeGrupo, Vazio,
+    Breakpoint, ColumnState, EmptyState, GroupTitle, Host, Icon, IconButton, NavItem, Overlay,
+    Plate, PropertyRow, SearchBox, State, WindowFrame,
 };
 
 pub(crate) struct Exemplo {
-    busca: Entity<Busca>,
-    por_cima: PorCima,
-    lateral: Coluna,
-    detalhes: Coluna,
+    busca: Entity<SearchBox>,
+    por_cima: Overlay,
+    lateral: ColumnState,
+    detalhes: ColumnState,
 }
 
 impl Exemplo {
     pub fn novo(cx: &mut Context<Self>) -> Self {
         Self {
-            busca: cx.new(|cx| Busca::nova("Buscar", cx)),
-            por_cima: PorCima::Nada,
-            lateral: Coluna::Aberta,
-            detalhes: Coluna::Aberta,
+            busca: cx.new(|cx| SearchBox::new("Buscar", cx)),
+            por_cima: Overlay::Nothing,
+            lateral: ColumnState::Open,
+            detalhes: ColumnState::Open,
         }
     }
 
-    fn mostra_a_placa(&self, quebra: Quebra) -> bool {
+    fn mostra_a_placa(&self, quebra: Breakpoint) -> bool {
         match quebra {
-            Quebra::Compacta => true,
-            Quebra::Estreita => self.por_cima == PorCima::Barra,
-            Quebra::Media | Quebra::Larga => self.lateral == Coluna::Aberta,
+            Breakpoint::Compact => true,
+            Breakpoint::Narrow => self.por_cima == Overlay::Sidebar,
+            Breakpoint::Medium | Breakpoint::Wide => self.lateral == ColumnState::Open,
         }
     }
 
-    fn mostrar(&mut self, coluna: PorCima, cx: &mut Context<Self>) {
+    fn mostrar(&mut self, coluna: Overlay, cx: &mut Context<Self>) {
         self.por_cima = if self.por_cima == coluna {
-            PorCima::Nada
+            Overlay::Nothing
         } else {
             coluna
         };
@@ -42,56 +42,60 @@ impl Exemplo {
 impl Render for Exemplo {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let exemplo = cx.entity();
-        let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let mut placa = Placa::nova("galeria")
-            .acao(BotaoDeIcone::novo("nova", Icone::Mais, "Novo").onde(Onde::Placa));
-        let botao_da_barra = BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(
+        let quebra = Breakpoint::from_width(janela.viewport_size().width);
+        let mut placa = Plate::new("galeria")
+            .action(IconButton::new("nova", Icon::Plus, "Novo").on(Host::Plate));
+        let botao_da_barra = IconButton::new("barra", Icon::Sidebar, "Barra lateral").on_click(
             cx.listener(move |exemplo, _, _, cx| {
-                if quebra < Quebra::Media {
-                    exemplo.mostrar(PorCima::Barra, cx);
+                if quebra < Breakpoint::Medium {
+                    exemplo.mostrar(Overlay::Sidebar, cx);
                 } else {
-                    exemplo.lateral = exemplo.lateral.outra();
+                    exemplo.lateral = exemplo.lateral.toggled();
                     cx.notify();
                 }
             }),
         );
         let mut nas_ferramentas = None;
         if self.mostra_a_placa(quebra) {
-            placa = placa.no_canto(botao_da_barra.onde(Onde::Placa));
+            placa = placa.in_corner(botao_da_barra.on(Host::Plate));
         } else {
             nas_ferramentas = Some(botao_da_barra);
         }
-        let conteudo = div().size_full().flex().justify_center().child(Vazio::novo(
-            Icone::Mosaico,
-            "Aqui vai o conteúdo",
-            "A moldura muda sozinha com a largura da janela.",
-        ));
-        let mut moldura = Moldura::nova(placa, conteudo)
-            .por_cima(self.por_cima)
-            .coluna_lateral(self.lateral)
-            .coluna_do_inspetor(self.detalhes)
-            .na_barra(TituloDeGrupo::novo("Biblioteca").onde(Onde::Chassi))
-            .na_barra(
-                ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo")
-                    .contagem("300")
-                    .estado(Estado::Ativo),
+        let conteudo = div()
+            .size_full()
+            .flex()
+            .justify_center()
+            .child(EmptyState::new(
+                Icon::Mosaic,
+                "Aqui vai o conteúdo",
+                "A moldura muda sozinha com a largura da janela.",
+            ));
+        let mut moldura = WindowFrame::new(placa, conteudo)
+            .overlay(self.por_cima)
+            .sidebar_column(self.lateral)
+            .inspector_column(self.detalhes)
+            .in_sidebar(GroupTitle::new("Biblioteca").on(Host::Chrome))
+            .in_sidebar(
+                NavItem::new("tudo", Icon::Library, "Tudo")
+                    .count("300")
+                    .state(State::Active),
             )
-            .na_barra(ItemDeNavegacao::novo("entrada", Icone::Entrada, "Entrada").contagem("8"))
-            .inspetor(Propriedade::nova("formato", "Formato", "JPG"))
-            .ao_recolher(move |_, cx| {
-                exemplo.update(cx, |exemplo, cx| exemplo.mostrar(PorCima::Nada, cx));
+            .in_sidebar(NavItem::new("entrada", Icon::Inbox, "Entrada").count("8"))
+            .inspector(PropertyRow::new("formato", "Formato", "JPG"))
+            .on_collapse(move |_, cx| {
+                exemplo.update(cx, |exemplo, cx| exemplo.mostrar(Overlay::Nothing, cx));
             });
         if let Some(botao) = nas_ferramentas {
-            moldura = moldura.ferramenta(botao);
+            moldura = moldura.tool(botao);
         }
-        moldura = moldura.ferramenta(self.busca.clone());
-        moldura.ferramenta(
-            BotaoDeIcone::novo("detalhes", Icone::Info, "Detalhes").ao_clicar(cx.listener(
+        moldura = moldura.tool(self.busca.clone());
+        moldura.tool(
+            IconButton::new("detalhes", Icon::Info, "Detalhes").on_click(cx.listener(
                 move |exemplo, _, _, cx| {
-                    if quebra < Quebra::Larga {
-                        exemplo.mostrar(PorCima::Inspetor, cx);
+                    if quebra < Breakpoint::Wide {
+                        exemplo.mostrar(Overlay::Inspector, cx);
                     } else {
-                        exemplo.detalhes = exemplo.detalhes.outra();
+                        exemplo.detalhes = exemplo.detalhes.toggled();
                         cx.notify();
                     }
                 },

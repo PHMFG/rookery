@@ -11,31 +11,31 @@ use gpui::{
 };
 use rookery_tokens::{height, space, stroke};
 
-use crate::appearance::{ComTema, tinta};
-use crate::control::Estado;
-use crate::editor::{Editor, Pendurada};
-use crate::keyboard::{Confirmar, Fechar, Sentido, vizinho};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::clock::agora;
-use crate::motion::entrance::surgir;
-use crate::popup_menu::{Rolavel, linha_muda};
-use crate::text_field::{Campo, EventoDoCampo};
-use crate::unfold::{Desdobra, superficie};
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::control::State;
+use crate::editor::{Editor, Hanging};
+use crate::keyboard::{Close, Confirm, Direction, neighbor};
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::clock::now;
+use crate::motion::entrance::fade_in;
+use crate::popup_menu::{Scrollable, silent_row};
+use crate::text_field::{TextField, TextFieldEvent};
+use crate::unfold::{Unfold, surface};
 
-const CONTEXTO: &str = "CampoComSugestoes";
-const LINHAS_A_VISTA: usize = 8;
-const MARGEM: f32 = space::S4 + stroke::THIN;
+const CONTEXT: &str = "CampoComSugestoes";
+const VISIBLE_ROWS: usize = 8;
+const MARGIN: f32 = space::S4 + stroke::THIN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
 #[action(namespace = campo_com_sugestoes, no_json)]
-struct Destacar(Sentido);
+struct MoveHighlight(Direction);
 
-pub(crate) fn ligar(cx: &mut App) {
+pub(crate) fn register(cx: &mut App) {
     cx.bind_keys(
-        [("up", Sentido::Anterior), ("down", Sentido::Seguinte)].map(|(teclas, sentido)| {
+        [("up", Direction::Previous), ("down", Direction::Next)].map(|(keys, direction)| {
             KeyBinding::new(
-                teclas,
-                Destacar(sentido),
+                keys,
+                MoveHighlight(direction),
                 Some("CampoComSugestoes > Editor"),
             )
         }),
@@ -43,395 +43,391 @@ pub(crate) fn ligar(cx: &mut App) {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pedido {
-    vez: u64,
-    texto: SharedString,
+pub struct SuggestionQuery {
+    turn: u64,
+    text: SharedString,
 }
 
-impl Pedido {
-    pub fn texto(&self) -> &str {
-        &self.texto
+impl SuggestionQuery {
+    pub fn text(&self) -> &str {
+        &self.text
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Sugestao<C> {
-    chave: C,
-    nome: SharedString,
-    numero: Option<u64>,
+pub struct Suggestion<C> {
+    key: C,
+    name: SharedString,
+    number: Option<u64>,
 }
 
-impl<C> Sugestao<C> {
-    pub fn nova(chave: C, nome: impl Into<SharedString>) -> Self {
+impl<C> Suggestion<C> {
+    pub fn new(key: C, name: impl Into<SharedString>) -> Self {
         Self {
-            chave,
-            nome: nome.into(),
-            numero: None,
+            key,
+            name: name.into(),
+            number: None,
         }
     }
 
-    pub fn numero(mut self, numero: u64) -> Self {
-        self.numero = Some(numero);
+    pub fn number(mut self, number: u64) -> Self {
+        self.number = Some(number);
         self
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EventoDasSugestoes<C> {
-    Mudou(Pedido),
-    Escolheu(C),
-    Confirmou(SharedString),
+pub enum SuggestFieldEvent<C> {
+    Changed(SuggestionQuery),
+    Chosen(C),
+    Confirmed(SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Destaque<C> {
-    Nenhum,
-    Em(C),
-    SaiuDaLista,
+enum Emphasis<C> {
+    Nothing,
+    At(C),
+    LeftList,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Enter {
-    Solto,
-    JaAgiu,
+    Released,
+    AlreadyHandled,
 }
 
-struct Lista<C> {
-    opcoes: Vec<Sugestao<C>>,
-    desdobra: Desdobra,
-    alca: ScrollHandle,
-    mostrar_destaque: bool,
+struct List<C> {
+    options: Vec<Suggestion<C>>,
+    unfold: Unfold,
+    handle: ScrollHandle,
+    show_highlight: bool,
 }
 
-pub struct CampoComSugestoes<C> {
-    nome: SharedString,
-    campo: Entity<Campo>,
+pub struct SuggestField<C> {
+    name: SharedString,
+    field: Entity<TextField>,
     editor: Entity<Editor>,
-    foco: FocusHandle,
-    texto_avisado: SharedString,
-    vez: u64,
-    esperando: bool,
-    lista: Option<Lista<C>>,
-    destaque: Destaque<C>,
-    sob_o_mouse: Option<C>,
-    apertada: Option<C>,
+    focus: FocusHandle,
+    announced_text: SharedString,
+    turn: u64,
+    waiting: bool,
+    list: Option<List<C>>,
+    highlight: Emphasis<C>,
+    under_mouse: Option<C>,
+    pressed: Option<C>,
     enter: Enter,
-    _escutas: [Subscription; 3],
+    _subscriptions: [Subscription; 3],
 }
 
-impl<C: Clone + PartialEq + 'static> EventEmitter<EventoDasSugestoes<C>> for CampoComSugestoes<C> {}
+impl<C: Clone + PartialEq + 'static> EventEmitter<SuggestFieldEvent<C>> for SuggestField<C> {}
 
-impl<C: 'static> Focusable for CampoComSugestoes<C> {
+impl<C: 'static> Focusable for SuggestField<C> {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
-    pub fn novo(
-        nome: impl Into<SharedString>,
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let nome = nome.into();
-        let campo = cx.new(|cx| Campo::com_papel(nome.clone(), Role::EditableComboBox, cx));
-        let editor = campo.read(cx).editor().clone();
-        let foco = editor.read(cx).foco().clone();
-        let peca = cx.weak_entity();
+impl<C: Clone + PartialEq + 'static> SuggestField<C> {
+    pub fn new(name: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = name.into();
+        let field = cx.new(|cx| TextField::with_role(name.clone(), Role::EditableComboBox, cx));
+        let editor = field.read(cx).editor().clone();
+        let focus = editor.read(cx).focus().clone();
+        let element = cx.weak_entity();
         editor.update(cx, |editor, _| {
-            editor.pendurar(move |janela, cx| {
-                peca.update(cx, |peca, cx| peca.pendurada(janela, cx))
+            editor.hang(move |window, cx| {
+                element
+                    .update(cx, |element, cx| element.hanging(window, cx))
                     .ok()
                     .flatten()
             });
         });
-        let escutas = [
-            cx.observe(&editor, |peca, _, cx| peca.conferir_texto(cx)),
-            cx.subscribe(&campo, |peca, _, evento, cx| match evento {
-                EventoDoCampo::Mudou => {}
-                EventoDoCampo::Confirmou => peca.confirmar_texto(cx),
+        let subscriptions = [
+            cx.observe(&editor, |element, _, cx| element.check_text(cx)),
+            cx.subscribe(&field, |element, _, event, cx| match event {
+                TextFieldEvent::Changed => {}
+                TextFieldEvent::Confirmed => element.confirm_text(cx),
             }),
-            cx.on_blur(&foco, janela, |peca, _, cx| {
-                peca.enter = Enter::Solto;
-                peca.encerrar(cx);
+            cx.on_blur(&focus, window, |element, _, cx| {
+                element.enter = Enter::Released;
+                element.finish(cx);
             }),
         ];
         Self {
-            nome,
-            campo,
+            name,
+            field,
             editor,
-            foco,
-            texto_avisado: SharedString::default(),
-            vez: 0,
-            esperando: false,
-            lista: None,
-            destaque: Destaque::Nenhum,
-            sob_o_mouse: None,
-            apertada: None,
-            enter: Enter::Solto,
-            _escutas: escutas,
+            focus,
+            announced_text: SharedString::default(),
+            turn: 0,
+            waiting: false,
+            list: None,
+            highlight: Emphasis::Nothing,
+            under_mouse: None,
+            pressed: None,
+            enter: Enter::Released,
+            _subscriptions: subscriptions,
         }
     }
 
-    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        self.editor
-            .update(cx, |editor, cx| editor.trocar_exemplo(exemplo.into(), cx));
+    pub fn placeholder(self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        self.editor.update(cx, |editor, cx| {
+            editor.set_placeholder(placeholder.into(), cx)
+        });
         self
     }
 
-    pub fn com_texto(mut self, texto: &str, cx: &mut Context<Self>) -> Self {
-        self.trocar_texto(texto, cx);
+    pub fn with_text(mut self, text: &str, cx: &mut Context<Self>) -> Self {
+        self.set_text(text, cx);
         self
     }
 
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str {
-        self.campo.read(cx).texto(cx)
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str {
+        self.field.read(cx).text(cx)
     }
 
-    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>) {
-        self.campo
-            .update(cx, |campo, cx| campo.trocar_texto(texto, cx));
-        self.texto_avisado = self.texto(cx).to_owned().into();
-        self.encerrar(cx);
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| field.set_text(text, cx));
+        self.announced_text = self.text(cx).to_owned().into();
+        self.finish(cx);
     }
 
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>) {
-        self.campo
-            .update(cx, |campo, cx| campo.mostrar_erro(erro, cx));
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
+        self.field
+            .update(cx, |field, cx| field.show_error(error, cx));
     }
 
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.campo
-            .update(cx, |campo, cx| campo.desativar(motivo, cx));
-        self.encerrar(cx);
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| field.disable(reason, cx));
+        self.finish(cx);
     }
 
-    pub fn ativar(&mut self, cx: &mut Context<Self>) {
-        self.campo.update(cx, Campo::ativar);
+    pub fn enable(&mut self, cx: &mut Context<Self>) {
+        self.field.update(cx, TextField::enable);
     }
 
-    pub fn sugerir(
+    pub fn suggest(
         &mut self,
-        pedido: &Pedido,
-        opcoes: impl IntoIterator<Item = Sugestao<C>>,
+        request: &SuggestionQuery,
+        options: impl IntoIterator<Item = Suggestion<C>>,
         cx: &mut Context<Self>,
     ) {
-        if !self.esperando || pedido.vez != self.vez {
+        if !self.waiting || request.turn != self.turn {
             return;
         }
-        let opcoes: Vec<_> = opcoes.into_iter().collect();
-        if let Destaque::Em(chave) = &self.destaque
-            && lugar_de(&opcoes, chave).is_none()
+        let options: Vec<_> = options.into_iter().collect();
+        if let Emphasis::At(key) = &self.highlight
+            && position_of(&options, key).is_none()
         {
-            self.destaque = Destaque::SaiuDaLista;
+            self.highlight = Emphasis::LeftList;
         }
-        self.sob_o_mouse = None;
-        self.lista = match self.lista.take() {
-            _ if opcoes.is_empty() => None,
-            Some(antes) => Some(Lista {
-                opcoes,
-                mostrar_destaque: true,
-                ..antes
+        self.under_mouse = None;
+        self.list = match self.list.take() {
+            _ if options.is_empty() => None,
+            Some(before) => Some(List {
+                options,
+                show_highlight: true,
+                ..before
             }),
-            None => Some(Lista {
-                opcoes,
-                desdobra: Desdobra::de(None, cx),
-                alca: ScrollHandle::new(),
-                mostrar_destaque: true,
+            None => Some(List {
+                options,
+                unfold: Unfold::from(None, cx),
+                handle: ScrollHandle::new(),
+                show_highlight: true,
             }),
         };
         cx.notify();
     }
 
-    fn conferir_texto(&mut self, cx: &mut Context<Self>) {
+    fn check_text(&mut self, cx: &mut Context<Self>) {
         let editor = self.editor.read(cx);
-        if editor.texto() == self.texto_avisado.as_ref() {
+        if editor.text() == self.announced_text.as_ref() {
             return;
         }
-        let texto = SharedString::from(editor.texto().to_owned());
-        let compondo = editor.compondo();
-        self.largar_opcoes();
-        self.enter = Enter::Solto;
+        let text = SharedString::from(editor.text().to_owned());
+        let is_composing = editor.is_composing();
+        self.discard_options();
+        self.enter = Enter::Released;
         cx.notify();
-        if compondo {
+        if is_composing {
             return;
         }
-        if let Some(lista) = &self.lista {
-            lista.alca.set_offset(Point::default());
+        if let Some(list) = &self.list {
+            list.handle.set_offset(Point::default());
         }
-        self.texto_avisado = texto.clone();
-        self.vez += 1;
-        self.esperando = true;
-        cx.emit(EventoDasSugestoes::Mudou(Pedido {
-            vez: self.vez,
-            texto,
+        self.announced_text = text.clone();
+        self.turn += 1;
+        self.waiting = true;
+        cx.emit(SuggestFieldEvent::Changed(SuggestionQuery {
+            turn: self.turn,
+            text,
         }));
     }
 
-    fn confirmar_texto(&mut self, cx: &mut Context<Self>) {
-        self.encerrar(cx);
-        self.enter = Enter::JaAgiu;
-        let texto = self.texto(cx).to_owned().into();
-        cx.emit(EventoDasSugestoes::Confirmou(texto));
+    fn confirm_text(&mut self, cx: &mut Context<Self>) {
+        self.finish(cx);
+        self.enter = Enter::AlreadyHandled;
+        let text = self.text(cx).to_owned().into();
+        cx.emit(SuggestFieldEvent::Confirmed(text));
     }
 
-    fn encerrar(&mut self, cx: &mut Context<Self>) {
-        self.esperando = false;
-        self.lista = None;
-        self.largar_opcoes();
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        self.waiting = false;
+        self.list = None;
+        self.discard_options();
         cx.notify();
     }
 
-    fn largar_opcoes(&mut self) {
-        self.destaque = Destaque::Nenhum;
-        self.sob_o_mouse = None;
-        self.apertada = None;
+    fn discard_options(&mut self) {
+        self.highlight = Emphasis::Nothing;
+        self.under_mouse = None;
+        self.pressed = None;
     }
 
-    fn escolher(&mut self, chave: &C, cx: &mut Context<Self>) {
-        let Some(opcao) = self.opcao(chave) else {
+    fn select(&mut self, key: &C, cx: &mut Context<Self>) {
+        let Some(option) = self.option(key) else {
             return;
         };
-        self.trocar_texto(&opcao.nome, cx);
-        cx.emit(EventoDasSugestoes::Escolheu(opcao.chave));
+        self.set_text(&option.name, cx);
+        cx.emit(SuggestFieldEvent::Chosen(option.key));
     }
 
-    fn opcao(&self, chave: &C) -> Option<Sugestao<C>> {
-        let opcoes = &self.lista.as_ref()?.opcoes;
-        opcoes.iter().find(|opcao| opcao.chave == *chave).cloned()
+    fn option(&self, key: &C) -> Option<Suggestion<C>> {
+        let options = &self.list.as_ref()?.options;
+        options.iter().find(|option| option.key == *key).cloned()
     }
 
-    fn destacada(&self) -> Option<usize> {
-        match (&self.lista, &self.destaque) {
-            (Some(lista), Destaque::Em(chave)) => lugar_de(&lista.opcoes, chave),
+    fn highlighted(&self) -> Option<usize> {
+        match (&self.list, &self.highlight) {
+            (Some(list), Emphasis::At(key)) => position_of(&list.options, key),
             _ => None,
         }
     }
 
-    fn destacar(
+    fn set_highlight(
         &mut self,
-        Destacar(sentido): &Destacar,
-        _janela: &mut Window,
+        MoveHighlight(direction): &MoveHighlight,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let atual = self.destacada();
-        let compondo = self.editor.read(cx).compondo();
-        let Some(lista) = self.lista.as_mut().filter(|_| !compondo) else {
+        let current = self.highlighted();
+        let is_composing = self.editor.read(cx).is_composing();
+        let Some(list) = self.list.as_mut().filter(|_| !is_composing) else {
             cx.propagate();
             return;
         };
-        let total = lista.opcoes.len();
-        if let Some(indice) = vizinho(atual, *sentido, total, |_| true) {
-            self.destaque = Destaque::Em(lista.opcoes[indice].chave.clone());
-            self.sob_o_mouse = None;
-            lista.mostrar_destaque = true;
+        let total = list.options.len();
+        if let Some(index) = neighbor(current, *direction, total, |_| true) {
+            self.highlight = Emphasis::At(list.options[index].key.clone());
+            self.under_mouse = None;
+            list.show_highlight = true;
             cx.notify();
         }
     }
 
-    fn ao_confirmar(&mut self, _: &Confirmar, _janela: &mut Window, cx: &mut Context<Self>) {
-        if self.enter == Enter::JaAgiu {
+    fn on_confirm(&mut self, _: &Confirm, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.enter == Enter::AlreadyHandled {
             cx.stop_propagation();
             return;
         }
-        match self.destaque.clone() {
-            Destaque::Nenhum => return,
-            Destaque::Em(chave) => self.escolher(&chave, cx),
-            Destaque::SaiuDaLista => self.destaque = Destaque::Nenhum,
+        match self.highlight.clone() {
+            Emphasis::Nothing => return,
+            Emphasis::At(key) => self.select(&key, cx),
+            Emphasis::LeftList => self.highlight = Emphasis::Nothing,
         }
-        self.enter = Enter::JaAgiu;
+        self.enter = Enter::AlreadyHandled;
         cx.stop_propagation();
     }
 
-    fn ao_soltar_tecla(
+    fn on_key_release(
         &mut self,
-        evento: &KeyUpEvent,
-        _janela: &mut Window,
+        event: &KeyUpEvent,
+        _window: &mut Window,
         _cx: &mut Context<Self>,
     ) {
-        if evento.keystroke.key == "enter" {
-            self.enter = Enter::Solto;
+        if event.keystroke.key == "enter" {
+            self.enter = Enter::Released;
         }
     }
 
-    fn ao_fechar(&mut self, _: &Fechar, _janela: &mut Window, cx: &mut Context<Self>) {
-        if self.lista.is_none() {
+    fn on_close(&mut self, _: &Close, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.list.is_none() {
             cx.propagate();
         }
-        self.encerrar(cx);
+        self.finish(cx);
     }
 
-    fn pendurada(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> Option<Pendurada> {
-        if !self.foco.is_focused(janela) {
-            self.lista = None;
+    fn hanging(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Hanging> {
+        if !self.focus.is_focused(window) {
+            self.list = None;
         }
-        let destacada = self.destacada();
-        let lista = self.lista.as_mut()?;
-        let visivel = altura_a_vista(lista.opcoes.len(), janela);
-        lista.acertar_rolagem(destacada, visivel);
-        let lista = self.lista.as_ref()?;
-        let vista = suspender(
-            self.vista(lista, visivel, janela, cx),
-            Posicao::AbaixoComAMesmaLargura,
-            Camada::Menu,
+        let highlighted = self.highlighted();
+        let list = self.list.as_mut()?;
+        let visible = visible_height(list.options.len(), window);
+        list.adjust_scroll(highlighted, visible);
+        let list = self.list.as_ref()?;
+        let view = suspend(
+            self.view(list, visible, window, cx),
+            Placement::BelowSameWidth,
+            Layer::PopupMenu,
         );
-        let falada = janela
+        let announced = window
             .is_a11y_active()
-            .then(|| self.falada(lista, visivel, cx));
-        Some(Pendurada {
-            descricao: quantas(lista.opcoes.len()),
-            conteudo: div()
+            .then(|| self.announced(list, visible, cx));
+        Some(Hanging {
+            description: count_label(list.options.len()),
+            content: div()
                 .absolute()
                 .inset_0()
-                .child(vista)
-                .children(falada)
+                .child(view)
+                .children(announced)
                 .into_any_element(),
         })
     }
 
-    fn vista(
+    fn view(
         &self,
-        lista: &Lista<C>,
-        visivel: Pixels,
-        janela: &Window,
+        list: &List<C>,
+        visible: Pixels,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        lista.desdobra.acompanhar(lista.opcoes.len(), janela, cx);
-        let linhas: Vec<_> = lista
-            .a_vista(visivel)
-            .map(|indice| {
-                let linha = self.linha(lista, indice, cx);
-                linha.pr(respiro(lista.opcoes.len(), visivel))
+        list.unfold.follow(list.options.len(), window, cx);
+        let rows: Vec<_> = list
+            .in_view(visible)
+            .map(|index| {
+                let row = self.row(list, index, cx);
+                row.pr(padding(list.options.len(), visible))
             })
             .collect();
-        let folha = div()
+        let sheet = div()
             .relative()
             .flex_none()
-            .h(topo_da(lista.opcoes.len()))
-            .children(linhas)
+            .h(top_of(list.options.len()))
+            .children(rows)
             .into_any_element();
-        superficie(lista.desdobra, cx)
+        surface(list.unfold, cx)
             .w_full()
-            .h(visivel + px(2.0 * MARGEM))
-            .capture_any_mouse_down(cx.listener(|peca, _, _, _| peca.apertada = None))
-            .on_mouse_down_out(cx.listener(|peca, _, _, cx| peca.encerrar(cx)))
+            .h(visible + px(2.0 * MARGIN))
+            .capture_any_mouse_down(cx.listener(|element, _, _, _| element.pressed = None))
+            .on_mouse_down_out(cx.listener(|element, _, _, cx| element.finish(cx)))
             .child(
-                Rolavel::novo("sugestoes", vec![folha])
-                    .com_alca(&lista.alca)
-                    .mudo(),
+                Scrollable::new("sugestoes", vec![sheet])
+                    .with_handle(&list.handle)
+                    .silent(),
             )
     }
 
-    fn linha(&self, lista: &Lista<C>, indice: usize, cx: &Context<Self>) -> Stateful<Div> {
-        let opcao = &lista.opcoes[indice];
-        let pintada = match &self.destaque {
-            Destaque::Em(chave) => Some(chave),
-            Destaque::Nenhum | Destaque::SaiuDaLista => self.sob_o_mouse.as_ref(),
+    fn row(&self, list: &List<C>, index: usize, cx: &Context<Self>) -> Stateful<Div> {
+        let option = &list.options[index];
+        let painted = match &self.highlight {
+            Emphasis::At(key) => Some(key),
+            Emphasis::Nothing | Emphasis::LeftList => self.under_mouse.as_ref(),
         };
-        let pintada = pintada == Some(&opcao.chave);
-        let tons = cx.tema().text;
-        let cor_do_numero = if pintada { tons.medium } else { tons.weak };
-        let conteudo = div()
+        let painted = painted == Some(&option.key);
+        let tones = cx.theme().text;
+        let number_color = if painted { tones.medium } else { tones.weak };
+        let content = div()
             .flex()
             .flex_1()
             .min_w_0()
@@ -442,180 +438,179 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(opcao.nome.clone()),
+                    .child(option.name.clone()),
             )
-            .children(opcao.numero.map(|numero| {
+            .children(option.number.map(|number| {
                 div()
                     .flex_none()
-                    .text_color(tinta(cor_do_numero))
-                    .child(numero.to_string())
+                    .text_color(to_hsla(number_color))
+                    .child(number.to_string())
             }));
-        let [andar, sair, apertar, soltar] = [(); 4].map(|()| opcao.chave.clone());
-        linha_muda(("sugestao", indice), Estado::from(pintada), cx)
+        let [walk, leave, press, release] = [(); 4].map(|()| option.key.clone());
+        silent_row(("sugestao", index), State::from(painted), cx)
             .absolute()
-            .top(topo_da(indice))
+            .top(top_of(index))
             .left_0()
             .right_0()
-            .child(surgir(
-                conteudo,
-                lista.desdobra.chegada_da_linha(indice, agora(cx)),
-            ))
-            .on_mouse_move(cx.listener(move |peca, _, _, cx| {
-                peca.passar_o_mouse(Some(&andar), cx);
+            .child(fade_in(content, list.unfold.row_arrival(index, now(cx))))
+            .on_mouse_move(cx.listener(move |element, _, _, cx| {
+                element.mouse_over(Some(&walk), cx);
             }))
-            .on_hover(cx.listener(move |peca, entrou, _, cx| {
-                if !entrou && peca.sob_o_mouse.as_ref() == Some(&sair) {
-                    peca.passar_o_mouse(None, cx);
+            .on_hover(cx.listener(move |element, entered, _, cx| {
+                if !entered && element.under_mouse.as_ref() == Some(&leave) {
+                    element.mouse_over(None, cx);
                 }
             }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |peca, _, _, _| peca.apertada = Some(apertar.clone())),
+                cx.listener(move |element, _, _, _| element.pressed = Some(press.clone())),
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(move |peca, _, _, cx| {
-                    if peca.apertada.take() == Some(soltar.clone()) {
-                        peca.escolher(&soltar, cx);
+                cx.listener(move |element, _, _, cx| {
+                    if element.pressed.take() == Some(release.clone()) {
+                        element.select(&release, cx);
                     }
                 }),
             )
     }
 
-    fn passar_o_mouse(&mut self, por_cima_de: Option<&C>, cx: &mut Context<Self>) {
-        if self.sob_o_mouse.as_ref() != por_cima_de {
-            self.sob_o_mouse = por_cima_de.cloned();
+    fn mouse_over(&mut self, hovered: Option<&C>, cx: &mut Context<Self>) {
+        if self.under_mouse.as_ref() != hovered {
+            self.under_mouse = hovered.cloned();
             cx.notify();
         }
     }
 }
 
-impl<C> Lista<C> {
-    fn a_vista(&self, visivel: Pixels) -> Range<usize> {
-        let linha = height::CONTROL;
-        let topo = -f32::from(self.alca.offset().y);
-        let primeira = (topo / linha).floor().max(0.0) as usize;
-        let depois = ((topo + f32::from(visivel)) / linha).ceil().max(0.0) as usize;
-        primeira.min(self.opcoes.len())..depois.min(self.opcoes.len())
+impl<C> List<C> {
+    fn in_view(&self, visible: Pixels) -> Range<usize> {
+        let row = height::CONTROL;
+        let top = -f32::from(self.handle.offset().y);
+        let first = (top / row).floor().max(0.0) as usize;
+        let after = ((top + f32::from(visible)) / row).ceil().max(0.0) as usize;
+        first.min(self.options.len())..after.min(self.options.len())
     }
 
-    fn acertar_rolagem(&mut self, destacada: Option<usize>, visivel: Pixels) {
-        let sobra = (topo_da(self.opcoes.len()) - visivel).max(px(0.0));
-        let topo = -self.alca.offset().y;
-        let topo = match destacada.filter(|_| self.mostrar_destaque) {
-            Some(indice) => topo.min(topo_da(indice)).max(topo_da(indice + 1) - visivel),
-            None => topo,
+    fn adjust_scroll(&mut self, highlighted: Option<usize>, visible: Pixels) {
+        let leftover = (top_of(self.options.len()) - visible).max(px(0.0));
+        let top = -self.handle.offset().y;
+        let top = match highlighted.filter(|_| self.show_highlight) {
+            Some(index) => top.min(top_of(index)).max(top_of(index + 1) - visible),
+            None => top,
         };
-        self.mostrar_destaque = false;
-        self.alca
-            .set_offset(point(px(0.0), -topo.clamp(px(0.0), sobra)));
+        self.show_highlight = false;
+        self.handle
+            .set_offset(point(px(0.0), -top.clamp(px(0.0), leftover)));
     }
 }
 
-fn lugar_de<C: PartialEq>(opcoes: &[Sugestao<C>], chave: &C) -> Option<usize> {
-    opcoes.iter().position(|opcao| opcao.chave == *chave)
+fn position_of<C: PartialEq>(options: &[Suggestion<C>], key: &C) -> Option<usize> {
+    options.iter().position(|option| option.key == *key)
 }
 
-fn quantas(total: usize) -> SharedString {
+fn count_label(total: usize) -> SharedString {
     match total {
         1 => "1 sugestão".into(),
         total => format!("{total} sugestões").into(),
     }
 }
 
-fn respiro(total: usize, visivel: Pixels) -> Pixels {
-    let rola = topo_da(total) > visivel;
-    px(if rola { space::S16 } else { space::S8 })
+fn padding(total: usize, visible: Pixels) -> Pixels {
+    let scrolls = top_of(total) > visible;
+    px(if scrolls { space::S16 } else { space::S8 })
 }
 
-fn topo_da(indice: usize) -> Pixels {
-    px(height::CONTROL) * indice as f32
+fn top_of(index: usize) -> Pixels {
+    px(height::CONTROL) * index as f32
 }
 
-fn altura_a_vista(total: usize, janela: &Window) -> Pixels {
-    let margens = px(2.0 * (space::S8 + MARGEM));
-    topo_da(total.min(LINHAS_A_VISTA)).min(janela.viewport_size().height - margens)
+fn visible_height(total: usize, window: &Window) -> Pixels {
+    let margins = px(2.0 * (space::S8 + MARGIN));
+    top_of(total.min(VISIBLE_ROWS)).min(window.viewport_size().height - margins)
 }
 
-impl<C: Clone + PartialEq + 'static> Render for CampoComSugestoes<C> {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl<C: Clone + PartialEq + 'static> Render for SuggestField<C> {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .when(self.lista.is_some(), |raiz| raiz.key_context(CONTEXTO))
+            .when(self.list.is_some(), |root| root.key_context(CONTEXT))
             .w_full()
-            .on_action(cx.listener(Self::destacar))
-            .on_action(cx.listener(Self::ao_fechar))
-            .capture_action(cx.listener(Self::ao_confirmar))
-            .on_key_up(cx.listener(Self::ao_soltar_tecla))
-            .child(self.campo.clone())
+            .on_action(cx.listener(Self::set_highlight))
+            .on_action(cx.listener(Self::on_close))
+            .capture_action(cx.listener(Self::on_confirm))
+            .on_key_up(cx.listener(Self::on_key_release))
+            .child(self.field.clone())
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::{EntityInputHandler, TestAppContext, VisualTestContext};
     use rookery_tokens::{Brand, ColorMode};
 
     use super::*;
     use crate::scroll_bar;
 
-    type Assunto = Entity<CampoComSugestoes<usize>>;
+    type Subject = Entity<SuggestField<usize>>;
 
-    fn com_foco(cx: &mut TestAppContext) -> (Assunto, &mut VisualTestContext) {
-        cx.update(|cx| crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
+    fn has_focus(cx: &mut TestAppContext) -> (Subject, &mut VisualTestContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
-        cx.add_window_view(|janela, cx| {
-            let peca = CampoComSugestoes::novo("Assunto", janela, cx);
-            peca.foco.focus(janela, cx);
-            peca
+        cx.add_window_view(|window, cx| {
+            let element = SuggestField::new("Assunto", window, cx);
+            element.focus.focus(window, cx);
+            element
         })
     }
 
     #[gpui::test]
-    fn acento_pela_metade_nao_pede_opcoes(cx: &mut TestAppContext) {
-        let (peca, cx) = com_foco(cx);
-        let editor = peca.read_with(cx, |peca, _| peca.editor.clone());
-        let compor = |cx: &mut VisualTestContext| {
-            cx.update(|janela, cx| {
+    fn half_an_accent_does_not_ask_for_options(cx: &mut TestAppContext) {
+        let (element, cx) = has_focus(cx);
+        let editor = element.read_with(cx, |element, _| element.editor.clone());
+        let compose = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
                 editor.update(cx, |editor, cx| {
-                    editor.replace_and_mark_text_in_range(None, "~", Some(1..1), janela, cx);
+                    editor.replace_and_mark_text_in_range(None, "~", Some(1..1), window, cx);
                 });
             });
         };
-        let avisado = |cx: &mut VisualTestContext| {
-            peca.read_with(cx, |peca, _| (peca.vez, peca.texto_avisado.to_string()))
+        let notified = |cx: &mut VisualTestContext| {
+            element.read_with(cx, |element, _| {
+                (element.turn, element.announced_text.to_string())
+            })
         };
         cx.simulate_input("p");
-        compor(cx);
-        assert_eq!(avisado(cx), (1, "p".to_owned()));
+        compose(cx);
+        assert_eq!(notified(cx), (1, "p".to_owned()));
         cx.simulate_input("ã");
-        assert_eq!(avisado(cx), (2, "pã".to_owned()));
-        compor(cx);
-        cx.update(|janela, cx| editor.update(cx, |editor, cx| editor.unmark_text(janela, cx)));
-        assert_eq!(avisado(cx), (3, "pã~".to_owned()));
+        assert_eq!(notified(cx), (2, "pã".to_owned()));
+        compose(cx);
+        cx.update(|window, cx| editor.update(cx, |editor, cx| editor.unmark_text(window, cx)));
+        assert_eq!(notified(cx), (3, "pã~".to_owned()));
     }
 
     #[test]
-    fn o_numero_so_se_afasta_quando_ha_barra_de_rolagem() {
-        let visivel = topo_da(LINHAS_A_VISTA);
-        assert_eq!(respiro(LINHAS_A_VISTA, visivel), px(space::S8));
-        assert!(respiro(LINHAS_A_VISTA + 1, visivel) > px(scroll_bar::LARGURA));
+    fn number_moves_aside_only_when_there_is_a_scroll_bar() {
+        let visible = top_of(VISIBLE_ROWS);
+        assert_eq!(padding(VISIBLE_ROWS, visible), px(space::S8));
+        assert!(padding(VISIBLE_ROWS + 1, visible) > px(scroll_bar::WIDTH));
     }
 
     #[gpui::test]
-    fn a_lista_tem_a_altura_das_opcoes_ate_oito(cx: &mut TestAppContext) {
-        let (peca, cx) = com_foco(cx);
-        for (letra, total, linhas) in [("a", 3, 3), ("b", 8, 8), ("c", 9, 8)] {
-            cx.simulate_input(letra);
-            peca.update(cx, |peca, cx| {
-                let (vez, texto) = (peca.vez, peca.texto_avisado.clone());
-                let opcoes = (0..total).map(|chave| Sugestao::nova(chave, "opção"));
-                peca.sugerir(&Pedido { vez, texto }, opcoes, cx);
+    fn the_list_is_as_tall_as_its_options_up_to_eight(cx: &mut TestAppContext) {
+        let (element, cx) = has_focus(cx);
+        for (letter, total, rows) in [("a", 3, 3), ("b", 8, 8), ("c", 9, 8)] {
+            cx.simulate_input(letter);
+            element.update(cx, |element, cx| {
+                let (turn, text) = (element.turn, element.announced_text.clone());
+                let options = (0..total).map(|key| Suggestion::new(key, "opção"));
+                element.suggest(&SuggestionQuery { turn, text }, options, cx);
             });
             cx.run_until_parked();
-            peca.read_with(cx, |peca, _| {
-                let alca = &peca.lista.as_ref().expect("a lista abriu").alca;
-                assert_eq!(alca.bounds().size.height, topo_da(linhas));
-                assert_eq!(alca.max_offset().y, topo_da(total - linhas));
+            element.read_with(cx, |element, _| {
+                let handle = &element.list.as_ref().expect("a lista abriu").handle;
+                assert_eq!(handle.bounds().size.height, top_of(rows));
+                assert_eq!(handle.max_offset().y, top_of(total - rows));
             });
         }
     }

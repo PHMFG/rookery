@@ -2,309 +2,315 @@ use std::ops::RangeInclusive;
 
 use gpui::{Bounds, Pixels, Point, Size, point, px, size};
 
-pub(super) const TAMANHO_REAL: f32 = 1.0;
-const MAIOR_ZOOM: f32 = 4.0;
-const QUASE_NADA: f32 = 1e-4;
-const SOBRA_DA_CONTA: Pixels = px(0.01);
+pub(super) const ACTUAL_SIZE: f32 = 1.0;
+const MAX_ZOOM: f32 = 4.0;
+const ALMOST_NOTHING: f32 = 1e-4;
+const ROUNDING_SLACK: Pixels = px(0.01);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PontoDaImagem {
+pub struct ImagePoint {
     pub x: f32,
     pub y: f32,
 }
 
-impl PontoDaImagem {
-    pub(super) const MEIO: Self = Self { x: 0.5, y: 0.5 };
+impl ImagePoint {
+    pub(super) const CENTER: Self = Self { x: 0.5, y: 0.5 };
 
-    pub(super) fn dentro(self) -> bool {
+    pub(super) fn inside(self) -> bool {
         (0.0..=1.0).contains(&self.x) && (0.0..=1.0).contains(&self.y)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Zoom {
-    Inteira,
-    Em(f32),
+    Whole,
+    At(f32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Vaga {
+pub(super) struct Space {
     pub area: Bounds<Pixels>,
-    pub escala: f32,
-    pub medida: Size<f32>,
+    pub scale: f32,
+    pub size: Size<f32>,
 }
 
-impl Vaga {
-    pub fn cabe(&self) -> f32 {
-        let largura = f32::from(self.area.size.width) * self.escala / self.medida.width;
-        let altura = f32::from(self.area.size.height) * self.escala / self.medida.height;
-        largura.min(altura).max(f32::EPSILON)
+impl Space {
+    pub fn fits(&self) -> f32 {
+        let width = f32::from(self.area.size.width) * self.scale / self.size.width;
+        let height = f32::from(self.area.size.height) * self.scale / self.size.height;
+        width.min(height).max(f32::EPSILON)
     }
 
-    pub fn faixa(&self) -> RangeInclusive<f32> {
-        let cabe = self.cabe();
-        cabe.min(TAMANHO_REAL)..=MAIOR_ZOOM.max(cabe)
+    pub fn range(&self) -> RangeInclusive<f32> {
+        let fits = self.fits();
+        fits.min(ACTUAL_SIZE)..=MAX_ZOOM.max(fits)
     }
 
-    pub fn encaixar(&self, zoom: f32) -> Zoom {
-        let faixa = self.faixa();
-        let zoom = zoom.max(*faixa.start()).min(*faixa.end());
-        if (zoom / self.cabe() - 1.0).abs() <= QUASE_NADA {
-            Zoom::Inteira
+    pub fn snap(&self, zoom: f32) -> Zoom {
+        let range = self.range();
+        let zoom = zoom.max(*range.start()).min(*range.end());
+        if (zoom / self.fits() - 1.0).abs() <= ALMOST_NOTHING {
+            Zoom::Whole
         } else {
-            Zoom::Em(zoom)
+            Zoom::At(zoom)
         }
     }
 
-    pub fn enquadrar(self, zoom: Zoom, centro: PontoDaImagem) -> Enquadre {
-        let faixa = self.faixa();
+    pub fn frame_at(self, zoom: Zoom, center: ImagePoint) -> Framing {
+        let range = self.range();
         let zoom = match zoom {
-            Zoom::Inteira => self.cabe(),
-            Zoom::Em(zoom) => zoom.clamp(*faixa.start(), *faixa.end()),
+            Zoom::Whole => self.fits(),
+            Zoom::At(zoom) => zoom.clamp(*range.start(), *range.end()),
         };
-        let sem_limite = Enquadre {
-            vaga: self,
+        let unclamped = Framing {
+            space: self,
             zoom,
-            centro,
+            center,
         };
-        let inteira = sem_limite.inteira();
+        let whole = unclamped.whole();
         let area = self.area.size;
-        Enquadre {
-            centro: PontoDaImagem {
-                x: segurar(centro.x, area.width / inteira.width),
-                y: segurar(centro.y, area.height / inteira.height),
+        Framing {
+            center: ImagePoint {
+                x: clamp_center(center.x, area.width / whole.width),
+                y: clamp_center(center.y, area.height / whole.height),
             },
-            ..sem_limite
+            ..unclamped
         }
     }
 }
 
-fn segurar(centro: f32, a_vista: f32) -> f32 {
-    if a_vista >= 1.0 {
+fn clamp_center(center: f32, in_view: f32) -> f32 {
+    if in_view >= 1.0 {
         0.5
     } else {
-        centro.clamp(a_vista / 2.0, 1.0 - a_vista / 2.0)
+        center.clamp(in_view / 2.0, 1.0 - in_view / 2.0)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Enquadre {
-    pub vaga: Vaga,
+pub(super) struct Framing {
+    pub space: Space,
     pub zoom: f32,
-    pub centro: PontoDaImagem,
+    pub center: ImagePoint,
 }
 
-impl Enquadre {
-    fn inteira(&self) -> Size<Pixels> {
-        let Vaga { escala, medida, .. } = self.vaga;
+impl Framing {
+    fn whole(&self) -> Size<Pixels> {
+        let Space {
+            scale,
+            size: pixel_size,
+            ..
+        } = self.space;
         size(
-            px(medida.width * self.zoom / escala),
-            px(medida.height * self.zoom / escala),
+            px(pixel_size.width * self.zoom / scale),
+            px(pixel_size.height * self.zoom / scale),
         )
     }
 
-    pub fn lugar(&self) -> Bounds<Pixels> {
-        let inteira = self.inteira();
-        let meio = self.vaga.area.center();
-        let na_tela = |lado: Pixels| {
-            let escala = self.vaga.escala;
-            px((f32::from(lado) * escala).round() / escala)
+    pub fn place(&self) -> Bounds<Pixels> {
+        let whole = self.whole();
+        let middle = self.space.area.center();
+        let on_screen = |side: Pixels| {
+            let scale = self.space.scale;
+            px((f32::from(side) * scale).round() / scale)
         };
-        let origem = point(
-            na_tela(meio.x - inteira.width * self.centro.x),
-            na_tela(meio.y - inteira.height * self.centro.y),
+        let origin = point(
+            on_screen(middle.x - whole.width * self.center.x),
+            on_screen(middle.y - whole.height * self.center.y),
         );
-        Bounds::new(origem, inteira)
+        Bounds::new(origin, whole)
     }
 
-    pub fn maior_lado_a_vista(&self) -> f32 {
-        let inteira = self.vaga.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
-        let lugar = inteira.inteira();
-        f32::from(lugar.width.max(lugar.height)) * self.vaga.escala
+    pub fn longest_visible_side(&self) -> f32 {
+        let whole = self.space.frame_at(Zoom::Whole, ImagePoint::CENTER);
+        let place = whole.whole();
+        f32::from(place.width.max(place.height)) * self.space.scale
     }
 
-    pub fn na_tela(&self, ponto: PontoDaImagem) -> Point<Pixels> {
-        let lugar = self.lugar();
-        lugar.origin + point(lugar.size.width * ponto.x, lugar.size.height * ponto.y)
+    pub fn on_screen(&self, image_point: ImagePoint) -> Point<Pixels> {
+        let place = self.place();
+        place.origin
+            + point(
+                place.size.width * image_point.x,
+                place.size.height * image_point.y,
+            )
     }
 
-    pub fn na_imagem(&self, ponto: Point<Pixels>) -> PontoDaImagem {
-        let lugar = self.lugar();
-        PontoDaImagem {
-            x: (ponto.x - lugar.left()) / lugar.size.width,
-            y: (ponto.y - lugar.top()) / lugar.size.height,
+    pub fn on_image(&self, point: Point<Pixels>) -> ImagePoint {
+        let place = self.place();
+        ImagePoint {
+            x: (point.x - place.left()) / place.size.width,
+            y: (point.y - place.top()) / place.size.height,
         }
     }
 
-    pub fn aproximar(&self, zoom: f32, fixo: Point<Pixels>) -> (Zoom, PontoDaImagem) {
-        let parado = self.na_imagem(fixo);
-        let zoom = self.vaga.encaixar(zoom);
-        let novo = Self {
+    pub fn zoom_at(&self, zoom: f32, fixed: Point<Pixels>) -> (Zoom, ImagePoint) {
+        let still = self.on_image(fixed);
+        let zoom = self.space.snap(zoom);
+        let new = Self {
             zoom: match zoom {
-                Zoom::Inteira => self.vaga.cabe(),
-                Zoom::Em(zoom) => zoom,
+                Zoom::Whole => self.space.fits(),
+                Zoom::At(zoom) => zoom,
             },
             ..*self
         };
-        let (inteira, meio) = (novo.inteira(), self.vaga.area.center());
-        let centro = PontoDaImagem {
-            x: parado.x + (meio.x - fixo.x) / inteira.width,
-            y: parado.y + (meio.y - fixo.y) / inteira.height,
+        let (whole, middle) = (new.whole(), self.space.area.center());
+        let center = ImagePoint {
+            x: still.x + (middle.x - fixed.x) / whole.width,
+            y: still.y + (middle.y - fixed.y) / whole.height,
         };
-        (zoom, self.vaga.enquadrar(zoom, centro).centro)
+        (zoom, self.space.frame_at(zoom, center).center)
     }
 
-    pub fn mover(&self, passo: Point<Pixels>) -> PontoDaImagem {
-        let inteira = self.inteira();
-        let centro = PontoDaImagem {
-            x: self.centro.x - passo.x / inteira.width,
-            y: self.centro.y - passo.y / inteira.height,
+    pub fn pan(&self, step: Point<Pixels>) -> ImagePoint {
+        let whole = self.whole();
+        let center = ImagePoint {
+            x: self.center.x - step.x / whole.width,
+            y: self.center.y - step.y / whole.height,
         };
-        self.vaga.enquadrar(Zoom::Em(self.zoom), centro).centro
+        self.space.frame_at(Zoom::At(self.zoom), center).center
     }
 
-    pub fn passa_da_area(&self) -> (bool, bool) {
-        let (inteira, area) = (self.inteira(), self.vaga.area.size);
-        let passa = |inteira: Pixels, area: Pixels| inteira > area + SOBRA_DA_CONTA;
+    pub fn overflows_area(&self) -> (bool, bool) {
+        let (whole, area) = (self.whole(), self.space.area.size);
+        let overflows = |whole: Pixels, area: Pixels| whole > area + ROUNDING_SLACK;
         (
-            passa(inteira.width, area.width),
-            passa(inteira.height, area.height),
+            overflows(whole.width, area.width),
+            overflows(whole.height, area.height),
         )
     }
 }
 
-pub(super) fn degrau(zoom: f32, passo: f32) -> f32 {
-    let novo = zoom * passo;
-    let cruzou = (zoom < TAMANHO_REAL) != (novo < TAMANHO_REAL) && zoom != TAMANHO_REAL;
-    if cruzou { TAMANHO_REAL } else { novo }
+pub(super) fn level(zoom: f32, step: f32) -> f32 {
+    let new = zoom * step;
+    let crossed = (zoom < ACTUAL_SIZE) != (new < ACTUAL_SIZE) && zoom != ACTUAL_SIZE;
+    if crossed { ACTUAL_SIZE } else { new }
 }
 
-pub(super) fn fracao(zoom: f32, faixa: &RangeInclusive<f32>) -> f32 {
-    let largura = (faixa.end() / faixa.start()).ln();
-    if largura > 0.0 {
-        ((zoom / faixa.start()).ln() / largura).clamp(0.0, 1.0)
+pub(super) fn fraction(zoom: f32, range: &RangeInclusive<f32>) -> f32 {
+    let width = (range.end() / range.start()).ln();
+    if width > 0.0 {
+        ((zoom / range.start()).ln() / width).clamp(0.0, 1.0)
     } else {
         0.0
     }
 }
 
-pub(super) fn da_fracao(fracao: f32, faixa: &RangeInclusive<f32>) -> f32 {
-    faixa.start() * (faixa.end() / faixa.start()).powf(fracao)
+pub(super) fn from_fraction(fraction: f32, range: &RangeInclusive<f32>) -> f32 {
+    range.start() * (range.end() / range.start()).powf(fraction)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn vaga(largura: f32, altura: f32) -> Vaga {
-        Vaga {
+    fn space(width: f32, height: f32) -> Space {
+        Space {
             area: Bounds::new(point(px(100.0), px(50.0)), size(px(800.0), px(600.0))),
-            escala: 2.0,
-            medida: size(largura, altura),
+            scale: 2.0,
+            size: size(width, height),
         }
     }
 
-    fn perto(um: Point<Pixels>, outro: Point<Pixels>) -> bool {
-        let desvio = um - outro;
-        desvio.x.abs() <= px(0.51) && desvio.y.abs() <= px(0.51)
+    fn near(one: Point<Pixels>, other: Point<Pixels>) -> bool {
+        let offset = one - other;
+        offset.x.abs() <= px(0.51) && offset.y.abs() <= px(0.51)
     }
 
     #[test]
-    fn a_imagem_inteira_cabe_e_fica_no_meio() {
-        let enquadre =
-            vaga(6000.0, 4000.0).enquadrar(Zoom::Inteira, PontoDaImagem { x: 0.0, y: 1.0 });
-        let lugar = enquadre.lugar();
-        assert!((lugar.size.width - px(800.0)).abs() < px(0.01));
-        assert!(perto(lugar.center(), enquadre.vaga.area.center()));
+    fn the_full_image_fits_and_stays_centered() {
+        let framing = space(6000.0, 4000.0).frame_at(Zoom::Whole, ImagePoint { x: 0.0, y: 1.0 });
+        let place = framing.place();
+        assert!((place.size.width - px(800.0)).abs() < px(0.01));
+        assert!(near(place.center(), framing.space.area.center()));
     }
 
     #[test]
-    fn a_imagem_inteira_nunca_passa_da_area_por_conta_do_arredondamento() {
-        for (largura, altura) in [(6000.0, 4000.0), (3001.0, 1999.0), (37.0, 911.0)] {
-            for folga in 0..40 {
-                let mut vaga = vaga(largura, altura);
-                vaga.area.size.width += px(folga as f32 * 7.3);
-                let enquadre = vaga.enquadrar(Zoom::Inteira, PontoDaImagem::MEIO);
-                assert_eq!(enquadre.passa_da_area(), (false, false));
+    fn the_full_image_never_exceeds_the_area_because_of_rounding() {
+        for (width, height) in [(6000.0, 4000.0), (3001.0, 1999.0), (37.0, 911.0)] {
+            for gap in 0..40 {
+                let mut space = space(width, height);
+                space.area.size.width += px(gap as f32 * 7.3);
+                let framing = space.frame_at(Zoom::Whole, ImagePoint::CENTER);
+                assert_eq!(framing.overflows_area(), (false, false));
             }
         }
     }
 
     #[test]
-    fn no_tamanho_real_cada_ponto_da_imagem_e_um_ponto_da_tela() {
+    fn at_actual_size_each_image_pixel_is_one_screen_pixel() {
         for x in [0.31, 0.5, 0.777] {
-            let centro = PontoDaImagem { x, y: 0.4 };
-            let lugar = vaga(6001.0, 4003.0)
-                .enquadrar(Zoom::Em(1.0), centro)
-                .lugar();
-            assert_eq!(lugar.size, size(px(3000.5), px(2001.5)));
-            for canto in [lugar.left(), lugar.top()] {
-                assert_eq!((f32::from(canto) * 2.0).fract(), 0.0);
+            let center = ImagePoint { x, y: 0.4 };
+            let place = space(6001.0, 4003.0)
+                .frame_at(Zoom::At(1.0), center)
+                .place();
+            assert_eq!(place.size, size(px(3000.5), px(2001.5)));
+            for corner in [place.left(), place.top()] {
+                assert_eq!((f32::from(corner) * 2.0).fract(), 0.0);
             }
         }
     }
 
     #[test]
-    fn o_ponto_debaixo_do_mouse_fica_parado_ao_aproximar() {
-        let vaga = vaga(6000.0, 4000.0);
-        let antes = vaga.enquadrar(Zoom::Em(0.5), PontoDaImagem { x: 0.4, y: 0.6 });
+    fn point_under_the_mouse_stays_still_when_zooming_in() {
+        let space = space(6000.0, 4000.0);
+        let before = space.frame_at(Zoom::At(0.5), ImagePoint { x: 0.4, y: 0.6 });
         let mouse = point(px(320.0), px(410.0));
-        let marcado = antes.na_imagem(mouse);
+        let checked = before.on_image(mouse);
         for zoom in [0.6, 1.0, 2.5, 4.0] {
-            let (zoom, centro) = antes.aproximar(zoom, mouse);
-            let depois = vaga.enquadrar(zoom, centro);
-            assert!(perto(depois.na_tela(marcado), mouse), "{zoom:?}");
+            let (zoom, center) = before.zoom_at(zoom, mouse);
+            let after = space.frame_at(zoom, center);
+            assert!(near(after.on_screen(checked), mouse), "{zoom:?}");
         }
     }
 
     #[test]
-    fn a_imagem_nunca_descola_da_borda() {
-        let vaga = vaga(6000.0, 4000.0);
-        let mut enquadre = vaga.enquadrar(Zoom::Em(1.0), PontoDaImagem::MEIO);
-        for passo in [5000.0, -9000.0] {
-            enquadre.centro = enquadre.mover(point(px(passo), px(passo)));
-            let (lugar, area) = (enquadre.lugar(), vaga.area);
-            assert!(lugar.left() <= area.left() && lugar.top() <= area.top());
-            assert!(lugar.right() >= area.right() - px(0.5));
-            assert!(lugar.bottom() >= area.bottom() - px(0.5));
+    fn the_image_never_comes_off_the_edge() {
+        let space = space(6000.0, 4000.0);
+        let mut framing = space.frame_at(Zoom::At(1.0), ImagePoint::CENTER);
+        for step in [5000.0, -9000.0] {
+            framing.center = framing.pan(point(px(step), px(step)));
+            let (place, area) = (framing.place(), space.area);
+            assert!(place.left() <= area.left() && place.top() <= area.top());
+            assert!(place.right() >= area.right() - px(0.5));
+            assert!(place.bottom() >= area.bottom() - px(0.5));
         }
     }
 
     #[test]
-    fn ida_e_volta_entre_a_tela_e_a_imagem() {
-        let enquadre =
-            vaga(300.0, 9000.0).enquadrar(Zoom::Em(3.0), PontoDaImagem { x: 0.5, y: 0.2 });
-        let ponto = PontoDaImagem { x: 0.25, y: 0.21 };
-        let volta = enquadre.na_imagem(enquadre.na_tela(ponto));
-        assert!((volta.x - ponto.x).abs() < 1e-4 && (volta.y - ponto.y).abs() < 1e-4);
+    fn a_round_trip_between_screen_and_image() {
+        let framing = space(300.0, 9000.0).frame_at(Zoom::At(3.0), ImagePoint { x: 0.5, y: 0.2 });
+        let point = ImagePoint { x: 0.25, y: 0.21 };
+        let lap = framing.on_image(framing.on_screen(point));
+        assert!((lap.x - point.x).abs() < 1e-4 && (lap.y - point.y).abs() < 1e-4);
     }
 
     #[test]
-    fn imagem_pequena_cresce_ate_caber_e_volta_ao_tamanho_real() {
-        let vaga = vaga(16.0, 16.0);
-        assert_eq!(vaga.faixa(), 1.0..=75.0);
-        assert_eq!(vaga.encaixar(80.0), Zoom::Inteira);
-        assert_eq!(vaga.encaixar(9.0), Zoom::Em(9.0));
-        assert_eq!(vaga.encaixar(0.1), Zoom::Em(1.0));
+    fn small_image_grows_to_fit_and_returns_to_actual_size() {
+        let space = space(16.0, 16.0);
+        assert_eq!(space.range(), 1.0..=75.0);
+        assert_eq!(space.snap(80.0), Zoom::Whole);
+        assert_eq!(space.snap(9.0), Zoom::At(9.0));
+        assert_eq!(space.snap(0.1), Zoom::At(1.0));
     }
 
     #[test]
-    fn o_passo_do_zoom_para_no_tamanho_real() {
-        assert_eq!(degrau(0.9, 1.25), 1.0);
-        assert_eq!(degrau(1.0, 1.25), 1.25);
-        assert_eq!(degrau(1.1, 0.8), 1.0);
-        assert_eq!(degrau(1.0, 0.8), 0.8);
+    fn zoom_step_stops_at_actual_size() {
+        assert_eq!(level(0.9, 1.25), 1.0);
+        assert_eq!(level(1.0, 1.25), 1.25);
+        assert_eq!(level(1.1, 0.8), 1.0);
+        assert_eq!(level(1.0, 0.8), 0.8);
     }
 
     #[test]
-    fn o_deslizante_vai_de_ponta_a_ponta() {
-        let faixa = 0.2..=4.0;
-        assert_eq!(fracao(0.2, &faixa), 0.0);
-        assert_eq!(fracao(4.0, &faixa), 1.0);
+    fn slider_goes_from_end_to_end() {
+        let range = 0.2..=4.0;
+        assert_eq!(fraction(0.2, &range), 0.0);
+        assert_eq!(fraction(4.0, &range), 1.0);
         for zoom in [0.3, 1.0, 3.0] {
-            let volta = da_fracao(fracao(zoom, &faixa), &faixa);
-            assert!((volta - zoom).abs() < 1e-3);
+            let lap = from_fraction(fraction(zoom, &range), &range);
+            assert!((lap - zoom).abs() < 1e-3);
         }
-        assert_eq!(fracao(75.0, &(75.0..=75.0)), 0.0);
+        assert_eq!(fraction(75.0, &(75.0..=75.0)), 0.0);
     }
 }

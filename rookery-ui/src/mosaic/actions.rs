@@ -6,163 +6,166 @@ use gpui::{
     Text, Window, canvas, div,
 };
 
-use super::Mosaico;
-use super::arrangement::Vista;
-use crate::icon_button::BotaoDeIcone;
-use crate::item_card::{barra_de_acoes, canto_de_cima, selo};
-use crate::motion::clock::agora;
-use crate::tile_layout::Lugar;
+use super::Mosaic;
+use super::arrangement::ViewMode;
+use crate::icon_button::IconButton;
+use crate::item_card::{action_bar, badge, top_corner};
+use crate::motion::clock::now;
+use crate::tile_layout::TileRect;
 
-pub(super) type Acoes = Rc<dyn Fn(usize, &mut App) -> Vec<BotaoDeIcone>>;
+pub(super) type Actions = Rc<dyn Fn(usize, &mut App) -> Vec<IconButton>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct DonoDaAcao {
-    lista: usize,
-    indice: usize,
+pub(super) struct ActionOwner {
+    generation: usize,
+    index: usize,
 }
 
-struct Destaque {
-    dono: DonoDaAcao,
-    foto: Bounds<Pixels>,
-    nome: String,
-    selo: Option<String>,
-    acoes: Acoes,
-    foco: FocusHandle,
+struct Highlight {
+    owner: ActionOwner,
+    photo: Bounds<Pixels>,
+    name: String,
+    badge: Option<String>,
+    actions: Actions,
+    focus: FocusHandle,
 }
 
-impl Mosaico {
-    pub fn com_acoes(
+impl Mosaic {
+    pub fn with_actions(
         mut self,
-        acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static,
+        actions: impl Fn(usize, &mut App) -> Vec<IconButton> + 'static,
     ) -> Self {
-        self.acoes = Some(Rc::new(acoes));
+        self.actions = Some(Rc::new(actions));
         self
     }
 
-    pub(super) fn passar_o_mouse(
+    pub(super) fn mouse_over(
         &mut self,
-        evento: &MouseMoveEvent,
-        _janela: &mut Window,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.mouse = Some(evento.position);
-        if self.oferece_acoes() && self.item_em(evento.position) != self.em_destaque {
+        self.mouse = Some(event.position);
+        if self.offers_actions() && self.item_at(event.position) != self.highlighted {
             cx.notify();
         }
     }
 
-    pub(super) fn ao_entrar_ou_sair(
+    pub(super) fn on_enter_or_leave(
         &mut self,
-        dentro: &bool,
-        _janela: &mut Window,
+        inside: &bool,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !dentro && self.mouse.take().is_some() && self.em_destaque.is_some() {
+        if !inside && self.mouse.take().is_some() && self.highlighted.is_some() {
             cx.notify();
         }
     }
 
-    fn oferece_acoes(&self) -> bool {
-        self.acoes.is_some() && self.vista != Vista::Lista
+    fn offers_actions(&self) -> bool {
+        self.actions.is_some() && self.view != ViewMode::List
     }
 
-    fn comecar_acao(
+    fn start_action(
         &mut self,
-        dono: DonoDaAcao,
-        clique: &ClickEvent,
-        janela: &Window,
+        owner: ActionOwner,
+        click: &ClickEvent,
+        window: &Window,
         cx: &App,
     ) -> bool {
-        let desde_o_primeiro = clique.click_count() < 2 || self.primeiro_clique == Some(dono);
-        let pode = dono.lista == self.lista && desde_o_primeiro;
-        self.em_acao = pode && self.foco_das_acoes.contains_focused(janela, cx);
-        pode
+        let since_the_first = click.click_count() < 2 || self.first_click == Some(owner);
+        let can = owner.generation == self.generation && since_the_first;
+        self.acting = can && self.action_bar_focus.contains_focused(window, cx);
+        can
     }
 
-    pub(super) fn destacar(
+    pub(super) fn set_highlight(
         &mut self,
-        visiveis: &[Lugar],
-        janela: &mut Window,
+        visible: &[TileRect],
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let com_foco = self.foco_das_acoes.contains_focused(janela, cx);
-        let ultimo = self.foco_da_acao.as_ref();
-        let voltou = com_foco || ultimo.is_some_and(|foco| foco.is_focused(janela));
-        if com_foco {
-            self.foco_da_acao = janela.focused(cx);
+        let has_focus = self.action_bar_focus.contains_focused(window, cx);
+        let last = self.action_focus.as_ref();
+        let focus_returned = has_focus || last.is_some_and(|focus| focus.is_focused(window));
+        if has_focus {
+            self.action_focus = window.focused(cx);
         }
-        self.em_acao &= !voltou && !self.foco.is_focused(janela);
-        let antes = self.em_destaque;
-        self.em_destaque = self
-            .quem_mostra_acoes(com_foco || self.em_acao, janela, cx)
-            .filter(|indice| visiveis.iter().any(|lugar| lugar.indice == *indice));
-        let ficou = antes.is_some() && self.em_destaque == antes;
-        if voltou && !ficou {
-            let foco = self.foco.clone();
-            janela.defer(cx, move |janela, cx| foco.focus(janela, cx));
+        self.acting &= !focus_returned && !self.focus.is_focused(window);
+        let before = self.highlighted;
+        self.highlighted = self
+            .item_showing_actions(has_focus || self.acting, window, cx)
+            .filter(|index| visible.iter().any(|place| place.index == *index));
+        let stayed = before.is_some() && self.highlighted == before;
+        if focus_returned && !stayed {
+            let focus = self.focus.clone();
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
         }
     }
 
-    fn quem_mostra_acoes(&self, em_uso: bool, janela: &Window, cx: &App) -> Option<usize> {
-        let quieto = self.mudanca.is_none() && self.despedida.is_none() && self.laco.is_none();
-        if !self.oferece_acoes() || !quieto || cx.has_active_drag() {
+    fn item_showing_actions(&self, in_use: bool, window: &Window, cx: &App) -> Option<usize> {
+        let idle = self.transition.is_none() && self.leaving.is_none() && self.marquee.is_none();
+        if !self.offers_actions() || !idle || cx.has_active_drag() {
             return None;
         }
-        if janela.last_input_was_keyboard() {
-            return if em_uso {
-                self.em_destaque
+        if window.last_input_was_keyboard() {
+            return if in_use {
+                self.highlighted
             } else {
-                self.em_foco().filter(|_| self.foco.is_focused(janela))
+                self.focused().filter(|_| self.focus.is_focused(window))
             };
         }
-        if self.preparo.rolando(agora(cx)) {
+        if self.preload.is_scrolling(now(cx)) {
             return None;
         }
-        self.item_em(self.mouse?)
+        self.item_at(self.mouse?)
     }
 
-    fn destaque(&self) -> Option<Destaque> {
-        let indice = self.em_destaque?;
-        let visto = self.vistos.iter().find(|visto| visto.indice == indice)?;
-        Some(Destaque {
-            dono: DonoDaAcao {
-                lista: self.lista,
-                indice,
+    fn highlight(&self) -> Option<Highlight> {
+        let index = self.highlighted?;
+        let seen_item = self
+            .seen
+            .iter()
+            .find(|seen_item| seen_item.index == index)?;
+        Some(Highlight {
+            owner: ActionOwner {
+                generation: self.generation,
+                index,
             },
-            foto: visto.foto,
-            nome: self.acervo.nome(indice),
-            selo: self.acervo.selo(indice),
-            acoes: Rc::clone(self.acoes.as_ref()?),
-            foco: self.foco_das_acoes.clone(),
+            photo: seen_item.photo,
+            name: self.source.name(index),
+            badge: self.source.badge(index),
+            actions: Rc::clone(self.actions.as_ref()?),
+            focus: self.action_bar_focus.clone(),
         })
     }
 }
 
-fn selo_mudo(dizer: String, cx: &App) -> Div {
-    selo(Text::new_inaccessible(dizer.into()), cx)
+fn silent_badge(describe: String, cx: &App) -> Div {
+    badge(Text::new_inaccessible(describe.into()), cx)
 }
 
-pub(super) fn so_o_selo(dizer: String, chegada: f32, cx: &App) -> AnyElement {
-    let selo = selo_mudo(dizer, cx).opacity(chegada);
+pub(super) fn badge_only(describe: String, arrival: f32, cx: &App) -> AnyElement {
+    let badge = silent_badge(describe, cx).opacity(arrival);
     div()
         .relative()
         .size_full()
-        .child(canto_de_cima(Some(selo.into_any_element()), None))
+        .child(top_corner(Some(badge.into_any_element()), None))
         .into_any_element()
 }
 
-pub(super) fn camada_de_acoes(mosaico: Entity<Mosaico>) -> impl IntoElement {
+pub(super) fn actions_layer(mosaic: Entity<Mosaic>) -> impl IntoElement {
     canvas(
-        move |_, janela, cx| {
-            let destaque = mosaico.read(cx).destaque()?;
-            let foto = destaque.foto;
-            let mut canto = canto_com_acoes(&mosaico, destaque, cx);
-            canto.prepaint_as_root(foto.origin, foto.size.map(Into::into), janela, cx);
-            Some(canto)
+        move |_, window, cx| {
+            let highlight = mosaic.read(cx).highlight()?;
+            let photo = highlight.photo;
+            let mut corner = corner_with_actions(&mosaic, highlight, cx);
+            corner.prepaint_as_root(photo.origin, photo.size.map(Into::into), window, cx);
+            Some(corner)
         },
-        |_, canto, janela, cx| {
-            if let Some(mut canto) = canto {
-                canto.paint(janela, cx);
+        |_, corner, window, cx| {
+            if let Some(mut corner) = corner {
+                corner.paint(window, cx);
             }
         },
     )
@@ -170,42 +173,42 @@ pub(super) fn camada_de_acoes(mosaico: Entity<Mosaico>) -> impl IntoElement {
     .size_full()
 }
 
-fn canto_com_acoes(mosaico: &Entity<Mosaico>, destaque: Destaque, cx: &mut App) -> AnyElement {
-    let dono = destaque.dono;
-    let apertado = mosaico.clone();
-    let botoes: Vec<_> = (destaque.acoes)(dono.indice, cx)
+fn corner_with_actions(mosaic: &Entity<Mosaic>, highlight: Highlight, cx: &mut App) -> AnyElement {
+    let owner = highlight.owner;
+    let pressed = mosaic.clone();
+    let buttons: Vec<_> = (highlight.actions)(owner.index, cx)
         .into_iter()
-        .map(|botao| {
-            let mosaico = mosaico.clone();
-            botao.so_se(move |clique, janela, cx| {
-                mosaico.update(cx, |mosaico, cx| {
-                    mosaico.comecar_acao(dono, clique, janela, cx)
+        .map(|button| {
+            let mosaic = mosaic.clone();
+            button.only_if(move |click, window, cx| {
+                mosaic.update(cx, |mosaic, cx| {
+                    mosaic.start_action(owner, click, window, cx)
                 })
             })
         })
         .collect();
-    let selo = destaque
-        .selo
-        .map(|dizer| selo_mudo(dizer, cx).into_any_element());
-    let acoes = (!botoes.is_empty()).then(|| {
-        barra_de_acoes(cx)
-            .id(("acoes", dono.indice))
+    let badge = highlight
+        .badge
+        .map(|describe| silent_badge(describe, cx).into_any_element());
+    let actions = (!buttons.is_empty()).then(|| {
+        action_bar(cx)
+            .id(("acoes", owner.index))
             .role(Role::Group)
-            .aria_label(format!("Ações de {}", destaque.nome))
-            .track_focus(&destaque.foco)
-            .capture_any_mouse_down(move |evento, janela, cx| {
-                janela.prevent_default();
-                if evento.click_count < 2 {
-                    apertado.update(cx, |mosaico, _| mosaico.primeiro_clique = Some(dono));
+            .aria_label(format!("Ações de {}", highlight.name))
+            .track_focus(&highlight.focus)
+            .capture_any_mouse_down(move |event, window, cx| {
+                window.prevent_default();
+                if event.click_count < 2 {
+                    pressed.update(cx, |mosaic, _| mosaic.first_click = Some(owner));
                 }
             })
-            .children(botoes)
+            .children(buttons)
             .into_any_element()
     });
     div()
-        .id(("canto", dono.lista))
+        .id(("canto", owner.generation))
         .relative()
         .size_full()
-        .child(canto_de_cima(selo, acoes))
+        .child(top_corner(badge, actions))
         .into_any_element()
 }

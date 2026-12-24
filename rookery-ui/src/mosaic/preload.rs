@@ -1,84 +1,84 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-pub(super) const REPOUSO: Duration = Duration::from_millis(250);
-const TELAS_A_FRENTE: f64 = 0.5;
-const TELAS_ATRAS: f64 = 0.15;
-const TELAS_EM_REPOUSO: f64 = 0.35;
+pub(super) const REST_DELAY: Duration = Duration::from_millis(250);
+const SCREENS_AHEAD: f64 = 0.5;
+const SCREENS_BEHIND: f64 = 0.15;
+const SCREENS_AT_REST: f64 = 0.35;
 
 #[derive(Clone, Copy)]
-enum Sentido {
-    Subindo,
-    Descendo,
+enum Direction {
+    Up,
+    Down,
 }
 
 #[derive(Default)]
-pub(super) struct Preparo {
-    rolou: Option<(Sentido, Instant)>,
+pub(super) struct Preload {
+    scrolled: Option<(Direction, Instant)>,
 }
 
-impl Preparo {
-    pub fn rolou(&mut self, de: f64, para: f64, agora: Instant) {
-        let sentido = if para < de {
-            Sentido::Subindo
+impl Preload {
+    pub fn scrolled(&mut self, from: f64, to: f64, now: Instant) {
+        let direction = if to < from {
+            Direction::Up
         } else {
-            Sentido::Descendo
+            Direction::Down
         };
-        self.rolou = Some((sentido, agora));
+        self.scrolled = Some((direction, now));
     }
 
-    pub fn faixa(&self, visivel: Range<f64>, agora: Instant) -> Range<f64> {
-        let tela = visivel.end - visivel.start;
-        let (acima, abaixo) = match self.sentido(agora) {
-            Some(Sentido::Subindo) => (TELAS_A_FRENTE, TELAS_ATRAS),
-            Some(Sentido::Descendo) => (TELAS_ATRAS, TELAS_A_FRENTE),
-            None => (TELAS_EM_REPOUSO, TELAS_EM_REPOUSO),
+    pub fn range(&self, visible: Range<f64>, now: Instant) -> Range<f64> {
+        let screen = visible.end - visible.start;
+        let (above, below) = match self.direction(now) {
+            Some(Direction::Up) => (SCREENS_AHEAD, SCREENS_BEHIND),
+            Some(Direction::Down) => (SCREENS_BEHIND, SCREENS_AHEAD),
+            None => (SCREENS_AT_REST, SCREENS_AT_REST),
         };
-        visivel.start - tela * acima..visivel.end + tela * abaixo
+        visible.start - screen * above..visible.end + screen * below
     }
 
-    pub fn rolando(&self, agora: Instant) -> bool {
-        self.sentido(agora).is_some()
+    pub fn is_scrolling(&self, now: Instant) -> bool {
+        self.direction(now).is_some()
     }
 
-    fn sentido(&self, agora: Instant) -> Option<Sentido> {
-        self.rolou
-            .filter(|(_, quando)| agora.saturating_duration_since(*quando) < REPOUSO)
-            .map(|(sentido, _)| sentido)
+    fn direction(&self, now: Instant) -> Option<Direction> {
+        self.scrolled
+            .filter(|(_, when)| now.saturating_duration_since(*when) < REST_DELAY)
+            .map(|(direction, _)| direction)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn prepara_mais_para_o_lado_em_que_a_pessoa_rola() {
-        let agora = Instant::now();
-        let mut preparo = Preparo::default();
-        assert_eq!(preparo.faixa(1000.0..2000.0, agora), 650.0..2350.0);
-        preparo.rolou(1000.0, 1010.0, agora);
-        assert_eq!(preparo.faixa(1000.0..2000.0, agora), 850.0..2500.0);
-        preparo.rolou(1010.0, 1000.0, agora);
-        assert_eq!(preparo.faixa(1000.0..2000.0, agora), 500.0..2150.0);
+    fn preloads_more_on_the_side_the_person_scrolls_toward() {
+        let now = Instant::now();
+        let mut preload = Preload::default();
+        assert_eq!(preload.range(1000.0..2000.0, now), 650.0..2350.0);
+        preload.scrolled(1000.0, 1010.0, now);
+        assert_eq!(preload.range(1000.0..2000.0, now), 850.0..2500.0);
+        preload.scrolled(1010.0, 1000.0, now);
+        assert_eq!(preload.range(1000.0..2000.0, now), 500.0..2150.0);
     }
 
     #[test]
-    fn volta_a_preparar_os_dois_lados_quando_a_rolagem_para() {
-        let agora = Instant::now();
-        let mut preparo = Preparo::default();
-        preparo.rolou(0.0, 10.0, agora);
+    fn preloads_both_sides_again_when_scrolling_stops() {
+        let now = Instant::now();
+        let mut preload = Preload::default();
+        preload.scrolled(0.0, 10.0, now);
         assert_eq!(
-            preparo.faixa(1000.0..2000.0, agora + REPOUSO),
+            preload.range(1000.0..2000.0, now + REST_DELAY),
             650.0..2350.0
         );
     }
 
     #[test]
-    fn um_passo_da_seta_cabe_no_que_ja_esta_pronto() {
-        let janela = 0.0..800.0;
-        let passo = 276.0;
-        let pronto = Preparo::default().faixa(janela.clone(), Instant::now());
-        assert!(pronto.start <= janela.start - passo && pronto.end >= janela.end + passo);
+    fn one_arrow_step_fits_in_what_is_already_ready() {
+        let window = 0.0..800.0;
+        let step = 276.0;
+        let ready = Preload::default().range(window.clone(), Instant::now());
+        assert!(ready.start <= window.start - step && ready.end >= window.end + step);
     }
 }

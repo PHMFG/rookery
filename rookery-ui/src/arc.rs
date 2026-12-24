@@ -5,131 +5,122 @@ use gpui::{
 };
 use rookery_tokens::{Color, ColorMode, curve, duration, radius};
 
-use crate::appearance::ComTema;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, nascimento};
+use crate::appearance::ThemeExt;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{birth, now, on_beat};
 use crate::motion::front::bayer;
-use crate::motion::painting::{grade_de, pintar_celulas};
-use crate::motion::playback::{Marcha, batidas};
+use crate::motion::painting::{grid_of, paint_cells};
+use crate::motion::playback::{Timeline, beats};
 
-const FAIXAS: usize = 4;
-const ALTURA: f32 = 0.42;
-const DEGRAUS: f32 = 4.5;
-const LISO: f32 = 0.35;
-const BATIDAS_ENTRE_FAIXAS: u32 = 10;
+const BANDS: usize = 4;
+const HEIGHT: f32 = 0.42;
+const STEPS: f32 = 4.5;
+const PLAIN: f32 = 0.35;
+const BEATS_BETWEEN_BANDS: u32 = 10;
 
-fn marcha_da_faixa(indice: usize, nasceu: Instant) -> Marcha {
-    let espera = BATIDAS_ENTRE_FAIXAS * indice as u32;
-    let duracao = batidas(duration::BRAND) - BATIDAS_ENTRE_FAIXAS * (FAIXAS as u32 - 1);
-    Marcha::de_batidas(duracao, nasceu + duration::BEAT * espera)
+fn band_timeline(index: usize, born_at: Instant) -> Timeline {
+    let wait = BEATS_BETWEEN_BANDS * index as u32;
+    let duration = beats(duration::BRAND) - BEATS_BETWEEN_BANDS * (BANDS as u32 - 1);
+    Timeline::from_beats(duration, born_at + duration::BEAT * wait)
 }
 
-fn na_faixa(indice: usize, altura: f32, celula: Celula, subida: f32) -> bool {
-    let faltando = (1.0 - subida) * (DEGRAUS + 1.0);
-    let andado = altura * DEGRAUS - faltando - indice as f32;
-    ((andado - LISO) / (1.0 - LISO)) > bayer(celula.coluna, celula.linha)
+fn in_band(index: usize, height: f32, cell: GridCell, rise: f32) -> bool {
+    let missing = (1.0 - rise) * (STEPS + 1.0);
+    let progress = height * STEPS - missing - index as f32;
+    ((progress - PLAIN) / (1.0 - PLAIN)) > bayer(cell.column, cell.row)
 }
 
 #[derive(IntoElement)]
-pub struct Arco {
+pub struct Arc {
     id: ElementId,
-    faixas: [Color; FAIXAS],
+    bands: [Color; BANDS],
 }
 
-impl Arco {
-    pub fn novo(id: impl Into<ElementId>, faixas: [Color; FAIXAS]) -> Self {
+impl Arc {
+    pub fn new(id: impl Into<ElementId>, bands: [Color; BANDS]) -> Self {
         Self {
             id: id.into(),
-            faixas,
+            bands,
         }
     }
 }
 
-fn pintar(
-    area: Bounds<Pixels>,
-    faixas: [Color; FAIXAS],
-    subidas: [f32; FAIXAS],
-    janela: &mut Window,
-) {
-    let linhas = grade_de(area).1.max(1) as f32;
-    let nela = |indice: usize, celula: Celula| {
-        let altura = (celula.linha as f32 + 0.5) / linhas;
-        na_faixa(indice, altura, celula, subidas[indice])
+fn paint(area: Bounds<Pixels>, bands: [Color; BANDS], rises: [f32; BANDS], window: &mut Window) {
+    let rows = grid_of(area).1.max(1) as f32;
+    let in_it = |index: usize, cell: GridCell| {
+        let height = (cell.row as f32 + 0.5) / rows;
+        in_band(index, height, cell, rises[index])
     };
-    for (indice, cor) in faixas.into_iter().enumerate() {
-        let acesa =
-            |celula| nela(indice, celula) && !(indice + 1..FAIXAS).any(|acima| nela(acima, celula));
-        pintar_celulas(area, radius::WINDOW, cor, acesa, janela);
+    for (index, color) in bands.into_iter().enumerate() {
+        let lit = |cell| in_it(index, cell) && !(index + 1..BANDS).any(|above| in_it(above, cell));
+        paint_cells(area, radius::WINDOW, color, lit, window);
     }
 }
 
-impl RenderOnce for Arco {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let nasceu = nascimento(self.id, janela, cx);
-        let (faixas, claro) = (self.faixas, cx.tema().mode == ColorMode::Light);
+impl RenderOnce for Arc {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let born_at = birth(self.id, window, cx);
+        let (bands, light) = (self.bands, cx.theme().mode == ColorMode::Light);
         canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                if !claro {
+            move |area, (), window, cx| {
+                if !light {
                     return;
                 }
-                let agora = agora(cx);
-                let marchas = std::array::from_fn(|indice| {
-                    nasceu.map(|nasceu| marcha_da_faixa(indice, nasceu))
+                let now = now(cx);
+                let timelines = std::array::from_fn(|index| {
+                    born_at.map(|born_at| band_timeline(index, born_at))
                 });
-                let subidas = marchas.map(|marcha: Option<Marcha>| {
-                    marcha.map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora))
+                let rises = timelines.map(|timeline: Option<Timeline>| {
+                    timeline.map_or(1.0, |timeline| timeline.progress(curve::EASE_OUT, now))
                 });
-                pintar(area, faixas, subidas, janela);
-                let proxima = marchas
+                paint(area, bands, rises, window);
+                let next_tick = timelines
                     .into_iter()
                     .flatten()
-                    .filter_map(|marcha| marcha.proxima(agora))
+                    .filter_map(|timeline| timeline.next_tick(now))
                     .min();
-                na_batida(proxima, janela, cx);
+                on_beat(next_tick, window, cx);
             },
         )
         .absolute()
         .left_0()
         .right_0()
         .bottom_0()
-        .h(relative(ALTURA))
+        .h(relative(HEIGHT))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn faixa_em(altura: f32, subida: f32) -> usize {
-        let celula = Celula {
-            coluna: 3,
-            linha: 5,
-        };
-        (0..FAIXAS)
-            .filter(|indice| na_faixa(*indice, altura, celula, subida))
+    fn band_at(height: f32, rise: f32) -> usize {
+        let cell = GridCell { column: 3, row: 5 };
+        (0..BANDS)
+            .filter(|index| in_band(*index, height, cell, rise))
             .count()
     }
 
     #[test]
-    fn as_quatro_faixas_ficam_uma_abaixo_da_outra() {
-        assert_eq!(faixa_em(0.02, 1.0), 0);
-        assert_eq!(faixa_em(0.24, 1.0), 1);
-        assert_eq!(faixa_em(0.46, 1.0), 2);
-        assert_eq!(faixa_em(0.68, 1.0), 3);
-        assert_eq!(faixa_em(0.95, 1.0), 4);
+    fn the_four_bands_sit_one_below_the_other() {
+        assert_eq!(band_at(0.02, 1.0), 0);
+        assert_eq!(band_at(0.24, 1.0), 1);
+        assert_eq!(band_at(0.46, 1.0), 2);
+        assert_eq!(band_at(0.68, 1.0), 3);
+        assert_eq!(band_at(0.95, 1.0), 4);
     }
 
     #[test]
-    fn no_comeco_nada_aparece_e_as_faixas_saem_uma_por_vez() {
-        assert_eq!(faixa_em(1.0, 0.0), 0);
-        let nasceu = Instant::now();
-        let meio = nasceu + duration::BEAT * 12;
-        let andadas: Vec<u32> = (0..FAIXAS)
-            .map(|indice| marcha_da_faixa(indice, nasceu).batida(meio))
+    fn at_the_start_nothing_shows_and_the_bands_leave_one_at_a_time() {
+        assert_eq!(band_at(1.0, 0.0), 0);
+        let born_at = Instant::now();
+        let middle = born_at + duration::BEAT * 12;
+        let advanced: Vec<u32> = (0..BANDS)
+            .map(|index| band_timeline(index, born_at).beat(middle))
             .collect();
-        assert_eq!(andadas, [13, 3, 0, 0]);
-        let fim = nasceu + duration::BRAND;
-        assert!((0..FAIXAS).all(|indice| marcha_da_faixa(indice, nasceu).acabou(fim)));
+        assert_eq!(advanced, [13, 3, 0, 0]);
+        let end = born_at + duration::BRAND;
+        assert!((0..BANDS).all(|index| band_timeline(index, born_at).finished(end)));
     }
 }

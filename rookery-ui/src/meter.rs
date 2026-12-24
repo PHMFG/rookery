@@ -8,121 +8,121 @@ use gpui::{
 };
 use rookery_tokens::{radius, space};
 
-use crate::appearance::{ComTema, tinta};
-use crate::control::{Peca, Uso};
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::control::{Availability, ControlParts};
 use crate::size;
 
-const CELULAS: u8 = 5;
-const LADO: f32 = 12.0;
+const CELLS: u8 = 5;
+const SIDE: f32 = 12.0;
 
-type AoMudar = Rc<dyn Fn(u8, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(u8, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct Medidor {
+pub struct Meter {
     id: ElementId,
-    nome: SharedString,
-    cheias: u8,
-    ao_mudar: Option<AoMudar>,
+    name: SharedString,
+    filled: u8,
+    on_change: Option<OnChange>,
 }
 
-impl Medidor {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, cheias: u8) -> Self {
+impl Meter {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, filled: u8) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            cheias: cheias.min(CELULAS),
-            ao_mudar: None,
+            name: name.into(),
+            filled: filled.min(CELLS),
+            on_change: None,
         }
     }
 
-    pub fn ao_mudar(mut self, acao: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self {
-        self.ao_mudar = Some(Rc::new(acao));
+    pub fn on_change(mut self, action: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(action));
         self
     }
 }
 
-fn pela_tecla(tecla: &str, cheias: u8) -> Option<u8> {
-    match tecla {
-        "right" | "up" => Some((cheias + 1).min(CELULAS)),
-        "left" | "down" => Some(cheias.saturating_sub(1)),
+fn value_for_key(key: &str, filled: u8) -> Option<u8> {
+    match key {
+        "right" | "up" => Some((filled + 1).min(CELLS)),
+        "left" | "down" => Some(filled.saturating_sub(1)),
         "home" => Some(0),
-        "end" => Some(CELULAS),
-        numero => numero.parse().ok().filter(|numero| *numero <= CELULAS),
+        "end" => Some(CELLS),
+        number => number.parse().ok().filter(|number| *number <= CELLS),
     }
 }
 
-fn pelo_clique(celula: u8, cheias: u8) -> u8 {
-    if celula == cheias { 0 } else { celula }
+fn from_click(cell: u8, filled: u8) -> u8 {
+    if cell == filled { 0 } else { cell }
 }
 
-impl RenderOnce for Medidor {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let cheias = self.cheias;
-        let acao = self.ao_mudar;
-        let celulas = (1..=CELULAS).map(|celula| {
-            let cor = if celula <= cheias {
-                tema.accent_text
+impl RenderOnce for Meter {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let filled = self.filled;
+        let action = self.on_change;
+        let cells = (1..=CELLS).map(|cell| {
+            let color = if cell <= filled {
+                theme.accent_text
             } else {
-                tema.background.control_hover
+                theme.background.control_hover
             };
             div()
-                .id(("celula", usize::from(celula)))
-                .py(px((size::ALVO_MINIMO - LADO) / 2.0))
+                .id(("celula", usize::from(cell)))
+                .py(px((size::MIN_TARGET - SIDE) / 2.0))
                 .pr(px(space::S2))
                 .child(
                     div()
-                        .size(px(LADO))
+                        .size(px(SIDE))
                         .rounded(px(radius::CELL))
-                        .bg(tinta(cor)),
+                        .bg(to_hsla(color)),
                 )
-                .when_some(acao.clone(), |peca, acao| {
-                    peca.on_click(move |_, janela, cx| {
-                        acao(pelo_clique(celula, cheias), janela, cx);
+                .when_some(action.clone(), |element, action| {
+                    element.on_click(move |_, window, cx| {
+                        action(from_click(cell, filled), window, cx);
                     })
                 })
         });
-        let celulas: Vec<_> = celulas.collect();
-        let base = div().flex().flex_none().children(celulas);
-        let valor = format!("{cheias} de {CELULAS}");
-        let Some(acao) = acao else {
+        let cells: Vec<_> = cells.collect();
+        let base = div().flex().flex_none().children(cells);
+        let value = format!("{filled} de {CELLS}");
+        let Some(action) = action else {
             return base
                 .id(self.id)
                 .role(Role::Meter)
-                .aria_label(self.nome)
-                .aria_value(valor)
-                .aria_numeric_value(f64::from(cheias))
+                .aria_label(self.name)
+                .aria_value(value)
+                .aria_numeric_value(f64::from(filled))
                 .aria_min_numeric_value(0.0)
-                .aria_max_numeric_value(f64::from(CELULAS))
+                .aria_max_numeric_value(f64::from(CELLS))
                 .into_any_element();
         };
-        let (somar, tirar, escrever) = (Rc::clone(&acao), Rc::clone(&acao), Rc::clone(&acao));
-        Peca::nova(self.id, Role::Slider, self.nome, radius::CELL)
-            .montar(base, &Uso::Livre, janela, cx)
-            .aria_value(valor)
-            .aria_numeric_value(f64::from(cheias))
+        let (add, remove, write) = (Rc::clone(&action), Rc::clone(&action), Rc::clone(&action));
+        ControlParts::new(self.id, Role::Slider, self.name, radius::CELL)
+            .build(base, &Availability::Enabled, window, cx)
+            .aria_value(value)
+            .aria_numeric_value(f64::from(filled))
             .aria_min_numeric_value(0.0)
-            .aria_max_numeric_value(f64::from(CELULAS))
+            .aria_max_numeric_value(f64::from(CELLS))
             .aria_numeric_value_step(1.0)
-            .on_a11y_action(AccessibleAction::Increment, move |_, janela, cx| {
-                somar((cheias + 1).min(CELULAS), janela, cx);
+            .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
+                add((filled + 1).min(CELLS), window, cx);
             })
-            .on_a11y_action(AccessibleAction::Decrement, move |_, janela, cx| {
-                tirar(cheias.saturating_sub(1), janela, cx);
+            .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
+                remove(filled.saturating_sub(1), window, cx);
             })
-            .on_a11y_action(AccessibleAction::SetValue, move |valor, janela, cx| {
-                if let Some(ActionData::NumericValue(valor)) = valor {
-                    let novo = valor.round().clamp(0.0, f64::from(CELULAS));
-                    escrever(novo as u8, janela, cx);
+            .on_a11y_action(AccessibleAction::SetValue, move |value, window, cx| {
+                if let Some(ActionData::NumericValue(value)) = value {
+                    let new = value.round().clamp(0.0, f64::from(CELLS));
+                    write(new as u8, window, cx);
                 }
             })
-            .on_key_down(move |evento: &KeyDownEvent, janela, cx| {
-                if evento.keystroke.modifiers.modified() {
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
                     return;
                 }
-                if let Some(novo) = pela_tecla(&evento.keystroke.key, cheias) {
-                    if novo != cheias {
-                        acao(novo, janela, cx);
+                if let Some(new) = value_for_key(&event.keystroke.key, filled) {
+                    if new != filled {
+                        action(new, window, cx);
                     }
                     cx.stop_propagation();
                 }
@@ -132,23 +132,23 @@ impl RenderOnce for Medidor {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn setas_e_numeros_mudam_a_nota_sem_passar_das_pontas() {
-        assert_eq!(pela_tecla("right", 5), Some(5));
-        assert_eq!(pela_tecla("left", 0), Some(0));
-        assert_eq!(pela_tecla("3", 1), Some(3));
-        assert_eq!(pela_tecla("7", 1), None);
+    fn arrows_and_numbers_change_the_rating_without_going_past_the_ends() {
+        assert_eq!(value_for_key("right", 5), Some(5));
+        assert_eq!(value_for_key("left", 0), Some(0));
+        assert_eq!(value_for_key("3", 1), Some(3));
+        assert_eq!(value_for_key("7", 1), None);
         assert_eq!(
-            (pela_tecla("home", 3), pela_tecla("end", 3)),
+            (value_for_key("home", 3), value_for_key("end", 3)),
             (Some(0), Some(5))
         );
     }
 
     #[test]
-    fn clicar_na_ultima_celula_cheia_limpa_a_nota() {
-        assert_eq!((pelo_clique(3, 3), pelo_clique(3, 1)), (0, 3));
+    fn clicking_the_last_filled_cell_clears_the_rating() {
+        assert_eq!((from_click(3, 3), from_click(3, 1)), (0, 3));
     }
 }

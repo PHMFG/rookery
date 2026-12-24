@@ -6,35 +6,35 @@ use gpui::{
 };
 use rookery_tokens::{Color, TypeStyle};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Corte {
-    Nenhum,
-    NoFim,
-    NoMeio,
+enum Truncation {
+    Nothing,
+    End,
+    Middle,
 }
 
 #[derive(IntoElement)]
-pub struct Texto {
+pub struct Label {
     id: Option<ElementId>,
-    conteudo: SharedString,
-    estilo: TypeStyle,
-    cor: Option<Color>,
-    corte: Corte,
+    content: SharedString,
+    style: TypeStyle,
+    color: Option<Color>,
+    truncation: Truncation,
 }
 
-impl Texto {
+impl Label {
     #[track_caller]
-    pub fn novo(conteudo: impl Into<SharedString>, estilo: TypeStyle) -> Self {
-        let conteudo = conteudo.into();
-        let lugar = ElementId::CodeLocation(*Location::caller());
+    pub fn new(content: impl Into<SharedString>, style: TypeStyle) -> Self {
+        let content = content.into();
+        let place = ElementId::CodeLocation(*Location::caller());
         Self {
-            id: Some(ElementId::NamedChild(Arc::new(lugar), conteudo.clone())),
-            conteudo,
-            estilo,
-            cor: None,
-            corte: Corte::Nenhum,
+            id: Some(ElementId::NamedChild(Arc::new(place), content.clone())),
+            content,
+            style,
+            color: None,
+            truncation: Truncation::Nothing,
         }
     }
 
@@ -43,43 +43,43 @@ impl Texto {
         self
     }
 
-    pub fn mudo(mut self) -> Self {
+    pub fn silent(mut self) -> Self {
         self.id = None;
         self
     }
 
-    pub fn cor(mut self, cor: Color) -> Self {
-        self.cor = Some(cor);
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
 
-    pub fn cortado(mut self) -> Self {
-        self.corte = Corte::NoFim;
+    pub fn truncated(mut self) -> Self {
+        self.truncation = Truncation::End;
         self
     }
 
-    pub fn cortado_no_meio(mut self) -> Self {
-        self.corte = Corte::NoMeio;
+    pub fn truncated_middle(mut self) -> Self {
+        self.truncation = Truncation::Middle;
         self
     }
 }
 
-impl RenderOnce for Texto {
-    fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cor = self.cor.unwrap_or_else(|| cx.tema().text.strong);
-        let caixa = com_estilo(div(), self.estilo).text_color(tinta(cor));
-        let caixa = match self.corte {
-            Corte::Nenhum => caixa,
-            Corte::NoFim => caixa.min_w_0().truncate(),
-            Corte::NoMeio => caixa
+impl RenderOnce for Label {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let color = self.color.unwrap_or_else(|| cx.theme().text.strong);
+        let frame = with_style(div(), self.style).text_color(to_hsla(color));
+        let frame = match self.truncation {
+            Truncation::Nothing => frame,
+            Truncation::End => frame.min_w_0().truncate(),
+            Truncation::Middle => frame
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis_middle(),
         };
-        caixa.child(match self.id {
-            Some(id) => Text::new(id, self.conteudo),
-            None => Text::new_inaccessible(self.conteudo),
+        frame.child(match self.id {
+            Some(id) => Text::new(id, self.content),
+            None => Text::new_inaccessible(self.content),
         })
     }
 }

@@ -2,54 +2,52 @@ use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window, px,
 };
 
-use crate::motion::clock::agora;
-use crate::motion::entrance::Tardio;
+use crate::motion::clock::now;
+use crate::motion::entrance::Delayed;
 use crate::size;
-use crate::unfold::{Desdobra, superficie};
+use crate::unfold::{Unfold, surface};
 
 #[derive(IntoElement, Default)]
-pub struct SuperficieFlutuante {
-    conteudo: Vec<AnyElement>,
+pub struct FloatingSurface {
+    content: Vec<AnyElement>,
     id: Option<ElementId>,
 }
 
-impl SuperficieFlutuante {
-    pub fn nova() -> Self {
+impl FloatingSurface {
+    pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn desdobrar(mut self, id: impl Into<ElementId>) -> Self {
+    pub fn unfold(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self
     }
 }
 
-impl ParentElement for SuperficieFlutuante {
-    fn extend(&mut self, elementos: impl IntoIterator<Item = AnyElement>) {
-        self.conteudo.extend(elementos);
+impl ParentElement for FloatingSurface {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.content.extend(elements);
     }
 }
 
-impl RenderOnce for SuperficieFlutuante {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let desdobra = match self.id {
-            Some(id) => *janela
-                .use_keyed_state(id, cx, |janela, cx| Desdobra::da_mao(janela, cx))
+impl RenderOnce for FloatingSurface {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let unfold = match self.id {
+            Some(id) => *window
+                .use_keyed_state(id, cx, |window, cx| Unfold::from_pointer(window, cx))
                 .read(cx),
-            None => Desdobra::pronta(),
+            None => Unfold::ready(),
         };
-        desdobra.acompanhar(self.conteudo.len(), janela, cx);
-        let agora = agora(cx);
-        superficie(desdobra, cx)
-            .min_w(px(size::FLUTUANTE_MINIMA))
-            .max_w(px(size::FLUTUANTE_MAXIMA))
+        unfold.follow(self.content.len(), window, cx);
+        let now = now(cx);
+        surface(unfold, cx)
+            .min_w(px(size::FLOATING_MIN))
+            .max_w(px(size::FLOATING_MAX))
             .children(
-                self.conteudo
+                self.content
                     .into_iter()
                     .enumerate()
-                    .map(|(indice, linha)| {
-                        Tardio::novo(linha, desdobra.chegada_da_linha(indice, agora) > 0.0)
-                    }),
+                    .map(|(index, row)| Delayed::new(row, unfold.row_arrival(index, now) > 0.0)),
             )
     }
 }

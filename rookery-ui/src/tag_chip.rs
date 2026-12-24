@@ -8,149 +8,149 @@ use gpui::{
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::button::AoClicar;
-use crate::control::{Estado, Peca, Uso};
-use crate::icon::Icone;
-use crate::motion::background::Tons;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::button::OnClick;
+use crate::control::{Availability, ControlParts, State};
+use crate::icon::Icon;
+use crate::motion::background::Tones;
 use crate::size;
 
-type AoRemover = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnRemove = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct Etiqueta {
+pub struct TagChip {
     id: ElementId,
-    nome: SharedString,
-    estado: Estado,
-    ao_clicar: Option<AoClicar>,
-    ao_remover: Option<AoRemover>,
+    name: SharedString,
+    state: State,
+    on_click: Option<OnClick>,
+    on_remove: Option<OnRemove>,
 }
 
-struct Cores {
-    fundo: Color,
+struct Colors {
+    background: Color,
     hover: Color,
-    texto: Color,
+    text: Color,
 }
 
-impl Etiqueta {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>) -> Self {
+impl TagChip {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            estado: Estado::Comum,
-            ao_clicar: None,
-            ao_remover: None,
+            name: name.into(),
+            state: State::Normal,
+            on_click: None,
+            on_remove: None,
         }
     }
 
-    pub fn estado(mut self, estado: Estado) -> Self {
-        self.estado = estado;
+    pub fn state(mut self, state: State) -> Self {
+        self.state = state;
         self
     }
 
-    pub fn ao_clicar(
+    pub fn on_click(
         mut self,
-        acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_clicar = Some(Box::new(acao));
+        self.on_click = Some(Box::new(action));
         self
     }
 
-    pub fn ao_remover(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.ao_remover = Some(Rc::new(acao));
+    pub fn on_remove(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_remove = Some(Rc::new(action));
         self
     }
 
-    fn cores(&self, cx: &App) -> Cores {
-        let tema = cx.tema();
-        match (self.estado, &self.ao_remover) {
-            (Estado::Ativo, _) => Cores {
-                fundo: tema.accent,
-                hover: tema.accent_hover,
-                texto: tema.on_accent,
+    fn colors(&self, cx: &App) -> Colors {
+        let theme = cx.theme();
+        match (self.state, &self.on_remove) {
+            (State::Active, _) => Colors {
+                background: theme.accent,
+                hover: theme.accent_hover,
+                text: theme.on_accent,
             },
-            (Estado::Comum, Some(_)) => Cores {
-                fundo: tema.soft,
-                hover: tema.soft,
-                texto: tema.accent_text,
+            (State::Normal, Some(_)) => Colors {
+                background: theme.soft,
+                hover: theme.soft,
+                text: theme.accent_text,
             },
-            (Estado::Comum, None) => Cores {
-                fundo: tema.background.control,
-                hover: tema.background.control_hover,
-                texto: tema.text.strong,
+            (State::Normal, None) => Colors {
+                background: theme.background.control,
+                hover: theme.background.control_hover,
+                text: theme.text.strong,
             },
         }
     }
 }
 
-impl RenderOnce for Etiqueta {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cores = self.cores(cx);
-        let respiro_da_direita = match self.ao_remover {
+impl RenderOnce for TagChip {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = self.colors(cx);
+        let right_padding = match self.on_remove {
             Some(_) => space::S2,
             None => space::S8,
         };
-        let base = com_estilo(div(), text::LABEL_SMALL)
+        let base = with_style(div(), text::LABEL_SMALL)
             .flex()
             .flex_none()
             .items_center()
             .h(px(height::CHIP))
             .pl(px(space::S8))
-            .pr(px(respiro_da_direita))
+            .pr(px(right_padding))
             .gap(px(space::S2))
             .rounded(px(radius::CELL))
-            .text_color(tinta(cores.texto))
+            .text_color(to_hsla(colors.text))
             .whitespace_nowrap();
-        let nome = self.nome.clone();
-        let fechar = self.ao_remover.clone().map(|remover| {
-            Peca::nova(
+        let name = self.name.clone();
+        let close = self.on_remove.clone().map(|remove| {
+            ControlParts::new(
                 "fechar",
                 Role::Button,
-                format!("Tirar {}", self.nome),
+                format!("Tirar {}", self.name),
                 radius::CELL,
             )
-            .montar(div(), &Uso::Livre, janela, cx)
+            .build(div(), &Availability::Enabled, window, cx)
             .flex_none()
-            .p(px((size::ALVO_MINIMO - size::ICONE_PEQUENO) / 2.0))
-            .m(px((size::ICONE_PEQUENO - size::ALVO_MINIMO) / 2.0))
-            .child(Icone::FecharPequeno.no_tamanho(size::ICONE_PEQUENO, cores.texto))
+            .p(px((size::MIN_TARGET - size::SMALL_ICON) / 2.0))
+            .m(px((size::SMALL_ICON - size::MIN_TARGET) / 2.0))
+            .child(Icon::CloseSmall.at_size(size::SMALL_ICON, colors.text))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(move |_, janela, cx| remover(janela, cx))
+            .on_click(move |_, window, cx| remove(window, cx))
         });
-        let Some(acao) = self.ao_clicar else {
+        let Some(action) = self.on_click else {
             return base
                 .id(self.id)
                 .role(Role::Label)
-                .aria_label(self.nome)
-                .bg(tinta(cores.fundo))
-                .child(nome)
-                .children(fechar)
+                .aria_label(self.name)
+                .bg(to_hsla(colors.background))
+                .child(name)
+                .children(close)
                 .into_any_element();
         };
-        let estado = self.estado;
-        Peca::nova(self.id, Role::Button, self.nome, radius::CELL)
-            .tons(Tons {
-                bicada: Some(cores.fundo),
-                ..Tons::default()
+        let state = self.state;
+        ControlParts::new(self.id, Role::Button, self.name, radius::CELL)
+            .tones(Tones {
+                peck: Some(colors.background),
+                ..Tones::default()
             })
-            .montar(base, &Uso::Livre, janela, cx)
-            .aria_toggled(match estado {
-                Estado::Ativo => Toggled::True,
-                Estado::Comum => Toggled::False,
+            .build(base, &Availability::Enabled, window, cx)
+            .aria_toggled(match state {
+                State::Active => Toggled::True,
+                State::Normal => Toggled::False,
             })
-            .bg(tinta(cores.fundo))
-            .hover(|peca| peca.bg(tinta(cores.hover)))
-            .on_click(acao)
-            .when_some(self.ao_remover, |peca, remover| {
-                peca.on_key_down(move |evento: &KeyDownEvent, janela, cx| {
-                    if matches!(evento.keystroke.key.as_str(), "backspace" | "delete") {
-                        remover(janela, cx);
+            .bg(to_hsla(colors.background))
+            .hover(|element| element.bg(to_hsla(colors.hover)))
+            .on_click(action)
+            .when_some(self.on_remove, |element, remove| {
+                element.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if matches!(event.keystroke.key.as_str(), "backspace" | "delete") {
+                        remove(window, cx);
                         cx.stop_propagation();
                     }
                 })
             })
-            .child(nome)
-            .children(fechar)
+            .child(name)
+            .children(close)
             .into_any_element()
     }
 }

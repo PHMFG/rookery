@@ -7,126 +7,130 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::{Peca, Uso, parte};
-use crate::icon::Icone;
-use crate::keyboard::{Sentido, vizinho};
-use crate::motion::background::{Fundo, Tons};
-use crate::motion::leap::Salto;
-use crate::tooltip::Dica;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::{Availability, ControlParts, part};
+use crate::icon::Icon;
+use crate::keyboard::{Direction, neighbor};
+use crate::motion::background::{Background, Tones};
+use crate::motion::leap::Leap;
+use crate::tooltip::Tooltip;
 
-pub(crate) type AoEscolher = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub(crate) type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-struct Opcao {
-    nome: SharedString,
-    icone: Option<Icone>,
+struct Segment {
+    name: SharedString,
+    icon: Option<Icon>,
 }
 
 #[derive(IntoElement)]
-pub struct Segmentado {
+pub struct SegmentedControl {
     id: ElementId,
-    nome: SharedString,
-    escolhida: usize,
-    opcoes: Vec<Opcao>,
-    uso: Uso,
-    ao_escolher: Option<AoEscolher>,
+    name: SharedString,
+    selected: usize,
+    options: Vec<Segment>,
+    availability: Availability,
+    on_choose: Option<OnChoose>,
 }
 
-impl Segmentado {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, escolhida: usize) -> Self {
+impl SegmentedControl {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, selected: usize) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            escolhida,
-            opcoes: Vec::new(),
-            uso: Uso::Livre,
-            ao_escolher: None,
+            name: name.into(),
+            selected,
+            options: Vec::new(),
+            availability: Availability::Enabled,
+            on_choose: None,
         }
     }
 
-    pub fn opcao(mut self, nome: impl Into<SharedString>) -> Self {
-        self.opcoes.push(Opcao {
-            nome: nome.into(),
-            icone: None,
+    pub fn option(mut self, name: impl Into<SharedString>) -> Self {
+        self.options.push(Segment {
+            name: name.into(),
+            icon: None,
         });
         self
     }
 
-    pub fn opcao_com_icone(mut self, icone: Icone, nome: impl Into<SharedString>) -> Self {
-        self.opcoes.push(Opcao {
-            nome: nome.into(),
-            icone: Some(icone),
+    pub fn option_with_icon(mut self, icon: Icon, name: impl Into<SharedString>) -> Self {
+        self.options.push(Segment {
+            name: name.into(),
+            icon: Some(icon),
         });
         self
     }
 
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
-        self.uso = Uso::Desativado(motivo.into());
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.availability = Availability::Disabled(reason.into());
         self
     }
 
-    pub fn ao_escolher(mut self, acao: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.ao_escolher = Some(Rc::new(acao));
+    pub fn on_choose(mut self, action: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_choose = Some(Rc::new(action));
         self
     }
 }
 
-pub(crate) fn com_setas(
-    escolhida: usize,
+pub(crate) fn with_arrows(
+    selected: usize,
     total: usize,
-    ao_escolher: AoEscolher,
+    on_choose: OnChoose,
 ) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
-    move |evento, janela, cx| {
-        if evento.keystroke.modifiers.modified() {
+    move |event, window, cx| {
+        if event.keystroke.modifiers.modified() {
             return;
         }
-        let sentido = match evento.keystroke.key.as_str() {
-            "left" | "up" => Sentido::Anterior,
-            "right" | "down" => Sentido::Seguinte,
+        let direction = match event.keystroke.key.as_str() {
+            "left" | "up" => Direction::Previous,
+            "right" | "down" => Direction::Next,
             _ => return,
         };
-        if let Some(nova) = vizinho(Some(escolhida), sentido, total, |_| true) {
-            ao_escolher(nova, janela, cx);
+        if let Some(new) = neighbor(Some(selected), direction, total, |_| true) {
+            on_choose(new, window, cx);
         }
         cx.stop_propagation();
     }
 }
 
-impl RenderOnce for Segmentado {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let acao = self.ao_escolher.filter(|_| self.uso.livre());
-        let total = self.opcoes.len();
-        let escolhida = self.escolhida;
-        let livre = self.uso.livre();
-        let salto = Salto::da(parte(&self.id, "salto"), janela, cx);
-        let opcoes = self.opcoes.into_iter().enumerate().map(|(indice, opcao)| {
-            let ativa = indice == escolhida;
-            let cor = if ativa {
-                tema.accent_text
+impl RenderOnce for SegmentedControl {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let action = self.on_choose.filter(|_| self.availability.is_enabled());
+        let total = self.options.len();
+        let selected = self.selected;
+        let enabled = self.availability.is_enabled();
+        let leap = Leap::of(part(&self.id, "salto"), window, cx);
+        let options = self.options.into_iter().enumerate().map(|(index, option)| {
+            let active = index == selected;
+            let color = if active {
+                theme.accent_text
             } else {
-                tema.text.medium
+                theme.text.medium
             };
-            let rotulo = match opcao.icone {
-                Some(icone) => icone.desenhar(cor).into_any_element(),
-                None => com_estilo(div(), text::LABEL_SMALL)
-                    .text_color(tinta(if ativa { tema.text.strong } else { cor }))
+            let label = match option.icon {
+                Some(icon) => icon.draw(color).into_any_element(),
+                None => with_style(div(), text::LABEL_SMALL)
+                    .text_color(to_hsla(if active { theme.text.strong } else { color }))
                     .whitespace_nowrap()
-                    .child(opcao.nome.clone())
+                    .child(option.name.clone())
                     .into_any_element(),
             };
-            let respiro = match opcao.icone {
+            let padding = match option.icon {
                 Some(_) => space::S4,
                 None => space::S8,
             };
             div()
-                .id(("opcao", indice))
+                .id(("opcao", index))
                 .role(Role::RadioButton)
-                .aria_label(opcao.nome.clone())
-                .aria_toggled(if ativa { Toggled::True } else { Toggled::False })
-                .aria_position_in_set(indice + 1)
+                .aria_label(option.name.clone())
+                .aria_toggled(if active {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+                .aria_position_in_set(index + 1)
                 .aria_size_of_set(total)
-                .when(ativa, |peca| peca.aria_active_descendant())
+                .when(active, |element| element.aria_active_descendant())
                 .flex()
                 .flex_none()
                 .items_center()
@@ -138,42 +142,43 @@ impl RenderOnce for Segmentado {
                         .justify_center()
                         .min_w(px(height::CONTROL))
                         .h(px(height::CHIP))
-                        .px(px(respiro))
+                        .px(px(padding))
                         .relative()
-                        .child(salto.medir_opcao(indice))
-                        .when(livre && !ativa, |peca| {
-                            peca.child(Fundo::novo(
-                                ("hover", indice).into(),
+                        .child(leap.measure_option(index))
+                        .when(enabled && !active, |element| {
+                            element.child(Background::new(
+                                ("hover", index).into(),
                                 radius::CELL,
-                                Tons {
-                                    hover: Some(tema.background.control_hover),
-                                    ..Tons::default()
+                                Tones {
+                                    hover: Some(theme.background.control_hover),
+                                    ..Tones::default()
                                 },
                             ))
                         })
-                        .child(div().relative().child(rotulo)),
+                        .child(div().relative().child(label)),
                 )
-                .when(opcao.icone.is_some(), |peca| {
-                    peca.tooltip_show_delay(Dica::espera(cx))
-                        .tooltip(Dica::nova(opcao.nome).ao_passar())
+                .when(option.icon.is_some(), |element| {
+                    element
+                        .tooltip_show_delay(Tooltip::delay(cx))
+                        .tooltip(Tooltip::new(option.name).on_hover())
                 })
-                .when_some(acao.clone(), |peca, acao| {
-                    peca.on_click(move |_, janela, cx| acao(indice, janela, cx))
+                .when_some(action.clone(), |element, action| {
+                    element.on_click(move |_, window, cx| action(index, window, cx))
                 })
         });
-        let opcoes: Vec<_> = opcoes.collect();
-        Peca::nova(self.id, Role::RadioGroup, self.nome, radius::CONTROL)
-            .montar(div(), &self.uso, janela, cx)
+        let options: Vec<_> = options.collect();
+        ControlParts::new(self.id, Role::RadioGroup, self.name, radius::CONTROL)
+            .build(div(), &self.availability, window, cx)
             .flex()
             .flex_none()
             .h(px(height::CONTROL))
             .px(px(space::S4))
             .rounded(px(radius::CONTROL))
-            .bg(tinta(tema.background.control))
-            .child(salto.marca(escolhida, radius::CELL, tema.background.panel))
-            .children(opcoes)
-            .when_some(acao, |peca, acao| {
-                peca.on_key_down(com_setas(escolhida, total, acao))
+            .bg(to_hsla(theme.background.control))
+            .child(leap.mark(selected, radius::CELL, theme.background.panel))
+            .children(options)
+            .when_some(action, |element, action| {
+                element.on_key_down(with_arrows(selected, total, action))
             })
     }
 }

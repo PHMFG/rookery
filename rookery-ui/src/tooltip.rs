@@ -6,67 +6,67 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::motion::clock::agora;
-use crate::motion::entrance::surgir;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::motion::clock::now;
+use crate::motion::entrance::fade_in;
 use crate::size;
-use crate::unfold::{Desdobra, Folha};
+use crate::unfold::{Sheet, Unfold};
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Dica {
-    nome: SharedString,
-    atalho: Option<SharedString>,
-    desdobra: Desdobra,
+pub struct Tooltip {
+    name: SharedString,
+    shortcut: Option<SharedString>,
+    unfold: Unfold,
 }
 
-struct OutraAcabouDeFechar;
+struct AnotherJustClosed;
 
-impl Global for OutraAcabouDeFechar {}
+impl Global for AnotherJustClosed {}
 
-impl Dica {
-    pub fn nova(nome: impl Into<SharedString>) -> Self {
+impl Tooltip {
+    pub fn new(name: impl Into<SharedString>) -> Self {
         Self {
-            nome: nome.into(),
-            atalho: None,
-            desdobra: Desdobra::pronta(),
+            name: name.into(),
+            shortcut: None,
+            unfold: Unfold::ready(),
         }
     }
 
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self {
-        self.atalho = Some(atalho.into());
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(shortcut.into());
         self
     }
 
-    pub fn ao_passar(self) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-        move |janela, cx| {
-            let desdobra = Desdobra::da_mao(janela, cx);
-            let dica = cx.new(|_| Self {
-                desdobra,
+    pub fn on_hover(self) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+        move |window, cx| {
+            let unfold = Unfold::from_pointer(window, cx);
+            let tooltip = cx.new(|_| Self {
+                unfold,
                 ..self.clone()
             });
-            cx.observe_release(&dica, |_, cx| anotar_fechamento(cx))
+            cx.observe_release(&tooltip, |_, cx| note_closing(cx))
                 .detach();
-            dica.into()
+            tooltip.into()
         }
     }
 
-    pub fn espera(cx: &App) -> Duration {
-        if cx.has_global::<OutraAcabouDeFechar>() {
+    pub fn delay(cx: &App) -> Duration {
+        if cx.has_global::<AnotherJustClosed>() {
             Duration::ZERO
         } else {
-            size::ESPERA_DA_DICA
+            size::TOOLTIP_DELAY
         }
     }
 }
 
-fn anotar_fechamento(cx: &mut App) {
-    cx.set_global(OutraAcabouDeFechar);
+fn note_closing(cx: &mut App) {
+    cx.set_global(AnotherJustClosed);
     cx.refresh_windows();
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(size::ESPERA_DA_DICA).await;
+        cx.background_executor().timer(size::TOOLTIP_DELAY).await;
         cx.update(|cx| {
-            if cx.has_global::<OutraAcabouDeFechar>() {
-                cx.remove_global::<OutraAcabouDeFechar>();
+            if cx.has_global::<AnotherJustClosed>() {
+                cx.remove_global::<AnotherJustClosed>();
                 cx.refresh_windows();
             }
         });
@@ -74,38 +74,38 @@ fn anotar_fechamento(cx: &mut App) {
     .detach();
 }
 
-impl Render for Dica {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.desdobra.acompanhar(1, janela, cx);
-        balao(self.nome.clone(), self.atalho.clone(), self.desdobra, cx)
+impl Render for Tooltip {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.unfold.follow(1, window, cx);
+        bubble(self.name.clone(), self.shortcut.clone(), self.unfold, cx)
     }
 }
 
-pub(crate) fn balao(
-    nome: SharedString,
-    atalho: Option<SharedString>,
-    desdobra: Desdobra,
+pub(crate) fn bubble(
+    name: SharedString,
+    shortcut: Option<SharedString>,
+    unfold: Unfold,
     cx: &App,
 ) -> Div {
-    let tema = cx.tema();
-    let folha = Folha {
-        raio: radius::CONTROL,
-        fundo: tema.background.inverse,
-        borda: None,
+    let theme = cx.theme();
+    let sheet = Sheet {
+        radius: radius::CONTROL,
+        background: theme.background.inverse,
+        border: None,
     };
-    let conteudo = com_estilo(div(), text::LABEL_SMALL)
+    let content = with_style(div(), text::LABEL_SMALL)
         .flex()
         .items_center()
         .gap(px(space::S8))
-        .text_color(tinta(tema.text.inverse))
+        .text_color(to_hsla(theme.text.inverse))
         .whitespace_nowrap()
-        .child(nome)
-        .children(atalho);
-    desdobra
-        .abrir(folha, cx)
+        .child(name)
+        .children(shortcut);
+    unfold
+        .open(sheet, cx)
         .flex()
         .items_center()
         .h(px(height::CONTROL))
         .px(px(space::S8))
-        .child(surgir(conteudo, desdobra.chegada_da_linha(0, agora(cx))))
+        .child(fade_in(content, unfold.row_arrival(0, now(cx))))
 }

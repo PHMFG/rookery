@@ -5,114 +5,112 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, duration};
 
-use crate::motion::clock::{agora, no_proximo_quadro, parado};
-use crate::motion::curve::{andado, entre};
-use crate::motion::painting::pintar_liso;
-use crate::motion::playback::fracao;
+use crate::motion::clock::{now, on_next_frame, still};
+use crate::motion::curve::{between, progress};
+use crate::motion::painting::paint_plain;
+use crate::motion::playback::fraction;
 
-const ATRASO: Duration = Duration::from_millis(67);
+const LAG: Duration = Duration::from_millis(67);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Pontas {
-    esquerda: f32,
-    direita: f32,
+struct Ends {
+    left: f32,
+    right: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Pulo {
-    de: Pontas,
-    desde: Instant,
+struct Jump {
+    from: Ends,
+    since: Instant,
 }
 
 #[derive(Default)]
-pub(crate) struct Marcador {
-    opcoes: Vec<Bounds<Pixels>>,
-    escolhida: Option<usize>,
-    pulo: Option<Pulo>,
+pub(crate) struct Marker {
+    options: Vec<Bounds<Pixels>>,
+    selected: Option<usize>,
+    jump: Option<Jump>,
 }
 
-fn pontas_de(opcao: Bounds<Pixels>) -> Pontas {
-    Pontas {
-        esquerda: f32::from(opcao.left()),
-        direita: f32::from(opcao.right()),
+fn ends_of(option: Bounds<Pixels>) -> Ends {
+    Ends {
+        left: f32::from(option.left()),
+        right: f32::from(option.right()),
     }
 }
 
-fn no_meio_do_pulo(de: Pontas, para: Pontas, passou: Duration) -> Pontas {
-    let da_frente = andado(curve::EASE_OUT, fracao(passou, duration::SWAP));
-    let (atrasado, restante) = (
-        passou.saturating_sub(ATRASO),
-        duration::SWAP.saturating_sub(ATRASO),
+fn mid_jump(from: Ends, to: Ends, elapsed: Duration) -> Ends {
+    let leading = progress(curve::EASE_OUT, fraction(elapsed, duration::SWAP));
+    let (delayed, remaining) = (
+        elapsed.saturating_sub(LAG),
+        duration::SWAP.saturating_sub(LAG),
     );
-    let de_tras = andado(curve::SPRING, fracao(atrasado, restante));
-    let (esquerda, direita) = if para.esquerda >= de.esquerda {
-        (de_tras, da_frente)
+    let trailing = progress(curve::SPRING, fraction(delayed, remaining));
+    let (left, right) = if to.left >= from.left {
+        (trailing, leading)
     } else {
-        (da_frente, de_tras)
+        (leading, trailing)
     };
-    Pontas {
-        esquerda: entre(de.esquerda, para.esquerda, esquerda),
-        direita: entre(de.direita, para.direita, direita),
+    Ends {
+        left: between(from.left, to.left, left),
+        right: between(from.right, to.right, right),
     }
 }
 
-impl Marcador {
-    fn trilha(&self) -> Option<Pontas> {
-        let todas = self.opcoes.iter().copied().map(pontas_de);
-        todas.reduce(|a, b| Pontas {
-            esquerda: a.esquerda.min(b.esquerda),
-            direita: a.direita.max(b.direita),
+impl Marker {
+    fn extent(&self) -> Option<Ends> {
+        let all = self.options.iter().copied().map(ends_of);
+        all.reduce(|a, b| Ends {
+            left: a.left.min(b.left),
+            right: a.right.max(b.right),
         })
     }
 
-    fn pontas(&self, agora: Instant) -> Option<Pontas> {
-        let para = pontas_de(*self.opcoes.get(self.escolhida?)?);
-        let trilha = self.trilha()?;
-        let pontas = match self.pulo {
-            Some(pulo) => {
-                no_meio_do_pulo(pulo.de, para, agora.saturating_duration_since(pulo.desde))
-            }
-            None => para,
+    fn ends(&self, now: Instant) -> Option<Ends> {
+        let to = ends_of(*self.options.get(self.selected?)?);
+        let extent = self.extent()?;
+        let ends = match self.jump {
+            Some(jump) => mid_jump(jump.from, to, now.saturating_duration_since(jump.since)),
+            None => to,
         };
-        Some(Pontas {
-            esquerda: pontas.esquerda.max(trilha.esquerda),
-            direita: pontas.direita.min(trilha.direita),
+        Some(Ends {
+            left: ends.left.max(extent.left),
+            right: ends.right.min(extent.right),
         })
     }
 
-    fn escolher(&mut self, escolhida: usize, agora: Instant, parado: bool) {
-        if self.escolhida != Some(escolhida) {
-            self.pulo = self
-                .pontas(agora)
-                .filter(|_| !parado)
-                .map(|de| Pulo { de, desde: agora });
-            self.escolhida = Some(escolhida);
+    fn select(&mut self, selected: usize, now: Instant, still: bool) {
+        if self.selected != Some(selected) {
+            self.jump = self
+                .ends(now)
+                .filter(|_| !still)
+                .map(|from| Jump { from, since: now });
+            self.selected = Some(selected);
         }
-        self.pulo = self
-            .pulo
-            .filter(|pulo| agora.saturating_duration_since(pulo.desde) < duration::SWAP);
+        self.jump = self
+            .jump
+            .filter(|jump| now.saturating_duration_since(jump.since) < duration::SWAP);
     }
 }
 
 #[derive(Clone)]
-pub(crate) struct Salto {
-    marcador: Entity<Marcador>,
+pub(crate) struct Leap {
+    marker: Entity<Marker>,
 }
 
-impl Salto {
-    pub fn da(id: ElementId, janela: &mut Window, cx: &mut App) -> Self {
+impl Leap {
+    pub fn of(id: ElementId, window: &mut Window, cx: &mut App) -> Self {
         Self {
-            marcador: janela.use_keyed_state(id, cx, |_, _| Marcador::default()),
+            marker: window.use_keyed_state(id, cx, |_, _| Marker::default()),
         }
     }
 
-    pub fn medir_opcao(&self, indice: usize) -> impl IntoElement + use<> {
-        let marcador = self.marcador.clone();
+    pub fn measure_option(&self, index: usize) -> impl IntoElement + use<> {
+        let marker = self.marker.clone();
         canvas(
             move |area, _, cx| {
-                marcador.update(cx, |marcador, _| {
-                    marcador.opcoes.truncate(indice);
-                    marcador.opcoes.push(area);
+                marker.update(cx, |marker, _| {
+                    marker.options.truncate(index);
+                    marker.options.push(area);
                 });
             },
             |_, (), _, _| {},
@@ -121,21 +119,21 @@ impl Salto {
         .inset(px(0.0))
     }
 
-    pub fn marca(&self, escolhida: usize, raio: f32, cor: Color) -> impl IntoElement + use<> {
-        let marcador = self.marcador.clone();
+    pub fn mark(&self, selected: usize, radius: f32, color: Color) -> impl IntoElement + use<> {
+        let marker = self.marker.clone();
         canvas(
             |_, _, _| (),
-            move |_, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (lugar, pulando) = marcador.update(cx, |marcador, _| {
-                    marcador.escolher(escolhida, agora, parado);
-                    (marcador.lugar(agora), marcador.pulo.is_some())
+            move |_, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (place, jumping) = marker.update(cx, |marker, _| {
+                    marker.select(selected, now, still);
+                    (marker.place(now), marker.jump.is_some())
                 });
-                if let Some(lugar) = lugar {
-                    pintar_liso(lugar, raio, cor, janela);
+                if let Some(place) = place {
+                    paint_plain(place, radius, color, window);
                 }
-                if pulando {
-                    no_proximo_quadro(janela);
+                if jumping {
+                    on_next_frame(window);
                 }
             },
         )
@@ -144,86 +142,86 @@ impl Salto {
     }
 }
 
-impl Marcador {
-    fn lugar(&self, agora: Instant) -> Option<Bounds<Pixels>> {
-        let opcao = *self.opcoes.get(self.escolhida?)?;
-        let pontas = self.pontas(agora)?;
+impl Marker {
+    fn place(&self, now: Instant) -> Option<Bounds<Pixels>> {
+        let option = *self.options.get(self.selected?)?;
+        let ends = self.ends(now)?;
         Some(Bounds::new(
-            point(px(pontas.esquerda), opcao.top()),
-            size(px(pontas.direita - pontas.esquerda), opcao.size.height),
+            point(px(ends.left), option.top()),
+            size(px(ends.right - ends.left), option.size.height),
         ))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn marcador(inicio: Instant) -> Marcador {
-        let opcoes = [10.0, 40.0, 70.0]
+    fn marker(start: Instant) -> Marker {
+        let options = [10.0, 40.0, 70.0]
             .map(|x| Bounds::new(point(px(x), px(4.0)), size(px(28.0), px(20.0))));
-        let mut marcador = Marcador {
-            opcoes: opcoes.to_vec(),
-            ..Marcador::default()
+        let mut marker = Marker {
+            options: options.to_vec(),
+            ..Marker::default()
         };
-        marcador.escolher(0, inicio, false);
-        marcador
+        marker.select(0, start, false);
+        marker
     }
 
-    fn largura(marcador: &Marcador, agora: Instant) -> f32 {
-        marcador
-            .lugar(agora)
-            .map_or(0.0, |lugar| f32::from(lugar.size.width))
-    }
-
-    #[test]
-    fn ao_nascer_a_marca_ja_esta_no_lugar() {
-        let inicio = Instant::now();
-        let marcador = marcador(inicio);
-        assert_eq!(marcador.lugar(inicio), Some(marcador.opcoes[0]));
-        assert!(marcador.pulo.is_none());
+    fn width(marker: &Marker, now: Instant) -> f32 {
+        marker
+            .place(now)
+            .map_or(0.0, |place| f32::from(place.size.width))
     }
 
     #[test]
-    fn a_marca_estica_no_caminho_encolhe_ao_chegar_e_nao_sai_da_trilha() {
-        let inicio = Instant::now();
-        let mut marcador = marcador(inicio);
-        marcador.escolher(2, inicio, false);
-        let larguras: Vec<f32> = (0..=46)
-            .map(|passo| largura(&marcador, inicio + Duration::from_millis(passo * 10)))
+    fn a_newborn_mark_is_already_in_place() {
+        let start = Instant::now();
+        let marker = marker(start);
+        assert_eq!(marker.place(start), Some(marker.options[0]));
+        assert!(marker.jump.is_none());
+    }
+
+    #[test]
+    fn the_mark_stretches_on_the_way_shrinks_on_arrival_and_stays_in_the_track() {
+        let start = Instant::now();
+        let mut marker = marker(start);
+        marker.select(2, start, false);
+        let widths: Vec<f32> = (0..=46)
+            .map(|step| width(&marker, start + Duration::from_millis(step * 10)))
             .collect();
-        assert!(larguras.iter().copied().fold(0.0, f32::max) > 50.0);
-        assert!(larguras.iter().copied().fold(99.0, f32::min) < 27.0);
-        for passo in 0..=46 {
-            let lugar = marcador
-                .lugar(inicio + Duration::from_millis(passo * 10))
+        assert!(widths.iter().copied().fold(0.0, f32::max) > 50.0);
+        assert!(widths.iter().copied().fold(99.0, f32::min) < 27.0);
+        for step in 0..=46 {
+            let place = marker
+                .place(start + Duration::from_millis(step * 10))
                 .expect("a marca tem lugar");
-            assert!(lugar.left() >= px(10.0) && lugar.right() <= px(98.0));
+            assert!(place.left() >= px(10.0) && place.right() <= px(98.0));
         }
-        marcador.escolher(2, inicio + duration::SWAP, false);
-        assert!(marcador.pulo.is_none());
+        marker.select(2, start + duration::SWAP, false);
+        assert!(marker.jump.is_none());
         assert_eq!(
-            marcador.lugar(inicio + duration::SWAP),
-            Some(marcador.opcoes[2])
+            marker.place(start + duration::SWAP),
+            Some(marker.options[2])
         );
     }
 
     #[test]
-    fn trocar_no_meio_continua_de_onde_a_marca_esta() {
-        let inicio = Instant::now();
-        let mut marcador = marcador(inicio);
-        marcador.escolher(2, inicio, false);
-        let meio = inicio + Duration::from_millis(150);
-        let antes = marcador.lugar(meio);
-        marcador.escolher(0, meio, false);
-        assert_eq!(marcador.lugar(meio), antes);
+    fn switching_midway_continues_from_where_the_mark_is() {
+        let start = Instant::now();
+        let mut marker = marker(start);
+        marker.select(2, start, false);
+        let middle = start + Duration::from_millis(150);
+        let before = marker.place(middle);
+        marker.select(0, middle, false);
+        assert_eq!(marker.place(middle), before);
     }
 
     #[test]
-    fn com_movimento_reduzido_a_marca_aparece_na_nova_opcao() {
-        let inicio = Instant::now();
-        let mut marcador = marcador(inicio);
-        marcador.escolher(1, inicio, true);
-        assert_eq!(marcador.lugar(inicio), Some(marcador.opcoes[1]));
+    fn with_reduced_motion_the_mark_appears_on_the_new_option() {
+        let start = Instant::now();
+        let mut marker = marker(start);
+        marker.select(1, start, true);
+        assert_eq!(marker.place(start), Some(marker.options[1]));
     }
 }

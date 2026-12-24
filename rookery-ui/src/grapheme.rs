@@ -1,66 +1,66 @@
-const LIGADOR: char = '\u{200D}';
+const JOINER: char = '\u{200D}';
 
-pub(crate) fn anterior(texto: &str, posicao: usize) -> usize {
-    inicios(&texto[..posicao]).last().unwrap_or(0)
+pub(crate) fn previous(text: &str, position: usize) -> usize {
+    starts(&text[..position]).last().unwrap_or(0)
 }
 
-pub(crate) fn seguinte(texto: &str, posicao: usize) -> usize {
-    inicios(&texto[posicao..])
+pub(crate) fn next(text: &str, position: usize) -> usize {
+    starts(&text[position..])
         .nth(1)
-        .map_or(texto.len(), |avanco| posicao + avanco)
+        .map_or(text.len(), |advance| position + advance)
 }
 
-pub(crate) fn palavra_anterior(texto: &str, posicao: usize) -> usize {
-    let antes = &texto[..posicao];
-    let sem_espaco = antes.trim_end_matches(|letra| !de_palavra(letra));
-    sem_espaco.trim_end_matches(de_palavra).len()
+pub(crate) fn previous_word(text: &str, position: usize) -> usize {
+    let before = &text[..position];
+    let trimmed = before.trim_end_matches(|letter| !is_word_char(letter));
+    trimmed.trim_end_matches(is_word_char).len()
 }
 
-pub(crate) fn palavra_seguinte(texto: &str, posicao: usize) -> usize {
-    let depois = &texto[posicao..];
-    let sem_espaco = depois.trim_start_matches(|letra| !de_palavra(letra));
-    texto.len() - sem_espaco.trim_start_matches(de_palavra).len()
+pub(crate) fn next_word(text: &str, position: usize) -> usize {
+    let after = &text[position..];
+    let trimmed = after.trim_start_matches(|letter| !is_word_char(letter));
+    text.len() - trimmed.trim_start_matches(is_word_char).len()
 }
 
-pub(crate) fn palavra_em(texto: &str, posicao: usize) -> std::ops::Range<usize> {
-    let dentro = texto[posicao..].chars().next().is_some_and(de_palavra);
-    let depois = if dentro {
-        texto.len() - texto[posicao..].trim_start_matches(de_palavra).len()
-    } else if texto[..posicao].ends_with(de_palavra) {
-        posicao
+pub(crate) fn word_at(text: &str, position: usize) -> std::ops::Range<usize> {
+    let inside = text[position..].chars().next().is_some_and(is_word_char);
+    let after = if inside {
+        text.len() - text[position..].trim_start_matches(is_word_char).len()
+    } else if text[..position].ends_with(is_word_char) {
+        position
     } else {
-        return posicao..seguinte(texto, posicao);
+        return position..next(text, position);
     };
-    texto[..posicao].trim_end_matches(de_palavra).len()..depois
+    text[..position].trim_end_matches(is_word_char).len()..after
 }
 
-fn de_palavra(letra: char) -> bool {
-    letra.is_alphanumeric() || letra == '_' || continua(letra)
+fn is_word_char(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_' || continues(letter)
 }
 
-fn inicios(texto: &str) -> impl Iterator<Item = usize> + '_ {
-    let mut passada = None;
-    let mut bandeiras = 0_usize;
-    texto.char_indices().filter_map(move |(posicao, letra)| {
-        let junta = match passada {
+fn starts(text: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut previous = None;
+    let mut flags = 0_usize;
+    text.char_indices().filter_map(move |(position, letter)| {
+        let join = match previous {
             None => false,
-            Some(passada) => {
-                letra == LIGADOR
-                    || passada == LIGADOR
-                    || continua(letra)
-                    || (bandeira(letra) && bandeiras % 2 == 1)
-                    || silaba_coreana(passada, letra)
+            Some(previous) => {
+                letter == JOINER
+                    || previous == JOINER
+                    || continues(letter)
+                    || (is_flag_letter(letter) && flags % 2 == 1)
+                    || is_korean_syllable(previous, letter)
             }
         };
-        bandeiras = if bandeira(letra) { bandeiras + 1 } else { 0 };
-        passada = Some(letra);
-        (!junta).then_some(posicao)
+        flags = if is_flag_letter(letter) { flags + 1 } else { 0 };
+        previous = Some(letter);
+        (!join).then_some(position)
     })
 }
 
-fn continua(letra: char) -> bool {
+fn continues(letter: char) -> bool {
     matches!(
-        u32::from(letra),
+        u32::from(letter),
         0x0300..=0x036F
             | 0x0483..=0x0489
             | 0x0591..=0x05BD
@@ -85,13 +85,13 @@ fn continua(letra: char) -> bool {
     )
 }
 
-fn bandeira(letra: char) -> bool {
-    matches!(letra, '\u{1F1E6}'..='\u{1F1FF}')
+fn is_flag_letter(letter: char) -> bool {
+    matches!(letter, '\u{1F1E6}'..='\u{1F1FF}')
 }
 
-fn silaba_coreana(passada: char, letra: char) -> bool {
+fn is_korean_syllable(previous: char, letter: char) -> bool {
     matches!(
-        (passada, letra),
+        (previous, letter),
         (
             '\u{1100}'..='\u{115F}',
             '\u{1100}'..='\u{11A7}' | '\u{AC00}'..='\u{D7A3}'
@@ -102,72 +102,71 @@ fn silaba_coreana(passada: char, letra: char) -> bool {
     )
 }
 
-pub(crate) fn para_utf16(texto: &str, posicao: usize) -> usize {
-    texto[..posicao].chars().map(char::len_utf16).sum()
+pub(crate) fn to_utf16(text: &str, position: usize) -> usize {
+    text[..position].chars().map(char::len_utf16).sum()
 }
 
-pub(crate) fn de_utf16(texto: &str, posicao: usize) -> usize {
-    let mut contadas = 0;
-    texto
-        .char_indices()
-        .find(|(_, letra)| {
-            let chegou = contadas >= posicao;
-            contadas += letra.len_utf16();
-            chegou
+pub(crate) fn from_utf16(text: &str, position: usize) -> usize {
+    let mut counted = 0;
+    text.char_indices()
+        .find(|(_, letter)| {
+            let arrived = counted >= position;
+            counted += letter.len_utf16();
+            arrived
         })
-        .map_or(texto.len(), |(indice, _)| indice)
+        .map_or(text.len(), |(index, _)| index)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn pedacos(texto: &str) -> Vec<&str> {
-        let mut inicio = 0;
+    fn pieces(text: &str) -> Vec<&str> {
+        let mut start = 0;
         std::iter::from_fn(|| {
-            let fim = seguinte(texto, inicio);
-            let pedaco = &texto[inicio..fim];
-            inicio = fim;
-            (!pedaco.is_empty()).then_some(pedaco)
+            let end = next(text, start);
+            let piece = &text[start..end];
+            start = end;
+            (!piece.is_empty()).then_some(piece)
         })
         .collect()
     }
 
     #[test]
-    fn acento_separado_anda_junto_com_a_letra() {
-        assert_eq!(pedacos("a\u{303}o"), ["a\u{303}", "o"]);
-        assert_eq!(anterior("a\u{303}", 3), 0);
+    fn a_separate_accent_moves_together_with_the_letter() {
+        assert_eq!(pieces("a\u{303}o"), ["a\u{303}", "o"]);
+        assert_eq!(previous("a\u{303}", 3), 0);
     }
 
     #[test]
-    fn familia_bandeira_e_tom_de_pele_sao_uma_letra_so() {
-        assert_eq!(pedacos("👩‍👧‍👦🇧🇷🇵🇹👍🏽!"), ["👩‍👧‍👦", "🇧🇷", "🇵🇹", "👍🏽", "!"]);
+    fn a_family_a_flag_and_a_skin_tone_are_one_letter_each() {
+        assert_eq!(pieces("👩‍👧‍👦🇧🇷🇵🇹👍🏽!"), ["👩‍👧‍👦", "🇧🇷", "🇵🇹", "👍🏽", "!"]);
     }
 
     #[test]
-    fn silaba_coreana_decomposta_e_uma_letra_so() {
+    fn decomposed_korean_syllable_is_a_single_letter() {
         assert_eq!(
-            pedacos("\u{1112}\u{1161}\u{11AB}a"),
+            pieces("\u{1112}\u{1161}\u{11AB}a"),
             ["\u{1112}\u{1161}\u{11AB}", "a"]
         );
     }
 
     #[test]
-    fn palavra_vai_ate_o_espaco_ou_a_pontuacao() {
-        let texto = "ação, reação";
-        assert_eq!(palavra_anterior(texto, texto.len()), 8);
-        assert_eq!(palavra_anterior(texto, 8), 0);
-        assert_eq!(palavra_seguinte(texto, 0), 6);
-        assert_eq!(palavra_em(texto, 1), 0..6);
-        assert_eq!(palavra_em(texto, texto.len()), 8..texto.len());
+    fn word_goes_up_to_a_space_or_punctuation() {
+        let text = "ação, reação";
+        assert_eq!(previous_word(text, text.len()), 8);
+        assert_eq!(previous_word(text, 8), 0);
+        assert_eq!(next_word(text, 0), 6);
+        assert_eq!(word_at(text, 1), 0..6);
+        assert_eq!(word_at(text, text.len()), 8..text.len());
     }
 
     #[test]
-    fn utf16_conta_o_emoji_como_dois() {
-        let texto = "é🇧a";
-        assert_eq!(para_utf16(texto, texto.len()), 4);
-        assert_eq!(de_utf16(texto, 1), 2);
-        assert_eq!(de_utf16(texto, 3), 6);
-        assert_eq!(de_utf16(texto, 99), texto.len());
+    fn utf16_counts_the_emoji_as_two() {
+        let text = "é🇧a";
+        assert_eq!(to_utf16(text, text.len()), 4);
+        assert_eq!(from_utf16(text, 1), 2);
+        assert_eq!(from_utf16(text, 3), 6);
+        assert_eq!(from_utf16(text, 99), text.len());
     }
 }

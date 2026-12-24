@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyView, App, AppContext, Window};
-use rookery_ui::{Acervo, Vista};
+use rookery_ui::{TileSource, ViewMode};
 
 use crate::components::{Assunto, Exemplo, Pecas};
 use crate::files::{em_imagem, sem_sobra_embaixo};
@@ -53,7 +53,7 @@ fn ilustrar_pecas(pasta: &Path) {
     ilustrar_uma(pasta, "dialogo", (COLUNA_DO_TEXTO, 320.0), com_dialogo);
     ilustrar_uma(pasta, "aviso", (COLUNA_DO_TEXTO, 120.0), com_aviso);
     ilustrar_uma(pasta, "mosaico", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Mosaico)
+        com_aves(janela, cx, ViewMode::Mosaic)
     });
     for (imagem, sufixo) in fotografar_depois((COLUNA_DO_TEXTO, 320.0), &ESCREVER_SA, com_sugestoes)
     {
@@ -63,10 +63,10 @@ fn ilustrar_pecas(pasta: &Path) {
         em_imagem(&imagem, pasta, &format!("selos-{sufixo}"));
     }
     ilustrar_uma(pasta, "grade", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Grade)
+        com_aves(janela, cx, ViewMode::Grid)
     });
     ilustrar_uma(pasta, "lista", (COLUNA_DO_TEXTO, 320.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Lista)
+        com_aves(janela, cx, ViewMode::List)
     });
     ilustrar_uma(pasta, "colunas", (COLUNA_DO_TEXTO, 320.0), com_colunas);
     for (nome, zoom) in image_viewer::ZOOMS {
@@ -109,7 +109,7 @@ fn guardar_aves(fotos: &Path) {
     fs::create_dir(fotos).expect("a pasta temporária aceita escrita");
     let aves = Aves::novas(0..FOTOS);
     for indice in 0..FOTOS {
-        let foto = aves.miniatura(indice).expect("a foto vem com a galeria");
-        fs::write(fotos.join(aves.nome(indice)), foto).expect("a pasta temporária aceita escrita");
+        let foto = aves.thumbnail(indice).expect("a foto vem com a galeria");
+        fs::write(fotos.join(aves.name(indice)), foto).expect("a pasta temporária aceita escrita");
     }
 }

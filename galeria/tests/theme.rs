@@ -5,7 +5,7 @@ use gpui::{
     WindowOptions, WindowingRequest, div,
 };
 use rookery_tokens::{Brand, ColorMode};
-use rookery_ui::{Aspecto, ComTema, acompanhar_sistema, iniciar, trocar_aspecto, trocar_modo};
+use rookery_ui::{Appearance, ThemeExt, follow_system, init, set_appearance, set_color_mode};
 
 const PEDIDO: &str = "--conferir";
 const ATE_O_MACOS_AVISAR: Duration = Duration::from_millis(200);
@@ -30,7 +30,7 @@ fn conferir() {
         .with_windowing(WindowingRequest::Headless)
         .run(|cx: &mut App| {
             conferir_quem_nao_escolhe_um_aspecto(cx);
-            trocar_aspecto(cx, Aspecto::DoSistema);
+            set_appearance(cx, Appearance::System);
             cx.spawn(async move |cx| {
                 acompanhar(cx).await;
                 cx.update(|cx| cx.quit());
@@ -41,10 +41,10 @@ fn conferir() {
 
 fn conferir_quem_nao_escolhe_um_aspecto(cx: &mut App) {
     let do_mac = cx.window_appearance();
-    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     assert_eq!(cx.window_appearance(), do_mac, "iniciar");
     for modo in [ColorMode::Dark, ColorMode::Light] {
-        trocar_modo(cx, modo);
+        set_color_mode(cx, modo);
         assert_eq!(cx.window_appearance(), do_mac, "trocar_modo com {modo:?}");
     }
     println!("sem escolher um aspecto, a janela continua com a aparência do macOS");
@@ -61,7 +61,7 @@ async fn acompanhar(cx: &mut AsyncApp) {
     let janela = cx
         .update(|cx| {
             cx.open_window(escondida, |janela, cx| {
-                acompanhar_sistema(janela, cx);
+                follow_system(janela, cx);
                 cx.new(|_| Nada)
             })
         })
@@ -81,12 +81,12 @@ async fn acompanhar(cx: &mut AsyncApp) {
         conferido("o macOS trocou", esperado, cx);
     }
     janela
-        .update(cx, |_, _, cx| trocar_modo(cx, ColorMode::Dark))
+        .update(cx, |_, _, cx| set_color_mode(cx, ColorMode::Dark))
         .expect("a janela continua aberta");
     muda_o_sistema(WindowAppearance::Light, cx).await;
     conferido("o macOS trocou, com o modo fixo", ColorMode::Dark, cx);
     janela
-        .update(cx, |_, _, cx| trocar_aspecto(cx, Aspecto::DoSistema))
+        .update(cx, |_, _, cx| set_appearance(cx, Appearance::System))
         .expect("a janela continua aberta");
     conferido("de volta ao do sistema, na hora", do_mac, cx);
     cx.background_executor().timer(ATE_O_MACOS_AVISAR).await;
@@ -99,7 +99,7 @@ async fn muda_o_sistema(aparencia: WindowAppearance, cx: &mut AsyncApp) {
 }
 
 fn modo(cx: &App) -> ColorMode {
-    cx.tema().mode
+    cx.theme().mode
 }
 
 fn conferido(quando: &str, esperado: ColorMode, cx: &mut AsyncApp) {

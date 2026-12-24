@@ -3,231 +3,233 @@ use gpui::{
     px,
 };
 use rookery_ui::{
-    Abas, Botao, BotaoDeIcone, Chave, Estado, Etiqueta, Icone, Interruptor, LinhaDeAjuste,
-    MarcaDeSelecao, Marcacao, Propriedade, Segmentado, Trilha,
+    Breadcrumbs, Button, CheckState, Checkbox, Icon, IconButton, PropertyRow, SegmentedControl,
+    SettingRow, State, Switch, SwitchState, Tabs, TagChip,
 };
 
-use crate::support::{Diario, arvore, clicar, desenhar, guardar, lugar, montar, teclar};
+use crate::support::{EventLog, build, click, draw, place, press_key, remember, tree};
 
 #[gpui::test]
-fn tab_anda_entre_os_botoes_e_volta(cx: &mut TestAppContext) {
-    let cx = desenhar(cx, |_, _| {
+fn tab_moves_between_the_buttons_and_back(cx: &mut TestAppContext) {
+    let cx = draw(cx, |_, _| {
         div()
-            .child(Botao::novo("a", "Importar"))
-            .child(Botao::novo("b", "Exportar").desativado("Nada para exportar"))
-            .child(BotaoDeIcone::novo("c", Icone::Buscar, "Buscar"))
+            .child(Button::new("a", "Importar"))
+            .child(Button::new("b", "Exportar").disabled("Nada para exportar"))
+            .child(IconButton::new("c", Icon::Search, "Buscar"))
     });
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Importar");
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Buscar");
-    teclar(cx, "shift-tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Importar");
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Importar");
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Buscar");
+    press_key(cx, "shift-tab");
+    assert_eq!(tree(cx).focused_name(), "Importar");
 }
 
 #[gpui::test]
-fn enter_espaco_e_clique_acionam_o_botao(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
+fn enter_space_and_click_activate_the_button(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
         div()
             .debug_selector(|| "botao".into())
-            .child(Botao::novo("a", "Importar").ao_clicar(diario.ao_clicar("importou")))
+            .child(Button::new("a", "Importar").on_click(log.on_click("importou")))
     });
-    teclar(cx, "tab enter space");
-    clicar(cx, "botao");
-    assert_eq!(fatos.fatos(), ["importou"; 3]);
+    press_key(cx, "tab enter space");
+    click(cx, "botao");
+    assert_eq!(events.events(), ["importou"; 3]);
 }
 
 #[gpui::test]
-fn botao_desativado_nao_age_e_diz_o_motivo(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
+fn a_disabled_button_does_not_act_and_says_why(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
         div().debug_selector(|| "botao".into()).child(
-            Botao::novo("a", "Exportar")
-                .desativado("Escolha um item")
-                .ao_clicar(diario.ao_clicar("exportou")),
+            Button::new("a", "Exportar")
+                .disabled("Escolha um item")
+                .on_click(log.on_click("exportou")),
         )
     });
-    clicar(cx, "botao");
-    let no = arvore(cx).no("Button", "Exportar");
-    assert_eq!(no.descricao(), "Escolha um item");
-    assert!(!no.interativo());
-    assert!(fatos.fatos().is_empty());
+    click(cx, "botao");
+    let node = tree(cx).node("Button", "Exportar");
+    assert_eq!(node.description(), "Escolha um item");
+    assert!(!node.is_interactive());
+    assert!(events.events().is_empty());
 }
 
 #[gpui::test]
-fn interruptor_diz_o_estado_e_troca_com_espaco(cx: &mut TestAppContext) {
-    let cx = montar(cx, |_, cx| {
-        let chave = cx.new(|_| Chave::Desligada);
+fn switch_says_its_state_and_toggles_with_space(cx: &mut TestAppContext) {
+    let cx = build(cx, |_, cx| {
+        let key = cx.new(|_| SwitchState::Off);
         Box::new(move |_, cx| {
-            let atual = *chave.read(cx);
-            let chave = chave.clone();
-            Interruptor::novo("i", "Som", atual)
-                .ao_trocar(move |nova, _, cx| guardar(&chave, nova, cx))
+            let current = *key.read(cx);
+            let key = key.clone();
+            Switch::new("i", "Som", current).on_toggle(move |new, _, cx| remember(&key, new, cx))
         })
     });
-    assert_eq!(arvore(cx).no("Switch", "Som").ligado(), Some("False"));
-    teclar(cx, "tab space");
-    assert_eq!(arvore(cx).no("Switch", "Som").ligado(), Some("True"));
+    assert_eq!(tree(cx).node("Switch", "Som").toggled(), Some("False"));
+    press_key(cx, "tab space");
+    assert_eq!(tree(cx).node("Switch", "Som").toggled(), Some("True"));
 }
 
 #[gpui::test]
-fn linha_de_ajuste_troca_ao_clicar_em_qualquer_ponto(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let diario = diario.clone();
+fn setting_row_toggles_on_a_click_anywhere(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let log = log.clone();
         div().debug_selector(|| "linha".into()).w_full().child(
-            LinhaDeAjuste::nova("l", "Abrir ao ligar", Chave::Desligada)
-                .ajuda("Começa com o Mac")
-                .ao_trocar(move |nova, _, _| diario.anotar(format!("{nova:?}"))),
+            SettingRow::new("l", "Abrir ao ligar", SwitchState::Off)
+                .help("Começa com o Mac")
+                .on_toggle(move |new, _, _| log.annotate(format!("{new:?}"))),
         )
     });
-    clicar(cx, "linha");
-    assert_eq!(fatos.fatos(), ["Ligada"]);
+    click(cx, "linha");
+    assert_eq!(events.events(), ["Ligada"]);
     assert_eq!(
-        arvore(cx).no("Switch", "Abrir ao ligar").descricao(),
+        tree(cx).node("Switch", "Abrir ao ligar").description(),
         "Começa com o Mac"
     );
 }
 
 #[gpui::test]
-fn marca_parcial_vira_marcada(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let diario = diario.clone();
-        MarcaDeSelecao::nova("m", "Todos", Marcacao::Parcial)
-            .ao_marcar(move |nova, _, _| diario.anotar(format!("{nova:?}")))
+fn partial_mark_becomes_checked(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let log = log.clone();
+        Checkbox::new("m", "Todos", CheckState::Partial)
+            .on_toggle(move |new, _, _| log.annotate(format!("{new:?}")))
     });
-    assert_eq!(arvore(cx).no("CheckBox", "Todos").ligado(), Some("Mixed"));
-    teclar(cx, "tab space");
-    assert_eq!(fatos.fatos(), ["Marcada"]);
+    assert_eq!(tree(cx).node("CheckBox", "Todos").toggled(), Some("Mixed"));
+    press_key(cx, "tab space");
+    assert_eq!(events.events(), ["Marcada"]);
 }
 
 #[gpui::test]
-fn alvo_pequeno_aceita_clique_em_vinte_e_quatro(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let diario = diario.clone();
+fn a_small_target_accepts_clicks_within_twenty_four(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let log = log.clone();
         div().debug_selector(|| "marca".into()).child(
-            MarcaDeSelecao::nova("m", "Item", Marcacao::Vazia)
-                .ao_marcar(move |nova, _, _| diario.anotar(format!("{nova:?}"))),
+            Checkbox::new("m", "Item", CheckState::Empty)
+                .on_toggle(move |new, _, _| log.annotate(format!("{new:?}"))),
         )
     });
-    let area = lugar(cx, "marca");
+    let area = place(cx, "marca");
     assert_eq!(f32::from(area.size.height), 20.0);
-    let logo_acima = gpui::point(area.left() + gpui::px(10.0), area.top() - gpui::px(1.0));
-    cx.simulate_click(logo_acima, gpui::Modifiers::default());
-    assert_eq!(fatos.fatos(), ["Marcada"]);
+    let just_above = gpui::point(area.left() + gpui::px(10.0), area.top() - gpui::px(1.0));
+    cx.simulate_click(just_above, gpui::Modifiers::default());
+    assert_eq!(events.events(), ["Marcada"]);
 }
 
 #[gpui::test]
-fn segmentado_e_uma_parada_so_e_anda_com_setas(cx: &mut TestAppContext) {
-    let cx = montar(cx, |_, cx| {
-        let escolhida = cx.new(|_| 0_usize);
+fn segmented_control_is_a_single_tab_stop_and_moves_with_arrows(cx: &mut TestAppContext) {
+    let cx = build(cx, |_, cx| {
+        let selected = cx.new(|_| 0_usize);
         Box::new(move |_, cx| {
-            let atual = *escolhida.read(cx);
-            let escolhida = escolhida.clone();
+            let current = *selected.read(cx);
+            let selected = selected.clone();
             div()
                 .child(
-                    Segmentado::novo("s", "Vista", atual)
-                        .opcao_com_icone(Icone::Mosaico, "Mosaico")
-                        .opcao_com_icone(Icone::Lista, "Lista")
-                        .opcao("Tudo")
-                        .ao_escolher(move |nova, _, cx| guardar(&escolhida, nova, cx)),
+                    SegmentedControl::new("s", "Vista", current)
+                        .option_with_icon(Icon::Mosaic, "Mosaico")
+                        .option_with_icon(Icon::List, "Lista")
+                        .option("Tudo")
+                        .on_choose(move |new, _, cx| remember(&selected, new, cx)),
                 )
-                .child(Botao::novo("b", "Depois"))
+                .child(Button::new("b", "Depois"))
         })
     });
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Mosaico");
-    teclar(cx, "right");
-    assert_eq!(arvore(cx).nome_em_foco(), "Lista");
-    assert_eq!(arvore(cx).no("RadioButton", "Lista").ligado(), Some("True"));
-    teclar(cx, "left left");
-    assert_eq!(arvore(cx).nome_em_foco(), "Tudo");
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Depois");
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Mosaico");
+    press_key(cx, "right");
+    assert_eq!(tree(cx).focused_name(), "Lista");
+    assert_eq!(
+        tree(cx).node("RadioButton", "Lista").toggled(),
+        Some("True")
+    );
+    press_key(cx, "left left");
+    assert_eq!(tree(cx).focused_name(), "Tudo");
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Depois");
 }
 
 #[gpui::test]
-fn abas_andam_com_setas(cx: &mut TestAppContext) {
-    let cx = montar(cx, |_, cx| {
-        let escolhida = cx.new(|_| 0_usize);
+fn tabs_move_with_arrows(cx: &mut TestAppContext) {
+    let cx = build(cx, |_, cx| {
+        let selected = cx.new(|_| 0_usize);
         Box::new(move |_, cx| {
-            let atual = *escolhida.read(cx);
-            let escolhida = escolhida.clone();
-            Abas::novas("a", "Partes", atual)
-                .aba("Geral")
-                .aba("Detalhes")
-                .ao_escolher(move |nova, _, cx| guardar(&escolhida, nova, cx))
+            let current = *selected.read(cx);
+            let selected = selected.clone();
+            Tabs::new("a", "Partes", current)
+                .tab("Geral")
+                .tab("Detalhes")
+                .on_choose(move |new, _, cx| remember(&selected, new, cx))
         })
     });
-    teclar(cx, "tab right");
-    let arvore = arvore(cx);
-    assert!(arvore.no("Tab", "Detalhes").escolhido());
-    assert!(!arvore.no("Tab", "Geral").escolhido());
+    press_key(cx, "tab right");
+    let tree = tree(cx);
+    assert!(tree.node("Tab", "Detalhes").selected());
+    assert!(!tree.node("Tab", "Geral").selected());
 }
 
 #[gpui::test]
-fn etiqueta_sai_pelo_x_e_pela_tecla_de_apagar(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
+fn a_tag_is_removed_by_the_x_and_by_the_delete_key(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
         div().debug_selector(|| "etiqueta".into()).child(
-            Etiqueta::nova("e", "azul")
-                .estado(Estado::Comum)
-                .ao_clicar(diario.ao_clicar("clicou"))
-                .ao_remover(diario.ao_agir("tirou")),
+            TagChip::new("e", "azul")
+                .state(State::Normal)
+                .on_click(log.on_click("clicou"))
+                .on_remove(log.on_action("tirou")),
         )
     });
-    teclar(cx, "tab enter backspace");
-    assert_eq!(fatos.fatos(), ["clicou", "tirou"]);
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Tirar azul");
-    teclar(cx, "enter");
-    assert_eq!(fatos.fatos(), ["clicou", "tirou", "tirou"]);
-    let area = lugar(cx, "etiqueta");
-    let no_x = point(area.right() - px(10.0), area.center().y);
-    cx.simulate_click(no_x, Modifiers::default());
-    assert_eq!(fatos.fatos().len(), 4);
-    assert_eq!(fatos.fatos()[3], "tirou");
+    press_key(cx, "tab enter backspace");
+    assert_eq!(events.events(), ["clicou", "tirou"]);
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Tirar azul");
+    press_key(cx, "enter");
+    assert_eq!(events.events(), ["clicou", "tirou", "tirou"]);
+    let area = place(cx, "etiqueta");
+    let on_x = point(area.right() - px(10.0), area.center().y);
+    cx.simulate_click(on_x, Modifiers::default());
+    assert_eq!(events.events().len(), 4);
+    assert_eq!(events.events()[3], "tirou");
 }
 
 #[gpui::test]
-fn propriedade_copia_o_valor_e_avisa_por_dois_segundos(cx: &mut TestAppContext) {
-    let cx = desenhar(cx, |_, _| {
+fn property_row_copies_the_value_and_says_so_for_two_seconds(cx: &mut TestAppContext) {
+    let cx = draw(cx, |_, _| {
         div()
             .w_full()
-            .child(Propriedade::nova("p", "Tamanho", "1920 × 1080"))
+            .child(PropertyRow::new("p", "Tamanho", "1920 × 1080"))
     });
-    teclar(cx, "tab enter");
-    let copiado = cx
+    press_key(cx, "tab enter");
+    let copied = cx
         .read_from_clipboard()
         .and_then(|item| item.text())
         .expect("o valor foi para a área de transferência");
-    assert_eq!(copiado, "1920 × 1080");
+    assert_eq!(copied, "1920 × 1080");
 }
 
 #[gpui::test]
-fn trilha_longa_guarda_o_meio_em_um_menu(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        Trilha::nova("t", "Agosto")
-            .anterior("Biblioteca", diario.ao_agir("biblioteca"))
-            .anterior("Fotos", diario.ao_agir("fotos"))
-            .anterior("2026", diario.ao_agir("2026"))
+fn long_breadcrumbs_keep_the_middle_in_a_menu(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        Breadcrumbs::new("t", "Agosto")
+            .ancestor("Biblioteca", log.on_action("biblioteca"))
+            .ancestor("Fotos", log.on_action("fotos"))
+            .ancestor("2026", log.on_action("2026"))
     });
-    let antes = arvore(cx);
-    antes.no("Link", "Biblioteca");
-    assert!(antes.achar("Link", "Fotos").is_none());
-    teclar(cx, "tab enter");
-    assert_eq!(fatos.fatos(), ["biblioteca"]);
-    teclar(cx, "tab enter down enter");
-    assert_eq!(fatos.fatos(), ["biblioteca", "2026"]);
+    let before = tree(cx);
+    before.node("Link", "Biblioteca");
+    assert!(before.find("Link", "Fotos").is_none());
+    press_key(cx, "tab enter");
+    assert_eq!(events.events(), ["biblioteca"]);
+    press_key(cx, "tab enter down enter");
+    assert_eq!(events.events(), ["biblioteca", "2026"]);
 }

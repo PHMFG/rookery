@@ -4,65 +4,66 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, front, space, text};
 
-use crate::appearance::{ComTema, tinta};
-use crate::label::Texto;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, nascimento};
-use crate::motion::front::{Avanco, Lado};
-use crate::motion::painting::{grade_de, pintar_celulas};
-use crate::motion::playback::Marcha;
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::label::Label;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{birth, now, on_beat};
+use crate::motion::front::{Advance, Side};
+use crate::motion::painting::{grid_of, paint_cells};
+use crate::motion::playback::Timeline;
 
 #[derive(IntoElement)]
-pub struct Abertura {
+pub struct Reveal {
     id: ElementId,
-    desenho: AnyElement,
-    frase: SharedString,
-    cabeca: Lado,
+    drawing: AnyElement,
+    phrase: SharedString,
+    head: Side,
 }
 
-impl Abertura {
-    pub fn nova(
+impl Reveal {
+    pub fn new(
         id: impl Into<ElementId>,
-        desenho: impl IntoElement,
-        frase: impl Into<SharedString>,
+        drawing: impl IntoElement,
+        phrase: impl Into<SharedString>,
     ) -> Self {
         Self {
             id: id.into(),
-            desenho: desenho.into_any_element(),
-            frase: frase.into(),
-            cabeca: Lado::Cima,
+            drawing: drawing.into_any_element(),
+            phrase: phrase.into(),
+            head: Side::Up,
         }
     }
 
-    pub fn cabeca(mut self, lado: Lado) -> Self {
-        self.cabeca = lado;
+    pub fn head(mut self, side: Side) -> Self {
+        self.head = side;
         self
     }
 }
 
-impl RenderOnce for Abertura {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let nasceu = nascimento(self.id, janela, cx);
-        let marcha = nasceu.map(|nasceu| Marcha::nova(duration::BRAND, nasceu));
-        let cabeca = self.cabeca;
-        let cobertura = canvas(
+impl RenderOnce for Reveal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let born_at = birth(self.id, window, cx);
+        let timeline = born_at.map(|born_at| Timeline::new(duration::BRAND, born_at));
+        let head = self.head;
+        let veil = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let agora = agora(cx);
-                let Some(marcha) = marcha.filter(|marcha| !marcha.acabou(agora)) else {
+            move |area, (), window, cx| {
+                let now = now(cx);
+                let Some(timeline) = timeline.filter(|timeline| !timeline.finished(now)) else {
                     return;
                 };
-                let andado = marcha.andado(curve::S, agora);
-                let abriu = Avanco::do_lado(cabeca, front::MEDIUM, andado).na(grade_de(area));
-                pintar_celulas(
+                let progress = timeline.progress(curve::S, now);
+                let opened =
+                    Advance::from_side(head, front::MEDIUM, progress).on_grid(grid_of(area));
+                paint_cells(
                     area,
                     0.0,
-                    tema.accent,
-                    |celula: Celula| !abriu(celula),
-                    janela,
+                    theme.accent,
+                    |cell: GridCell| !opened(cell),
+                    window,
                 );
-                na_batida(marcha.proxima(agora), janela, cx);
+                on_beat(timeline.next_tick(now), window, cx);
             },
         );
         div()
@@ -73,13 +74,13 @@ impl RenderOnce for Abertura {
             .size_full()
             .gap(px(space::S32))
             .p(px(space::S32))
-            .bg(tinta(tema.accent))
+            .bg(to_hsla(theme.accent))
             .child(
                 div()
                     .relative()
-                    .child(self.desenho)
-                    .child(cobertura.absolute().inset(px(0.0))),
+                    .child(self.drawing)
+                    .child(veil.absolute().inset(px(0.0))),
             )
-            .child(Texto::novo(self.frase, text::BRAND_MEDIUM).cor(tema.on_accent))
+            .child(Label::new(self.phrase, text::BRAND_MEDIUM).color(theme.on_accent))
     }
 }

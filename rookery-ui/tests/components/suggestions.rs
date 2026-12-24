@@ -4,132 +4,132 @@ use gpui::{
     VisualTestContext, div, point, px,
 };
 use rookery_ui::{
-    Botao, CampoComSugestoes, Dialogo, EventoDasSugestoes, Pedido, Resposta, Sugestao,
+    Button, Dialog, DialogAnswer, SuggestField, SuggestFieldEvent, Suggestion, SuggestionQuery,
 };
 
-use crate::support::{Arvore, Diario, arvore, lugar, montar, teclar};
+use crate::support::{EventLog, Tree, build, place, press_key, tree};
 
-type Assuntos = CampoComSugestoes<u32>;
+type Subjects = SuggestField<u32>;
 
-const LARGURA: f32 = 240.0;
-const LINHA: f32 = 28.0;
-const TRES: [(u32, &str); 3] = [(1, "janela"), (2, "jantar"), (3, "jardim")];
+const WIDTH: f32 = 240.0;
+const ROW_HEIGHT: f32 = 28.0;
+const THREE: [(u32, &str); 3] = [(1, "janela"), (2, "jantar"), (3, "jardim")];
 
-struct Cena {
-    campo: Entity<Assuntos>,
-    pedidos: Entity<Vec<Pedido>>,
-    diario: Diario,
+struct Scene {
+    field: Entity<Subjects>,
+    requests: Entity<Vec<SuggestionQuery>>,
+    log: EventLog,
 }
 
-impl Cena {
-    fn montar(cx: &mut TestAppContext) -> (Self, &mut VisualTestContext) {
-        Self::a(cx, 0.0)
+impl Scene {
+    fn build(cx: &mut TestAppContext) -> (Self, &mut VisualTestContext) {
+        Self::at(cx, 0.0)
     }
 
-    fn a(cx: &mut TestAppContext, descida: f32) -> (Self, &mut VisualTestContext) {
-        let (diario, mut cena) = (Diario::default(), None);
-        let cx = montar(cx, |janela, cx| {
-            let campo = cx.new(|cx| Assuntos::novo("Assunto", janela, cx));
-            let pedidos = cx.new(|_| Vec::new());
-            let (fatos, chegaram) = (diario.clone(), pedidos.clone());
-            cx.subscribe(&campo, move |_, evento, cx| match evento {
-                EventoDasSugestoes::Mudou(pedido) => {
-                    chegaram.update(cx, |pedidos, _| pedidos.push(pedido.clone()));
+    fn at(cx: &mut TestAppContext, descent: f32) -> (Self, &mut VisualTestContext) {
+        let (log, mut scene) = (EventLog::default(), None);
+        let cx = build(cx, |window, cx| {
+            let field = cx.new(|cx| Subjects::new("Assunto", window, cx));
+            let requests = cx.new(|_| Vec::new());
+            let (events, arrived) = (log.clone(), requests.clone());
+            cx.subscribe(&field, move |_, event, cx| match event {
+                SuggestFieldEvent::Changed(request) => {
+                    arrived.update(cx, |requests, _| requests.push(request.clone()));
                 }
-                EventoDasSugestoes::Escolheu(chave) => fatos.anotar(format!("escolheu {chave}")),
-                EventoDasSugestoes::Confirmou(texto) => fatos.anotar(format!("criou {texto}")),
+                SuggestFieldEvent::Chosen(key) => events.annotate(format!("escolheu {key}")),
+                SuggestFieldEvent::Confirmed(text) => events.annotate(format!("criou {text}")),
             })
             .detach();
-            campo.focus_handle(cx).focus(janela, cx);
-            cena = Some(Self {
-                campo: campo.clone(),
-                pedidos,
-                diario: diario.clone(),
+            field.focus_handle(cx).focus(window, cx);
+            scene = Some(Self {
+                field: field.clone(),
+                requests,
+                log: log.clone(),
             });
             Box::new(move |_, _| {
                 div()
-                    .w(px(LARGURA))
+                    .w(px(WIDTH))
                     .flex()
                     .flex_col()
                     .gap(px(400.0))
                     .child(
                         div()
-                            .mt(px(descida))
+                            .mt(px(descent))
                             .debug_selector(|| "campo".into())
-                            .child(campo.clone()),
+                            .child(field.clone()),
                     )
                     .child(
-                        div().debug_selector(|| "outro".into()).child(
-                            Botao::novo("outro", "Outro").ao_clicar(diario.ao_clicar("outro")),
-                        ),
+                        div()
+                            .debug_selector(|| "outro".into())
+                            .child(Button::new("outro", "Outro").on_click(log.on_click("outro"))),
                     )
             })
         });
-        (cena.expect("a cena foi montada"), cx)
+        (scene.expect("a cena foi montada"), cx)
     }
 
-    fn pedido(&self, cx: &mut VisualTestContext) -> Pedido {
-        cx.update(|_, cx| self.pedidos.read(cx).last().cloned())
+    fn request(&self, cx: &mut VisualTestContext) -> SuggestionQuery {
+        cx.update(|_, cx| self.requests.read(cx).last().cloned())
             .expect("o campo pediu opções")
     }
 
-    fn responder(
+    fn respond(
         &self,
-        pedido: &Pedido,
-        opcoes: &[(u32, &'static str)],
+        request: &SuggestionQuery,
+        options: &[(u32, &'static str)],
         cx: &mut VisualTestContext,
     ) {
-        let opcoes = opcoes
+        let options = options
             .iter()
-            .map(|(chave, nome)| Sugestao::nova(*chave, *nome));
-        self.campo
-            .update(cx, |campo, cx| campo.sugerir(pedido, opcoes, cx));
+            .map(|(key, name)| Suggestion::new(*key, *name));
+        self.field
+            .update(cx, |field, cx| field.suggest(request, options, cx));
         cx.run_until_parked();
     }
 
-    fn escrever(&self, texto: &str, opcoes: &[(u32, &'static str)], cx: &mut VisualTestContext) {
-        cx.simulate_input(texto);
-        let pedido = self.pedido(cx);
-        self.responder(&pedido, opcoes, cx);
+    fn write(&self, text: &str, options: &[(u32, &'static str)], cx: &mut VisualTestContext) {
+        cx.simulate_input(text);
+        let request = self.request(cx);
+        self.respond(&request, options, cx);
     }
 
-    fn texto(&self, cx: &mut VisualTestContext) -> String {
-        cx.update(|_, cx| self.campo.read(cx).texto(cx).to_owned())
+    fn text(&self, cx: &mut VisualTestContext) -> String {
+        cx.update(|_, cx| self.field.read(cx).text(cx).to_owned())
     }
 
-    fn com_foco(&self, cx: &mut VisualTestContext) -> bool {
-        cx.update(|janela, cx| self.campo.focus_handle(cx).is_focused(janela))
+    fn has_focus(&self, cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, cx| self.field.focus_handle(cx).is_focused(window))
     }
 }
 
-fn opcoes_ditas(arvore: &Arvore) -> Vec<String> {
-    let mut opcoes: Vec<_> = arvore
-        .nos()
+fn announced_options(tree: &Tree) -> Vec<String> {
+    let mut options: Vec<_> = tree
+        .nodes()
         .into_iter()
-        .filter(|no| no.papel() == "ListBoxOption")
-        .map(|no| (no.lugar_na_lista(), no.nome().to_owned()))
+        .filter(|node| node.role() == "ListBoxOption")
+        .map(|node| (node.position_in_list(), node.name().to_owned()))
         .collect();
-    opcoes.sort();
-    opcoes.into_iter().map(|(_, nome)| nome).collect()
+    options.sort();
+    options.into_iter().map(|(_, name)| name).collect()
 }
 
-fn aberta(cx: &mut VisualTestContext) -> bool {
-    let arvore = arvore(cx);
-    let aberta = arvore.no("EditableComboBox", "Assunto").expandido() == Some(true);
-    assert_eq!(aberta, arvore.achar("ListBox", "Assunto").is_some());
-    aberta
+fn is_open(cx: &mut VisualTestContext) -> bool {
+    let tree = tree(cx);
+    let is_open = tree.node("EditableComboBox", "Assunto").expanded() == Some(true);
+    assert_eq!(is_open, tree.find("ListBox", "Assunto").is_some());
+    is_open
 }
 
-fn linha(indice: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
-    let campo: Bounds<Pixels> = lugar(cx, "campo");
-    campo.bottom_left() + point(px(40.0), px(9.0 + LINHA * (indice as f32 + 0.5)))
+fn row(index: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
+    let field: Bounds<Pixels> = place(cx, "campo");
+    field.bottom_left() + point(px(40.0), px(9.0 + ROW_HEIGHT * (index as f32 + 0.5)))
 }
 
-fn mover(ponto: Point<Pixels>, cx: &mut VisualTestContext) {
-    cx.simulate_mouse_move(ponto, None, Modifiers::default());
+fn move_to(point: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(point, None, Modifiers::default());
 }
 
-fn segurar_enter(cx: &mut VisualTestContext) {
+fn hold_enter(cx: &mut VisualTestContext) {
     let keystroke = Keystroke::parse("enter").expect("tecla conhecida");
     for is_held in [false, true, true] {
         cx.simulate_event(KeyDownEvent {
@@ -142,309 +142,320 @@ fn segurar_enter(cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn setas_e_enter_escolhem_sem_o_foco_sair_do_texto(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    assert_eq!(cena.pedido(cx).texto(), "ja");
-    assert_eq!(arvore(cx).nome_em_foco(), "Assunto");
-    teclar(cx, "down down");
-    assert_eq!(arvore(cx).nome_em_foco(), "jantar");
-    assert!(cena.com_foco(cx));
-    teclar(cx, "enter");
-    assert_eq!(cena.diario.fatos(), ["escolheu 2"]);
-    assert_eq!(cena.texto(cx), "jantar");
-    assert!(!aberta(cx) && cena.com_foco(cx));
+fn arrows_and_enter_choose_without_focus_leaving_the_text(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    assert_eq!(scene.request(cx).text(), "ja");
+    assert_eq!(tree(cx).focused_name(), "Assunto");
+    press_key(cx, "down down");
+    assert_eq!(tree(cx).focused_name(), "jantar");
+    assert!(scene.has_focus(cx));
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["escolheu 2"]);
+    assert_eq!(scene.text(cx), "jantar");
+    assert!(!is_open(cx) && scene.has_focus(cx));
 }
 
 #[gpui::test]
-fn nada_vem_em_destaque_e_enter_confirma_o_que_foi_escrito(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let parado = linha(0, cx);
-    mover(parado, cx);
-    cena.escrever("r", &TRES, cx);
-    teclar(cx, "enter");
-    assert_eq!(cena.diario.fatos(), ["criou jar"]);
-    assert!(!aberta(cx));
+fn nothing_starts_highlighted_and_enter_confirms_what_was_typed(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let still = row(0, cx);
+    move_to(still, cx);
+    scene.write("r", &THREE, cx);
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["criou jar"]);
+    assert!(!is_open(cx));
 }
 
 #[gpui::test]
-fn letra_nova_tira_o_destaque(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    teclar(cx, "down");
+fn new_letter_removes_the_highlight(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    press_key(cx, "down");
     cx.simulate_input("r");
-    teclar(cx, "enter");
-    assert_eq!(cena.diario.fatos(), ["criou jar"]);
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["criou jar"]);
 }
 
 #[gpui::test]
-fn resposta_atrasada_e_recusada(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
+fn late_reply_is_refused(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
     cx.simulate_input("ja");
-    let antigo = cena.pedido(cx);
+    let old = scene.request(cx);
     cx.simulate_input("r");
-    cena.responder(&antigo, &TRES, cx);
-    assert!(!aberta(cx));
-    let atual = cena.pedido(cx);
-    cena.responder(&atual, &TRES[2..], cx);
-    cena.responder(&antigo, &TRES, cx);
-    assert_eq!(opcoes_ditas(&arvore(cx)), ["jardim"]);
+    scene.respond(&old, &THREE, cx);
+    assert!(!is_open(cx));
+    let current = scene.request(cx);
+    scene.respond(&current, &THREE[2..], cx);
+    scene.respond(&old, &THREE, cx);
+    assert_eq!(announced_options(&tree(cx)), ["jardim"]);
 }
 
 #[gpui::test]
-fn depois_de_fechar_so_a_proxima_letra_abre(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let pedido = cena.pedido(cx);
-    teclar(cx, "escape");
-    cena.responder(&pedido, &TRES, cx);
-    assert!(!aberta(cx));
-    cena.escrever("r", &TRES, cx);
-    assert!(aberta(cx));
-    let pedido = cena.pedido(cx);
-    teclar(cx, "down enter");
-    cena.responder(&pedido, &TRES, cx);
-    assert!(!aberta(cx));
+fn after_closing_only_the_next_letter_opens(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let request = scene.request(cx);
+    press_key(cx, "escape");
+    scene.respond(&request, &THREE, cx);
+    assert!(!is_open(cx));
+    scene.write("r", &THREE, cx);
+    assert!(is_open(cx));
+    let request = scene.request(cx);
+    press_key(cx, "down enter");
+    scene.respond(&request, &THREE, cx);
+    assert!(!is_open(cx));
 }
 
 #[gpui::test]
-fn destaque_segue_a_opcao_e_sai_com_ela(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let pedido = cena.pedido(cx);
-    teclar(cx, "down down");
-    cena.responder(&pedido, &[(9, "jaca"), (1, "janela"), (2, "jantar")], cx);
-    assert_eq!(arvore(cx).nome_em_foco(), "jantar");
-    cena.responder(&pedido, &TRES[..1], cx);
-    assert_eq!(arvore(cx).nome_em_foco(), "Assunto");
-    teclar(cx, "enter");
-    assert!(cena.diario.fatos().is_empty());
-    teclar(cx, "enter");
-    assert_eq!(cena.diario.fatos(), ["criou ja"]);
+fn the_highlight_follows_the_option_and_leaves_with_it(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let request = scene.request(cx);
+    press_key(cx, "down down");
+    scene.respond(&request, &[(9, "jaca"), (1, "janela"), (2, "jantar")], cx);
+    assert_eq!(tree(cx).focused_name(), "jantar");
+    scene.respond(&request, &THREE[..1], cx);
+    assert_eq!(tree(cx).focused_name(), "Assunto");
+    press_key(cx, "enter");
+    assert!(scene.log.events().is_empty());
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["criou ja"]);
 }
 
 #[gpui::test]
-fn lista_que_esvazia_com_destaque_nao_cria_um_texto_no_enter(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let pedido = cena.pedido(cx);
-    teclar(cx, "down");
-    cena.responder(&pedido, &[], cx);
-    assert!(!aberta(cx));
-    teclar(cx, "enter");
-    assert!(cena.diario.fatos().is_empty());
+fn list_emptied_while_highlighted_does_not_create_a_text_on_enter(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let request = scene.request(cx);
+    press_key(cx, "down");
+    scene.respond(&request, &[], cx);
+    assert!(!is_open(cx));
+    press_key(cx, "enter");
+    assert!(scene.log.events().is_empty());
 }
 
 #[gpui::test]
-fn enter_segurado_escolhe_uma_vez_so(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    teclar(cx, "down");
-    segurar_enter(cx);
-    assert_eq!(cena.diario.fatos(), ["escolheu 1"]);
+fn a_held_enter_selects_only_once(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    press_key(cx, "down");
+    hold_enter(cx);
+    assert_eq!(scene.log.events(), ["escolheu 1"]);
 }
 
 #[gpui::test]
-fn enter_segurado_confirma_o_texto_uma_vez_so(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
+fn a_held_enter_confirms_the_text_only_once(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
     cx.simulate_input("ja");
-    segurar_enter(cx);
-    assert_eq!(cena.diario.fatos(), ["criou ja"]);
-    teclar(cx, "enter");
-    assert_eq!(cena.diario.fatos().len(), 2);
+    hold_enter(cx);
+    assert_eq!(scene.log.events(), ["criou ja"]);
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events().len(), 2);
 }
 
 #[gpui::test]
-fn clique_escolhe_sem_tirar_o_foco(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let segunda = linha(1, cx);
-    cx.simulate_click(segunda, Modifiers::default());
-    assert_eq!(cena.diario.fatos(), ["escolheu 2"]);
-    assert!(cena.com_foco(cx));
+fn clicking_selects_without_taking_focus(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let second = row(1, cx);
+    cx.simulate_click(second, Modifiers::default());
+    assert_eq!(scene.log.events(), ["escolheu 2"]);
+    assert!(scene.has_focus(cx));
 }
 
 #[gpui::test]
-fn soltar_o_mouse_em_outra_opcao_nao_escolhe(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let (pedido, primeira) = (cena.pedido(cx), linha(0, cx));
-    cx.simulate_mouse_down(primeira, MouseButton::Left, Modifiers::default());
-    cena.responder(&pedido, &TRES[1..], cx);
-    cx.simulate_mouse_up(primeira, MouseButton::Left, Modifiers::default());
-    assert!(cena.diario.fatos().is_empty());
-    assert!(aberta(cx));
+fn releasing_the_mouse_on_another_option_does_not_choose(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let (request, first) = (scene.request(cx), row(0, cx));
+    cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::default());
+    scene.respond(&request, &THREE[1..], cx);
+    cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::default());
+    assert!(scene.log.events().is_empty());
+    assert!(is_open(cx));
 }
 
 #[gpui::test]
-fn clique_fora_fecha_a_lista_e_vale_onde_caiu(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let outro = lugar(cx, "outro").center();
-    cx.simulate_click(outro, Modifiers::default());
-    assert_eq!(cena.diario.fatos(), ["outro"]);
-    assert!(!aberta(cx));
+fn clicking_outside_closes_the_list_and_counts_where_it_landed(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let other = place(cx, "outro").center();
+    cx.simulate_click(other, Modifiers::default());
+    assert_eq!(scene.log.events(), ["outro"]);
+    assert!(!is_open(cx));
 }
 
 #[gpui::test]
-fn clique_em_area_vazia_fecha_a_lista_e_o_foco_fica(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    let vazio = lugar(cx, "campo").top_right() + point(px(200.0), px(0.0));
-    cx.simulate_click(vazio, Modifiers::default());
-    assert!(!aberta(cx) && cena.com_foco(cx));
+fn clicking_empty_space_closes_the_list_and_focus_stays(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    let empty = place(cx, "campo").top_right() + point(px(200.0), px(0.0));
+    cx.simulate_click(empty, Modifiers::default());
+    assert!(!is_open(cx) && scene.has_focus(cx));
 }
 
 #[gpui::test]
-fn tab_fecha_a_lista_e_vai_para_a_proxima_peca(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    teclar(cx, "down tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Outro");
-    teclar(cx, "shift-tab");
-    let pedido = cena.pedido(cx);
-    cena.responder(&pedido, &TRES, cx);
-    assert!(!aberta(cx));
-    assert!(cena.diario.fatos().is_empty());
+fn tab_closes_the_list_and_goes_to_the_next_control(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    press_key(cx, "down tab");
+    assert_eq!(tree(cx).focused_name(), "Outro");
+    press_key(cx, "shift-tab");
+    let request = scene.request(cx);
+    scene.respond(&request, &THREE, cx);
+    assert!(!is_open(cx));
+    assert!(scene.log.events().is_empty());
 }
 
 #[gpui::test]
-fn com_a_lista_fechada_as_setas_andam_no_texto(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
+fn with_the_list_closed_the_arrows_move_in_the_text(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
     cx.simulate_input("ja");
-    teclar(cx, "up");
+    press_key(cx, "up");
     cx.simulate_input("a");
-    teclar(cx, "down");
+    press_key(cx, "down");
     cx.simulate_input("z");
-    assert_eq!(cena.texto(cx), "ajaz");
+    assert_eq!(scene.text(cx), "ajaz");
 }
 
 #[gpui::test]
-fn trocar_o_texto_pelo_app_nao_pede_opcoes(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    cena.escrever("ja", &TRES, cx);
-    cena.campo
-        .update(cx, |campo, cx| campo.trocar_texto("", cx));
-    assert!(!aberta(cx));
-    assert_eq!(cx.update(|_, cx| cena.pedidos.read(cx).len()), 2);
+fn setting_the_text_from_the_app_does_not_request_options(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ja", &THREE, cx);
+    scene.field.update(cx, |field, cx| field.set_text("", cx));
+    assert!(!is_open(cx));
+    assert_eq!(cx.update(|_, cx| scene.requests.read(cx).len()), 2);
 }
 
 #[gpui::test]
-fn esc_e_enter_da_lista_nao_chegam_ao_dialogo(cx: &mut TestAppContext) {
-    let (diario, mut pecas) = (Diario::default(), None);
-    let fatos = diario.clone();
-    let cx = montar(cx, |janela, cx| {
-        let campo = cx.new(|cx| Assuntos::novo("Assunto", janela, cx));
-        let dialogo = cx.new(|cx| {
-            Dialogo::novo("Juntar?", "Os dois viram um.", "Juntar", cx)
-                .conteudo(campo.clone(), Some(campo.focus_handle(cx)))
+fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) {
+    let (log, mut components) = (EventLog::default(), None);
+    let events = log.clone();
+    let cx = build(cx, |window, cx| {
+        let field = cx.new(|cx| Subjects::new("Assunto", window, cx));
+        let dialog = cx.new(|cx| {
+            Dialog::new("Juntar?", "Os dois viram um.", "Juntar", cx)
+                .content(field.clone(), Some(field.focus_handle(cx)))
         });
-        cx.subscribe(&campo, |campo, evento, cx| {
-            if let EventoDasSugestoes::Mudou(pedido) = evento {
-                campo.update(cx, |campo, cx| {
-                    campo.sugerir(
-                        pedido,
-                        TRES.map(|(chave, nome)| Sugestao::nova(chave, nome)),
+        cx.subscribe(&field, |field, event, cx| {
+            if let SuggestFieldEvent::Changed(request) = event {
+                field.update(cx, |field, cx| {
+                    field.suggest(
+                        request,
+                        THREE.map(|(key, name)| Suggestion::new(key, name)),
                         cx,
                     );
                 });
             }
         })
         .detach();
-        cx.subscribe(&dialogo, move |_, resposta: &Resposta, _| {
-            diario.anotar(format!("{resposta:?}"));
+        cx.subscribe(&dialog, move |_, feedback: &DialogAnswer, _| {
+            log.annotate(format!("{feedback:?}"));
         })
         .detach();
-        dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
-        pecas = Some((campo, dialogo.clone()));
-        Box::new(move |_, _| div().child(dialogo.clone()))
+        dialog.update(cx, |dialog, cx| dialog.open(window, cx));
+        components = Some((field, dialog.clone()));
+        Box::new(move |_, _| div().child(dialog.clone()))
     });
-    let (campo, _) = pecas.expect("o diálogo foi montado");
+    let (field, _) = components.expect("o diálogo foi montado");
     cx.run_until_parked();
     cx.simulate_input("ja");
-    teclar(cx, "escape");
-    assert!(fatos.fatos().is_empty());
+    press_key(cx, "escape");
+    assert!(events.events().is_empty());
     cx.simulate_input("n");
-    teclar(cx, "down enter");
-    assert!(fatos.fatos().is_empty());
+    press_key(cx, "down enter");
+    assert!(events.events().is_empty());
     assert_eq!(
-        cx.update(|_, cx| campo.read(cx).texto(cx).to_owned()),
+        cx.update(|_, cx| field.read(cx).text(cx).to_owned()),
         "janela"
     );
-    teclar(cx, "escape");
-    assert_eq!(fatos.fatos(), ["Cancelou"]);
+    press_key(cx, "escape");
+    assert_eq!(events.events(), ["Cancelou"]);
 }
 
 #[gpui::test]
-fn leitor_ouve_uma_lista_so_com_a_contagem_e_o_lugar(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
+fn screen_reader_hears_a_single_list_with_the_count_and_the_position(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
     cx.simulate_input("ja");
     assert_eq!(
-        arvore(cx).no("EditableComboBox", "Assunto").expandido(),
+        tree(cx).node("EditableComboBox", "Assunto").expanded(),
         Some(false)
     );
-    let pedido = cena.pedido(cx);
-    let opcoes = [
-        Sugestao::nova(1, "janela").numero(12),
-        Sugestao::nova(2, "jantar"),
+    let request = scene.request(cx);
+    let options = [
+        Suggestion::new(1, "janela").number(12),
+        Suggestion::new(2, "jantar"),
     ];
-    cena.campo
-        .update(cx, |campo, cx| campo.sugerir(&pedido, opcoes, cx));
-    teclar(cx, "down");
-    let arvore = arvore(cx);
-    let papeis = |papel| arvore.nos().iter().filter(|no| no.papel() == papel).count();
-    assert_eq!((papeis("ListBox"), papeis("ListBoxOption")), (1, 2));
+    scene
+        .field
+        .update(cx, |field, cx| field.suggest(&request, options, cx));
+    press_key(cx, "down");
+    let tree = tree(cx);
+    let count_role = |role| {
+        tree.nodes()
+            .iter()
+            .filter(|node| node.role() == role)
+            .count()
+    };
+    assert_eq!((count_role("ListBox"), count_role("ListBoxOption")), (1, 2));
     assert_eq!(
-        arvore.no("EditableComboBox", "Assunto").descricao(),
+        tree.node("EditableComboBox", "Assunto").description(),
         "2 sugestões"
     );
-    assert_eq!(arvore.no("Status", "").valor(), "2 sugestões");
-    assert_eq!(arvore.em_foco().descricao(), "12, opção 1 de 2");
+    assert_eq!(tree.node("Status", "").value(), "2 sugestões");
+    assert_eq!(tree.focused().description(), "12, opção 1 de 2");
     assert_eq!(
-        arvore.no("ListBoxOption", "jantar").descricao(),
+        tree.node("ListBoxOption", "jantar").description(),
         "opção 2 de 2"
     );
 }
 
-fn muitas(cx: &mut VisualTestContext, cena: &Cena) {
+fn many(cx: &mut VisualTestContext, scene: &Scene) {
     cx.simulate_input("a");
-    let pedido = cena.pedido(cx);
-    let opcoes = (1..=100).map(|chave| Sugestao::nova(chave, format!("assunto {chave}")));
-    cena.campo
-        .update(cx, |campo, cx| campo.sugerir(&pedido, opcoes, cx));
+    let request = scene.request(cx);
+    let options = (1..=100).map(|key| Suggestion::new(key, format!("assunto {key}")));
+    scene
+        .field
+        .update(cx, |field, cx| field.suggest(&request, options, cx));
     cx.run_until_parked();
 }
 
 #[gpui::test]
-fn lista_longa_mostra_oito_e_rola_ate_a_opcao_em_destaque(cx: &mut TestAppContext) {
-    let (cena, cx) = Cena::montar(cx);
-    muitas(cx, &cena);
-    assert_eq!(opcoes_ditas(&arvore(cx)).len(), 8);
-    let mudas = |cx| arvore(cx).nos().iter().all(|no| no.papel() != "ScrollBar");
-    assert!(mudas(cx));
-    let (oitava, nona) = (linha(7, cx), linha(8, cx));
-    teclar(cx, "up");
-    assert_eq!(arvore(cx).nome_em_foco(), "assunto 100");
-    assert_eq!(opcoes_ditas(&arvore(cx))[0], "assunto 93");
-    cx.simulate_click(oitava, Modifiers::default());
-    assert_eq!(cena.diario.fatos(), ["escolheu 100"]);
-    muitas(cx, &cena);
-    teclar(cx, "up");
-    muitas(cx, &cena);
-    assert_eq!(opcoes_ditas(&arvore(cx))[0], "assunto 1");
-    cx.simulate_click(nona, Modifiers::default());
-    assert_eq!(cena.diario.fatos(), ["escolheu 100"]);
+fn long_list_shows_eight_and_scrolls_to_the_highlighted_option(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    many(cx, &scene);
+    assert_eq!(announced_options(&tree(cx)).len(), 8);
+    let has_no_scroll_bar = |cx| {
+        tree(cx)
+            .nodes()
+            .iter()
+            .all(|node| node.role() != "ScrollBar")
+    };
+    assert!(has_no_scroll_bar(cx));
+    let (eighth, ninth) = (row(7, cx), row(8, cx));
+    press_key(cx, "up");
+    assert_eq!(tree(cx).focused_name(), "assunto 100");
+    assert_eq!(announced_options(&tree(cx))[0], "assunto 93");
+    cx.simulate_click(eighth, Modifiers::default());
+    assert_eq!(scene.log.events(), ["escolheu 100"]);
+    many(cx, &scene);
+    press_key(cx, "up");
+    many(cx, &scene);
+    assert_eq!(announced_options(&tree(cx))[0], "assunto 1");
+    cx.simulate_click(ninth, Modifiers::default());
+    assert_eq!(scene.log.events(), ["escolheu 100"]);
 }
 
 #[gpui::test]
-fn sem_espaco_embaixo_a_lista_abre_em_cima(cx: &mut TestAppContext) {
-    let (_, tela) = Cena::montar(cx);
-    let altura = tela.update(|janela, _| janela.viewport_size().height);
-    let (cena, cx) = Cena::a(cx, f32::from(altura) - 100.0);
-    cena.escrever("ja", &TRES, cx);
-    let topo = lugar(cx, "campo").origin;
-    let ultima = topo + point(px(40.0), px(-9.0 - LINHA / 2.0));
-    cx.simulate_click(ultima, Modifiers::default());
-    assert_eq!(cena.diario.fatos(), ["escolheu 3"]);
+fn without_room_below_the_list_opens_above(cx: &mut TestAppContext) {
+    let (_, screen) = Scene::build(cx);
+    let height = screen.update(|window, _| window.viewport_size().height);
+    let (scene, cx) = Scene::at(cx, f32::from(height) - 100.0);
+    scene.write("ja", &THREE, cx);
+    let top = place(cx, "campo").origin;
+    let last = top + point(px(40.0), px(-9.0 - ROW_HEIGHT / 2.0));
+    cx.simulate_click(last, Modifiers::default());
+    assert_eq!(scene.log.events(), ["escolheu 3"]);
 }

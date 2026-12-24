@@ -9,114 +9,113 @@ use gpui::{
 };
 use rookery_tokens::{Color, radius, space};
 
-use super::{Entrada, Menu, lugar_da_linha, tom_do_destaque};
-use crate::appearance::ComTema;
-use crate::control::Estado;
-use crate::divider::{lugar_do_divisor, lugar_do_titulo};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::clip::Recorte;
-use crate::motion::clock::agora;
-use crate::motion::entrance::surgir;
-use crate::motion::painting::pintar_liso;
+use super::{MenuEntry, PopupMenu, highlight_color, row_slot};
+use crate::appearance::ThemeExt;
+use crate::control::State;
+use crate::divider::{divider_slot, title_slot};
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::clip::Clip;
+use crate::motion::clock::now;
+use crate::motion::entrance::fade_in;
+use crate::motion::painting::paint_plain;
 use crate::size;
-use crate::unfold::{Desdobra, Desmanche, Folha};
+use crate::unfold::{Dissolve, Sheet, Unfold};
 
 #[derive(Clone, Default)]
-pub(super) struct LugarNaTela {
+pub(super) struct ScreenPlace {
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pub rolagem: ScrollHandle,
+    pub scroll: ScrollHandle,
 }
 
-impl LugarNaTela {
-    pub fn marcar(&self) -> impl IntoElement {
-        let marcada = Rc::clone(&self.area);
-        canvas(move |area, _, _| marcada.set(Some(area)), |_, (), _, _| {})
-            .absolute()
-            .inset(px(-rookery_tokens::stroke::THIN))
+impl ScreenPlace {
+    pub fn mark(&self) -> impl IntoElement {
+        let area_cell = Rc::clone(&self.area);
+        canvas(
+            move |area, _, _| area_cell.set(Some(area)),
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .inset(px(-rookery_tokens::stroke::THIN))
     }
 }
 
-pub(super) struct Lista {
-    pub entradas: Rc<[Entrada]>,
-    pub destaque: Option<usize>,
-    pub desdobra: Desdobra,
-    pub lugar: LugarNaTela,
+pub(super) struct List {
+    pub entries: Rc<[MenuEntry]>,
+    pub highlight: Option<usize>,
+    pub unfold: Unfold,
+    pub place: ScreenPlace,
 }
 
-struct FolhaQueSai {
-    desmanche: Desmanche,
-    entradas: Rc<[Entrada]>,
-    destaque: Option<usize>,
-    chegadas: Vec<f32>,
-    rolado: Pixels,
+struct LeavingSheet {
+    dissolve: Dissolve,
+    entries: Rc<[MenuEntry]>,
+    highlight: Option<usize>,
+    arrivals: Vec<f32>,
+    scrolled: Pixels,
 }
 
-pub(super) struct Saida {
-    folhas: Vec<FolhaQueSai>,
+pub(super) struct Exit {
+    sheets: Vec<LeavingSheet>,
 }
 
-impl Lista {
-    fn sair(self, desmanche: Desmanche, agora: Instant) -> FolhaQueSai {
-        FolhaQueSai {
-            desmanche,
-            chegadas: (0..self.entradas.len())
-                .map(|indice| self.desdobra.chegada_da_linha(indice, agora))
+impl List {
+    fn leave(self, dissolve: Dissolve, now: Instant) -> LeavingSheet {
+        LeavingSheet {
+            dissolve,
+            arrivals: (0..self.entries.len())
+                .map(|index| self.unfold.row_arrival(index, now))
                 .collect(),
-            entradas: self.entradas,
-            destaque: self.destaque,
-            rolado: self.lugar.rolagem.offset().y,
+            entries: self.entries,
+            highlight: self.highlight,
+            scrolled: self.place.scroll.offset().y,
         }
     }
 }
 
-impl Saida {
-    pub fn nova(primeira: Lista, submenu: Option<Lista>, cx: &mut App) -> Option<Self> {
-        let agora = agora(cx);
-        let desmanche = primeira
-            .desdobra
-            .desmanchar(primeira.lugar.area.get()?, cx)?;
-        let submenu = submenu.and_then(|lista| Some((lista.lugar.area.get()?, lista)));
-        let folhas = match submenu {
-            None => vec![primeira.sair(desmanche, agora)],
+impl Exit {
+    pub fn new(first: List, submenu: Option<List>, cx: &mut App) -> Option<Self> {
+        let now = now(cx);
+        let dissolve = first.unfold.start_dissolve(first.place.area.get()?, cx)?;
+        let submenu = submenu.and_then(|list| Some((list.place.area.get()?, list)));
+        let sheets = match submenu {
+            None => vec![first.leave(dissolve, now)],
             Some((area, submenu)) => {
-                let (desmanche, do_submenu) = desmanche.com_outra(area);
-                vec![
-                    primeira.sair(desmanche, agora),
-                    submenu.sair(do_submenu, agora),
-                ]
+                let (dissolve, submenu_part) = dissolve.with_other(area);
+                vec![first.leave(dissolve, now), submenu.leave(submenu_part, now)]
             }
         };
-        Some(Self { folhas })
+        Some(Self { sheets })
     }
 
-    pub fn acabou(&self, agora: Instant) -> bool {
-        self.folhas
-            .iter()
-            .all(|folha| folha.desmanche.acabou(agora))
+    pub fn finished(&self, now: Instant) -> bool {
+        self.sheets.iter().all(|sheet| sheet.dissolve.finished(now))
     }
 
-    pub fn desenhar(&self, cx: &App) -> Vec<AnyElement> {
-        self.folhas
+    pub fn draw(&self, cx: &App) -> Vec<AnyElement> {
+        self.sheets
             .iter()
-            .map(|folha| {
-                let posicao = Posicao::Ponto(folha.desmanche.area.origin);
-                suspender(folha.desenhar(cx), posicao, Camada::Menu).into_any_element()
+            .map(|sheet| {
+                let position = Placement::Point(sheet.dissolve.area.origin);
+                suspend(sheet.draw(cx), position, Layer::PopupMenu).into_any_element()
             })
             .collect()
     }
 }
 
-impl FolhaQueSai {
-    fn desenhar(&self, cx: &App) -> Div {
-        let recorte = self.desmanche.recorte(agora(cx));
-        let linhas = self.entradas.iter().zip(&self.chegadas).enumerate().map(
-            |(indice, (entrada, chegada))| {
-                let destaque = Estado::from(self.destaque == Some(indice));
-                linha_que_sai(entrada, destaque, *chegada, &recorte, cx)
-            },
-        );
-        self.desmanche
-            .fechar(Folha::flutuante(radius::FLOATING, cx), &recorte, cx)
+impl LeavingSheet {
+    fn draw(&self, cx: &App) -> Div {
+        let clip = self.dissolve.clip(now(cx));
+        let rows =
+            self.entries
+                .iter()
+                .zip(&self.arrivals)
+                .enumerate()
+                .map(|(index, (entry, arrival))| {
+                    let highlight = State::from(self.highlight == Some(index));
+                    leaving_row(entry, highlight, *arrival, &clip, cx)
+                });
+        self.dissolve
+            .close(Sheet::floating(radius::FLOATING, cx), &clip, cx)
             .flex()
             .flex_col()
             .p(px(space::S4))
@@ -124,49 +123,50 @@ impl FolhaQueSai {
                 div().flex().flex_col().min_h_0().overflow_hidden().child(
                     div()
                         .relative()
-                        .top(self.rolado)
+                        .top(self.scrolled)
                         .flex()
                         .flex_none()
                         .flex_col()
-                        .children(linhas),
+                        .children(rows),
                 ),
             )
     }
 }
 
-fn linha_que_sai(
-    entrada: &Entrada,
-    destaque: Estado,
-    chegada: f32,
-    recorte: &Recorte,
-    cx: &App,
-) -> Div {
-    let tema = cx.tema();
-    match entrada {
-        Entrada::Divisor if chegada > 0.0 => {
-            lugar_do_divisor().child(cor_lisa(tema.border.subtle, 0.0, recorte))
+fn leaving_row(entry: &MenuEntry, highlight: State, arrival: f32, clip: &Clip, cx: &App) -> Div {
+    let theme = cx.theme();
+    match entry {
+        MenuEntry::Divider if arrival > 0.0 => {
+            divider_slot().child(solid_color(theme.border.subtle, 0.0, clip))
         }
-        Entrada::Divisor => lugar_do_divisor(),
-        Entrada::Grupo(nome) => surgir(
-            div().child(lugar_do_titulo(tema.text.weak).child(recorte.em(nome.clone()))),
-            chegada,
+        MenuEntry::Divider => divider_slot(),
+        MenuEntry::Group(name) => fade_in(
+            div().child(title_slot(theme.text.weak).child(clip.at(name.clone()))),
+            arrival,
         ),
-        Entrada::Item(item) => lugar_da_linha(cx)
-            .when(!item.uso.livre(), |linha| linha.opacity(size::DESATIVADO))
+        MenuEntry::Command(item) => row_slot(cx)
+            .when(!item.availability.is_enabled(), |row| {
+                row.opacity(size::DISABLED_OPACITY)
+            })
             .children(
-                (destaque == Estado::Ativo)
-                    .then(|| cor_lisa(tom_do_destaque(cx), radius::CONTROL, recorte)),
+                (highlight == State::Active)
+                    .then(|| solid_color(highlight_color(cx), radius::CONTROL, clip)),
             )
-            .child(surgir(Menu::conteudo(item, destaque, recorte, cx), chegada)),
+            .child(fade_in(
+                PopupMenu::content(item, highlight, clip, cx),
+                arrival,
+            )),
     }
 }
 
-fn cor_lisa(cor: Color, raio: f32, recorte: &Recorte) -> impl IntoElement {
-    let recorte = recorte.clone();
+fn solid_color(color: Color, radius: f32, clip: &Clip) -> impl IntoElement {
+    let clip = clip.clone();
     canvas(
         |_, _, _| (),
-        move |area, (), janela, _| {
-            recorte.pintar(area, janela, |janela| pintar_liso(area, raio, cor, janela));
+        move |area, (), window, _| {
+            clip.paint(area, window, |window| {
+                paint_plain(area, radius, color, window)
+            });
         },
     )
     .absolute()

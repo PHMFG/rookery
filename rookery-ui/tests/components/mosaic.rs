@@ -5,21 +5,21 @@ use gpui::{
     ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_tokens::neutral;
-use rookery_ui::{Acervo, EventoDoMosaico, ItensArrastados, Mosaico, Quadro, Selecao};
+use rookery_ui::{DraggedItems, Mosaic, MosaicEvent, Selection, Tile, TileSource};
 
-use crate::support::{Diario, arvore, lugar, montar, teclar};
+use crate::support::{EventLog, build, place, press_key, tree};
 
 const TOTAL: usize = 100_000;
-const PASSO: f32 = 196.0;
+const STEP: f32 = 196.0;
 const CMD: Modifiers = Modifiers {
     platform: true,
-    ..SEM_TECLA
+    ..NO_MODIFIERS
 };
 const SHIFT: Modifiers = Modifiers {
     shift: true,
-    ..SEM_TECLA
+    ..NO_MODIFIERS
 };
-const SEM_TECLA: Modifiers = Modifiers {
+const NO_MODIFIERS: Modifiers = Modifiers {
     control: false,
     alt: false,
     shift: false,
@@ -27,47 +27,47 @@ const SEM_TECLA: Modifiers = Modifiers {
     function: false,
 };
 
-struct Quadrados;
+struct Squares;
 
-impl Acervo for Quadrados {
+impl TileSource for Squares {
     fn total(&self) -> usize {
         TOTAL
     }
 
-    fn quadro(&self, _indice: usize) -> Quadro {
-        Quadro {
-            largura: 1.0,
-            altura: 1.0,
-            cor: neutral::N300,
+    fn tile(&self, _index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: neutral::N300,
         }
     }
 
-    fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
         None
     }
 
-    fn nome(&self, indice: usize) -> String {
-        format!("foto {indice}")
+    fn name(&self, index: usize) -> String {
+        format!("foto {index}")
     }
 }
 
-fn com_mosaico(cx: &mut TestAppContext) -> (Entity<Mosaico>, Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let (fatos, soltos) = (diario.clone(), diario.clone());
-    let mut guardado = None;
-    let cx = montar(cx, |janela, cx| {
-        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(Quadrados), cx));
-        cx.subscribe(&mosaico, move |_, evento, _| match evento {
-            EventoDoMosaico::MudouSelecao => {}
-            EventoDoMosaico::Abriu(indice) => diario.anotar(format!("abriu {indice}")),
-            EventoDoMosaico::PediuPrevia(indice) => diario.anotar(format!("prévia {indice}")),
-            EventoDoMosaico::PediuMenu(_) => diario.anotar("menu"),
+fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let (events, floating) = (log.clone(), log.clone());
+    let mut kept = None;
+    let cx = build(cx, |window, cx| {
+        let mosaic = cx.new(|cx| Mosaic::new(Arc::new(Squares), cx));
+        cx.subscribe(&mosaic, move |_, event, _| match event {
+            MosaicEvent::SelectionChanged => {}
+            MosaicEvent::Opened(index) => log.annotate(format!("abriu {index}")),
+            MosaicEvent::PreviewRequested(index) => log.annotate(format!("prévia {index}")),
+            MosaicEvent::MenuRequested(_) => log.annotate("menu"),
         })
         .detach();
-        mosaico.focus_handle(cx).focus(janela, cx);
-        guardado = Some(mosaico.clone());
+        mosaic.focus_handle(cx).focus(window, cx);
+        kept = Some(mosaic.clone());
         Box::new(move |_, _| {
-            let soltos = soltos.clone();
+            let floating = floating.clone();
             div()
                 .flex()
                 .child(
@@ -75,190 +75,190 @@ fn com_mosaico(cx: &mut TestAppContext) -> (Entity<Mosaico>, Diario, &mut Visual
                         .debug_selector(|| "mosaico".into())
                         .w(px(600.0))
                         .h(px(400.0))
-                        .child(mosaico.clone()),
+                        .child(mosaic.clone()),
                 )
                 .child(
                     div()
                         .debug_selector(|| "pasta".into())
                         .size(px(100.0))
-                        .on_drop(move |itens: &ItensArrastados, _, _| {
-                            soltos.anotar(format!("soltou {}", itens.0.quantos()));
+                        .on_drop(move |items: &DraggedItems, _, _| {
+                            floating.annotate(format!("soltou {}", items.0.len()));
                         }),
                 )
         })
     });
-    (guardado.expect("o mosaico foi montado"), fatos, cx)
+    (kept.expect("o mosaico foi montado"), events, cx)
 }
 
-fn item(cx: &mut VisualTestContext, coluna: u8, linha: u8) -> Point<Pixels> {
-    let meio = |posicao: u8| px(12.0 + 92.0 + PASSO * f32::from(posicao));
-    lugar(cx, "mosaico").origin + point(meio(coluna), meio(linha))
+fn item(cx: &mut VisualTestContext, column: u8, row: u8) -> Point<Pixels> {
+    let middle = |position: u8| px(12.0 + 92.0 + STEP * f32::from(position));
+    place(cx, "mosaico").origin + point(middle(column), middle(row))
 }
 
-fn clicar_no(cx: &mut VisualTestContext, coluna: u8, linha: u8, teclas: Modifiers) {
-    let ponto = item(cx, coluna, linha);
-    cx.simulate_click(ponto, teclas);
+fn click_on(cx: &mut VisualTestContext, column: u8, row: u8, keys: Modifiers) {
+    let point = item(cx, column, row);
+    cx.simulate_click(point, keys);
 }
 
-fn escolhidos(mosaico: &Entity<Mosaico>, cx: &mut VisualTestContext) -> Vec<usize> {
-    cx.update(|_, cx| mosaico.read(cx).selecao().indices().take(20).collect())
-}
-
-#[gpui::test]
-fn clique_escolhe_cmd_soma_e_tira_e_shift_estende(cx: &mut TestAppContext) {
-    let (mosaico, _, cx) = com_mosaico(cx);
-    clicar_no(cx, 1, 0, SEM_TECLA);
-    assert_eq!(escolhidos(&mosaico, cx), [1]);
-    clicar_no(cx, 0, 1, CMD);
-    assert_eq!(escolhidos(&mosaico, cx), [1, 3]);
-    clicar_no(cx, 2, 1, SHIFT);
-    assert_eq!(escolhidos(&mosaico, cx), [1, 3, 4, 5]);
-    clicar_no(cx, 1, 1, CMD);
-    assert_eq!(escolhidos(&mosaico, cx), [1, 3, 5]);
-    clicar_no(cx, 2, 0, SEM_TECLA);
-    assert_eq!(escolhidos(&mosaico, cx), [2]);
+fn selected(mosaic: &Entity<Mosaic>, cx: &mut VisualTestContext) -> Vec<usize> {
+    cx.update(|_, cx| mosaic.read(cx).selection().indices().take(20).collect())
 }
 
 #[gpui::test]
-fn clique_no_vao_limpa_a_selecao(cx: &mut TestAppContext) {
-    let (mosaico, _, cx) = com_mosaico(cx);
-    clicar_no(cx, 0, 0, SEM_TECLA);
-    let vao = lugar(cx, "mosaico").origin + point(px(4.0), px(4.0));
-    cx.simulate_click(vao, CMD);
-    assert_eq!(escolhidos(&mosaico, cx), [0]);
-    cx.simulate_click(vao, SEM_TECLA);
-    assert!(escolhidos(&mosaico, cx).is_empty());
+fn click_selects_cmd_adds_and_removes_and_shift_extends(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    click_on(cx, 1, 0, NO_MODIFIERS);
+    assert_eq!(selected(&mosaic, cx), [1]);
+    click_on(cx, 0, 1, CMD);
+    assert_eq!(selected(&mosaic, cx), [1, 3]);
+    click_on(cx, 2, 1, SHIFT);
+    assert_eq!(selected(&mosaic, cx), [1, 3, 4, 5]);
+    click_on(cx, 1, 1, CMD);
+    assert_eq!(selected(&mosaic, cx), [1, 3, 5]);
+    click_on(cx, 2, 0, NO_MODIFIERS);
+    assert_eq!(selected(&mosaic, cx), [2]);
 }
 
 #[gpui::test]
-fn setas_andam_e_shift_estende_sem_o_mouse(cx: &mut TestAppContext) {
-    let (mosaico, _, cx) = com_mosaico(cx);
-    teclar(cx, "down");
-    assert_eq!(escolhidos(&mosaico, cx), [0]);
-    teclar(cx, "right down");
-    assert_eq!(escolhidos(&mosaico, cx), [4]);
-    teclar(cx, "shift-right shift-down");
-    assert_eq!(escolhidos(&mosaico, cx), [4, 5, 6, 7, 8]);
-    teclar(cx, "left up up up");
-    assert_eq!(escolhidos(&mosaico, cx), [1]);
+fn clicking_the_gap_clears_the_selection(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    let gap = place(cx, "mosaico").origin + point(px(4.0), px(4.0));
+    cx.simulate_click(gap, CMD);
+    assert_eq!(selected(&mosaic, cx), [0]);
+    cx.simulate_click(gap, NO_MODIFIERS);
+    assert!(selected(&mosaic, cx).is_empty());
 }
 
 #[gpui::test]
-fn a_tela_acompanha_o_item_em_foco(cx: &mut TestAppContext) {
-    let (mosaico, _, cx) = com_mosaico(cx);
-    let rolagem = |cx: &mut VisualTestContext| cx.update(|_, cx| mosaico.read(cx).rolagem());
-    teclar(cx, "home down down down");
-    assert_eq!(rolagem(cx), 396.0);
-    teclar(cx, "up");
-    assert_eq!(rolagem(cx), 392.0);
-    teclar(cx, "end");
-    let maxima = cx.update(|_, cx| mosaico.read(cx).rolagem_maxima());
-    assert_eq!(rolagem(cx), maxima);
-    assert_eq!(escolhidos(&mosaico, cx), [TOTAL - 1]);
-    teclar(cx, "home");
-    assert_eq!(rolagem(cx), 0.0);
+fn arrows_move_and_shift_extends_without_the_mouse(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    press_key(cx, "down");
+    assert_eq!(selected(&mosaic, cx), [0]);
+    press_key(cx, "right down");
+    assert_eq!(selected(&mosaic, cx), [4]);
+    press_key(cx, "shift-right shift-down");
+    assert_eq!(selected(&mosaic, cx), [4, 5, 6, 7, 8]);
+    press_key(cx, "left up up up");
+    assert_eq!(selected(&mosaic, cx), [1]);
 }
 
 #[gpui::test]
-fn enter_e_dois_cliques_abrem_e_espaco_pede_a_previa(cx: &mut TestAppContext) {
-    let (_, fatos, cx) = com_mosaico(cx);
-    teclar(cx, "right right enter space");
-    assert_eq!(fatos.fatos(), ["abriu 1", "prévia 1"]);
+fn the_screen_follows_the_focused_item(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    let scroll = |cx: &mut VisualTestContext| cx.update(|_, cx| mosaic.read(cx).scroll_offset());
+    press_key(cx, "home down down down");
+    assert_eq!(scroll(cx), 396.0);
+    press_key(cx, "up");
+    assert_eq!(scroll(cx), 392.0);
+    press_key(cx, "end");
+    let max_scroll = cx.update(|_, cx| mosaic.read(cx).max_scroll());
+    assert_eq!(scroll(cx), max_scroll);
+    assert_eq!(selected(&mosaic, cx), [TOTAL - 1]);
+    press_key(cx, "home");
+    assert_eq!(scroll(cx), 0.0);
+}
+
+#[gpui::test]
+fn enter_and_double_click_open_and_space_asks_for_the_preview(cx: &mut TestAppContext) {
+    let (_, events, cx) = with_mosaic(cx);
+    press_key(cx, "right right enter space");
+    assert_eq!(events.events(), ["abriu 1", "prévia 1"]);
     let position = item(cx, 2, 1);
-    cx.simulate_click(position, SEM_TECLA);
+    cx.simulate_click(position, NO_MODIFIERS);
     cx.simulate_event(MouseDownEvent {
         position,
-        modifiers: SEM_TECLA,
+        modifiers: NO_MODIFIERS,
         button: MouseButton::Left,
         click_count: 2,
         first_mouse: false,
     });
-    assert_eq!(fatos.fatos(), ["abriu 1", "prévia 1", "abriu 5"]);
+    assert_eq!(events.events(), ["abriu 1", "prévia 1", "abriu 5"]);
 }
 
 #[gpui::test]
-fn cmd_a_escolhe_tudo_e_esc_limpa(cx: &mut TestAppContext) {
-    let (mosaico, _, cx) = com_mosaico(cx);
-    teclar(cx, "cmd-a");
-    let (quantos, faixas) = cx.update(|_, cx| {
-        let selecao = mosaico.read(cx).selecao();
-        (selecao.quantos(), selecao.faixas().len())
+fn cmd_a_selects_all_and_esc_clears(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    press_key(cx, "cmd-a");
+    let (count, bands) = cx.update(|_, cx| {
+        let selection = mosaic.read(cx).selection();
+        (selection.len(), selection.ranges().len())
     });
-    assert_eq!((quantos, faixas), (TOTAL, 1));
-    teclar(cx, "escape");
-    assert!(cx.update(|_, cx| mosaico.read(cx).selecao().vazia()));
+    assert_eq!((count, bands), (TOTAL, 1));
+    press_key(cx, "escape");
+    assert!(cx.update(|_, cx| mosaic.read(cx).selection().is_empty()));
 }
 
 #[gpui::test]
-fn arrastar_um_escolhido_leva_todos_e_nao_muda_a_selecao(cx: &mut TestAppContext) {
-    let (mosaico, fatos, cx) = com_mosaico(cx);
-    clicar_no(cx, 0, 0, SEM_TECLA);
-    clicar_no(cx, 2, 0, SHIFT);
-    let (inicio, fim) = (item(cx, 1, 0), lugar(cx, "pasta").center());
-    cx.simulate_mouse_down(inicio, MouseButton::Left, SEM_TECLA);
+fn dragging_a_selected_item_takes_all_and_keeps_the_selection(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    click_on(cx, 2, 0, SHIFT);
+    let (start, end) = (item(cx, 1, 0), place(cx, "pasta").center());
+    cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_move(
-        inicio + point(px(9.0), px(0.0)),
+        start + point(px(9.0), px(0.0)),
         MouseButton::Left,
-        SEM_TECLA,
+        NO_MODIFIERS,
     );
-    cx.simulate_mouse_move(fim, MouseButton::Left, SEM_TECLA);
-    cx.simulate_mouse_up(fim, MouseButton::Left, SEM_TECLA);
-    assert_eq!(fatos.fatos(), ["soltou 3"]);
-    assert_eq!(escolhidos(&mosaico, cx), [0, 1, 2]);
+    cx.simulate_mouse_move(end, MouseButton::Left, NO_MODIFIERS);
+    cx.simulate_mouse_up(end, MouseButton::Left, NO_MODIFIERS);
+    assert_eq!(events.events(), ["soltou 3"]);
+    assert_eq!(selected(&mosaic, cx), [0, 1, 2]);
 }
 
 #[gpui::test]
-fn arrastar_um_que_nao_estava_escolhido_leva_so_ele(cx: &mut TestAppContext) {
-    let (mosaico, fatos, cx) = com_mosaico(cx);
-    clicar_no(cx, 0, 0, SEM_TECLA);
-    let (inicio, fim) = (item(cx, 1, 1), lugar(cx, "pasta").center());
-    cx.simulate_mouse_down(inicio, MouseButton::Left, SEM_TECLA);
+fn dragging_an_unselected_item_takes_only_it(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    let (start, end) = (item(cx, 1, 1), place(cx, "pasta").center());
+    cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_move(
-        inicio + point(px(9.0), px(0.0)),
+        start + point(px(9.0), px(0.0)),
         MouseButton::Left,
-        SEM_TECLA,
+        NO_MODIFIERS,
     );
-    cx.simulate_mouse_move(fim, MouseButton::Left, SEM_TECLA);
-    cx.simulate_mouse_up(fim, MouseButton::Left, SEM_TECLA);
-    assert_eq!(fatos.fatos(), ["soltou 1"]);
-    assert_eq!(escolhidos(&mosaico, cx), [4]);
+    cx.simulate_mouse_move(end, MouseButton::Left, NO_MODIFIERS);
+    cx.simulate_mouse_up(end, MouseButton::Left, NO_MODIFIERS);
+    assert_eq!(events.events(), ["soltou 1"]);
+    assert_eq!(selected(&mosaic, cx), [4]);
 }
 
 #[gpui::test]
-fn botao_direito_escolhe_o_item_e_pede_o_menu(cx: &mut TestAppContext) {
-    let (mosaico, fatos, cx) = com_mosaico(cx);
-    let ponto = item(cx, 1, 0);
-    cx.simulate_mouse_down(ponto, MouseButton::Right, SEM_TECLA);
-    assert_eq!(fatos.fatos(), ["menu"]);
-    assert_eq!(escolhidos(&mosaico, cx), [1]);
+fn right_click_selects_the_item_and_asks_for_the_menu(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    let point = item(cx, 1, 0);
+    cx.simulate_mouse_down(point, MouseButton::Right, NO_MODIFIERS);
+    assert_eq!(events.events(), ["menu"]);
+    assert_eq!(selected(&mosaic, cx), [1]);
 }
 
 #[gpui::test]
-fn leitor_de_tela_recebe_so_os_itens_a_vista(cx: &mut TestAppContext) {
-    let (_, _, cx) = com_mosaico(cx);
-    teclar(cx, "right right");
-    let arvore = arvore(cx);
-    arvore.no("ListBox", "Itens");
-    let itens = arvore
-        .nos()
+fn screen_reader_gets_only_the_items_in_view(cx: &mut TestAppContext) {
+    let (_, _, cx) = with_mosaic(cx);
+    press_key(cx, "right right");
+    let tree = tree(cx);
+    tree.node("ListBox", "Itens");
+    let items = tree
+        .nodes()
         .iter()
-        .filter(|no| no.papel() == "ListBoxOption")
+        .filter(|node| node.role() == "ListBoxOption")
         .count();
-    assert_eq!(itens, 6);
-    assert_eq!(arvore.nome_em_foco(), "foto 1");
-    assert!(arvore.no("ListBoxOption", "foto 1").escolhido());
-    assert!(!arvore.no("ListBoxOption", "foto 0").escolhido());
-    assert!(arvore.no("ListBoxOption", "foto 0").aceita("Click"));
+    assert_eq!(items, 6);
+    assert_eq!(tree.focused_name(), "foto 1");
+    assert!(tree.node("ListBoxOption", "foto 1").selected());
+    assert!(!tree.node("ListBoxOption", "foto 0").selected());
+    assert!(tree.node("ListBoxOption", "foto 0").accepts("Click"));
 }
 
 #[gpui::test]
-fn trocar_a_selecao_por_fora_leva_o_foco_ao_primeiro(cx: &mut TestAppContext) {
-    let (mosaico, fatos, cx) = com_mosaico(cx);
+fn replacing_the_selection_from_outside_moves_focus_to_the_first(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
     cx.update(|_, cx| {
-        mosaico.update(cx, |mosaico, cx| {
-            mosaico.trocar_selecao(Selecao::da_faixa(3..5), cx);
+        mosaic.update(cx, |mosaic, cx| {
+            mosaic.set_selection(Selection::from_range(3..5), cx);
         });
     });
-    teclar(cx, "enter");
-    assert_eq!(fatos.fatos(), ["abriu 3"]);
+    press_key(cx, "enter");
+    assert_eq!(events.events(), ["abriu 3"]);
 }

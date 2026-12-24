@@ -6,262 +6,263 @@ use std::time::Duration;
 use gpui::{Context, ImageId, Window};
 use rookery_tokens::{Color, duration};
 
-use super::arrangement::Olhar;
-use super::motions::{Adeus, Despedida, Fantasma, Mudanca, OndeEstava};
-use super::{Acervo, Imagem, Mosaico};
-use crate::image::Miniatura;
-use crate::motion::clock::{agora, parado};
-use crate::motion::playback::Marcha;
-use crate::selection::Selecao;
+use super::arrangement::Viewport;
+use super::motions::{Farewell, Ghost, Leaving, Transition, WhereItWas};
+use super::{ImageState, Mosaic, TileSource};
+use crate::image::Thumbnail;
+use crate::motion::clock::{now, still};
+use crate::motion::playback::Timeline;
+use crate::selection::Selection;
 
-const MAIOR_EXCLUSAO: usize = 12;
+const MAX_ANIMATED_REMOVALS: usize = 12;
 
-pub(super) struct Sobras {
-    imagens: HashMap<usize, Miniatura>,
-    onde_estava: OndeEstava,
+pub(super) struct Leftovers {
+    images: HashMap<usize, Thumbnail>,
+    where_it_was: WhereItWas,
 }
 
-impl Mosaico {
-    pub(super) fn formar(
+impl Mosaic {
+    pub(super) fn form(
         &mut self,
-        onde_estava: OndeEstava,
-        depois: Duration,
+        where_it_was: WhereItWas,
+        after: Duration,
         cx: &mut Context<Self>,
     ) {
-        let olhar = Olhar {
+        let viewport = Viewport {
             area: self.area,
-            rolagem: self.rolagem,
+            scroll: self.scroll_offset,
         };
-        self.mudanca = self
-            .arranjo
+        self.transition = self
+            .arrangement
             .take()
-            .filter(|_| !parado(cx))
-            .map(|antes| Mudanca {
-                antes,
-                olhar,
-                onde_estava,
-                desde: agora(cx) + depois,
+            .filter(|_| !still(cx))
+            .map(|before| Transition {
+                before,
+                viewport,
+                where_it_was,
+                since: now(cx) + after,
             });
     }
 
-    pub fn trocar_acervo(
+    pub fn set_source(
         &mut self,
-        acervo: Arc<dyn Acervo>,
-        janela: &mut Window,
+        source: Arc<dyn TileSource>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.soltar_distantes(&[], janela);
-        self.interromper();
-        self.receber(acervo, cx);
+        self.release_distant(&[], window);
+        self.interrupt();
+        self.receive(source, cx);
     }
 
-    fn receber(&mut self, acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) {
-        self.acervo = acervo;
-        self.lista += 1;
-        self.arranjo = None;
-        self.ancora = None;
-        self.espera = None;
-        self.laco = None;
-        self.apertado = None;
-        self.primeiro_visivel = None;
-        self.em_destaque = None;
-        self.vistos.clear();
-        self.chegadas.esquecer();
-        self.pousos.clear();
-        self.fila.clear();
-        self.trocar_selecao(Selecao::nenhuma(), cx);
+    fn receive(&mut self, source: Arc<dyn TileSource>, cx: &mut Context<Self>) {
+        self.source = source;
+        self.generation += 1;
+        self.arrangement = None;
+        self.anchor = None;
+        self.wait = None;
+        self.marquee = None;
+        self.pressed = None;
+        self.first_visible = None;
+        self.highlighted = None;
+        self.seen.clear();
+        self.arrivals.forget();
+        self.landings.clear();
+        self.queue.clear();
+        self.set_selection(Selection::none(), cx);
     }
 
-    fn guardar_imagens(&mut self, onde_estava: OndeEstava) {
-        let imagens = self
-            .imagens
+    fn keep_images(&mut self, where_it_was: WhereItWas) {
+        let images = self
+            .images
             .drain()
-            .filter_map(|(indice, imagem)| match imagem {
-                Imagem::Pronta(imagem) => Some((indice, imagem)),
-                Imagem::Abrindo { .. } | Imagem::Ausente => None,
+            .filter_map(|(index, image)| match image {
+                ImageState::Ready(image) => Some((index, image)),
+                ImageState::Opening { .. } | ImageState::Missing => None,
             })
             .collect();
-        self.sobras = Some(Sobras {
-            imagens,
-            onde_estava,
+        self.leftovers = Some(Leftovers {
+            images,
+            where_it_was,
         });
     }
 
-    pub fn rearrumar(
+    pub fn rearrange(
         &mut self,
-        acervo: Arc<dyn Acervo>,
-        onde_estava: impl Fn(usize) -> Option<usize> + 'static,
+        source: Arc<dyn TileSource>,
+        where_it_was: impl Fn(usize) -> Option<usize> + 'static,
         cx: &mut Context<Self>,
     ) {
-        let onde_estava: OndeEstava = Rc::new(onde_estava);
-        self.interromper();
-        self.guardar_imagens(Rc::clone(&onde_estava));
-        self.formar(onde_estava, Duration::ZERO, cx);
-        self.receber(acervo, cx);
+        let where_it_was: WhereItWas = Rc::new(where_it_was);
+        self.interrupt();
+        self.keep_images(Rc::clone(&where_it_was));
+        self.form(where_it_was, Duration::ZERO, cx);
+        self.receive(source, cx);
     }
 
-    pub fn excluir(
+    pub fn remove(
         &mut self,
-        excluidos: &Selecao,
-        acervo: Arc<dyn Acervo>,
+        removed: &Selection,
+        source: Arc<dyn TileSource>,
         cx: &mut Context<Self>,
     ) {
-        let anima = excluidos.quantos() <= MAIOR_EXCLUSAO && !parado(cx);
-        let saem = |mosaico: &Self, indice: usize| {
-            let novo = excluidos.sem_os_escolhidos(indice);
-            let quadro = mosaico.acervo.quadro(indice);
-            novo.is_none().then_some((Adeus::Desfiar, None, quadro.cor))
+        let animates = removed.len() <= MAX_ANIMATED_REMOVALS && !still(cx);
+        let leaving = |mosaic: &Self, index: usize| {
+            let new_index = removed.index_without_selected(index);
+            let tile = mosaic.source.tile(index);
+            new_index
+                .is_none()
+                .then_some((Farewell::Unravel, None, tile.color))
         };
-        let fantasmas = if anima {
-            self.despedir(saem)
+        let ghosts = if animates {
+            self.send_off(leaving)
         } else {
             Vec::new()
         };
-        let da_escolha = excluidos.clone();
-        let onde_estava: OndeEstava = Rc::new(move |novo| Some(da_escolha.onde_estava(novo)));
-        self.guardar_imagens(Rc::clone(&onde_estava));
-        self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
-            fantasmas,
-            marcha: Marcha::nova(duration::CONTENT, agora(cx)),
-            rolagem: self.rolagem,
-            esconde_os_novos: false,
+        let from_removed = removed.clone();
+        let where_it_was: WhereItWas =
+            Rc::new(move |new_index| Some(from_removed.where_it_was(new_index)));
+        self.keep_images(Rc::clone(&where_it_was));
+        self.leaving = (!ghosts.is_empty()).then(|| Leaving {
+            ghosts,
+            timeline: Timeline::new(duration::CONTENT, now(cx)),
+            scroll: self.scroll_offset,
+            hides_new: false,
         });
-        let espera = match self.despedida {
+        let wait = match self.leaving {
             Some(_) => duration::CONTENT,
             None => Duration::ZERO,
         };
-        self.formar(onde_estava, espera, cx);
-        if !anima {
-            self.mudanca = None;
+        self.form(where_it_was, wait, cx);
+        if !animates {
+            self.transition = None;
         }
-        self.receber(acervo, cx);
+        self.receive(source, cx);
     }
 
-    pub fn farejar(
+    pub fn highlight_matches(
         &mut self,
-        acervo: Arc<dyn Acervo>,
-        onde_estava: impl Fn(usize) -> Option<usize>,
+        source: Arc<dyn TileSource>,
+        where_it_was: impl Fn(usize) -> Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        let a_vista: HashSet<usize> = self.vistos.iter().map(|visto| visto.indice).collect();
-        let ficam: HashMap<usize, usize> = (0..acervo.total())
-            .filter_map(|novo| onde_estava(novo).map(|antigo| (antigo, novo)))
-            .filter(|(antigo, _)| a_vista.contains(antigo))
+        let in_view: HashSet<usize> = self.seen.iter().map(|seen_item| seen_item.index).collect();
+        let stay: HashMap<usize, usize> = (0..source.total())
+            .filter_map(|new_index| where_it_was(new_index).map(|old| (old, new_index)))
+            .filter(|(old, _)| in_view.contains(old))
             .collect();
-        let fantasmas = if parado(cx) {
+        let ghosts = if still(cx) {
             Vec::new()
         } else {
-            self.despedir(|mosaico, indice| {
-                let novo = ficam.get(&indice).copied();
-                let adeus = if novo.is_some() {
-                    Adeus::Ficar
+            self.send_off(|mosaic, index| {
+                let new_index = stay.get(&index).copied();
+                let farewell = if new_index.is_some() {
+                    Farewell::Stay
                 } else {
-                    Adeus::Cobrir
+                    Farewell::Cover
                 };
-                Some((adeus, novo, mosaico.acervo.quadro(indice).cor))
+                Some((farewell, new_index, mosaic.source.tile(index).color))
             })
         };
-        self.interromper();
-        let de_onde_vieram: HashMap<usize, usize> = ficam
+        self.interrupt();
+        let came_from: HashMap<usize, usize> = stay
             .into_iter()
-            .map(|(antigo, novo)| (novo, antigo))
+            .map(|(old, new_index)| (new_index, old))
             .collect();
-        self.guardar_imagens(Rc::new(move |novo| de_onde_vieram.get(&novo).copied()));
-        self.despedida = (!fantasmas.is_empty()).then(|| Despedida {
-            fantasmas,
-            marcha: Marcha::nova(duration::CONTENT, agora(cx)),
-            rolagem: 0.0,
-            esconde_os_novos: true,
+        self.keep_images(Rc::new(move |new_index| came_from.get(&new_index).copied()));
+        self.leaving = (!ghosts.is_empty()).then(|| Leaving {
+            ghosts,
+            timeline: Timeline::new(duration::CONTENT, now(cx)),
+            scroll: 0.0,
+            hides_new: true,
         });
-        self.receber(acervo, cx);
-        self.rolagem = 0.0;
+        self.receive(source, cx);
+        self.scroll_offset = 0.0;
     }
 
-    fn despedir(
+    fn send_off(
         &self,
-        decidir: impl Fn(&Self, usize) -> Option<(Adeus, Option<usize>, Color)>,
-    ) -> Vec<Fantasma> {
-        self.vistos
+        decide: impl Fn(&Self, usize) -> Option<(Farewell, Option<usize>, Color)>,
+    ) -> Vec<Ghost> {
+        self.seen
             .iter()
-            .filter_map(|visto| {
-                let (adeus, novo, cor) = decidir(self, visto.indice)?;
-                Some(Fantasma {
-                    foto: visto.foto,
-                    item: visto.item,
-                    cor,
-                    imagem: self.pronta(visto.indice),
-                    adeus,
-                    novo,
+            .filter_map(|seen_item| {
+                let (farewell, new_index, color) = decide(self, seen_item.index)?;
+                Some(Ghost {
+                    photo: seen_item.photo,
+                    item: seen_item.item,
+                    color,
+                    image: self.ready(seen_item.index),
+                    farewell,
+                    new_index,
                 })
             })
             .collect()
     }
 
-    fn interromper(&mut self) {
-        self.mudanca = None;
-        let fantasmas = self
-            .despedida
+    fn interrupt(&mut self) {
+        self.transition = None;
+        let ghosts = self
+            .leaving
             .take()
             .into_iter()
-            .flat_map(|despedida| despedida.fantasmas)
-            .filter_map(|fantasma| fantasma.imagem);
-        self.a_soltar.extend(fantasmas);
-        if let Some(sobras) = self.sobras.take() {
-            self.a_soltar.extend(sobras.imagens.into_values());
+            .flat_map(|leaving| leaving.ghosts)
+            .filter_map(|ghost| ghost.image);
+        self.to_release.extend(ghosts);
+        if let Some(leftovers) = self.leftovers.take() {
+            self.to_release.extend(leftovers.images.into_values());
         }
     }
 
-    pub(super) fn encerrar_movimentos(&mut self, cx: &Context<Self>) {
-        let agora = agora(cx);
-        self.pousos.retain(|_, marcha| !marcha.acabou(agora));
-        self.mudanca.take_if(|mudanca| mudanca.acabou(agora));
-        let despedida = self
-            .despedida
-            .take_if(|despedida| despedida.marcha.acabou(agora));
-        let fantasmas = despedida
+    pub(super) fn finish_motions(&mut self, cx: &Context<Self>) {
+        let now = now(cx);
+        self.landings.retain(|_, timeline| !timeline.finished(now));
+        self.transition
+            .take_if(|transition| transition.finished(now));
+        let leaving = self
+            .leaving
+            .take_if(|leaving| leaving.timeline.finished(now));
+        let ghosts = leaving
             .into_iter()
-            .flat_map(|despedida| despedida.fantasmas)
-            .filter_map(|fantasma| fantasma.imagem);
-        self.a_soltar.extend(fantasmas);
+            .flat_map(|leaving| leaving.ghosts)
+            .filter_map(|ghost| ghost.image);
+        self.to_release.extend(ghosts);
     }
 
-    fn placas_em_uso(&self) -> HashSet<ImageId> {
-        let prontas = self.imagens.values().filter_map(|imagem| match imagem {
-            Imagem::Pronta(imagem) => Some(imagem),
-            Imagem::Abrindo { .. } | Imagem::Ausente => None,
+    fn plates_in_use(&self) -> HashSet<ImageId> {
+        let ready = self.images.values().filter_map(|image| match image {
+            ImageState::Ready(image) => Some(image),
+            ImageState::Opening { .. } | ImageState::Missing => None,
         });
-        let se_despedindo = self
-            .despedida
+        let departing = self
+            .leaving
             .iter()
-            .flat_map(|despedida| &despedida.fantasmas)
-            .filter_map(|fantasma| fantasma.imagem.as_ref());
-        prontas
-            .chain(se_despedindo)
-            .map(|imagem| imagem.placa.id)
-            .collect()
+            .flat_map(|leaving| &leaving.ghosts)
+            .filter_map(|ghost| ghost.image.as_ref());
+        ready.chain(departing).map(|image| image.plate.id).collect()
     }
 
-    pub(super) fn aproveitar_sobras(&mut self, proximos: &[usize]) {
-        let Some(mut sobras) = self.sobras.take() else {
+    pub(super) fn reuse_leftovers(&mut self, nearby: &[usize]) {
+        let Some(mut leftovers) = self.leftovers.take() else {
             return;
         };
-        for novo in proximos {
-            let antigo = (sobras.onde_estava)(*novo);
-            if let Some(imagem) = antigo.and_then(|antigo| sobras.imagens.remove(&antigo)) {
-                self.imagens.insert(*novo, Imagem::Pronta(imagem));
+        for new_index in nearby {
+            let old = (leftovers.where_it_was)(*new_index);
+            if let Some(image) = old.and_then(|old| leftovers.images.remove(&old)) {
+                self.images.insert(*new_index, ImageState::Ready(image));
             }
         }
-        self.a_soltar.extend(sobras.imagens.into_values());
+        self.to_release.extend(leftovers.images.into_values());
     }
 
-    pub(super) fn soltar_sobras(&mut self, janela: &mut Window) {
-        if self.a_soltar.is_empty() {
+    pub(super) fn release_leftovers(&mut self, window: &mut Window) {
+        if self.to_release.is_empty() {
             return;
         }
-        let em_uso = self.placas_em_uso();
-        for imagem in self.a_soltar.drain(..) {
-            if !em_uso.contains(&imagem.placa.id) {
-                let _ja_saiu = janela.drop_image(imagem.placa);
+        let in_use = self.plates_in_use();
+        for image in self.to_release.drain(..) {
+            if !in_use.contains(&image.plate.id) {
+                let _already_gone = window.drop_image(image.plate);
             }
         }
     }

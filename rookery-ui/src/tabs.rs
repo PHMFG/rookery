@@ -7,71 +7,67 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::{Peca, Uso, parte};
-use crate::motion::background::{Fundo, Tons};
-use crate::motion::leap::Salto;
-use crate::segmented_control::{AoEscolher, com_setas};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::{Availability, ControlParts, part};
+use crate::motion::background::{Background, Tones};
+use crate::motion::leap::Leap;
+use crate::segmented_control::{OnChoose, with_arrows};
 
 #[derive(IntoElement)]
-pub struct Abas {
+pub struct Tabs {
     id: ElementId,
-    nome: SharedString,
-    escolhida: usize,
-    abas: Vec<SharedString>,
-    ao_escolher: Option<AoEscolher>,
+    name: SharedString,
+    selected: usize,
+    tabs: Vec<SharedString>,
+    on_choose: Option<OnChoose>,
 }
 
-impl Abas {
-    pub fn novas(
-        id: impl Into<ElementId>,
-        nome: impl Into<SharedString>,
-        escolhida: usize,
-    ) -> Self {
+impl Tabs {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, selected: usize) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            escolhida,
-            abas: Vec::new(),
-            ao_escolher: None,
+            name: name.into(),
+            selected,
+            tabs: Vec::new(),
+            on_choose: None,
         }
     }
 
-    pub fn aba(mut self, nome: impl Into<SharedString>) -> Self {
-        self.abas.push(nome.into());
+    pub fn tab(mut self, name: impl Into<SharedString>) -> Self {
+        self.tabs.push(name.into());
         self
     }
 
-    pub fn ao_escolher(mut self, acao: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.ao_escolher = Some(Rc::new(acao));
+    pub fn on_choose(mut self, action: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_choose = Some(Rc::new(action));
         self
     }
 }
 
-impl RenderOnce for Abas {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let total = self.abas.len();
-        let escolhida = self.escolhida;
-        let acao = self.ao_escolher;
-        let salto = Salto::da(parte(&self.id, "salto"), janela, cx);
-        let abas: Vec<_> = self
-            .abas
+impl RenderOnce for Tabs {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let total = self.tabs.len();
+        let selected = self.selected;
+        let action = self.on_choose;
+        let leap = Leap::of(part(&self.id, "salto"), window, cx);
+        let tabs: Vec<_> = self
+            .tabs
             .into_iter()
             .enumerate()
-            .map(|(indice, nome)| {
-                let ativa = indice == escolhida;
-                let (estilo, cor) = if ativa {
-                    (text::LABEL_MEDIUM, tema.text.strong)
+            .map(|(index, name)| {
+                let active = index == selected;
+                let (style, color) = if active {
+                    (text::LABEL_MEDIUM, theme.text.strong)
                 } else {
-                    (text::BODY_MEDIUM, tema.text.medium)
+                    (text::BODY_MEDIUM, theme.text.medium)
                 };
-                com_estilo(div(), estilo)
-                    .id(("aba", indice))
+                with_style(div(), style)
+                    .id(("aba", index))
                     .role(Role::Tab)
-                    .aria_label(nome.clone())
-                    .aria_selected(ativa)
-                    .aria_position_in_set(indice + 1)
+                    .aria_label(name.clone())
+                    .aria_selected(active)
+                    .aria_position_in_set(index + 1)
                     .aria_size_of_set(total)
                     .flex()
                     .flex_none()
@@ -79,39 +75,39 @@ impl RenderOnce for Abas {
                     .h(px(height::CONTROL))
                     .px(px(space::S12))
                     .relative()
-                    .text_color(tinta(cor))
+                    .text_color(to_hsla(color))
                     .whitespace_nowrap()
-                    .child(salto.medir_opcao(indice))
-                    .map(|peca| {
-                        if ativa {
-                            peca.aria_active_descendant()
+                    .child(leap.measure_option(index))
+                    .map(|element| {
+                        if active {
+                            element.aria_active_descendant()
                         } else {
-                            peca.child(Fundo::novo(
-                                ("hover", indice).into(),
+                            element.child(Background::new(
+                                ("hover", index).into(),
                                 radius::CONTROL,
-                                Tons {
-                                    hover: Some(tema.background.inset),
-                                    ..Tons::default()
+                                Tones {
+                                    hover: Some(theme.background.inset),
+                                    ..Tones::default()
                                 },
                             ))
                         }
                     })
-                    .child(nome)
-                    .when_some(acao.clone(), |peca, acao| {
-                        peca.on_click(move |_, janela, cx| acao(indice, janela, cx))
+                    .child(name)
+                    .when_some(action.clone(), |element, action| {
+                        element.on_click(move |_, window, cx| action(index, window, cx))
                     })
             })
             .collect();
-        Peca::nova(self.id, Role::TabList, self.nome, radius::CONTROL)
-            .montar(div(), &Uso::Livre, janela, cx)
+        ControlParts::new(self.id, Role::TabList, self.name, radius::CONTROL)
+            .build(div(), &Availability::Enabled, window, cx)
             .flex()
             .flex_none()
             .gap(px(space::S4))
             .rounded(px(radius::CONTROL))
-            .child(salto.marca(escolhida, radius::CONTROL, tema.background.control))
-            .children(abas)
-            .when_some(acao, |peca, acao| {
-                peca.on_key_down(com_setas(escolhida, total, acao))
+            .child(leap.mark(selected, radius::CONTROL, theme.background.control))
+            .children(tabs)
+            .when_some(action, |element, action| {
+                element.on_key_down(with_arrows(selected, total, action))
             })
     }
 }

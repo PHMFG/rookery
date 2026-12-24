@@ -3,9 +3,8 @@ use gpui::{
 };
 use rookery_tokens::{Color, text};
 use rookery_ui::{
-    AmostraDeCor, AreaDeSoltar, BarraDeRolagem, Botao, BotaoDeIcone, CartaoDeItem, CartaoEmEspera,
-    ComTema, Divisor, Estado, Etiqueta, Icone, Paleta, Progresso, Propriedade, Rolagem, Texto,
-    Vazio,
+    Button, ColorSwatch, Divider, DropArea, EmptyState, Icon, IconButton, ItemCard, Label, Palette,
+    PlaceholderCard, ProgressBar, PropertyRow, ScrollBar, ScrollMetrics, State, TagChip, ThemeExt,
 };
 
 use super::{com_largura, grupo, linha};
@@ -22,25 +21,25 @@ struct Frases;
 
 impl RenderOnce for Frases {
     fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
+        let tema = cx.theme();
         let frase = "Uma foto da gralha-azul no alto da araucária, de manhã";
         div()
             .flex()
             .flex_col()
-            .child(Texto::novo("Título", text::TITLE_MEDIUM))
+            .child(Label::new("Título", text::TITLE_MEDIUM))
             .child(
-                Texto::novo(frase, text::BODY_MEDIUM)
+                Label::new(frase, text::BODY_MEDIUM)
                     .id("cortada")
-                    .cortado(),
+                    .truncated(),
             )
             .child(
-                Texto::novo(frase, text::BODY_MEDIUM)
+                Label::new(frase, text::BODY_MEDIUM)
                     .id("no-meio")
-                    .cor(tema.text.medium)
-                    .cortado_no_meio(),
+                    .color(tema.text.medium)
+                    .truncated_middle(),
             )
-            .child(Divisor)
-            .child(Texto::novo("Rótulo", text::LABEL_SMALL).cor(tema.text.weak))
+            .child(Divider)
+            .child(Label::new("Rótulo", text::LABEL_SMALL).color(tema.text.weak))
     }
 }
 
@@ -65,25 +64,25 @@ pub(super) fn esperas_e_vazio() -> impl IntoElement {
 
 fn etiquetas() -> Vec<AnyElement> {
     vec![
-        Etiqueta::nova("parada", "JPG").into_any_element(),
-        Etiqueta::nova("filtro", "azul")
-            .ao_clicar(|_, _, _| {})
+        TagChip::new("parada", "JPG").into_any_element(),
+        TagChip::new("filtro", "azul")
+            .on_click(|_, _, _| {})
             .into_any_element(),
-        Etiqueta::nova("ligada", "aves")
-            .estado(Estado::Ativo)
-            .ao_clicar(|_, _, _| {})
+        TagChip::new("ligada", "aves")
+            .state(State::Active)
+            .on_click(|_, _, _| {})
             .into_any_element(),
-        Etiqueta::nova("removivel", "Pantanal")
-            .ao_remover(|_, _| {})
+        TagChip::new("removivel", "Pantanal")
+            .on_remove(|_, _| {})
             .into_any_element(),
     ]
 }
 
 fn propriedades() -> impl IntoElement {
     div()
-        .child(Propriedade::nova("medidas", "Medidas", "4032 × 3024"))
-        .child(Propriedade::nova("tamanho", "Tamanho", "3,2 MB"))
-        .child(Propriedade::nova(
+        .child(PropertyRow::new("medidas", "Medidas", "4032 × 3024"))
+        .child(PropertyRow::new("tamanho", "Tamanho", "3,2 MB"))
+        .child(PropertyRow::new(
             "origem",
             "Origem",
             "gralha-azul-no-alto-da-araucaria.heic",
@@ -93,30 +92,30 @@ fn propriedades() -> impl IntoElement {
 fn cores() -> Vec<AnyElement> {
     let paleta = [0x3A5F8A, 0x9CC4E4, 0xB08A3C, 0xE8C9A8, 0x4F7A4A, 0x101010].map(Color::hex);
     vec![
-        AmostraDeCor::nova("azul", paleta[0]).into_any_element(),
-        AmostraDeCor::nova("preta", paleta[5]).into_any_element(),
-        com_largura(Paleta::nova("paleta", paleta)),
+        ColorSwatch::new("azul", paleta[0]).into_any_element(),
+        ColorSwatch::new("preta", paleta[5]).into_any_element(),
+        com_largura(Palette::new("paleta", paleta)),
     ]
 }
 
 fn esperas() -> Vec<AnyElement> {
     vec![
-        com_largura(CartaoEmEspera::novo("um", ALTURA_DA_FOTO).dizer("Procurando")),
-        com_largura(CartaoEmEspera::novo("dois", ALTURA_DA_FOTO)),
+        com_largura(PlaceholderCard::new("um", ALTURA_DA_FOTO).describe("Procurando")),
+        com_largura(PlaceholderCard::new("dois", ALTURA_DA_FOTO)),
     ]
 }
 
 fn rolagem() -> AnyElement {
-    let rolagem = Rolagem {
-        posicao: 40.0,
-        visivel: f64::from(ALTURA_DA_FOTO),
+    let rolagem = ScrollMetrics {
+        position: 40.0,
+        visible: f64::from(ALTURA_DA_FOTO),
         total: 3.0 * f64::from(ALTURA_DA_FOTO),
     };
     let lugar = div()
         .relative()
         .h(px(ALTURA_DA_FOTO))
         .child(Foto::nova(GRALHA_AZUL, ALTURA_DA_FOTO))
-        .child(BarraDeRolagem::nova("barra", rolagem));
+        .child(ScrollBar::new("barra", rolagem));
     com_largura(lugar)
 }
 
@@ -126,33 +125,33 @@ fn progressos() -> Vec<AnyElement> {
         .enumerate()
         .map(|(indice, fracao)| {
             let nome = SharedString::from(format!("Exemplo {indice}"));
-            Progresso::novo(("progresso", indice), nome, fracao).into_any_element()
+            ProgressBar::new(("progresso", indice), nome, fracao).into_any_element()
         })
         .collect()
 }
 
 fn cartoes() -> Vec<AnyElement> {
-    let acoes = |cartao: CartaoDeItem| {
+    let acoes = |cartao: ItemCard| {
         cartao
-            .acao(BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito"))
-            .acao(BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações"))
+            .action(IconButton::new("favorito", Icon::Star, "Favorito"))
+            .action(IconButton::new("mais", Icon::Options, "Mais ações"))
     };
     vec![
-        com_largura(acoes(CartaoDeItem::novo(
+        com_largura(acoes(ItemCard::new(
             "comum",
             "gralha-azul",
             "JPG",
             Foto::nova(GRALHA_AZUL, ALTURA_DA_FOTO),
         ))),
         com_largura(acoes(
-            CartaoDeItem::novo(
+            ItemCard::new(
                 "escolhido",
                 "tuiuiú no Pantanal",
                 "MP4",
                 Foto::nova(TUIUIU, ALTURA_DA_FOTO),
             )
-            .selo("0:42")
-            .estado(Estado::Ativo),
+            .badge("0:42")
+            .state(State::Active),
         )),
     ]
 }
@@ -162,15 +161,15 @@ fn area() -> AnyElement {
         .w_full()
         .h(px(ALTURA_DA_AREA))
         .child(
-            AreaDeSoltar::nova("area", "Soltar arquivos")
-                .ao_soltar(|_, _, _| {})
+            DropArea::new("area", "Soltar arquivos")
+                .on_drop(|_, _, _| {})
                 .child(
-                    Vazio::novo(
-                        Icone::Importar,
+                    EmptyState::new(
+                        Icon::Import,
                         "Nenhum arquivo ainda",
                         "Solte um arquivo aqui ou escolha uma pasta.",
                     )
-                    .acao(Botao::novo("escolher", "Escolher pasta")),
+                    .action(Button::new("escolher", "Escolher pasta")),
                 ),
         )
         .into_any_element()

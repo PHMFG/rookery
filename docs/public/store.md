@@ -10,7 +10,7 @@ Uma biblioteca é uma pasta:
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
 
-`Library` grava. `Reader` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `Acervo` do mosaico, põe o `Reader` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
+`Library` grava. `Reader` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `TileSource` do mosaico, põe o `Reader` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
 
 # Abrir
 

@@ -1,114 +1,114 @@
 use rookery_tokens::Curve;
 
-const MAIOR_PASSAGEM: f32 = 12.0;
-const PASSOS_DE_BUSCA: usize = 24;
+const MAX_OVERSHOOT: f32 = 12.0;
+const SEARCH_STEPS: usize = 24;
 
-pub(crate) fn andado(curva: Curve, tempo: f32) -> f32 {
-    if tempo <= 0.0 {
+pub(crate) fn progress(curve: Curve, time: f32) -> f32 {
+    if time <= 0.0 {
         return 0.0;
     }
-    if tempo >= 1.0 {
+    if time >= 1.0 {
         return 1.0;
     }
-    let (mut menor, mut maior) = (0.0, 1.0);
-    for _ in 0..PASSOS_DE_BUSCA {
-        let meio = (menor + maior) / 2.0;
-        if no_eixo(curva.x1, curva.x2, meio) < tempo {
-            menor = meio;
+    let (mut smallest, mut largest) = (0.0, 1.0);
+    for _ in 0..SEARCH_STEPS {
+        let middle = (smallest + largest) / 2.0;
+        if on_axis(curve.x1, curve.x2, middle) < time {
+            smallest = middle;
         } else {
-            maior = meio;
+            largest = middle;
         }
     }
-    no_eixo(curva.y1, curva.y2, (menor + maior) / 2.0)
+    on_axis(curve.y1, curve.y2, (smallest + largest) / 2.0)
 }
 
-fn no_eixo(primeiro: f32, segundo: f32, ponto: f32) -> f32 {
-    let falta = 1.0 - ponto;
-    3.0 * falta * falta * ponto * primeiro
-        + 3.0 * falta * ponto * ponto * segundo
-        + ponto * ponto * ponto
+fn on_axis(first: f32, second: f32, point: f32) -> f32 {
+    let missing = 1.0 - point;
+    3.0 * missing * missing * point * first
+        + 3.0 * missing * point * point * second
+        + point * point * point
 }
 
-pub(crate) fn entre(inicio: f32, fim: f32, andado: f32) -> f32 {
-    let percurso = fim - inicio;
-    if andado <= 1.0 {
-        return inicio + percurso * andado;
+pub(crate) fn between(start: f32, end: f32, progress: f32) -> f32 {
+    let route = end - start;
+    if progress <= 1.0 {
+        return start + route * progress;
     }
-    let passagem = ((andado - 1.0) * percurso.abs()).min(MAIOR_PASSAGEM);
-    fim + passagem * percurso.signum()
+    let crossfade = ((progress - 1.0) * route.abs()).min(MAX_OVERSHOOT);
+    end + crossfade * route.signum()
 }
 
-pub(crate) fn trecho(tempo: f32, comeco: f32, fim: f32) -> f32 {
-    ((tempo - comeco) / (fim - comeco)).clamp(0.0, 1.0)
+pub(crate) fn span(time: f32, start: f32, end: f32) -> f32 {
+    ((time - start) / (end - start)).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use rookery_tokens::curve;
 
     use super::*;
 
-    fn pontos(curva: Curve) -> Vec<f32> {
+    fn points(curve: Curve) -> Vec<f32> {
         (0..=100)
-            .map(|parte| andado(curva, parte as f32 / 100.0))
+            .map(|part| progress(curve, part as f32 / 100.0))
             .collect()
     }
 
-    fn maior(curva: Curve) -> f32 {
-        pontos(curva).into_iter().fold(0.0, f32::max)
+    fn largest(curve: Curve) -> f32 {
+        points(curve).into_iter().fold(0.0, f32::max)
     }
 
     #[test]
-    fn toda_curva_sai_do_zero_e_chega_ao_um() {
-        for curva in [
+    fn every_curve_starts_at_zero_and_reaches_one() {
+        for curve in [
             curve::S,
             curve::EASE_OUT,
             curve::EASE_IN,
             curve::SPRING,
             curve::SPRING_SHORT,
         ] {
-            assert_eq!((andado(curva, 0.0), andado(curva, 1.0)), (0.0, 1.0));
-            assert_eq!((andado(curva, -1.0), andado(curva, 9.0)), (0.0, 1.0));
+            assert_eq!((progress(curve, 0.0), progress(curve, 1.0)), (0.0, 1.0));
+            assert_eq!((progress(curve, -1.0), progress(curve, 9.0)), (0.0, 1.0));
         }
     }
 
     #[test]
-    fn freada_corre_no_comeco_e_arrancada_corre_no_fim() {
-        assert!(andado(curve::EASE_OUT, 0.25) > 0.6);
-        assert!(andado(curve::EASE_IN, 0.75) < 0.4);
-        assert!((andado(curve::S, 0.5) - 0.6).abs() < 0.12);
+    fn ease_out_runs_at_the_start_and_ease_in_at_the_end() {
+        assert!(progress(curve::EASE_OUT, 0.25) > 0.6);
+        assert!(progress(curve::EASE_IN, 0.75) < 0.4);
+        assert!((progress(curve::S, 0.5) - 0.6).abs() < 0.12);
     }
 
     #[test]
-    fn so_as_molas_passam_do_ponto_e_passam_uma_vez() {
-        for curva in [curve::S, curve::EASE_OUT, curve::EASE_IN] {
-            assert!(maior(curva) <= 1.0);
-            assert!(pontos(curva).is_sorted());
+    fn only_springs_overshoot_and_they_overshoot_once() {
+        for curve in [curve::S, curve::EASE_OUT, curve::EASE_IN] {
+            assert!(largest(curve) <= 1.0);
+            assert!(points(curve).is_sorted());
         }
-        assert!((maior(curve::SPRING) - 1.08).abs() < 0.01);
-        assert!((maior(curve::SPRING_SHORT) - 1.03).abs() < 0.015);
-        for curva in [curve::SPRING, curve::SPRING_SHORT] {
-            let pontos = pontos(curva);
-            let viradas = pontos
+        assert!((largest(curve::SPRING) - 1.08).abs() < 0.01);
+        assert!((largest(curve::SPRING_SHORT) - 1.03).abs() < 0.015);
+        for curve in [curve::SPRING, curve::SPRING_SHORT] {
+            let points = points(curve);
+            let turns = points
                 .windows(3)
-                .filter(|trio| trio[1] > trio[0] && trio[1] >= trio[2])
+                .filter(|triple| triple[1] > triple[0] && triple[1] >= triple[2])
                 .count();
-            assert_eq!(viradas, 1);
+            assert_eq!(turns, 1);
         }
     }
 
     #[test]
-    fn percurso_longo_passa_no_maximo_doze() {
-        assert_eq!(entre(0.0, 100.0, 1.08).round(), 108.0);
-        assert_eq!(entre(0.0, 1000.0, 1.08), 1012.0);
-        assert_eq!(entre(1000.0, 0.0, 1.08), -12.0);
-        assert_eq!(entre(10.0, 20.0, 0.5), 15.0);
+    fn long_route_overshoots_by_twelve_at_most() {
+        assert_eq!(between(0.0, 100.0, 1.08).round(), 108.0);
+        assert_eq!(between(0.0, 1000.0, 1.08), 1012.0);
+        assert_eq!(between(1000.0, 0.0, 1.08), -12.0);
+        assert_eq!(between(10.0, 20.0, 0.5), 15.0);
     }
 
     #[test]
-    fn trecho_conta_so_a_parte_dele() {
-        assert_eq!(trecho(0.1, 0.2, 0.6), 0.0);
-        assert!((trecho(0.4, 0.2, 0.6) - 0.5).abs() < 0.001);
-        assert_eq!(trecho(0.9, 0.2, 0.6), 1.0);
+    fn span_counts_only_its_own_part() {
+        assert_eq!(span(0.1, 0.2, 0.6), 0.0);
+        assert!((span(0.4, 0.2, 0.6) - 0.5).abs() < 0.001);
+        assert_eq!(span(0.9, 0.2, 0.6), 1.0);
     }
 }

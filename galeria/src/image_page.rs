@@ -5,7 +5,8 @@ use gpui::{
 use image::{Rgb, RgbImage};
 use rookery_tokens::{Color, height, radius, space, text};
 use rookery_ui::{
-    Botao, ComTema, Dica, EventoDoVisor, Foto, PontoDaImagem, Preso, Texto, Visor, tinta,
+    Attached, Button, ImagePoint, ImageViewer, Label, Photo, ThemeExt, Tooltip, ViewerEvent,
+    to_hsla,
 };
 
 const CEU: Color = Color::hex(0xE8C9A8);
@@ -13,13 +14,13 @@ const MORRO: Color = Color::hex(0x8A5A3A);
 const SOL: Color = Color::hex(0x6A4A7A);
 const MEDIDA: (u32, u32) = (3000, 2000);
 const LARGURA_DO_ZOOM: f32 = 96.0;
-const PRIMEIRAS: [PontoDaImagem; 2] = [
-    PontoDaImagem { x: 0.6, y: 0.478 },
-    PontoDaImagem { x: 0.33, y: 0.389 },
+const PRIMEIRAS: [ImagePoint; 2] = [
+    ImagePoint { x: 0.6, y: 0.478 },
+    ImagePoint { x: 0.33, y: 0.389 },
 ];
 
 pub(crate) struct Imagem {
-    pub visor: Entity<Visor>,
+    pub visor: Entity<ImageViewer>,
     anotando: bool,
 }
 
@@ -28,23 +29,23 @@ impl Imagem {
         let marcas = cx.new(|_| PRIMEIRAS.to_vec());
         let presas = marcas.clone();
         let visor = cx.new(|cx| {
-            let mut visor = Visor::novo(cx).prender(move |cx| {
+            let mut visor = ImageViewer::new(cx).attach(move |cx| {
                 let pontos = presas.read(cx).clone();
                 pontos
                     .into_iter()
                     .enumerate()
-                    .map(|(indice, ponto)| Preso::novo(ponto, marca(indice + 1, cx)))
+                    .map(|(indice, ponto)| Attached::new(ponto, marca(indice + 1, cx)))
                     .collect()
             });
             let proporcao = MEDIDA.1 as f32 / MEDIDA.0 as f32;
-            let foto = Foto::nova("tuiuiu-no-ninho.png", MORRO, Bounds::default(), proporcao);
+            let foto = Photo::new("tuiuiu-no-ninho.png", MORRO, Bounds::default(), proporcao);
             let (largura, altura) = MEDIDA;
-            visor.mostrar(foto, move || Some(paisagem(largura, altura).into()), cx);
+            visor.show(foto, move || Some(paisagem(largura, altura).into()), cx);
             visor
         });
         cx.observe(&visor, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&visor, move |imagem, visor, evento, cx| {
-            if let EventoDoVisor::Clicou(ponto) = evento
+            if let ViewerEvent::Clicked(ponto) = evento
                 && std::mem::take(&mut imagem.anotando)
             {
                 marcas.update(cx, |marcas, _| marcas.push(*ponto));
@@ -80,23 +81,23 @@ fn cor_em(x: f32, y: f32) -> Color {
 }
 
 fn marca(numero: usize, cx: &App) -> impl IntoElement {
-    let tema = cx.tema();
+    let tema = cx.theme();
     let nome = format!("Anotação {numero}");
     div()
         .id(("anotacao", numero))
         .role(Role::Button)
         .aria_label(nome.clone())
-        .tooltip(Dica::nova(nome).ao_passar())
+        .tooltip(Tooltip::new(nome).on_hover())
         .flex()
         .items_center()
         .justify_center()
         .size(px(height::CHIP))
         .rounded(px(radius::CELL))
-        .bg(tinta(tema.accent))
+        .bg(to_hsla(tema.accent))
         .child(
-            Texto::novo(numero.to_string(), text::LABEL_SMALL)
-                .cor(tema.on_accent)
-                .mudo(),
+            Label::new(numero.to_string(), text::LABEL_SMALL)
+                .color(tema.on_accent)
+                .silent(),
         )
 }
 
@@ -107,7 +108,7 @@ impl Render for Imagem {
         } else {
             "Pinça, clique duplo, ⌘0 e ⌘9 mudam o zoom."
         };
-        let anotar = Botao::novo("anotar", "Anotar").ao_clicar(cx.listener(|imagem, _, _, cx| {
+        let anotar = Button::new("anotar", "Anotar").on_click(cx.listener(|imagem, _, _, cx| {
             imagem.anotando = true;
             cx.notify();
         }));
@@ -124,7 +125,7 @@ impl Render for Imagem {
                     .items_center()
                     .justify_between()
                     .gap(px(space::S12))
-                    .child(Texto::novo(recado, text::LABEL_SMALL).cor(cx.tema().text.weak))
+                    .child(Label::new(recado, text::LABEL_SMALL).color(cx.theme().text.weak))
                     .child(
                         div()
                             .flex()
@@ -135,7 +136,7 @@ impl Render for Imagem {
                             .child(
                                 div()
                                     .w(px(LARGURA_DO_ZOOM))
-                                    .child(Visor::deslizante(&self.visor, cx)),
+                                    .child(ImageViewer::zoom_slider(&self.visor, cx)),
                             ),
                     ),
             )

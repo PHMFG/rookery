@@ -1,87 +1,87 @@
 use std::f32::consts::TAU;
 
-pub(crate) const AVES: usize = 150;
+pub(crate) const BIRDS: usize = 150;
 
-const ANGULO_DE_OURO: f32 = 0.618_034;
-const FOLEGO: f32 = 0.06;
-const ATRASO: f32 = 0.09;
+const GOLDEN_ANGLE: f32 = 0.618_034;
+const BREATH: f32 = 0.06;
+const LAG: f32 = 0.09;
 
-fn passo(volta: f32) -> f32 {
-    TAU * (volta + FOLEGO * (2.0 * TAU * volta).sin())
+fn step(lap: f32) -> f32 {
+    TAU * (lap + BREATH * (2.0 * TAU * lap).sin())
 }
 
-fn centro(volta: f32) -> (f32, f32) {
-    let angulo = passo(volta);
-    (0.46 * angulo.sin(), 0.30 * (2.0 * angulo + 0.6).sin())
+fn center(lap: f32) -> (f32, f32) {
+    let angle = step(lap);
+    (0.46 * angle.sin(), 0.30 * (2.0 * angle + 0.6).sin())
 }
 
-pub(crate) fn sorte(ave: usize) -> f32 {
-    (ave as f32 * ANGULO_DE_OURO).fract()
+pub(crate) fn jitter(bird: usize) -> f32 {
+    (bird as f32 * GOLDEN_ANGLE).fract()
 }
 
-pub(crate) fn ave(ave: usize, volta: f32, abertura: f32) -> (f32, f32) {
-    let longe = ((ave as f32 + 0.5) / AVES as f32).sqrt();
-    let (x, y) = centro(volta - ATRASO * longe * sorte(ave * 7 + 3));
-    let angulo = passo(volta);
-    let giro = TAU * ave as f32 * ANGULO_DE_OURO + angulo;
-    let aperto = 0.30 + 0.08 * (2.0 * angulo).sin();
-    let raio = longe * (aperto + abertura * 2.2);
-    let achatado = 0.75 + 0.2 * (angulo + 1.0).cos();
+pub(crate) fn bird(bird: usize, lap: f32, opening: f32) -> (f32, f32) {
+    let far = ((bird as f32 + 0.5) / BIRDS as f32).sqrt();
+    let (x, y) = center(lap - LAG * far * jitter(bird * 7 + 3));
+    let angle = step(lap);
+    let rotation = TAU * bird as f32 * GOLDEN_ANGLE + angle;
+    let squeeze = 0.30 + 0.08 * (2.0 * angle).sin();
+    let radius = far * (squeeze + opening * 2.2);
+    let flattened = 0.75 + 0.2 * (angle + 1.0).cos();
     (
-        x * (1.0 - abertura) + raio * giro.cos(),
-        y * (1.0 - abertura) + raio * giro.sin() * achatado,
+        x * (1.0 - opening) + radius * rotation.cos(),
+        y * (1.0 - opening) + radius * rotation.sin() * flattened,
     )
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn longe((ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
+    fn far((ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
         (ax - bx).hypot(ay - by)
     }
 
     #[test]
-    fn a_volta_termina_onde_comecou() {
-        for numero in 0..AVES {
-            assert!(longe(ave(numero, 0.0, 0.0), ave(numero, 1.0, 0.0)) < 0.001);
+    fn the_lap_ends_where_it_started() {
+        for number in 0..BIRDS {
+            assert!(far(bird(number, 0.0, 0.0), bird(number, 1.0, 0.0)) < 0.001);
         }
     }
 
     #[test]
-    fn o_bando_voa_junto_e_dentro_do_cartao() {
-        for parte in 0..84 {
-            let volta = parte as f32 / 84.0;
-            for numero in 0..AVES {
-                let (x, y) = ave(numero, volta, 0.0);
-                assert!(x.abs() < 0.95 && y.abs() < 0.95, "{numero} em {volta}");
+    fn flock_flies_together_and_inside_the_card() {
+        for part in 0..84 {
+            let lap = part as f32 / 84.0;
+            for number in 0..BIRDS {
+                let (x, y) = bird(number, lap, 0.0);
+                assert!(x.abs() < 0.95 && y.abs() < 0.95, "{number} em {lap}");
             }
         }
     }
 
     #[test]
-    fn acelera_e_desacelera_duas_vezes_sem_parar() {
-        let velocidades: Vec<f32> = (0..84)
-            .map(|parte| passo((parte + 1) as f32 / 84.0) - passo(parte as f32 / 84.0))
+    fn speeds_up_and_slows_down_twice_without_stopping() {
+        let speeds: Vec<f32> = (0..84)
+            .map(|part| step((part + 1) as f32 / 84.0) - step(part as f32 / 84.0))
             .collect();
-        assert!(velocidades.iter().all(|velocidade| *velocidade > 0.0));
-        let picos = (0..84)
-            .filter(|parte| {
-                let em = |indice: usize| velocidades[indice % 84];
-                em(*parte) > em(parte + 83) && em(*parte) >= em(parte + 1)
+        assert!(speeds.iter().all(|speed| *speed > 0.0));
+        let peaks = (0..84)
+            .filter(|part| {
+                let at = |index: usize| speeds[index % 84];
+                at(*part) > at(part + 83) && at(*part) >= at(part + 1)
             })
             .count();
-        assert_eq!(picos, 2);
+        assert_eq!(peaks, 2);
     }
 
     #[test]
-    fn no_fim_o_bando_se_abre() {
-        let media = |abertura| {
-            (0..AVES)
-                .map(|numero| longe(ave(numero, 0.3, abertura), (0.0, 0.0)))
+    fn at_the_end_the_flock_opens_up() {
+        let average = |opening| {
+            (0..BIRDS)
+                .map(|number| far(bird(number, 0.3, opening), (0.0, 0.0)))
                 .sum::<f32>()
-                / AVES as f32
+                / BIRDS as f32
         };
-        assert!(media(1.0) > 2.0 * media(0.0));
+        assert!(average(1.0) > 2.0 * average(0.0));
     }
 }

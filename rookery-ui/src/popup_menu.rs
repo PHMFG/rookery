@@ -12,706 +12,701 @@ use gpui::{
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::{Estado, Uso, desativar};
-use crate::divider::{Divisor, TituloDeGrupo};
-use crate::icon::Icone;
-use crate::keyboard::{Fechar, Sentido, vizinho};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::background::{Fundo, Tons};
-use crate::motion::clip::Recorte;
-use crate::motion::clock::agora;
-use crate::motion::entrance::{Tardio, surgir};
-use crate::scroll_bar::{BarraDeRolagem, alca_de_rolagem};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::{Availability, State, disable};
+use crate::divider::{Divider, GroupTitle};
+use crate::icon::Icon;
+use crate::keyboard::{Close, Direction, neighbor};
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::background::{Background, Tones};
+use crate::motion::clip::Clip;
+use crate::motion::clock::now;
+use crate::motion::entrance::{Delayed, fade_in};
+use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
-use crate::unfold::{Desdobra, superficie};
+use crate::unfold::{Unfold, surface};
 
-use leaving::{Lista, LugarNaTela, Saida};
+use leaving::{Exit, List, ScreenPlace};
 
-type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
+type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Natureza {
+pub enum Intent {
     #[default]
-    Comum,
-    Apagar,
+    Normal,
+    Destructive,
 }
 
 #[derive(Clone)]
-enum Efeito {
-    Nada,
-    Agir(Acao),
-    Abrir(Rc<[Entrada]>),
+enum Effect {
+    Nothing,
+    Act(Callback),
+    OpenRequest(Rc<[MenuEntry]>),
 }
 
 #[derive(Clone)]
-pub struct ItemDeMenu {
-    rotulo: SharedString,
-    icone: Option<Icone>,
-    atalho: Option<SharedString>,
-    natureza: Natureza,
-    marca: Option<Estado>,
-    uso: Uso,
-    efeito: Efeito,
+pub struct MenuCommand {
+    label: SharedString,
+    icon: Option<Icon>,
+    shortcut: Option<SharedString>,
+    intent: Intent,
+    checked: Option<State>,
+    availability: Availability,
+    effect: Effect,
 }
 
 #[derive(Clone)]
-pub enum Entrada {
-    Item(ItemDeMenu),
-    Grupo(SharedString),
-    Divisor,
+pub enum MenuEntry {
+    Command(MenuCommand),
+    Group(SharedString),
+    Divider,
 }
 
-impl From<ItemDeMenu> for Entrada {
-    fn from(item: ItemDeMenu) -> Self {
-        Self::Item(item)
+impl From<MenuCommand> for MenuEntry {
+    fn from(item: MenuCommand) -> Self {
+        Self::Command(item)
     }
 }
 
-impl Entrada {
-    fn item(&self) -> Option<&ItemDeMenu> {
+impl MenuEntry {
+    fn item(&self) -> Option<&MenuCommand> {
         match self {
-            Self::Item(item) if item.uso.livre() => Some(item),
-            Self::Item(_) | Self::Grupo(_) | Self::Divisor => None,
+            Self::Command(item) if item.availability.is_enabled() => Some(item),
+            Self::Command(_) | Self::Group(_) | Self::Divider => None,
         }
     }
 }
 
-impl ItemDeMenu {
-    pub fn novo(rotulo: impl Into<SharedString>) -> Self {
+impl MenuCommand {
+    pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
-            rotulo: rotulo.into(),
-            icone: None,
-            atalho: None,
-            natureza: Natureza::Comum,
-            marca: None,
-            uso: Uso::Livre,
-            efeito: Efeito::Nada,
+            label: label.into(),
+            icon: None,
+            shortcut: None,
+            intent: Intent::Normal,
+            checked: None,
+            availability: Availability::Enabled,
+            effect: Effect::Nothing,
         }
     }
 
-    pub fn icone(mut self, icone: Icone) -> Self {
-        self.icone = Some(icone);
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self {
-        self.atalho = Some(atalho.into());
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(shortcut.into());
         self
     }
 
-    pub fn natureza(mut self, natureza: Natureza) -> Self {
-        self.natureza = natureza;
+    pub fn intent(mut self, intent: Intent) -> Self {
+        self.intent = intent;
         self
     }
 
-    pub fn marcado(mut self, estado: Estado) -> Self {
-        self.marca = Some(estado);
+    pub fn checked(mut self, state: State) -> Self {
+        self.checked = Some(state);
         self
     }
 
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
-        self.uso = Uso::Desativado(motivo.into());
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.availability = Availability::Disabled(reason.into());
         self
     }
 
-    pub fn ao_escolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.efeito = Efeito::Agir(Rc::new(acao));
+    pub fn on_choose(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.effect = Effect::Act(Rc::new(action));
         self
     }
 
-    pub fn submenu(mut self, entradas: impl IntoIterator<Item = Entrada>) -> Self {
-        self.efeito = Efeito::Abrir(entradas.into_iter().collect());
+    pub fn submenu(mut self, entries: impl IntoIterator<Item = MenuEntry>) -> Self {
+        self.effect = Effect::OpenRequest(entries.into_iter().collect());
         self
     }
 
-    fn filhas(&self) -> Option<&Rc<[Entrada]>> {
-        match &self.efeito {
-            Efeito::Abrir(entradas) => Some(entradas),
-            Efeito::Nada | Efeito::Agir(_) => None,
+    fn children(&self) -> Option<&Rc<[MenuEntry]>> {
+        match &self.effect {
+            Effect::OpenRequest(entries) => Some(entries),
+            Effect::Nothing | Effect::Act(_) => None,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Nivel {
-    Primeiro,
+enum Level {
+    First,
     Submenu,
 }
 
 #[derive(Default)]
 struct Submenu {
-    destaque: Option<usize>,
-    lugar: LugarNaTela,
+    highlight: Option<usize>,
+    place: ScreenPlace,
 }
 
-struct Linha {
-    nivel: Nivel,
-    indice: usize,
-    destaque: Estado,
-    andado: f32,
+struct Row {
+    level: Level,
+    index: usize,
+    highlight: State,
+    progress: f32,
 }
 
-struct Aberto {
-    posicao: Posicao,
-    destaque: Option<usize>,
+struct OpenState {
+    position: Placement,
+    highlight: Option<usize>,
     submenu: Option<Submenu>,
-    antes: Option<FocusHandle>,
-    desdobra: Desdobra,
-    lugar: LugarNaTela,
+    before: Option<FocusHandle>,
+    unfold: Unfold,
+    place: ScreenPlace,
 }
 
 #[derive(Default)]
-enum Fase {
+enum Phase {
     #[default]
-    Fechado,
-    Aberto(Aberto),
-    Saindo(Saida),
+    Closed,
+    Open(OpenState),
+    Leaving(Exit),
 }
 
-impl Fase {
-    fn aberto(&self) -> Option<&Aberto> {
+impl Phase {
+    fn is_open(&self) -> Option<&OpenState> {
         match self {
-            Self::Aberto(aberto) => Some(aberto),
-            Self::Fechado | Self::Saindo(_) => None,
+            Self::Open(is_open) => Some(is_open),
+            Self::Closed | Self::Leaving(_) => None,
         }
     }
 
-    fn aberto_mut(&mut self) -> Option<&mut Aberto> {
+    fn open_state_mut(&mut self) -> Option<&mut OpenState> {
         match self {
-            Self::Aberto(aberto) => Some(aberto),
-            Self::Fechado | Self::Saindo(_) => None,
+            Self::Open(is_open) => Some(is_open),
+            Self::Closed | Self::Leaving(_) => None,
         }
     }
 }
 
-pub struct Menu {
-    nome: SharedString,
-    entradas: Rc<[Entrada]>,
-    foco: FocusHandle,
-    foco_do_submenu: FocusHandle,
-    fase: Fase,
+pub struct PopupMenu {
+    name: SharedString,
+    entries: Rc<[MenuEntry]>,
+    focus: FocusHandle,
+    submenu_focus: FocusHandle,
+    phase: Phase,
 }
 
-impl Focusable for Menu {
+impl Focusable for PopupMenu {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl Menu {
-    pub fn novo(
-        nome: impl Into<SharedString>,
-        entradas: impl IntoIterator<Item = Entrada>,
+impl PopupMenu {
+    pub fn new(
+        name: impl Into<SharedString>,
+        entries: impl IntoIterator<Item = MenuEntry>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
-            nome: nome.into(),
-            entradas: entradas.into_iter().collect(),
-            foco: cx.focus_handle(),
-            foco_do_submenu: cx.focus_handle(),
-            fase: Fase::Fechado,
+            name: name.into(),
+            entries: entries.into_iter().collect(),
+            focus: cx.focus_handle(),
+            submenu_focus: cx.focus_handle(),
+            phase: Phase::Closed,
         }
     }
 
-    pub fn trocar_entradas(
+    pub fn set_entries(
         &mut self,
-        entradas: impl IntoIterator<Item = Entrada>,
+        entries: impl IntoIterator<Item = MenuEntry>,
         cx: &mut Context<Self>,
     ) {
-        self.repor(entradas);
+        self.replace_entries(entries);
         cx.notify();
     }
 
-    pub(crate) fn repor(&mut self, entradas: impl IntoIterator<Item = Entrada>) {
-        self.entradas = entradas.into_iter().collect();
+    pub(crate) fn replace_entries(&mut self, entries: impl IntoIterator<Item = MenuEntry>) {
+        self.entries = entries.into_iter().collect();
     }
 
-    pub fn aberto(&self) -> bool {
-        self.fase.aberto().is_some()
+    pub fn is_open(&self) -> bool {
+        self.phase.is_open().is_some()
     }
 
-    pub fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        self.abrir_na(Posicao::Abaixo, janela, cx);
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_placed(Placement::Below, window, cx);
     }
 
-    pub fn abrir_em(&mut self, ponto: Point<Pixels>, janela: &mut Window, cx: &mut Context<Self>) {
-        self.abrir_na(Posicao::Ponto(ponto), janela, cx);
+    pub fn open_at(&mut self, point: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_placed(Placement::Point(point), window, cx);
     }
 
-    fn abrir_na(&mut self, posicao: Posicao, janela: &mut Window, cx: &mut Context<Self>) {
-        let antes = match mem::take(&mut self.fase) {
-            Fase::Aberto(aberto) => aberto.antes,
-            Fase::Fechado | Fase::Saindo(_) => janela.focused(cx),
+    fn open_placed(&mut self, position: Placement, window: &mut Window, cx: &mut Context<Self>) {
+        let before = match mem::take(&mut self.phase) {
+            Phase::Open(is_open) => is_open.before,
+            Phase::Closed | Phase::Leaving(_) => window.focused(cx),
         };
-        self.fase = Fase::Aberto(Aberto {
-            posicao,
-            destaque: None,
+        self.phase = Phase::Open(OpenState {
+            position,
+            highlight: None,
             submenu: None,
-            antes,
-            desdobra: Desdobra::da_mao(janela, cx),
-            lugar: LugarNaTela::default(),
+            before,
+            unfold: Unfold::from_pointer(window, cx),
+            place: ScreenPlace::default(),
         });
-        self.foco.focus(janela, cx);
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if !self.aberto() {
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_open() {
             return;
         }
-        let filhas = self.entradas_do_submenu().cloned();
-        let Fase::Aberto(aberto) = mem::take(&mut self.fase) else {
+        let children = self.submenu_entries().cloned();
+        let Phase::Open(is_open) = mem::take(&mut self.phase) else {
             return;
         };
-        let submenu = aberto.submenu.zip(filhas).map(|(submenu, entradas)| Lista {
-            entradas,
-            destaque: submenu.destaque,
-            desdobra: Desdobra::pronta(),
-            lugar: submenu.lugar,
-        });
-        let primeira = Lista {
-            entradas: Rc::clone(&self.entradas),
-            destaque: aberto.destaque,
-            desdobra: aberto.desdobra,
-            lugar: aberto.lugar,
+        let submenu = is_open
+            .submenu
+            .zip(children)
+            .map(|(submenu, entries)| List {
+                entries,
+                highlight: submenu.highlight,
+                unfold: Unfold::ready(),
+                place: submenu.place,
+            });
+        let first = List {
+            entries: Rc::clone(&self.entries),
+            highlight: is_open.highlight,
+            unfold: is_open.unfold,
+            place: is_open.place,
         };
-        self.fase = Saida::nova(primeira, submenu, cx).map_or(Fase::Fechado, Fase::Saindo);
-        match aberto.antes {
-            Some(antes) => antes.focus(janela, cx),
-            None => janela.blur(cx),
+        self.phase = Exit::new(first, submenu, cx).map_or(Phase::Closed, Phase::Leaving);
+        match is_open.before {
+            Some(before) => before.focus(window, cx),
+            None => window.blur(cx),
         }
         cx.notify();
     }
 
-    pub fn alternador(
-        menu: &Entity<Self>,
-    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    pub fn toggler(menu: &Entity<Self>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let menu = menu.clone();
-        move |clique, janela, cx| {
+        move |click, window, cx| {
             menu.update(cx, |menu, cx| {
-                if menu.aberto() {
-                    menu.fechar(janela, cx);
+                if menu.is_open() {
+                    menu.close(window, cx);
                 } else {
-                    menu.abrir(janela, cx);
-                    if clique.is_keyboard() {
-                        menu.andar(Sentido::Seguinte, cx);
+                    menu.open(window, cx);
+                    if click.is_keyboard() {
+                        menu.walk(Direction::Next, cx);
                     }
                 }
             });
         }
     }
 
-    fn escolher(
-        &mut self,
-        nivel: Nivel,
-        indice: usize,
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.destacar(nivel, indice, cx);
-        let Some(item) = self.item_em_destaque() else {
+    fn select(&mut self, level: Level, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_highlight(level, index, cx);
+        let Some(item) = self.highlighted_item() else {
             return;
         };
-        match item.efeito.clone() {
-            Efeito::Abrir(_) => self.entrar_no_submenu(janela, cx),
-            Efeito::Agir(acao) => {
-                self.fechar(janela, cx);
-                janela.defer(cx, move |janela, cx| acao(janela, cx));
+        match item.effect.clone() {
+            Effect::OpenRequest(_) => self.enter_submenu(window, cx),
+            Effect::Act(action) => {
+                self.close(window, cx);
+                window.defer(cx, move |window, cx| action(window, cx));
             }
-            Efeito::Nada => self.fechar(janela, cx),
+            Effect::Nothing => self.close(window, cx),
         }
     }
 
-    fn destacar(&mut self, nivel: Nivel, indice: usize, cx: &mut Context<Self>) {
-        let entradas = Rc::clone(&self.entradas);
-        let Some(aberto) = self.fase.aberto_mut() else {
+    fn set_highlight(&mut self, level: Level, index: usize, cx: &mut Context<Self>) {
+        let entries = Rc::clone(&self.entries);
+        let Some(is_open) = self.phase.open_state_mut() else {
             return;
         };
-        match nivel {
-            Nivel::Primeiro if aberto.destaque == Some(indice) && aberto.submenu.is_some() => {}
-            Nivel::Primeiro => {
-                aberto.destaque = Some(indice);
-                aberto.submenu = entradas
-                    .get(indice)
-                    .and_then(Entrada::item)
-                    .and_then(ItemDeMenu::filhas)
+        match level {
+            Level::First if is_open.highlight == Some(index) && is_open.submenu.is_some() => {}
+            Level::First => {
+                is_open.highlight = Some(index);
+                is_open.submenu = entries
+                    .get(index)
+                    .and_then(MenuEntry::item)
+                    .and_then(MenuCommand::children)
                     .map(|_| Submenu::default());
             }
-            Nivel::Submenu => {
-                aberto.submenu.get_or_insert_default().destaque = Some(indice);
+            Level::Submenu => {
+                is_open.submenu.get_or_insert_default().highlight = Some(index);
             }
         }
         cx.notify();
     }
 
-    fn entradas_do_submenu(&self) -> Option<&Rc<[Entrada]>> {
-        let destaque = self.fase.aberto()?.destaque?;
-        self.entradas.get(destaque)?.item()?.filhas()
+    fn submenu_entries(&self) -> Option<&Rc<[MenuEntry]>> {
+        let highlight = self.phase.is_open()?.highlight?;
+        self.entries.get(highlight)?.item()?.children()
     }
 
-    fn item_em_destaque(&self) -> Option<&ItemDeMenu> {
-        let aberto = self.fase.aberto()?;
-        match aberto.submenu.as_ref().and_then(|menu| menu.destaque) {
-            Some(indice) => self.entradas_do_submenu()?.get(indice)?.item(),
-            None => self.entradas.get(aberto.destaque?)?.item(),
+    fn highlighted_item(&self) -> Option<&MenuCommand> {
+        let is_open = self.phase.is_open()?;
+        match is_open.submenu.as_ref().and_then(|menu| menu.highlight) {
+            Some(index) => self.submenu_entries()?.get(index)?.item(),
+            None => self.entries.get(is_open.highlight?)?.item(),
         }
     }
 
-    fn andar(&mut self, sentido: Sentido, cx: &mut Context<Self>) {
-        let primeiras = Rc::clone(&self.entradas);
-        let filhas = self.entradas_do_submenu().cloned();
-        let Some(aberto) = self.fase.aberto_mut() else {
+    fn walk(&mut self, direction: Direction, cx: &mut Context<Self>) {
+        let first_entries = Rc::clone(&self.entries);
+        let children = self.submenu_entries().cloned();
+        let Some(is_open) = self.phase.open_state_mut() else {
             return;
         };
-        let seguinte = |entradas: &[Entrada], atual| {
-            vizinho(atual, sentido, entradas.len(), |indice| {
-                entradas[indice].item().is_some()
+        let next = |entries: &[MenuEntry], current| {
+            neighbor(current, direction, entries.len(), |index| {
+                entries[index].item().is_some()
             })
         };
-        match (&mut aberto.submenu, filhas) {
-            (Some(submenu), Some(filhas)) if submenu.destaque.is_some() => {
-                submenu.destaque = seguinte(&filhas, submenu.destaque);
+        match (&mut is_open.submenu, children) {
+            (Some(submenu), Some(children)) if submenu.highlight.is_some() => {
+                submenu.highlight = next(&children, submenu.highlight);
             }
             _ => {
-                aberto.destaque = seguinte(&primeiras, aberto.destaque);
-                aberto.submenu = None;
+                is_open.highlight = next(&first_entries, is_open.highlight);
+                is_open.submenu = None;
             }
         }
         cx.notify();
     }
 
-    fn ir_para_a_ponta(&mut self, sentido: Sentido, cx: &mut Context<Self>) {
-        if let Some(aberto) = self.fase.aberto_mut() {
-            match &mut aberto.submenu {
-                Some(submenu) if submenu.destaque.is_some() => return,
-                _ => aberto.destaque = None,
+    fn go_to_end(&mut self, direction: Direction, cx: &mut Context<Self>) {
+        if let Some(is_open) = self.phase.open_state_mut() {
+            match &mut is_open.submenu {
+                Some(submenu) if submenu.highlight.is_some() => return,
+                _ => is_open.highlight = None,
             }
         }
-        self.andar(sentido, cx);
+        self.walk(direction, cx);
     }
 
-    fn entrar_no_submenu(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(filhas) = self.entradas_do_submenu().cloned() else {
+    fn enter_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(children) = self.submenu_entries().cloned() else {
             return;
         };
-        if let Some(aberto) = self.fase.aberto_mut() {
-            aberto.submenu.get_or_insert_default().destaque =
-                vizinho(None, Sentido::Seguinte, filhas.len(), |indice| {
-                    filhas[indice].item().is_some()
+        if let Some(is_open) = self.phase.open_state_mut() {
+            is_open.submenu.get_or_insert_default().highlight =
+                neighbor(None, Direction::Next, children.len(), |index| {
+                    children[index].item().is_some()
                 });
-            self.foco_do_submenu.focus(janela, cx);
+            self.submenu_focus.focus(window, cx);
             cx.notify();
         }
     }
 
-    fn sair_do_submenu(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(aberto) = self.fase.aberto_mut() else {
+    fn leave_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(is_open) = self.phase.open_state_mut() else {
             return false;
         };
-        let estava_dentro = aberto
+        let was_inside = is_open
             .submenu
             .take()
-            .is_some_and(|submenu| submenu.destaque.is_some());
-        if estava_dentro {
-            self.foco.focus(janela, cx);
+            .is_some_and(|submenu| submenu.highlight.is_some());
+        if was_inside {
+            self.focus.focus(window, cx);
             cx.notify();
         }
-        estava_dentro
+        was_inside
     }
 
-    fn ao_fechar(&mut self, _: &Fechar, janela: &mut Window, cx: &mut Context<Self>) {
-        if !self.sair_do_submenu(janela, cx) {
-            self.fechar(janela, cx);
+    fn on_close(&mut self, _: &Close, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave_submenu(window, cx) {
+            self.close(window, cx);
         }
     }
 
-    fn teclar(&mut self, evento: &KeyDownEvent, janela: &mut Window, cx: &mut Context<Self>) {
-        let teclas = &evento.keystroke;
-        if teclas.modifiers.modified() {
+    fn press_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        if keys.modifiers.modified() {
             return;
         }
-        match teclas.key.as_str() {
-            "down" => self.andar(Sentido::Seguinte, cx),
-            "up" => self.andar(Sentido::Anterior, cx),
-            "home" => self.ir_para_a_ponta(Sentido::Seguinte, cx),
-            "end" => self.ir_para_a_ponta(Sentido::Anterior, cx),
-            "right" => self.entrar_no_submenu(janela, cx),
+        match keys.key.as_str() {
+            "down" => self.walk(Direction::Next, cx),
+            "up" => self.walk(Direction::Previous, cx),
+            "home" => self.go_to_end(Direction::Next, cx),
+            "end" => self.go_to_end(Direction::Previous, cx),
+            "right" => self.enter_submenu(window, cx),
             "left" => {
-                self.sair_do_submenu(janela, cx);
+                self.leave_submenu(window, cx);
             }
             "enter" | "space" => {
-                if let Some((nivel, indice)) = self.lugar_do_destaque() {
-                    self.escolher(nivel, indice, janela, cx);
+                if let Some((level, index)) = self.highlight_position() {
+                    self.select(level, index, window, cx);
                 }
             }
-            letra => self.ir_para_letra(letra, cx),
+            letter => self.go_to_letter(letter, cx),
         }
         cx.stop_propagation();
     }
 
-    fn lugar_do_destaque(&self) -> Option<(Nivel, usize)> {
-        let aberto = self.fase.aberto()?;
-        match aberto.submenu.as_ref().and_then(|menu| menu.destaque) {
-            Some(indice) => Some((Nivel::Submenu, indice)),
-            None => Some((Nivel::Primeiro, aberto.destaque?)),
+    fn highlight_position(&self) -> Option<(Level, usize)> {
+        let is_open = self.phase.is_open()?;
+        match is_open.submenu.as_ref().and_then(|menu| menu.highlight) {
+            Some(index) => Some((Level::Submenu, index)),
+            None => Some((Level::First, is_open.highlight?)),
         }
     }
 
-    fn ir_para_letra(&mut self, letra: &str, cx: &mut Context<Self>) {
-        let primeiras = Rc::clone(&self.entradas);
-        let Some(aberto) = self.fase.aberto_mut() else {
+    fn go_to_letter(&mut self, letter: &str, cx: &mut Context<Self>) {
+        let first_entries = Rc::clone(&self.entries);
+        let Some(is_open) = self.phase.open_state_mut() else {
             return;
         };
-        if aberto
+        if is_open
             .submenu
             .as_ref()
-            .is_some_and(|menu| menu.destaque.is_some())
+            .is_some_and(|menu| menu.highlight.is_some())
         {
             return;
         }
-        let achado = vizinho(
-            aberto.destaque,
-            Sentido::Seguinte,
-            primeiras.len(),
-            |indice| {
-                primeiras[indice]
+        let found = neighbor(
+            is_open.highlight,
+            Direction::Next,
+            first_entries.len(),
+            |index| {
+                first_entries[index]
                     .item()
-                    .is_some_and(|item| comeca_com(&item.rotulo, letra))
+                    .is_some_and(|item| starts_with(&item.label, letter))
             },
         );
-        if achado.is_some() {
-            aberto.destaque = achado;
-            aberto.submenu = None;
+        if found.is_some() {
+            is_open.highlight = found;
+            is_open.submenu = None;
             cx.notify();
         }
     }
 
-    fn lista(
+    fn list(
         &self,
-        nivel: Nivel,
-        nome: SharedString,
-        entradas: &[Entrada],
-        destaque: Option<usize>,
-        janela: &Window,
+        level: Level,
+        name: SharedString,
+        entries: &[MenuEntry],
+        highlight: Option<usize>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let foco = match nivel {
-            Nivel::Primeiro => &self.foco,
-            Nivel::Submenu => &self.foco_do_submenu,
+        let focus = match level {
+            Level::First => &self.focus,
+            Level::Submenu => &self.submenu_focus,
         };
-        let limite = janela.viewport_size().height - px(2.0 * space::S8);
-        let desdobra = match nivel {
-            Nivel::Primeiro => self.desdobra(),
-            Nivel::Submenu => Desdobra::pronta(),
+        let limit = window.viewport_size().height - px(2.0 * space::S8);
+        let unfold = match level {
+            Level::First => self.unfold(),
+            Level::Submenu => Unfold::ready(),
         };
-        let lugar = self.lugar(nivel).unwrap_or_default();
-        desdobra.acompanhar(entradas.len(), janela, cx);
-        let agora = agora(cx);
-        let mostradas: Vec<AnyElement> = entradas
+        let place = self.place(level).unwrap_or_default();
+        unfold.follow(entries.len(), window, cx);
+        let now = now(cx);
+        let shown_entries: Vec<AnyElement> = entries
             .iter()
             .enumerate()
-            .map(|(indice, entrada)| {
-                let andado = desdobra.chegada_da_linha(indice, agora);
-                match entrada {
-                    Entrada::Divisor => Tardio::novo(Divisor, andado > 0.0).into_any_element(),
-                    Entrada::Grupo(nome) => {
-                        surgir(div().child(TituloDeGrupo::novo(nome.clone())), andado)
+            .map(|(index, entry)| {
+                let progress = unfold.row_arrival(index, now);
+                match entry {
+                    MenuEntry::Divider => Delayed::new(Divider, progress > 0.0).into_any_element(),
+                    MenuEntry::Group(name) => {
+                        fade_in(div().child(GroupTitle::new(name.clone())), progress)
                             .into_any_element()
                     }
-                    Entrada::Item(item) => {
-                        let destaque = Estado::from(destaque == Some(indice));
-                        let linha = Linha {
-                            nivel,
-                            indice,
-                            destaque,
-                            andado,
+                    MenuEntry::Command(item) => {
+                        let highlight = State::from(highlight == Some(index));
+                        let row = Row {
+                            level,
+                            index,
+                            highlight,
+                            progress,
                         };
-                        self.linha(linha, item, janela, cx).into_any_element()
+                        self.row(row, item, window, cx).into_any_element()
                     }
                 }
             })
             .collect();
-        superficie(desdobra, cx)
-            .id(match nivel {
-                Nivel::Primeiro => "menu",
-                Nivel::Submenu => "submenu",
+        surface(unfold, cx)
+            .id(match level {
+                Level::First => "menu",
+                Level::Submenu => "submenu",
             })
             .role(Role::Menu)
-            .aria_label(nome)
-            .track_focus(foco)
-            .min_w(px(size::FLUTUANTE_MINIMA))
-            .max_w(px(size::FLUTUANTE_MAXIMA))
-            .max_h(limite)
-            .on_key_down(cx.listener(Self::teclar))
-            .on_action(cx.listener(Self::ao_fechar))
-            .child(lugar.marcar())
-            .child(Rolavel::novo("itens", mostradas).com_alca(&lugar.rolagem))
+            .aria_label(name)
+            .track_focus(focus)
+            .min_w(px(size::FLOATING_MIN))
+            .max_w(px(size::FLOATING_MAX))
+            .max_h(limit)
+            .on_key_down(cx.listener(Self::press_key))
+            .on_action(cx.listener(Self::on_close))
+            .child(place.mark())
+            .child(Scrollable::new("itens", shown_entries).with_handle(&place.scroll))
     }
 
-    fn lugar(&self, nivel: Nivel) -> Option<LugarNaTela> {
-        let aberto = self.fase.aberto()?;
-        match nivel {
-            Nivel::Primeiro => Some(aberto.lugar.clone()),
-            Nivel::Submenu => Some(aberto.submenu.as_ref()?.lugar.clone()),
+    fn place(&self, level: Level) -> Option<ScreenPlace> {
+        let is_open = self.phase.is_open()?;
+        match level {
+            Level::First => Some(is_open.place.clone()),
+            Level::Submenu => Some(is_open.submenu.as_ref()?.place.clone()),
         }
     }
 
-    fn desdobra(&self) -> Desdobra {
-        self.fase
-            .aberto()
-            .map_or(Desdobra::pronta(), |aberto| aberto.desdobra)
+    fn unfold(&self) -> Unfold {
+        self.phase
+            .is_open()
+            .map_or(Unfold::ready(), |is_open| is_open.unfold)
     }
 
-    fn linha(
+    fn row(
         &self,
-        linha: Linha,
-        item: &ItemDeMenu,
-        janela: &Window,
+        row: Row,
+        item: &MenuCommand,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let Linha {
-            nivel,
-            indice,
-            destaque,
-            andado,
-        } = linha;
-        let submenu = match (nivel, destaque) {
-            (Nivel::Primeiro, Estado::Ativo) => self.submenu_aberto(janela, cx),
+        let Row {
+            level,
+            index,
+            highlight,
+            progress,
+        } = row;
+        let submenu = match (level, highlight) {
+            (Level::First, State::Active) => self.open_submenu(window, cx),
             _ => None,
         };
-        let linha = linha_da_lista(
-            ("item", indice),
+        let row = list_row(
+            ("item", index),
             Role::MenuItem,
-            item.rotulo.clone(),
-            destaque,
+            item.label.clone(),
+            highlight,
             cx,
         )
-        .when_some(item.atalho.clone(), |linha, atalho| {
-            linha.aria_keyshortcuts(atalho)
+        .when_some(item.shortcut.clone(), |row, shortcut| {
+            row.aria_keyshortcuts(shortcut)
         })
-        .when_some(item.marca, |linha, marca| {
-            linha.aria_toggled(match marca {
-                Estado::Ativo => Toggled::True,
-                Estado::Comum => Toggled::False,
+        .when_some(item.checked, |row, checked| {
+            row.aria_toggled(match checked {
+                State::Active => Toggled::True,
+                State::Normal => Toggled::False,
             })
         })
-        .when(item.filhas().is_some(), |linha| {
-            linha.aria_expanded(submenu.is_some())
+        .when(item.children().is_some(), |row| {
+            row.aria_expanded(submenu.is_some())
         })
-        .child(surgir(
-            Self::conteudo(item, destaque, &Recorte::inteiro(), cx),
-            andado,
+        .child(fade_in(
+            Self::content(item, highlight, &Clip::whole(), cx),
+            progress,
         ))
         .children(submenu);
-        match &item.uso {
-            Uso::Desativado(motivo) => desativar(linha, motivo.clone()),
-            Uso::Livre => linha
+        match &item.availability {
+            Availability::Disabled(reason) => disable(row, reason.clone()),
+            Availability::Enabled => row
                 .on_mouse_move(cx.listener(move |menu, _, _, cx| {
-                    menu.destacar(nivel, indice, cx);
+                    menu.set_highlight(level, index, cx);
                 }))
-                .on_click(cx.listener(move |menu, _, janela, cx| {
-                    menu.escolher(nivel, indice, janela, cx);
+                .on_click(cx.listener(move |menu, _, window, cx| {
+                    menu.select(level, index, window, cx);
                 })),
         }
     }
 
-    fn submenu_aberto(&self, janela: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let destaque = self.fase.aberto()?.submenu.as_ref()?.destaque;
-        let pai = self.entradas.get(self.fase.aberto()?.destaque?)?.item()?;
-        let filhas = Rc::clone(pai.filhas()?);
-        let lista = self.lista(
-            Nivel::Submenu,
-            pai.rotulo.clone(),
-            &filhas,
-            destaque,
-            janela,
+    fn open_submenu(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let highlight = self.phase.is_open()?.submenu.as_ref()?.highlight;
+        let parent = self.entries.get(self.phase.is_open()?.highlight?)?.item()?;
+        let children = Rc::clone(parent.children()?);
+        let list = self.list(
+            Level::Submenu,
+            parent.label.clone(),
+            &children,
+            highlight,
+            window,
             cx,
         );
-        Some(suspender(lista, Posicao::AoLado, Camada::Menu).into_any_element())
+        Some(suspend(list, Placement::Beside, Layer::PopupMenu).into_any_element())
     }
 
-    fn conteudo(item: &ItemDeMenu, destaque: Estado, recorte: &Recorte, cx: &App) -> Div {
-        let tema = cx.tema();
-        let cor = match item.natureza {
-            Natureza::Comum => tema.text.strong,
-            Natureza::Apagar => tema.signal.error,
+    fn content(item: &MenuCommand, highlight: State, clip: &Clip, cx: &App) -> Div {
+        let theme = cx.theme();
+        let color = match item.intent {
+            Intent::Normal => theme.text.strong,
+            Intent::Destructive => theme.signal.error,
         };
-        let cor_do_atalho = match destaque {
-            Estado::Ativo => tema.text.medium,
-            Estado::Comum => tema.text.weak,
+        let shortcut_color = match highlight {
+            State::Active => theme.text.medium,
+            State::Normal => theme.text.weak,
         };
-        let icone = match item.marca {
-            Some(Estado::Ativo) => Some(Icone::Certo),
-            Some(Estado::Comum) | None => item.icone,
+        let icon = match item.checked {
+            Some(State::Active) => Some(Icon::Check),
+            Some(State::Normal) | None => item.icon,
         };
-        let reserva_lugar = item.marca.is_some() && icone.is_none();
+        let reserves_space = item.checked.is_some() && icon.is_none();
         div()
             .flex()
             .flex_1()
             .min_w_0()
             .items_center()
             .gap(px(space::S4))
-            .children(icone.map(|icone| recorte.em(icone.desenhar(cor))))
-            .when(reserva_lugar, |linha| {
-                linha.child(div().flex_none().size(px(height::ICON)))
+            .children(icon.map(|icon| clip.at(icon.draw(color))))
+            .when(reserves_space, |row| {
+                row.child(div().flex_none().size(px(height::ICON)))
             })
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(tinta(cor))
-                    .child(recorte.em(item.rotulo.clone())),
+                    .text_color(to_hsla(color))
+                    .child(clip.at(item.label.clone())),
             )
-            .children(item.atalho.clone().map(|atalho| {
-                com_estilo(div(), text::LABEL_SMALL)
+            .children(item.shortcut.clone().map(|shortcut| {
+                with_style(div(), text::LABEL_SMALL)
                     .flex_none()
                     .pl(px(space::S12))
-                    .text_color(tinta(cor_do_atalho))
-                    .child(recorte.em(atalho))
+                    .text_color(to_hsla(shortcut_color))
+                    .child(clip.at(shortcut))
             }))
-            .when(item.filhas().is_some(), |linha| {
-                linha.child(recorte.em(Icone::Direita.desenhar(cor_do_atalho)))
+            .when(item.children().is_some(), |row| {
+                row.child(clip.at(Icon::Right.draw(shortcut_color)))
             })
     }
 }
 
 #[derive(IntoElement)]
-pub(crate) struct Rolavel {
+pub(crate) struct Scrollable {
     id: &'static str,
-    linhas: Vec<AnyElement>,
-    alca: Option<ScrollHandle>,
-    mudo: bool,
+    rows: Vec<AnyElement>,
+    handle: Option<ScrollHandle>,
+    silent: bool,
 }
 
-impl Rolavel {
-    pub fn novo(id: &'static str, linhas: Vec<AnyElement>) -> Self {
+impl Scrollable {
+    pub fn new(id: &'static str, rows: Vec<AnyElement>) -> Self {
         Self {
             id,
-            linhas,
-            alca: None,
-            mudo: false,
+            rows,
+            handle: None,
+            silent: false,
         }
     }
 
-    pub fn com_alca(mut self, alca: &ScrollHandle) -> Self {
-        self.alca = Some(alca.clone());
+    pub fn with_handle(mut self, handle: &ScrollHandle) -> Self {
+        self.handle = Some(handle.clone());
         self
     }
 
-    pub fn mudo(mut self) -> Self {
-        self.mudo = true;
+    pub fn silent(mut self) -> Self {
+        self.silent = true;
         self
     }
 }
 
-impl RenderOnce for Rolavel {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let alca = self
-            .alca
-            .unwrap_or_else(|| alca_de_rolagem(self.id.into(), janela, cx));
-        let barra = BarraDeRolagem::da_alca("rolagem", &alca);
+impl RenderOnce for Scrollable {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let handle = self
+            .handle
+            .unwrap_or_else(|| scroll_handle(self.id.into(), window, cx));
+        let bar = ScrollBar::from_handle("rolagem", &handle);
         div()
             .relative()
             .flex()
@@ -720,23 +715,23 @@ impl RenderOnce for Rolavel {
             .child(
                 div()
                     .id(self.id)
-                    .track_scroll(&alca)
+                    .track_scroll(&handle)
                     .flex()
                     .flex_col()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .children(self.linhas),
+                    .children(self.rows),
             )
-            .child(if self.mudo { barra.muda() } else { barra })
+            .child(if self.silent { bar.silent() } else { bar })
     }
 }
 
-pub(crate) fn comeca_com(rotulo: &str, letra: &str) -> bool {
-    letra.chars().count() == 1 && rotulo.to_lowercase().starts_with(&letra.to_lowercase())
+pub(crate) fn starts_with(label: &str, letter: &str) -> bool {
+    letter.chars().count() == 1 && label.to_lowercase().starts_with(&letter.to_lowercase())
 }
 
-fn lugar_da_linha(cx: &App) -> Div {
-    com_estilo(div(), text::BODY_MEDIUM)
+fn row_slot(cx: &App) -> Div {
+    with_style(div(), text::BODY_MEDIUM)
         .relative()
         .flex()
         .flex_none()
@@ -744,135 +739,135 @@ fn lugar_da_linha(cx: &App) -> Div {
         .h(px(height::CONTROL))
         .pl(px(space::S4))
         .pr(px(space::S8))
-        .text_color(tinta(cx.tema().text.strong))
+        .text_color(to_hsla(cx.theme().text.strong))
 }
 
-fn tom_do_destaque(cx: &App) -> Color {
-    cx.tema().background.control_hover
+fn highlight_color(cx: &App) -> Color {
+    cx.theme().background.control_hover
 }
 
-pub(crate) fn linha_muda(
+pub(crate) fn silent_row(
     id: impl Into<gpui::ElementId>,
-    destaque: Estado,
+    highlight: State,
     cx: &App,
 ) -> Stateful<Div> {
-    let tema = cx.tema();
-    let fundo = Fundo::novo(
+    let theme = cx.theme();
+    let background = Background::new(
         "fundo".into(),
         radius::CONTROL,
-        Tons {
-            repouso: None,
-            hover: Some(tom_do_destaque(cx)),
-            bicada: Some(tema.background.control),
+        Tones {
+            rest: None,
+            hover: Some(highlight_color(cx)),
+            peck: Some(theme.background.control),
         },
     );
-    lugar_da_linha(cx)
+    row_slot(cx)
         .id(id)
-        .child(fundo.aceso(destaque == Estado::Ativo))
+        .child(background.lit(highlight == State::Active))
 }
 
-pub(crate) fn linha_da_lista(
+pub(crate) fn list_row(
     id: impl Into<gpui::ElementId>,
-    papel: Role,
-    nome: SharedString,
-    destaque: Estado,
+    role: Role,
+    name: SharedString,
+    highlight: State,
     cx: &App,
 ) -> Stateful<Div> {
-    linha_muda(id, destaque, cx)
-        .role(papel)
-        .aria_label(nome)
-        .when(destaque == Estado::Ativo, |linha| {
-            linha.aria_active_descendant()
+    silent_row(id, highlight, cx)
+        .role(role)
+        .aria_label(name)
+        .when(highlight == State::Active, |row| {
+            row.aria_active_descendant()
         })
 }
 
-pub(crate) fn cortina(
-    camada: Camada,
-    ao_apertar: impl Fn(&mut Window, &mut App) + 'static,
+pub(crate) fn scrim(
+    layer: Layer,
+    on_press: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let ao_apertar = Rc::new(ao_apertar);
-    let cortina = [MouseButton::Left, MouseButton::Right].into_iter().fold(
+    let on_press = Rc::new(on_press);
+    let scrim = [MouseButton::Left, MouseButton::Right].into_iter().fold(
         div().size_full().occlude(),
-        |cortina, botao| {
-            let ao_apertar = Rc::clone(&ao_apertar);
-            cortina.on_mouse_down(botao, move |_, janela, cx| {
-                janela.prevent_default();
-                ao_apertar(janela, cx);
+        |scrim, button| {
+            let on_press = Rc::clone(&on_press);
+            scrim.on_mouse_down(button, move |_, window, cx| {
+                window.prevent_default();
+                on_press(window, cx);
             })
         },
     );
-    suspender(cortina, Posicao::JanelaInteira, camada)
+    suspend(scrim, Placement::WholeWindow, layer)
 }
 
-impl Render for Menu {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let raiz = div().absolute().inset_0();
-        if matches!(&self.fase, Fase::Saindo(saida) if saida.acabou(agora(cx))) {
-            self.fase = Fase::Fechado;
+impl Render for PopupMenu {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = div().absolute().inset_0();
+        if matches!(&self.phase, Phase::Leaving(exit) if exit.finished(now(cx))) {
+            self.phase = Phase::Closed;
         }
-        let aberto = match &self.fase {
-            Fase::Fechado => return raiz.invisible(),
-            Fase::Saindo(saida) => return raiz.children(saida.desenhar(cx)),
-            Fase::Aberto(aberto) => aberto,
+        let is_open = match &self.phase {
+            Phase::Closed => return root.invisible(),
+            Phase::Leaving(exit) => return root.children(exit.draw(cx)),
+            Phase::Open(is_open) => is_open,
         };
-        let entradas = Rc::clone(&self.entradas);
-        let lista = self.lista(
-            Nivel::Primeiro,
-            self.nome.clone(),
-            &entradas,
-            aberto.destaque,
-            janela,
+        let entries = Rc::clone(&self.entries);
+        let list = self.list(
+            Level::First,
+            self.name.clone(),
+            &entries,
+            is_open.highlight,
+            window,
             cx,
         );
         let menu = cx.entity();
-        raiz.child(cortina(Camada::Menu, move |janela, cx| {
-            menu.update(cx, |menu, cx| menu.fechar(janela, cx));
+        root.child(scrim(Layer::PopupMenu, move |window, cx| {
+            menu.update(cx, |menu, cx| menu.close(window, cx));
         }))
-        .child(suspender(lista, aberto.posicao, Camada::Menu))
+        .child(suspend(list, is_open.position, Layer::PopupMenu))
     }
 }
 
 #[derive(IntoElement)]
-pub struct ComMenu {
-    gatilho: AnyElement,
-    menu: Entity<Menu>,
+pub struct MenuAnchor {
+    trigger: AnyElement,
+    menu: Entity<PopupMenu>,
 }
 
-impl ComMenu {
-    pub fn novo(gatilho: impl IntoElement, menu: &Entity<Menu>) -> Self {
+impl MenuAnchor {
+    pub fn new(trigger: impl IntoElement, menu: &Entity<PopupMenu>) -> Self {
         Self {
-            gatilho: gatilho.into_any_element(),
+            trigger: trigger.into_any_element(),
             menu: menu.clone(),
         }
     }
 }
 
-impl RenderOnce for ComMenu {
-    fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
+impl RenderOnce for MenuAnchor {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         div()
             .relative()
             .flex_none()
-            .child(self.gatilho)
+            .child(self.trigger)
             .child(self.menu)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::TestAppContext;
     use rookery_tokens::{Brand, ColorMode};
 
     use super::*;
 
     #[gpui::test]
-    fn o_destaque_se_ve_e_o_texto_se_le_nos_dois_modos(cx: &mut TestAppContext) {
-        for modo in [ColorMode::Light, ColorMode::Dark] {
+    fn highlight_is_visible_and_the_text_is_legible_in_both_modes(cx: &mut TestAppContext) {
+        for mode in [ColorMode::Light, ColorMode::Dark] {
             cx.update(|cx| {
-                crate::iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
-                let (tema, tom) = (cx.tema(), tom_do_destaque(cx));
-                assert!(tom.contrast(tema.background.floating) > 1.25);
-                for texto in [tema.text.strong, tema.text.medium, tema.signal.error] {
-                    assert!(texto.contrast(tom) >= 4.5);
+                crate::init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+                let (theme, tone) = (cx.theme(), highlight_color(cx));
+                assert!(tone.contrast(theme.background.floating) > 1.25);
+                for text in [theme.text.strong, theme.text.medium, theme.signal.error] {
+                    assert!(text.contrast(tone) >= 4.5);
                 }
             });
         }

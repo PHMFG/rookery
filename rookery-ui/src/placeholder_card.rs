@@ -8,253 +8,252 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
 
-use crate::appearance::{ComTema, tinta};
-use crate::control::parte;
-use crate::label::Texto;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{esperando, parado};
-use crate::motion::curve::andado;
-use crate::motion::front::na_faixa;
-use crate::motion::painting::{pintar_celulas, pintar_liso};
-use crate::motion::playback::{batidas, volta};
-use crate::tile_layout::Disposicao;
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::control::part;
+use crate::label::Label;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{still, waiting};
+use crate::motion::curve::progress;
+use crate::motion::front::in_band;
+use crate::motion::painting::{paint_cells, paint_plain};
+use crate::motion::playback::{beats, lap};
+use crate::tile_layout::TileLayout;
 
-const ANTES_DE_APARECER: Duration = Duration::from_millis(500);
-const ANTES_DE_EXPLICAR: Duration = Duration::from_secs(5);
-const QUADRADOS: [f32; 1] = [1.0];
+const BEFORE_SHOWING: Duration = Duration::from_millis(500);
+const BEFORE_EXPLAINING: Duration = Duration::from_secs(5);
+const SQUARES: [f32; 1] = [1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Paciencia {
-    Curta,
-    Mostrar,
-    Explicar,
+pub(crate) enum Patience {
+    Short,
+    Show,
+    Explain,
 }
 
-pub(crate) struct Demora {
-    paciencia: Paciencia,
-    _relogio: Task<()>,
+pub(crate) struct Delay {
+    patience: Patience,
+    _clock: Task<()>,
 }
 
-impl Demora {
-    fn nova(cx: &mut Context<Self>) -> Self {
-        let relogio = cx.spawn(async move |demora, cx| {
-            for (espera, paciencia) in [
-                (ANTES_DE_APARECER, Paciencia::Mostrar),
+impl Delay {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let clock = cx.spawn(async move |delay, cx| {
+            for (wait, patience) in [
+                (BEFORE_SHOWING, Patience::Show),
                 (
-                    ANTES_DE_EXPLICAR.saturating_sub(ANTES_DE_APARECER),
-                    Paciencia::Explicar,
+                    BEFORE_EXPLAINING.saturating_sub(BEFORE_SHOWING),
+                    Patience::Explain,
                 ),
             ] {
-                cx.background_executor().timer(espera).await;
-                let peca_saiu = demora
-                    .update(cx, |demora: &mut Self, cx| {
-                        demora.paciencia = paciencia;
+                cx.background_executor().timer(wait).await;
+                let element_gone = delay
+                    .update(cx, |delay: &mut Self, cx| {
+                        delay.patience = patience;
                         cx.notify();
                     })
                     .is_err();
-                if peca_saiu {
+                if element_gone {
                     return;
                 }
             }
         });
         Self {
-            paciencia: Paciencia::Curta,
-            _relogio: relogio,
+            patience: Patience::Short,
+            _clock: clock,
         }
     }
 
-    pub fn da(id: ElementId, janela: &mut Window, cx: &mut App) -> Paciencia {
-        let demora: Entity<Self> = janela.use_keyed_state(id, cx, |_, cx| Self::nova(cx));
-        let paciencia = demora.read(cx).paciencia;
-        if parado(cx) && paciencia >= Paciencia::Mostrar {
-            Paciencia::Explicar
+    pub fn of(id: ElementId, window: &mut Window, cx: &mut App) -> Patience {
+        let delay: Entity<Self> = window.use_keyed_state(id, cx, |_, cx| Self::new(cx));
+        let patience = delay.read(cx).patience;
+        if still(cx) && patience >= Patience::Show {
+            Patience::Explain
         } else {
-            paciencia
+            patience
         }
     }
 }
 
-fn meio_da_faixa(decorrido: Duration, celulas: f32) -> f32 {
-    let batida = volta(decorrido, duration::WAIT);
-    let andado = andado(curve::S, batida as f32 / batidas(duration::WAIT) as f32);
-    andado * (celulas + 2.0 * front::MEDIUM) - front::MEDIUM
+fn middle_of_band(elapsed: Duration, cells: f32) -> f32 {
+    let beat = lap(elapsed, duration::WAIT);
+    let progress = progress(curve::S, beat as f32 / beats(duration::WAIT) as f32);
+    progress * (cells + 2.0 * front::MEDIUM) - front::MEDIUM
 }
 
-pub(crate) fn pintar_respiro(
+pub(crate) fn paint_breathing(
     area: Bounds<Pixels>,
-    raio: f32,
-    [liso, faixa]: [Color; 2],
-    decorrido: Option<Duration>,
-    janela: &mut Window,
+    radius: f32,
+    [plain, band]: [Color; 2],
+    elapsed: Option<Duration>,
+    window: &mut Window,
 ) {
-    pintar_liso(area, raio, liso, janela);
-    let Some(decorrido) = decorrido else {
+    paint_plain(area, radius, plain, window);
+    let Some(elapsed) = elapsed else {
         return;
     };
-    let palco = janela.content_mask().bounds;
-    let em_celulas = |tamanho: Pixels| f32::from(tamanho) / cell::MOTION;
-    let meio = meio_da_faixa(decorrido, em_celulas(palco.size.width));
-    let recuo = em_celulas(area.left() - palco.left());
-    let acesa = |celula: Celula| {
-        let distancia = recuo + celula.coluna as f32 + 0.5 - meio;
-        na_faixa(distancia, celula, front::MEDIUM)
+    let stage = window.content_mask().bounds;
+    let to_cells = |size: Pixels| f32::from(size) / cell::MOTION;
+    let middle = middle_of_band(elapsed, to_cells(stage.size.width));
+    let indent = to_cells(area.left() - stage.left());
+    let lit = |cell: GridCell| {
+        let distance = indent + cell.column as f32 + 0.5 - middle;
+        in_band(distance, cell, front::MEDIUM)
     };
-    pintar_celulas(area, raio, faixa, acesa, janela);
+    paint_cells(area, radius, band, lit, window);
 }
 
 #[derive(IntoElement)]
-pub struct CartaoEmEspera {
+pub struct PlaceholderCard {
     id: ElementId,
-    altura: f32,
-    frase: Option<SharedString>,
+    height: f32,
+    phrase: Option<SharedString>,
 }
 
-impl CartaoEmEspera {
-    pub fn novo(id: impl Into<ElementId>, altura: f32) -> Self {
+impl PlaceholderCard {
+    pub fn new(id: impl Into<ElementId>, height: f32) -> Self {
         Self {
             id: id.into(),
-            altura,
-            frase: None,
+            height,
+            phrase: None,
         }
     }
 
-    pub fn dizer(mut self, frase: impl Into<SharedString>) -> Self {
-        self.frase = Some(frase.into());
+    pub fn describe(mut self, phrase: impl Into<SharedString>) -> Self {
+        self.phrase = Some(phrase.into());
         self
     }
 }
 
-impl RenderOnce for CartaoEmEspera {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let paciencia = Demora::da(self.id.clone(), janela, cx);
-        let tema = cx.tema();
-        let cores = [tema.background.control, tema.background.control_hover];
-        let respiro = canvas(
+impl RenderOnce for PlaceholderCard {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let patience = Delay::of(self.id.clone(), window, cx);
+        let theme = cx.theme();
+        let colors = [theme.background.control, theme.background.control_hover];
+        let breathing = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let decorrido = esperando(janela, cx);
-                pintar_respiro(area, radius::CONTROL, cores, decorrido, janela);
+            move |area, (), window, cx| {
+                let elapsed = waiting(window, cx);
+                paint_breathing(area, radius::CONTROL, colors, elapsed, window);
             },
         );
-        let aparece = paciencia >= Paciencia::Mostrar;
-        let dita = self.frase.clone();
-        let frase = self.frase.filter(|_| paciencia == Paciencia::Explicar);
+        let appears = patience >= Patience::Show;
+        let spoken = self.phrase.clone();
+        let phrase = self.phrase.filter(|_| patience == Patience::Explain);
         div()
-            .id(parte(&self.id, "cartao"))
-            .when_some(dita, |cartao, frase| {
-                cartao.role(Role::Status).aria_label(frase)
+            .id(part(&self.id, "cartao"))
+            .when_some(spoken, |card, phrase| {
+                card.role(Role::Status).aria_label(phrase)
             })
             .relative()
             .flex()
             .items_center()
             .justify_center()
             .w_full()
-            .h(px(self.altura))
+            .h(px(self.height))
             .p(px(space::S8))
-            .children(aparece.then(|| respiro.absolute().inset(px(0.0))))
-            .children(frase.map(|frase| {
+            .children(appears.then(|| breathing.absolute().inset(px(0.0))))
+            .children(phrase.map(|phrase| {
                 div().relative().min_w_0().child(
-                    Texto::novo(frase, text::LABEL_SMALL)
-                        .mudo()
-                        .cor(tema.text.medium),
+                    Label::new(phrase, text::LABEL_SMALL)
+                        .silent()
+                        .color(theme.text.medium),
                 )
             }))
     }
 }
 
-const PROPORCOES: [f32; 7] = [1.0, 1.35, 0.7, 1.2, 0.9, 0.65, 1.1];
-const CARTOES_DA_GRADE: usize = 60;
+const RATIOS: [f32; 7] = [1.0, 1.35, 0.7, 1.2, 0.9, 0.65, 1.1];
+const GRID_CARDS: usize = 60;
 
 #[derive(IntoElement)]
-pub(crate) struct GradeEmEspera {
+pub(crate) struct PlaceholderGrid {
     id: ElementId,
-    coluna: f32,
-    frase: SharedString,
-    proporcoes: &'static [f32],
+    column: f32,
+    phrase: SharedString,
+    ratios: &'static [f32],
 }
 
-impl GradeEmEspera {
-    pub fn nova(id: impl Into<ElementId>, coluna: f32, frase: SharedString) -> Self {
+impl PlaceholderGrid {
+    pub fn new(id: impl Into<ElementId>, column: f32, phrase: SharedString) -> Self {
         Self {
             id: id.into(),
-            coluna,
-            frase,
-            proporcoes: &PROPORCOES,
+            column,
+            phrase,
+            ratios: &RATIOS,
         }
     }
 
-    pub fn em_quadrados(mut self) -> Self {
-        self.proporcoes = &QUADRADOS;
+    pub fn in_squares(mut self) -> Self {
+        self.ratios = &SQUARES;
         self
     }
 }
 
-impl RenderOnce for GradeEmEspera {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let paciencia = Demora::da(self.id, janela, cx);
-        let (tema, coluna, proporcoes) = (cx.tema(), self.coluna, self.proporcoes);
-        let cores = [tema.background.control, tema.background.control_hover];
-        let cartoes = canvas(
+impl RenderOnce for PlaceholderGrid {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let patience = Delay::of(self.id, window, cx);
+        let (theme, column, ratios) = (cx.theme(), self.column, self.ratios);
+        let colors = [theme.background.control, theme.background.control_hover];
+        let cards = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let largura = f32::from(area.size.width) - 2.0 * space::S12;
-                let alturas =
-                    (0..CARTOES_DA_GRADE).map(|indice| proporcoes[indice % proporcoes.len()]);
-                let disposicao = Disposicao::calcular(alturas, largura, coluna, space::S12);
-                let decorrido = esperando(janela, cx);
-                let fim = f64::from(f32::from(area.size.height));
-                for lugar in disposicao.na_faixa(0.0..fim) {
-                    let canto = point(px(lugar.x + space::S12), px(lugar.topo as f32 + space::S12));
-                    let cartao = Bounds::new(
-                        area.origin + canto,
-                        size(px(lugar.largura), px(lugar.altura)),
+            move |area, (), window, cx| {
+                let width = f32::from(area.size.width) - 2.0 * space::S12;
+                let heights = (0..GRID_CARDS).map(|index| ratios[index % ratios.len()]);
+                let layout = TileLayout::compute(heights, width, column, space::S12);
+                let elapsed = waiting(window, cx);
+                let end = f64::from(f32::from(area.size.height));
+                for place in layout.in_range(0.0..end) {
+                    let corner = point(px(place.x + space::S12), px(place.top as f32 + space::S12));
+                    let card = Bounds::new(
+                        area.origin + corner,
+                        size(px(place.width), px(place.height)),
                     );
-                    pintar_respiro(cartao, radius::CONTROL, cores, decorrido, janela);
+                    paint_breathing(card, radius::CONTROL, colors, elapsed, window);
                 }
             },
         );
-        let explica = paciencia == Paciencia::Explicar;
+        let explains = patience == Patience::Explain;
         div()
             .id("grade-em-espera")
             .role(Role::Status)
-            .aria_label(self.frase.clone())
+            .aria_label(self.phrase.clone())
             .relative()
             .size_full()
             .flex()
             .items_center()
             .justify_center()
-            .children((paciencia >= Paciencia::Mostrar).then(|| cartoes.absolute().inset(px(0.0))))
-            .children(explica.then(|| {
+            .children((patience >= Patience::Show).then(|| cards.absolute().inset(px(0.0))))
+            .children(explains.then(|| {
                 div()
                     .relative()
                     .p(px(space::S8))
                     .rounded(px(radius::CONTROL))
-                    .bg(tinta(tema.background.panel))
+                    .bg(to_hsla(theme.background.panel))
                     .child(
-                        Texto::novo(self.frase, text::BODY_MEDIUM)
-                            .mudo()
-                            .cor(tema.text.medium),
+                        Label::new(self.phrase, text::BODY_MEDIUM)
+                            .silent()
+                            .color(theme.text.medium),
                     )
             }))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn a_faixa_comeca_e_termina_fora_dos_cartoes() {
-        let em = |batida: u32| meio_da_faixa(duration::BEAT * batida, 100.0);
-        assert_eq!(em(0), -8.0);
-        assert!(em(83) > 107.0);
-        assert_eq!(em(84), em(0));
+    fn the_band_starts_and_ends_outside_the_cards() {
+        let at = |beat: u32| middle_of_band(duration::BEAT * beat, 100.0);
+        assert_eq!(at(0), -8.0);
+        assert!(at(83) > 107.0);
+        assert_eq!(at(84), at(0));
     }
 
     #[test]
-    fn a_faixa_entra_devagar_e_cruza_rapido() {
-        let em = |batida: u32| meio_da_faixa(duration::BEAT * batida, 100.0);
-        assert!(em(10) - em(0) < 5.0);
-        assert!(em(45) - em(35) > 20.0);
+    fn the_band_enters_slowly_and_crosses_fast() {
+        let at = |beat: u32| middle_of_band(duration::BEAT * beat, 100.0);
+        assert!(at(10) - at(0) < 5.0);
+        assert!(at(45) - at(35) > 20.0);
     }
 }

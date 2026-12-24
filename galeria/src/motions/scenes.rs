@@ -5,13 +5,13 @@ use gpui::{
 };
 use rookery_tokens::{Brand, Color, ColorMode, neutral, radius, space, text};
 use rookery_ui::{
-    Abas, Abertura, AmostraDeCor, Arco, AreaDeSoltar, Aviso, Avisos, Botao, BotaoDeIcone, Busca,
-    Campo, Canto, Carga, CartaoDeItem, CartaoEmEspera, Chave, Chegada, Coluna, ComMenu, ComTema,
-    Destaque, Dobra, Eixo, Entrada, Estado, Etiqueta, EventoDoMosaico, Fila, Fio, Glifo, Icone,
-    ItemDeMenu, ItemDeNavegacao, LinhaDeAjuste, Menu, ModoDeBusca, Moldura, Mosaico, Murmurio,
-    Ninhada, NivelDaBarra, Paleta, Placa, Previa, Procurou, Progresso, Propriedade, Ramo,
-    Segmentado, Selecao, Som, Tecer, Texto, Trinado, Vazio, Vista, migrar, trocar_marca,
-    trocar_modo,
+    AnimatedList, Arc, Axis, Branch, Brood, Button, ColorSwatch, ColumnState, Connector, DropArea,
+    Emphasis, EmptyState, Fold, Glyph, Icon, IconButton, ItemCard, Label, LoadState, MenuAnchor,
+    MenuCommand, MenuEntry, Mosaic, MosaicEvent, Murmuration, NavItem, Notice, Notices, Palette,
+    PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar, PropertyRow,
+    Reveal, SearchBox, SearchBoxMode, Searched, SegmentedControl, Selection, SettingRow,
+    SidebarLevel, SoundBars, State, SwitchState, Tabs, TagChip, TextField, ThemeExt, TypingDots,
+    ViewMode, Weave, WindowFrame, fly_to, set_brand, set_color_mode,
 };
 
 use super::photos::{Aves, CORES, Foto, Passaro};
@@ -46,7 +46,7 @@ const COLORIDA: Brand = Brand {
     },
     ..Brand::NEUTRAL
 };
-const GLIFO_NOVO: Glifo = Glifo::novo([0b11011, 0b10101, 0b01110, 0b10101, 0b11011]);
+const GLIFO_NOVO: Glyph = Glyph::new([0b11011, 0b10101, 0b01110, 0b10101, 0b11011]);
 
 type Tela<'a> = Context<'a, Demonstracao>;
 
@@ -213,37 +213,37 @@ fn em_coluna(pecas: Vec<AnyElement>) -> AnyElement {
 
 fn botoes(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     em_coluna(vec![
-        Botao::novo("primario", "Importar arquivos")
-            .destaque(Destaque::Primario)
+        Button::new("primario", "Importar arquivos")
+            .emphasis(Emphasis::Primary)
             .into_any_element(),
-        Botao::novo("secundario", "Exportar arquivos").into_any_element(),
-        BotaoDeIcone::novo("ajustes", Icone::Ajustes, "Ajustes").into_any_element(),
+        Button::new("secundario", "Exportar arquivos").into_any_element(),
+        IconButton::new("ajustes", Icon::Sliders, "Ajustes").into_any_element(),
     ])
 }
 
-fn chave(ligada: bool) -> Chave {
+fn chave(ligada: bool) -> SwitchState {
     if ligada {
-        Chave::Ligada
+        SwitchState::On
     } else {
-        Chave::Desligada
+        SwitchState::Off
     }
 }
 
 fn rastro(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     no_meio(
-        LinhaDeAjuste::nova("som", "Som ao importar", chave(demonstracao.ligado))
-            .ajuda("Toca quando termina.")
-            .ao_trocar(cx.processor(|demonstracao, nova, _, cx| {
-                demonstracao.ligado = nova == Chave::Ligada;
+        SettingRow::new("som", "Som ao importar", chave(demonstracao.ligado))
+            .help("Toca quando termina.")
+            .on_toggle(cx.processor(|demonstracao, nova, _, cx| {
+                demonstracao.ligado = nova == SwitchState::On;
                 cx.notify();
             })),
     )
 }
 
 fn carregar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.carga = Carga::Esperando;
+    demonstracao.carga = LoadState::Loading;
     demonstracao.depois(CARREGANDO, cx, |demonstracao| {
-        demonstracao.carga = Carga::Pronta;
+        demonstracao.carga = LoadState::Ready;
     });
 }
 
@@ -251,13 +251,13 @@ fn chegada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
     let carga = demonstracao.carga;
     let cartoes = (0..6).map(|qual| {
         div().w(px(92.0)).child(
-            Chegada::nova(
+            PhotoReveal::new(
                 ("foto", qual),
                 Foto::cor(qual),
                 carga,
                 Foto::nova(qual, 72.0),
             )
-            .ordem(qual),
+            .order(qual),
         )
     });
     let grade: Vec<_> = cartoes.collect();
@@ -273,20 +273,20 @@ fn chegada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
 
 fn com_mosaico(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     demonstracao.atores.mosaico = Some(cx.new(|cx| {
-        let mut mosaico = Mosaico::novo(Aves::novas(0..FOTOS), cx);
-        mosaico.trocar_coluna(120.0, cx);
+        let mut mosaico = Mosaic::new(Aves::novas(0..FOTOS), cx);
+        mosaico.set_column_width(120.0, cx);
         mosaico
     }));
 }
 
 fn com_busca(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     com_mosaico(demonstracao, janela, cx);
-    let busca = cx.new(|cx| Busca::nova("Buscar pelo sentido", cx));
+    let busca = cx.new(|cx| SearchBox::new("Buscar pelo sentido", cx));
     cx.subscribe_in(
         &busca,
         janela,
-        |demonstracao, _, procurou: &Procurou, janela, cx| {
-            if procurou.modo == ModoDeBusca::Inteligente && !procurou.texto.is_empty() {
+        |demonstracao, _, procurou: &Searched, janela, cx| {
+            if procurou.mode == SearchBoxMode::Smart && !procurou.text.is_empty() {
                 demonstracao.ligado = false;
                 farejar(demonstracao, janela, cx);
             }
@@ -326,7 +326,7 @@ fn mosaico(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
 fn mudar_mosaico(
     demonstracao: &Demonstracao,
     cx: &mut Tela,
-    mudar: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>),
+    mudar: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>),
 ) {
     if let Some(mosaico) = &demonstracao.atores.mosaico {
         mosaico.update(cx, mudar);
@@ -339,9 +339,9 @@ fn farejar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) 
     mudar_mosaico(demonstracao, cx, |mosaico, cx| {
         if ligado {
             let combinam = Aves::novas((0..FOTOS).filter(|foto| foto % 3 == 0));
-            mosaico.farejar(combinam, |novo| Some(novo * 3), cx);
+            mosaico.highlight_matches(combinam, |novo| Some(novo * 3), cx);
         } else {
-            mosaico.trocar_acervo(Aves::novas(0..FOTOS), janela, cx);
+            mosaico.set_source(Aves::novas(0..FOTOS), janela, cx);
         }
     });
 }
@@ -350,21 +350,22 @@ fn desfiar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     let fora = demonstracao.volta;
     mudar_mosaico(demonstracao, cx, |mosaico, cx| {
         let restam = Aves::novas((0..FOTOS + fora).skip(fora));
-        mosaico.excluir(&Selecao::so(0), restam, cx);
+        mosaico.remove(&Selection::only(0), restam, cx);
     });
 }
 
 fn desfiado(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let tema = cx.tema();
+    let tema = cx.theme();
     let nomes = ["azul", "aves", "Pantanal", "manhã", "ninho"];
     let volta = demonstracao.volta;
     let etiquetas = nomes
         .into_iter()
         .enumerate()
         .filter(|(indice, _)| *indice != 1 || volta.is_multiple_of(2))
-        .fold(Fila::nova("etiquetas", Eixo::Deitado), |fila, (_, nome)| {
-            fila.peca(nome, tema.background.control, Etiqueta::nova(nome, nome))
-        });
+        .fold(
+            AnimatedList::new("etiquetas", Axis::Horizontal),
+            |fila, (_, nome)| fila.child(nome, tema.background.control, TagChip::new(nome, nome)),
+        );
     div()
         .size_full()
         .flex()
@@ -382,30 +383,30 @@ fn desfiado(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
 fn voo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let passos = [0.1, 0.45, 0.7, 1.0];
     let fracao = passos[demonstracao.volta % passos.len()];
-    no_meio(Progresso::novo("progresso", "Importando", fracao))
+    no_meio(ProgressBar::new("progresso", "Importando", fracao))
 }
 
 fn anoitecer(_: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    let outro = match cx.tema().mode {
+    let outro = match cx.theme().mode {
         ColorMode::Light => ColorMode::Dark,
         ColorMode::Dark => ColorMode::Light,
     };
-    trocar_modo(cx, outro);
+    set_color_mode(cx, outro);
 }
 
 fn noite(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     em_coluna(vec![
-        Texto::novo("A cor nova sobe pela janela inteira.", text::BODY_MEDIUM).into_any_element(),
-        Botao::novo("botao", "Exportar arquivos").into_any_element(),
-        Progresso::novo("progresso", "Exemplo", 0.6).into_any_element(),
+        Label::new("A cor nova sobe pela janela inteira.", text::BODY_MEDIUM).into_any_element(),
+        Button::new("botao", "Exportar arquivos").into_any_element(),
+        ProgressBar::new("progresso", "Exemplo", 0.6).into_any_element(),
     ])
 }
 
 fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let coluna = if demonstracao.ligado {
-        Coluna::Recolhida
+        ColumnState::Collapsed
     } else {
-        Coluna::Aberta
+        ColumnState::Open
     };
     let cartoes = (0..4).map(|qual| {
         div()
@@ -419,10 +420,10 @@ fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElem
         .gap(px(space::S8))
         .p(px(space::S8))
         .children(cartoes.take(2));
-    Moldura::nova(Placa::nova("galeria"), painel)
-        .na_barra(ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo").estado(Estado::Ativo))
-        .na_barra(ItemDeNavegacao::novo("entrada", Icone::Entrada, "Entrada"))
-        .coluna_lateral(coluna)
+    WindowFrame::new(Plate::new("galeria"), painel)
+        .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo").state(State::Active))
+        .in_sidebar(NavItem::new("entrada", Icon::Inbox, "Entrada"))
+        .sidebar_column(coluna)
         .into_any_element()
 }
 
@@ -430,12 +431,12 @@ fn tecer(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyEl
     let bloco = div()
         .w(px(280.0))
         .p(px(space::S16))
-        .child(Texto::novo("Um bloco novo na página.", text::BODY_LARGE))
-        .child(Texto::novo(
+        .child(Label::new("Um bloco novo na página.", text::BODY_LARGE))
+        .child(Label::new(
             "O texto entra depois da trama.",
             text::BODY_MEDIUM,
         ));
-    no_meio(Tecer::novo(("bloco", demonstracao.volta), bloco).raio(radius::FLOATING))
+    no_meio(Weave::new(("bloco", demonstracao.volta), bloco).radius(radius::FLOATING))
 }
 
 fn desligar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
@@ -443,7 +444,7 @@ fn desligar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
 }
 
 fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
-    let tema = cx.tema();
+    let tema = cx.theme();
     let borda = if acesa {
         tema.accent_text
     } else {
@@ -458,19 +459,19 @@ fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
         .justify_center()
         .rounded(px(radius::CONTROL))
         .border_2()
-        .border_color(rookery_ui::tinta(borda))
-        .bg(rookery_ui::tinta(tema.background.inset))
-        .child(Texto::novo(nome, text::BODY_MEDIUM))
+        .border_color(rookery_ui::to_hsla(borda))
+        .bg(rookery_ui::to_hsla(tema.background.inset))
+        .child(Label::new(nome, text::BODY_MEDIUM))
 }
 
 fn fio(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     let tela = cx.entity();
-    let ligacao = Fio::novo(
+    let ligacao = Connector::new(
         ("fio", demonstracao.volta),
         point(px(120.0), px(48.0)),
         point(px(222.0), px(154.0)),
     )
-    .ao_encostar(move |_, cx| {
+    .on_touch(move |_, cx| {
         tela.update(cx, |demonstracao, cx| {
             demonstracao.ligado = true;
             cx.notify();
@@ -499,13 +500,13 @@ fn arco(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEl
     div()
         .relative()
         .size_full()
-        .bg(rookery_ui::tinta(cx.tema().chrome.background))
-        .child(Arco::novo(("arco", demonstracao.volta), faixas))
+        .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
+        .child(Arc::new(("arco", demonstracao.volta), faixas))
         .into_any_element()
 }
 
 fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let tema = cx.tema();
+    let tema = cx.theme();
     let passaro = Passaro {
         cor: tema.on_accent,
         olho: tema.accent,
@@ -513,7 +514,7 @@ fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
     div()
         .size_full()
         .overflow_hidden()
-        .child(div().size_full().text_size(px(20.0)).child(Abertura::nova(
+        .child(div().size_full().text_size(px(20.0)).child(Reveal::new(
             ("abertura", demonstracao.volta),
             passaro,
             "oi",
@@ -524,33 +525,33 @@ fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
 fn com_menu(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     com_mosaico(demonstracao, janela, cx);
     let agir = |_: &mut Window, _: &mut gpui::App| {};
-    let entradas: [Entrada; 5] = [
-        ItemDeMenu::novo("Abrir")
-            .atalho("↩")
-            .ao_escolher(agir)
+    let entradas: [MenuEntry; 5] = [
+        MenuCommand::new("Abrir")
+            .shortcut("↩")
+            .on_choose(agir)
             .into(),
-        ItemDeMenu::novo("Copiar")
-            .atalho("⌘C")
-            .ao_escolher(agir)
+        MenuCommand::new("Copiar")
+            .shortcut("⌘C")
+            .on_choose(agir)
             .into(),
-        ItemDeMenu::novo("Mover para")
-            .icone(Icone::Pasta)
-            .ao_escolher(agir)
+        MenuCommand::new("Mover para")
+            .icon(Icon::Folder)
+            .on_choose(agir)
             .into(),
-        Entrada::Divisor,
-        ItemDeMenu::novo("Apagar")
-            .icone(Icone::Lixeira)
-            .natureza(rookery_ui::Natureza::Apagar)
-            .ao_escolher(agir)
+        MenuEntry::Divider,
+        MenuCommand::new("Apagar")
+            .icon(Icon::Trash)
+            .intent(rookery_ui::Intent::Destructive)
+            .on_choose(agir)
             .into(),
     ];
-    demonstracao.atores.menu = Some(cx.new(|cx| Menu::novo("Ações", entradas, cx)));
+    demonstracao.atores.menu = Some(cx.new(|cx| PopupMenu::new("Ações", entradas, cx)));
 }
 
 fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let menu = demonstracao.atores.menu.iter().map(|menu| {
-        let gatilho = Botao::novo("abrir", "Abrir menu").ao_clicar(Menu::alternador(menu));
-        ComMenu::novo(gatilho, menu)
+        let gatilho = Button::new("abrir", "Abrir menu").on_click(PopupMenu::toggler(menu));
+        MenuAnchor::new(gatilho, menu)
     });
     div()
         .size_full()
@@ -575,10 +576,10 @@ fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> A
 
 fn brilho(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     no_meio(
-        BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
-            .estado(Estado::from(demonstracao.ligado))
-            .brilhar()
-            .ao_clicar(cx.listener(|demonstracao, _, _, cx| {
+        IconButton::new("favorito", Icon::Star, "Favorito")
+            .state(State::from(demonstracao.ligado))
+            .sparkle()
+            .on_click(cx.listener(|demonstracao, _, _, cx| {
                 demonstracao.ligado = !demonstracao.ligado;
                 cx.notify();
             })),
@@ -587,18 +588,18 @@ fn brilho(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> Any
 
 fn eco(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     em_coluna(vec![
-        AmostraDeCor::nova("amostra", CORES[1]).into_any_element(),
-        Paleta::nova("paleta", CORES).into_any_element(),
-        Propriedade::nova("medidas", "Medidas", "4032 × 3024").into_any_element(),
+        ColorSwatch::new("amostra", CORES[1]).into_any_element(),
+        Palette::new("paleta", CORES).into_any_element(),
+        PropertyRow::new("medidas", "Medidas", "4032 × 3024").into_any_element(),
     ])
 }
 
 fn pouso(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     no_meio(
         div().w(px(180.0)).child(
-            CartaoDeItem::novo("cartao", "gralha-azul.jpg", "JPG", Foto::nova(0, 120.0))
-                .estado(Estado::from(demonstracao.ligado))
-                .ao_escolher(cx.listener(|demonstracao, _, _, cx| {
+            ItemCard::new("cartao", "gralha-azul.jpg", "JPG", Foto::nova(0, 120.0))
+                .state(State::from(demonstracao.ligado))
+                .on_choose(cx.listener(|demonstracao, _, _, cx| {
                     demonstracao.ligado = !demonstracao.ligado;
                     cx.notify();
                 })),
@@ -608,14 +609,14 @@ fn pouso(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyE
 
 fn com_campo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     demonstracao.atores.campo =
-        Some(cx.new(|cx| Campo::novo("Nome da pasta", cx).com_texto("Viagens", cx)));
+        Some(cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Viagens", cx)));
 }
 
 fn alertar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     if let Some(campo) = &demonstracao.atores.campo {
         campo.update(cx, |campo, cx| {
-            campo.mostrar_erro(None, cx);
-            campo.mostrar_erro(Some("Já existe uma pasta com esse nome.".into()), cx);
+            campo.show_error(None, cx);
+            campo.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
         });
     }
 }
@@ -634,10 +635,10 @@ fn ninho(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
         .size_full()
         .p(px(space::S8))
         .child(
-            AreaDeSoltar::nova("area", "Soltar arquivos")
-                .ao_soltar(|_, _, _| {})
-                .child(Vazio::novo(
-                    Icone::Importar,
+            DropArea::new("area", "Soltar arquivos")
+                .on_drop(|_, _, _| {})
+                .child(EmptyState::new(
+                    Icon::Import,
                     "Nenhum arquivo ainda",
                     "Solte um arquivo aqui.",
                 )),
@@ -647,9 +648,9 @@ fn ninho(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
 
 fn voar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     let mosaico = demonstracao.atores.mosaico.clone();
-    if let Some(foto) = mosaico.and_then(|mosaico| mosaico.read(cx).foto(1)) {
-        let cores = [foto.cor(), CORES[3], CORES[5]];
-        migrar(foto.origem(), "pasta-de-viagens", cores, janela, cx);
+    if let Some(foto) = mosaico.and_then(|mosaico| mosaico.read(cx).photo(1)) {
+        let cores = [foto.color(), CORES[3], CORES[5]];
+        fly_to(foto.origin(), "pasta-de-viagens", cores, janela, cx);
     }
 }
 
@@ -665,11 +666,8 @@ fn migracao(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
                 .h_full()
                 .p(px(space::S8))
                 .rounded_l(px(radius::FLOATING))
-                .bg(rookery_ui::tinta(cx.tema().chrome.background))
-                .child(
-                    ItemDeNavegacao::novo("pasta-de-viagens", Icone::Pasta, "Viagens")
-                        .contagem(contagem),
-                ),
+                .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
+                .child(NavItem::new("pasta-de-viagens", Icon::Folder, "Viagens").count(contagem)),
         )
         .child(
             div()
@@ -683,9 +681,9 @@ fn migracao(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
 fn revoar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     demonstracao.ligado = !demonstracao.ligado;
     if demonstracao.ligado {
-        trocar_marca(cx, COLORIDA, GLIFO_NOVO);
+        set_brand(cx, COLORIDA, GLIFO_NOVO);
     } else {
-        trocar_marca(cx, Brand::NEUTRAL, Glifo::TORRE);
+        set_brand(cx, Brand::NEUTRAL, Glyph::TOWER);
     }
 }
 
@@ -695,13 +693,13 @@ fn revoada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
     } else {
         "galeria"
     };
-    no_meio(div().w(px(184.0)).child(Placa::nova(nome)))
+    no_meio(div().w(px(184.0)).child(Plate::new(nome)))
 }
 
 fn gerar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
     demonstracao.carga = match demonstracao.carga {
-        Carga::Pronta => Carga::Esperando,
-        Carga::Esperando => Carga::Pronta,
+        LoadState::Ready => LoadState::Loading,
+        LoadState::Loading => LoadState::Ready,
     };
 }
 
@@ -710,7 +708,7 @@ fn murmurio(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> An
     div()
         .size_full()
         .overflow_hidden()
-        .child(Murmurio::novo(
+        .child(Murmuration::new(
             "imagem",
             demonstracao.carga,
             "Passo 9 de 12",
@@ -726,78 +724,78 @@ fn salto(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyE
     };
     let escolhida = [0, 2, 1][demonstracao.volta % 3];
     em_coluna(vec![
-        Segmentado::novo("vista", "Vista", escolhida)
-            .opcao_com_icone(Icone::Mosaico, "Mosaico")
-            .opcao_com_icone(Icone::Grade, "Grade")
-            .opcao_com_icone(Icone::Lista, "Lista")
-            .ao_escolher(cx.processor(escolher))
+        SegmentedControl::new("vista", "Vista", escolhida)
+            .option_with_icon(Icon::Mosaic, "Mosaico")
+            .option_with_icon(Icon::Grid, "Grade")
+            .option_with_icon(Icon::List, "Lista")
+            .on_choose(cx.processor(escolher))
             .into_any_element(),
-        Abas::novas("abas", "Partes do item", escolhida)
-            .aba("Geral")
-            .aba("Notas")
-            .aba("Histórico")
-            .ao_escolher(cx.processor(escolher))
+        Tabs::new("abas", "Partes do item", escolhida)
+            .tab("Geral")
+            .tab("Notas")
+            .tab("Histórico")
+            .on_choose(cx.processor(escolher))
             .into_any_element(),
     ])
 }
 
 fn ramo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
     let dobra = if demonstracao.ligado {
-        Dobra::Aberta
+        Fold::Open
     } else {
-        Dobra::Fechada
+        Fold::Closed
     };
     let filha = |indice: usize, nome: &'static str| {
-        ItemDeNavegacao::novo(("filha", indice), Icone::Pasta, nome).nivel(NivelDaBarra::Segundo)
+        NavItem::new(("filha", indice), Icon::Folder, nome).level(SidebarLevel::Second)
     };
     div()
         .size_full()
         .p(px(space::S8))
         .rounded(px(radius::FLOATING))
-        .bg(rookery_ui::tinta(cx.tema().chrome.background))
+        .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
         .flex()
         .flex_col()
         .gap(px(space::S2))
         .child(
-            ItemDeNavegacao::novo("viagens", Icone::Pasta, "Viagens")
-                .contagem("312")
-                .ao_clicar(cx.listener(|demonstracao, _, _, cx| {
+            NavItem::new("viagens", Icon::Folder, "Viagens")
+                .count("312")
+                .on_click(cx.listener(|demonstracao, _, _, cx| {
                     demonstracao.ligado = !demonstracao.ligado;
                     cx.notify();
                 })),
         )
         .child(
-            Ramo::novo("filhas", dobra)
+            Branch::new("filhas", dobra)
                 .child(filha(0, "Pantanal"))
                 .child(filha(1, "Serra"))
                 .child(filha(2, "Litoral")),
         )
-        .child(ItemDeNavegacao::novo("trabalho", Icone::Pasta, "Trabalho").contagem("96"))
+        .child(NavItem::new("trabalho", Icon::Folder, "Trabalho").count("96"))
         .into_any_element()
 }
 
 fn formar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        let outra = match mosaico.vista() {
-            Vista::Mosaico => Vista::Lista,
-            Vista::Grade | Vista::Lista => Vista::Mosaico,
+        let outra = match mosaico.view() {
+            ViewMode::Mosaic => ViewMode::List,
+            ViewMode::Grid | ViewMode::List => ViewMode::Mosaic,
         };
-        mosaico.trocar_vista(outra, cx);
+        mosaico.set_view(outra, cx);
     });
 }
 
 fn com_previa(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     com_mosaico(demonstracao, janela, cx);
-    let previa = cx.new(Previa::nova);
+    let previa = cx.new(Preview::new);
     if let Some(mosaico) = &demonstracao.atores.mosaico {
         let aberta = previa.clone();
         cx.subscribe_in(mosaico, janela, move |_, mosaico, evento, janela, cx| {
-            let (EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice)) = evento
+            let (MosaicEvent::Opened(indice) | MosaicEvent::PreviewRequested(indice)) = evento
             else {
                 return;
             };
-            if let Some(foto) = mosaico.read(cx).foto(*indice) {
-                aberta.update(cx, |previa, cx| previa.abrir(foto, janela, cx));
+            if let Some(foto) = mosaico.read(cx).photo(*indice) {
+                aberta.update(cx, |previa, cx| previa.open(foto, janela, cx));
             }
         })
         .detach();
@@ -816,22 +814,22 @@ fn mergulho(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> An
 fn com_escolhidos(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     com_mosaico(demonstracao, janela, cx);
     mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        mosaico.trocar_selecao(Selecao::da_faixa(0..4), cx);
+        mosaico.set_selection(Selection::from_range(0..4), cx);
     });
 }
 
 fn com_avisos(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.atores.avisos = Some(cx.new(Avisos::novos));
+    demonstracao.atores.avisos = Some(cx.new(Notices::new));
 }
 
 fn avisar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
     if let Some(avisos) = &demonstracao.atores.avisos {
         avisos.update(cx, |avisos, cx| {
-            if avisos.aberto() {
-                avisos.fechar(janela, cx);
+            if avisos.is_open() {
+                avisos.close(janela, cx);
             } else {
-                let aviso = Aviso::novo("3 itens na lixeira.").oferecer("Desfazer", |_, _| {});
-                avisos.mostrar(aviso, janela, cx);
+                let aviso = Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {});
+                avisos.show(aviso, janela, cx);
             }
         });
     }
@@ -850,14 +848,14 @@ fn ninhada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> Any
     no_meio(
         div()
             .w(px(280.0))
-            .child(Ninhada::nova(("ninhada", demonstracao.volta), 2).children(filhas)),
+            .child(Brood::new(("ninhada", demonstracao.volta), 2).children(filhas)),
     )
 }
 
 fn respirar(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let cartoes = (0..3_usize).map(|qual| {
         div().flex_1().child(
-            CartaoEmEspera::novo(("espera", qual), 120.0).dizer(if qual == 1 {
+            PlaceholderCard::new(("espera", qual), 120.0).describe(if qual == 1 {
                 "Procurando"
             } else {
                 ""
@@ -902,17 +900,17 @@ fn volumes(passo: usize) -> Vec<f32> {
 fn canto(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     let volumes = demonstracao.volumes.clone();
     em_coluna(vec![
-        Canto::novo("tocando", "Canto da gralha", Som::Tocando, volumes)
-            .tempo("0:42")
+        SoundBars::new("tocando", "Canto da gralha", Playback::Playing, volumes)
+            .time("0:42")
             .into_any_element(),
-        Canto::novo("parado", "Canto parado", Som::Parado, self::volumes(3))
-            .tempo("1:20")
+        SoundBars::new("parado", "Canto parado", Playback::Paused, self::volumes(3))
+            .time("1:20")
             .into_any_element(),
     ])
 }
 
 fn trinado(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    no_meio(Trinado::novo(
+    no_meio(TypingDots::new(
         "pensando",
         "Pensando",
         [CORES[0], CORES[3], CORES[4]],

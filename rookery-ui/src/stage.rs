@@ -10,58 +10,58 @@ use gpui::{
 };
 use rookery_tokens::{Color, Theme, cell, curve, duration, front};
 
-use crate::appearance::{Noite, Papel, em_cena, lado_da_noite, noite, tema_final};
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::flight::Voo;
-use crate::motion::front::Lado;
+use crate::appearance::{Nightfall, StagePart, final_theme, in_scene, nightfall, nightfall_side};
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::flight::Flight;
+use crate::motion::front::Side;
 
 #[derive(Default)]
-struct Bastidores {
-    palcos: RefCell<HashMap<WindowId, WeakEntity<Palco>>>,
-    lugares: RefCell<HashMap<(WindowId, ElementId), Bounds<Pixels>>>,
-    pousos: RefCell<HashMap<(WindowId, ElementId), Instant>>,
-    glifos: RefCell<HashMap<WindowId, Point<Pixels>>>,
+struct Backstage {
+    stages: RefCell<HashMap<WindowId, WeakEntity<Stage>>>,
+    places: RefCell<HashMap<(WindowId, ElementId), Bounds<Pixels>>>,
+    landings: RefCell<HashMap<(WindowId, ElementId), Instant>>,
+    glyphs: RefCell<HashMap<WindowId, Point<Pixels>>>,
 }
 
-impl Global for Bastidores {}
+impl Global for Backstage {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pouso {
-    Nenhum,
-    AindaNoAr,
-    Aceso,
+pub(crate) enum Landing {
+    Nothing,
+    StillInFlight,
+    Lit,
 }
 
-pub(crate) fn ligar(cx: &mut App) {
-    cx.set_global(Bastidores::default());
+pub(crate) fn register(cx: &mut App) {
+    cx.set_global(Backstage::default());
 }
 
-fn da_janela(janela: &Window) -> WindowId {
-    janela.window_handle().window_id()
+fn window_appearance(window: &Window) -> WindowId {
+    window.window_handle().window_id()
 }
 
-pub(crate) fn marcar_glifo(meio: Point<Pixels>, janela: &Window, cx: &App) {
-    cx.global::<Bastidores>()
-        .glifos
+pub(crate) fn mark_glyph(middle: Point<Pixels>, window: &Window, cx: &App) {
+    cx.global::<Backstage>()
+        .glyphs
         .borrow_mut()
-        .insert(da_janela(janela), meio);
+        .insert(window_appearance(window), middle);
 }
 
-pub(crate) fn lugar_do_glifo(janela: &Window, cx: &App) -> Option<Point<Pixels>> {
-    cx.global::<Bastidores>()
-        .glifos
+pub(crate) fn glyph_position(window: &Window, cx: &App) -> Option<Point<Pixels>> {
+    cx.global::<Backstage>()
+        .glyphs
         .borrow()
-        .get(&da_janela(janela))
+        .get(&window_appearance(window))
         .copied()
 }
 
-pub(crate) fn marcar_lugar(id: ElementId) -> impl IntoElement {
+pub(crate) fn mark_place(id: ElementId) -> impl IntoElement {
     canvas(
-        move |area, janela, cx| {
-            cx.global::<Bastidores>()
-                .lugares
+        move |area, window, cx| {
+            cx.global::<Backstage>()
+                .places
                 .borrow_mut()
-                .insert((da_janela(janela), id), area);
+                .insert((window_appearance(window), id), area);
         },
         |_, (), _, _| {},
     )
@@ -69,181 +69,185 @@ pub(crate) fn marcar_lugar(id: ElementId) -> impl IntoElement {
     .inset(px(0.0))
 }
 
-pub(crate) fn pouso_em(id: &ElementId, janela: &mut Window, cx: &App) -> Pouso {
-    let agora = agora(cx);
-    let pouso = pouso_agora(id, agora, janela, cx);
-    if pouso != Pouso::Nenhum {
-        na_batida(Some(agora + duration::BEAT), janela, cx);
+pub(crate) fn landing_of(id: &ElementId, window: &mut Window, cx: &App) -> Landing {
+    let now = now(cx);
+    let landing = landing_now(id, now, window, cx);
+    if landing != Landing::Nothing {
+        on_beat(Some(now + duration::BEAT), window, cx);
     }
-    pouso
+    landing
 }
 
-fn pouso_agora(id: &ElementId, agora: Instant, janela: &Window, cx: &App) -> Pouso {
-    let chave = (da_janela(janela), id.clone());
-    let mut pousos = cx.global::<Bastidores>().pousos.borrow_mut();
-    match pousos.get(&chave) {
-        None => Pouso::Nenhum,
-        Some(quando) if agora < *quando => Pouso::AindaNoAr,
-        Some(quando) if agora < *quando + duration::NOTICE => Pouso::Aceso,
+fn landing_now(id: &ElementId, now: Instant, window: &Window, cx: &App) -> Landing {
+    let key = (window_appearance(window), id.clone());
+    let mut landings = cx.global::<Backstage>().landings.borrow_mut();
+    match landings.get(&key) {
+        None => Landing::Nothing,
+        Some(when) if now < *when => Landing::StillInFlight,
+        Some(when) if now < *when + duration::NOTICE => Landing::Lit,
         Some(_) => {
-            pousos.remove(&chave);
-            Pouso::Nenhum
+            landings.remove(&key);
+            Landing::Nothing
         }
     }
 }
 
-pub(crate) fn acender(id: ElementId, quando: Instant, janela: &mut Window, cx: &App) {
-    cx.global::<Bastidores>()
-        .pousos
+pub(crate) fn light_up(id: ElementId, when: Instant, window: &mut Window, cx: &App) {
+    cx.global::<Backstage>()
+        .landings
         .borrow_mut()
-        .insert((da_janela(janela), id), quando);
-    janela.refresh();
+        .insert((window_appearance(window), id), when);
+    window.refresh();
 }
 
-pub fn migrar(
-    partida: Bounds<Pixels>,
-    pasta: impl Into<ElementId>,
-    cores: [Color; 3],
-    janela: &mut Window,
+pub fn fly_to(
+    departure: Bounds<Pixels>,
+    folder: impl Into<ElementId>,
+    colors: [Color; 3],
+    window: &mut Window,
     cx: &mut App,
 ) {
-    let pasta = pasta.into();
-    let agora = agora(cx);
-    let chave = (da_janela(janela), pasta.clone());
-    let bastidores = cx.global::<Bastidores>();
-    let lugar = bastidores.lugares.borrow().get(&chave).copied();
-    let palco = bastidores
-        .palcos
+    let folder = folder.into();
+    let now = now(cx);
+    let key = (window_appearance(window), folder.clone());
+    let backstage = cx.global::<Backstage>();
+    let place = backstage.places.borrow().get(&key).copied();
+    let stage = backstage
+        .stages
         .borrow()
-        .get(&chave.0)
+        .get(&key.0)
         .and_then(WeakEntity::upgrade);
-    let (Some(palco), Some(lugar), false) = (palco, lugar, parado(cx)) else {
-        return acender(pasta, agora, janela, cx);
+    let (Some(stage), Some(place), false) = (stage, place, still(cx)) else {
+        return light_up(folder, now, window, cx);
     };
-    let meio = lugar.size.height / 2.0;
-    let voo = Voo::novo(partida, lugar.origin + point(meio, meio), cores, agora);
-    palco.update(cx, |palco, cx| {
-        palco.voos.push(voo);
+    let middle = place.size.height / 2.0;
+    let flight = Flight::new(departure, place.origin + point(middle, middle), colors, now);
+    stage.update(cx, |stage, cx| {
+        stage.flights.push(flight);
         cx.notify();
     });
-    acender(pasta, agora + duration::CROSSING, janela, cx);
+    light_up(folder, now + duration::CROSSING, window, cx);
 }
 
-pub struct Palco {
-    conteudo: AnyView,
-    voos: Vec<Voo>,
+pub struct Stage {
+    content: AnyView,
+    flights: Vec<Flight>,
 }
 
-impl Palco {
-    pub fn novo(conteudo: impl Into<AnyView>, janela: &Window, cx: &mut Context<Self>) -> Self {
-        let palco = cx.weak_entity();
-        cx.global::<Bastidores>()
-            .palcos
+impl Stage {
+    pub fn new(content: impl Into<AnyView>, window: &Window, cx: &mut Context<Self>) -> Self {
+        let stage = cx.weak_entity();
+        cx.global::<Backstage>()
+            .stages
             .borrow_mut()
-            .insert(da_janela(janela), palco);
+            .insert(window_appearance(window), stage);
         Self {
-            conteudo: conteudo.into(),
-            voos: Vec::new(),
+            content: content.into(),
+            flights: Vec::new(),
         }
     }
 }
 
-fn pintar_voos(palco: &Entity<Palco>, janela: &mut Window, cx: &mut App) {
-    let agora = agora(cx);
-    let proxima = palco.update(cx, |palco, _| {
-        palco.voos.retain(|voo| !voo.acabou(agora));
-        for voo in &palco.voos {
-            voo.pintar(agora, janela);
+fn paint_flights(stage: &Entity<Stage>, window: &mut Window, cx: &mut App) {
+    let now = now(cx);
+    let next_tick = stage.update(cx, |stage, _| {
+        stage.flights.retain(|flight| !flight.finished(now));
+        for flight in &stage.flights {
+            flight.paint(now, window);
         }
-        palco.voos.iter().filter_map(|voo| voo.proxima(agora)).min()
+        stage
+            .flights
+            .iter()
+            .filter_map(|flight| flight.next_tick(now))
+            .min()
     });
-    na_batida(proxima, janela, cx);
+    on_beat(next_tick, window, cx);
 }
 
-impl Render for Palco {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palco = cx.entity();
-        let voos = (!self.voos.is_empty()).then(|| {
-            let ceu = canvas(
+impl Render for Stage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let stage = cx.entity();
+        let flights = (!self.flights.is_empty()).then(|| {
+            let sky = canvas(
                 |_, _, _| (),
-                move |_, (), janela, cx| pintar_voos(&palco, janela, cx),
+                move |_, (), window, cx| paint_flights(&stage, window, cx),
             );
-            gpui::deferred(ceu.absolute().inset(px(0.0)))
-                .with_priority(crate::layer::Camada::Aviso as usize)
+            gpui::deferred(sky.absolute().inset(px(0.0)))
+                .with_priority(crate::layer::Layer::Notice as usize)
         });
         div()
             .relative()
             .size_full()
-            .child(Cena {
-                conteudo: self.conteudo.clone(),
-                vivo: None,
-                fantasma: None,
-                noite: None,
+            .child(Scene {
+                content: self.content.clone(),
+                live: None,
+                ghost: None,
+                nightfall: None,
             })
-            .children(voos)
+            .children(flights)
     }
 }
 
-struct Cena {
-    conteudo: AnyView,
-    vivo: Option<AnyElement>,
-    fantasma: Option<AnyElement>,
-    noite: Option<Noite>,
+struct Scene {
+    content: AnyView,
+    live: Option<AnyElement>,
+    ghost: Option<AnyElement>,
+    nightfall: Option<Nightfall>,
 }
 
-impl Cena {
-    fn por_partes<R>(
+impl Scene {
+    fn by_parts<R>(
         &mut self,
-        janela: &mut Window,
+        window: &mut Window,
         cx: &mut App,
-        mut fazer: impl FnMut(&mut AnyElement, &mut Window, &mut App) -> R,
+        mut act: impl FnMut(&mut AnyElement, &mut Window, &mut App) -> R,
     ) -> Vec<R> {
-        let mut feitos = Vec::new();
-        if let (Some(noite), Some(fantasma)) = (self.noite, &mut self.fantasma) {
-            feitos.push(em_cena(noite.antes, Papel::Fantasma, cx, |cx| {
-                fazer(fantasma, janela, cx)
+        let mut done = Vec::new();
+        if let (Some(nightfall), Some(ghost)) = (self.nightfall, &mut self.ghost) {
+            done.push(in_scene(nightfall.before, StagePart::Ghost, cx, |cx| {
+                act(ghost, window, cx)
             }));
         }
-        if let Some(vivo) = &mut self.vivo {
-            let tema: Theme = tema_final(cx);
-            feitos.push(if self.noite.is_some() {
-                em_cena(tema, Papel::Vivo, cx, |cx| fazer(vivo, janela, cx))
+        if let Some(live) = &mut self.live {
+            let theme: Theme = final_theme(cx);
+            done.push(if self.nightfall.is_some() {
+                in_scene(theme, StagePart::Live, cx, |cx| act(live, window, cx))
             } else {
-                fazer(vivo, janela, cx)
+                act(live, window, cx)
             });
         }
-        feitos
+        done
     }
 
-    fn divisa(&self, area: Bounds<Pixels>, agora: Instant) -> Option<[Bounds<Pixels>; 2]> {
-        let noite = self.noite?;
-        let linhas = f32::from(area.size.height) / cell::MOTION;
-        let andado = noite.marcha.andado(curve::S, agora);
-        let passadas = andado * (linhas + front::WINDOW) - front::WINDOW / 2.0;
-        let passadas = px(passadas.round() * cell::MOTION)
+    fn split_areas(&self, area: Bounds<Pixels>, now: Instant) -> Option<[Bounds<Pixels>; 2]> {
+        let nightfall = self.nightfall?;
+        let rows = f32::from(area.size.height) / cell::MOTION;
+        let progress = nightfall.timeline.progress(curve::S, now);
+        let passed_cells = progress * (rows + front::WINDOW) - front::WINDOW / 2.0;
+        let passed_cells = px(passed_cells.round() * cell::MOTION)
             .max(px(0.0))
             .min(area.size.height);
-        let cortar = |y: Pixels| {
+        let cut = |y: Pixels| {
             [
                 Bounds::from_corners(area.origin, point(area.right(), y)),
                 Bounds::from_corners(point(area.left(), y), area.bottom_right()),
             ]
         };
-        Some(match lado_da_noite(&noite) {
-            Lado::Baixo => cortar(area.bottom() - passadas),
+        Some(match nightfall_side(&nightfall) {
+            Side::Down => cut(area.bottom() - passed_cells),
             _ => {
-                let [de_cima, de_baixo] = cortar(area.top() + passadas);
-                [de_baixo, de_cima]
+                let [top, bottom] = cut(area.top() + passed_cells);
+                [bottom, top]
             }
         })
     }
 }
 
-fn em_tela_cheia(conteudo: &AnyView) -> gpui::Div {
-    div().absolute().inset_0().child(conteudo.clone())
+fn full_screen(content: &AnyView) -> gpui::Div {
+    div().absolute().inset_0().child(content.clone())
 }
 
-impl Element for Cena {
+impl Element for Scene {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -258,68 +262,66 @@ impl Element for Cena {
     fn request_layout(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        self.noite = noite(cx).filter(|_| !janela.is_a11y_active());
-        self.fantasma = self.noite.map(|_| {
-            em_tela_cheia(&self.conteudo)
-                .id("fantasma")
-                .into_any_element()
-        });
-        let vivo = em_tela_cheia(&self.conteudo);
-        self.vivo = Some(if self.noite.is_some() {
-            vivo.occlude().into_any_element()
+        self.nightfall = nightfall(cx).filter(|_| !window.is_a11y_active());
+        self.ghost = self
+            .nightfall
+            .map(|_| full_screen(&self.content).id("fantasma").into_any_element());
+        let live = full_screen(&self.content);
+        self.live = Some(if self.nightfall.is_some() {
+            live.occlude().into_any_element()
         } else {
-            vivo.into_any_element()
+            live.into_any_element()
         });
-        let filhos = self.por_partes(janela, cx, |parte, janela, cx| {
-            parte.request_layout(janela, cx)
+        let children = self.by_parts(window, cx, |part, window, cx| {
+            part.request_layout(window, cx)
         });
-        let mut estilo = Style::default();
-        estilo.size.width = relative(1.0).into();
-        estilo.size.height = relative(1.0).into();
-        (janela.request_layout(estilo, filhos, cx), ())
+        let mut style = Style::default();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        (window.request_layout(style, children, cx), ())
     }
 
     fn prepaint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         _area: Bounds<Pixels>,
-        _pedido: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        self.por_partes(janela, cx, |parte, janela, cx| {
-            parte.prepaint(janela, cx);
+        self.by_parts(window, cx, |part, window, cx| {
+            part.prepaint(window, cx);
         });
     }
 
     fn paint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
-        _pedido: &mut (),
-        _preparo: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        _preload: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        let agora = agora(cx);
-        let mut mascaras = self
-            .divisa(area, agora)
+        let now = now(cx);
+        let mut masks = self
+            .split_areas(area, now)
             .into_iter()
             .flatten()
             .map(|bounds| ContentMask { bounds });
-        self.por_partes(janela, cx, |parte, janela, cx| {
-            janela.with_content_mask(mascaras.next(), |janela| parte.paint(janela, cx));
+        self.by_parts(window, cx, |part, window, cx| {
+            window.with_content_mask(masks.next(), |window| part.paint(window, cx));
         });
-        let proxima = self.noite.and_then(|noite| {
-            let depois = agora + duration::BEAT;
-            noite.marcha.proxima(agora).or(Some(depois))
+        let next_tick = self.nightfall.and_then(|nightfall| {
+            let after = now + duration::BEAT;
+            nightfall.timeline.next_tick(now).or(Some(after))
         });
-        na_batida(proxima, janela, cx);
+        on_beat(next_tick, window, cx);
     }
 }

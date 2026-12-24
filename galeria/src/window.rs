@@ -12,8 +12,8 @@ use rookery_cli::contar;
 use rookery_store::{Error, Reader};
 use rookery_tokens::{Brand, ColorMode, space, text};
 use rookery_ui::{
-    Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ColunaDaLista, ComTema, Deslizante, Estado,
-    Icone, Mosaico, Palco, Procurou, Segmentado, Texto, Vazio, iniciar, trocar_modo,
+    Backdrop, Button, EmptyState, Icon, IconButton, Label, ListColumn, Mosaic, SearchBox, Searched,
+    SegmentedControl, Slider, Stage, State, Tabs, ThemeExt, TileSource, init, set_color_mode,
 };
 
 use crate::components::{Assunto, Exemplo, Pecas};
@@ -49,9 +49,9 @@ const VISTAS: [(Vista, &str); 5] = [
 pub(crate) struct Galeria {
     vista: Vista,
     pasta: PathBuf,
-    busca: Entity<Busca>,
+    busca: Entity<SearchBox>,
     leitura: Option<Task<()>>,
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
     pecas: Option<Entity<Pecas>>,
     movimentos: Option<Entity<Movimentos>>,
     imagem: Option<Entity<Imagem>>,
@@ -68,7 +68,7 @@ pub(crate) fn abrir(pedido: Pedido, abertura: Instant) {
         } else {
             ColorMode::Light
         };
-        if let Err(erro) = iniciar(cx, Brand::NEUTRAL, modo) {
+        if let Err(erro) = init(cx, Brand::NEUTRAL, modo) {
             eprintln!("{erro}");
             return cx.quit();
         }
@@ -84,7 +84,7 @@ pub(crate) fn abrir(pedido: Pedido, abertura: Instant) {
         };
         let abrindo = cx.open_window(opcoes, move |janela, cx| {
             let galeria = cx.new(|cx| Galeria::nova(pedido, abertura, janela, cx));
-            cx.new(|cx| Palco::novo(galeria, janela, cx))
+            cx.new(|cx| Stage::new(galeria, janela, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(erro) = abrindo.await {
@@ -106,10 +106,10 @@ impl Galeria {
     ) -> Self {
         let galeria = cx.weak_entity();
         let mosaico = cx.new(|cx| {
-            let mut mosaico = Mosaico::novo(Arc::new(SemItens), cx)
-                .com_acoes(move |indice, cx| vec![estrela(&galeria, indice, cx)]);
-            mosaico.mostrar_colunas(
-                [ColunaDaLista::nova("Medidas", LARGURA_DAS_MEDIDAS).numero()],
+            let mut mosaico = Mosaic::new(Arc::new(SemItens), cx)
+                .with_actions(move |indice, cx| vec![estrela(&galeria, indice, cx)]);
+            mosaico.show_columns(
+                [ListColumn::new("Medidas", LARGURA_DAS_MEDIDAS).number()],
                 cx,
             );
             mosaico
@@ -118,8 +118,8 @@ impl Galeria {
         if pedido.medir {
             measurement::iniciar(mosaico.clone(), abertura, janela, cx);
         }
-        let busca = cx.new(|cx| Busca::nova("gato tipo:imagem estrelas:5", cx));
-        cx.subscribe_in(&busca, janela, |galeria, _, _: &Procurou, janela, cx| {
+        let busca = cx.new(|cx| SearchBox::new("gato tipo:imagem estrelas:5", cx));
+        cx.subscribe_in(&busca, janela, |galeria, _, _: &Searched, janela, cx| {
             galeria.procurar(janela, cx);
         })
         .detach();
@@ -145,17 +145,19 @@ impl Galeria {
 
     pub fn alternar_vista(&mut self, _janela: &mut Window, cx: &mut Context<Self>) {
         self.mosaico.update(cx, |mosaico, cx| {
-            let outra = match mosaico.vista() {
-                rookery_ui::Vista::Mosaico => rookery_ui::Vista::Lista,
-                rookery_ui::Vista::Grade | rookery_ui::Vista::Lista => rookery_ui::Vista::Mosaico,
+            let outra = match mosaico.view() {
+                rookery_ui::ViewMode::Mosaic => rookery_ui::ViewMode::List,
+                rookery_ui::ViewMode::Grid | rookery_ui::ViewMode::List => {
+                    rookery_ui::ViewMode::Mosaic
+                }
             };
-            mosaico.trocar_vista(outra, cx);
+            mosaico.set_view(outra, cx);
         });
     }
 
     pub fn procurar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
         let pasta = self.pasta.clone();
-        let escrito = self.busca.read(cx).texto(cx).to_owned();
+        let escrito = self.busca.read(cx).text(cx).to_owned();
         let leitura = cx
             .background_executor()
             .spawn(async move { Estante::procurar(&pasta, &escrito) });
@@ -207,8 +209,8 @@ impl Galeria {
                 .inset_0()
                 .flex()
                 .justify_center()
-                .child(Vazio::novo(
-                    Icone::Buscar,
+                .child(EmptyState::new(
+                    Icon::Search,
                     "Nada encontrado",
                     "Tente uma palavra mais curta ou apague um filtro.",
                 ))
@@ -221,7 +223,7 @@ impl Galeria {
             .into_any_element()
     }
 
-    fn abas(&self, cx: &mut Context<Self>) -> Abas {
+    fn abas(&self, cx: &mut Context<Self>) -> Tabs {
         let escolhida = VISTAS
             .iter()
             .position(|(vista, _)| *vista == self.vista)
@@ -229,10 +231,10 @@ impl Galeria {
         VISTAS
             .iter()
             .fold(
-                Abas::novas("vistas", "Vistas da galeria", escolhida),
-                |abas, (_, nome)| abas.aba(*nome),
+                Tabs::new("vistas", "Vistas da galeria", escolhida),
+                |abas, (_, nome)| abas.tab(*nome),
             )
-            .ao_escolher(cx.processor(|galeria, indice: usize, janela, cx| {
+            .on_choose(cx.processor(|galeria, indice: usize, janela, cx| {
                 galeria.mostrar(VISTAS[indice].0, janela, cx);
             }))
     }
@@ -243,28 +245,28 @@ impl Galeria {
         }
         let (vista, coluna) = {
             let mosaico = self.mosaico.read(cx);
-            (mosaico.vista(), mosaico.coluna())
+            (mosaico.view(), mosaico.column_width())
         };
         let mosaico = self.mosaico.clone();
-        let tamanho = Deslizante::novo("tamanho", "Tamanho das miniaturas", coluna, 120.0..=320.0)
-            .passo(10.0)
-            .dizer(|pontos| format!("{pontos:.0} pontos"))
-            .ao_mudar(move |nova, _, cx| {
-                mosaico.update(cx, |mosaico, cx| mosaico.trocar_coluna(nova, cx));
+        let tamanho = Slider::new("tamanho", "Tamanho das miniaturas", coluna, 120.0..=320.0)
+            .step(10.0)
+            .describe(|pontos| format!("{pontos:.0} pontos"))
+            .on_change(move |nova, _, cx| {
+                mosaico.update(cx, |mosaico, cx| mosaico.set_column_width(nova, cx));
             });
         let mosaico = self.mosaico.clone();
         let vistas = [
-            rookery_ui::Vista::Mosaico,
-            rookery_ui::Vista::Grade,
-            rookery_ui::Vista::Lista,
+            rookery_ui::ViewMode::Mosaic,
+            rookery_ui::ViewMode::Grid,
+            rookery_ui::ViewMode::List,
         ];
         let escolhida = vistas.iter().position(|outra| *outra == vista);
-        let troca = Segmentado::novo("vista", "Vista", escolhida.unwrap_or_default())
-            .opcao_com_icone(Icone::Mosaico, "Mosaico")
-            .opcao_com_icone(Icone::Grade, "Grade")
-            .opcao_com_icone(Icone::Lista, "Lista")
-            .ao_escolher(move |nova, _, cx| {
-                mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(vistas[nova], cx));
+        let troca = SegmentedControl::new("vista", "Vista", escolhida.unwrap_or_default())
+            .option_with_icon(Icon::Mosaic, "Mosaico")
+            .option_with_icon(Icon::Grid, "Grade")
+            .option_with_icon(Icon::List, "Lista")
+            .on_choose(move |nova, _, cx| {
+                mosaico.update(cx, |mosaico, cx| mosaico.set_view(vistas[nova], cx));
             });
         vec![
             div()
@@ -287,7 +289,7 @@ impl Galeria {
                 self.aviso = contar(estante.total(), "item", "itens").into();
                 self.nada_achado = estante.total() == 0;
                 self.mosaico.update(cx, |mosaico, cx| {
-                    mosaico.trocar_acervo(Arc::new(estante), janela, cx);
+                    mosaico.set_source(Arc::new(estante), janela, cx);
                 });
             }
             Err(erro) => self.aviso = erro.to_string().into(),
@@ -296,20 +298,20 @@ impl Galeria {
     }
 }
 
-fn estrela(galeria: &WeakEntity<Galeria>, indice: usize, cx: &App) -> BotaoDeIcone {
+fn estrela(galeria: &WeakEntity<Galeria>, indice: usize, cx: &App) -> IconButton {
     let favorito = galeria
         .upgrade()
         .is_some_and(|galeria| galeria.read(cx).favoritos.contains(&indice));
     let estado = if favorito {
-        Estado::Ativo
+        State::Active
     } else {
-        Estado::Comum
+        State::Normal
     };
     let galeria = galeria.clone();
-    BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
-        .estado(estado)
-        .brilhar()
-        .ao_clicar(move |_, _, cx| {
+    IconButton::new("favorito", Icon::Star, "Favorito")
+        .state(estado)
+        .sparkle()
+        .on_click(move |_, _, cx| {
             let _janela_fechou = galeria.update(cx, |galeria, cx| {
                 if !galeria.favoritos.remove(&indice) {
                     galeria.favoritos.insert(indice);
@@ -342,27 +344,27 @@ fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Galeria>) {
 
 struct SemItens;
 
-impl Acervo for SemItens {
+impl TileSource for SemItens {
     fn total(&self) -> usize {
         0
     }
 
-    fn quadro(&self, _indice: usize) -> rookery_ui::Quadro {
-        rookery_ui::Quadro {
-            largura: 1.0,
-            altura: 1.0,
-            cor: rookery_tokens::neutral::N100,
+    fn tile(&self, _indice: usize) -> rookery_ui::Tile {
+        rookery_ui::Tile {
+            width: 1.0,
+            height: 1.0,
+            color: rookery_tokens::neutral::N100,
         }
     }
 
-    fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _indice: usize) -> Option<Vec<u8>> {
         None
     }
 }
 
 impl Render for Galeria {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
+        let tema = cx.theme();
         let (rotulo, seguinte) = match tema.mode {
             ColorMode::Light => ("Escuro", ColorMode::Dark),
             ColorMode::Dark => ("Claro", ColorMode::Light),
@@ -372,7 +374,7 @@ impl Render for Galeria {
             .size_full()
             .flex()
             .flex_col()
-            .child(Chao::novo(|tema| tema.background.panel))
+            .child(Backdrop::new(|tema| tema.background.panel))
             .child(
                 div()
                     .flex()
@@ -382,13 +384,13 @@ impl Render for Galeria {
                     .px(px(space::S12))
                     .py(px(space::S8))
                     .gap(px(space::S12))
-                    .child(Texto::novo(self.aviso.clone(), text::BODY_MEDIUM))
+                    .child(Label::new(self.aviso.clone(), text::BODY_MEDIUM))
                     .child(div().w(px(LARGURA_DA_BUSCA)).child(self.busca.clone()))
                     .children(self.ferramentas_do_mosaico(cx))
                     .child(self.abas(cx))
                     .child(
-                        Botao::novo("modo", rotulo)
-                            .ao_clicar(move |_, _, cx| trocar_modo(cx, seguinte)),
+                        Button::new("modo", rotulo)
+                            .on_click(move |_, _, cx| set_color_mode(cx, seguinte)),
                     ),
             )
             .child(div().flex_1().min_h_0().child(self.conteudo()))

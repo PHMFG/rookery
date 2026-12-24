@@ -3,26 +3,26 @@ use gpui::{
     LayoutId, Pixels, Point, Window,
 };
 
-type Desvio = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels>>;
+type Offset = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels>>;
 
-pub(crate) struct Deslocar {
-    conteudo: AnyElement,
-    desvio: Option<Desvio>,
+pub(crate) struct Shift {
+    content: AnyElement,
+    offset: Option<Offset>,
 }
 
-impl Deslocar {
-    pub fn novo(
-        conteudo: impl IntoElement,
-        desvio: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels> + 'static,
+impl Shift {
+    pub fn new(
+        content: impl IntoElement,
+        offset: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels> + 'static,
     ) -> Self {
         Self {
-            conteudo: conteudo.into_any_element(),
-            desvio: Some(Box::new(desvio)),
+            content: content.into_any_element(),
+            offset: Some(Box::new(offset)),
         }
     }
 }
 
-impl Element for Deslocar {
+impl Element for Shift {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -37,40 +37,40 @@ impl Element for Deslocar {
     fn request_layout(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.conteudo.request_layout(janela, cx), ())
+        (self.content.request_layout(window, cx), ())
     }
 
     fn prepaint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
-        _pedido: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        let desvio = self
-            .desvio
+        let offset = self
+            .offset
             .take()
-            .map(|desvio| desvio(area, janela, cx))
+            .map(|offset| offset(area, window, cx))
             .unwrap_or_default();
-        janela.with_element_offset(desvio, |janela| self.conteudo.prepaint(janela, cx));
+        window.with_element_offset(offset, |window| self.content.prepaint(window, cx));
     }
 
     fn paint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         _area: Bounds<Pixels>,
-        _pedido: &mut (),
-        _preparo: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        _preload: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        self.conteudo.paint(janela, cx);
+        self.content.paint(window, cx);
     }
 }

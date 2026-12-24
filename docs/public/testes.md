@@ -25,25 +25,25 @@ O papel vem em inglês:
 
 | Peça | Papel |
 | :- | :- |
-| `Botao`, `BotaoDeIcone`, `ItemDeNavegacao` | `Button` |
-| `Campo`, `AreaDeTexto`, `CampoNumerico` | `TextInput`, `MultilineTextInput`, `NumberInput` |
-| `Busca` | `SearchInput`, com o nome "Buscar" |
-| `Segmentado` | `RadioGroup`, com um `RadioButton` por opção |
-| `Interruptor`, `MarcaDeSelecao` | `Switch`, `CheckBox` |
-| `Deslizante` | `Slider` |
-| `Mosaico` | `ListBox`, com o nome "Itens", e um `ListBoxOption` por item à vista |
-| `Menu` | `Menu`, com um `MenuItem` por entrada |
-| `Dialogo`, `Previa` | `Dialog`. O diálogo de apagar é `AlertDialog` |
-| `Aviso` | `Status`. O de erro é `Alert` |
-| `Visor` | `Image` |
-| `Placa` | `Banner` |
-| `Moldura` | `Navigation` na barra, `Toolbar` nas ferramentas, `Main` no painel, `Complementary` no inspetor |
+| `Button`, `IconButton`, `NavItem` | `Button` |
+| `TextField`, `TextArea`, `NumberField` | `TextInput`, `MultilineTextInput`, `NumberInput` |
+| `SearchBox` | `SearchInput`, com o nome "Buscar" |
+| `SegmentedControl` | `RadioGroup`, com um `RadioButton` por opção |
+| `Switch`, `Checkbox` | `Switch`, `CheckBox` |
+| `Slider` | `Slider` |
+| `Mosaic` | `ListBox`, com o nome "Itens", e um `ListBoxOption` por item à vista |
+| `PopupMenu` | `PopupMenu`, com um `MenuItem` por entrada |
+| `Dialog`, `Preview` | `Dialog`. O diálogo de apagar é `AlertDialog` |
+| `Notice` | `Status`. O de erro é `Alert` |
+| `ImageViewer` | `Image` |
+| `Plate` | `Banner` |
+| `WindowFrame` | `Navigation` na barra, `Toolbar` nas ferramentas, `Main` no painel, `Complementary` no inspetor |
 
-Um texto solto, como os do `Vazio`, é `Label`, e o que está escrito vem em `value`, não em `label`.
+Um texto solto, como os do `EmptyState`, é `Label`, e o que está escrito vem em `value`, não em `label`.
 
-A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `Segmentado` e nas `Abas`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
+A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `SegmentedControl` e nas `Tabs`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
 
-Clicar com o mouse na `Placa` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `trocar_aspecto` ou `trocar_modo`, e veja a troca do macOS com o app aberto.
+Clicar com o mouse na `Plate` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `trocar_aspecto` ou `trocar_modo`, e veja a troca do macOS com o app aberto.
 
 Este é `rookery/tests/screen.rs`, que testa o app do guia `exemplo.md`:
 
@@ -239,7 +239,7 @@ fn a_tela_mostra_o_que_outro_programa_gravou(cx: &mut TestAppContext) {
 
 # Clicar em uma foto
 
-O item do mosaico não é um botão: para clicar nele, pergunte ao mosaico onde está a foto. `Mosaico::foto` responde só para as que estão na tela. Este é `rookery/tests/right_click.rs`:
+O item do mosaico não é um botão: para clicar nele, pergunte ao mosaico onde está a foto. `Mosaic::photo` responde só para as que estão na tela. Este é `rookery/tests/right_click.rs`:
 
 ```rust,ignore
 use std::sync::Arc;
@@ -249,39 +249,39 @@ use gpui::{
     Styled, TestAppContext, VisualTestContext, Window, div,
 };
 use rookery::tokens::{Brand, ColorMode, neutral};
-use rookery::ui::{Acervo, EventoDoMosaico, Mosaico, Quadro, iniciar};
+use rookery::ui::{Mosaic, MosaicEvent, Tile, TileSource, init};
 
 struct Fotos;
 
-impl Acervo for Fotos {
+impl TileSource for Fotos {
     fn total(&self) -> usize {
         3
     }
 
-    fn quadro(&self, _: usize) -> Quadro {
-        Quadro {
-            largura: 4.0,
-            altura: 3.0,
-            cor: neutral::N300,
+    fn tile(&self, _: usize) -> Tile {
+        Tile {
+            width: 4.0,
+            height: 3.0,
+            color: neutral::N300,
         }
     }
 
-    fn miniatura(&self, _: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _: usize) -> Option<Vec<u8>> {
         None
     }
 }
 
 struct Tela {
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
     do_menu: Vec<usize>,
 }
 
 impl Tela {
     fn nova(cx: &mut Context<Self>) -> Self {
-        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(Fotos), cx));
+        let mosaico = cx.new(|cx| Mosaic::new(Arc::new(Fotos), cx));
         cx.subscribe(&mosaico, |tela, mosaico, evento, cx| {
-            if let EventoDoMosaico::PediuMenu(_) = evento {
-                tela.do_menu = mosaico.read(cx).selecao().indices().collect();
+            if let MosaicEvent::MenuRequested(_) = evento {
+                tela.do_menu = mosaico.read(cx).selection().indices().collect();
             }
         })
         .detach();
@@ -305,8 +305,8 @@ fn clicar(
     foto: usize,
     cx: &mut VisualTestContext,
 ) {
-    let foto = cx.update(|_, cx| tela.read(cx).mosaico.read(cx).foto(foto));
-    let meio = foto.expect("a foto está na tela").origem().center();
+    let foto = cx.update(|_, cx| tela.read(cx).mosaico.read(cx).photo(foto));
+    let meio = foto.expect("a foto está na tela").origin().center();
     cx.simulate_mouse_down(meio, botao, teclas);
     cx.simulate_mouse_up(meio, botao, teclas);
     cx.run_until_parked();
@@ -314,7 +314,7 @@ fn clicar(
 
 #[gpui::test]
 fn o_menu_vale_para_a_foto_embaixo_do_mouse_ou_para_todas_as_escolhidas(cx: &mut TestAppContext) {
-    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
+    cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))
         .expect("as fontes vêm no pacote");
     let (tela, cx) = cx.add_window_view(|_, cx| Tela::nova(cx));
     cx.run_until_parked();
@@ -346,7 +346,7 @@ use std::time::Duration;
 
 use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
 use rookery::tokens::{Brand, ColorMode};
-use rookery::ui::{Movimento, iniciar, trocar_modo, trocar_movimento};
+use rookery::ui::{Motion, init, set_color_mode, set_motion};
 
 const VOLTAS: usize = 60;
 const ESPERA: Duration = Duration::from_millis(5);
@@ -369,15 +369,15 @@ fn fotografar(biblioteca: PathBuf, fotos: PathBuf, saida: &str) -> Result<(), Bo
         gpui_platform::current_headless_renderer()
     });
     cx.allow_parking();
-    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))?;
-    cx.update(|cx| trocar_movimento(cx, Movimento::Reduzido));
+    cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))?;
+    cx.update(|cx| set_motion(cx, Motion::Reduced));
     let janela = cx
         .open_window(size(px(1200.0), px(760.0)), |janela, cx| {
             album::raiz(biblioteca, fotos, janela, cx)
         })?
         .into();
     for (modo, nome) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
-        cx.update(|cx| trocar_modo(cx, modo));
+        cx.update(|cx| set_color_mode(cx, modo));
         assentar(janela, &mut cx)?;
         cx.capture_screenshot(janela)?
             .save(format!("{saida}-{nome}.png"))?;
@@ -398,6 +398,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 cargo run -p rookery --example photo -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
 ```
 
-`Movimento::Reduzido` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `trocar_movimento` depois de `iniciar`.
+`Motion::Reduced` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `trocar_movimento` depois de `iniciar`.
 
 A foto pede a linha principal do programa. Por isso ela é um exemplo com `main`, e não um `#[test]`.

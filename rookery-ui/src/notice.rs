@@ -9,337 +9,348 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, radius, space, stroke, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::button::{Botao, Destaque};
-use crate::icon::Icone;
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::clock::{agora, no_proximo_quadro, parado};
-use crate::motion::curve::entre;
-use crate::motion::playback::Deslize;
-use crate::progress_bar::Progresso;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::button::{Button, Emphasis};
+use crate::icon::Icon;
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::clock::{now, on_next_frame, still};
+use crate::motion::curve::between;
+use crate::motion::playback::Slide;
+use crate::progress_bar::ProgressBar;
 use crate::size;
 
-const PERCURSO: f32 = size::FAIXA + space::S24;
+const TRAVEL: f32 = size::STRIP_HEIGHT + space::S24;
 
-type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
+type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(Clone)]
-struct Oferta {
-    rotulo: SharedString,
-    acao: Acao,
+struct Offer {
+    label: SharedString,
+    action: Callback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Tom {
-    Comum,
-    Erro,
-    Andamento(f32),
+enum Tone {
+    Normal,
+    Error,
+    Progress(f32),
 }
 
 #[derive(Clone)]
-pub struct Aviso {
-    frase: SharedString,
-    tom: Tom,
-    oferta: Option<Oferta>,
+pub struct Notice {
+    phrase: SharedString,
+    tone: Tone,
+    offer: Option<Offer>,
 }
 
-impl Aviso {
-    pub fn novo(frase: impl Into<SharedString>) -> Self {
-        Self::com_tom(frase.into(), Tom::Comum)
+impl Notice {
+    pub fn new(phrase: impl Into<SharedString>) -> Self {
+        Self::with_tone(phrase.into(), Tone::Normal)
     }
 
-    pub fn erro(frase: impl Into<SharedString>) -> Self {
-        Self::com_tom(frase.into(), Tom::Erro)
+    pub fn error(phrase: impl Into<SharedString>) -> Self {
+        Self::with_tone(phrase.into(), Tone::Error)
     }
 
-    pub fn andamento(frase: impl Into<SharedString>, fracao: f32) -> Self {
-        Self::com_tom(frase.into(), Tom::Andamento(fracao))
+    pub fn progress(phrase: impl Into<SharedString>, fraction: f32) -> Self {
+        Self::with_tone(phrase.into(), Tone::Progress(fraction))
     }
 
-    fn com_tom(frase: SharedString, tom: Tom) -> Self {
+    fn with_tone(phrase: SharedString, tone: Tone) -> Self {
         Self {
-            frase,
-            tom,
-            oferta: None,
+            phrase,
+            tone,
+            offer: None,
         }
     }
 
-    pub fn oferecer(
+    pub fn offer(
         mut self,
-        rotulo: impl Into<SharedString>,
-        acao: impl Fn(&mut Window, &mut App) + 'static,
+        label: impl Into<SharedString>,
+        action: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        self.oferta = Some(Oferta {
-            rotulo: rotulo.into(),
-            acao: Rc::new(acao),
+        self.offer = Some(Offer {
+            label: label.into(),
+            action: Rc::new(action),
         });
         self
     }
 
-    fn em_andamento(&self) -> bool {
-        matches!(self.tom, Tom::Andamento(_))
+    fn in_progress(&self) -> bool {
+        matches!(self.tone, Tone::Progress(_))
     }
 
-    fn por_extenso(&self) -> SharedString {
-        let Some(oferta) = &self.oferta else {
-            return self.frase.clone();
+    fn spelled_out(&self) -> SharedString {
+        let Some(offer) = &self.offer else {
+            return self.phrase.clone();
         };
-        let ponto = if self.frase.ends_with(['.', '!', '?', '…']) {
+        let point = if self.phrase.ends_with(['.', '!', '?', '…']) {
             ""
         } else {
             "."
         };
-        format!("{}{ponto} {}", self.frase, oferta.rotulo).into()
+        format!("{}{point} {}", self.phrase, offer.label).into()
     }
 
-    fn anunciar(&self, no: &mut Node) {
-        no.set_value(self.por_extenso().as_ref());
-        no.set_live(match self.tom {
-            Tom::Erro => Live::Assertive,
-            Tom::Comum | Tom::Andamento(_) => Live::Polite,
+    fn describe_node(&self, node: &mut Node) {
+        node.set_value(self.spelled_out().as_ref());
+        node.set_live(match self.tone {
+            Tone::Error => Live::Assertive,
+            Tone::Normal | Tone::Progress(_) => Live::Polite,
         });
     }
 
-    fn duracao(&self) -> Option<Duration> {
-        match (self.tom, &self.oferta) {
-            (Tom::Andamento(_), _) => None,
-            (Tom::Comum | Tom::Erro, Some(_)) => Some(size::AVISO_COM_DESFAZER),
-            (Tom::Comum | Tom::Erro, None) => Some(size::AVISO_SIMPLES),
+    fn duration(&self) -> Option<Duration> {
+        match (self.tone, &self.offer) {
+            (Tone::Progress(_), _) => None,
+            (Tone::Normal | Tone::Error, Some(_)) => Some(size::UNDO_NOTICE_DURATION),
+            (Tone::Normal | Tone::Error, None) => Some(size::SIMPLE_NOTICE_DURATION),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fala {
-    PorDizer,
-    Dita,
+enum Announcement {
+    Unannounced,
+    Spoken,
 }
 
-struct Saida {
-    aviso: Aviso,
-    deslize: Deslize,
+struct Exit {
+    notice: Notice,
+    slide: Slide,
 }
 
-pub struct Avisos {
-    atual: Option<Aviso>,
-    entrada: Option<Deslize>,
-    saida: Option<Saida>,
-    fala: Fala,
-    foco_da_oferta: FocusHandle,
-    espera: Option<Task<()>>,
+pub struct Notices {
+    current: Option<Notice>,
+    entrance: Option<Slide>,
+    exit: Option<Exit>,
+    announcement: Announcement,
+    offer_focus: FocusHandle,
+    wait: Option<Task<()>>,
 }
 
-impl Avisos {
-    pub fn novos(cx: &mut Context<Self>) -> Self {
+impl Notices {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            atual: None,
-            entrada: None,
-            saida: None,
-            fala: Fala::Dita,
-            foco_da_oferta: cx.focus_handle().tab_stop(true),
-            espera: None,
+            current: None,
+            entrance: None,
+            exit: None,
+            announcement: Announcement::Spoken,
+            offer_focus: cx.focus_handle().tab_stop(true),
+            wait: None,
         }
     }
 
-    pub fn aberto(&self) -> bool {
-        self.atual.is_some()
+    pub fn is_open(&self) -> bool {
+        self.current.is_some()
     }
 
-    pub fn mostrar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.atual.is_none() && !parado(cx) {
-            self.entrada = Some(Deslize::novo(duration::RESPONSE, agora(cx)));
+    pub fn show(&mut self, notice: Notice, window: &mut Window, cx: &mut Context<Self>) {
+        if self.current.is_none() && !still(cx) {
+            self.entrance = Some(Slide::new(duration::RESPONSE, now(cx)));
         }
-        self.saida = None;
-        let continua = aviso.em_andamento() && self.atual.as_ref().is_some_and(Aviso::em_andamento);
-        if !continua {
-            self.fala = Fala::PorDizer;
+        self.exit = None;
+        let continues =
+            notice.in_progress() && self.current.as_ref().is_some_and(Notice::in_progress);
+        if !continues {
+            self.announcement = Announcement::Unannounced;
         }
-        self.atual = Some(aviso);
-        self.contar(janela, cx);
+        self.current = Some(notice);
+        self.start_countdown(window, cx);
         cx.notify();
     }
 
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.foco_da_oferta.is_focused(janela) {
-            janela.blur(cx);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.offer_focus.is_focused(window) {
+            window.blur(cx);
         }
-        let anima = !parado(cx);
-        self.saida = self.atual.take().filter(|_| anima).map(|aviso| Saida {
-            aviso,
-            deslize: Deslize::novo(duration::RESPONSE, agora(cx)),
+        let animates = !still(cx);
+        self.exit = self.current.take().filter(|_| animates).map(|notice| Exit {
+            notice,
+            slide: Slide::new(duration::RESPONSE, now(cx)),
         });
-        self.entrada = None;
-        self.espera = None;
+        self.entrance = None;
+        self.wait = None;
         cx.notify();
     }
 
-    fn contar(&mut self, janela: &Window, cx: &mut Context<Self>) {
-        let duracao = self.atual.as_ref().and_then(Aviso::duracao);
-        self.espera = duracao.map(|duracao| {
-            cx.spawn_in(janela, async move |avisos, cx| {
-                cx.background_executor().timer(duracao).await;
-                let _janela_fechou = avisos.update_in(cx, Self::acabou_o_tempo);
+    fn start_countdown(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let duration = self.current.as_ref().and_then(Notice::duration);
+        self.wait = duration.map(|duration| {
+            cx.spawn_in(window, async move |notices, cx| {
+                cx.background_executor().timer(duration).await;
+                let _window_closed = notices.update_in(cx, Self::time_is_up);
             })
         });
     }
 
-    fn acabou_o_tempo(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.foco_da_oferta.is_focused(janela) {
-            self.contar(janela, cx);
+    fn time_is_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.offer_focus.is_focused(window) {
+            self.start_countdown(window, cx);
         } else {
-            self.fechar(janela, cx);
+            self.close(window, cx);
         }
     }
 
-    fn passar(&mut self, em_cima: &bool, janela: &mut Window, cx: &mut Context<Self>) {
-        if *em_cima {
-            self.espera = None;
+    fn set_hovered(&mut self, hovered: &bool, window: &mut Window, cx: &mut Context<Self>) {
+        if *hovered {
+            self.wait = None;
         } else {
-            self.contar(janela, cx);
+            self.start_countdown(window, cx);
         }
     }
 
-    fn aceitar(&mut self, acao: &Acao, janela: &mut Window, cx: &mut Context<Self>) {
-        self.fechar(janela, cx);
-        let acao = Rc::clone(acao);
-        janela.defer(cx, move |janela, cx| acao(janela, cx));
+    fn accept(&mut self, action: &Callback, window: &mut Window, cx: &mut Context<Self>) {
+        self.close(window, cx);
+        let action = Rc::clone(action);
+        window.defer(cx, move |window, cx| action(window, cx));
     }
 
-    fn descida(&mut self, janela: &Window, cx: &App) -> f32 {
-        let agora = agora(cx);
-        self.entrada = self.entrada.filter(|entrada| !entrada.acabou(agora));
+    fn descent(&mut self, window: &Window, cx: &App) -> f32 {
+        let now = now(cx);
+        self.entrance = self.entrance.filter(|entrance| !entrance.finished(now));
         if self
-            .saida
+            .exit
             .as_ref()
-            .is_some_and(|saida| saida.deslize.acabou(agora))
+            .is_some_and(|exit| exit.slide.finished(now))
         {
-            self.saida = None;
+            self.exit = None;
         }
-        match (self.entrada, &self.saida) {
-            (Some(entrada), _) => {
-                no_proximo_quadro(janela);
-                entre(PERCURSO, 0.0, entrada.andado(curve::SPRING, agora))
+        match (self.entrance, &self.exit) {
+            (Some(entrance), _) => {
+                on_next_frame(window);
+                between(TRAVEL, 0.0, entrance.progress(curve::SPRING, now))
             }
-            (None, Some(saida)) => {
-                no_proximo_quadro(janela);
-                entre(0.0, PERCURSO, saida.deslize.andado(curve::EASE_IN, agora))
+            (None, Some(exit)) => {
+                on_next_frame(window);
+                between(0.0, TRAVEL, exit.slide.progress(curve::EASE_IN, now))
             }
             (None, None) => 0.0,
         }
     }
 
-    fn falar(&mut self, janela: &Window) -> Fala {
-        let fala = self.fala;
-        if fala == Fala::PorDizer && self.atual.is_some() && janela.is_a11y_active() {
-            self.fala = Fala::Dita;
-            no_proximo_quadro(janela);
+    fn announce(&mut self, window: &Window) -> Announcement {
+        let announcement = self.announcement;
+        if announcement == Announcement::Unannounced
+            && self.current.is_some()
+            && window.is_a11y_active()
+        {
+            self.announcement = Announcement::Spoken;
+            on_next_frame(window);
         }
-        fala
+        announcement
     }
 
-    fn cartao(&self, aviso: &Aviso, fala: Fala, cx: &mut Context<Self>) -> impl IntoElement {
-        let papel = match aviso.tom {
-            Tom::Erro => Role::Alert,
-            Tom::Comum | Tom::Andamento(_) => Role::Status,
+    fn card(
+        &self,
+        notice: &Notice,
+        announcement: Announcement,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let role = match notice.tone {
+            Tone::Error => Role::Alert,
+            Tone::Normal | Tone::Progress(_) => Role::Status,
         };
-        let dito = aviso.clone();
-        desenho(aviso, cx)
+        let spoken = notice.clone();
+        drawing(notice, cx)
             .id("aviso")
-            .role(papel)
-            .aria_label(aviso.frase.clone())
-            .when(fala == Fala::PorDizer, |cartao| {
-                cartao.a11y_synthetic_children(move |arvore| dito.anunciar(arvore.parent_node()))
+            .role(role)
+            .aria_label(notice.phrase.clone())
+            .when(announcement == Announcement::Unannounced, |card| {
+                card.a11y_synthetic_children(move |tree| spoken.describe_node(tree.parent_node()))
             })
             .occlude()
-            .on_hover(cx.listener(Self::passar))
-            .children(aviso.oferta.clone().map(|oferta| {
-                Botao::novo("oferta", oferta.rotulo)
-                    .destaque(Destaque::Fantasma)
-                    .foco(&self.foco_da_oferta)
-                    .ao_clicar(cx.listener(move |avisos, _, janela, cx| {
-                        avisos.aceitar(&oferta.acao, janela, cx);
+            .on_hover(cx.listener(Self::set_hovered))
+            .children(notice.offer.clone().map(|offer| {
+                Button::new("oferta", offer.label)
+                    .emphasis(Emphasis::Ghost)
+                    .focus(&self.offer_focus)
+                    .on_click(cx.listener(move |notices, _, window, cx| {
+                        notices.accept(&offer.action, window, cx);
                     }))
             }))
     }
 
-    fn cartao_de_saida(aviso: &Aviso, cx: &App) -> impl IntoElement + use<> {
-        desenho(aviso, cx).id("saindo").children(
-            aviso
-                .oferta
+    fn leaving_card(notice: &Notice, cx: &App) -> impl IntoElement + use<> {
+        drawing(notice, cx).id("saindo").children(
+            notice
+                .offer
                 .clone()
-                .map(|oferta| Botao::novo("oferta", oferta.rotulo).destaque(Destaque::Fantasma)),
+                .map(|offer| Button::new("oferta", offer.label).emphasis(Emphasis::Ghost)),
         )
     }
 }
 
-fn desenho(aviso: &Aviso, cx: &App) -> Div {
-    let tema = cx.tema();
-    com_estilo(div(), text::BODY_MEDIUM)
+fn drawing(notice: &Notice, cx: &App) -> Div {
+    let theme = cx.theme();
+    with_style(div(), text::BODY_MEDIUM)
         .flex()
         .items_center()
         .gap(px(space::S8))
-        .h(px(size::FAIXA))
+        .h(px(size::STRIP_HEIGHT))
         .max_w_full()
         .pl(px(space::S12))
-        .pr(px(match aviso.oferta {
+        .pr(px(match notice.offer {
             Some(_) => space::S8,
             None => space::S12,
         }))
         .rounded(px(radius::FLOATING))
-        .bg(tinta(tema.background.floating))
+        .bg(to_hsla(theme.background.floating))
         .border(px(stroke::THIN))
-        .border_color(tinta(tema.border.subtle))
-        .shadow(size::flutua())
-        .text_color(tinta(tema.text.strong))
-        .when(aviso.tom == Tom::Erro, |cartao| {
-            cartao.child(Icone::Aviso.desenhar(tema.signal.error))
+        .border_color(to_hsla(theme.border.subtle))
+        .shadow(size::float_shadows())
+        .text_color(to_hsla(theme.text.strong))
+        .when(notice.tone == Tone::Error, |card| {
+            card.child(Icon::Alert.draw(theme.signal.error))
         })
-        .child(div().min_w_0().truncate().child(aviso.frase.clone()))
-        .map(|cartao| match aviso.tom {
-            Tom::Andamento(fracao) => {
-                cartao.child(Progresso::novo("andamento", aviso.frase.clone(), fracao))
-            }
-            Tom::Comum | Tom::Erro => cartao,
+        .child(div().min_w_0().truncate().child(notice.phrase.clone()))
+        .map(|card| match notice.tone {
+            Tone::Progress(fraction) => card.child(ProgressBar::new(
+                "andamento",
+                notice.phrase.clone(),
+                fraction,
+            )),
+            Tone::Normal | Tone::Error => card,
         })
 }
 
-impl Render for Avisos {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let descida = self.descida(janela, cx);
-        let fala = self.falar(janela);
-        let cartao = match (self.atual.clone(), &self.saida) {
-            (Some(aviso), _) => Some(self.cartao(&aviso, fala, cx).into_any_element()),
-            (None, Some(saida)) => Some(Self::cartao_de_saida(&saida.aviso, cx).into_any_element()),
+impl Render for Notices {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let descent = self.descent(window, cx);
+        let announcement = self.announce(window);
+        let card = match (self.current.clone(), &self.exit) {
+            (Some(notice), _) => Some(self.card(&notice, announcement, cx).into_any_element()),
+            (None, Some(exit)) => Some(Self::leaving_card(&exit.notice, cx).into_any_element()),
             (None, None) => None,
         };
         div().absolute().inset_0().children(
-            cartao.map(|cartao| suspender(cartao, Posicao::NaBase { descida }, Camada::Aviso)),
+            card.map(|card| suspend(card, Placement::AtBottom { descent }, Layer::Notice)),
         )
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn so_o_erro_interrompe_o_leitor_de_tela() {
-        for (aviso, urgencia) in [
-            (Aviso::novo("Item apagado"), Live::Polite),
-            (Aviso::andamento("Guardando", 0.5), Live::Polite),
-            (Aviso::erro("O disco está cheio"), Live::Assertive),
+    fn only_an_error_interrupts_the_screen_reader() {
+        for (notice, urgency) in [
+            (Notice::new("Item apagado"), Live::Polite),
+            (Notice::progress("Guardando", 0.5), Live::Polite),
+            (Notice::error("O disco está cheio"), Live::Assertive),
         ] {
-            let mut no = Node::new(Role::Status);
-            aviso.anunciar(&mut no);
-            assert_eq!(no.live(), Some(urgencia));
+            let mut node = Node::new(Role::Status);
+            notice.describe_node(&mut node);
+            assert_eq!(node.live(), Some(urgency));
         }
     }
 
     #[test]
-    fn a_oferta_vem_depois_da_frase_com_um_ponto_so() {
-        for frase in ["3 itens apagados", "3 itens apagados."] {
-            let aviso = Aviso::novo(frase).oferecer("Desfazer", |_, _| {});
-            assert_eq!(aviso.por_extenso(), "3 itens apagados. Desfazer");
+    fn the_offer_comes_after_the_phrase_with_a_single_period() {
+        for phrase in ["3 itens apagados", "3 itens apagados."] {
+            let notice = Notice::new(phrase).offer("Desfazer", |_, _| {});
+            assert_eq!(notice.spelled_out(), "3 itens apagados. Desfazer");
         }
     }
 }

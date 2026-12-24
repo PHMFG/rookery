@@ -9,7 +9,8 @@ use gpui::{
 };
 use rookery_tokens::{radius, space, text};
 use rookery_ui::{
-    Avisos, Botao, Busca, Campo, Carga, ComTema, Menu, Mosaico, Previa, Texto, tinta,
+    Button, Label, LoadState, Mosaic, Notices, PopupMenu, Preview, SearchBox, TextField, ThemeExt,
+    to_hsla,
 };
 
 pub(crate) use scenes::CENAS;
@@ -38,19 +39,19 @@ pub(crate) struct Cena {
 
 #[derive(Default)]
 struct Atores {
-    mosaico: Option<Entity<Mosaico>>,
-    menu: Option<Entity<Menu>>,
-    avisos: Option<Entity<Avisos>>,
-    previa: Option<Entity<Previa>>,
-    campo: Option<Entity<Campo>>,
-    busca: Option<Entity<Busca>>,
+    mosaico: Option<Entity<Mosaic>>,
+    menu: Option<Entity<PopupMenu>>,
+    avisos: Option<Entity<Notices>>,
+    previa: Option<Entity<Preview>>,
+    campo: Option<Entity<TextField>>,
+    busca: Option<Entity<SearchBox>>,
 }
 
 pub(crate) struct Demonstracao {
     cena: &'static Cena,
     volta: usize,
     ligado: bool,
-    carga: Carga,
+    carga: LoadState,
     volumes: Vec<f32>,
     atores: Atores,
 }
@@ -61,7 +62,7 @@ impl Demonstracao {
             cena,
             volta: 0,
             ligado: false,
-            carga: Carga::Pronta,
+            carga: LoadState::Ready,
             volumes: Vec::new(),
             atores: Atores::default(),
         };
@@ -91,17 +92,17 @@ impl Demonstracao {
 
 impl Render for Demonstracao {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
+        let tema = cx.theme();
         let cena = self.cena;
         let desenho = (cena.desenhar)(self, janela, cx);
         let rodape = match cena.gatilho {
-            Gatilho::Botao(_) => Botao::novo("repetir", "Repetir")
-                .ao_clicar(cx.listener(|demonstracao, _, janela, cx| {
+            Gatilho::Botao(_) => Button::new("repetir", "Repetir")
+                .on_click(cx.listener(|demonstracao, _, janela, cx| {
                     demonstracao.repetir(janela, cx);
                 }))
                 .into_any_element(),
-            Gatilho::Mao(instrucao) => Texto::novo(instrucao, text::LABEL_SMALL)
-                .cor(tema.text.medium)
+            Gatilho::Mao(instrucao) => Label::new(instrucao, text::LABEL_SMALL)
+                .color(tema.text.medium)
                 .into_any_element(),
         };
         div()
@@ -118,7 +119,7 @@ impl Render for Demonstracao {
                     .min_h_0()
                     .rounded(px(radius::FLOATING))
                     .border(px(rookery_tokens::stroke::THIN))
-                    .border_color(tinta(tema.border.subtle))
+                    .border_color(to_hsla(tema.border.subtle))
                     .child(desenho),
             )
             .child(
@@ -132,11 +133,11 @@ impl Render for Demonstracao {
                         div()
                             .flex()
                             .gap(px(space::S8))
-                            .child(Texto::novo(cena.nome, text::LABEL_MEDIUM))
+                            .child(Label::new(cena.nome, text::LABEL_MEDIUM))
                             .child(
-                                Texto::novo(cena.gesto, text::BODY_MEDIUM)
+                                Label::new(cena.gesto, text::BODY_MEDIUM)
                                     .id(cena.gesto)
-                                    .cor(tema.text.weak),
+                                    .color(tema.text.weak),
                             ),
                     )
                     .child(rodape),

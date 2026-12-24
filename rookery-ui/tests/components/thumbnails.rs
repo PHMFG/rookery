@@ -8,329 +8,329 @@ use gpui::{
 };
 use image::{ImageFormat, Rgb, RgbImage};
 use rookery_tokens::{Brand, Color, ColorMode};
-use rookery_ui::{Acervo, Mosaico, Movimento, Quadro, Selecao, Vista, iniciar, trocar_movimento};
+use rookery_ui::{Mosaic, Motion, Selection, Tile, TileSource, ViewMode, init, set_motion};
 
-use crate::painter::PintorDeFotos;
+use crate::painter::PhotoPainter;
 
-const MUITO: Duration = Duration::from_secs(3);
-const VISTAS: [Vista; 3] = [Vista::Mosaico, Vista::Grade, Vista::Lista];
-const MOVIMENTOS: [Movimento; 2] = [Movimento::Reduzido, Movimento::Completo];
+const LONG_ENOUGH: Duration = Duration::from_secs(3);
+const VIEWS: [ViewMode; 3] = [ViewMode::Mosaic, ViewMode::Grid, ViewMode::List];
+const MOTIONS: [Motion; 2] = [Motion::Reduced, Motion::Full];
 
-struct Coloridas {
-    fotos: Vec<u8>,
+struct ColoredTiles {
+    photos: Vec<u8>,
 }
 
-impl Coloridas {
-    fn novas(fotos: impl IntoIterator<Item = u8>) -> Arc<Self> {
+impl ColoredTiles {
+    fn new(photos: impl IntoIterator<Item = u8>) -> Arc<Self> {
         Arc::new(Self {
-            fotos: fotos.into_iter().collect(),
+            photos: photos.into_iter().collect(),
         })
     }
 }
 
-impl Acervo for Coloridas {
+impl TileSource for ColoredTiles {
     fn total(&self) -> usize {
-        self.fotos.len()
+        self.photos.len()
     }
 
-    fn quadro(&self, indice: usize) -> Quadro {
-        Quadro {
-            largura: 1.0,
-            altura: 1.0,
-            cor: Color::hex(u32::from(self.fotos[indice]) << 16),
+    fn tile(&self, index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: Color::hex(u32::from(self.photos[index]) << 16),
         }
     }
 
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        let mut dados = Cursor::new(Vec::new());
-        RgbImage::from_pixel(8, 8, Rgb([self.fotos[indice], 0, 0]))
-            .write_to(&mut dados, ImageFormat::Png)
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        let mut data = Cursor::new(Vec::new());
+        RgbImage::from_pixel(8, 8, Rgb([self.photos[index], 0, 0]))
+            .write_to(&mut data, ImageFormat::Png)
             .ok()?;
-        Some(dados.into_inner())
+        Some(data.into_inner())
     }
 }
 
-struct Prova {
+struct Probe {
     cx: HeadlessAppContext,
-    mosaico: Entity<Mosaico>,
-    janela: AnyWindowHandle,
+    mosaic: Entity<Mosaic>,
+    window: AnyWindowHandle,
 }
 
-impl Prova {
-    fn nova(fotos: impl IntoIterator<Item = u8>, vista: Vista, movimento: Movimento) -> Self {
+impl Probe {
+    fn new(photos: impl IntoIterator<Item = u8>, view: ViewMode, motion: Motion) -> Self {
         let mut cx =
             HeadlessAppContext::with_platform(Arc::new(NoopTextSystem), Arc::new(()), || {
-                Ok(Some(Box::new(PintorDeFotos::default())))
+                Ok(Some(Box::new(PhotoPainter::default())))
             });
         cx.update(|cx| {
-            iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-            trocar_movimento(cx, movimento);
+            init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+            set_motion(cx, motion);
         });
-        let janela = cx
+        let window = cx
             .open_window(size(px(600.0), px(400.0)), |_, cx| {
                 cx.new(|cx| {
-                    let mut mosaico = Mosaico::novo(Coloridas::novas(fotos), cx);
-                    mosaico.trocar_vista(vista, cx);
-                    mosaico
+                    let mut mosaic = Mosaic::new(ColoredTiles::new(photos), cx);
+                    mosaic.set_view(view, cx);
+                    mosaic
                 })
             })
             .expect("a janela sem tela abre");
-        let mosaico = cx
-            .update_window(janela.into(), |raiz, _, _| raiz.downcast::<Mosaico>())
+        let mosaic = cx
+            .update_window(window.into(), |root, _, _| root.downcast::<Mosaic>())
             .expect("a janela está aberta")
             .expect("a raiz da janela é o mosaico");
-        let mut prova = Self {
+        let mut probe = Self {
             cx,
-            mosaico,
-            janela: janela.into(),
+            mosaic,
+            window: window.into(),
         };
-        prova.esperar();
-        prova
+        probe.wait();
+        probe
     }
 
-    fn esperar(&mut self) {
+    fn wait(&mut self) {
         for _ in 0..3 {
             self.cx.run_until_parked();
-            self.cx.advance_clock(MUITO);
+            self.cx.advance_clock(LONG_ENOUGH);
             self.cx
-                .update_window(self.janela, |_, janela, _| janela.refresh())
+                .update_window(self.window, |_, window, _| window.refresh())
                 .expect("a janela está aberta");
         }
         self.cx.run_until_parked();
     }
 
-    fn mudar(&mut self, mudanca: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>)) {
-        self.cx.update(|cx| self.mosaico.update(cx, mudanca));
-        self.esperar();
+    fn change(&mut self, transition: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>)) {
+        self.cx.update(|cx| self.mosaic.update(cx, transition));
+        self.wait();
     }
 
-    fn mudar_e_clicar_antes_do_desenho(
+    fn change_and_click_before_drawing(
         &mut self,
-        indice: usize,
-        mudanca: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>),
+        index: usize,
+        transition: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>),
     ) -> Vec<usize> {
-        let mosaico = &self.mosaico;
+        let mosaic = &self.mosaic;
         self.cx
-            .update_window(self.janela, |_, janela, cx| {
-                let foto = mosaico.read(cx).foto(indice);
-                let position = foto.expect("o item está na tela").origem().center();
-                mosaico.update(cx, mudanca);
-                let aperta = MouseDownEvent {
+            .update_window(self.window, |_, window, cx| {
+                let photo = mosaic.read(cx).photo(index);
+                let position = photo.expect("o item está na tela").origin().center();
+                mosaic.update(cx, transition);
+                let press = MouseDownEvent {
                     position,
                     modifiers: Modifiers::default(),
                     button: MouseButton::Left,
                     click_count: 1,
                     first_mouse: false,
                 };
-                let solta = MouseUpEvent {
+                let detached = MouseUpEvent {
                     position,
                     modifiers: Modifiers::default(),
                     button: MouseButton::Left,
                     click_count: 1,
                 };
-                janela.dispatch_event(aperta.to_platform_input(), cx);
-                janela.dispatch_event(solta.to_platform_input(), cx);
-                mosaico.read(cx).selecao().indices().collect()
+                window.dispatch_event(press.to_platform_input(), cx);
+                window.dispatch_event(detached.to_platform_input(), cx);
+                mosaic.read(cx).selection().indices().collect()
             })
             .expect("a janela está aberta")
     }
 
-    fn trocar_acervo(&mut self, fotos: impl IntoIterator<Item = u8>) {
-        let mosaico = self.mosaico.clone();
+    fn set_source(&mut self, photos: impl IntoIterator<Item = u8>) {
+        let mosaic = self.mosaic.clone();
         self.cx
-            .update_window(self.janela, |_, janela, cx| {
-                mosaico.update(cx, |mosaico, cx| {
-                    mosaico.trocar_acervo(Coloridas::novas(fotos), janela, cx);
+            .update_window(self.window, |_, window, cx| {
+                mosaic.update(cx, |mosaic, cx| {
+                    mosaic.set_source(ColoredTiles::new(photos), window, cx);
                 });
             })
             .expect("a janela está aberta");
-        self.esperar();
+        self.wait();
     }
 
-    fn na_tela(&mut self) -> Vec<u8> {
-        let tela = self
+    fn on_screen(&mut self) -> Vec<u8> {
+        let screen = self
             .cx
-            .capture_screenshot(self.janela)
+            .capture_screenshot(self.window)
             .expect("o pintor desenha a cena");
-        let escala = tela.width() as f32 / 600.0;
-        let mosaico = &self.mosaico;
+        let scale = screen.width() as f32 / 600.0;
+        let mosaic = &self.mosaic;
         self.cx.update(|cx| {
             (0..)
-                .map_while(|indice| mosaico.read(cx).foto(indice))
-                .map(|foto| foto.origem().center())
-                .filter(|meio| meio.y < px(400.0))
-                .map(|meio| {
-                    let ponto = |lugar| (f32::from(lugar) * escala) as u32;
-                    tela.get_pixel(ponto(meio.x), ponto(meio.y)).0[0]
+                .map_while(|index| mosaic.read(cx).photo(index))
+                .map(|photo| photo.origin().center())
+                .filter(|middle| middle.y < px(400.0))
+                .map(|middle| {
+                    let point = |place| (f32::from(place) * scale) as u32;
+                    screen.get_pixel(point(middle.x), point(middle.y)).0[0]
                 })
                 .collect()
         })
     }
 }
 
-fn conferir(certas: &[u8], provar: impl Fn(Vista, Movimento) -> Vec<u8>) {
-    let combinacoes = VISTAS
+fn check(correct: &[u8], start_probe: impl Fn(ViewMode, Motion) -> Vec<u8>) {
+    let combinations = VIEWS
         .into_iter()
-        .flat_map(|vista| MOVIMENTOS.map(|movimento| (vista, movimento)));
-    let erradas: Vec<String> = combinacoes
-        .filter_map(|(vista, movimento)| {
-            let achadas = provar(vista, movimento);
-            (achadas != certas).then(|| format!("{vista:?} {movimento:?}: {achadas:?}"))
+        .flat_map(|view| MOTIONS.map(|motion| (view, motion)));
+    let wrong: Vec<String> = combinations
+        .filter_map(|(view, motion)| {
+            let found = start_probe(view, motion);
+            (found != correct).then(|| format!("{view:?} {motion:?}: {found:?}"))
         })
         .collect();
     assert!(
-        erradas.is_empty(),
-        "o certo é {certas:?}, e apareceu {erradas:#?}"
+        wrong.is_empty(),
+        "o certo é {correct:?}, e apareceu {wrong:#?}"
     );
 }
 
 #[test]
-fn excluir_um_deixa_cada_foto_no_proprio_item() {
-    conferir(&[2, 3, 4], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        assert_eq!(prova.na_tela(), [1, 2, 3, 4]);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=4), cx);
+fn removing_one_leaves_each_photo_on_its_own_item() {
+    check(&[2, 3, 4], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        assert_eq!(probe.on_screen(), [1, 2, 3, 4]);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(2..=4), cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_mais_do_que_a_animacao_mostra_deixa_cada_foto_no_proprio_item() {
-    conferir(&[1, 15, 16, 17], |vista, movimento| {
-        let mut prova = Prova::nova(1..=17, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            let ficam = Coloridas::novas([1, 15, 16, 17]);
-            mosaico.excluir(&Selecao::da_faixa(1..14), ficam, cx);
+fn removing_more_than_the_animation_shows_leaves_each_photo_on_its_own_item() {
+    check(&[1, 15, 16, 17], |view, motion| {
+        let mut probe = Probe::new(1..=17, view, motion);
+        probe.change(|mosaic, cx| {
+            let stay = ColoredTiles::new([1, 15, 16, 17]);
+            mosaic.remove(&Selection::from_range(1..14), stay, cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn rearrumar_deixa_cada_foto_no_proprio_item() {
-    conferir(&[4, 9, 1, 2], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            let antes = [Some(3), None, Some(0), Some(1)];
-            mosaico.rearrumar(Coloridas::novas([4, 9, 1, 2]), move |novo| antes[novo], cx);
+fn rearranging_leaves_each_photo_on_its_own_item() {
+    check(&[4, 9, 1, 2], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        probe.change(|mosaic, cx| {
+            let before = [Some(3), None, Some(0), Some(1)];
+            mosaic.rearrange(ColoredTiles::new([4, 9, 1, 2]), move |new| before[new], cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_logo_depois_de_mudar_a_coluna_deixa_cada_foto_no_proprio_item() {
-    conferir(&[2, 3, 4], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.trocar_coluna(150.0, cx);
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=4), cx);
+fn removing_right_after_changing_the_column_leaves_each_photo_on_its_own_item() {
+    check(&[2, 3, 4], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.set_column_width(150.0, cx);
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(2..=4), cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_com_a_janela_sem_desenhar_deixa_cada_foto_no_proprio_item() {
-    conferir(&[2, 3, 4], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=4), cx);
-            cx.background_executor().advance_clock(MUITO);
+fn removing_while_the_window_is_not_drawing_leaves_each_photo_on_its_own_item() {
+    check(&[2, 3, 4], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(2..=4), cx);
+            cx.background_executor().advance_clock(LONG_ENOUGH);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_antes_de_trocar_a_vista_deixa_cada_foto_no_proprio_item() {
-    conferir(&[2, 3, 4], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=4), cx);
-            let outra = match vista {
-                Vista::Lista => Vista::Mosaico,
-                Vista::Mosaico => Vista::Grade,
-                Vista::Grade => Vista::Lista,
+fn removing_before_changing_the_view_leaves_each_photo_on_its_own_item() {
+    check(&[2, 3, 4], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(2..=4), cx);
+            let other = match view {
+                ViewMode::List => ViewMode::Mosaic,
+                ViewMode::Mosaic => ViewMode::Grid,
+                ViewMode::Grid => ViewMode::List,
             };
-            mosaico.trocar_vista(outra, cx);
+            mosaic.set_view(other, cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn farejar_deixa_cada_foto_no_proprio_item() {
-    conferir(&[2, 4, 6], |vista, movimento| {
-        let mut prova = Prova::nova(1..=6, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            let combinam = Coloridas::novas([2, 4, 6]);
-            mosaico.farejar(combinam, |novo| Some(novo * 2 + 1), cx);
+fn highlighting_matches_leaves_each_photo_on_its_own_item() {
+    check(&[2, 4, 6], |view, motion| {
+        let mut probe = Probe::new(1..=6, view, motion);
+        probe.change(|mosaic, cx| {
+            let matching = ColoredTiles::new([2, 4, 6]);
+            mosaic.highlight_matches(matching, |new| Some(new * 2 + 1), cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn trocar_o_acervo_deixa_cada_foto_no_proprio_item() {
-    conferir(&[7, 8, 1], |vista, movimento| {
-        let mut prova = Prova::nova(1..=4, vista, movimento);
-        prova.trocar_acervo([7, 8, 1]);
-        prova.na_tela()
+fn replacing_the_source_leaves_each_photo_on_its_own_item() {
+    check(&[7, 8, 1], |view, motion| {
+        let mut probe = Probe::new(1..=4, view, motion);
+        probe.set_source([7, 8, 1]);
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_duas_vezes_antes_do_desenho_deixa_cada_foto_no_proprio_item() {
-    conferir(&[4, 5], |vista, movimento| {
-        let mut prova = Prova::nova(1..=5, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(4..=5), cx);
+fn removing_twice_before_the_frame_leaves_each_photo_on_its_own_item() {
+    check(&[4, 5], |view, motion| {
+        let mut probe = Probe::new(1..=5, view, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::from_range(0..2), ColoredTiles::new(3..=5), cx);
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(4..=5), cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn excluir_e_farejar_antes_do_desenho_deixa_cada_foto_no_proprio_item() {
-    conferir(&[3, 5], |vista, movimento| {
-        let mut prova = Prova::nova(1..=5, vista, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
-            mosaico.farejar(Coloridas::novas([3, 5]), |novo| Some(novo * 2), cx);
+fn removing_and_sniffing_before_the_frame_leaves_each_photo_on_its_own_item() {
+    check(&[3, 5], |view, motion| {
+        let mut probe = Probe::new(1..=5, view, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::from_range(0..2), ColoredTiles::new(3..=5), cx);
+            mosaic.highlight_matches(ColoredTiles::new([3, 5]), |new| Some(new * 2), cx);
         });
-        prova.na_tela()
+        probe.on_screen()
     });
 }
 
 #[test]
-fn foto_espera_o_desenho_depois_de_trocar_a_lista() {
-    for movimento in MOVIMENTOS {
-        let mut prova = Prova::nova(1..=5, Vista::Mosaico, movimento);
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::da_faixa(0..2), Coloridas::novas(3..=5), cx);
-            assert!((0..5).all(|indice| mosaico.foto(indice).is_none()));
+fn a_photo_waits_for_the_frame_after_the_list_changes() {
+    for motion in MOTIONS {
+        let mut probe = Probe::new(1..=5, ViewMode::Mosaic, motion);
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::from_range(0..2), ColoredTiles::new(3..=5), cx);
+            assert!((0..5).all(|index| mosaic.photo(index).is_none()));
         });
-        assert_eq!(prova.na_tela(), [3, 4, 5], "{movimento:?}");
+        assert_eq!(probe.on_screen(), [3, 4, 5], "{motion:?}");
     }
 }
 
 #[test]
-fn clique_antes_do_desenho_nao_escolhe_outro_item() {
-    for (vista, movimento) in VISTAS
+fn a_click_before_the_frame_does_not_select_another_item() {
+    for (view, motion) in VIEWS
         .into_iter()
-        .flat_map(|vista| MOVIMENTOS.map(|movimento| (vista, movimento)))
+        .flat_map(|view| MOTIONS.map(|motion| (view, motion)))
     {
-        let mut prova = Prova::nova(1..=5, vista, movimento);
-        let escolhidos = prova.mudar_e_clicar_antes_do_desenho(1, |mosaico, cx| {
-            mosaico.excluir(&Selecao::so(0), Coloridas::novas(2..=5), cx);
+        let mut probe = Probe::new(1..=5, view, motion);
+        let selected = probe.change_and_click_before_drawing(1, |mosaic, cx| {
+            mosaic.remove(&Selection::only(0), ColoredTiles::new(2..=5), cx);
         });
         assert!(
-            escolhidos.is_empty() || escolhidos == [0],
-            "{vista:?} {movimento:?}: o clique foi na foto 2 e escolheu {escolhidos:?}"
+            selected.is_empty() || selected == [0],
+            "{view:?} {motion:?}: o clique foi na foto 2 e escolheu {selected:?}"
         );
     }
 }

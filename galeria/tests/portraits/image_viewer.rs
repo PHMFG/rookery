@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use gpui::{AppContext, Bounds, Entity, HeadlessAppContext, Pixels, Point, point, px, size};
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, load_from_memory};
 use rookery_tokens::{Brand, ColorMode, neutral};
-use rookery_ui::{Foto, Movimento, PontoDaImagem, Visor, iniciar, trocar_movimento};
+use rookery_ui::{ImagePoint, ImageViewer, Motion, Photo, init, set_motion};
 
 use crate::image_page::Imagem;
 use crate::stopwatch::{Prova, memoria};
@@ -62,7 +62,7 @@ pub(crate) fn fotografar(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
             if let (Some(zoom), Some(imagem)) = (zoom, guardada) {
                 cx.update(|cx| {
                     let visor = imagem.read(cx).visor.clone();
-                    visor.update(cx, |visor, cx| visor.trocar_zoom(zoom, cx));
+                    visor.update(cx, |visor, cx| visor.set_zoom(zoom, cx));
                 });
                 cx.run_until_parked();
             }
@@ -76,8 +76,8 @@ pub(crate) fn fotografar(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
 
 fn preparar(cx: &mut HeadlessAppContext, modo: ColorMode) {
     cx.update(|cx| {
-        iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
-        trocar_movimento(cx, Movimento::Reduzido);
+        init(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
+        set_motion(cx, Motion::Reduced);
     });
 }
 
@@ -97,15 +97,15 @@ fn abrir_visor(
     cx: &mut HeadlessAppContext,
     proporcao: f32,
     abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static,
-) -> (Entity<Visor>, gpui::AnyWindowHandle) {
+) -> (Entity<ImageViewer>, gpui::AnyWindowHandle) {
     let mut guardado = None;
     let janela = cx
         .open_window(size(px(JANELA.0), px(JANELA.1)), |janela, cx| {
             janela.activate_window();
             let visor = cx.new(|cx| {
-                let mut visor = Visor::novo(cx);
-                let foto = Foto::nova("prova", neutral::N300, Bounds::default(), proporcao);
-                visor.mostrar(foto, abrir, cx);
+                let mut visor = ImageViewer::new(cx);
+                let foto = Photo::new("prova", neutral::N300, Bounds::default(), proporcao);
+                visor.show(foto, abrir, cx);
                 visor
             });
             guardado = Some(visor.clone());
@@ -119,8 +119,8 @@ fn abrir_visor(
 
 fn mudar(
     cx: &mut HeadlessAppContext,
-    visor: &Entity<Visor>,
-    mudanca: impl FnOnce(&mut Visor, &mut gpui::Context<Visor>),
+    visor: &Entity<ImageViewer>,
+    mudanca: impl FnOnce(&mut ImageViewer, &mut gpui::Context<ImageViewer>),
 ) -> f64 {
     let inicio = Instant::now();
     cx.update(|cx| visor.update(cx, mudanca));
@@ -170,7 +170,7 @@ fn medir(foto: &Arquivo) {
     cx.advance_clock(SAI_DA_MEMORIA);
     cx.run_until_parked();
     println!("{nome}: {:.1} MB com a imagem parada", em_mega());
-    let nitida = mudar(&mut cx, &visor, |visor, cx| visor.trocar_zoom(1.0, cx));
+    let nitida = mudar(&mut cx, &visor, |visor, cx| visor.set_zoom(1.0, cx));
     println!(
         "{nome}: nítida em {nitida:.0} ms, {:.1} MB no tamanho real",
         em_mega()
@@ -182,7 +182,7 @@ fn medir(foto: &Arquivo) {
     arrastar(&mut prova, &format!("{nome}: arrastando"));
     println!("{nome}: {:.1} MB depois de arrastar", em_mega());
     aproximar(&mut prova, &visor, &format!("{nome}: aproximando"));
-    mudar(&mut cx, &visor, Visor::mostrar_inteira);
+    mudar(&mut cx, &visor, ImageViewer::fit);
     cx.advance_clock(SAI_DA_MEMORIA);
     cx.run_until_parked();
     println!("{nome}: {:.1} MB de volta à imagem inteira", em_mega());
@@ -221,7 +221,7 @@ fn rolar(
     .expect("a janela sem tela está aberta");
 }
 
-fn aproximar(prova: &mut Prova, visor: &Entity<Visor>, nome: &str) {
+fn aproximar(prova: &mut Prova, visor: &Entity<ImageViewer>, nome: &str) {
     let visor = visor.clone();
     let mut passos = 0_usize;
     prova.medir_mudando(nome, QUADROS, move |cx| {
@@ -234,7 +234,7 @@ fn aproximar(prova: &mut Prova, visor: &Entity<Visor>, nome: &str) {
         cx.update(|cx| {
             visor.update(cx, |visor, cx| {
                 let zoom = visor.zoom().expect("a imagem já abriu");
-                visor.trocar_zoom(zoom * vezes, cx);
+                visor.set_zoom(zoom * vezes, cx);
             });
         });
     });
@@ -249,13 +249,13 @@ fn comparar_com_o_original() {
         load_from_memory(&dados).ok()
     });
     cx.run_until_parked();
-    mudar(&mut cx, &visor, |visor, cx| visor.trocar_zoom(1.0, cx));
+    mudar(&mut cx, &visor, |visor, cx| visor.set_zoom(1.0, cx));
     for passo in [(0.0, 0.0), (-333.5, -120.0), (781.0, 402.5)] {
         let meio = point(px(JANELA.0 / 2.0), px(JANELA.1 / 2.0));
         rolar(&mut cx, janela, meio, point(px(passo.0), px(passo.1)));
         cx.run_until_parked();
-        let canto = PontoDaImagem { x: 0.0, y: 0.0 };
-        let origem = cx.update(|cx| visor.read(cx).na_tela(canto));
+        let canto = ImagePoint { x: 0.0, y: 0.0 };
+        let origem = cx.update(|cx| visor.read(cx).on_screen(canto));
         let origem = origem.expect("o visor já foi desenhado") * -2.0;
         let retrato = cx
             .capture_screenshot(janela)
@@ -308,7 +308,7 @@ fn conferir_transparencia() {
     cx.run_until_parked();
     for zoom in [None, Some(0.55), Some(1.0), Some(2.6)] {
         if let Some(zoom) = zoom {
-            mudar(&mut cx, &visor, |visor, cx| visor.trocar_zoom(zoom, cx));
+            mudar(&mut cx, &visor, |visor, cx| visor.set_zoom(zoom, cx));
         }
         let retrato = cx
             .capture_screenshot(janela)

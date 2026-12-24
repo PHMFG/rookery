@@ -6,197 +6,197 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration, height, space, text};
 
-use crate::appearance::ComTema;
-use crate::control::parte;
-use crate::label::Texto;
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::curve::entre;
-use crate::motion::painting::pintar_liso;
-use crate::motion::playback::Marcha;
+use crate::appearance::ThemeExt;
+use crate::control::part;
+use crate::label::Label;
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::curve::between;
+use crate::motion::painting::paint_plain;
+use crate::motion::playback::Timeline;
 
-const SUBIDA: Duration = Duration::from_millis(100);
-const DESCIDA: Duration = duration::SLIDE;
+const RISE: Duration = Duration::from_millis(100);
+const DESCENT: Duration = duration::SLIDE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Som {
-    Tocando,
-    Parado,
+pub enum Playback {
+    Playing,
+    Paused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Nota {
-    de: f32,
-    para: f32,
-    marcha: Marcha,
+struct Note {
+    from: f32,
+    to: f32,
+    timeline: Timeline,
 }
 
-impl Nota {
-    fn volume(&self, agora: Instant) -> f32 {
-        let curva = if self.para > self.de {
+impl Note {
+    fn volume(&self, now: Instant) -> f32 {
+        let curve = if self.to > self.from {
             curve::EASE_OUT
         } else {
             curve::S
         };
-        entre(self.de, self.para, self.marcha.andado(curva, agora))
+        between(self.from, self.to, self.timeline.progress(curve, now))
     }
 
-    fn ir(self, para: f32, agora: Instant) -> Self {
-        if para == self.para {
+    fn go(self, to: f32, now: Instant) -> Self {
+        if to == self.to {
             return self;
         }
-        let de = self.volume(agora);
-        let duracao = if para > de { SUBIDA } else { DESCIDA };
+        let from = self.volume(now);
+        let duration = if to > from { RISE } else { DESCENT };
         Self {
-            de,
-            para,
-            marcha: Marcha::nova(duracao, agora),
+            from,
+            to,
+            timeline: Timeline::new(duration, now),
         }
     }
 }
 
 #[derive(Default)]
-struct Coro {
-    notas: Vec<Nota>,
+struct Chorus {
+    notes: Vec<Note>,
 }
 
-impl Coro {
-    fn cantar(&mut self, volumes: &[f32], agora: Instant) -> Vec<f32> {
-        let paradas = volumes.iter().skip(self.notas.len()).map(|volume| Nota {
-            de: *volume,
-            para: *volume,
-            marcha: Marcha::no_fim(SUBIDA, agora),
+impl Chorus {
+    fn sing(&mut self, volumes: &[f32], now: Instant) -> Vec<f32> {
+        let stops = volumes.iter().skip(self.notes.len()).map(|volume| Note {
+            from: *volume,
+            to: *volume,
+            timeline: Timeline::at_end(RISE, now),
         });
-        self.notas.extend(paradas.collect::<Vec<_>>());
-        self.notas.truncate(volumes.len());
-        for (nota, volume) in self.notas.iter_mut().zip(volumes) {
-            *nota = nota.ir(*volume, agora);
+        self.notes.extend(stops.collect::<Vec<_>>());
+        self.notes.truncate(volumes.len());
+        for (note, volume) in self.notes.iter_mut().zip(volumes) {
+            *note = note.go(*volume, now);
         }
-        self.notas.iter().map(|nota| nota.volume(agora)).collect()
+        self.notes.iter().map(|note| note.volume(now)).collect()
     }
 
-    fn proxima(&self, agora: Instant) -> Option<Instant> {
-        self.notas
+    fn next_tick(&self, now: Instant) -> Option<Instant> {
+        self.notes
             .iter()
-            .filter_map(|nota| nota.marcha.proxima(agora))
+            .filter_map(|note| note.timeline.next_tick(now))
             .min()
     }
 }
 
-fn em_celulas(volume: f32, altura: f32) -> f32 {
-    let cabem = (altura / cell::MOTION).floor();
-    (volume.clamp(0.0, 1.0) * cabem).round().max(1.0)
+fn to_cells(volume: f32, height: f32) -> f32 {
+    let fitting = (height / cell::MOTION).floor();
+    (volume.clamp(0.0, 1.0) * fitting).round().max(1.0)
 }
 
-fn pintar(area: Bounds<Pixels>, volumes: &[f32], cor: Color, janela: &mut Window) {
-    let passo = cell::MOTION + space::S2;
-    for (indice, volume) in volumes.iter().enumerate() {
-        let alta = px(em_celulas(*volume, f32::from(area.size.height)) * cell::MOTION);
-        let origem = point(
-            area.left() + px(passo * indice as f32),
-            area.bottom() - alta,
+fn paint(area: Bounds<Pixels>, volumes: &[f32], color: Color, window: &mut Window) {
+    let step = cell::MOTION + space::S2;
+    for (index, volume) in volumes.iter().enumerate() {
+        let bar_height = px(to_cells(*volume, f32::from(area.size.height)) * cell::MOTION);
+        let origin = point(
+            area.left() + px(step * index as f32),
+            area.bottom() - bar_height,
         );
-        let barra = Bounds::new(origem, size(px(cell::MOTION), alta));
-        pintar_liso(barra, 0.0, cor, janela);
+        let bar = Bounds::new(origin, size(px(cell::MOTION), bar_height));
+        paint_plain(bar, 0.0, color, window);
     }
 }
 
 #[derive(IntoElement)]
-pub struct Canto {
+pub struct SoundBars {
     id: ElementId,
-    nome: SharedString,
+    name: SharedString,
     volumes: Vec<f32>,
-    som: Som,
-    tempo: Option<SharedString>,
+    playback: Playback,
+    time: Option<SharedString>,
 }
 
-impl Canto {
-    pub fn novo(
+impl SoundBars {
+    pub fn new(
         id: impl Into<ElementId>,
-        nome: impl Into<SharedString>,
-        som: Som,
+        name: impl Into<SharedString>,
+        playback: Playback,
         volumes: impl IntoIterator<Item = f32>,
     ) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
+            name: name.into(),
             volumes: volumes.into_iter().collect(),
-            som,
-            tempo: None,
+            playback,
+            time: None,
         }
     }
 
-    pub fn tempo(mut self, tempo: impl Into<SharedString>) -> Self {
-        self.tempo = Some(tempo.into());
+    pub fn time(mut self, time: impl Into<SharedString>) -> Self {
+        self.time = Some(time.into());
         self
     }
 }
 
-impl RenderOnce for Canto {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let coro = janela.use_keyed_state(parte(&self.id, "coro"), cx, |_, _| Coro::default());
-        let fixo = self.som == Som::Parado || parado(cx);
+impl RenderOnce for SoundBars {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let chorus = window.use_keyed_state(part(&self.id, "coro"), cx, |_, _| Chorus::default());
+        let fixed = self.playback == Playback::Paused || still(cx);
         let volumes = self.volumes;
-        let largura = volumes.len() as f32 * (cell::MOTION + space::S2);
-        let barras = canvas(
+        let width = volumes.len() as f32 * (cell::MOTION + space::S2);
+        let bars = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                if fixo {
-                    return pintar(area, &volumes, tema.accent_text, janela);
+            move |area, (), window, cx| {
+                if fixed {
+                    return paint(area, &volumes, theme.accent_text, window);
                 }
-                let agora = agora(cx);
-                let (atuais, proxima) = coro.update(cx, |coro, _| {
-                    (coro.cantar(&volumes, agora), coro.proxima(agora))
+                let now = now(cx);
+                let (current, next_tick) = chorus.update(cx, |chorus, _| {
+                    (chorus.sing(&volumes, now), chorus.next_tick(now))
                 });
-                pintar(area, &atuais, tema.accent_text, janela);
-                na_batida(proxima, janela, cx);
+                paint(area, &current, theme.accent_text, window);
+                on_beat(next_tick, window, cx);
             },
         );
-        let dito = self.tempo.clone().unwrap_or_else(|| {
-            match self.som {
-                Som::Tocando => "tocando",
-                Som::Parado => "parado",
+        let spoken = self.time.clone().unwrap_or_else(|| {
+            match self.playback {
+                Playback::Playing => "tocando",
+                Playback::Paused => "parado",
             }
             .into()
         });
         div()
             .id(self.id)
             .role(Role::Image)
-            .aria_label(self.nome)
-            .aria_value(dito)
+            .aria_label(self.name)
+            .aria_value(spoken)
             .flex()
             .items_center()
             .gap(px(space::S8))
-            .child(barras.w(px(largura)).h(px(height::CONTROL)))
+            .child(bars.w(px(width)).h(px(height::CONTROL)))
             .children(
-                self.tempo
-                    .map(|tempo| Texto::novo(tempo, text::LABEL_SMALL).cor(tema.text.medium)),
+                self.time
+                    .map(|time| Label::new(time, text::LABEL_SMALL).color(theme.text.medium)),
             )
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn sobe_rapido_e_desce_devagar() {
-        let inicio = Instant::now();
-        let mut coro = Coro::default();
-        coro.cantar(&[0.0], inicio);
-        coro.cantar(&[1.0], inicio);
-        let alto = inicio + SUBIDA;
-        assert_eq!(coro.cantar(&[1.0], alto), [1.0]);
-        coro.cantar(&[0.0], alto);
-        let descendo = coro.cantar(&[0.0], alto + SUBIDA)[0];
-        assert!(descendo > 0.5, "{descendo}");
-        assert_eq!(coro.cantar(&[0.0], alto + DESCIDA), [0.0]);
+    fn rises_fast_and_falls_slowly() {
+        let start = Instant::now();
+        let mut chorus = Chorus::default();
+        chorus.sing(&[0.0], start);
+        chorus.sing(&[1.0], start);
+        let risen = start + RISE;
+        assert_eq!(chorus.sing(&[1.0], risen), [1.0]);
+        chorus.sing(&[0.0], risen);
+        let descending = chorus.sing(&[0.0], risen + RISE)[0];
+        assert!(descending > 0.5, "{descending}");
+        assert_eq!(chorus.sing(&[0.0], risen + DESCENT), [0.0]);
     }
 
     #[test]
-    fn a_altura_e_de_celulas_inteiras_e_nunca_some() {
-        assert_eq!(em_celulas(0.0, 28.0), 1.0);
-        assert_eq!(em_celulas(0.5, 28.0), 4.0);
-        assert_eq!(em_celulas(9.0, 28.0), 7.0);
+    fn its_height_is_whole_cells_and_it_never_vanishes() {
+        assert_eq!(to_cells(0.0, 28.0), 1.0);
+        assert_eq!(to_cells(0.5, 28.0), 4.0);
+        assert_eq!(to_cells(9.0, 28.0), 7.0);
     }
 }

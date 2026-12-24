@@ -6,7 +6,7 @@ use gpui::{
 };
 use image::{Frame, ImageFormat, RgbaImage};
 use rookery_tokens::{Color, radius};
-use rookery_ui::{Acervo, Quadro, tinta};
+use rookery_ui::{Tile, TileSource, to_hsla};
 
 pub(super) const CORES: [Color; 6] = [
     Color::hex(0x3A5F8A),
@@ -98,29 +98,29 @@ impl Aves {
     }
 }
 
-impl Acervo for Aves {
+impl TileSource for Aves {
     fn total(&self) -> usize {
         self.numeros.len()
     }
 
-    fn quadro(&self, indice: usize) -> Quadro {
+    fn tile(&self, indice: usize) -> Tile {
         let numero = self.numeros[indice];
-        Quadro {
-            largura: 1.0,
-            altura: revelada(numero).proporcao,
-            cor: ave(numero).cor,
+        Tile {
+            width: 1.0,
+            height: revelada(numero).proporcao,
+            color: ave(numero).cor,
         }
     }
 
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, indice: usize) -> Option<Vec<u8>> {
         Some(ave(self.numeros[indice]).jpeg.to_vec())
     }
 
-    fn nome(&self, indice: usize) -> String {
+    fn name(&self, indice: usize) -> String {
         ave(self.numeros[indice]).nome.to_owned()
     }
 
-    fn formato(&self, _indice: usize) -> String {
+    fn format(&self, _indice: usize) -> String {
         "JPG".to_owned()
     }
 }
@@ -220,7 +220,7 @@ impl RenderOnce for Passaro {
                         let canto = point(px(coluna as f32 * lado), px(linha as f32 * lado));
                         let bloco =
                             gpui::Bounds::new(area.origin + canto, size(px(lado), px(lado)));
-                        janela.paint_quad(fill(bloco, tinta(cor)));
+                        janela.paint_quad(fill(bloco, to_hsla(cor)));
                     }
                 }
             },

@@ -4,195 +4,181 @@ use gpui::{
 };
 use rookery_tokens::{space, stroke, text};
 
-use super::Mosaico;
-use super::arrangement::{RECUO_DO_NOME, Vista};
-use crate::appearance::{ComTema, com_estilo, tinta};
+use super::Mosaic;
+use super::arrangement::{NAME_INDENT, ViewMode};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::size;
 
-const NOME: &str = "Nome";
-pub(super) const VAO: f32 = space::S16;
+const NAME_HEADER: &str = "Nome";
+pub(super) const GAP: f32 = space::S16;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ColunaDaLista {
-    nome: SharedString,
-    largura: f32,
-    numero: bool,
+pub struct ListColumn {
+    name: SharedString,
+    width: f32,
+    number: bool,
 }
 
-impl ColunaDaLista {
-    pub fn nova(nome: impl Into<SharedString>, largura: f32) -> Self {
+impl ListColumn {
+    pub fn new(name: impl Into<SharedString>, width: f32) -> Self {
         Self {
-            nome: nome.into(),
-            largura: largura.max(1.0),
-            numero: false,
+            name: name.into(),
+            width: width.max(1.0),
+            number: false,
         }
     }
 
-    pub fn numero(mut self) -> Self {
-        self.numero = true;
+    pub fn number(mut self) -> Self {
+        self.number = true;
         self
     }
 
-    fn celula(&self, dizer: SharedString) -> Div {
-        let celula = div()
+    fn cell(&self, describe: SharedString) -> Div {
+        let cell = div()
             .flex_none()
-            .w(px(self.largura))
+            .w(px(self.width))
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
-            .child(Text::new_inaccessible(dizer));
-        if self.numero {
-            celula.text_right()
-        } else {
-            celula
-        }
+            .child(Text::new_inaccessible(describe));
+        if self.number { cell.text_right() } else { cell }
     }
 }
 
-fn quantas_cabem(colunas: &[ColunaDaLista], largura: f32) -> usize {
-    let sobra = largura - RECUO_DO_NOME - space::S8 - size::NOME_NA_LISTA;
-    colunas
+fn how_many_fit(columns: &[ListColumn], width: f32) -> usize {
+    let leftover = width - NAME_INDENT - space::S8 - size::LIST_NAME_WIDTH;
+    columns
         .iter()
-        .scan(0.0, |ocupado, coluna| {
-            *ocupado += VAO + coluna.largura;
-            Some(*ocupado)
+        .scan(0.0, |used, column| {
+            *used += GAP + column.width;
+            Some(*used)
         })
-        .take_while(|ocupado| *ocupado <= sobra)
+        .take_while(|used| *used <= leftover)
         .count()
 }
 
-impl Mosaico {
-    pub fn mostrar_colunas(
+impl Mosaic {
+    pub fn show_columns(
         &mut self,
-        colunas: impl IntoIterator<Item = ColunaDaLista>,
+        columns: impl IntoIterator<Item = ListColumn>,
         cx: &mut Context<Self>,
     ) {
-        let colunas: Vec<_> = colunas.into_iter().collect();
-        if colunas != self.colunas {
-            self.colunas = colunas;
+        let columns: Vec<_> = columns.into_iter().collect();
+        if columns != self.columns {
+            self.columns = columns;
             cx.notify();
         }
     }
 
-    pub(super) fn em_colunas(&self) -> bool {
-        self.vista == Vista::Lista && !self.colunas.is_empty()
+    pub(super) fn in_columns(&self) -> bool {
+        self.view == ViewMode::List && !self.columns.is_empty()
     }
 
-    pub(super) fn colunas_a_vista(&self, largura: Pixels) -> &[ColunaDaLista] {
-        if self.em_colunas() {
-            &self.colunas[..quantas_cabem(&self.colunas, f32::from(largura))]
+    pub(super) fn visible_columns(&self, width: Pixels) -> &[ListColumn] {
+        if self.in_columns() {
+            &self.columns[..how_many_fit(&self.columns, f32::from(width))]
         } else {
             &[]
         }
     }
 
-    pub(super) fn dados(
-        &self,
-        indice: usize,
-        largura: Pixels,
-        com_leitor: bool,
-    ) -> Vec<SharedString> {
-        let quantos = if com_leitor && self.em_colunas() {
-            self.colunas.len()
+    pub(super) fn data(&self, index: usize, width: Pixels, with_reader: bool) -> Vec<SharedString> {
+        let count = if with_reader && self.in_columns() {
+            self.columns.len()
         } else {
-            self.colunas_a_vista(largura).len()
+            self.visible_columns(width).len()
         };
-        (0..quantos)
-            .map(|qual| self.acervo.dado(indice, qual).into())
+        (0..count)
+            .map(|which| self.source.data(index, which).into())
             .collect()
     }
 
-    pub(super) fn celulas(
-        &self,
-        dados: &[SharedString],
-        largura: Pixels,
-        cx: &App,
-    ) -> Vec<AnyElement> {
-        let cor = cx.tema().text.medium;
-        self.colunas_a_vista(largura)
+    pub(super) fn cells(&self, data: &[SharedString], width: Pixels, cx: &App) -> Vec<AnyElement> {
+        let color = cx.theme().text.medium;
+        self.visible_columns(width)
             .iter()
-            .zip(dados)
-            .map(|(coluna, dado)| {
-                coluna
-                    .celula(dado.clone())
-                    .text_color(tinta(cor))
+            .zip(data)
+            .map(|(column, value)| {
+                column
+                    .cell(value.clone())
+                    .text_color(to_hsla(color))
                     .into_any_element()
             })
             .collect()
     }
 
-    pub(super) fn dados_ditos(&self, dados: &[SharedString]) -> Option<String> {
-        let ditos: Vec<_> = self
-            .colunas
+    pub(super) fn spoken_data(&self, data: &[SharedString]) -> Option<String> {
+        let spoken: Vec<_> = self
+            .columns
             .iter()
-            .zip(dados)
-            .filter(|(_, dado)| !dado.is_empty())
-            .map(|(coluna, dado)| format!("{}: {dado}", coluna.nome))
+            .zip(data)
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(column, value)| format!("{}: {value}", column.name))
             .collect();
-        (!ditos.is_empty()).then(|| ditos.join(", "))
+        (!spoken.is_empty()).then(|| spoken.join(", "))
     }
 
-    fn titulos(&self, largura: Pixels, cx: &App) -> Div {
-        let tema = cx.tema();
-        let titulos = self
-            .colunas_a_vista(largura)
+    fn headers(&self, width: Pixels, cx: &App) -> Div {
+        let theme = cx.theme();
+        let headers = self
+            .visible_columns(width)
             .iter()
-            .map(|coluna| coluna.celula(coluna.nome.clone()));
-        com_estilo(div(), text::LABEL_SMALL)
+            .map(|column| column.cell(column.name.clone()));
+        with_style(div(), text::LABEL_SMALL)
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(VAO))
+            .gap(px(GAP))
             .size_full()
-            .pl(px(RECUO_DO_NOME))
+            .pl(px(NAME_INDENT))
             .pr(px(space::S8))
             .border_b(px(stroke::THIN))
-            .border_color(tinta(tema.border.subtle))
-            .text_color(tinta(tema.text.weak))
+            .border_color(to_hsla(theme.border.subtle))
+            .text_color(to_hsla(theme.text.weak))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(Text::new_inaccessible(NOME.into())),
+                    .child(Text::new_inaccessible(NAME_HEADER.into())),
             )
-            .children(titulos)
+            .children(headers)
     }
 }
 
-pub(super) fn cabecalho(mosaico: Entity<Mosaico>) -> impl IntoElement {
+pub(super) fn header(mosaic: Entity<Mosaic>) -> impl IntoElement {
     canvas(
-        move |area, janela, cx| {
-            let titulos = mosaico.read(cx).titulos(area.size.width, cx);
-            let mut titulos = titulos.into_any_element();
-            titulos.prepaint_as_root(area.origin, area.size.map(Into::into), janela, cx);
-            titulos
+        move |area, window, cx| {
+            let headers = mosaic.read(cx).headers(area.size.width, cx);
+            let mut headers = headers.into_any_element();
+            headers.prepaint_as_root(area.origin, area.size.map(Into::into), window, cx);
+            headers
         },
-        |_, mut titulos, janela, cx| titulos.paint(janela, cx),
+        |_, mut headers, window, cx| headers.paint(window, cx),
     )
     .flex_none()
-    .h(px(size::CABECALHO_DA_LISTA))
+    .h(px(size::LIST_HEADER))
     .mx(px(space::S12))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn sem_largura_as_ultimas_colunas_saem_primeiro() {
-        let colunas = [
-            ColunaDaLista::nova("Formato", 60.0),
-            ColunaDaLista::nova("Medidas", 100.0),
-            ColunaDaLista::nova("Tamanho", 80.0).numero(),
+    fn without_enough_width_the_last_columns_go_first() {
+        let columns = [
+            ListColumn::new("Formato", 60.0),
+            ListColumn::new("Medidas", 100.0),
+            ListColumn::new("Tamanho", 80.0).number(),
         ];
-        let fixo = RECUO_DO_NOME + space::S8 + size::NOME_NA_LISTA;
-        let todas = fixo + 3.0 * VAO + 240.0;
-        assert_eq!(quantas_cabem(&colunas, todas), 3);
-        assert_eq!(quantas_cabem(&colunas, todas - 1.0), 2);
-        assert_eq!(quantas_cabem(&colunas, fixo + VAO + 60.0), 1);
-        assert_eq!(quantas_cabem(&colunas, fixo), 0);
-        assert_eq!(quantas_cabem(&colunas, 0.0), 0);
+        let fixed = NAME_INDENT + space::S8 + size::LIST_NAME_WIDTH;
+        let all = fixed + 3.0 * GAP + 240.0;
+        assert_eq!(how_many_fit(&columns, all), 3);
+        assert_eq!(how_many_fit(&columns, all - 1.0), 2);
+        assert_eq!(how_many_fit(&columns, fixed + GAP + 60.0), 1);
+        assert_eq!(how_many_fit(&columns, fixed), 0);
+        assert_eq!(how_many_fit(&columns, 0.0), 0);
     }
 }

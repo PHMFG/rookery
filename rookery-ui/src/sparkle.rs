@@ -3,173 +3,170 @@ use std::time::Instant;
 use gpui::{App, Bounds, ElementId, IntoElement, Pixels, Styled, Window, canvas, point, px};
 use rookery_tokens::{Color, cell, curve, duration};
 
-use crate::control::Estado;
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::curve::{andado, trecho};
-use crate::motion::painting::pintar_celula;
-use crate::motion::playback::{Marcha, batidas};
+use crate::control::State;
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::curve::{progress, span};
+use crate::motion::painting::paint_cell;
+use crate::motion::playback::{Timeline, beats};
 
-const FOLGA: f32 = 16.0;
-const BATIDA_DA_ESTRELA_CHEIA: u32 = 4;
-const DIRECOES: [(f32, f32); 4] = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
-const PERTO: f32 = 2.5;
-const LONGE: f32 = 5.5;
-const CELULAS_DO_RAIO: u8 = 2;
+const SLACK: f32 = 16.0;
+const FULL_STAR_BEAT: u32 = 4;
+const DIRECTIONS: [(f32, f32); 4] = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
+const NEAR: f32 = 2.5;
+const FAR: f32 = 5.5;
+const RADIUS_CELLS: u8 = 2;
 
-pub(crate) struct Brilho {
-    estado: Estado,
-    marcha: Option<Marcha>,
+pub(crate) struct Sparkle {
+    state: State,
+    timeline: Option<Timeline>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Momento {
-    pub cheia: bool,
-    marcha: Option<Marcha>,
+pub(crate) struct Moment {
+    pub full: bool,
+    timeline: Option<Timeline>,
 }
 
-impl Brilho {
-    fn mudar(&mut self, estado: Estado, agora: Instant, parado: bool) {
-        if estado != self.estado {
-            let marcou = estado == Estado::Ativo && !parado;
-            self.marcha = marcou.then(|| Marcha::nova(duration::CONTENT, agora));
-            self.estado = estado;
+impl Sparkle {
+    fn change(&mut self, state: State, now: Instant, still: bool) {
+        if state != self.state {
+            let started = state == State::Active && !still;
+            self.timeline = started.then(|| Timeline::new(duration::CONTENT, now));
+            self.state = state;
         }
-        self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
+        self.timeline = self.timeline.filter(|timeline| !timeline.finished(now));
     }
 
-    fn momento(&self, agora: Instant) -> Momento {
-        let cedo = self
-            .marcha
-            .is_some_and(|marcha| marcha.batida(agora) < BATIDA_DA_ESTRELA_CHEIA);
-        Momento {
-            cheia: self.estado == Estado::Ativo && !cedo,
-            marcha: self.marcha,
+    fn moment(&self, now: Instant) -> Moment {
+        let early = self
+            .timeline
+            .is_some_and(|timeline| timeline.beat(now) < FULL_STAR_BEAT);
+        Moment {
+            full: self.state == State::Active && !early,
+            timeline: self.timeline,
         }
     }
 
-    pub fn em(id: ElementId, estado: Estado, janela: &mut Window, cx: &mut App) -> Momento {
-        let brilho = janela.use_keyed_state(id, cx, |_, _| Self {
-            estado,
-            marcha: None,
+    pub fn at(id: ElementId, state: State, window: &mut Window, cx: &mut App) -> Moment {
+        let sparkle = window.use_keyed_state(id, cx, |_, _| Self {
+            state,
+            timeline: None,
         });
-        let (agora, parado) = (agora(cx), parado(cx));
-        let momento = brilho.update(cx, |brilho, _| {
-            brilho.mudar(estado, agora, parado);
-            brilho.momento(agora)
+        let (now, still) = (now(cx), still(cx));
+        let moment = sparkle.update(cx, |sparkle, _| {
+            sparkle.change(state, now, still);
+            sparkle.moment(now)
         });
-        let proxima = momento.marcha.and_then(|marcha| marcha.proxima(agora));
-        na_batida(proxima, janela, cx);
-        momento
+        let next_tick = moment.timeline.and_then(|timeline| timeline.next_tick(now));
+        on_beat(next_tick, window, cx);
+        moment
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Fagulha {
-    Raio,
-    Ponto,
+enum Spark {
+    Ray,
+    Point,
 }
 
-fn fagulhas(tempo: f32) -> Vec<(Fagulha, f32, f32)> {
-    let comeco = BATIDA_DA_ESTRELA_CHEIA as f32 / batidas(duration::CONTENT) as f32;
-    let parte = trecho(tempo, comeco, 1.0);
-    if parte <= 0.0 || parte >= 1.0 {
+fn sparks(time: f32) -> Vec<(Spark, f32, f32)> {
+    let start = FULL_STAR_BEAT as f32 / beats(duration::CONTENT) as f32;
+    let part = span(time, start, 1.0);
+    if part <= 0.0 || part >= 1.0 {
         return Vec::new();
     }
-    let distancia = PERTO + (LONGE - PERTO) * andado(curve::EASE_OUT, parte);
-    let inteiras = (f32::from(CELULAS_DO_RAIO) * (1.0 - parte) * 1.5).ceil() as u8;
-    let raios = DIRECOES.into_iter().flat_map(move |(x, y)| {
-        (0..inteiras.min(CELULAS_DO_RAIO)).map(move |celula| {
-            let onde = distancia - f32::from(celula);
-            (Fagulha::Raio, x * onde, y * onde)
+    let distance = NEAR + (FAR - NEAR) * progress(curve::EASE_OUT, part);
+    let whole_cells = (f32::from(RADIUS_CELLS) * (1.0 - part) * 1.5).ceil() as u8;
+    let rays = DIRECTIONS.into_iter().flat_map(move |(x, y)| {
+        (0..whole_cells.min(RADIUS_CELLS)).map(move |cell| {
+            let on = distance - f32::from(cell);
+            (Spark::Ray, x * on, y * on)
         })
     });
-    let pontos = DIRECOES
+    let points = DIRECTIONS
         .into_iter()
         .enumerate()
-        .filter(move |(indice, _)| parte < 0.6 + 0.1 * *indice as f32)
+        .filter(move |(index, _)| part < 0.6 + 0.1 * *index as f32)
         .map(move |(_, (x, y))| {
-            let onde = distancia * 0.75;
-            (Fagulha::Ponto, (x - y) * onde, (x + y) * onde)
+            let on = distance * 0.75;
+            (Spark::Point, (x - y) * on, (x + y) * on)
         });
-    raios.chain(pontos).collect()
+    rays.chain(points).collect()
 }
 
-fn pintar(area: Bounds<Pixels>, tempo: f32, raio: Color, ponto: Color, janela: &mut Window) {
-    let meio = area.center() - point(px(cell::MOTION / 2.0), px(cell::MOTION / 2.0));
-    for (fagulha, x, y) in fagulhas(tempo) {
-        let passo = |celulas: f32| px(celulas.round() * cell::MOTION);
-        let cor = match fagulha {
-            Fagulha::Raio => raio,
-            Fagulha::Ponto => ponto,
+fn paint(area: Bounds<Pixels>, time: f32, radius: Color, dot_color: Color, window: &mut Window) {
+    let middle = area.center() - point(px(cell::MOTION / 2.0), px(cell::MOTION / 2.0));
+    for (spark, x, y) in sparks(time) {
+        let step = |cells: f32| px(cells.round() * cell::MOTION);
+        let color = match spark {
+            Spark::Ray => radius,
+            Spark::Point => dot_color,
         };
-        pintar_celula(meio + point(passo(x), passo(y)), cor, janela);
+        paint_cell(middle + point(step(x), step(y)), color, window);
     }
 }
 
-impl Momento {
-    pub fn fagulhas(self, raio: Color, ponto: Color) -> Option<impl IntoElement> {
-        let marcha = self.marcha?;
-        let desenho = canvas(
+impl Moment {
+    pub fn sparks(self, radius: Color, point: Color) -> Option<impl IntoElement> {
+        let timeline = self.timeline?;
+        let drawing = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                pintar(area, marcha.tempo(agora(cx)), raio, ponto, janela);
+            move |area, (), window, cx| {
+                paint(area, timeline.fraction(now(cx)), radius, point, window);
             },
         );
-        Some(suspender(
-            desenho.size_full(),
-            Posicao::EmVolta(FOLGA),
-            Camada::Aviso,
+        Some(suspend(
+            drawing.size_full(),
+            Placement::Around(SLACK),
+            Layer::Notice,
         ))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn a_estrela_fica_cheia_na_quarta_batida() {
-        let inicio = Instant::now();
-        let mut brilho = Brilho {
-            estado: Estado::Comum,
-            marcha: None,
+    fn the_star_is_full_on_the_fourth_beat() {
+        let start = Instant::now();
+        let mut sparkle = Sparkle {
+            state: State::Normal,
+            timeline: None,
         };
-        brilho.mudar(Estado::Ativo, inicio, false);
-        let cheia = |batida| brilho.momento(inicio + duration::BEAT * batida).cheia;
-        assert_eq!([0, 1, 2, 3].map(cheia), [false, false, false, true]);
+        sparkle.change(State::Active, start, false);
+        let full = |beat| sparkle.moment(start + duration::BEAT * beat).full;
+        assert_eq!([0, 1, 2, 3].map(full), [false, false, false, true]);
     }
 
     #[test]
-    fn desmarcar_nao_brilha() {
-        let inicio = Instant::now();
-        let mut brilho = Brilho {
-            estado: Estado::Ativo,
-            marcha: None,
+    fn unchecking_does_not_sparkle() {
+        let start = Instant::now();
+        let mut sparkle = Sparkle {
+            state: State::Active,
+            timeline: None,
         };
-        brilho.mudar(Estado::Comum, inicio, false);
+        sparkle.change(State::Normal, start, false);
         assert_eq!(
-            brilho.momento(inicio),
-            Momento {
-                cheia: false,
-                marcha: None
+            sparkle.moment(start),
+            Moment {
+                full: false,
+                timeline: None
             }
         );
     }
 
     #[test]
-    fn quatro_raios_e_quatro_pontos_saltam_e_somem() {
-        let conta = |tempo, qual| {
-            fagulhas(tempo)
+    fn four_rays_and_four_dots_burst_and_vanish() {
+        let counts = |time, which| {
+            sparks(time)
                 .iter()
-                .filter(|(fagulha, _, _)| *fagulha == qual)
+                .filter(|(spark, _, _)| *spark == which)
                 .count()
         };
-        assert_eq!(
-            (conta(0.2, Fagulha::Raio), conta(0.2, Fagulha::Ponto)),
-            (8, 4)
-        );
-        assert!(conta(0.9, Fagulha::Raio) < 8);
-        assert!(fagulhas(1.0).is_empty() && fagulhas(0.0).is_empty());
+        assert_eq!((counts(0.2, Spark::Ray), counts(0.2, Spark::Point)), (8, 4));
+        assert!(counts(0.9, Spark::Ray) < 8);
+        assert!(sparks(1.0).is_empty() && sparks(0.0).is_empty());
     }
 }

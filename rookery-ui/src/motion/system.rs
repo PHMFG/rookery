@@ -1,5 +1,5 @@
 use objc2_app_kit::NSWorkspace;
 
-pub(crate) fn reduz_movimento() -> bool {
+pub(crate) fn reduces_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }

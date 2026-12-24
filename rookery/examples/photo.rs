@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
 use rookery::tokens::{Brand, ColorMode};
-use rookery::ui::{Movimento, iniciar, trocar_modo, trocar_movimento};
+use rookery::ui::{Motion, init, set_color_mode, set_motion};
 
 const VOLTAS: usize = 60;
 const ESPERA: Duration = Duration::from_millis(5);
@@ -32,15 +32,15 @@ fn fotografar(biblioteca: PathBuf, fotos: PathBuf, saida: &str) -> Result<(), Bo
         gpui_platform::current_headless_renderer()
     });
     cx.allow_parking();
-    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))?;
-    cx.update(|cx| trocar_movimento(cx, Movimento::Reduzido));
+    cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))?;
+    cx.update(|cx| set_motion(cx, Motion::Reduced));
     let janela = cx
         .open_window(size(px(1200.0), px(760.0)), |janela, cx| {
             album::raiz(biblioteca, fotos, janela, cx)
         })?
         .into();
     for (modo, nome) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
-        cx.update(|cx| trocar_modo(cx, modo));
+        cx.update(|cx| set_color_mode(cx, modo));
         assentar(janela, &mut cx)?;
         cx.capture_screenshot(janela)?
             .save(format!("{saida}-{nome}.png"))?;

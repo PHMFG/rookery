@@ -6,134 +6,135 @@ use gpui::{
 };
 use rookery_tokens::{cell, curve};
 
-use crate::appearance::ComTema;
-use crate::control::parte;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::curve::entre;
+use crate::appearance::ThemeExt;
+use crate::control::part;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::curve::between;
 use crate::motion::front::bayer;
-use crate::motion::painting::{pintar_celulas, pintar_liso};
-use crate::motion::playback::Marcha;
+use crate::motion::painting::{paint_cells, paint_plain};
+use crate::motion::playback::Timeline;
 
-const COLUNAS: usize = 36;
-const FILEIRAS: usize = 2;
-const DESFEITAS: usize = 4;
-const BATIDAS_DO_AVANCO: u32 = 18;
+const COLUMNS: usize = 36;
+const ROWS: usize = 2;
+const FRAYED_COLUMNS: usize = 4;
+const ADVANCE_BEATS: u32 = 18;
 
 #[derive(IntoElement)]
-pub struct Progresso {
+pub struct ProgressBar {
     id: ElementId,
-    nome: SharedString,
-    fracao: f32,
+    name: SharedString,
+    fraction: f32,
 }
 
-impl Progresso {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, fracao: f32) -> Self {
+impl ProgressBar {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, fraction: f32) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            fracao: em_colunas(fracao),
+            name: name.into(),
+            fraction: in_columns(fraction),
         }
     }
 }
 
-struct Voo {
-    de: f32,
-    para: f32,
-    marcha: Option<Marcha>,
+struct Flight {
+    from: f32,
+    to: f32,
+    timeline: Option<Timeline>,
 }
 
-impl Voo {
-    fn parado_em(colunas: f32) -> Self {
+impl Flight {
+    fn at_rest(columns: f32) -> Self {
         Self {
-            de: colunas,
-            para: colunas,
-            marcha: None,
+            from: columns,
+            to: columns,
+            timeline: None,
         }
     }
 
-    fn ir(&mut self, para: f32, agora: Instant, parado: bool) {
-        if parado {
-            *self = Self::parado_em(para);
-        } else if para != self.para {
+    fn go(&mut self, to: f32, now: Instant, still: bool) {
+        if still {
+            *self = Self::at_rest(to);
+        } else if to != self.to {
             *self = Self {
-                de: self.colunas(agora),
-                para,
-                marcha: Some(Marcha::de_batidas(BATIDAS_DO_AVANCO, agora)),
+                from: self.columns(now),
+                to,
+                timeline: Some(Timeline::from_beats(ADVANCE_BEATS, now)),
             };
         }
-        self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
+        self.timeline = self.timeline.filter(|timeline| !timeline.finished(now));
     }
 
-    fn colunas(&self, agora: Instant) -> f32 {
-        self.marcha.map_or(self.para, |marcha| {
-            entre(self.de, self.para, marcha.andado(curve::EASE_OUT, agora))
+    fn columns(&self, now: Instant) -> f32 {
+        self.timeline.map_or(self.to, |timeline| {
+            between(self.from, self.to, timeline.progress(curve::EASE_OUT, now))
         })
     }
 
-    fn ponta(&self, agora: Instant, parado: bool) -> Ponta {
-        let cheias = self.colunas(agora).floor() as usize;
-        if parado || (cheias == COLUNAS && self.marcha.is_none()) {
-            Ponta::Fechada(cheias)
+    fn tip(&self, now: Instant, still: bool) -> Cap {
+        let filled = self.columns(now).floor() as usize;
+        if still || (filled == COLUMNS && self.timeline.is_none()) {
+            Cap::Closed(filled)
         } else {
-            Ponta::Desfeita(cheias)
+            Cap::Frayed(filled)
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ponta {
-    Fechada(usize),
-    Desfeita(usize),
+enum Cap {
+    Closed(usize),
+    Frayed(usize),
 }
 
-fn em_colunas(fracao: f32) -> f32 {
-    let fracao = if fracao.is_nan() { 0.0 } else { fracao };
-    (fracao.clamp(0.0, 1.0) * COLUNAS as f32).floor()
+fn in_columns(fraction: f32) -> f32 {
+    let fraction = if fraction.is_nan() { 0.0 } else { fraction };
+    (fraction.clamp(0.0, 1.0) * COLUMNS as f32).floor()
 }
 
-impl Ponta {
-    fn acesa(self, celula: Celula) -> bool {
+impl Cap {
+    fn lit(self, cell: GridCell) -> bool {
         match self {
-            Self::Fechada(cheias) => celula.coluna < cheias,
-            Self::Desfeita(cheias) => {
-                let falta = cheias.saturating_sub(celula.coluna);
-                let densidade = falta as f32 / (DESFEITAS + 1) as f32;
-                bayer(celula.coluna, celula.linha) < densidade
+            Self::Closed(filled) => cell.column < filled,
+            Self::Frayed(filled) => {
+                let missing = filled.saturating_sub(cell.column);
+                let density = missing as f32 / (FRAYED_COLUMNS + 1) as f32;
+                bayer(cell.column, cell.row) < density
             }
         }
     }
 }
 
-impl RenderOnce for Progresso {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let para = self.fracao;
-        let voo = janela.use_keyed_state(parte(&self.id, "voo"), cx, |_, _| Voo::parado_em(para));
+impl RenderOnce for ProgressBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let to = self.fraction;
+        let flight = window.use_keyed_state(part(&self.id, "voo"), cx, |_, _| Flight::at_rest(to));
         div()
             .id(self.id)
             .role(Role::ProgressIndicator)
-            .aria_label(self.nome)
-            .aria_numeric_value(f64::from(para * 100.0 / COLUNAS as f32).floor())
+            .aria_label(self.name)
+            .aria_numeric_value(f64::from(to * 100.0 / COLUMNS as f32).floor())
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(100.0)
             .flex_none()
-            .w(px(cell::MOTION * COLUNAS as f32))
-            .h(px(cell::MOTION * FILEIRAS as f32))
+            .w(px(cell::MOTION * COLUMNS as f32))
+            .h(px(cell::MOTION * ROWS as f32))
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |area, (), janela, cx| {
-                        let (agora, parado) = (agora(cx), parado(cx));
-                        let (ponta, proxima) = voo.update(cx, |voo, _| {
-                            voo.ir(para, agora, parado);
-                            let proxima = voo.marcha.and_then(|marcha| marcha.proxima(agora));
-                            (voo.ponta(agora, parado), proxima)
+                    move |area, (), window, cx| {
+                        let (now, still) = (now(cx), still(cx));
+                        let (tip, next_tick) = flight.update(cx, |flight, _| {
+                            flight.go(to, now, still);
+                            let next_tick =
+                                flight.timeline.and_then(|timeline| timeline.next_tick(now));
+                            (flight.tip(now, still), next_tick)
                         });
-                        pintar_liso(area, 0.0, tema.background.control_hover, janela);
-                        let acesa = |celula| ponta.acesa(celula);
-                        pintar_celulas(area, 0.0, tema.accent_text, acesa, janela);
-                        na_batida(proxima, janela, cx);
+                        paint_plain(area, 0.0, theme.background.control_hover, window);
+                        let lit = |cell| tip.lit(cell);
+                        paint_cells(area, 0.0, theme.accent_text, lit, window);
+                        on_beat(next_tick, window, cx);
                     },
                 )
                 .size_full(),
@@ -142,58 +143,55 @@ impl RenderOnce for Progresso {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use rookery_tokens::duration;
 
     use super::*;
 
-    fn na_fileira(ponta: Ponta) -> usize {
-        (0..COLUNAS)
-            .filter(|coluna| {
-                ponta.acesa(Celula {
-                    coluna: *coluna,
-                    linha: 0,
+    fn lit_in_row(tip: Cap) -> usize {
+        (0..COLUMNS)
+            .filter(|column| {
+                tip.lit(GridCell {
+                    column: *column,
+                    row: 0,
                 })
             })
             .count()
     }
 
     #[test]
-    fn largura_cresce_de_celula_em_celula() {
-        assert_eq!(em_colunas(0.5), 18.0);
-        assert_eq!(em_colunas(0.51), 18.0);
-        assert_eq!(em_colunas(7.0), COLUNAS as f32);
-        assert_eq!(em_colunas(f32::NAN), 0.0);
+    fn width_grows_one_cell_at_a_time() {
+        assert_eq!(in_columns(0.5), 18.0);
+        assert_eq!(in_columns(0.51), 18.0);
+        assert_eq!(in_columns(7.0), COLUMNS as f32);
+        assert_eq!(in_columns(f32::NAN), 0.0);
     }
 
     #[test]
-    fn ponta_fica_desfeita_ate_fechar_em_cem() {
-        let agora = Instant::now();
-        let ponta = |colunas| Voo::parado_em(colunas).ponta(agora, false);
-        assert!(na_fileira(ponta(20.0)) < 20);
-        assert!(ponta(20.0).acesa(Celula {
-            coluna: 15,
-            linha: 1
-        }));
-        assert_eq!(na_fileira(ponta(COLUNAS as f32)), COLUNAS);
-        assert_eq!(na_fileira(ponta(0.0)), 0);
+    fn tip_stays_dithered_until_it_closes_at_one_hundred() {
+        let now = Instant::now();
+        let tip = |columns| Flight::at_rest(columns).tip(now, false);
+        assert!(lit_in_row(tip(20.0)) < 20);
+        assert!(tip(20.0).lit(GridCell { column: 15, row: 1 }));
+        assert_eq!(lit_in_row(tip(COLUMNS as f32)), COLUMNS);
+        assert_eq!(lit_in_row(tip(0.0)), 0);
     }
 
     #[test]
-    fn a_ponta_corre_ate_o_novo_valor_em_dezoito_batidas() {
-        let inicio = Instant::now();
-        let mut voo = Voo::parado_em(4.0);
-        voo.ir(24.0, inicio, false);
-        let em = |batida| voo.colunas(inicio + duration::BEAT * batida);
-        assert!(em(0) > 4.0 && em(5) > 16.0 && em(16) < 24.0);
-        assert_eq!(em(17), 24.0);
+    fn the_tip_runs_to_the_new_value_in_eighteen_beats() {
+        let start = Instant::now();
+        let mut flight = Flight::at_rest(4.0);
+        flight.go(24.0, start, false);
+        let at = |beat| flight.columns(start + duration::BEAT * beat);
+        assert!(at(0) > 4.0 && at(5) > 16.0 && at(16) < 24.0);
+        assert_eq!(at(17), 24.0);
     }
 
     #[test]
-    fn com_movimento_reduzido_a_ponta_nao_se_desfaz() {
-        let agora = Instant::now();
-        let mut voo = Voo::parado_em(4.0);
-        voo.ir(20.0, agora, true);
-        assert_eq!(voo.ponta(agora, true), Ponta::Fechada(20));
+    fn with_reduced_motion_the_tip_does_not_fray() {
+        let now = Instant::now();
+        let mut flight = Flight::at_rest(4.0);
+        flight.go(20.0, now, true);
+        assert_eq!(flight.tip(now, true), Cap::Closed(20));
     }
 }

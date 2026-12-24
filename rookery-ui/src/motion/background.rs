@@ -7,187 +7,192 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, duration, front};
 
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::front::{Avanco, Lado, Origem, no_anel};
-use crate::motion::painting::{em_celulas, grade_de, pintar_celulas, pintar_liso};
-use crate::motion::playback::Marcha;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::front::{Advance, Origin, Side, in_ring};
+use crate::motion::painting::{grid_of, paint_cells, paint_plain, to_cells};
+use crate::motion::playback::Timeline;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tinta {
-    Repouso,
+enum Ink {
+    Rest,
     Hover,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Passagem {
-    marcha: Marcha,
-    lado: Lado,
-    para: Tinta,
+struct Crossfade {
+    timeline: Timeline,
+    side: Side,
+    to: Ink,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Bicada {
-    marcha: Marcha,
-    ponto: Point<Pixels>,
+struct Peck {
+    timeline: Timeline,
+    point: Point<Pixels>,
 }
 
 #[derive(Default)]
-pub(crate) struct Resposta {
-    dentro: bool,
-    passagem: Option<Passagem>,
-    bicada: Option<Bicada>,
+pub(crate) struct HoverResponse {
+    inside: bool,
+    crossfade: Option<Crossfade>,
+    peck: Option<Peck>,
 }
 
-impl Resposta {
-    fn passar(&mut self, dentro: bool, lado: Lado, agora: Instant, parado: bool) {
-        if dentro != self.dentro {
-            self.dentro = dentro;
-            self.passagem = match self.passagem {
-                _ if parado => None,
-                Some(mut passagem) if !passagem.marcha.acabou(agora) => {
-                    passagem.marcha.inverter(agora);
-                    Some(passagem)
+impl HoverResponse {
+    fn set_hovered(&mut self, inside: bool, side: Side, now: Instant, still: bool) {
+        if inside != self.inside {
+            self.inside = inside;
+            self.crossfade = match self.crossfade {
+                _ if still => None,
+                Some(mut crossfade) if !crossfade.timeline.finished(now) => {
+                    crossfade.timeline.reverse(now);
+                    Some(crossfade)
                 }
-                Some(_) | None => Some(Passagem {
-                    marcha: Marcha::nova(duration::RESPONSE, agora),
-                    lado,
-                    para: if dentro { Tinta::Hover } else { Tinta::Repouso },
+                Some(_) | None => Some(Crossfade {
+                    timeline: Timeline::new(duration::RESPONSE, now),
+                    side,
+                    to: if inside { Ink::Hover } else { Ink::Rest },
                 }),
             };
         }
-        self.passagem = self
-            .passagem
-            .filter(|passagem| !passagem.marcha.acabou(agora));
-        self.bicada = self.bicada.filter(|bicada| !bicada.marcha.acabou(agora));
+        self.crossfade = self
+            .crossfade
+            .filter(|crossfade| !crossfade.timeline.finished(now));
+        self.peck = self.peck.filter(|peck| !peck.timeline.finished(now));
     }
 
-    fn proxima(&self, agora: Instant) -> Option<Instant> {
-        let da_passagem = self
-            .passagem
-            .and_then(|passagem| passagem.marcha.proxima(agora));
-        let da_bicada = self.bicada.and_then(|bicada| bicada.marcha.proxima(agora));
-        [da_passagem, da_bicada].into_iter().flatten().min()
+    fn next_tick(&self, now: Instant) -> Option<Instant> {
+        let from_crossfade = self
+            .crossfade
+            .and_then(|crossfade| crossfade.timeline.next_tick(now));
+        let from_peck = self.peck.and_then(|peck| peck.timeline.next_tick(now));
+        [from_crossfade, from_peck].into_iter().flatten().min()
     }
 
-    fn em_hover(&self, grade: (usize, usize), agora: Instant) -> impl Fn(Celula) -> bool + use<> {
-        let dentro = self.dentro;
-        let passagem = self.passagem.map(|passagem| {
-            let andado = passagem.marcha.andado(curve::EASE_OUT, agora);
-            let passou = Avanco::do_lado(passagem.lado, front::MEDIUM, andado).na(grade);
-            (passou, passagem.para == Tinta::Hover)
+    fn hover_cells(&self, grid: (usize, usize), now: Instant) -> impl Fn(GridCell) -> bool + use<> {
+        let inside = self.inside;
+        let crossfade = self.crossfade.map(|crossfade| {
+            let progress = crossfade.timeline.progress(curve::EASE_OUT, now);
+            let has_passed =
+                Advance::from_side(crossfade.side, front::MEDIUM, progress).on_grid(grid);
+            (has_passed, crossfade.to == Ink::Hover)
         });
-        move |celula| passagem.map_or(dentro, |(passou, para_hover)| passou(celula) == para_hover)
+        move |cell| {
+            crossfade.map_or(inside, |(has_passed, to_hover)| {
+                has_passed(cell) == to_hover
+            })
+        }
     }
 }
 
-fn lado_mais_perto(area: Bounds<Pixels>, ponto: Point<Pixels>) -> Lado {
-    let distancias = [
-        (ponto.x - area.left(), Lado::Esquerda),
-        (area.right() - ponto.x, Lado::Direita),
-        (ponto.y - area.top(), Lado::Cima),
-        (area.bottom() - ponto.y, Lado::Baixo),
+fn nearest_side(area: Bounds<Pixels>, point: Point<Pixels>) -> Side {
+    let distances = [
+        (point.x - area.left(), Side::Left),
+        (area.right() - point.x, Side::Right),
+        (point.y - area.top(), Side::Up),
+        (area.bottom() - point.y, Side::Down),
     ];
-    distancias
+    distances
         .into_iter()
         .min_by(|a, b| f32::from(a.0).total_cmp(&f32::from(b.0)))
-        .map_or(Lado::Esquerda, |(_, lado)| lado)
+        .map_or(Side::Left, |(_, side)| side)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Tons {
-    pub repouso: Option<Color>,
+pub(crate) struct Tones {
+    pub rest: Option<Color>,
     pub hover: Option<Color>,
-    pub bicada: Option<Color>,
+    pub peck: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Aceso {
-    ComOMouse,
-    PorFora(bool),
+enum Lit {
+    ByMouse,
+    External(bool),
 }
 
 #[derive(IntoElement)]
-pub(crate) struct Fundo {
+pub(crate) struct Background {
     id: ElementId,
-    raio: f32,
-    tons: Tons,
-    aceso: Aceso,
+    radius: f32,
+    tones: Tones,
+    lit: Lit,
 }
 
-impl Fundo {
-    pub fn novo(id: ElementId, raio: f32, tons: Tons) -> Self {
+impl Background {
+    pub fn new(id: ElementId, radius: f32, tones: Tones) -> Self {
         Self {
             id,
-            raio,
-            tons,
-            aceso: Aceso::ComOMouse,
+            radius,
+            tones,
+            lit: Lit::ByMouse,
         }
     }
 
-    pub fn aceso(mut self, aceso: bool) -> Self {
-        self.aceso = Aceso::PorFora(aceso);
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = Lit::External(lit);
         self
     }
 }
 
-impl Tons {
-    fn pintar(
+impl Tones {
+    fn paint(
         self,
         area: Bounds<Pixels>,
-        raio: f32,
-        resposta: &Resposta,
-        agora: Instant,
-        janela: &mut Window,
+        radius: f32,
+        response: &HoverResponse,
+        now: Instant,
+        window: &mut Window,
     ) {
-        if let Some(cor) = self.repouso {
-            pintar_liso(area, raio, cor, janela);
+        if let Some(color) = self.rest {
+            paint_plain(area, radius, color, window);
         }
-        let grade = grade_de(area);
-        if let Some(cor) = self.hover {
-            let em_hover = resposta.em_hover(grade, agora);
-            pintar_celulas(area, raio, cor, em_hover, janela);
+        let grid = grid_of(area);
+        if let Some(color) = self.hover {
+            let hover_cells = response.hover_cells(grid, now);
+            paint_cells(area, radius, color, hover_cells, window);
         }
-        if let (Some(cor), Some(bicada)) = (self.bicada, resposta.bicada) {
-            let (coluna, linha) = em_celulas(area, area.origin + bicada.ponto);
-            let origem = Origem::Ponto { coluna, linha };
-            let andado = bicada.marcha.andado(curve::EASE_OUT, agora);
-            let alcance = andado * (origem.maior(grade) + front::SMALL);
-            let acesa = |celula| {
-                let distancia = origem.distancia(celula, grade);
-                no_anel(distancia, celula, alcance, front::SMALL)
+        if let (Some(color), Some(peck)) = (self.peck, response.peck) {
+            let (column, row) = to_cells(area, area.origin + peck.point);
+            let origin = Origin::Point { column, row };
+            let progress = peck.timeline.progress(curve::EASE_OUT, now);
+            let extent = progress * (origin.max_distance(grid) + front::SMALL);
+            let lit = |cell| {
+                let distance = origin.distance(cell, grid);
+                in_ring(distance, cell, extent, front::SMALL)
             };
-            pintar_celulas(area, raio, cor, acesa, janela);
+            paint_cells(area, radius, color, lit, window);
         }
     }
 }
 
-impl RenderOnce for Fundo {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let resposta = janela.use_keyed_state(self.id, cx, |_, _| Resposta::default());
-        let (raio, tons, aceso) = (self.raio, self.tons, self.aceso);
+impl RenderOnce for Background {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let response = window.use_keyed_state(self.id, cx, |_, _| HoverResponse::default());
+        let (radius, tones, lit) = (self.radius, self.tones, self.lit);
         canvas(
-            |area, janela, _| janela.insert_hitbox(area, HitboxBehavior::Normal),
-            move |area, alvo, janela, cx| {
-                let agora = agora(cx);
-                let parado = parado(cx) || janela.last_input_was_keyboard();
-                let dentro = tons.hover.is_some()
-                    && match aceso {
-                        Aceso::ComOMouse => em_cima(&alvo, janela, cx),
-                        Aceso::PorFora(aceso) => aceso,
+            |area, window, _| window.insert_hitbox(area, HitboxBehavior::Normal),
+            move |area, target, window, cx| {
+                let now = now(cx);
+                let still = still(cx) || window.last_input_was_keyboard();
+                let inside = tones.hover.is_some()
+                    && match lit {
+                        Lit::ByMouse => hovered(&target, window, cx),
+                        Lit::External(lit) => lit,
                     };
-                let lado = lado_mais_perto(area, janela.mouse_position());
-                let proxima = resposta.update(cx, |resposta, _| {
-                    resposta.passar(dentro, lado, agora, parado);
-                    tons.pintar(area, raio, resposta, agora, janela);
-                    resposta.proxima(agora)
+                let side = nearest_side(area, window.mouse_position());
+                let next_tick = response.update(cx, |response, _| {
+                    response.set_hovered(inside, side, now, still);
+                    tones.paint(area, radius, response, now, window);
+                    response.next_tick(now)
                 });
-                na_batida(proxima, janela, cx);
-                if tons.hover.is_some() && aceso == Aceso::ComOMouse {
-                    seguir_mouse(alvo.clone(), dentro, janela);
+                on_beat(next_tick, window, cx);
+                if tones.hover.is_some() && lit == Lit::ByMouse {
+                    follow_mouse(target.clone(), inside, window);
                 }
-                if tons.bicada.is_some() {
-                    ouvir_toque(alvo, resposta, janela);
+                if tones.peck.is_some() {
+                    listen_for_press(target, response, window);
                 }
             },
         )
@@ -196,28 +201,28 @@ impl RenderOnce for Fundo {
     }
 }
 
-fn em_cima(alvo: &Hitbox, janela: &Window, cx: &App) -> bool {
-    alvo.is_hovered(janela) && !cx.has_active_drag()
+fn hovered(target: &Hitbox, window: &Window, cx: &App) -> bool {
+    target.is_hovered(window) && !cx.has_active_drag()
 }
 
-fn seguir_mouse(alvo: Hitbox, dentro: bool, janela: &mut Window) {
-    let vista = janela.current_view();
-    janela.on_mouse_event(move |_: &MouseMoveEvent, fase, janela, cx| {
-        if fase == DispatchPhase::Capture && em_cima(&alvo, janela, cx) != dentro {
-            cx.notify(vista);
+fn follow_mouse(target: Hitbox, inside: bool, window: &mut Window) {
+    let view = window.current_view();
+    window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture && hovered(&target, window, cx) != inside {
+            cx.notify(view);
         }
     });
 }
 
-fn ouvir_toque(alvo: Hitbox, resposta: Entity<Resposta>, janela: &mut Window) {
-    janela.on_mouse_event(move |evento: &MouseDownEvent, fase, janela, cx| {
-        let tocou = fase.bubble() && evento.button == MouseButton::Left;
-        if tocou && alvo.is_hovered(janela) && !parado(cx) {
-            let marcha = Marcha::nova(duration::NOTICE, agora(cx));
-            resposta.update(cx, |resposta, cx| {
-                resposta.bicada = Some(Bicada {
-                    marcha,
-                    ponto: evento.position - alvo.bounds.origin,
+fn listen_for_press(target: Hitbox, response: Entity<HoverResponse>, window: &mut Window) {
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let pressed = phase.bubble() && event.button == MouseButton::Left;
+        if pressed && target.is_hovered(window) && !still(cx) {
+            let timeline = Timeline::new(duration::NOTICE, now(cx));
+            response.update(cx, |response, cx| {
+                response.peck = Some(Peck {
+                    timeline,
+                    point: event.position - target.bounds.origin,
                 });
                 cx.notify();
             });
@@ -226,72 +231,66 @@ fn ouvir_toque(alvo: Hitbox, resposta: Entity<Resposta>, janela: &mut Window) {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::{point, size};
 
     use super::*;
 
-    const GRADE: (usize, usize) = (25, 7);
+    const GRID: (usize, usize) = (25, 7);
 
-    fn em_hover(resposta: &Resposta, agora: Instant) -> usize {
-        let acesa = resposta.em_hover(GRADE, agora);
-        (0..GRADE.1)
-            .flat_map(|linha| (0..GRADE.0).map(move |coluna| Celula { coluna, linha }))
-            .filter(|celula| acesa(*celula))
+    fn hover_cells(response: &HoverResponse, now: Instant) -> usize {
+        let lit = response.hover_cells(GRID, now);
+        (0..GRID.1)
+            .flat_map(|row| (0..GRID.0).map(move |column| GridCell { column, row }))
+            .filter(|cell| lit(*cell))
             .count()
     }
 
     #[test]
-    fn a_frente_entra_pelo_lado_do_mouse() {
+    fn the_front_enters_from_the_mouse_side() {
         let area = Bounds::new(point(px(10.0), px(10.0)), size(px(100.0), px(28.0)));
-        let em = |x: f32, y: f32| lado_mais_perto(area, point(px(x), px(y)));
-        assert_eq!(em(12.0, 24.0), Lado::Esquerda);
-        assert_eq!(em(108.0, 24.0), Lado::Direita);
-        assert_eq!(em(60.0, 11.0), Lado::Cima);
-        assert_eq!(em(60.0, 45.0), Lado::Baixo);
+        let at = |x: f32, y: f32| nearest_side(area, point(px(x), px(y)));
+        assert_eq!(at(12.0, 24.0), Side::Left);
+        assert_eq!(at(108.0, 24.0), Side::Right);
+        assert_eq!(at(60.0, 11.0), Side::Up);
+        assert_eq!(at(60.0, 45.0), Side::Down);
     }
 
     #[test]
-    fn sair_no_meio_volta_pelo_mesmo_caminho() {
-        let inicio = Instant::now();
-        let mut resposta = Resposta::default();
-        resposta.passar(true, Lado::Esquerda, inicio, false);
-        assert!(em_hover(&resposta, inicio) > 0);
-        let meio = inicio + duration::BEAT * 4;
-        let antes = em_hover(&resposta, meio);
-        resposta.passar(false, Lado::Direita, meio, false);
-        assert!(em_hover(&resposta, meio) < antes);
-        assert_eq!(resposta.passagem.map(|p| p.lado), Some(Lado::Esquerda));
-        let fim = meio + duration::RESPONSE;
-        resposta.passar(false, Lado::Direita, fim, false);
-        assert_eq!((em_hover(&resposta, fim), resposta.passagem), (0, None));
+    fn leaving_midway_goes_back_the_same_way() {
+        let start = Instant::now();
+        let mut response = HoverResponse::default();
+        response.set_hovered(true, Side::Left, start, false);
+        assert!(hover_cells(&response, start) > 0);
+        let middle = start + duration::BEAT * 4;
+        let before = hover_cells(&response, middle);
+        response.set_hovered(false, Side::Right, middle, false);
+        assert!(hover_cells(&response, middle) < before);
+        assert_eq!(response.crossfade.map(|p| p.side), Some(Side::Left));
+        let end = middle + duration::RESPONSE;
+        response.set_hovered(false, Side::Right, end, false);
+        assert_eq!((hover_cells(&response, end), response.crossfade), (0, None));
     }
 
     #[test]
-    fn sair_depois_de_completo_apaga_a_partir_do_lado_da_saida() {
-        let inicio = Instant::now();
-        let mut resposta = Resposta::default();
-        resposta.passar(true, Lado::Esquerda, inicio, false);
-        let cheio = inicio + duration::RESPONSE;
-        assert_eq!(em_hover(&resposta, cheio), GRADE.0 * GRADE.1);
-        resposta.passar(false, Lado::Direita, cheio, false);
-        let acesa = resposta.em_hover(GRADE, cheio);
-        assert!(acesa(Celula {
-            coluna: 0,
-            linha: 0
-        }));
-        assert!(!acesa(Celula {
-            coluna: 24,
-            linha: 0
-        }));
+    fn leaving_after_completion_clears_from_the_exit_side() {
+        let start = Instant::now();
+        let mut response = HoverResponse::default();
+        response.set_hovered(true, Side::Left, start, false);
+        let filled = start + duration::RESPONSE;
+        assert_eq!(hover_cells(&response, filled), GRID.0 * GRID.1);
+        response.set_hovered(false, Side::Right, filled, false);
+        let lit = response.hover_cells(GRID, filled);
+        assert!(lit(GridCell { column: 0, row: 0 }));
+        assert!(!lit(GridCell { column: 24, row: 0 }));
     }
 
     #[test]
-    fn com_movimento_reduzido_a_cor_troca_de_uma_vez() {
-        let inicio = Instant::now();
-        let mut resposta = Resposta::default();
-        resposta.passar(true, Lado::Esquerda, inicio, true);
-        assert_eq!(em_hover(&resposta, inicio), GRADE.0 * GRADE.1);
-        assert_eq!(resposta.proxima(inicio), None);
+    fn with_reduced_motion_the_color_changes_at_once() {
+        let start = Instant::now();
+        let mut response = HoverResponse::default();
+        response.set_hovered(true, Side::Left, start, true);
+        assert_eq!(hover_cells(&response, start), GRID.0 * GRID.1);
+        assert_eq!(response.next_tick(start), None);
     }
 }
