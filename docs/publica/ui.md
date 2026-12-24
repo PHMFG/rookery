@@ -303,7 +303,7 @@ impl Render for Barra {
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Natureza::Apagar`, começa no Cancelar, e Enter em um campo não confirma. `Dialogo::conteudo` recebe um campo.
 - **Pergunta que muda:** o texto do `Dialogo` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
 - **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
-- **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Aviso::andamento` fica até o app trocar ou fechar. `Aviso::erro` interrompe o leitor de tela para ser lido na hora.
+- **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Aviso::andamento` fica até o app trocar ou fechar. O leitor de tela diz cada aviso uma vez, com o nome da ação oferecida. Do andamento, ele diz só o primeiro passo. `Aviso::erro` interrompe a fala que estiver no meio.
 
 # Moldura da janela
 

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::accesskit::Live;
+use gpui::accesskit::{Live, Node};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
@@ -76,6 +76,30 @@ impl Aviso {
         self
     }
 
+    fn em_andamento(&self) -> bool {
+        matches!(self.tom, Tom::Andamento(_))
+    }
+
+    fn por_extenso(&self) -> SharedString {
+        let Some(oferta) = &self.oferta else {
+            return self.frase.clone();
+        };
+        let ponto = if self.frase.ends_with(['.', '!', '?', '…']) {
+            ""
+        } else {
+            "."
+        };
+        format!("{}{ponto} {}", self.frase, oferta.rotulo).into()
+    }
+
+    fn anunciar(&self, no: &mut Node) {
+        no.set_value(self.por_extenso().as_ref());
+        no.set_live(match self.tom {
+            Tom::Erro => Live::Assertive,
+            Tom::Comum | Tom::Andamento(_) => Live::Polite,
+        });
+    }
+
     fn duracao(&self) -> Option<Duration> {
         match (self.tom, &self.oferta) {
             (Tom::Andamento(_), _) => None,
@@ -83,6 +107,12 @@ impl Aviso {
             (Tom::Comum | Tom::Erro, None) => Some(medida::AVISO_SIMPLES),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fala {
+    PorDizer,
+    Dita,
 }
 
 struct Saida {
@@ -94,6 +124,7 @@ pub struct Avisos {
     atual: Option<Aviso>,
     entrada: Option<Deslize>,
     saida: Option<Saida>,
+    fala: Fala,
     foco_da_oferta: FocusHandle,
     espera: Option<Task<()>>,
 }
@@ -104,6 +135,7 @@ impl Avisos {
             atual: None,
             entrada: None,
             saida: None,
+            fala: Fala::Dita,
             foco_da_oferta: cx.focus_handle().tab_stop(true),
             espera: None,
         }
@@ -118,6 +150,10 @@ impl Avisos {
             self.entrada = Some(Deslize::novo(tempo::RESPOSTA, agora(cx)));
         }
         self.saida = None;
+        let continua = aviso.em_andamento() && self.atual.as_ref().is_some_and(Aviso::em_andamento);
+        if !continua {
+            self.fala = Fala::PorDizer;
+        }
         self.atual = Some(aviso);
         self.contar(janela, cx);
         cx.notify();
@@ -192,16 +228,28 @@ impl Avisos {
         }
     }
 
-    fn cartao(&self, aviso: &Aviso, cx: &mut Context<Self>) -> impl IntoElement {
+    fn falar(&mut self, janela: &Window) -> Fala {
+        let fala = self.fala;
+        if fala == Fala::PorDizer && self.atual.is_some() && janela.is_a11y_active() {
+            self.fala = Fala::Dita;
+            no_proximo_quadro(janela);
+        }
+        fala
+    }
+
+    fn cartao(&self, aviso: &Aviso, fala: Fala, cx: &mut Context<Self>) -> impl IntoElement {
         let papel = match aviso.tom {
             Tom::Erro => Role::Alert,
             Tom::Comum | Tom::Andamento(_) => Role::Status,
         };
+        let dito = aviso.clone();
         desenho(aviso, cx)
             .id("aviso")
             .role(papel)
             .aria_label(aviso.frase.clone())
-            .a11y_synthetic_children(|arvore| arvore.parent_node().set_live(Live::Polite))
+            .when(fala == Fala::PorDizer, |cartao| {
+                cartao.a11y_synthetic_children(move |arvore| dito.anunciar(arvore.parent_node()))
+            })
             .occlude()
             .on_hover(cx.listener(Self::passar))
             .children(aviso.oferta.clone().map(|oferta| {
@@ -258,13 +306,40 @@ fn desenho(aviso: &Aviso, cx: &App) -> Div {
 impl Render for Avisos {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let descida = self.descida(janela, cx);
+        let fala = self.falar(janela);
         let cartao = match (self.atual.clone(), &self.saida) {
-            (Some(aviso), _) => Some(self.cartao(&aviso, cx).into_any_element()),
+            (Some(aviso), _) => Some(self.cartao(&aviso, fala, cx).into_any_element()),
             (None, Some(saida)) => Some(Self::cartao_de_saida(&saida.aviso, cx).into_any_element()),
             (None, None) => None,
         };
         div().absolute().inset_0().children(
             cartao.map(|cartao| suspender(cartao, Posicao::NaBase { descida }, Camada::Aviso)),
         )
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn so_o_erro_interrompe_o_leitor_de_tela() {
+        for (aviso, urgencia) in [
+            (Aviso::novo("Item apagado"), Live::Polite),
+            (Aviso::andamento("Guardando", 0.5), Live::Polite),
+            (Aviso::erro("O disco está cheio"), Live::Assertive),
+        ] {
+            let mut no = Node::new(Role::Status);
+            aviso.anunciar(&mut no);
+            assert_eq!(no.live(), Some(urgencia));
+        }
+    }
+
+    #[test]
+    fn a_oferta_vem_depois_da_frase_com_um_ponto_so() {
+        for frase in ["3 itens apagados", "3 itens apagados."] {
+            let aviso = Aviso::novo(frase).oferecer("Desfazer", |_, _| {});
+            assert_eq!(aviso.por_extenso(), "3 itens apagados. Desfazer");
+        }
     }
 }
