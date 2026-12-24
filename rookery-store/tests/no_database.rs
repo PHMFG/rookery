@@ -93,7 +93,7 @@ fn without_the_database_nothing_opens_or_writes_and_the_check_reports_it() {
             let replies = [
                 ("abrir", Library::open(root, author()).err()),
                 (
-                    "abrir_ou_criar",
+                    "open_or_create",
                     Library::open_or_create(root, author()).err(),
                 ),
                 ("leitor", Reader::open(root).err()),
@@ -131,7 +131,7 @@ fn an_unreadable_database_does_not_open_and_the_journal_stays_in_place() {
         ("leitor", Reader::open(root).is_ok()),
         ("abrir", Library::open(root, author()).is_ok()),
         (
-            "abrir_ou_criar",
+            "open_or_create",
             Library::open_or_create(root, author()).is_ok(),
         ),
         ("exame", report(root).unwrap().is_ok()),

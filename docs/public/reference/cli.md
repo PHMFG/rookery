@@ -47,7 +47,7 @@ pub struct Falha {
 impl Falha {
     pub fn nova(codigo: Codigo, mensagem: impl Into<String>, proximo: impl Into<String>) -> Self;
 }
-impl From<Erro> for Falha {}
+impl From<Error> for Falha {}
 
 pub struct Opcao {
     pub nome: &'static str,
@@ -62,7 +62,7 @@ impl Pedido {
     pub fn tem(&self, opcao: &str) -> bool;
     pub fn valor(&self, opcao: &str) -> Option<&str>;
     pub fn numero(&self, opcao: &str, padrao: usize) -> Result<usize, Falha>;
-    pub fn efeito(&self) -> Efeito;
+    pub fn efeito(&self) -> Effect;
     pub fn biblioteca(&self) -> Result<PathBuf, Falha>;
     pub fn progresso(&self, fazendo: &str) -> impl Fn(usize, usize) + Sync;
 }
@@ -90,7 +90,7 @@ impl Resposta {
 
 pub fn contar(quantos: usize, um: &str, muitos: &str) -> String;
 
-pub fn criar_amostra(pasta: &Path, autor: Autor, itens: usize, progresso: &(dyn Fn(usize, usize) + Sync)) -> Result<Biblioteca, Erro>;
+pub fn criar_amostra(pasta: &Path, autor: Author, itens: usize, progresso: &(dyn Fn(usize, usize) + Sync)) -> Result<Library, Error>;
 
 pub fn escrever_bytes(bytes: u64) -> String;
 

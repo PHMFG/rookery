@@ -44,7 +44,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 | `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
 | `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
 
-Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Biblioteca` vira `rookery::store::Biblioteca`.
+Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Library` vira `rookery::store::Library`.
 
 Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
 

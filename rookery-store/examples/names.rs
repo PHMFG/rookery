@@ -38,7 +38,7 @@ fn measure_time(folder: &str) -> Result<(), StoreError> {
         write("nomes", || {
             reader.names(entries.iter().map(|entry| entry.sequence))
         })?;
-        write("procurar_com_nomes", || reader.find_with_names(&query))?;
+        write("find_with_names", || reader.find_with_names(&query))?;
     }
     Ok(())
 }

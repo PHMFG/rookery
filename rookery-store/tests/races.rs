@@ -252,7 +252,7 @@ fn race_child() {
 
 fn kill_after(root: &Path, role: &str, after: Duration) {
     let mut child = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
-        .args(["--exact", "filho_da_corrida", "--nocapture"])
+        .args(["--exact", "race_child", "--nocapture"])
         .env(FOLDER, root)
         .env(ROLE, role)
         .stdout(Stdio::null())
@@ -260,6 +260,8 @@ fn kill_after(root: &Path, role: &str, after: Duration) {
         .spawn()
         .expect("o teste prepara o que precisa");
     thread::sleep(after);
+    let ended = child.try_wait().expect("o teste prepara o que precisa");
+    assert_eq!(ended, None, "o filho trabalha até ser fechado");
     let _ = child.kill();
     child.wait().expect("o teste prepara o que precisa");
 }

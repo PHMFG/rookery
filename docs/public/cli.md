@@ -55,7 +55,7 @@ assert_eq!(escrever_bytes(1_500_000), "1,5 MB");
 println!("{}", tabela(&[("Itens", escrever_numero(12_u64))]));
 ```
 
-As respostas usam `serde_json::json!`. Ponha `serde_json = "1"` no `Cargo.toml`. Um `Erro` da biblioteca vira `Falha` sozinho, com o `?`.
+As respostas usam `serde_json::json!`. Ponha `serde_json = "1"` no `Cargo.toml`. Um `Error` da biblioteca vira `Falha` sozinho, com o `?`.
 
 # Janela e terminal no mesmo programa
 

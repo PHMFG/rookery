@@ -11,7 +11,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | Parte | O que mostra |
 | :- | :- |
 | `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `in_parallel`, do guia `store.md` |
 | `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
 | `Tela::ler` | Como ler o banco sem travar a tela |
@@ -44,7 +44,7 @@ A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação,
 
 Fechar a janela cancela as gravações que ainda estavam na fila. A que já começou termina inteira.
 
-O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `trazer_da_lixeira`. `Library::undo` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
+O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `restore_from_trash`. `Library::undo` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
 
 # Acompanhar outro programa
 
@@ -96,8 +96,8 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 
 # Três conversões
 
-- **Da `Entrada` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
-- **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. `procurar_com_nomes` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `ItemDetails` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
+- **Da `ItemEntry` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
+- **Do item para a legenda:** a `ItemEntry` não traz o nome, para ser pequena. `find_with_names` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `ItemDetails` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
 - **Da `Sequence` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Sequence` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
 - **Do `Drawing` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 

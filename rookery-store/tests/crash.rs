@@ -124,7 +124,7 @@ fn crash_repeatedly(crashes: usize, seed: usize) -> usize {
 
 fn run_until_killed(root: &Path, moment: Moment, after: Duration) -> Vec<String> {
     let mut child = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
-        .args(["--exact", "filho_que_grava_ate_ser_fechado", "--nocapture"])
+        .args(["--exact", "child_that_writes_until_killed", "--nocapture"])
         .env(CHILD_FOLDER, root)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
