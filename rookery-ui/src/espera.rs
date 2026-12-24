@@ -21,6 +21,7 @@ use crate::texto::Texto;
 
 const ANTES_DE_APARECER: Duration = Duration::from_millis(500);
 const ANTES_DE_EXPLICAR: Duration = Duration::from_secs(5);
+const QUADRADOS: [f32; 1] = [1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Paciencia {
@@ -169,6 +170,7 @@ pub(crate) struct GradeEmEspera {
     id: ElementId,
     coluna: f32,
     frase: SharedString,
+    proporcoes: &'static [f32],
 }
 
 impl GradeEmEspera {
@@ -177,21 +179,27 @@ impl GradeEmEspera {
             id: id.into(),
             coluna,
             frase,
+            proporcoes: &PROPORCOES,
         }
+    }
+
+    pub fn em_quadrados(mut self) -> Self {
+        self.proporcoes = &QUADRADOS;
+        self
     }
 }
 
 impl RenderOnce for GradeEmEspera {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let paciencia = Demora::da(self.id, janela, cx);
-        let (tema, coluna) = (cx.tema(), self.coluna);
+        let (tema, coluna, proporcoes) = (cx.tema(), self.coluna, self.proporcoes);
         let cores = [tema.fundo.controle, tema.fundo.controle_hover];
         let cartoes = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
                 let largura = f32::from(area.size.width) - 2.0 * espaco::E12;
                 let alturas =
-                    (0..CARTOES_DA_GRADE).map(|indice| PROPORCOES[indice % PROPORCOES.len()]);
+                    (0..CARTOES_DA_GRADE).map(|indice| proporcoes[indice % proporcoes.len()]);
                 let disposicao = Disposicao::calcular(alturas, largura, coluna, espaco::E12);
                 let decorrido = esperando(janela, cx);
                 let fim = f64::from(f32::from(area.size.height));

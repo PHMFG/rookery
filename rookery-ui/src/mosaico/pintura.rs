@@ -53,7 +53,7 @@ pub(super) fn escrever(
         Marca::Nenhuma | Marca::EmFoco => tema.texto.forte,
     };
     let estilo = match vista {
-        Vista::Mosaico => texto::ROTULO_PEQUENO,
+        Vista::Mosaico | Vista::Grade => texto::ROTULO_PEQUENO,
         Vista::Lista => texto::CORPO_MEDIO,
     };
     let linha = com_estilo(div(), estilo)
@@ -88,8 +88,10 @@ pub(super) fn pintar_item(pintura: &Pintura, vista: Vista, janela: &mut Window, 
     }
     match (vista, pintura.marca) {
         (_, Marca::Nenhuma) => {}
-        (Vista::Mosaico, Marca::EmFoco) => pintar_anel(foto, raio, 1.0, janela, cx),
-        (Vista::Mosaico, Marca::Escolhido) => pintar_escolha(foto, pintura.pouso, janela, cx),
+        (Vista::Mosaico | Vista::Grade, Marca::EmFoco) => pintar_anel(foto, raio, 1.0, janela, cx),
+        (Vista::Mosaico | Vista::Grade, Marca::Escolhido) => {
+            pintar_escolha(foto, pintura.pouso, janela, cx)
+        }
         (Vista::Lista, Marca::EmFoco) => contornar_linha(item, 1.0, janela, cx),
         (Vista::Lista, Marca::Escolhido) => {
             contornar_linha(item, pintura.pouso, janela, cx);
