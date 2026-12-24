@@ -9,6 +9,7 @@ use rookery_tokens::{Cor, celula, frente};
 use crate::aparencia::tinta;
 use crate::movimento::contorno::{Contorno, Partida};
 use crate::movimento::faixas::{Celula, Faixa, juntar_na_janela};
+use crate::movimento::recorte::Recorte;
 
 pub(crate) fn grade_de(area: Bounds<Pixels>) -> (usize, usize) {
     let quantas =
@@ -65,6 +66,12 @@ pub(crate) fn recortar(
         };
         janela.with_content_mask(Some(mascara), &mut pintar);
     }
+}
+
+pub(crate) fn so_as_celulas(area: Bounds<Pixels>, acesa: impl Fn(Celula) -> bool) -> Recorte {
+    let (colunas, linhas) = grade_de(area);
+    let faixas = juntar_na_janela(0..colunas, 0..linhas, acesa);
+    Recorte::em_partes(faixas.into_iter().map(|faixa| lugar_da(faixa, area)))
 }
 
 pub(crate) fn pintar_celulas(

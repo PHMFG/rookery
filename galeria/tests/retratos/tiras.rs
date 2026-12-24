@@ -19,6 +19,7 @@ const LARGURA_COM_LATERAL: f32 = 820.0;
 const VAO: u32 = 8;
 const SOBRA: u32 = 6;
 const PARTES: [&str; 3] = ["04-farejar-busca", "22-murmurio-fim", "28-poleiro-saida"];
+const GUARDADAS_EM_TIRA: [&str; 1] = ["14-desdobrar-saida"];
 const FUNDO_DA_TIRA: Rgba<u8> = Rgba([128, 128, 128, 255]);
 
 struct Camera<'a> {
@@ -264,7 +265,13 @@ pub(crate) fn animar(pasta: &Path) {
                 .map(so_o_palco)
                 .collect();
             let nome = format!("{}-{sufixo}", filme.arquivo);
-            em_imagem(&quadros[parada as usize], pasta, &nome);
+            if GUARDADAS_EM_TIRA.contains(&filme.arquivo) {
+                let escolhidos = filme.batidas.iter().map(|batida| *batida as usize);
+                let tira: Vec<_> = escolhidos.map(|batida| quadros[batida].clone()).collect();
+                em_imagem(&colar(&tira), pasta, &nome);
+            } else {
+                em_imagem(&quadros[parada as usize], pasta, &nome);
+            }
             em_gif(&quadros, &pasta.join(format!("{nome}.gif")));
         }
     }
@@ -380,6 +387,18 @@ const FILMES: &[Filme] = &[
         "14-desdobrar",
         |camera| camera.clicar(60.0, 30.0),
         &[0, 1, 3, 5, 8, 16],
+    ),
+    filme(
+        "Desdobrar",
+        "14-desdobrar-saida",
+        |camera| {
+            camera.clicar(60.0, 30.0);
+            camera.passar(24);
+            camera.mover(90.0, 90.0);
+            camera.passar(12);
+            camera.clicar(330.0, 240.0);
+        },
+        &[0, 1, 2, 3, 4, 9],
     ),
     filme("Brilho", "15-brilho", repetir, &[0, 4, 7, 12, 18, 25]),
     filme(

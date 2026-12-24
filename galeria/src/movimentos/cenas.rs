@@ -521,7 +521,8 @@ fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
         .into_any_element()
 }
 
-fn com_menu(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
+fn com_menu(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
+    com_mosaico(demonstracao, janela, cx);
     let agir = |_: &mut Window, _: &mut gpui::App| {};
     let entradas: [Entrada; 5] = [
         ItemDeMenu::novo("Abrir")
@@ -552,9 +553,23 @@ fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> A
         ComMenu::novo(gatilho, menu)
     });
     div()
+        .size_full()
         .flex()
-        .p(px(espaco::E16))
-        .children(menu)
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .p(px(espaco::E12))
+                .pb_0()
+                .children(menu),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .children(demonstracao.atores.mosaico.clone()),
+        )
         .into_any_element()
 }
 
