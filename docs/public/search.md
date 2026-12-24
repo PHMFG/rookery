@@ -2,12 +2,12 @@ Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e sig
 
 ```no_run
 use rookery_search::ler;
-use rookery_store::Leitor;
+use rookery_store::Reader;
 
-# fn main() -> Result<(), rookery_store::Erro> {
-let leitor = Leitor::abrir("/Users/voce/Biblioteca")?;
-let escrito = ler("gato tipo:imagem -tag:rua cor:azul", &leitor.pastas()?)?;
-let achados = leitor.procurar(&escrito.com_palavras())?;
+# fn main() -> Result<(), rookery_store::Error> {
+let leitor = Reader::open("/Users/voce/Biblioteca")?;
+let escrito = ler("gato tipo:imagem -tag:rua cor:azul", &leitor.folders()?)?;
+let achados = leitor.find(&escrito.com_palavras())?;
 # Ok(())
 # }
 ```
@@ -35,13 +35,13 @@ Um filtro com um valor que não existe entra em `Escrito::avisos`, com o que a p
 
 ```no_run
 use rookery_search::{Falta, Indice, Modo, Pesquisa, ler, pesquisar, porque};
-use rookery_store::{Leitor, Ordenacao};
+use rookery_store::{Reader, SortOrder};
 
-fn procurar(leitor: &Leitor, indice: &impl Indice) -> Result<(), Falta> {
-    let escrito = ler("gato tag:rua", &leitor.pastas()?)?;
+fn procurar(leitor: &Reader, indice: &impl Indice) -> Result<(), Falta> {
+    let escrito = ler("gato tag:rua", &leitor.folders()?)?;
     let pesquisa = Pesquisa {
         modo: Modo::Tudo,
-        ordenacao: Ordenacao::MaisNovos,
+        ordenacao: SortOrder::Newest,
         quantos: 200,
         ..Pesquisa::default()
     };
@@ -50,8 +50,8 @@ fn procurar(leitor: &Leitor, indice: &impl Indice) -> Result<(), Falta> {
         println!("{falta}");
     }
     for achado in &resultado.achados {
-        let ficha = leitor.ficha(leitor.identificador(achado.entrada.ordem)?)?;
-        println!("{}: {:?}", ficha.nome, porque(&ficha, &escrito));
+        let ficha = leitor.details(leitor.item_id(achado.entrada.sequence)?)?;
+        println!("{}: {:?}", ficha.name, porque(&ficha, &escrito));
     }
     Ok(())
 }
@@ -86,13 +86,13 @@ Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como 
 
 ```no_run
 # use rookery_search::{Falta, Indice, por_em_dia};
-# use rookery_store::Leitor;
+# use rookery_store::Reader;
 use std::time::Duration;
 
-fn acompanhar(leitor: &Leitor, indice: &impl Indice) -> Result<(), Falta> {
-    let mut vigia = leitor.vigia()?;
+fn acompanhar(leitor: &Reader, indice: &impl Indice) -> Result<(), Falta> {
+    let mut vigia = leitor.watcher()?;
     let mut visto = por_em_dia(leitor, indice, None)?;
-    while vigia.esperar(Duration::from_secs(60))? {
+    while vigia.wait(Duration::from_secs(60))? {
         visto = por_em_dia(leitor, indice, Some(visto))?;
     }
     Ok(())
@@ -104,11 +104,11 @@ fn acompanhar(leitor: &Leitor, indice: &impl Indice) -> Result<(), Falta> {
 ```no_run
 use rookery_indexer::Cliente;
 use rookery_search::{Pesquisa, ler, pesquisar, por_em_dia};
-use rookery_store::Leitor;
+use rookery_store::Reader;
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let indice = Cliente::novo("/caminho/da/biblioteca", "/caminho/do/modelo");
-let leitor = Leitor::abrir("/caminho/da/biblioteca")?;
+let leitor = Reader::open("/caminho/da/biblioteca")?;
 por_em_dia(&leitor, &indice, None)?;
 let achados = pesquisar(&leitor, &indice, &ler("gatos", &[])?, &Pesquisa::default())?;
 # Ok(())

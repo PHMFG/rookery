@@ -1,172 +1,162 @@
 use rusqlite::types::ToSql;
 use rusqlite::{OptionalExtension, params};
 
-use crate::history::Registro;
-use crate::organize::exigir;
-use crate::reader::Acao;
-use crate::text_folding::simplificar;
-use crate::{AnotacaoId, Biblioteca, Erro, Gesto, ItemId, Leitor};
+use crate::history::Record;
+use crate::organize::require;
+use crate::reader::ChangeKind;
+use crate::text_folding::fold_text;
+use crate::{AnnotationId, Error, ItemId, Library, OperationKind, Reader};
 
-const PARTES: f32 = 1_000_000.0;
+const UNITS_PER_SIDE: f32 = 1_000_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Ponto {
+pub struct Spot {
     x: u32,
     y: u32,
 }
 
-impl Ponto {
-    pub fn novo(x: f32, y: f32) -> Option<Self> {
-        let dentro = |lado: f32| {
+impl Spot {
+    pub fn new(x: f32, y: f32) -> Option<Self> {
+        let inside = |side: f32| {
             (0.0..=1.0)
-                .contains(&lado)
-                .then(|| (lado * PARTES).round() as u32)
+                .contains(&side)
+                .then(|| (side * UNITS_PER_SIDE).round() as u32)
         };
         Some(Self {
-            x: dentro(x)?,
-            y: dentro(y)?,
+            x: inside(x)?,
+            y: inside(y)?,
         })
     }
 
     pub fn x(self) -> f32 {
-        self.x as f32 / PARTES
+        self.x as f32 / UNITS_PER_SIDE
     }
 
     pub fn y(self) -> f32 {
-        self.y as f32 / PARTES
+        self.y as f32 / UNITS_PER_SIDE
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Anotacao {
-    pub id: AnotacaoId,
-    pub ponto: Ponto,
-    pub texto: String,
-    pub criada_em: i64,
+pub struct Annotation {
+    pub id: AnnotationId,
+    pub point: Spot,
+    pub text: String,
+    pub created_at: i64,
 }
 
-impl Leitor {
-    pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro> {
-        self.listar(
+impl Reader {
+    pub fn annotations(&self, item: ItemId) -> Result<Vec<Annotation>, Error> {
+        self.list(
             "SELECT anotacao.id, x, y, texto, criada_em
              FROM anotacao JOIN item ON item.ordem = anotacao.item
              WHERE item.id = ?1 ORDER BY criada_em, anotacao.id",
             item,
-            |linha| {
-                Ok(Anotacao {
-                    id: linha.get(0)?,
-                    ponto: Ponto {
-                        x: linha.get(1)?,
-                        y: linha.get(2)?,
+            |row| {
+                Ok(Annotation {
+                    id: row.get(0)?,
+                    point: Spot {
+                        x: row.get(1)?,
+                        y: row.get(2)?,
                     },
-                    texto: linha.get(3)?,
-                    criada_em: linha.get(4)?,
+                    text: row.get(3)?,
+                    created_at: row.get(4)?,
                 })
             },
         )
     }
 }
 
-impl Biblioteca {
-    pub fn criar_anotacao(
+impl Library {
+    pub fn create_annotation(
         &mut self,
         item: ItemId,
-        ponto: Ponto,
-        texto: &str,
-    ) -> Result<AnotacaoId, Erro> {
-        let simples = exigir_texto(texto)?;
-        self.operar(Gesto::CriarAnotacao, |registro| {
-            let anotacao = AnotacaoId::novo();
-            let linhas = registro
-                .transacao
+        point: Spot,
+        text: &str,
+    ) -> Result<AnnotationId, Error> {
+        let folded = require_text(text)?;
+        self.run_operation(OperationKind::CreateAnnotation, |record| {
+            let annotation = AnnotationId::new();
+            let rows = record
+                .transaction
                 .prepare_cached(
                     "INSERT INTO anotacao (id, item, x, y, texto, simples, criada_em)
                      SELECT ?2, ordem, ?3, ?4, ?5, ?6, ?7 FROM item WHERE id = ?1",
                 )?
                 .execute(params![
-                    item,
-                    anotacao,
-                    ponto.x,
-                    ponto.y,
-                    texto,
-                    simples,
-                    registro.agora
+                    item, annotation, point.x, point.y, text, folded, record.now
                 ])?;
-            exigir(linhas)?;
-            registro.anotar(item, Acao::Mudou)?;
-            Ok(anotacao)
+            require(rows)?;
+            record.log_change(item, ChangeKind::Changed)?;
+            Ok(annotation)
         })
     }
 
-    pub fn mudar_anotacao(&mut self, anotacao: AnotacaoId, texto: &str) -> Result<(), Erro> {
-        let simples = exigir_texto(texto)?;
-        self.operar(Gesto::MudarAnotacao, |registro| {
-            mexer(
-                registro,
-                anotacao,
+    pub fn edit_annotation(&mut self, annotation: AnnotationId, text: &str) -> Result<(), Error> {
+        let folded = require_text(text)?;
+        self.run_operation(OperationKind::EditAnnotation, |record| {
+            edit(
+                record,
+                annotation,
                 "UPDATE anotacao SET texto = ?2, simples = ?3 WHERE id = ?1",
-                params![anotacao, texto, simples],
+                params![annotation, text, folded],
             )
         })
     }
 
-    pub fn mover_anotacao(&mut self, anotacao: AnotacaoId, ponto: Ponto) -> Result<(), Erro> {
-        self.operar(Gesto::MudarAnotacao, |registro| {
-            mexer(
-                registro,
-                anotacao,
+    pub fn move_annotation(&mut self, annotation: AnnotationId, point: Spot) -> Result<(), Error> {
+        self.run_operation(OperationKind::EditAnnotation, |record| {
+            edit(
+                record,
+                annotation,
                 "UPDATE anotacao SET x = ?2, y = ?3 WHERE id = ?1",
-                params![anotacao, ponto.x, ponto.y],
+                params![annotation, point.x, point.y],
             )
         })
     }
 
-    pub fn apagar_anotacao(&mut self, anotacao: AnotacaoId) -> Result<(), Erro> {
-        self.operar(Gesto::ApagarAnotacao, |registro| {
-            mexer(
-                registro,
-                anotacao,
+    pub fn delete_annotation(&mut self, annotation: AnnotationId) -> Result<(), Error> {
+        self.run_operation(OperationKind::DeleteAnnotation, |record| {
+            edit(
+                record,
+                annotation,
                 "DELETE FROM anotacao WHERE id = ?1",
-                params![anotacao],
+                params![annotation],
             )
         })
     }
 }
 
-fn exigir_texto(texto: &str) -> Result<String, Erro> {
-    let simples = simplificar(texto);
-    if simples.trim().is_empty() {
-        Err(Erro::AnotacaoVazia)
+fn require_text(text: &str) -> Result<String, Error> {
+    let folded = fold_text(text);
+    if folded.trim().is_empty() {
+        Err(Error::EmptyAnnotation)
     } else {
-        Ok(simples)
+        Ok(folded)
     }
 }
 
-fn mexer(
-    registro: &Registro<'_>,
-    anotacao: AnotacaoId,
+fn edit(
+    record: &Record<'_>,
+    annotation: AnnotationId,
     sql: &str,
-    valores: &[&dyn ToSql],
-) -> Result<(), Erro> {
-    let item: Option<ItemId> = registro
-        .transacao
+    values: &[&dyn ToSql],
+) -> Result<(), Error> {
+    let item: Option<ItemId> = record
+        .transaction
         .prepare_cached(
             "SELECT item.id FROM anotacao JOIN item ON item.ordem = anotacao.item
              WHERE anotacao.id = ?1",
         )?
-        .query_row([anotacao], |linha| linha.get(0))
+        .query_row([annotation], |row| row.get(0))
         .optional()?;
-    let item = item.ok_or(Erro::AnotacaoInexistente)?;
-    registro.transacao.prepare_cached(sql)?.execute(valores)?;
-    registro.anotar(item, Acao::Mudou)
+    let item = item.ok_or(Error::AnnotationNotFound)?;
+    record.transaction.prepare_cached(sql)?.execute(values)?;
+    record.log_change(item, ChangeKind::Changed)
 }
 
-pub(crate) fn copiar_anotacoes(
-    registro: &Registro<'_>,
-    de: ItemId,
-    para: ItemId,
-) -> Result<(), Erro> {
-    let mut ler = registro.transacao.prepare_cached(
+pub(crate) fn copy_annotations(record: &Record<'_>, from: ItemId, to: ItemId) -> Result<(), Error> {
+    let mut read = record.transaction.prepare_cached(
         "SELECT anotacao.id FROM anotacao JOIN item ON item.ordem = anotacao.item
          WHERE item.id = ?1 AND NOT EXISTS (
              SELECT 1 FROM anotacao AS igual
@@ -175,45 +165,45 @@ pub(crate) fn copiar_anotacoes(
                AND igual.texto = anotacao.texto)
          ORDER BY criada_em, anotacao.id",
     )?;
-    let faltam: Vec<AnotacaoId> = ler
-        .query_map(params![de, para], |linha| linha.get(0))?
+    let missing: Vec<AnnotationId> = read
+        .query_map(params![from, to], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    let mut copiar = registro.transacao.prepare_cached(
+    let mut copy = record.transaction.prepare_cached(
         "INSERT INTO anotacao (id, item, x, y, texto, simples, criada_em)
          SELECT ?2, (SELECT ordem FROM item WHERE id = ?3), x, y, texto, simples, criada_em
          FROM anotacao WHERE id = ?1",
     )?;
-    for anotacao in faltam {
-        copiar.execute(params![anotacao, AnotacaoId::novo(), para])?;
+    for annotation in missing {
+        copy.execute(params![annotation, AnnotationId::new(), to])?;
     }
     Ok(())
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn ponto_fora_da_imagem_nao_existe() {
+    fn a_point_outside_the_image_does_not_exist() {
         for (x, y) in [
             (-0.01, 0.5),
             (0.5, 1.01),
             (f32::NAN, 0.5),
             (0.5, f32::INFINITY),
         ] {
-            assert_eq!(Ponto::novo(x, y), None);
+            assert_eq!(Spot::new(x, y), None);
         }
-        for canto in [(0.0, 0.0), (1.0, 1.0)] {
-            let ponto = Ponto::novo(canto.0, canto.1).unwrap();
-            assert_eq!((ponto.x(), ponto.y()), canto);
+        for corner in [(0.0, 0.0), (1.0, 1.0)] {
+            let point = Spot::new(corner.0, corner.1).unwrap();
+            assert_eq!((point.x(), point.y()), corner);
         }
     }
 
     #[test]
-    fn ponto_lido_e_gravado_de_novo_nao_anda() {
-        for parte in 0..=1000_u16 {
-            let ponto = Ponto::novo(f32::from(parte) / 1000.0, 0.3).unwrap();
-            assert_eq!(Ponto::novo(ponto.x(), ponto.y()), Some(ponto));
+    fn a_spot_read_and_written_again_does_not_move() {
+        for part in 0..=1000_u16 {
+            let point = Spot::new(f32::from(part) / 1000.0, 0.3).unwrap();
+            assert_eq!(Spot::new(point.x(), point.y()), Some(point));
         }
     }
 }

@@ -4,686 +4,669 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 
 ```rust,ignore
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Acao {
-    Guardou,
-    FoiParaLixeira,
-    Voltou,
-    Mudou,
-    Organizou,
-    Apagou,
-    Trocou,
-    Restaurou,
+pub enum Added {
+    New(ItemId),
+    Duplicate(ItemId),
 }
-
-pub struct Ajustes { .. }
-impl Ajustes {
-    pub fn do_usuario() -> Option<Self>;
-    pub fn em(pasta: impl Into<PathBuf>) -> Self;
-    pub fn biblioteca(&self) -> Option<Endereco>;
-    pub fn lembrar(&self, biblioteca: BibliotecaId, caminho: &Path) -> Result<(), Erro>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Anotacao {
-    pub id: AnotacaoId,
-    pub ponto: Ponto,
-    pub texto: String,
-    pub criada_em: i64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct AnotacaoId(Uuid);
-impl AnotacaoId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for AnotacaoId {}
-impl FromStr for AnotacaoId {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Autor { .. }
-impl Autor {
-    pub fn tela(app: impl Into<String>) -> Self;
-    pub fn terminal(app: impl Into<String>) -> Self;
-    pub fn manutencao(app: impl Into<String>) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Avaliacao(u8);
-impl TryFrom<u8> for Avaliacao {}
-impl Avaliacao {
-    pub const NENHUMA: Self = Self(0);
-    pub const MAIOR: Self = Self(5);
-    pub const fn nova(estrelas: u8) -> Option<Self>;
-    pub const fn estrelas(self) -> u8;
-}
-
-impl Biblioteca {
-    pub fn criar_anotacao(&mut self, item: ItemId, ponto: Ponto, texto: &str) -> Result<AnotacaoId, Erro>;
-    pub fn mudar_anotacao(&mut self, anotacao: AnotacaoId, texto: &str) -> Result<(), Erro>;
-    pub fn mover_anotacao(&mut self, anotacao: AnotacaoId, ponto: Ponto) -> Result<(), Erro>;
-    pub fn apagar_anotacao(&mut self, anotacao: AnotacaoId) -> Result<(), Erro>;
-}
-impl Biblioteca {
-    pub fn guardar_dado(&mut self, chave: &str, valor: &[u8]) -> Result<(), Erro>;
-    pub fn apagar_dado(&mut self, chave: &str) -> Result<(), Erro>;
-    pub fn dizer_usos(&mut self, documento: &str, itens: &[ItemId]) -> Result<(), Erro>;
-    pub fn pasta_do_app(&self) -> Result<PathBuf, Erro>;
-}
-impl Biblioteca {
-    pub fn copiar_o_dia(&self) -> Result<Option<PathBuf>, Erro>;
-    pub fn copiar_tudo(&self, destino: &Path, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
-}
-impl Biblioteca {
-    pub fn esvaziar_lixeira(&mut self, prazo: Duration) -> Result<Limpeza, Erro>;
-}
-impl Biblioteca {
-    pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro>;
-    pub fn juntar(&mut self, fica: ItemId, repetidos: &[ItemId]) -> Result<(), Erro>;
-}
-impl Biblioteca {
-    pub fn com_efeito(mut self, efeito: Efeito) -> Self;
-}
-pub struct Biblioteca { .. }
-impl Biblioteca {
-    pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
-    pub fn abrir_ou_criar(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
-    pub fn pasta(&self) -> &Path;
-    pub fn leitor(&self) -> Result<Leitor, Erro>;
-    pub fn preparar(pasta: &Path, origem: &Path) -> Result<Preparado, Erro>;
-    pub fn guardar(&mut self, origem: &Path) -> Result<Guardado, Erro>;
-    pub fn registrar<'a>(&mut self, preparados: impl IntoIterator<Item = &'a Preparado>) -> Result<Vec<Guardado>, Erro>;
-    pub fn mandar_para_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro>;
-    pub fn trazer_da_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro>;
-    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro>;
-    pub const fn id(&self) -> BibliotecaId;
-}
-impl Biblioteca {
-    pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro>;
-    pub fn renomear_varios(&mut self, nomes: &[(ItemId, impl AsRef<str>)]) -> Result<(), Erro>;
-    pub fn anotar(&mut self, item: ItemId, nota: &str) -> Result<(), Erro>;
-    pub fn avaliar(&mut self, itens: &[ItemId], avaliacao: Avaliacao) -> Result<(), Erro>;
-    pub fn dizer_de_onde_veio(&mut self, item: ItemId, endereco: &str) -> Result<(), Erro>;
-    pub fn trocar_conteudo(&mut self, item: ItemId, novo: &Preparado) -> Result<(), Erro>;
-    pub fn etiquetar(&mut self, itens: &[ItemId], etiquetas: &[&str]) -> Result<(), Erro>;
-    pub fn tirar_etiqueta(&mut self, itens: &[ItemId], etiqueta: &str) -> Result<(), Erro>;
-    pub fn renomear_etiqueta(&mut self, antiga: &str, nova: &str) -> Result<(), Erro>;
-    pub fn criar_pasta(&mut self, nome: &str, mae: Option<PastaId>) -> Result<PastaId, Erro>;
-    pub fn renomear_pasta(&mut self, pasta: PastaId, nome: &str) -> Result<(), Erro>;
-    pub fn mover_pasta(&mut self, pasta: PastaId, mae: Option<PastaId>) -> Result<(), Erro>;
-    pub fn apagar_pasta(&mut self, pasta: PastaId) -> Result<(), Erro>;
-    pub fn trazer_pasta(&mut self, pasta: PastaId) -> Result<(), Erro>;
-    pub fn por_na_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro>;
-    pub fn tirar_da_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro>;
-    pub fn salvar_consulta(&mut self, nome: &str, consulta: &Consulta) -> Result<ConsultaId, Erro>;
-    pub fn apagar_consulta(&mut self, consulta: ConsultaId) -> Result<(), Erro>;
-}
-impl Biblioteca {
-    pub fn refazer_miniaturas(&mut self, quais: Quais, progresso: Progresso<'_>) -> Result<usize, Erro>;
-    pub fn refazer_busca(&mut self) -> Result<usize, Erro>;
-}
-impl Biblioteca {
-    pub fn desfazer(&mut self) -> Result<Gesto, Erro>;
-    pub fn refazer(&mut self) -> Result<Gesto, Erro>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct BibliotecaId(Uuid);
-impl BibliotecaId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for BibliotecaId {}
-impl FromStr for BibliotecaId {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Conserto {
-    pub exame: Exame,
-    pub copia: Option<PathBuf>,
-    pub volta: Option<Volta>,
-    pub miniaturas_de_lado: Option<PathBuf>,
-    pub miniaturas_salvas: Option<MiniaturasSalvas>,
-    pub ficaram: Vec<PathBuf>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Consulta {
-    pub regras: Vec<Regra>,
-    pub juncao: Juncao,
-    pub lugar: Lugar,
-    pub ordenacao: Ordenacao,
-}
-impl Consulta {
-    pub fn com(mut self, regra: Regra) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct ConsultaId(Uuid);
-impl ConsultaId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for ConsultaId {}
-impl FromStr for ConsultaId {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConsultaSalva {
-    pub id: ConsultaId,
-    pub nome: String,
-    pub consulta: Consulta,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CopiaDoBanco {
-    pub caminho: PathBuf,
-    pub feita_em: i64,
-    pub itens: usize,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Copiado {
-    pub originais: usize,
-    pub bytes: u64,
-    pub faltando: usize,
-    pub alterados: usize,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Efeito {
-    #[default]
-    Gravar,
-    Simular,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Endereco {
-    pub biblioteca: BibliotecaId,
-    pub caminho: PathBuf,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entrada {
-    pub ordem: Ordem,
-    pub largura: u16,
-    pub altura: u16,
-    pub cor: [u8; 3],
-    pub tipo: Tipo,
-    pub situacao: Situacao,
-}
-
-#[derive(Debug)]
-pub enum Erro {
-    Banco(rusqlite::Error),
-    Arquivo { caminho: PathBuf, causa: io::Error },
-    AppAntigo { biblioteca: u32, app: u32 },
-    FormatoAntigo { biblioteca: u32 },
-    BibliotecaNaoEncontrada { caminho: PathBuf },
-    BancoPerdido { caminho: PathBuf },
-    CopiaDentroDaBiblioteca,
-    CopiaIlegivel { caminho: PathBuf },
-    PastaOcupada { caminho: PathBuf },
-    BibliotecaEmUso,
-    DiscoCheio { faltam: u64 },
-    OriginalSumiu,
-    ItemInexistente,
-    PastaInexistente,
-    EtiquetaInexistente,
-    AnotacaoInexistente,
-    PastaDentroDela,
-    NomeVazio,
-    AnotacaoVazia,
-    MudouDepois,
-    NadaParaDesfazer,
-    ConsultaIlegivel(serde_json::Error),
-}
-impl From<rusqlite::Error> for Erro {}
-impl Erro {
-    pub fn o_que_houve(&self) -> String;
-    pub const fn proximo_passo(&self) -> &'static str;
-}
-impl fmt::Display for Erro {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Etiqueta {
-    pub id: EtiquetaId,
-    pub nome: String,
-    pub itens: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct EtiquetaId(Uuid);
-impl EtiquetaId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for EtiquetaId {}
-impl FromStr for EtiquetaId {}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Exame {
-    pub problemas: Vec<Problema>,
-    pub itens: usize,
-    pub originais: usize,
-    pub bytes: u64,
-}
-impl Exame {
-    pub const fn tudo_bem(&self) -> bool;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ficha {
-    pub id: ItemId,
-    pub ordem: Ordem,
-    pub nome: String,
-    pub nota: String,
-    pub avaliacao: Avaliacao,
-    pub endereco: String,
-    pub tipo: Tipo,
-    pub formato: String,
-    pub situacao: Situacao,
-    pub bytes: u64,
-    pub largura: u32,
-    pub altura: u32,
-    pub cores: Vec<Tom>,
-    pub guardado_em: i64,
-    pub guardado_por: String,
-    pub lixeira_em: Option<i64>,
-    pub original: PathBuf,
-    pub etiquetas: Vec<String>,
-    pub pastas: Vec<PastaId>,
-    pub usos: Vec<Referencia>,
-    pub anotacoes: Vec<Anotacao>,
-    pub versoes: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Formato {
-    pub atual: u32,
-    pub minimo: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gesto {
-    Guardar,
-    MandarParaLixeira,
-    TrazerDaLixeira,
-    Renomear,
-    Anotar,
-    Avaliar,
-    TrocarConteudo,
-    Etiquetar,
-    TirarEtiqueta,
-    RenomearEtiqueta,
-    CriarPasta,
-    MudarPasta,
-    ApagarPasta,
-    TrazerPasta,
-    PorNaPasta,
-    TirarDaPasta,
-    SalvarConsulta,
-    ApagarConsulta,
-    Consertar,
-    Juntar,
-    CriarAnotacao,
-    MudarAnotacao,
-    ApagarAnotacao,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Guardado {
-    Novo(ItemId),
-    Repetido(ItemId),
-}
-impl Guardado {
+impl Added {
     pub const fn item(self) -> ItemId;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Impressao([u8; 32]);
-impl fmt::Display for Impressao {}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct ItemId(Uuid);
-impl ItemId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for ItemId {}
-impl FromStr for ItemId {}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Juncao {
-    #[default]
-    Todas,
-    Qualquer,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Annotation {
+    pub id: AnnotationId,
+    pub point: Spot,
+    pub text: String,
+    pub created_at: i64,
 }
 
-pub const LADO_DA_MINIATURA: u32 = 256;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppVisit {
+    pub app: String,
+    pub format: u32,
+    pub seen_at: i64,
+    pub can_open: bool,
+}
 
-impl Leitor {
-    pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Author { .. }
+impl Author {
+    pub fn screen(app: impl Into<String>) -> Self;
+    pub fn terminal(app: impl Into<String>) -> Self;
+    pub fn maintenance(app: impl Into<String>) -> Self;
 }
-impl Leitor {
-    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub number: u64,
+    pub item: Option<ItemId>,
+    pub kind: ChangeKind,
 }
-impl Leitor {
-    pub fn repetidos(&self) -> Result<Vec<Repetidos>, Erro>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeKind {
+    Added,
+    Trashed,
+    Restored,
+    Changed,
+    Organized,
+    Deleted,
+    Replaced,
+    RolledBack,
 }
-impl Leitor {
-    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
-    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Screen,
+    Terminal,
+    Maintenance,
 }
-pub struct Leitor { .. }
-impl Leitor {
-    pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro>;
-    pub fn pasta(&self) -> &Path;
-    pub fn id(&self) -> Result<BibliotecaId, Erro>;
-    pub fn vigia(&self) -> Result<Vigia, Erro>;
-    pub fn quantos(&self) -> Result<usize, Erro>;
-    pub fn contar(&self, consulta: &Consulta) -> Result<usize, Erro>;
-    pub fn procurar(&self, consulta: &Consulta) -> Result<Vec<Entrada>, Erro>;
-    pub fn percorrer(&self, consulta: &Consulta, receber: impl FnMut(Entrada)) -> Result<(), Erro>;
-    pub fn identificadores(&self, consulta: &Consulta) -> Result<Vec<ItemId>, Erro>;
-    pub fn entrada(&self, item: ItemId) -> Result<Option<Entrada>, Erro>;
-    pub fn entradas_de(&self, itens: &[ItemId]) -> Result<Vec<(ItemId, Entrada)>, Erro>;
-    pub fn miniatura(&self, ordem: Ordem) -> Result<Option<Vec<u8>>, Erro>;
-    pub fn identificador(&self, ordem: Ordem) -> Result<ItemId, Erro>;
-    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro>;
-    pub fn ficha(&self, item: ItemId) -> Result<Ficha, Erro>;
-    pub fn usos(&self, item: ItemId) -> Result<Vec<Referencia>, Erro>;
-    pub fn pastas(&self) -> Result<Vec<Pasta>, Erro>;
-    pub fn achar_pasta(&self, nome: &str, mae: Option<PastaId>) -> Result<Option<PastaId>, Erro>;
-    pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro>;
-    pub fn consultas_salvas(&self) -> Result<Vec<ConsultaSalva>, Erro>;
-    pub fn dado(&self, app: &str, chave: &str) -> Result<Option<Vec<u8>>, Erro>;
-    pub fn historico(&self, limite: usize) -> Result<Vec<Operacao>, Erro>;
-    pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro>;
-    pub fn ultima_mudanca(&self) -> Result<u64, Erro>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckDepth {
+    Quick,
+    Full,
 }
-impl Leitor {
-    pub fn resumo(&self) -> Result<Resumo, Erro>;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckReport {
+    pub problems: Vec<Problem>,
+    pub items: usize,
+    pub originals: usize,
+    pub bytes: u64,
+}
+impl CheckReport {
+    pub const fn is_ok(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Limpeza {
-    pub itens: usize,
-    pub em_uso: usize,
-    pub originais: usize,
+pub struct CleanupSummary {
+    pub items: usize,
+    pub in_use: usize,
+    pub originals: usize,
     pub bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Lugar {
+pub enum Combine {
+    #[serde(rename = "todas")]
     #[default]
-    Biblioteca,
-    Lixeira,
+    All,
+    #[serde(rename = "qualquer")]
+    Any,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MiniaturasSalvas {
-    pub pasta: PathBuf,
-    pub quantas: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Mudanca {
-    pub numero: u64,
-    pub item: Option<ItemId>,
-    pub acao: Acao,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Condition {
+    #[serde(rename = "inteiro")]
+    Intact,
+    #[serde(rename = "sem_previa")]
+    NoPreview,
+    #[serde(rename = "danificado")]
+    Damaged,
+    #[serde(rename = "sumiu")]
+    Missing,
+    #[serde(rename = "alterado")]
+    Altered,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Nomes { .. }
-impl Nomes {
-    pub fn quantos(&self) -> usize;
-    pub fn nome(&self, indice: usize) -> &str;
-    pub fn formato(&self, indice: usize) -> &str;
+pub struct CopySummary {
+    pub originals: usize,
+    pub bytes: u64,
+    pub missing: usize,
+    pub altered: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Operacao {
-    pub numero: u64,
-    pub app: String,
-    pub porta: Porta,
-    pub gesto: Gesto,
-    pub em: i64,
-    pub desfeita: bool,
-    pub itens: usize,
+pub struct DatabaseBackup {
+    pub path: PathBuf,
+    pub created_at: i64,
+    pub items: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Duplicates {
+    pub similarity: Similarity,
+    pub items: Vec<ItemEntry>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Effect {
+    #[default]
+    Apply,
+    DryRun,
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Database(rusqlite::Error),
+    File { path: PathBuf, cause: io::Error },
+    AppTooOld { library: u32, app: u32 },
+    OutdatedFormat { library: u32 },
+    LibraryNotFound { path: PathBuf },
+    LostDatabase { path: PathBuf },
+    BackupInsideLibrary,
+    UnreadableBackup { path: PathBuf },
+    FolderNotEmpty { path: PathBuf },
+    LibraryInUse,
+    DiskFull { missing: u64 },
+    MissingOriginal,
+    ItemNotFound,
+    FolderNotFound,
+    TagNotFound,
+    AnnotationNotFound,
+    FolderInsideItself,
+    EmptyName,
+    EmptyAnnotation,
+    ChangedSince,
+    NothingToUndo,
+    UnreadableQuery(serde_json::Error),
+}
+impl From<rusqlite::Error> for Error {}
+impl Error {
+    pub fn what_happened(&self) -> String;
+    pub const fn next_step(&self) -> &'static str;
+}
+impl fmt::Display for Error {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FileKind {
+    #[serde(rename = "outro")]
+    Other,
+    #[serde(rename = "imagem")]
+    Image,
+    Video,
+    Audio,
+    #[serde(rename = "fonte")]
+    Font,
+    #[serde(rename = "modelo3d")]
+    Model3d,
+    #[serde(rename = "documento")]
+    Document,
+}
+impl FileKind {
+    pub fn from_extension(extension: &str) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Ordem(u32);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Ordenacao {
-    #[default]
-    MaisNovos,
-    MaisAntigos,
-    Nome,
-    Maiores,
-    MelhorAvaliados,
-}
-
-pub const PRAZO_DA_LIXEIRA: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+pub struct Fingerprint([u8; 32]);
+impl fmt::Display for Fingerprint {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pasta {
-    pub id: PastaId,
-    pub mae: Option<PastaId>,
-    pub nome: String,
-    pub itens: usize,
+pub struct Folder {
+    pub id: FolderId,
+    pub parent: Option<FolderId>,
+    pub name: String,
+    pub items: usize,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct PastaId(Uuid);
-impl PastaId {
-    pub const fn bytes(self) -> [u8; 16];
-    pub const fn dos_bytes(bytes: [u8; 16]) -> Self;
-}
-impl fmt::Display for PastaId {}
-impl FromStr for PastaId {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Periodo {
-    pub inicio: i64,
-    pub fim: i64,
+pub struct Format {
+    pub current: u32,
+    pub minimum: u32,
 }
-impl Periodo {
-    pub fn ler(escrito: &str) -> Result<Option<Self>, Erro>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemDetails {
+    pub id: ItemId,
+    pub sequence: Sequence,
+    pub name: String,
+    pub note: String,
+    pub rating: Rating,
+    pub source_url: String,
+    pub kind: FileKind,
+    pub format: String,
+    pub condition: Condition,
+    pub bytes: u64,
+    pub width: u32,
+    pub height: u32,
+    pub colors: Vec<Tone>,
+    pub added_at: i64,
+    pub added_by: String,
+    pub trashed_at: Option<i64>,
+    pub original: PathBuf,
+    pub tags: Vec<String>,
+    pub folders: Vec<FolderId>,
+    pub usages: Vec<Usage>,
+    pub annotations: Vec<Annotation>,
+    pub versions: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemEntry {
+    pub sequence: Sequence,
+    pub width: u16,
+    pub height: u16,
+    pub color: [u8; 3],
+    pub kind: FileKind,
+    pub condition: Condition,
+}
+
+impl Library {
+    pub fn create_annotation(&mut self, item: ItemId, point: Spot, text: &str) -> Result<AnnotationId, Error>;
+    pub fn edit_annotation(&mut self, annotation: AnnotationId, text: &str) -> Result<(), Error>;
+    pub fn move_annotation(&mut self, annotation: AnnotationId, point: Spot) -> Result<(), Error>;
+    pub fn delete_annotation(&mut self, annotation: AnnotationId) -> Result<(), Error>;
+}
+impl Library {
+    pub fn set_data(&mut self, key: &str, value: &[u8]) -> Result<(), Error>;
+    pub fn delete_data(&mut self, key: &str) -> Result<(), Error>;
+    pub fn set_usages(&mut self, document: &str, items: &[ItemId]) -> Result<(), Error>;
+    pub fn app_folder(&self) -> Result<PathBuf, Error>;
+}
+impl Library {
+    pub fn back_up_today(&self) -> Result<Option<PathBuf>, Error>;
+    pub fn back_up_to(&self, destination: &Path, progress: ProgressFn<'_>) -> Result<CopySummary, Error>;
+}
+impl Library {
+    pub fn empty_trash(&mut self, deadline: Duration) -> Result<CleanupSummary, Error>;
+}
+impl Library {
+    pub fn prepare_duplicates(&mut self, progress: ProgressFn<'_>) -> Result<usize, Error>;
+    pub fn merge_duplicates(&mut self, kept: ItemId, duplicates: &[ItemId]) -> Result<(), Error>;
+}
+impl Library {
+    pub fn with_effect(mut self, effect: Effect) -> Self;
+}
+pub struct Library { .. }
+impl Library {
+    pub fn open(folder: impl Into<PathBuf>, author: Author) -> Result<Self, Error>;
+    pub fn open_or_create(folder: impl Into<PathBuf>, author: Author) -> Result<Self, Error>;
+    pub fn folder(&self) -> &Path;
+    pub fn reader(&self) -> Result<Reader, Error>;
+    pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error>;
+    pub fn add(&mut self, source: &Path) -> Result<Added, Error>;
+    pub fn add_prepared<'a>(&mut self, prepared_files: impl IntoIterator<Item = &'a PreparedFile>) -> Result<Vec<Added>, Error>;
+    pub fn move_to_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
+    pub fn restore_from_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
+    pub fn original_path(&self, item: ItemId) -> Result<PathBuf, Error>;
+    pub const fn id(&self) -> LibraryId;
+}
+impl Library {
+    pub fn rename(&mut self, item: ItemId, name: &str) -> Result<(), Error>;
+    pub fn rename_many(&mut self, names: &[(ItemId, impl AsRef<str>)]) -> Result<(), Error>;
+    pub fn set_note(&mut self, item: ItemId, note: &str) -> Result<(), Error>;
+    pub fn set_rating(&mut self, items: &[ItemId], rating: Rating) -> Result<(), Error>;
+    pub fn set_source_url(&mut self, item: ItemId, source_url: &str) -> Result<(), Error>;
+    pub fn replace_content(&mut self, item: ItemId, new: &PreparedFile) -> Result<(), Error>;
+    pub fn add_tags(&mut self, items: &[ItemId], tags: &[&str]) -> Result<(), Error>;
+    pub fn remove_tag(&mut self, items: &[ItemId], tag: &str) -> Result<(), Error>;
+    pub fn rename_tag(&mut self, old: &str, new: &str) -> Result<(), Error>;
+    pub fn create_folder(&mut self, name: &str, parent: Option<FolderId>) -> Result<FolderId, Error>;
+    pub fn rename_folder(&mut self, folder: FolderId, name: &str) -> Result<(), Error>;
+    pub fn move_folder(&mut self, folder: FolderId, parent: Option<FolderId>) -> Result<(), Error>;
+    pub fn delete_folder(&mut self, folder: FolderId) -> Result<(), Error>;
+    pub fn restore_folder(&mut self, folder: FolderId) -> Result<(), Error>;
+    pub fn add_to_folder(&mut self, items: &[ItemId], folder: FolderId) -> Result<(), Error>;
+    pub fn remove_from_folder(&mut self, items: &[ItemId], folder: FolderId) -> Result<(), Error>;
+    pub fn save_query(&mut self, name: &str, query: &Query) -> Result<QueryId, Error>;
+    pub fn delete_query(&mut self, query: QueryId) -> Result<(), Error>;
+}
+impl Library {
+    pub fn rebuild_thumbnails(&mut self, scope: ThumbnailScope, progress: ProgressFn<'_>) -> Result<usize, Error>;
+    pub fn rebuild_text_index(&mut self) -> Result<usize, Error>;
+}
+impl Library {
+    pub fn undo(&mut self) -> Result<OperationKind, Error>;
+    pub fn redo(&mut self) -> Result<OperationKind, Error>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryLocation {
+    pub library: LibraryId,
+    pub path: PathBuf,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names { .. }
+impl Names {
+    pub fn total(&self) -> usize;
+    pub fn name(&self, index: usize) -> &str;
+    pub fn format(&self, index: usize) -> &str;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operation {
+    pub number: u64,
+    pub app: String,
+    pub channel: Channel,
+    pub kind: OperationKind,
+    pub at: i64,
+    pub undone: bool,
+    pub items: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperationKind {
+    Add,
+    MoveToTrash,
+    RestoreFromTrash,
+    Rename,
+    SetNote,
+    SetRating,
+    ReplaceContent,
+    AddTags,
+    RemoveTag,
+    RenameTag,
+    CreateFolder,
+    EditFolder,
+    DeleteFolder,
+    RestoreFolder,
+    AddToFolder,
+    RemoveFromFolder,
+    SaveQuery,
+    DeleteQuery,
+    Repair,
+    Merge,
+    CreateAnnotation,
+    EditAnnotation,
+    DeleteAnnotation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Period {
+    pub start: i64,
+    pub end: i64,
+}
+impl Period {
+    pub fn parse(written: &str) -> Result<Option<Self>, Error>;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Place {
+    #[serde(rename = "biblioteca")]
+    #[default]
+    Library,
+    #[serde(rename = "lixeira")]
+    Trash,
+}
+
+#[derive(Debug)]
+pub struct PreparedFile { .. }
+impl PreparedFile {
+    pub const fn has_thumbnail(&self) -> bool;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    DamagedDatabase,
+    RestartedEmpty {
+        backup: DatabaseBackup,
+    },
+    OutdatedFormat {
+        version: u32,
+    },
+    MissingOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        checked: bool,
+    },
+    AlteredOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        checked: bool,
+    },
+    ReturnedOriginal {
+        fingerprint: Fingerprint,
+    },
+    UnregisteredFile {
+        path: PathBuf,
+        bytes: u64,
+    },
+    AbandonedImport {
+        path: PathBuf,
+    },
+    DamagedThumbnails,
+    MissingThumbnail {
+        fingerprint: Fingerprint,
+    },
+    OrphanThumbnail {
+        fingerprint: Fingerprint,
+    },
+    StaleTextIndex,
+}
+impl Problem {
+    pub const fn is_repairable(&self) -> bool;
+}
+
+pub type ProgressFn<'a> = &'a (dyn Fn(usize, usize) + Sync);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Query {
+    pub rules: Vec<Rule>,
+    pub combine: Combine,
+    pub place: Place,
+    pub sort: SortOrder,
+}
+impl Query {
+    pub fn with(mut self, rule: Rule) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Rating(u8);
+impl TryFrom<u8> for Rating {}
+impl Rating {
+    pub const NONE: Self = Self(0);
+    pub const MAX: Self = Self(5);
+    pub const fn new(stars: u8) -> Option<Self>;
+    pub const fn stars(self) -> u8;
+}
+
+impl Reader {
+    pub fn annotations(&self, item: ItemId) -> Result<Vec<Annotation>, Error>;
+}
+impl Reader {
+    pub fn backup_from_another_library(&self) -> Result<Option<DatabaseBackup>, Error>;
+}
+impl Reader {
+    pub fn duplicates(&self) -> Result<Vec<Duplicates>, Error>;
+}
+impl Reader {
+    pub fn names(&self, items: impl IntoIterator<Item = Sequence>) -> Result<Names, Error>;
+    pub fn find_with_names(&self, query: &Query) -> Result<(Vec<ItemEntry>, Names), Error>;
+}
+pub struct Reader { .. }
+impl Reader {
+    pub fn open(folder: impl Into<PathBuf>) -> Result<Self, Error>;
+    pub fn folder(&self) -> &Path;
+    pub fn id(&self) -> Result<LibraryId, Error>;
+    pub fn watcher(&self) -> Result<Watcher, Error>;
+    pub fn total(&self) -> Result<usize, Error>;
+    pub fn count(&self, query: &Query) -> Result<usize, Error>;
+    pub fn find(&self, query: &Query) -> Result<Vec<ItemEntry>, Error>;
+    pub fn for_each(&self, query: &Query, receive: impl FnMut(ItemEntry)) -> Result<(), Error>;
+    pub fn item_ids(&self, query: &Query) -> Result<Vec<ItemId>, Error>;
+    pub fn entry(&self, item: ItemId) -> Result<Option<ItemEntry>, Error>;
+    pub fn entries_for(&self, items: &[ItemId]) -> Result<Vec<(ItemId, ItemEntry)>, Error>;
+    pub fn thumbnail(&self, sequence: Sequence) -> Result<Option<Vec<u8>>, Error>;
+    pub fn item_id(&self, sequence: Sequence) -> Result<ItemId, Error>;
+    pub fn original_path(&self, item: ItemId) -> Result<PathBuf, Error>;
+    pub fn details(&self, item: ItemId) -> Result<ItemDetails, Error>;
+    pub fn usages(&self, item: ItemId) -> Result<Vec<Usage>, Error>;
+    pub fn folders(&self) -> Result<Vec<Folder>, Error>;
+    pub fn find_folder(&self, name: &str, parent: Option<FolderId>) -> Result<Option<FolderId>, Error>;
+    pub fn tags(&self) -> Result<Vec<Tag>, Error>;
+    pub fn saved_queries(&self) -> Result<Vec<SavedQuery>, Error>;
+    pub fn data(&self, app: &str, key: &str) -> Result<Option<Vec<u8>>, Error>;
+    pub fn history(&self, limit: usize) -> Result<Vec<Operation>, Error>;
+    pub fn changes_since(&self, number: u64) -> Result<Vec<Change>, Error>;
+    pub fn last_change(&self) -> Result<u64, Error>;
+}
+impl Reader {
+    pub fn summary(&self) -> Result<Summary, Error>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recovery {
+    CopyOutcome(DatabaseBackup),
+    EmptyBackup(PathBuf),
+    NewDatabase,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepairReport {
+    pub check: CheckReport,
+    pub backup: Option<PathBuf>,
+    pub recovery: Option<Recovery>,
+    pub set_aside_thumbnails: Option<PathBuf>,
+    pub rescued_thumbnails: Option<RescuedThumbnails>,
+    pub remaining: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RescuedThumbnails {
+    pub folder: PathBuf,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Rule {
+    #[serde(rename = "texto")]
+    Text(String),
+    #[serde(rename = "frase")]
+    Phrase(String),
+    #[serde(rename = "tipo")]
+    FileKind(FileKind),
+    #[serde(rename = "formato")]
+    Format(String),
+    #[serde(rename = "etiqueta")]
+    Tag(String),
+    #[serde(rename = "etiqueta_sem_acento")]
+    TagIgnoringAccents(String),
+    #[serde(rename = "sem_etiqueta")]
+    Untagged,
+    #[serde(rename = "pasta")]
+    Folder(FolderId),
+    #[serde(rename = "sem_pasta")]
+    Unfiled,
+    #[serde(rename = "avaliacao_minima")]
+    MinRating(Rating),
+    #[serde(rename = "perto_da_cor")]
+    NearColor([u8; 3]),
+    #[serde(rename = "bytes_desde")]
+    BytesAtLeast(u64),
+    #[serde(rename = "bytes_ate")]
+    BytesAtMost(u64),
+    #[serde(rename = "guardado_desde")]
+    AddedSince(i64),
+    #[serde(rename = "guardado_ate")]
+    AddedUntil(i64),
+    #[serde(rename = "nao")]
+    Not(Box<Rule>),
+    #[serde(rename = "todas")]
+    All(Vec<Rule>),
+    #[serde(rename = "alguma")]
+    Any(Vec<Rule>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedQuery {
+    pub id: QueryId,
+    pub name: String,
+    pub query: Query,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Sequence(u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Similarity {
+    Identical,
+    Similar,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortOrder {
+    #[serde(rename = "mais_novos")]
+    #[default]
+    Newest,
+    #[serde(rename = "mais_antigos")]
+    Oldest,
+    #[serde(rename = "nome")]
+    Name,
+    #[serde(rename = "maiores")]
+    Largest,
+    #[serde(rename = "melhor_avaliados")]
+    TopRated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Ponto { .. }
-impl Ponto {
-    pub fn novo(x: f32, y: f32) -> Option<Self>;
+pub struct Spot { .. }
+impl Spot {
+    pub fn new(x: f32, y: f32) -> Option<Self>;
     pub fn x(self) -> f32;
     pub fn y(self) -> f32;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Porta {
-    Tela,
-    Terminal,
-    Manutencao,
-}
-
-#[derive(Debug)]
-pub struct Preparado { .. }
-impl Preparado {
-    pub const fn tem_miniatura(&self) -> bool;
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Problema {
-    BancoDanificado,
-    RecomecouVazia {
-        copia: CopiaDoBanco,
-    },
-    FormatoAntigo {
-        versao: u32,
-    },
-    OriginalSumiu {
-        impressao: Impressao,
-        itens: usize,
-        marcado: bool,
-    },
-    OriginalAlterado {
-        impressao: Impressao,
-        itens: usize,
-        marcado: bool,
-    },
-    OriginalVoltou {
-        impressao: Impressao,
-    },
-    ArquivoSemRegistro {
-        caminho: PathBuf,
-        bytes: u64,
-    },
-    EntradaAbandonada {
-        caminho: PathBuf,
-    },
-    MiniaturasDanificadas,
-    MiniaturaFaltando {
-        impressao: Impressao,
-    },
-    MiniaturaSolta {
-        impressao: Impressao,
-    },
-    BuscaDesatualizada,
-}
-impl Problema {
-    pub const fn tem_conserto(&self) -> bool;
-}
-
-pub type Progresso<'a> = &'a (dyn Fn(usize, usize) + Sync);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Quais {
-    Faltando,
-    Todas,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Referencia {
-    pub app: String,
-    pub documento: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Regra {
-    Texto(String),
-    Frase(String),
-    Tipo(Tipo),
-    Formato(String),
-    Etiqueta(String),
-    EtiquetaSemAcento(String),
-    SemEtiqueta,
-    Pasta(PastaId),
-    SemPasta,
-    AvaliacaoMinima(Avaliacao),
-    PertoDaCor([u8; 3]),
-    BytesDesde(u64),
-    BytesAte(u64),
-    GuardadoDesde(i64),
-    GuardadoAte(i64),
-    Nao(Box<Regra>),
-    Todas(Vec<Regra>),
-    Alguma(Vec<Regra>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Repeticao {
-    Iguais,
-    Parecidos,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Repetidos {
-    pub repeticao: Repeticao,
-    pub itens: Vec<Entrada>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Resumo {
-    pub formato: Formato,
-    pub itens: usize,
-    pub na_lixeira: usize,
-    pub pastas: usize,
-    pub etiquetas: usize,
-    pub originais: usize,
+pub struct Summary {
+    pub format: Format,
+    pub items: usize,
+    pub trashed: usize,
+    pub folders: usize,
+    pub tags: usize,
+    pub originals: usize,
     pub bytes: u64,
-    pub bytes_do_banco: u64,
-    pub bytes_das_miniaturas: u64,
-    pub por_tipo: Vec<(Tipo, usize)>,
-    pub apps: Vec<Visita>,
+    pub database_bytes: u64,
+    pub thumbnail_bytes: u64,
+    pub by_kind: Vec<(FileKind, usize)>,
+    pub apps: Vec<AppVisit>,
+}
+
+pub const THUMBNAIL_SIZE: u32 = 256;
+
+pub const TRASH_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tag {
+    pub id: TagId,
+    pub name: String,
+    pub items: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rigor {
-    Rapido,
-    Completo,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Situacao {
-    Inteiro,
-    SemPrevia,
-    Danificado,
-    Sumiu,
-    Alterado,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Tipo {
-    Outro,
-    Imagem,
-    Video,
-    Audio,
-    Fonte,
-    Modelo3d,
-    Documento,
-}
-impl Tipo {
-    pub fn da_extensao(extensao: &str) -> Self;
+pub enum ThumbnailScope {
+    Missing,
+    All,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tom {
-    pub cor: [u8; 3],
-    pub parte: u16,
-}
-
-pub struct Vigia { .. }
-impl Vigia {
-    pub fn esperar(&mut self, limite: Duration) -> Result<bool, Erro>;
+pub struct Tone {
+    pub color: [u8; 3],
+    pub share: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Visita {
+pub struct Usage {
     pub app: String,
-    pub formato: u32,
-    pub visto_em: i64,
-    pub consegue_abrir: bool,
+    pub document: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Volta {
-    Copia(CopiaDoBanco),
-    CopiaVazia(PathBuf),
-    BancoNovo,
+pub struct UserSettings { .. }
+impl UserSettings {
+    pub fn for_user() -> Option<Self>;
+    pub fn at(folder: impl Into<PathBuf>) -> Self;
+    pub fn library(&self) -> Option<LibraryLocation>;
+    pub fn remember(&self, library: LibraryId, path: &Path) -> Result<(), Error>;
 }
 
-pub fn consertar(pasta: &Path, autor: Autor, efeito: Efeito, progresso: Progresso<'_>) -> Result<Conserto, Erro>;
+pub struct Watcher { .. }
+impl Watcher {
+    pub fn wait(&mut self, limit: Duration) -> Result<bool, Error>;
+}
 
-pub fn dia_escrito(milissegundos: i64) -> Result<String, Erro>;
+pub fn check(folder: &Path, depth: CheckDepth, progress: ProgressFn<'_>) -> Result<CheckReport, Error>;
 
-pub fn em_paralelo<T: Sync, R: Send>(lista: &[T], progresso: Progresso<'_>, fazer: impl Fn(&T) -> R + Sync) -> Vec<R>;
+pub fn fold_text(text: &str) -> String;
 
-pub fn em_uso(pasta: &Path) -> bool;
+pub fn format_day(milliseconds: i64) -> Result<String, Error>;
 
-pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro>;
+pub fn in_parallel<T: Sync, R: Send>(list: &[T], progress: ProgressFn<'_>, run: impl Fn(&T) -> R + Sync) -> Vec<R>;
 
-pub fn restaurar(pasta: &Path, copia: &Path, efeito: Efeito, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
+pub fn in_use(folder: &Path) -> bool;
 
-pub fn simplificar(texto: &str) -> String;
+pub fn repair(folder: &Path, author: Author, effect: Effect, progress: ProgressFn<'_>) -> Result<RepairReport, Error>;
+
+pub fn restore(folder: &Path, backup: &Path, effect: Effect, progress: ProgressFn<'_>) -> Result<CopySummary, Error>;
 ```

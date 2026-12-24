@@ -1,31 +1,31 @@
 use rusqlite::session::Session;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
-use crate::author::{Autor, Porta};
-use crate::connection::agora;
-use crate::reader::Acao;
-use crate::{Biblioteca, Erro, ItemId, migration};
+use crate::author::{Author, Channel};
+use crate::connection::now;
+use crate::reader::ChangeKind;
+use crate::{Error, ItemId, Library, migration};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Estado {
-    Feita,
-    Desfeita,
-    Presa,
-    Abandonada,
+pub(crate) enum UndoState {
+    Done,
+    Undone,
+    Stuck,
+    Abandoned,
 }
 
-impl Estado {
-    pub const fn codigo(self) -> u8 {
+impl UndoState {
+    pub const fn code(self) -> u8 {
         match self {
-            Self::Feita => 0,
-            Self::Desfeita => 1,
-            Self::Presa => 2,
-            Self::Abandonada => 3,
+            Self::Done => 0,
+            Self::Undone => 1,
+            Self::Stuck => 2,
+            Self::Abandoned => 3,
         }
     }
 }
 
-const TABELAS_QUE_VOLTAM: [&str; 8] = [
+const UNDOABLE_TABLES: [&str; 8] = [
     "item",
     "pasta",
     "etiqueta",
@@ -37,236 +37,234 @@ const TABELAS_QUE_VOLTAM: [&str; 8] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gesto {
-    Guardar,
-    MandarParaLixeira,
-    TrazerDaLixeira,
-    Renomear,
-    Anotar,
-    Avaliar,
-    TrocarConteudo,
-    Etiquetar,
-    TirarEtiqueta,
-    RenomearEtiqueta,
-    CriarPasta,
-    MudarPasta,
-    ApagarPasta,
-    TrazerPasta,
-    PorNaPasta,
-    TirarDaPasta,
-    SalvarConsulta,
-    ApagarConsulta,
-    Consertar,
-    Juntar,
-    CriarAnotacao,
-    MudarAnotacao,
-    ApagarAnotacao,
+pub enum OperationKind {
+    Add,
+    MoveToTrash,
+    RestoreFromTrash,
+    Rename,
+    SetNote,
+    SetRating,
+    ReplaceContent,
+    AddTags,
+    RemoveTag,
+    RenameTag,
+    CreateFolder,
+    EditFolder,
+    DeleteFolder,
+    RestoreFolder,
+    AddToFolder,
+    RemoveFromFolder,
+    SaveQuery,
+    DeleteQuery,
+    Repair,
+    Merge,
+    CreateAnnotation,
+    EditAnnotation,
+    DeleteAnnotation,
 }
 
-impl Gesto {
-    const TODOS: [Self; 23] = [
-        Self::Guardar,
-        Self::MandarParaLixeira,
-        Self::TrazerDaLixeira,
-        Self::Renomear,
-        Self::Anotar,
-        Self::Avaliar,
-        Self::TrocarConteudo,
-        Self::Etiquetar,
-        Self::TirarEtiqueta,
-        Self::RenomearEtiqueta,
-        Self::CriarPasta,
-        Self::MudarPasta,
-        Self::ApagarPasta,
-        Self::TrazerPasta,
-        Self::PorNaPasta,
-        Self::TirarDaPasta,
-        Self::SalvarConsulta,
-        Self::ApagarConsulta,
-        Self::Consertar,
-        Self::Juntar,
-        Self::CriarAnotacao,
-        Self::MudarAnotacao,
-        Self::ApagarAnotacao,
+impl OperationKind {
+    const ALL: [Self; 23] = [
+        Self::Add,
+        Self::MoveToTrash,
+        Self::RestoreFromTrash,
+        Self::Rename,
+        Self::SetNote,
+        Self::SetRating,
+        Self::ReplaceContent,
+        Self::AddTags,
+        Self::RemoveTag,
+        Self::RenameTag,
+        Self::CreateFolder,
+        Self::EditFolder,
+        Self::DeleteFolder,
+        Self::RestoreFolder,
+        Self::AddToFolder,
+        Self::RemoveFromFolder,
+        Self::SaveQuery,
+        Self::DeleteQuery,
+        Self::Repair,
+        Self::Merge,
+        Self::CreateAnnotation,
+        Self::EditAnnotation,
+        Self::DeleteAnnotation,
     ];
 
-    pub(crate) const fn codigo(self) -> u8 {
+    pub(crate) const fn code(self) -> u8 {
         match self {
-            Self::Guardar => 1,
-            Self::MandarParaLixeira => 2,
-            Self::TrazerDaLixeira => 3,
-            Self::Renomear => 4,
-            Self::Anotar => 5,
-            Self::Avaliar => 6,
-            Self::TrocarConteudo => 7,
-            Self::Etiquetar => 8,
-            Self::TirarEtiqueta => 9,
-            Self::RenomearEtiqueta => 10,
-            Self::CriarPasta => 11,
-            Self::MudarPasta => 12,
-            Self::ApagarPasta => 13,
-            Self::TrazerPasta => 14,
-            Self::PorNaPasta => 15,
-            Self::TirarDaPasta => 16,
-            Self::SalvarConsulta => 17,
-            Self::ApagarConsulta => 18,
-            Self::Consertar => 19,
-            Self::Juntar => 20,
-            Self::CriarAnotacao => 21,
-            Self::MudarAnotacao => 22,
-            Self::ApagarAnotacao => 23,
+            Self::Add => 1,
+            Self::MoveToTrash => 2,
+            Self::RestoreFromTrash => 3,
+            Self::Rename => 4,
+            Self::SetNote => 5,
+            Self::SetRating => 6,
+            Self::ReplaceContent => 7,
+            Self::AddTags => 8,
+            Self::RemoveTag => 9,
+            Self::RenameTag => 10,
+            Self::CreateFolder => 11,
+            Self::EditFolder => 12,
+            Self::DeleteFolder => 13,
+            Self::RestoreFolder => 14,
+            Self::AddToFolder => 15,
+            Self::RemoveFromFolder => 16,
+            Self::SaveQuery => 17,
+            Self::DeleteQuery => 18,
+            Self::Repair => 19,
+            Self::Merge => 20,
+            Self::CreateAnnotation => 21,
+            Self::EditAnnotation => 22,
+            Self::DeleteAnnotation => 23,
         }
     }
 
-    pub(crate) fn do_codigo(codigo: u8) -> Option<Self> {
-        Self::TODOS
-            .into_iter()
-            .find(|gesto| gesto.codigo() == codigo)
+    pub(crate) fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Efeito {
+pub enum Effect {
     #[default]
-    Gravar,
-    Simular,
+    Apply,
+    DryRun,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Volta {
-    PelasMudancas,
-    PelaLixeira,
+enum UndoMethod {
+    ByChanges,
+    ByTrash,
 }
 
-pub(crate) struct Registro<'a> {
-    pub transacao: &'a Transaction<'a>,
-    pub agora: i64,
-    pub operacao: i64,
+pub(crate) struct Record<'a> {
+    pub transaction: &'a Transaction<'a>,
+    pub now: i64,
+    pub operation: i64,
 }
 
-impl Registro<'_> {
-    pub fn anotar(&self, item: ItemId, acao: Acao) -> Result<(), Erro> {
-        self.transacao
+impl Record<'_> {
+    pub fn log_change(&self, item: ItemId, change_kind: ChangeKind) -> Result<(), Error> {
+        self.transaction
             .prepare_cached(
                 "INSERT INTO mudanca (item, acao, em, operacao) VALUES (?1, ?2, ?3, ?4)",
             )?
-            .execute(params![item, acao.codigo(), self.agora, self.operacao])?;
+            .execute(params![item, change_kind.code(), self.now, self.operation])?;
         Ok(())
     }
 
-    pub fn anotar_organizacao(&self) -> Result<(), Erro> {
-        self.anotar(ItemId::dos_bytes([0; 16]), Acao::Organizou)
+    pub fn log_organized(&self) -> Result<(), Error> {
+        self.log_change(ItemId::from_bytes([0; 16]), ChangeKind::Organized)
     }
 
-    pub fn refazer_texto(&self, item: ItemId) -> Result<(), Erro> {
-        refazer_texto(self.transacao, item)
+    pub fn rebuild_search_text(&self, item: ItemId) -> Result<(), Error> {
+        rebuild_search_text(self.transaction, item)
     }
 }
 
-impl Biblioteca {
-    pub fn com_efeito(mut self, efeito: Efeito) -> Self {
-        self.efeito = efeito;
+impl Library {
+    pub fn with_effect(mut self, effect: Effect) -> Self {
+        self.effect = effect;
         self
     }
 
-    pub(crate) fn operar<T>(
+    pub(crate) fn run_operation<T>(
         &mut self,
-        gesto: Gesto,
-        fazer: impl FnOnce(&Registro<'_>) -> Result<T, Erro>,
-    ) -> Result<T, Erro> {
-        let volta = if gesto == Gesto::Guardar {
-            Volta::PelaLixeira
+        kind: OperationKind,
+        run: impl FnOnce(&Record<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let method = if kind == OperationKind::Add {
+            UndoMethod::ByTrash
         } else {
-            Volta::PelasMudancas
+            UndoMethod::ByChanges
         };
-        let transacao = self
-            .conexao
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        abandonar_desfeitas(&transacao, &self.autor)?;
-        let agora = agora();
-        let operacao = abrir_operacao(&transacao, &self.autor, gesto, agora)?;
-        let registro = Registro {
-            transacao: &transacao,
-            agora,
-            operacao,
+        migration::check(&transaction)?;
+        abandon_undone_operations(&transaction, &self.author)?;
+        let now = now();
+        let operation = open_operation(&transaction, &self.author, kind, now)?;
+        let record = Record {
+            transaction: &transaction,
+            now,
+            operation,
         };
-        let resposta = match volta {
-            Volta::PelaLixeira => fazer(&registro)?,
-            Volta::PelasMudancas => {
-                let (resposta, mudancas) = observar(&transacao, || fazer(&registro))?;
-                transacao.execute(
+        let reply = match method {
+            UndoMethod::ByTrash => run(&record)?,
+            UndoMethod::ByChanges => {
+                let (reply, changes) = capture(&transaction, || run(&record))?;
+                transaction.execute(
                     "UPDATE operacao SET mudancas = ?2 WHERE numero = ?1",
-                    params![operacao, mudancas],
+                    params![operation, changes],
                 )?;
-                resposta
+                reply
             }
         };
-        self.efeito.concluir(transacao)?;
-        self.avisar();
-        Ok(resposta)
+        self.effect.finish(transaction)?;
+        self.notify();
+        Ok(reply)
     }
 }
 
-impl Efeito {
-    pub(crate) fn concluir(self, transacao: Transaction<'_>) -> Result<(), Erro> {
+impl Effect {
+    pub(crate) fn finish(self, transaction: Transaction<'_>) -> Result<(), Error> {
         match self {
-            Self::Gravar => transacao.commit()?,
-            Self::Simular => transacao.rollback()?,
+            Self::Apply => transaction.commit()?,
+            Self::DryRun => transaction.rollback()?,
         }
         Ok(())
     }
 }
 
-fn abandonar_desfeitas(transacao: &Transaction<'_>, autor: &Autor) -> Result<(), Erro> {
-    transacao
+fn abandon_undone_operations(transaction: &Transaction<'_>, author: &Author) -> Result<(), Error> {
+    transaction
         .prepare_cached("UPDATE operacao SET desfeita = ?2 WHERE app = ?1 AND desfeita = 1")?
-        .execute(params![autor.app, Estado::Abandonada.codigo()])?;
+        .execute(params![author.app, UndoState::Abandoned.code()])?;
     Ok(())
 }
 
-fn abrir_operacao(
-    transacao: &Transaction<'_>,
-    autor: &Autor,
-    gesto: Gesto,
-    agora: i64,
-) -> Result<i64, Erro> {
-    transacao
+fn open_operation(
+    transaction: &Transaction<'_>,
+    author: &Author,
+    kind: OperationKind,
+    now: i64,
+) -> Result<i64, Error> {
+    transaction
         .prepare_cached("INSERT INTO operacao (app, porta, gesto, em) VALUES (?1, ?2, ?3, ?4)")?
         .execute(params![
-            autor.app,
-            Porta::codigo(autor.porta),
-            gesto.codigo(),
-            agora
+            author.app,
+            Channel::code(author.channel),
+            kind.code(),
+            now
         ])?;
-    Ok(transacao.last_insert_rowid())
+    Ok(transaction.last_insert_rowid())
 }
 
-fn observar<T>(
-    conexao: &Connection,
-    fazer: impl FnOnce() -> Result<T, Erro>,
-) -> Result<(T, Vec<u8>), Erro> {
-    let mut sessao = Session::new(conexao)?;
-    for tabela in TABELAS_QUE_VOLTAM {
-        sessao.attach(Some(tabela))?;
+fn capture<T>(
+    connection: &Connection,
+    run: impl FnOnce() -> Result<T, Error>,
+) -> Result<(T, Vec<u8>), Error> {
+    let mut session = Session::new(connection)?;
+    for table in UNDOABLE_TABLES {
+        session.attach(Some(table))?;
     }
-    let resposta = fazer()?;
-    let mut mudancas = Vec::new();
-    sessao.changeset_strm(&mut mudancas)?;
-    Ok((resposta, mudancas))
+    let reply = run()?;
+    let mut changes = Vec::new();
+    session.changeset_strm(&mut changes)?;
+    Ok((reply, changes))
 }
 
-pub(crate) const TEXTO_DO_ITEM: &str = "simplificar(
+pub(crate) const ITEM_SEARCH_TEXT: &str = "simplificar(
     nome || char(10) || nota || char(10) || ifnull(
         (SELECT group_concat(etiqueta.nome, char(10) ORDER BY etiqueta.chave)
          FROM item_etiqueta JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
          WHERE item_etiqueta.item = item.ordem), ''))";
 
-pub(crate) fn refazer_texto(conexao: &Connection, item: ItemId) -> Result<(), Erro> {
-    conexao
+pub(crate) fn rebuild_search_text(connection: &Connection, item: ItemId) -> Result<(), Error> {
+    connection
         .prepare_cached(&format!(
             "INSERT INTO texto (item, conteudo)
-             SELECT ordem, {TEXTO_DO_ITEM} FROM item WHERE id = ?1
+             SELECT ordem, {ITEM_SEARCH_TEXT} FROM item WHERE id = ?1
              ON CONFLICT (item) DO UPDATE SET conteudo = excluded.conteudo
              WHERE conteudo <> excluded.conteudo"
         ))?

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use rookery_store::{
-    Consulta, Entrada, Erro, Ficha, ItemId, Leitor, Lugar, Ordem, Ordenacao, simplificar,
+    Error, ItemDetails, ItemEntry, ItemId, Place, Query, Reader, Sequence, SortOrder, fold_text,
 };
 
 use crate::sync::leituras;
@@ -23,7 +23,7 @@ pub enum Modo {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pesquisa {
     pub modo: Modo,
-    pub ordenacao: Ordenacao,
+    pub ordenacao: SortOrder,
     pub quantos: usize,
     pub parecido: f32,
     pub pouco_parecido: f32,
@@ -33,7 +33,7 @@ impl Default for Pesquisa {
     fn default() -> Self {
         Self {
             modo: Modo::default(),
-            ordenacao: Ordenacao::default(),
+            ordenacao: SortOrder::default(),
             quantos: QUANTOS,
             parecido: PARECIDO,
             pouco_parecido: POUCO_PARECIDO,
@@ -43,7 +43,7 @@ impl Default for Pesquisa {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Achado {
-    pub entrada: Entrada,
+    pub entrada: ItemEntry,
     pub semelhanca: Option<f32>,
 }
 
@@ -64,11 +64,11 @@ pub enum Motivo {
 }
 
 pub fn pesquisar(
-    leitor: &Leitor,
+    leitor: &Reader,
     indice: &impl Indice,
     escrito: &Escrito,
     pesquisa: &Pesquisa,
-) -> Result<Resultado, Erro> {
+) -> Result<Resultado, Error> {
     let mut resultado = Resultado::default();
     if escrito.frase.is_empty() || pesquisa.modo != Modo::Significado {
         resultado.achados = por_texto(leitor, escrito, pesquisa.ordenacao)?;
@@ -90,12 +90,12 @@ pub fn pesquisar(
 }
 
 pub fn parecidos(
-    leitor: &Leitor,
+    leitor: &Reader,
     indice: &impl Indice,
     item: ItemId,
     pesquisa: &Pesquisa,
 ) -> Result<Resultado, Falta> {
-    let ficha = leitor.ficha(item)?;
+    let ficha = leitor.details(item)?;
     let Some(leitura) = leituras(&ficha).next() else {
         return Ok(Resultado::default());
     };
@@ -103,29 +103,29 @@ pub fn parecidos(
     let mut resultado = Resultado::default();
     let achados = presentes(leitor, &semelhantes)?
         .into_iter()
-        .filter(|achado| achado.entrada.ordem != ficha.ordem)
+        .filter(|achado| achado.entrada.sequence != ficha.sequence)
         .take(pesquisa.quantos)
         .collect();
     juntar(&mut resultado, achados, pesquisa);
     Ok(resultado)
 }
 
-pub fn porque(ficha: &Ficha, escrito: &Escrito) -> Motivo {
-    let frase = simplificar(&escrito.frase);
+pub fn porque(ficha: &ItemDetails, escrito: &Escrito) -> Motivo {
+    let frase = fold_text(&escrito.frase);
     let palavras: Vec<&str> = frase.split_whitespace().collect();
     let tem = |texto: &str| {
-        let texto = simplificar(texto);
+        let texto = fold_text(texto);
         palavras.iter().any(|palavra| texto.contains(palavra))
     };
     if palavras.is_empty() {
         Motivo::Conteudo
-    } else if tem(&ficha.nome) {
+    } else if tem(&ficha.name) {
         Motivo::Nome
-    } else if let Some(etiqueta) = ficha.etiquetas.iter().find(|etiqueta| tem(etiqueta)) {
+    } else if let Some(etiqueta) = ficha.tags.iter().find(|etiqueta| tem(etiqueta)) {
         Motivo::Etiqueta(etiqueta.clone())
-    } else if tem(&ficha.nota) {
+    } else if tem(&ficha.note) {
         Motivo::Nota
-    } else if ficha.anotacoes.iter().any(|anotacao| tem(&anotacao.texto)) {
+    } else if ficha.annotations.iter().any(|anotacao| tem(&anotacao.text)) {
         Motivo::Anotacao
     } else {
         Motivo::Conteudo
@@ -133,16 +133,16 @@ pub fn porque(ficha: &Ficha, escrito: &Escrito) -> Motivo {
 }
 
 fn por_texto(
-    leitor: &Leitor,
+    leitor: &Reader,
     escrito: &Escrito,
-    ordenacao: Ordenacao,
-) -> Result<Vec<Achado>, Erro> {
-    let consulta = Consulta {
-        ordenacao,
+    ordenacao: SortOrder,
+) -> Result<Vec<Achado>, Error> {
+    let consulta = Query {
+        sort: ordenacao,
         ..escrito.com_palavras()
     };
     let mut achados = Vec::new();
-    leitor.percorrer(&consulta, |entrada| {
+    leitor.for_each(&consulta, |entrada| {
         achados.push(Achado {
             entrada,
             semelhanca: None,
@@ -153,33 +153,33 @@ fn por_texto(
 }
 
 fn por_significado(
-    leitor: &Leitor,
+    leitor: &Reader,
     indice: &impl Indice,
     escrito: &Escrito,
     pesquisa: &Pesquisa,
 ) -> Result<Vec<Achado>, Falta> {
     let filtros = escrito.so_filtros();
-    let entre = if filtros.regras.is_empty() && filtros.lugar == Lugar::Biblioteca {
+    let entre = if filtros.rules.is_empty() && filtros.place == Place::Library {
         None
     } else {
-        Some(leitor.identificadores(&filtros)?)
+        Some(leitor.item_ids(&filtros)?)
     };
     let semelhantes =
         indice.procurar(&escrito.frase, pesquisa.quantos + FOLGA, entre.as_deref())?;
-    let mut achados = match filtros.lugar {
-        Lugar::Biblioteca => presentes(leitor, &semelhantes)?,
-        Lugar::Lixeira => Vec::new(),
+    let mut achados = match filtros.place {
+        Place::Library => presentes(leitor, &semelhantes)?,
+        Place::Trash => Vec::new(),
     };
     achados.truncate(pesquisa.quantos);
     Ok(achados)
 }
 
-fn presentes(leitor: &Leitor, semelhantes: &[crate::Semelhante]) -> Result<Vec<Achado>, Erro> {
+fn presentes(leitor: &Reader, semelhantes: &[crate::Semelhante]) -> Result<Vec<Achado>, Error> {
     let itens: Vec<ItemId> = semelhantes
         .iter()
         .map(|semelhante| semelhante.item)
         .collect();
-    let mut entradas = leitor.entradas_de(&itens)?.into_iter().peekable();
+    let mut entradas = leitor.entries_for(&itens)?.into_iter().peekable();
     let achados = semelhantes
         .iter()
         .filter_map(|semelhante| {
@@ -195,13 +195,13 @@ fn presentes(leitor: &Leitor, semelhantes: &[crate::Semelhante]) -> Result<Vec<A
 }
 
 fn juntar(resultado: &mut Resultado, semelhantes: Vec<Achado>, pesquisa: &Pesquisa) {
-    let ja_achados: HashSet<Ordem> = resultado
+    let ja_achados: HashSet<Sequence> = resultado
         .achados
         .iter()
-        .map(|achado| achado.entrada.ordem)
+        .map(|achado| achado.entrada.sequence)
         .collect();
     for achado in semelhantes {
-        if ja_achados.contains(&achado.entrada.ordem) {
+        if ja_achados.contains(&achado.entrada.sequence) {
             continue;
         }
         match achado.semelhanca {

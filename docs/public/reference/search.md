@@ -5,7 +5,7 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 ```rust,ignore
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Achado {
-    pub entrada: Entrada,
+    pub entrada: ItemEntry,
     pub semelhanca: Option<f32>,
 }
 
@@ -18,14 +18,14 @@ pub struct Aviso {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Escrito {
     pub filtros: Vec<Filtro>,
-    pub palavras: Vec<Regra>,
+    pub palavras: Vec<Rule>,
     pub frase: String,
-    pub lugar: Lugar,
+    pub lugar: Place,
     pub avisos: Vec<Aviso>,
 }
 impl Escrito {
-    pub fn so_filtros(&self) -> Consulta;
-    pub fn com_palavras(&self) -> Consulta;
+    pub fn so_filtros(&self) -> Query;
+    pub fn com_palavras(&self) -> Query;
 }
 
 impl From<Erro> for Falta {}
@@ -33,15 +33,15 @@ impl From<Erro> for Falta {}
 pub enum Falta {
     SemModelo,
     Parado(String),
-    Biblioteca(Erro),
+    Biblioteca(Error),
 }
-impl From<Erro> for Falta {}
+impl From<Error> for Falta {}
 impl fmt::Display for Falta {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Filtro {
     pub escrito: String,
-    pub regras: Vec<Regra>,
+    pub regras: Vec<Rule>,
 }
 
 pub trait Indice {
@@ -89,7 +89,7 @@ pub struct ParaLer {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pesquisa {
     pub modo: Modo,
-    pub ordenacao: Ordenacao,
+    pub ordenacao: SortOrder,
     pub quantos: usize,
     pub parecido: f32,
     pub pouco_parecido: f32,
@@ -109,13 +109,13 @@ pub struct Semelhante {
     pub semelhanca: f32,
 }
 
-pub fn ler(escrito: &str, pastas: &[Pasta]) -> Result<Escrito, Erro>;
+pub fn ler(escrito: &str, pastas: &[Folder]) -> Result<Escrito, Error>;
 
-pub fn parecidos(leitor: &Leitor, indice: &impl Indice, item: ItemId, pesquisa: &Pesquisa) -> Result<Resultado, Falta>;
+pub fn parecidos(leitor: &Reader, indice: &impl Indice, item: ItemId, pesquisa: &Pesquisa) -> Result<Resultado, Falta>;
 
-pub fn pesquisar(leitor: &Leitor, indice: &impl Indice, escrito: &Escrito, pesquisa: &Pesquisa) -> Result<Resultado, Erro>;
+pub fn pesquisar(leitor: &Reader, indice: &impl Indice, escrito: &Escrito, pesquisa: &Pesquisa) -> Result<Resultado, Error>;
 
-pub fn por_em_dia(leitor: &Leitor, indice: &impl Indice, desde: Option<u64>) -> Result<u64, Falta>;
+pub fn por_em_dia(leitor: &Reader, indice: &impl Indice, desde: Option<u64>) -> Result<u64, Falta>;
 
-pub fn porque(ficha: &Ficha, escrito: &Escrito) -> Motivo;
+pub fn porque(ficha: &ItemDetails, escrito: &Escrito) -> Motivo;
 ```

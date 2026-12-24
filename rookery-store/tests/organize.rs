@@ -3,413 +3,398 @@ mod common;
 use std::fs;
 use std::time::Duration;
 
-use common::{abrir, abrir_como, guardar_texto, imagem, pasta, texto};
-use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Erro, Gesto, ItemId, Porta, Regra};
+use common::{add_text, folder, image, open, open_as, text};
+use rookery_store::{Author, Channel, Error, ItemId, Library, OperationKind, Query, Rating, Rule};
 use rusqlite::Connection;
 
-fn etiquetas(biblioteca: &Biblioteca, item: ItemId) -> Vec<String> {
-    biblioteca
-        .leitor()
+fn tags(library: &Library, item: ItemId) -> Vec<String> {
+    library
+        .reader()
         .expect("o teste prepara o que precisa")
-        .ficha(item)
+        .details(item)
         .expect("o teste prepara o que precisa")
-        .etiquetas
+        .tags
 }
 
 #[test]
-fn item_fica_em_varias_pastas_sem_ser_copiado() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let viagem = biblioteca.criar_pasta("Viagem", None).unwrap();
-    let praia = biblioteca.criar_pasta("Praia", Some(viagem)).unwrap();
-    biblioteca.por_na_pasta(&[item], viagem).unwrap();
-    biblioteca.por_na_pasta(&[item], praia).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    assert_eq!(leitor.ficha(item).unwrap().pastas, [praia, viagem]);
+fn an_item_sits_in_several_folders_without_being_copied() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    let trip = library.create_folder("Viagem", None).unwrap();
+    let beach = library.create_folder("Praia", Some(trip)).unwrap();
+    library.add_to_folder(&[item], trip).unwrap();
+    library.add_to_folder(&[item], beach).unwrap();
+    let reader = library.reader().unwrap();
+    assert_eq!(reader.details(item).unwrap().folders, [beach, trip]);
     assert!(
-        leitor
-            .pastas()
+        reader
+            .folders()
             .unwrap()
             .iter()
-            .all(|pasta| pasta.itens == 1)
+            .all(|folder| folder.items == 1)
     );
-    assert_eq!(common::arquivos(&dentro.path().join("originais")).len(), 1);
+    assert_eq!(common::files(&inside.path().join("originais")).len(), 1);
 }
 
 #[test]
-fn pasta_nao_entra_dentro_dela_mesma() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let avo = biblioteca.criar_pasta("Avó", None).unwrap();
-    let mae = biblioteca.criar_pasta("Mãe", Some(avo)).unwrap();
-    let filha = biblioteca.criar_pasta("Filha", Some(mae)).unwrap();
-    for destino in [avo, mae, filha] {
+fn a_folder_cannot_go_inside_itself() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let grandma = library.create_folder("Avó", None).unwrap();
+    let parent = library.create_folder("Mãe", Some(grandma)).unwrap();
+    let child = library.create_folder("Filha", Some(parent)).unwrap();
+    for destination in [grandma, parent, child] {
         assert!(matches!(
-            biblioteca.mover_pasta(avo, Some(destino)),
-            Err(Erro::PastaDentroDela)
+            library.move_folder(grandma, Some(destination)),
+            Err(Error::FolderInsideItself)
         ));
     }
-    biblioteca.mover_pasta(filha, Some(avo)).unwrap();
+    library.move_folder(child, Some(grandma)).unwrap();
 }
 
 #[test]
-fn apagar_pasta_leva_as_de_dentro_e_nunca_os_itens() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let mae = biblioteca.criar_pasta("Mãe", None).unwrap();
-    let filha = biblioteca.criar_pasta("Filha", Some(mae)).unwrap();
-    biblioteca.por_na_pasta(&[item], filha).unwrap();
-    biblioteca.apagar_pasta(mae).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    assert!(leitor.pastas().unwrap().is_empty());
-    assert_eq!(leitor.quantos().unwrap(), 1);
-    biblioteca.trazer_pasta(mae).unwrap();
-    assert_eq!(leitor.pastas().unwrap().len(), 2);
-    assert_eq!(leitor.ficha(item).unwrap().pastas, [filha]);
+fn deleting_a_folder_takes_the_folders_inside_and_never_the_items() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    let parent = library.create_folder("Mãe", None).unwrap();
+    let child = library.create_folder("Filha", Some(parent)).unwrap();
+    library.add_to_folder(&[item], child).unwrap();
+    library.delete_folder(parent).unwrap();
+    let reader = library.reader().unwrap();
+    assert!(reader.folders().unwrap().is_empty());
+    assert_eq!(reader.total().unwrap(), 1);
+    library.restore_folder(parent).unwrap();
+    assert_eq!(reader.folders().unwrap().len(), 2);
+    assert_eq!(reader.details(item).unwrap().folders, [child]);
 }
 
 #[test]
-fn pasta_e_achada_pelo_nome_com_a_regra_de_quem_grava() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let leitor = biblioteca.leitor().unwrap();
-    let achar = |nome: &str, mae| leitor.achar_pasta(nome, mae).unwrap();
+fn a_folder_is_found_by_name_with_the_same_rule_used_to_write_it() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let reader = library.reader().unwrap();
+    let find = |name: &str, parent| reader.find_folder(name, parent).unwrap();
 
-    let ferias = biblioteca
-        .criar_pasta("Fe\u{301}rias  de   verão", None)
+    let vacation = library
+        .create_folder("Fe\u{301}rias  de   verão", None)
         .unwrap();
-    for escrito in [
+    for written in [
         "Férias de verão",
         "Fe\u{301}rias de vera\u{303}o",
         "  Férias   de verão ",
     ] {
-        assert_eq!(achar(escrito, None), Some(ferias), "{escrito:?}");
+        assert_eq!(find(written, None), Some(vacation), "{written:?}");
     }
-    assert_eq!(achar("Ferias de verao", None), None);
-    assert_eq!(achar("  ", None), None);
+    assert_eq!(find("Ferias de verao", None), None);
+    assert_eq!(find("  ", None), None);
 
-    let avo = biblioteca.criar_pasta("Avô", None).unwrap();
-    assert_eq!(achar("Avó", None), None);
-    assert_eq!(achar("Férias de verão", Some(avo)), None);
-    let de_dentro = biblioteca
-        .criar_pasta("Férias de verão", Some(avo))
+    let grandma = library.create_folder("Avô", None).unwrap();
+    assert_eq!(find("Avó", None), None);
+    assert_eq!(find("Férias de verão", Some(grandma)), None);
+    let inner = library
+        .create_folder("Férias de verão", Some(grandma))
         .unwrap();
-    assert_eq!(achar("Férias de verão", Some(avo)), Some(de_dentro));
-    assert_eq!(achar("Férias de verão", None), Some(ferias));
+    assert_eq!(find("Férias de verão", Some(grandma)), Some(inner));
+    assert_eq!(find("Férias de verão", None), Some(vacation));
 
-    let repetida = biblioteca.criar_pasta("Avô", None).unwrap();
-    assert_eq!(achar("Avô", None), Some(avo), "vale a mais antiga");
-    biblioteca.apagar_pasta(avo).unwrap();
-    assert_eq!(achar("Avô", None), Some(repetida));
-    assert_eq!(achar("Férias de verão", Some(avo)), None);
+    let duplicate = library.create_folder("Avô", None).unwrap();
+    assert_eq!(find("Avô", None), Some(grandma), "vale a mais antiga");
+    library.delete_folder(grandma).unwrap();
+    assert_eq!(find("Avô", None), Some(duplicate));
+    assert_eq!(find("Férias de verão", Some(grandma)), None);
 }
 
 #[test]
-fn etiqueta_nao_se_repete_por_causa_de_maiuscula_ou_espaco() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let um = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let dois = guardar_texto(&mut biblioteca, "b.txt", "dois");
-    biblioteca.etiquetar(&[um], &["Pôr do sol"]).unwrap();
-    biblioteca.etiquetar(&[dois], &["  pôr  do SOL "]).unwrap();
-    let todas = biblioteca.leitor().unwrap().etiquetas().unwrap();
-    assert_eq!(todas.len(), 1);
-    assert_eq!((todas[0].nome.as_str(), todas[0].itens), ("Pôr do sol", 2));
+fn a_tag_is_not_duplicated_because_of_capitals_or_spaces() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let one = add_text(&mut library, "a.txt", "um");
+    let two = add_text(&mut library, "b.txt", "dois");
+    library.add_tags(&[one], &["Pôr do sol"]).unwrap();
+    library.add_tags(&[two], &["  pôr  do SOL "]).unwrap();
+    let all = library.reader().unwrap().tags().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].name.as_str(), all[0].items), ("Pôr do sol", 2));
 }
 
 #[test]
-fn renomear_para_uma_etiqueta_que_existe_junta_as_duas() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let um = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let dois = guardar_texto(&mut biblioteca, "b.txt", "dois");
-    biblioteca.etiquetar(&[um, dois], &["gato"]).unwrap();
-    biblioteca.etiquetar(&[dois], &["felino"]).unwrap();
-    biblioteca.renomear_etiqueta("gato", "Felino").unwrap();
-    assert_eq!(etiquetas(&biblioteca, um), ["felino"]);
-    assert_eq!(etiquetas(&biblioteca, dois), ["felino"]);
-    biblioteca.desfazer().unwrap();
-    assert_eq!(etiquetas(&biblioteca, um), ["gato"]);
-    assert_eq!(etiquetas(&biblioteca, dois), ["felino", "gato"]);
+fn renaming_to_an_existing_tag_merges_the_two() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let one = add_text(&mut library, "a.txt", "um");
+    let two = add_text(&mut library, "b.txt", "dois");
+    library.add_tags(&[one, two], &["gato"]).unwrap();
+    library.add_tags(&[two], &["felino"]).unwrap();
+    library.rename_tag("gato", "Felino").unwrap();
+    assert_eq!(tags(&library, one), ["felino"]);
+    assert_eq!(tags(&library, two), ["felino"]);
+    library.undo().unwrap();
+    assert_eq!(tags(&library, one), ["gato"]);
+    assert_eq!(tags(&library, two), ["felino", "gato"]);
 }
 
 #[test]
-fn nome_vazio_e_recusado() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
+fn an_empty_name_is_refused() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    assert!(matches!(library.rename(item, "  "), Err(Error::EmptyName)));
     assert!(matches!(
-        biblioteca.renomear(item, "  "),
-        Err(Erro::NomeVazio)
+        library.create_folder("", None),
+        Err(Error::EmptyName)
     ));
     assert!(matches!(
-        biblioteca.criar_pasta("", None),
-        Err(Erro::NomeVazio)
+        library.add_tags(&[item], &["\u{301}"]),
+        Err(Error::EmptyName)
     ));
-    assert!(matches!(
-        biblioteca.etiquetar(&[item], &["\u{301}"]),
-        Err(Erro::NomeVazio)
-    ));
-    assert!(etiquetas(&biblioteca, item).is_empty());
+    assert!(tags(&library, item).is_empty());
 }
 
 #[test]
-fn lote_inteiro_volta_com_um_desfazer() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens: Vec<_> = (0..50)
-        .map(|numero| {
-            guardar_texto(
-                &mut biblioteca,
-                &format!("{numero}.txt"),
-                &numero.to_string(),
-            )
-        })
+fn a_whole_batch_is_reverted_by_one_undo() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items: Vec<_> = (0..50)
+        .map(|number| add_text(&mut library, &format!("{number}.txt"), &number.to_string()))
         .collect();
-    biblioteca.etiquetar(&itens, &["rua", "noite"]).unwrap();
-    assert_eq!(biblioteca.desfazer().unwrap(), Gesto::Etiquetar);
-    assert!(biblioteca.leitor().unwrap().etiquetas().unwrap().is_empty());
-    assert_eq!(biblioteca.refazer().unwrap(), Gesto::Etiquetar);
-    assert!(
-        itens
-            .iter()
-            .all(|item| etiquetas(&biblioteca, *item).len() == 2)
-    );
+    library.add_tags(&items, &["rua", "noite"]).unwrap();
+    assert_eq!(library.undo().unwrap(), OperationKind::AddTags);
+    assert!(library.reader().unwrap().tags().unwrap().is_empty());
+    assert_eq!(library.redo().unwrap(), OperationKind::AddTags);
+    assert!(items.iter().all(|item| tags(&library, *item).len() == 2));
 }
 
-fn nomes(biblioteca: &Biblioteca, itens: &[ItemId]) -> Vec<String> {
-    let leitor = biblioteca.leitor().expect("o teste prepara o que precisa");
-    itens
+fn names(library: &Library, items: &[ItemId]) -> Vec<String> {
+    let reader = library.reader().expect("o teste prepara o que precisa");
+    items
         .iter()
-        .map(|item| leitor.ficha(*item).expect("o item existe").nome)
+        .map(|item| reader.details(*item).expect("o item existe").name)
         .collect()
 }
 
-fn achados(biblioteca: &Biblioteca, texto: &str) -> usize {
-    biblioteca
-        .leitor()
-        .and_then(|leitor| leitor.contar(&Consulta::default().com(Regra::Texto(texto.to_owned()))))
+fn matches(library: &Library, text: &str) -> usize {
+    library
+        .reader()
+        .and_then(|reader| reader.count(&Query::default().with(Rule::Text(text.to_owned()))))
         .expect("o teste prepara o que precisa")
 }
 
 #[test]
-fn cem_nomes_novos_voltam_com_um_desfazer() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens: Vec<_> = (0..100)
-        .map(|numero| {
-            let conteudo = numero.to_string();
-            guardar_texto(&mut biblioteca, &format!("IMG_{numero}.txt"), &conteudo)
+fn a_hundred_new_names_are_reverted_by_one_undo() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items: Vec<_> = (0..100)
+        .map(|number| {
+            let content = number.to_string();
+            add_text(&mut library, &format!("IMG_{number}.txt"), &content)
         })
         .collect();
-    let antes = nomes(&biblioteca, &itens);
-    let novos: Vec<_> = itens
+    let before = names(&library, &items);
+    let new_names: Vec<_> = items
         .iter()
         .zip(1..)
-        .map(|(item, numero)| (*item, format!("Praia {numero:03}.txt")))
+        .map(|(item, number)| (*item, format!("Praia {number:03}.txt")))
         .collect();
-    biblioteca.renomear_varios(&novos).unwrap();
-    let escritos: Vec<_> = novos.iter().map(|(_, nome)| nome.clone()).collect();
-    assert_eq!(nomes(&biblioteca, &itens), escritos);
+    library.rename_many(&new_names).unwrap();
+    let written: Vec<_> = new_names.iter().map(|(_, name)| name.clone()).collect();
+    assert_eq!(names(&library, &items), written);
     assert_eq!(
-        (achados(&biblioteca, "praia"), achados(&biblioteca, "img_")),
+        (matches(&library, "praia"), matches(&library, "img_")),
         (100, 0)
     );
-    let ultima = &biblioteca.leitor().unwrap().historico(1).unwrap()[0];
-    assert_eq!((ultima.gesto, ultima.itens), (Gesto::Renomear, 100));
-    assert_eq!(biblioteca.desfazer().unwrap(), Gesto::Renomear);
-    assert_eq!(nomes(&biblioteca, &itens), antes);
+    let last = &library.reader().unwrap().history(1).unwrap()[0];
+    assert_eq!((last.kind, last.items), (OperationKind::Rename, 100));
+    assert_eq!(library.undo().unwrap(), OperationKind::Rename);
+    assert_eq!(names(&library, &items), before);
     assert_eq!(
-        (achados(&biblioteca, "praia"), achados(&biblioteca, "img_")),
+        (matches(&library, "praia"), matches(&library, "img_")),
         (0, 100)
     );
-    assert_eq!(biblioteca.refazer().unwrap(), Gesto::Renomear);
-    assert_eq!(nomes(&biblioteca, &itens), escritos);
+    assert_eq!(library.redo().unwrap(), OperationKind::Rename);
+    assert_eq!(names(&library, &items), written);
 }
 
 #[test]
-fn um_nome_ruim_no_meio_nao_muda_nenhum() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let apagado = guardar_texto(&mut biblioteca, "b.txt", "dois");
-    biblioteca.mandar_para_lixeira(&[apagado]).unwrap();
-    biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
-    let antes = biblioteca.leitor().unwrap().historico(1).unwrap();
+fn one_bad_name_in_the_middle_changes_none() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    let deleted = add_text(&mut library, "b.txt", "dois");
+    library.move_to_trash(&[deleted]).unwrap();
+    library.empty_trash(Duration::ZERO).unwrap();
+    let before = library.reader().unwrap().history(1).unwrap();
     assert!(matches!(
-        biblioteca.renomear_varios(&[(item, "novo.txt"), (item, " ")]),
-        Err(Erro::NomeVazio)
+        library.rename_many(&[(item, "novo.txt"), (item, " ")]),
+        Err(Error::EmptyName)
     ));
     assert!(matches!(
-        biblioteca.renomear_varios(&[(item, "novo.txt"), (apagado, "outro.txt")]),
-        Err(Erro::ItemInexistente)
+        library.rename_many(&[(item, "novo.txt"), (deleted, "outro.txt")]),
+        Err(Error::ItemNotFound)
     ));
-    assert_eq!(nomes(&biblioteca, &[item]), ["a.txt"]);
-    assert_eq!(biblioteca.leitor().unwrap().historico(1).unwrap(), antes);
+    assert_eq!(names(&library, &[item]), ["a.txt"]);
+    assert_eq!(library.reader().unwrap().history(1).unwrap(), before);
 }
 
 #[test]
-fn dois_itens_podem_trocar_de_nome_entre_si() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens = [
-        guardar_texto(&mut biblioteca, "a.txt", "um"),
-        guardar_texto(&mut biblioteca, "b.txt", "dois"),
+fn two_items_can_swap_names() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items = [
+        add_text(&mut library, "a.txt", "um"),
+        add_text(&mut library, "b.txt", "dois"),
     ];
-    let trocados = [(itens[0], "b.txt"), (itens[1], "a.txt")];
-    biblioteca.renomear_varios(&trocados).unwrap();
-    assert_eq!(nomes(&biblioteca, &itens), ["b.txt", "a.txt"]);
-    biblioteca.desfazer().unwrap();
-    assert_eq!(nomes(&biblioteca, &itens), ["a.txt", "b.txt"]);
+    let swapped = [(items[0], "b.txt"), (items[1], "a.txt")];
+    library.rename_many(&swapped).unwrap();
+    assert_eq!(names(&library, &items), ["b.txt", "a.txt"]);
+    library.undo().unwrap();
+    assert_eq!(names(&library, &items), ["a.txt", "b.txt"]);
 }
 
 #[test]
-fn desfazer_e_refazer_passam_por_todos_os_gestos() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let outra = texto(fora.path(), "outra.txt", "dois");
-    let outra = Biblioteca::preparar(dentro.path(), &outra).unwrap();
-    let pasta = biblioteca.criar_pasta("Mãe", None).unwrap();
-    biblioteca.renomear(item, "b.txt").unwrap();
-    biblioteca.anotar(item, "lembrar disso").unwrap();
-    biblioteca.avaliar(&[item], Avaliacao::MAIOR).unwrap();
-    biblioteca.etiquetar(&[item], &["rua"]).unwrap();
-    biblioteca.por_na_pasta(&[item], pasta).unwrap();
-    biblioteca.trocar_conteudo(item, &outra).unwrap();
-    biblioteca.renomear_pasta(pasta, "Tia").unwrap();
-    biblioteca
-        .salvar_consulta("Ruas", &Consulta::default())
-        .unwrap();
-    biblioteca.mandar_para_lixeira(&[item]).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let depois = leitor.ficha(item).unwrap();
-    let mut gestos = 0;
-    while biblioteca.desfazer().is_ok() {
-        gestos += 1;
+fn undo_and_redo_go_through_every_operation_kind() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    let other = text(outside.path(), "outra.txt", "dois");
+    let other = Library::prepare(inside.path(), &other).unwrap();
+    let folder = library.create_folder("Mãe", None).unwrap();
+    library.rename(item, "b.txt").unwrap();
+    library.set_note(item, "lembrar disso").unwrap();
+    library.set_rating(&[item], Rating::MAX).unwrap();
+    library.add_tags(&[item], &["rua"]).unwrap();
+    library.add_to_folder(&[item], folder).unwrap();
+    library.replace_content(item, &other).unwrap();
+    library.rename_folder(folder, "Tia").unwrap();
+    library.save_query("Ruas", &Query::default()).unwrap();
+    library.move_to_trash(&[item]).unwrap();
+    let reader = library.reader().unwrap();
+    let after = reader.details(item).unwrap();
+    let mut operations = 0;
+    while library.undo().is_ok() {
+        operations += 1;
     }
-    assert_eq!(gestos, 11);
-    let antes = leitor.ficha(item).unwrap();
-    assert_eq!((antes.nome.as_str(), antes.nota.as_str()), ("a.txt", ""));
+    assert_eq!(operations, 11);
+    let before = reader.details(item).unwrap();
+    assert_eq!((before.name.as_str(), before.note.as_str()), ("a.txt", ""));
     assert_eq!(
-        (antes.versoes, antes.etiquetas.len(), antes.pastas.len()),
+        (before.versions, before.tags.len(), before.folders.len()),
         (0, 0, 0)
     );
-    assert!(antes.lixeira_em.is_some());
-    assert!(leitor.pastas().unwrap().is_empty());
-    assert!(leitor.consultas_salvas().unwrap().is_empty());
-    while biblioteca.refazer().is_ok() {
-        gestos -= 1;
+    assert!(before.trashed_at.is_some());
+    assert!(reader.folders().unwrap().is_empty());
+    assert!(reader.saved_queries().unwrap().is_empty());
+    while library.redo().is_ok() {
+        operations -= 1;
     }
-    assert_eq!(gestos, 0);
-    assert_eq!(leitor.ficha(item).unwrap(), depois);
+    assert_eq!(operations, 0);
+    assert_eq!(reader.details(item).unwrap(), after);
 }
 
 #[test]
-fn mudanca_nova_apaga_o_que_dava_para_refazer() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    biblioteca.renomear(item, "b.txt").unwrap();
-    biblioteca.desfazer().unwrap();
-    biblioteca.renomear(item, "c.txt").unwrap();
-    assert!(matches!(biblioteca.refazer(), Err(Erro::NadaParaDesfazer)));
+fn a_new_change_discards_what_could_be_redone() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    library.rename(item, "b.txt").unwrap();
+    library.undo().unwrap();
+    library.rename(item, "c.txt").unwrap();
+    assert!(matches!(library.redo(), Err(Error::NothingToUndo)));
 }
 
 #[test]
-fn desfazer_nao_passa_por_cima_do_que_outro_app_mudou() {
-    let dentro = pasta();
-    let mut um = abrir_como(dentro.path(), Autor::tela("um"));
-    let mut dois = abrir_como(dentro.path(), Autor::tela("dois"));
-    let item = guardar_texto(&mut um, "a.txt", "um");
-    um.anotar(item, "nota").unwrap();
-    um.renomear(item, "de-um.txt").unwrap();
-    dois.renomear(item, "de-dois.txt").unwrap();
-    assert!(matches!(um.desfazer(), Err(Erro::MudouDepois)));
-    let leitor = um.leitor().unwrap();
-    assert_eq!(leitor.ficha(item).unwrap().nome, "de-dois.txt");
-    assert_eq!(um.desfazer().unwrap(), Gesto::Anotar);
-    assert_eq!(leitor.ficha(item).unwrap().nota, "");
+fn undo_does_not_override_what_another_app_changed() {
+    let inside = folder();
+    let mut one = open_as(inside.path(), Author::screen("um"));
+    let mut two = open_as(inside.path(), Author::screen("dois"));
+    let item = add_text(&mut one, "a.txt", "um");
+    one.set_note(item, "nota").unwrap();
+    one.rename(item, "de-um.txt").unwrap();
+    two.rename(item, "de-dois.txt").unwrap();
+    assert!(matches!(one.undo(), Err(Error::ChangedSince)));
+    let reader = one.reader().unwrap();
+    assert_eq!(reader.details(item).unwrap().name, "de-dois.txt");
+    assert_eq!(one.undo().unwrap(), OperationKind::SetNote);
+    assert_eq!(reader.details(item).unwrap().note, "");
 }
 
 #[test]
-fn historico_completa_o_limite_quando_ha_gestos_de_uma_versao_mais_nova() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    for nome in ["b.txt", "c.txt", "d.txt"] {
-        biblioteca.renomear(item, nome).unwrap();
+fn history_fills_the_limit_when_there_are_operations_from_a_newer_version() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    for name in ["b.txt", "c.txt", "d.txt"] {
+        library.rename(item, name).unwrap();
     }
-    Connection::open(dentro.path().join("rookery.db"))
+    Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute("UPDATE operacao SET gesto = 200 WHERE numero > 2", [])
         .unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let gestos = |limite| -> Vec<Gesto> {
-        let historico = leitor.historico(limite).unwrap();
-        historico.iter().map(|operacao| operacao.gesto).collect()
+    let reader = library.reader().unwrap();
+    let operations = |limit| -> Vec<OperationKind> {
+        let history = reader.history(limit).unwrap();
+        history.iter().map(|operation| operation.kind).collect()
     };
-    assert_eq!(gestos(1), [Gesto::Renomear]);
-    assert_eq!(gestos(9), [Gesto::Renomear, Gesto::Guardar]);
+    assert_eq!(operations(1), [OperationKind::Rename]);
+    assert_eq!(operations(9), [OperationKind::Rename, OperationKind::Add]);
 }
 
 #[test]
-fn historico_diz_quem_mudou_e_por_onde() {
-    let dentro = pasta();
-    let mut tela = abrir_como(dentro.path(), Autor::tela("um"));
-    let mut terminal = abrir_como(dentro.path(), Autor::terminal("um"));
-    let item = guardar_texto(&mut tela, "a.txt", "um");
-    terminal.etiquetar(&[item], &["rua"]).unwrap();
-    let historico = tela.leitor().unwrap().historico(10).unwrap();
-    let resumo: Vec<_> = historico
+fn history_says_who_changed_and_through_which_channel() {
+    let inside = folder();
+    let mut screen = open_as(inside.path(), Author::screen("um"));
+    let mut terminal = open_as(inside.path(), Author::terminal("um"));
+    let item = add_text(&mut screen, "a.txt", "um");
+    terminal.add_tags(&[item], &["rua"]).unwrap();
+    let history = screen.reader().unwrap().history(10).unwrap();
+    let summary: Vec<_> = history
         .iter()
-        .map(|operacao| (operacao.porta, operacao.gesto, operacao.itens))
+        .map(|operation| (operation.channel, operation.kind, operation.items))
         .collect();
     assert_eq!(
-        resumo,
+        summary,
         [
-            (Porta::Terminal, Gesto::Etiquetar, 1),
-            (Porta::Tela, Gesto::Guardar, 1)
+            (Channel::Terminal, OperationKind::AddTags, 1),
+            (Channel::Screen, OperationKind::Add, 1)
         ]
     );
 }
 
 #[test]
-fn trocar_o_conteudo_guarda_a_versao_anterior() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca
-        .guardar(&imagem(fora.path(), "a.png", [1, 2, 3]))
+fn replacing_the_content_keeps_the_previous_version() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = library
+        .add(&image(outside.path(), "a.png", [1, 2, 3]))
         .unwrap()
         .item();
-    let anterior = biblioteca.original(item).unwrap();
-    let antes = fs::read(&anterior).unwrap();
-    let editada = imagem(fora.path(), "b.png", [200, 2, 3]);
-    let editada = Biblioteca::preparar(dentro.path(), &editada).unwrap();
-    biblioteca.trocar_conteudo(item, &editada).unwrap();
-    assert_ne!(biblioteca.original(item).unwrap(), anterior);
-    assert_eq!(fs::read(&anterior).unwrap(), antes);
-    assert_eq!(biblioteca.leitor().unwrap().ficha(item).unwrap().versoes, 1);
-    biblioteca.desfazer().unwrap();
-    assert_eq!(biblioteca.original(item).unwrap(), anterior);
+    let previous = library.original_path(item).unwrap();
+    let before = fs::read(&previous).unwrap();
+    let edited = image(outside.path(), "b.png", [200, 2, 3]);
+    let edited = Library::prepare(inside.path(), &edited).unwrap();
+    library.replace_content(item, &edited).unwrap();
+    assert_ne!(library.original_path(item).unwrap(), previous);
+    assert_eq!(fs::read(&previous).unwrap(), before);
+    assert_eq!(library.reader().unwrap().details(item).unwrap().versions, 1);
+    library.undo().unwrap();
+    assert_eq!(library.original_path(item).unwrap(), previous);
 }
 
 #[test]
-fn consulta_salva_continua_igual_depois_de_fechar() {
-    let dentro = pasta();
-    let consulta = Consulta::default()
-        .com(Regra::Texto("gato".into()))
-        .com(Regra::AvaliacaoMinima(Avaliacao::MAIOR))
-        .com(Regra::Nao(Box::new(Regra::SemEtiqueta)));
-    abrir(dentro.path())
-        .salvar_consulta("Gatos bons", &consulta)
+fn a_saved_query_stays_the_same_after_closing() {
+    let inside = folder();
+    let query = Query::default()
+        .with(Rule::Text("gato".into()))
+        .with(Rule::MinRating(Rating::MAX))
+        .with(Rule::Not(Box::new(Rule::Untagged)));
+    open(inside.path())
+        .save_query("Gatos bons", &query)
         .unwrap();
-    let salvas = abrir(dentro.path())
-        .leitor()
+    let rescued = open(inside.path())
+        .reader()
         .unwrap()
-        .consultas_salvas()
+        .saved_queries()
         .unwrap();
-    assert_eq!(salvas[0].consulta, consulta);
+    assert_eq!(rescued[0].query, query);
 }

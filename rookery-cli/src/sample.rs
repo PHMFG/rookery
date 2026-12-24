@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use image::{Rgb, RgbImage};
-use rookery_store::{Autor, Avaliacao, Biblioteca, Erro, ItemId, Preparado};
+use rookery_store::{Author, Error, ItemId, Library, PreparedFile, Rating};
 
 const DISTINTAS: usize = 3_000;
 const LADO: u32 = 640;
@@ -24,21 +24,21 @@ const JEITOS: [&str; 7] = [
 
 pub fn criar_amostra(
     pasta: &Path,
-    autor: Autor,
+    autor: Author,
     itens: usize,
     progresso: &(dyn Fn(usize, usize) + Sync),
-) -> Result<Biblioteca, Erro> {
-    let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, autor)?;
-    let presentes = biblioteca.leitor()?.quantos()?;
+) -> Result<Library, Error> {
+    let mut biblioteca = Library::open_or_create(pasta, autor)?;
+    let presentes = biblioteca.reader()?.total()?;
     if presentes >= itens {
         return Ok(biblioteca);
     }
     let preparados = desenhar_todas(pasta, itens.min(DISTINTAS), progresso)?;
-    let ordem: Vec<&Preparado> = (presentes..itens)
+    let ordem: Vec<&PreparedFile> = (presentes..itens)
         .map(|numero| &preparados[numero * PASSO_DE_EMBARALHAR % preparados.len()])
         .collect();
     for lote in ordem.chunks(LOTE) {
-        let guardados = biblioteca.registrar(lote.iter().copied())?;
+        let guardados = biblioteca.add_prepared(lote.iter().copied())?;
         let novos: Vec<ItemId> = guardados
             .into_iter()
             .map(|guardado| guardado.item())
@@ -48,17 +48,17 @@ pub fn criar_amostra(
     Ok(biblioteca)
 }
 
-fn organizar(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Result<(), Erro> {
+fn organizar(biblioteca: &mut Library, itens: &[ItemId]) -> Result<(), Error> {
     for (numero, parte) in itens.chunks(itens.len().div_ceil(COISAS.len())).enumerate() {
         let coisa = COISAS[numero % COISAS.len()];
-        biblioteca.etiquetar(parte, &[coisa, JEITOS[numero % JEITOS.len()]])?;
-        let pastas = biblioteca.leitor()?.pastas()?;
-        let pasta = match pastas.iter().find(|pasta| pasta.nome == coisa) {
+        biblioteca.add_tags(parte, &[coisa, JEITOS[numero % JEITOS.len()]])?;
+        let pastas = biblioteca.reader()?.folders()?;
+        let pasta = match pastas.iter().find(|pasta| pasta.name == coisa) {
             Some(pasta) => pasta.id,
-            None => biblioteca.criar_pasta(coisa, None)?,
+            None => biblioteca.create_folder(coisa, None)?,
         };
-        biblioteca.por_na_pasta(&parte[..parte.len() / 2], pasta)?;
-        biblioteca.avaliar(&parte[..parte.len() / 5], Avaliacao::MAIOR)?;
+        biblioteca.add_to_folder(&parte[..parte.len() / 2], pasta)?;
+        biblioteca.set_rating(&parte[..parte.len() / 5], Rating::MAX)?;
     }
     Ok(())
 }
@@ -67,11 +67,11 @@ fn desenhar_todas(
     pasta: &Path,
     quantas: usize,
     progresso: &(dyn Fn(usize, usize) + Sync),
-) -> Result<Vec<Preparado>, Erro> {
+) -> Result<Vec<PreparedFile>, Error> {
     let oficina = std::env::temp_dir().join(format!("rookery-amostra-{}", std::process::id()));
     fs::create_dir_all(&oficina).map_err(erro_em(&oficina))?;
     let numeros: Vec<usize> = (0..quantas).collect();
-    let preparados = rookery_store::em_paralelo(&numeros, progresso, |numero| {
+    let preparados = rookery_store::in_parallel(&numeros, progresso, |numero| {
         let nome = format!(
             "{} {} {numero:04}.jpg",
             COISAS[numero % COISAS.len()],
@@ -81,7 +81,7 @@ fn desenhar_todas(
         desenhar(*numero)
             .save(&caminho)
             .map_err(|causa| erro_em(&caminho)(std::io::Error::other(causa)))?;
-        Biblioteca::preparar(pasta, &caminho)
+        Library::prepare(pasta, &caminho)
     });
     let limpeza = fs::remove_dir_all(&oficina).map_err(erro_em(&oficina));
     let preparados = preparados.into_iter().collect::<Result<_, _>>()?;
@@ -89,9 +89,12 @@ fn desenhar_todas(
     Ok(preparados)
 }
 
-fn erro_em(caminho: &Path) -> impl FnOnce(std::io::Error) -> Erro {
+fn erro_em(caminho: &Path) -> impl FnOnce(std::io::Error) -> Error {
     let caminho = caminho.to_path_buf();
-    move |causa| Erro::Arquivo { caminho, causa }
+    move |causa| Error::File {
+        path: caminho,
+        cause: causa,
+    }
 }
 
 fn desenhar(numero: usize) -> RgbImage {

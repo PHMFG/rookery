@@ -1,5 +1,5 @@
 use rookery_cli::{contar, tabela};
-use rookery_store::{Problema, dia_escrito};
+use rookery_store::{Problem, format_day};
 use serde_json::{Value, json};
 
 pub(crate) struct Especie {
@@ -82,20 +82,20 @@ const BUSCA: Especie = Especie {
     conserto: "refaz o índice",
 };
 
-const fn especie(problema: &Problema) -> &'static Especie {
+const fn especie(problema: &Problem) -> &'static Especie {
     match problema {
-        Problema::BancoDanificado => &BANCO,
-        Problema::RecomecouVazia { .. } => &RECOMECOU,
-        Problema::FormatoAntigo { .. } => &FORMATO,
-        Problema::OriginalSumiu { .. } => &SUMIU,
-        Problema::OriginalAlterado { .. } => &ALTERADO,
-        Problema::OriginalVoltou { .. } => &VOLTOU,
-        Problema::ArquivoSemRegistro { .. } => &SEM_REGISTRO,
-        Problema::EntradaAbandonada { .. } => &PELA_METADE,
-        Problema::MiniaturasDanificadas => &MINIATURAS,
-        Problema::MiniaturaFaltando { .. } => &SEM_MINIATURA,
-        Problema::MiniaturaSolta { .. } => &MINIATURA_SOLTA,
-        Problema::BuscaDesatualizada => &BUSCA,
+        Problem::DamagedDatabase => &BANCO,
+        Problem::RestartedEmpty { .. } => &RECOMECOU,
+        Problem::OutdatedFormat { .. } => &FORMATO,
+        Problem::MissingOriginal { .. } => &SUMIU,
+        Problem::AlteredOriginal { .. } => &ALTERADO,
+        Problem::ReturnedOriginal { .. } => &VOLTOU,
+        Problem::UnregisteredFile { .. } => &SEM_REGISTRO,
+        Problem::AbandonedImport { .. } => &PELA_METADE,
+        Problem::DamagedThumbnails => &MINIATURAS,
+        Problem::MissingThumbnail { .. } => &SEM_MINIATURA,
+        Problem::OrphanThumbnail { .. } => &MINIATURA_SOLTA,
+        Problem::StaleTextIndex => &BUSCA,
     }
 }
 
@@ -104,7 +104,7 @@ pub(crate) struct Grupo {
     pub quantos: usize,
 }
 
-pub(crate) fn agrupar<'a>(problemas: impl IntoIterator<Item = &'a Problema>) -> Vec<Grupo> {
+pub(crate) fn agrupar<'a>(problemas: impl IntoIterator<Item = &'a Problem>) -> Vec<Grupo> {
     let mut grupos: Vec<Grupo> = Vec::new();
     for problema in problemas {
         let especie = especie(problema);
@@ -144,47 +144,59 @@ pub(crate) fn em_json(grupos: &[Grupo]) -> Value {
         .collect()
 }
 
-pub(crate) fn um_a_um(problemas: &[Problema]) -> Value {
+pub(crate) fn um_a_um(problemas: &[Problem]) -> Value {
     problemas
         .iter()
         .map(|problema| {
             let mut escrito = json!({
                 "code": especie(problema).codigo,
-                "repairable": problema.tem_conserto(),
+                "repairable": problema.is_repairable(),
             });
             match problema {
-                Problema::OriginalSumiu {
-                    impressao, itens, ..
+                Problem::MissingOriginal {
+                    fingerprint: impressao,
+                    items: itens,
+                    ..
                 }
-                | Problema::OriginalAlterado {
-                    impressao, itens, ..
+                | Problem::AlteredOriginal {
+                    fingerprint: impressao,
+                    items: itens,
+                    ..
                 } => {
                     escrito["fingerprint"] = json!(impressao.to_string());
                     escrito["items"] = json!(itens);
                 }
-                Problema::OriginalVoltou { impressao }
-                | Problema::MiniaturaFaltando { impressao }
-                | Problema::MiniaturaSolta { impressao } => {
+                Problem::ReturnedOriginal {
+                    fingerprint: impressao,
+                }
+                | Problem::MissingThumbnail {
+                    fingerprint: impressao,
+                }
+                | Problem::OrphanThumbnail {
+                    fingerprint: impressao,
+                } => {
                     escrito["fingerprint"] = json!(impressao.to_string());
                 }
-                Problema::ArquivoSemRegistro { caminho, bytes } => {
+                Problem::UnregisteredFile {
+                    path: caminho,
+                    bytes,
+                } => {
                     escrito["path"] = json!(caminho);
                     escrito["bytes"] = json!(bytes);
                 }
-                Problema::EntradaAbandonada { caminho } => {
+                Problem::AbandonedImport { path: caminho } => {
                     escrito["path"] = json!(caminho);
                 }
-                Problema::RecomecouVazia { copia } => {
-                    escrito["path"] = json!(copia.caminho);
-                    escrito["date"] = json!(dia_escrito(copia.feita_em).ok());
-                    escrito["items"] = json!(copia.itens);
+                Problem::RestartedEmpty { backup: copia } => {
+                    escrito["path"] = json!(copia.path);
+                    escrito["date"] = json!(format_day(copia.created_at).ok());
+                    escrito["items"] = json!(copia.items);
                 }
-                Problema::FormatoAntigo { versao } => {
+                Problem::OutdatedFormat { version: versao } => {
                     escrito["format"] = json!(versao);
                 }
-                Problema::BancoDanificado
-                | Problema::MiniaturasDanificadas
-                | Problema::BuscaDesatualizada => {}
+                Problem::DamagedDatabase | Problem::DamagedThumbnails | Problem::StaleTextIndex => {
+                }
             }
             escrito
         })

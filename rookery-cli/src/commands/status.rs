@@ -1,7 +1,7 @@
 use rookery_cli::{
     Comando, Falha, Pedido, Resposta, contar, escrever_bytes, escrever_numero, tabela,
 };
-use rookery_store::{Leitor, Resumo, Visita, dia_escrito, em_uso};
+use rookery_store::{AppVisit, Reader, Summary, format_day, in_use};
 use serde_json::json;
 
 pub(crate) const STATUS: Comando = Comando {
@@ -15,48 +15,48 @@ pub(crate) const STATUS: Comando = Comando {
 
 fn situar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let pasta = pedido.biblioteca()?;
-    let aberta = em_uso(&pasta);
-    let leitor = Leitor::abrir(&pasta)?;
-    let resumo = leitor.resumo()?;
+    let aberta = in_use(&pasta);
+    let leitor = Reader::open(&pasta)?;
+    let resumo = leitor.summary()?;
     let dados = json!({
-        "path": leitor.pasta(),
+        "path": leitor.folder(),
         "id": leitor.id()?,
         "in_use": aberta,
-        "format": { "current": resumo.formato.atual, "minimum": resumo.formato.minimo },
-        "items": resumo.itens,
-        "in_trash": resumo.na_lixeira,
-        "folders": resumo.pastas,
-        "tags": resumo.etiquetas,
-        "files": resumo.originais,
+        "format": { "current": resumo.format.current, "minimum": resumo.format.minimum },
+        "items": resumo.items,
+        "in_trash": resumo.trashed,
+        "folders": resumo.folders,
+        "tags": resumo.tags,
+        "files": resumo.originals,
         "bytes": resumo.bytes,
-        "database_bytes": resumo.bytes_do_banco,
-        "thumbnail_bytes": resumo.bytes_das_miniaturas,
+        "database_bytes": resumo.database_bytes,
+        "thumbnail_bytes": resumo.thumbnail_bytes,
         "apps": resumo.apps.iter().map(app_em_json).collect::<Vec<_>>(),
     });
     let texto = format!(
         "Biblioteca em {}\n\n{}{}",
-        leitor.pasta().display(),
+        leitor.folder().display(),
         tabela(&linhas(&resumo, aberta)),
         apps(&resumo.apps),
     );
     Ok(Resposta::certa(dados, texto))
 }
 
-fn linhas(resumo: &Resumo, aberta: bool) -> [(&'static str, String); 6] {
+fn linhas(resumo: &Summary, aberta: bool) -> [(&'static str, String); 6] {
     [
         (
             "Itens",
             format!(
                 "{}, mais {} na lixeira",
-                escrever_numero(resumo.itens),
-                escrever_numero(resumo.na_lixeira)
+                escrever_numero(resumo.items),
+                escrever_numero(resumo.trashed)
             ),
         ),
         (
             "Arquivos",
             format!(
                 "{}, {}",
-                escrever_numero(resumo.originais),
+                escrever_numero(resumo.originals),
                 escrever_bytes(resumo.bytes)
             ),
         ),
@@ -64,23 +64,23 @@ fn linhas(resumo: &Resumo, aberta: bool) -> [(&'static str, String); 6] {
             "Organização",
             format!(
                 "{} e {}",
-                contar(resumo.pastas, "pasta", "pastas"),
-                contar(resumo.etiquetas, "etiqueta", "etiquetas")
+                contar(resumo.folders, "pasta", "pastas"),
+                contar(resumo.tags, "etiqueta", "etiquetas")
             ),
         ),
         (
             "Banco",
             format!(
                 "{}, mais {} de miniaturas",
-                escrever_bytes(resumo.bytes_do_banco),
-                escrever_bytes(resumo.bytes_das_miniaturas)
+                escrever_bytes(resumo.database_bytes),
+                escrever_bytes(resumo.thumbnail_bytes)
             ),
         ),
         (
             "Formato",
             format!(
                 "versão {}, abre em apps a partir da {}",
-                resumo.formato.atual, resumo.formato.minimo
+                resumo.format.current, resumo.format.minimum
             ),
         ),
         (
@@ -90,14 +90,14 @@ fn linhas(resumo: &Resumo, aberta: bool) -> [(&'static str, String); 6] {
     ]
 }
 
-fn apps(visitas: &[Visita]) -> String {
+fn apps(visitas: &[AppVisit]) -> String {
     if visitas.is_empty() {
         return String::new();
     }
     let linhas: Vec<(&str, String)> = visitas
         .iter()
         .map(|visita| {
-            let abre = if visita.consegue_abrir {
+            let abre = if visita.can_open {
                 "consegue abrir"
             } else {
                 "precisa ser atualizado"
@@ -106,7 +106,7 @@ fn apps(visitas: &[Visita]) -> String {
                 visita.app.as_str(),
                 format!(
                     "{abre}, usado em {}",
-                    dia_escrito(visita.visto_em).unwrap_or_default()
+                    format_day(visita.seen_at).unwrap_or_default()
                 ),
             )
         })
@@ -114,11 +114,11 @@ fn apps(visitas: &[Visita]) -> String {
     format!("\n\nApps\n{}", tabela(&linhas))
 }
 
-fn app_em_json(visita: &Visita) -> serde_json::Value {
+fn app_em_json(visita: &AppVisit) -> serde_json::Value {
     json!({
         "name": visita.app,
-        "format": visita.formato,
-        "can_open": visita.consegue_abrir,
-        "last_seen": dia_escrito(visita.visto_em).unwrap_or_default(),
+        "format": visita.format,
+        "can_open": visita.can_open,
+        "last_seen": format_day(visita.seen_at).unwrap_or_default(),
     })
 }

@@ -2,7 +2,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use rookery_cli::{Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, escrever_numero};
-use rookery_store::{Autor, Efeito};
+use rookery_store::{Author, Effect};
 use serde_json::json;
 
 use crate::AUTOR;
@@ -34,21 +34,21 @@ fn criar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let itens = pedido.numero("items", ITENS)?;
     let efeito = pedido.efeito();
     exigir_lugar_livre(&destino)?;
-    if efeito == Efeito::Gravar {
+    if efeito == Effect::Apply {
         rookery_cli::criar_amostra(
             &destino,
-            Autor::manutencao(AUTOR),
+            Author::maintenance(AUTOR),
             itens,
             &pedido.progresso("Desenhando"),
         )?;
     }
     let verbo = match efeito {
-        Efeito::Gravar => "Criei",
-        Efeito::Simular => "Criaria",
+        Effect::Apply => "Criei",
+        Effect::DryRun => "Criaria",
     };
     Ok(Resposta::certa(
         json!({
-            "applied": efeito == Efeito::Gravar,
+            "applied": efeito == Effect::Apply,
             "path": destino,
             "items": itens,
         }),

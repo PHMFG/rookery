@@ -7,205 +7,198 @@ use std::time::{Duration, SystemTime};
 use rusqlite::{Transaction, TransactionBehavior, params};
 use uuid::Uuid;
 
-use crate::connection::agora;
-use crate::organize::apagar_etiquetas_soltas;
-use crate::reader::Acao;
-use crate::{Biblioteca, Efeito, Erro, Gesto, Impressao, ItemId, changeset, migration, original};
+use crate::connection::now;
+use crate::organize::delete_unused_tags;
+use crate::reader::ChangeKind;
+use crate::{
+    Effect, Error, Fingerprint, ItemId, Library, OperationKind, changeset, migration, original,
+};
 
-pub const PRAZO_DA_LIXEIRA: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-const ENTRADA_ABANDONADA: Duration = Duration::from_secs(24 * 60 * 60);
-const IMPRESSAO_DO_ITEM: usize = 2;
+pub const TRASH_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const ABANDONED_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+const ITEM_FINGERPRINT_COLUMN: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Limpeza {
-    pub itens: usize,
-    pub em_uso: usize,
-    pub originais: usize,
+pub struct CleanupSummary {
+    pub items: usize,
+    pub in_use: usize,
+    pub originals: usize,
     pub bytes: u64,
 }
 
-impl Biblioteca {
-    pub fn esvaziar_lixeira(&mut self, prazo: Duration) -> Result<Limpeza, Erro> {
-        let limite = antes_de_agora(prazo);
-        let transacao = self
-            .conexao
+impl Library {
+    pub fn empty_trash(&mut self, deadline: Duration) -> Result<CleanupSummary, Error> {
+        let limit = time_before_now(deadline);
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        let mut limpeza = apagar_registros(&transacao, limite)?;
-        let sobras = conteudos_sem_dono(&transacao)?;
-        limpeza.originais = sobras.len();
-        limpeza.bytes = sobras.iter().map(|(_, _, bytes)| bytes).sum();
-        if self.efeito == Efeito::Simular {
-            transacao.rollback()?;
-            return Ok(limpeza);
+        migration::check(&transaction)?;
+        let mut cleanup = delete_records(&transaction, limit)?;
+        let leftovers = orphan_contents(&transaction)?;
+        cleanup.originals = leftovers.len();
+        cleanup.bytes = leftovers.iter().map(|(_, _, bytes)| bytes).sum();
+        if self.effect == Effect::DryRun {
+            transaction.rollback()?;
+            return Ok(cleanup);
         }
-        for (impressao, extensao, _) in &sobras {
-            transacao
+        for (fingerprint, extension, _) in &leftovers {
+            transaction
                 .prepare_cached("DELETE FROM conteudo WHERE impressao = ?1")?
-                .execute([impressao])?;
-            transacao
+                .execute([fingerprint])?;
+            transaction
                 .prepare_cached(
                     "INSERT OR REPLACE INTO a_apagar (impressao, extensao) VALUES (?1, ?2)",
                 )?
-                .execute(params![impressao, extensao])?;
+                .execute(params![fingerprint, extension])?;
         }
-        esquecer_como_desfazer(&transacao, limite.min(antes_de_agora(PRAZO_DA_LIXEIRA)))?;
-        apagar_etiquetas_soltas(&transacao)?;
-        transacao.commit()?;
-        self.avisar();
-        self.apagar_marcados()?;
-        self.apagar_entradas_abandonadas()?;
-        Ok(limpeza)
+        forget_how_to_undo(&transaction, limit.min(time_before_now(TRASH_RETENTION)))?;
+        delete_unused_tags(&transaction)?;
+        transaction.commit()?;
+        self.notify();
+        self.delete_marked()?;
+        self.delete_abandoned_imports()?;
+        Ok(cleanup)
     }
 
-    fn apagar_marcados(&mut self) -> Result<(), Erro> {
-        let transacao = self
-            .conexao
+    fn delete_marked(&mut self) -> Result<(), Error> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let marcados: Vec<(Impressao, String)> = transacao
+        let marked: Vec<(Fingerprint, String)> = transaction
             .prepare("SELECT impressao, extensao FROM a_apagar")?
-            .query_map([], |linha| Ok((linha.get(0)?, linha.get(1)?)))?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;
-        let (mut apagados, mut falha) = (Vec::new(), None);
-        for (impressao, extensao) in marcados {
-            let voltou = transacao
+        let (mut deleted, mut failure) = (Vec::new(), None);
+        for (fingerprint, extension) in marked {
+            let returned = transaction
                 .prepare_cached("SELECT 1 FROM conteudo WHERE impressao = ?1")?
-                .exists([impressao])?;
-            if !voltou {
-                let caminho = original::caminho(&self.pasta, impressao, &extensao);
-                if let Err(erro) = apagar_se_existir(&caminho) {
-                    falha.get_or_insert(erro);
+                .exists([fingerprint])?;
+            if !returned {
+                let path = original::path(&self.folder, fingerprint, &extension);
+                if let Err(error) = delete_if_present(&path) {
+                    failure.get_or_insert(error);
                     continue;
                 }
-                apagados.push(impressao);
+                deleted.push(fingerprint);
             }
-            transacao
+            transaction
                 .prepare_cached("DELETE FROM a_apagar WHERE impressao = ?1")?
-                .execute([impressao])?;
+                .execute([fingerprint])?;
         }
-        transacao.commit()?;
-        self.mexer_nas_miniaturas(|transacao| {
-            let mut apagar = transacao
+        transaction.commit()?;
+        self.edit_thumbnails(|transaction| {
+            let mut delete = transaction
                 .prepare_cached("DELETE FROM miniaturas.miniatura WHERE impressao = ?1")?;
-            for impressao in &apagados {
-                apagar.execute([impressao])?;
+            for fingerprint in &deleted {
+                delete.execute([fingerprint])?;
             }
             Ok(())
         })?;
-        falha.map_or(Ok(()), Err)
+        failure.map_or(Ok(()), Err)
     }
 
-    fn apagar_entradas_abandonadas(&self) -> Result<(), Erro> {
-        let Ok(entradas) = fs::read_dir(original::pasta_de_entrada(&self.pasta)) else {
+    fn delete_abandoned_imports(&self) -> Result<(), Error> {
+        let Ok(entries) = fs::read_dir(original::incoming_folder(&self.folder)) else {
             return Ok(());
         };
-        for caminho in entradas
-            .filter_map(Result::ok)
-            .map(|entrada| entrada.path())
-        {
-            let nome = caminho.file_name().and_then(|nome| nome.to_str());
-            if nome
-                .and_then(idade)
-                .is_some_and(|idade| idade > ENTRADA_ABANDONADA)
-            {
-                apagar_se_existir(&caminho)?;
+        for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+            let name = path.file_name().and_then(|name| name.to_str());
+            if name.and_then(age).is_some_and(|age| age > ABANDONED_AFTER) {
+                delete_if_present(&path)?;
             }
         }
         Ok(())
     }
 }
 
-fn apagar_se_existir(caminho: &Path) -> Result<(), Erro> {
-    match fs::remove_file(caminho) {
-        Err(causa) if causa.kind() != ErrorKind::NotFound => Err(Erro::arquivo(caminho)(causa)),
+fn delete_if_present(path: &Path) -> Result<(), Error> {
+    match fs::remove_file(path) {
+        Err(cause) if cause.kind() != ErrorKind::NotFound => Err(Error::file(path)(cause)),
         _ => Ok(()),
     }
 }
 
-fn antes_de_agora(prazo: Duration) -> i64 {
-    agora().saturating_sub(i64::try_from(prazo.as_millis()).unwrap_or(i64::MAX))
+fn time_before_now(deadline: Duration) -> i64 {
+    now().saturating_sub(i64::try_from(deadline.as_millis()).unwrap_or(i64::MAX))
 }
 
-fn idade(nome: &str) -> Option<Duration> {
-    let (segundos, _) = Uuid::parse_str(nome).ok()?.get_timestamp()?.to_unix();
+fn age(name: &str) -> Option<Duration> {
+    let (seconds, _) = Uuid::parse_str(name).ok()?.get_timestamp()?.to_unix();
     SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH + Duration::from_secs(segundos))
+        .duration_since(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
         .ok()
 }
 
-fn apagar_registros(transacao: &Transaction<'_>, limite: i64) -> Result<Limpeza, Erro> {
-    let em_uso = transacao.query_row(
+fn delete_records(transaction: &Transaction<'_>, limit: i64) -> Result<CleanupSummary, Error> {
+    let in_use = transaction.query_row(
         "SELECT count(*) FROM item WHERE lixeira_em <= ?1 AND id IN (SELECT item FROM uso)",
-        [limite],
-        |linha| linha.get(0),
+        [limit],
+        |row| row.get(0),
     )?;
-    let vencidos: Vec<ItemId> = transacao
+    let expired: Vec<ItemId> = transaction
         .prepare("SELECT id FROM item WHERE lixeira_em <= ?1 AND id NOT IN (SELECT item FROM uso)")?
-        .query_map([limite], |linha| linha.get(0))?
+        .query_map([limit], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    let mut apagar = transacao.prepare("DELETE FROM item WHERE id = ?1")?;
-    let mut anotar =
-        transacao.prepare("INSERT INTO mudanca (item, acao, em) VALUES (?1, ?2, ?3)")?;
-    for item in &vencidos {
-        apagar.execute([item])?;
-        anotar.execute(params![item, Acao::Apagou.codigo(), agora()])?;
+    let mut delete = transaction.prepare("DELETE FROM item WHERE id = ?1")?;
+    let mut set_note =
+        transaction.prepare("INSERT INTO mudanca (item, acao, em) VALUES (?1, ?2, ?3)")?;
+    for item in &expired {
+        delete.execute([item])?;
+        set_note.execute(params![item, ChangeKind::Deleted.code(), now()])?;
     }
-    transacao.execute(
+    transaction.execute(
         "WITH RECURSIVE ficam (id, mae) AS (
              SELECT id, mae FROM pasta WHERE lixeira_em IS NULL OR lixeira_em > ?1
              UNION SELECT pasta.id, pasta.mae FROM pasta JOIN ficam ON pasta.id = ficam.mae
          )
          DELETE FROM pasta WHERE id NOT IN (SELECT id FROM ficam)",
-        [limite],
+        [limit],
     )?;
-    transacao.execute(
-        "DELETE FROM consulta_salva WHERE lixeira_em <= ?1",
-        [limite],
-    )?;
-    Ok(Limpeza {
-        itens: vencidos.len(),
-        em_uso,
-        ..Limpeza::default()
+    transaction.execute("DELETE FROM consulta_salva WHERE lixeira_em <= ?1", [limit])?;
+    Ok(CleanupSummary {
+        items: expired.len(),
+        in_use,
+        ..CleanupSummary::default()
     })
 }
 
-fn conteudos_sem_dono(transacao: &Transaction<'_>) -> Result<Vec<(Impressao, String, u64)>, Erro> {
-    let lembrados = conteudos_lembrados(transacao)?;
-    let mut consulta = transacao.prepare(
+fn orphan_contents(
+    transaction: &Transaction<'_>,
+) -> Result<Vec<(Fingerprint, String, u64)>, Error> {
+    let remembered = remembered_contents(transaction)?;
+    let mut query = transaction.prepare(
         "SELECT impressao, extensao, bytes FROM conteudo
          WHERE impressao NOT IN (SELECT impressao FROM item)
            AND impressao NOT IN (SELECT impressao FROM item_versao)",
     )?;
-    let mut sobras: Vec<(Impressao, String, u64)> = consulta
-        .query_map([], |linha| {
-            Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?))
-        })?
+    let mut leftovers: Vec<(Fingerprint, String, u64)> = query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<Result<_, _>>()?;
-    sobras.retain(|(impressao, _, _)| !lembrados.contains(impressao));
-    Ok(sobras)
+    leftovers.retain(|(fingerprint, _, _)| !remembered.contains(fingerprint));
+    Ok(leftovers)
 }
 
-fn conteudos_lembrados(transacao: &Transaction<'_>) -> Result<HashSet<Impressao>, Erro> {
-    let mut consulta = transacao
+fn remembered_contents(transaction: &Transaction<'_>) -> Result<HashSet<Fingerprint>, Error> {
+    let mut query = transaction
         .prepare("SELECT mudancas FROM operacao WHERE gesto = ?1 AND mudancas NOT NULL")?;
-    let mut trocas = consulta.query([Gesto::TrocarConteudo.codigo()])?;
-    let mut existe = transacao.prepare("SELECT 1 FROM item WHERE ordem = ?1")?;
-    let mut lembrados = HashSet::new();
-    while let Some(troca) = trocas.next()? {
-        let mudancas: Vec<u8> = troca.get(0)?;
-        for linha in changeset::ler(&mudancas)? {
-            if linha.tabela == "item" && existe.exists([linha.valor(0)])? {
-                lembrados.extend(linha.impressoes(IMPRESSAO_DO_ITEM));
+    let mut transitions = query.query([OperationKind::ReplaceContent.code()])?;
+    let mut exists = transaction.prepare("SELECT 1 FROM item WHERE ordem = ?1")?;
+    let mut remembered = HashSet::new();
+    while let Some(swap) = transitions.next()? {
+        let changes: Vec<u8> = swap.get(0)?;
+        for row in changeset::read(&changes)? {
+            if row.table == "item" && exists.exists([row.value(0)])? {
+                remembered.extend(row.fingerprints(ITEM_FINGERPRINT_COLUMN));
             }
         }
     }
-    Ok(lembrados)
+    Ok(remembered)
 }
 
-fn esquecer_como_desfazer(transacao: &Transaction<'_>, limite: i64) -> Result<(), Erro> {
-    transacao.execute(
+fn forget_how_to_undo(transaction: &Transaction<'_>, limit: i64) -> Result<(), Error> {
+    transaction.execute(
         "UPDATE operacao SET mudancas = NULL WHERE em <= ?1 AND mudancas IS NOT NULL",
-        [limite],
+        [limit],
     )?;
     Ok(())
 }

@@ -4,49 +4,52 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
-use rookery_store::{Autor, Biblioteca, Efeito, Erro, Leitor, Quais, Regra, consertar, restaurar};
+use common::{add_text, files, folder, image, open, text};
+use rookery_store::{
+    Author, Effect, Error, Library, Reader, Rule, ThumbnailScope, repair, restore,
+};
 use rusqlite::Connection;
 
-const VERSAO_1: &str = include_str!("../src/migrations/1.sql");
+const VERSION_1: &str = include_str!("../src/migrations/1.sql");
 
-fn fotografia(pasta: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    arquivos(pasta)
+fn snapshot(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    files(folder)
         .into_iter()
-        .filter(|caminho| {
-            let nome = caminho.to_string_lossy();
-            !nome.ends_with(".lock") && !nome.ends_with("-shm") && !nome.ends_with("-wal")
+        .filter(|path| {
+            let name = path.to_string_lossy();
+            !name.ends_with(".lock") && !name.ends_with("-shm") && !name.ends_with("-wal")
         })
-        .map(|caminho| {
+        .map(|path| {
             (
-                caminho.clone(),
-                fs::read(caminho).expect("o teste prepara o que precisa"),
+                path.clone(),
+                fs::read(path).expect("o teste prepara o que precisa"),
             )
         })
         .collect()
 }
 
-fn nomes(pasta: &Path) -> Vec<PathBuf> {
-    fotografia(pasta).into_keys().collect()
+fn names(folder: &Path) -> Vec<PathBuf> {
+    snapshot(folder).into_keys().collect()
 }
 
-fn simulada(raiz: &Path) -> Biblioteca {
-    abrir(raiz).com_efeito(Efeito::Simular)
+fn dry_run(root: &Path) -> Library {
+    open(root).with_effect(Effect::DryRun)
 }
 
-fn versao_1(raiz: &Path, nomes: &[&str]) {
-    let conexao = Connection::open(raiz.join("rookery.db")).expect("o teste prepara o que precisa");
-    if !conexao
+fn version_1_library(root: &Path, names: &[&str]) {
+    let connection =
+        Connection::open(root.join("rookery.db")).expect("o teste prepara o que precisa");
+    if !connection
         .table_exists(None, "versao")
         .expect("o teste prepara o que precisa")
     {
-        conexao
-            .execute_batch(VERSAO_1)
+        connection
+            .execute_batch(VERSION_1)
             .expect("o teste prepara o que precisa");
-        conexao
+        connection
             .execute("INSERT INTO versao VALUES (1, 1)", [])
             .expect("o teste prepara o que precisa");
-        Connection::open(raiz.join("miniaturas.db"))
+        Connection::open(root.join("miniaturas.db"))
             .expect("o teste prepara o que precisa")
             .execute_batch(
                 "CREATE TABLE miniatura (
@@ -56,195 +59,195 @@ fn versao_1(raiz: &Path, nomes: &[&str]) {
             )
             .expect("o teste prepara o que precisa");
     }
-    for nome in nomes {
-        let impressao = *blake3::hash(nome.as_bytes()).as_bytes();
-        let escrita = blake3::hash(nome.as_bytes()).to_hex().to_string();
-        let subpasta = raiz.join("originais").join(&escrita[..2]);
-        fs::create_dir_all(&subpasta).expect("o teste prepara o que precisa");
-        texto(&subpasta, &format!("{escrita}.txt"), nome);
-        conexao
+    for name in names {
+        let fingerprint = *blake3::hash(name.as_bytes()).as_bytes();
+        let json = blake3::hash(name.as_bytes()).to_hex().to_string();
+        let subfolder = root.join("originais").join(&json[..2]);
+        fs::create_dir_all(&subfolder).expect("o teste prepara o que precisa");
+        text(&subfolder, &format!("{json}.txt"), name);
+        connection
             .execute(
                 "INSERT INTO conteudo VALUES (?1, 'txt', ?2, 0, 0, 0)",
-                rusqlite::params![impressao, nome.len()],
+                rusqlite::params![fingerprint, name.len()],
             )
             .expect("o teste prepara o que precisa");
-        conexao
+        connection
             .execute(
                 "INSERT INTO item (id, impressao, nome, origem, guardado_em)
                  VALUES (randomblob(16), ?1, ?2, 'antigo', 1)",
-                rusqlite::params![impressao, nome],
+                rusqlite::params![fingerprint, name],
             )
             .expect("o teste prepara o que precisa");
     }
 }
 
-fn versao(caminho: &Path) -> u32 {
-    Connection::open(caminho)
+fn version(path: &Path) -> u32 {
+    Connection::open(path)
         .expect("o teste prepara o que precisa")
-        .query_row("SELECT atual FROM versao", [], |linha| linha.get(0))
+        .query_row("SELECT atual FROM versao", [], |row| row.get(0))
         .expect("o teste prepara o que precisa")
 }
 
 #[test]
-fn simular_a_copia_do_dia_nao_grava_nada() {
-    let dentro = pasta();
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    let biblioteca = simulada(dentro.path());
-    let antes = nomes(dentro.path());
-    biblioteca.copiar_o_dia().unwrap();
-    assert_eq!(nomes(dentro.path()), antes);
+fn dry_run_of_the_daily_backup_writes_nothing() {
+    let inside = folder();
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    let library = dry_run(inside.path());
+    let before = names(inside.path());
+    library.back_up_today().unwrap();
+    assert_eq!(names(inside.path()), before);
 }
 
 #[test]
-fn simular_as_miniaturas_diz_o_mesmo_numero_que_refazer() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca
-        .guardar(&imagem(fora.path(), "boa.png", [1, 2, 3]))
+fn dry_run_of_thumbnails_gives_the_same_number_as_rebuilding() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    library
+        .add(&image(outside.path(), "boa.png", [1, 2, 3]))
         .unwrap();
-    biblioteca
-        .guardar(&texto(fora.path(), "quebrada.jpg", "não é imagem"))
+    library
+        .add(&text(outside.path(), "quebrada.jpg", "não é imagem"))
         .unwrap();
-    let plano = simulada(dentro.path())
-        .refazer_miniaturas(Quais::Todas, &|_, _| {})
+    let plan = dry_run(inside.path())
+        .rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})
         .unwrap();
-    let feito = biblioteca
-        .refazer_miniaturas(Quais::Todas, &|_, _| {})
+    let done = library
+        .rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})
         .unwrap();
-    assert_eq!(plano, feito);
+    assert_eq!(plan, done);
 }
 
 #[test]
-fn simular_guardar_diz_o_mesmo_quando_o_original_repetido_sumiu() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca
-        .guardar(&texto(fora.path(), "a.jpg", "a mesma foto"))
+fn dry_run_of_add_says_the_same_when_the_duplicate_original_is_gone() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = library
+        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
         .unwrap()
         .item();
-    fs::remove_file(biblioteca.original(item).unwrap()).unwrap();
-    let outra = texto(fora.path(), "a.jpeg", "a mesma foto");
-    let plano = simulada(dentro.path()).guardar(&outra);
-    let feito = biblioteca.guardar(&outra);
-    assert_eq!(plano.is_ok(), feito.is_ok(), "{plano:?} {feito:?}");
+    fs::remove_file(library.original_path(item).unwrap()).unwrap();
+    let other = text(outside.path(), "a.jpeg", "a mesma foto");
+    let plan = dry_run(inside.path()).add(&other);
+    let done = library.add(&other);
+    assert_eq!(plan.is_ok(), done.is_ok(), "{plan:?} {done:?}");
 }
 
 #[test]
-fn simular_restaurar_e_consertar_nao_cria_nem_muda_arquivo() {
-    let (fora, dentro) = (pasta(), pasta());
-    let copia = fora.path().join("copia");
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    biblioteca.copiar_tudo(&copia, &|_, _| {}).unwrap();
-    drop(biblioteca);
-    texto(&dentro.path().join("originais"), "largado.txt", "perdido");
-    let antes = fotografia(dentro.path());
-    restaurar(dentro.path(), &copia, Efeito::Simular, &|_, _| {}).unwrap();
-    consertar(
-        dentro.path(),
-        Autor::manutencao("teste"),
-        Efeito::Simular,
+fn dry_run_of_restore_and_repair_creates_and_changes_no_file() {
+    let (outside, inside) = (folder(), folder());
+    let backup = outside.path().join("copia");
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    library.back_up_to(&backup, &|_, _| {}).unwrap();
+    drop(library);
+    text(&inside.path().join("originais"), "largado.txt", "perdido");
+    let before = snapshot(inside.path());
+    restore(inside.path(), &backup, Effect::DryRun, &|_, _| {}).unwrap();
+    repair(
+        inside.path(),
+        Author::maintenance("teste"),
+        Effect::DryRun,
         &|_, _| {},
     )
     .unwrap();
-    assert!(fotografia(dentro.path()) == antes);
+    assert!(snapshot(inside.path()) == before);
 }
 
 #[test]
-fn simular_em_uma_biblioteca_antiga_nao_muda_o_formato() {
-    let dentro = pasta();
-    versao_1(dentro.path(), &["um"]);
-    let resposta = Biblioteca::abrir(dentro.path(), Autor::manutencao("teste"))
-        .map(|b| b.com_efeito(Efeito::Simular));
-    drop(resposta);
-    assert_eq!(versao(&dentro.path().join("rookery.db")), 1);
+fn dry_run_on_an_old_library_does_not_change_the_format() {
+    let inside = folder();
+    version_1_library(inside.path(), &["um"]);
+    let reply = Library::open(inside.path(), Author::maintenance("teste"))
+        .map(|b| b.with_effect(Effect::DryRun));
+    drop(reply);
+    assert_eq!(version(&inside.path().join("rookery.db")), 1);
 }
 
 #[test]
-fn versao_1_migra_guarda_a_copia_e_deixa_tudo_em_ordem() {
-    let dentro = pasta();
-    versao_1(dentro.path(), &["Pássaro azul", "gato"]);
+fn version_1_migrates_keeps_a_backup_and_leaves_everything_in_order() {
+    let inside = folder();
+    version_1_library(inside.path(), &["Pássaro azul", "gato"]);
     assert!(matches!(
-        Leitor::abrir(dentro.path()).map(drop),
-        Err(Erro::FormatoAntigo { biblioteca: 1 })
+        Reader::open(inside.path()).map(drop),
+        Err(Error::OutdatedFormat { library: 1 })
     ));
-    let biblioteca = abrir(dentro.path());
-    let leitor = biblioteca.leitor().unwrap();
-    let achados = leitor
-        .contar(&rookery_store::Consulta::default().com(Regra::Texto("passaro".into())))
+    let library = open(inside.path());
+    let reader = library.reader().unwrap();
+    let matches = reader
+        .count(&rookery_store::Query::default().with(Rule::Text("passaro".into())))
         .unwrap();
-    assert_eq!((leitor.quantos().unwrap(), achados), (2, 1));
-    assert_eq!(versao(&dentro.path().join("copias/rookery-v1.db")), 1);
-    drop((biblioteca, leitor));
-    let exame =
-        rookery_store::examinar(dentro.path(), rookery_store::Rigor::Completo, &|_, _| {}).unwrap();
-    assert!(exame.tudo_bem(), "{:?}", exame.problemas);
+    assert_eq!((reader.total().unwrap(), matches), (2, 1));
+    assert_eq!(version(&inside.path().join("copias/rookery-v1.db")), 1);
+    drop((library, reader));
+    let report =
+        rookery_store::check(inside.path(), rookery_store::CheckDepth::Full, &|_, _| {}).unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
 }
 
 #[test]
-fn a_copia_antes_de_migrar_tem_o_que_a_biblioteca_tinha_na_hora() {
-    let dentro = pasta();
-    let banco = dentro.path().join("rookery.db");
-    versao_1(dentro.path(), &["um"]);
-    Connection::open(&banco)
+fn the_backup_taken_before_migrating_has_what_the_library_had_then() {
+    let inside = folder();
+    let database = inside.path().join("rookery.db");
+    version_1_library(inside.path(), &["um"]);
+    Connection::open(&database)
         .unwrap()
         .execute_batch("CREATE TABLE app (atrapalha)")
         .unwrap();
     for _ in 0..3 {
-        assert!(Biblioteca::abrir(dentro.path(), Autor::tela("teste")).is_err());
+        assert!(Library::open(inside.path(), Author::screen("teste")).is_err());
     }
-    let copias = || common::arquivos(&dentro.path().join("copias"));
-    assert_eq!(copias().len(), 1, "tentar de novo não repete a mesma cópia");
-    assert_eq!(versao(&banco), 1);
-    Connection::open(&banco)
+    let backups = || common::files(&inside.path().join("copias"));
+    assert_eq!(
+        backups().len(),
+        1,
+        "tentar de novo não repete a mesma cópia"
+    );
+    assert_eq!(version(&database), 1);
+    Connection::open(&database)
         .unwrap()
         .execute_batch("DROP TABLE app")
         .unwrap();
-    versao_1(dentro.path(), &["dois", "três"]);
-    abrir(dentro.path());
-    let mut guardados: Vec<u32> = copias()
+    version_1_library(inside.path(), &["dois", "três"]);
+    open(inside.path());
+    let mut added_items: Vec<u32> = backups()
         .iter()
-        .map(|copia| {
-            Connection::open(copia)
+        .map(|backup| {
+            Connection::open(backup)
                 .unwrap()
-                .query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))
+                .query_row("SELECT count(*) FROM item", [], |row| row.get(0))
                 .unwrap()
         })
         .collect();
-    guardados.sort_unstable();
-    assert_eq!(guardados, [1, 3], "a cópia de cada tentativa fica");
+    added_items.sort_unstable();
+    assert_eq!(added_items, [1, 3], "a cópia de cada tentativa fica");
 }
 
 #[test]
-fn app_antigo_nao_grava_em_biblioteca_nova_demais_que_mudou_com_ele_aberto() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
-    let origem = texto(fora.path(), "b.txt", "dois");
-    Connection::open(dentro.path().join("rookery.db"))
+fn an_old_app_does_not_write_to_a_library_that_became_too_new_while_it_was_open() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "um");
+    let source = text(outside.path(), "b.txt", "dois");
+    Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute_batch("UPDATE versao SET atual = 9, minima = 9")
         .unwrap();
-    let antes = nomes(dentro.path());
-    assert!(biblioteca.renomear(item, "x").is_err());
-    assert!(biblioteca.desfazer().is_err());
-    assert!(biblioteca.guardar_dado("a", b"b").is_err());
-    assert!(
-        biblioteca
-            .esvaziar_lixeira(std::time::Duration::ZERO)
-            .is_err()
-    );
-    assert!(biblioteca.refazer_busca().is_err());
-    assert!(biblioteca.guardar(&origem).is_err());
-    assert!(Biblioteca::abrir(dentro.path(), Autor::tela("teste")).is_err());
-    assert_eq!(nomes(dentro.path()), antes);
+    let before = names(inside.path());
+    assert!(library.rename(item, "x").is_err());
+    assert!(library.undo().is_err());
+    assert!(library.set_data("a", b"b").is_err());
+    assert!(library.empty_trash(std::time::Duration::ZERO).is_err());
+    assert!(library.rebuild_text_index().is_err());
+    assert!(library.add(&source).is_err());
+    assert!(Library::open(inside.path(), Author::screen("teste")).is_err());
+    assert_eq!(names(inside.path()), before);
 }
 
 #[test]
-fn ler_continua_funcionando_quando_o_banco_de_miniaturas_foi_apagado() {
-    let dentro = pasta();
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    fs::remove_file(dentro.path().join("miniaturas.db")).unwrap();
-    let resposta = Leitor::abrir(dentro.path()).map(|leitor| leitor.quantos().unwrap());
-    assert!(matches!(resposta, Ok(1)), "{resposta:?}");
+fn reading_still_works_when_the_thumbnail_database_was_deleted() {
+    let inside = folder();
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    fs::remove_file(inside.path().join("miniaturas.db")).unwrap();
+    let reply = Reader::open(inside.path()).map(|reader| reader.total().unwrap());
+    assert!(matches!(reply, Ok(1)), "{reply:?}");
 }

@@ -3,9 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{Rgb, RgbImage};
-use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Ponto, Regra, Tipo};
+use rookery_store::{Author, FileKind, Library, Query, Rating, Rule, Spot};
 
-const CORES: [(&str, [u8; 3]); 4] = [
+const COLORS: [(&str, [u8; 3]); 4] = [
     ("gralha.png", [40, 60, 90]),
     ("araucaria.png", [60, 110, 60]),
     ("tuiuiu.png", [200, 60, 50]),
@@ -13,63 +13,63 @@ const CORES: [(&str, [u8; 3]); 4] = [
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let destino = std::env::args().nth(1).ok_or("diga a pasta de destino")?;
-    let destino = Path::new(&destino);
-    if destino.exists() {
+    let destination = std::env::args().nth(1).ok_or("diga a pasta de destino")?;
+    let destination = Path::new(&destination);
+    if destination.exists() {
         return Err("a pasta de destino já existe".into());
     }
-    let oficina = destino.with_extension("oficina");
-    fs::create_dir(&oficina)?;
-    let montagem = montar(destino, &oficina);
-    fs::remove_dir_all(&oficina)?;
-    montagem
+    let workshop = destination.with_extension("oficina");
+    fs::create_dir(&workshop)?;
+    let assembled = build(destination, &workshop);
+    fs::remove_dir_all(&workshop)?;
+    assembled
 }
 
-fn montar(destino: &Path, oficina: &Path) -> Result<(), Box<dyn Error>> {
-    let mut biblioteca = Biblioteca::abrir_ou_criar(destino, Autor::tela("exemplar"))?;
-    let mut itens = Vec::new();
-    for (nome, cor) in CORES {
-        itens.push(biblioteca.guardar(&foto(oficina, nome, cor)?)?.item());
+fn build(destination: &Path, workshop: &Path) -> Result<(), Box<dyn Error>> {
+    let mut library = Library::open_or_create(destination, Author::screen("exemplar"))?;
+    let mut items = Vec::new();
+    for (name, color) in COLORS {
+        items.push(library.add(&photo(workshop, name, color)?)?.item());
     }
-    let nota = escrever(oficina, "nota.txt", "A gralha guarda o pinhão.")?;
-    itens.push(biblioteca.guardar(&nota)?.item());
-    let nova = escrever(
-        oficina,
+    let note = write(workshop, "nota.txt", "A gralha guarda o pinhão.")?;
+    items.push(library.add(&note)?.item());
+    let new = write(
+        workshop,
         "nota.txt",
         "A gralha guarda o pinhão e esquece onde.",
     )?;
-    let nova = Biblioteca::preparar(destino, &nova)?;
-    biblioteca.trocar_conteudo(itens[4], &nova)?;
+    let new = Library::prepare(destination, &new)?;
+    library.replace_content(items[4], &new)?;
 
-    let aves = biblioteca.criar_pasta("Aves", None)?;
-    let azuis = biblioteca.criar_pasta("Azuis", Some(aves))?;
-    biblioteca.por_na_pasta(&itens[..1], azuis)?;
-    biblioteca.por_na_pasta(&itens[2..3], aves)?;
-    biblioteca.etiquetar(&itens[..3], &["Paraná"])?;
-    biblioteca.etiquetar(&itens[..1], &["azul"])?;
-    biblioteca.avaliar(&itens[..2], Avaliacao::MAIOR)?;
-    biblioteca.anotar(itens[0], "Vista no alto da araucária")?;
-    biblioteca.dizer_de_onde_veio(itens[0], "https://exemplo.com/gralha")?;
-    let consulta = Consulta::default()
-        .com(Regra::Tipo(Tipo::Imagem))
-        .com(Regra::Etiqueta("Paraná".into()));
-    biblioteca.salvar_consulta("Imagens do Paraná", &consulta)?;
-    biblioteca.guardar_dado("largura", b"320")?;
-    biblioteca.mandar_para_lixeira(&itens[3..4])?;
-    biblioteca.renomear(itens[1], "pinheiro.png")?;
-    let ponto = Ponto::novo(0.5, 0.25).ok_or("o ponto está dentro da imagem")?;
-    biblioteca.criar_anotacao(itens[0], ponto, "O bico é azul")?;
+    let birds = library.create_folder("Aves", None)?;
+    let blues = library.create_folder("Azuis", Some(birds))?;
+    library.add_to_folder(&items[..1], blues)?;
+    library.add_to_folder(&items[2..3], birds)?;
+    library.add_tags(&items[..3], &["Paraná"])?;
+    library.add_tags(&items[..1], &["azul"])?;
+    library.set_rating(&items[..2], Rating::MAX)?;
+    library.set_note(items[0], "Vista no alto da araucária")?;
+    library.set_source_url(items[0], "https://exemplo.com/gralha")?;
+    let query = Query::default()
+        .with(Rule::FileKind(FileKind::Image))
+        .with(Rule::Tag("Paraná".into()));
+    library.save_query("Imagens do Paraná", &query)?;
+    library.set_data("largura", b"320")?;
+    library.move_to_trash(&items[3..4])?;
+    library.rename(items[1], "pinheiro.png")?;
+    let point = Spot::new(0.5, 0.25).ok_or("o ponto está dentro da imagem")?;
+    library.create_annotation(items[0], point, "O bico é azul")?;
     Ok(())
 }
 
-fn foto(oficina: &Path, nome: &str, cor: [u8; 3]) -> Result<PathBuf, Box<dyn Error>> {
-    let caminho = oficina.join(nome);
-    RgbImage::from_pixel(96, 64, Rgb(cor)).save(&caminho)?;
-    Ok(caminho)
+fn photo(workshop: &Path, name: &str, color: [u8; 3]) -> Result<PathBuf, Box<dyn Error>> {
+    let path = workshop.join(name);
+    RgbImage::from_pixel(96, 64, Rgb(color)).save(&path)?;
+    Ok(path)
 }
 
-fn escrever(oficina: &Path, nome: &str, conteudo: &str) -> Result<PathBuf, Box<dyn Error>> {
-    let caminho = oficina.join(nome);
-    fs::write(&caminho, conteudo)?;
-    Ok(caminho)
+fn write(workshop: &Path, name: &str, content: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let path = workshop.join(name);
+    fs::write(&path, content)?;
+    Ok(path)
 }

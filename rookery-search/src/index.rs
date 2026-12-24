@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use rookery_store::{Erro, ItemId};
+use rookery_store::{Error, ItemId};
 
 pub trait Indice {
     fn procurar(
@@ -43,11 +43,11 @@ pub enum Leitura {
 pub enum Falta {
     SemModelo,
     Parado(String),
-    Biblioteca(Erro),
+    Biblioteca(Error),
 }
 
-impl From<Erro> for Falta {
-    fn from(erro: Erro) -> Self {
+impl From<Error> for Falta {
+    fn from(erro: Error) -> Self {
         Self::Biblioteca(erro)
     }
 }

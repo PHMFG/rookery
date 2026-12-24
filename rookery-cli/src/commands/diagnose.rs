@@ -5,7 +5,7 @@ use rookery_cli::{
     Comando, Falha, Pedido, Resposta, contar, escrever_bytes, escrever_numero, tabela,
 };
 use rookery_report::{CrashReport, read_reports, user_folder};
-use rookery_store::{Leitor, Resumo, Rigor, Tipo, dia_escrito, em_uso, examinar};
+use rookery_store::{CheckDepth, FileKind, Reader, Summary, check, format_day, in_use};
 use serde_json::{Value, json};
 
 use crate::VERSAO;
@@ -25,16 +25,16 @@ pub(crate) const DIAGNOSE: Comando = Comando {
 
 fn diagnosticar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let pasta = pedido.biblioteca()?;
-    let aberta = em_uso(&pasta);
-    let resumo = Leitor::abrir(&pasta).and_then(|leitor| leitor.resumo());
-    let exame = examinar(&pasta, Rigor::Rapido, &|_, _| {});
+    let aberta = in_use(&pasta);
+    let resumo = Reader::open(&pasta).and_then(|leitor| leitor.summary());
+    let exame = check(&pasta, CheckDepth::Quick, &|_, _| {});
     let quedas = user_folder().map_or_else(Vec::new, |pasta| read_reports(&pasta));
     let quedas = &quedas[..quedas.len().min(QUEDAS_MOSTRADAS)];
     let macos = versao_do_macos();
     let (problemas, conferencia) = match &exame {
         Ok(exame) => {
-            let grupos = agrupar(&exame.problemas);
-            let texto = if exame.tudo_bem() {
+            let grupos = agrupar(&exame.problems);
+            let texto = if exame.is_ok() {
                 "tudo bem".to_owned()
             } else {
                 format!("problemas\n{}", escrever(&grupos))
@@ -72,23 +72,23 @@ fn diagnosticar(pedido: &Pedido) -> Result<Resposta, Falha> {
     ))
 }
 
-fn codigo(erro: &rookery_store::Erro) -> &'static str {
-    use rookery_store::Erro;
+fn codigo(erro: &rookery_store::Error) -> &'static str {
+    use rookery_store::Error;
     match erro {
-        Erro::Banco(_) => "database",
-        Erro::Arquivo { .. } => "file",
-        Erro::AppAntigo { .. } => "app_too_old",
-        Erro::FormatoAntigo { .. } => "old_format",
-        Erro::BibliotecaNaoEncontrada { .. } => "library_not_found",
-        Erro::BibliotecaEmUso => "library_in_use",
-        Erro::DiscoCheio { .. } => "disk_full",
+        Error::Database(_) => "database",
+        Error::File { .. } => "file",
+        Error::AppTooOld { .. } => "app_too_old",
+        Error::OutdatedFormat { .. } => "old_format",
+        Error::LibraryNotFound { .. } => "library_not_found",
+        Error::LibraryInUse => "library_in_use",
+        Error::DiskFull { .. } => "disk_full",
         _ => "other",
     }
 }
 
-fn linhas(resumo: &Resumo, aberta: bool) -> Vec<(&'static str, String)> {
+fn linhas(resumo: &Summary, aberta: bool) -> Vec<(&'static str, String)> {
     let tipos: Vec<String> = resumo
-        .por_tipo
+        .by_kind
         .iter()
         .map(|(tipo, quantos)| format!("{} {}", escrever_numero(*quantos), nome(*tipo)))
         .collect();
@@ -97,43 +97,43 @@ fn linhas(resumo: &Resumo, aberta: bool) -> Vec<(&'static str, String)> {
             "Formato",
             format!(
                 "{} (mínimo {})",
-                resumo.formato.atual, resumo.formato.minimo
+                resumo.format.current, resumo.format.minimum
             ),
         ),
-        ("Itens", escrever_numero(resumo.itens)),
+        ("Itens", escrever_numero(resumo.items)),
         ("Tipos", tipos.join(", ")),
-        ("Lixeira", escrever_numero(resumo.na_lixeira)),
+        ("Lixeira", escrever_numero(resumo.trashed)),
         (
             "Organização",
             format!(
                 "{} e {}",
-                contar(resumo.pastas, "pasta", "pastas"),
-                contar(resumo.etiquetas, "etiqueta", "etiquetas")
+                contar(resumo.folders, "pasta", "pastas"),
+                contar(resumo.tags, "etiqueta", "etiquetas")
             ),
         ),
         (
             "Arquivos",
             format!(
                 "{}, {}",
-                escrever_numero(resumo.originais),
+                escrever_numero(resumo.originals),
                 escrever_bytes(resumo.bytes)
             ),
         ),
-        ("Banco", escrever_bytes(resumo.bytes_do_banco)),
-        ("Miniaturas", escrever_bytes(resumo.bytes_das_miniaturas)),
+        ("Banco", escrever_bytes(resumo.database_bytes)),
+        ("Miniaturas", escrever_bytes(resumo.thumbnail_bytes)),
         ("Aberta", if aberta { "sim" } else { "não" }.to_owned()),
     ]
 }
 
-const fn nome(tipo: Tipo) -> &'static str {
+const fn nome(tipo: FileKind) -> &'static str {
     match tipo {
-        Tipo::Imagem => "imagens",
-        Tipo::Video => "vídeos",
-        Tipo::Audio => "áudios",
-        Tipo::Fonte => "fontes",
-        Tipo::Modelo3d => "modelos 3D",
-        Tipo::Documento => "documentos",
-        Tipo::Outro => "outros",
+        FileKind::Image => "imagens",
+        FileKind::Video => "vídeos",
+        FileKind::Audio => "áudios",
+        FileKind::Font => "fontes",
+        FileKind::Model3d => "modelos 3D",
+        FileKind::Document => "documentos",
+        FileKind::Other => "outros",
     }
 }
 
@@ -154,7 +154,7 @@ fn escrever_quedas(quedas: &[CrashReport]) -> String {
                 "{} {} em {}, {}:{}\n    {}",
                 queda.app,
                 queda.version,
-                dia_escrito(queda.at).unwrap_or_default(),
+                format_day(queda.at).unwrap_or_default(),
                 queda.file,
                 queda.line,
                 funcoes.join("\n    ")
@@ -168,26 +168,26 @@ fn queda_em_json(queda: &CrashReport) -> Value {
     json!({
         "app": queda.app,
         "version": queda.version,
-        "day": dia_escrito(queda.at).unwrap_or_default(),
+        "day": format_day(queda.at).unwrap_or_default(),
         "file": queda.file,
         "line": queda.line,
         "functions": queda.functions,
     })
 }
 
-fn resumo_em_json(resumo: &Resumo) -> Value {
+fn resumo_em_json(resumo: &Summary) -> Value {
     json!({
-        "format": { "current": resumo.formato.atual, "minimum": resumo.formato.minimo },
-        "items": resumo.itens,
-        "in_trash": resumo.na_lixeira,
-        "folders": resumo.pastas,
-        "tags": resumo.etiquetas,
-        "files": resumo.originais,
+        "format": { "current": resumo.format.current, "minimum": resumo.format.minimum },
+        "items": resumo.items,
+        "in_trash": resumo.trashed,
+        "folders": resumo.folders,
+        "tags": resumo.tags,
+        "files": resumo.originals,
         "bytes": resumo.bytes,
-        "database_bytes": resumo.bytes_do_banco,
-        "thumbnail_bytes": resumo.bytes_das_miniaturas,
+        "database_bytes": resumo.database_bytes,
+        "thumbnail_bytes": resumo.thumbnail_bytes,
         "types": resumo
-            .por_tipo
+            .by_kind
             .iter()
             .map(|(tipo, quantos)| json!({ "type": tipo, "count": quantos }))
             .collect::<Vec<_>>(),

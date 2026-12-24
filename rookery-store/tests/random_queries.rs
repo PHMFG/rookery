@@ -2,14 +2,14 @@ mod common;
 
 use std::collections::{BTreeSet, HashMap};
 
-use common::{abrir, guardar_texto, pasta, texto};
+use common::{add_text, folder, open, text};
 use rookery_store::{
-    Anotacao, Avaliacao, Biblioteca, Consulta, Ficha, ItemId, Juncao, Leitor, Lugar, Ordenacao,
-    PastaId, Ponto, Regra, Tipo, simplificar,
+    Annotation, Combine, FileKind, FolderId, ItemDetails, ItemId, Library, Place, Query, Rating,
+    Reader, Rule, SortOrder, Spot, fold_text,
 };
 use rusqlite::Connection;
 
-const PEDACOS: [&str; 34] = [
+const PIECES: [&str; 34] = [
     "a",
     "ab",
     "abc",
@@ -45,281 +45,295 @@ const PEDACOS: [&str; 34] = [
     "col:um",
     "  ",
 ];
-const ETIQUETAS: [&str; 6] = ["Céu", "ceu", "mar aberto", "🐱", "50%", "a\"b"];
-const EXTENSOES: [&str; 5] = ["txt", "jpg", "mp4", "", "GLB"];
+const TAGS: [&str; 6] = ["Céu", "ceu", "mar aberto", "🐱", "50%", "a\"b"];
+const EXTENSIONS: [&str; 5] = ["txt", "jpg", "mp4", "", "GLB"];
 
-struct Acaso(u64);
+struct RandomSource(u64);
 
-impl Acaso {
-    fn ate(&mut self, fim: usize) -> usize {
+impl RandomSource {
+    fn below(&mut self, end: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 >> 11) as usize % fim
+        (self.0 >> 11) as usize % end
     }
 
-    fn frase(&mut self, pedacos: usize) -> String {
-        (0..1 + self.ate(pedacos))
+    fn phrase(&mut self, pieces: usize) -> String {
+        (0..1 + self.below(pieces))
             .map(|_| {
-                let espaco = if self.ate(2) == 0 { " " } else { "" };
-                format!("{}{espaco}", PEDACOS[self.ate(PEDACOS.len())])
+                let space = if self.below(2) == 0 { " " } else { "" };
+                format!("{}{space}", PIECES[self.below(PIECES.len())])
             })
             .collect()
     }
 
-    fn regra(&mut self, pastas: &[PastaId], fundo: usize) -> Regra {
-        let varias = |acaso: &mut Self| {
-            (0..acaso.ate(4))
-                .map(|_| acaso.regra(pastas, fundo - 1))
+    fn rule(&mut self, folders: &[FolderId], depth: usize) -> Rule {
+        let several = |random: &mut Self| {
+            (0..random.below(4))
+                .map(|_| random.rule(folders, depth - 1))
                 .collect()
         };
-        match self.ate(if fundo == 0 { 13 } else { 19 }) {
-            0 | 1 => Regra::Texto(self.frase(3)),
-            2 => Regra::Frase(self.frase(3)),
-            3 => Regra::Tipo(Tipo::TODOS[self.ate(7)]),
-            4 => Regra::Formato(EXTENSOES[self.ate(5)].to_owned()),
+        match self.below(if depth == 0 { 13 } else { 19 }) {
+            0 | 1 => Rule::Text(self.phrase(3)),
+            2 => Rule::Phrase(self.phrase(3)),
+            3 => Rule::FileKind(FileKind::ALL[self.below(7)]),
+            4 => Rule::Format(EXTENSIONS[self.below(5)].to_owned()),
             5 => {
-                let nome = ETIQUETAS[self.ate(6)].to_owned();
-                if self.ate(2) == 0 {
-                    Regra::Etiqueta(nome)
+                let name = TAGS[self.below(6)].to_owned();
+                if self.below(2) == 0 {
+                    Rule::Tag(name)
                 } else {
-                    Regra::EtiquetaSemAcento(nome)
+                    Rule::TagIgnoringAccents(name)
                 }
             }
-            6 => Regra::SemEtiqueta,
-            7 => Regra::Pasta(pastas[self.ate(pastas.len())]),
-            8 => Regra::SemPasta,
-            9 => Regra::AvaliacaoMinima(
-                Avaliacao::nova(self.ate(6) as u8).expect("o teste prepara o que precisa"),
+            6 => Rule::Untagged,
+            7 => Rule::Folder(folders[self.below(folders.len())]),
+            8 => Rule::Unfiled,
+            9 => Rule::MinRating(
+                Rating::new(self.below(6) as u8).expect("o teste prepara o que precisa"),
             ),
-            10 => Regra::BytesDesde([0, 2, 5, u64::MAX][self.ate(4)]),
-            11 => Regra::BytesAte([0, 2, 5, u64::MAX][self.ate(4)]),
-            12 => Regra::GuardadoAte(i64::MAX),
-            13..=15 => Regra::Nao(Box::new(self.regra(pastas, fundo - 1))),
-            16 => Regra::Todas(varias(self)),
-            _ => Regra::Alguma(varias(self)),
+            10 => Rule::BytesAtLeast([0, 2, 5, u64::MAX][self.below(4)]),
+            11 => Rule::BytesAtMost([0, 2, 5, u64::MAX][self.below(4)]),
+            12 => Rule::AddedUntil(i64::MAX),
+            13..=15 => Rule::Not(Box::new(self.rule(folders, depth - 1))),
+            16 => Rule::All(several(self)),
+            _ => Rule::Any(several(self)),
         }
     }
 }
 
-fn dentro_de(pasta: PastaId, alvo: PastaId, maes: &HashMap<PastaId, Option<PastaId>>) -> bool {
-    let mut atual = Some(pasta);
-    for _ in 0..=maes.len() {
-        match atual {
-            Some(presente) if presente == alvo => return maes.contains_key(&alvo),
-            Some(presente) => atual = maes.get(&presente).copied().flatten(),
+fn is_within(
+    folder: FolderId,
+    target: FolderId,
+    parents: &HashMap<FolderId, Option<FolderId>>,
+) -> bool {
+    let mut current = Some(folder);
+    for _ in 0..=parents.len() {
+        match current {
+            Some(present) if present == target => return parents.contains_key(&target),
+            Some(present) => current = parents.get(&present).copied().flatten(),
             None => return false,
         }
     }
     false
 }
 
-fn combina(regra: &Regra, ficha: &Ficha, maes: &HashMap<PastaId, Option<PastaId>>) -> bool {
-    let conteudo = simplificar(&format!(
+fn matches_rule(
+    rule: &Rule,
+    details: &ItemDetails,
+    parents: &HashMap<FolderId, Option<FolderId>>,
+) -> bool {
+    let content = fold_text(&format!(
         "{}\n{}\n{}",
-        ficha.nome,
-        ficha.nota,
-        ficha.etiquetas.join("\n")
+        details.name,
+        details.note,
+        details.tags.join("\n")
     ));
-    let tem = |trecho: &str| {
-        let na_anotacao = |anotacao: &Anotacao| simplificar(&anotacao.texto).contains(trecho);
-        conteudo.contains(trecho) || ficha.anotacoes.iter().any(na_anotacao)
+    let has = |fragment: &str| {
+        let in_annotation =
+            |annotation: &Annotation| fold_text(&annotation.text).contains(fragment);
+        content.contains(fragment) || details.annotations.iter().any(in_annotation)
     };
-    match regra {
-        Regra::Texto(texto) => simplificar(texto).split_whitespace().all(tem),
-        Regra::Frase(frase) => tem(&simplificar(frase)),
-        Regra::Tipo(tipo) => ficha.tipo == *tipo,
-        Regra::Formato(formato) => ficha.formato == formato.to_lowercase(),
-        Regra::Etiqueta(nome) => ficha
-            .etiquetas
+    match rule {
+        Rule::Text(text) => fold_text(text).split_whitespace().all(has),
+        Rule::Phrase(phrase) => has(&fold_text(phrase)),
+        Rule::FileKind(kind) => details.kind == *kind,
+        Rule::Format(format) => details.format == format.to_lowercase(),
+        Rule::Tag(name) => details
+            .tags
             .iter()
-            .any(|etiqueta| etiqueta.to_lowercase() == nome.to_lowercase()),
-        Regra::EtiquetaSemAcento(nome) => ficha
-            .etiquetas
+            .any(|tag| tag.to_lowercase() == name.to_lowercase()),
+        Rule::TagIgnoringAccents(name) => details
+            .tags
             .iter()
-            .any(|etiqueta| simplificar(etiqueta) == simplificar(nome)),
-        Regra::SemEtiqueta => ficha.etiquetas.is_empty(),
-        Regra::Pasta(alvo) => ficha
-            .pastas
+            .any(|tag| fold_text(tag) == fold_text(name)),
+        Rule::Untagged => details.tags.is_empty(),
+        Rule::Folder(target) => details
+            .folders
             .iter()
-            .any(|pasta| dentro_de(*pasta, *alvo, maes)),
-        Regra::SemPasta => ficha.pastas.is_empty(),
-        Regra::AvaliacaoMinima(minima) => ficha.avaliacao >= *minima,
-        Regra::BytesDesde(bytes) => ficha.bytes >= *bytes,
-        Regra::BytesAte(bytes) => ficha.bytes <= *bytes,
-        Regra::GuardadoDesde(quando) => ficha.guardado_em >= *quando,
-        Regra::GuardadoAte(quando) => ficha.guardado_em <= *quando,
-        Regra::Nao(regra) => !combina(regra, ficha, maes),
-        Regra::Todas(regras) => regras.iter().all(|regra| combina(regra, ficha, maes)),
-        Regra::Alguma(regras) => regras.iter().any(|regra| combina(regra, ficha, maes)),
-        Regra::PertoDaCor(_) => true,
+            .any(|folder| is_within(*folder, *target, parents)),
+        Rule::Unfiled => details.folders.is_empty(),
+        Rule::MinRating(minimum) => details.rating >= *minimum,
+        Rule::BytesAtLeast(bytes) => details.bytes >= *bytes,
+        Rule::BytesAtMost(bytes) => details.bytes <= *bytes,
+        Rule::AddedSince(when) => details.added_at >= *when,
+        Rule::AddedUntil(when) => details.added_at <= *when,
+        Rule::Not(rule) => !matches_rule(rule, details, parents),
+        Rule::All(rules) => rules
+            .iter()
+            .all(|rule| matches_rule(rule, details, parents)),
+        Rule::Any(rules) => rules
+            .iter()
+            .any(|rule| matches_rule(rule, details, parents)),
+        Rule::NearColor(_) => true,
     }
 }
 
-fn acervo(biblioteca: &mut Biblioteca, acaso: &mut Acaso) -> (Vec<ItemId>, Vec<PastaId>) {
-    let mut pastas: Vec<PastaId> = Vec::new();
-    for numero in 0..8 {
-        let mae = (numero > 1).then(|| pastas[acaso.ate(pastas.len())]);
-        pastas.push(
-            biblioteca
-                .criar_pasta(&format!("p{numero}"), mae)
+fn populate(library: &mut Library, random: &mut RandomSource) -> (Vec<ItemId>, Vec<FolderId>) {
+    let mut folders: Vec<FolderId> = Vec::new();
+    for number in 0..8 {
+        let parent = (number > 1).then(|| folders[random.below(folders.len())]);
+        folders.push(
+            library
+                .create_folder(&format!("p{number}"), parent)
                 .expect("o teste prepara o que precisa"),
         );
     }
-    let meio = Ponto::novo(0.5, 0.5).expect("o ponto cai na imagem");
-    let itens: Vec<ItemId> = (0..40)
-        .map(|numero| {
-            let extensao = EXTENSOES[acaso.ate(5)];
-            let item = guardar_texto(
-                biblioteca,
-                &format!("provisorio.{extensao}"),
-                &"x".repeat(numero % 7),
+    let middle = Spot::new(0.5, 0.5).expect("o ponto cai na imagem");
+    let items: Vec<ItemId> = (0..40)
+        .map(|number| {
+            let extension = EXTENSIONS[random.below(5)];
+            let item = add_text(
+                library,
+                &format!("provisorio.{extension}"),
+                &"x".repeat(number % 7),
             );
-            let nome = acaso.frase(5);
-            let _ = biblioteca.renomear(item, &nome);
-            if acaso.ate(2) == 0 {
-                biblioteca
-                    .anotar(item, &acaso.frase(5))
+            let name = random.phrase(5);
+            let _ = library.rename(item, &name);
+            if random.below(2) == 0 {
+                library
+                    .set_note(item, &random.phrase(5))
                     .expect("o teste prepara o que precisa");
             }
-            for _ in 0..acaso.ate(3) {
-                let _ = biblioteca.criar_anotacao(item, meio, &acaso.frase(4));
-                biblioteca
-                    .etiquetar(&[item], &[ETIQUETAS[acaso.ate(6)]])
+            for _ in 0..random.below(3) {
+                let _ = library.create_annotation(item, middle, &random.phrase(4));
+                library
+                    .add_tags(&[item], &[TAGS[random.below(6)]])
                     .expect("o teste prepara o que precisa");
-                biblioteca
-                    .por_na_pasta(&[item], pastas[acaso.ate(8)])
+                library
+                    .add_to_folder(&[item], folders[random.below(8)])
                     .expect("o teste prepara o que precisa");
             }
-            let estrelas =
-                Avaliacao::nova(acaso.ate(6) as u8).expect("o teste prepara o que precisa");
-            biblioteca
-                .avaliar(&[item], estrelas)
+            let stars = Rating::new(random.below(6) as u8).expect("o teste prepara o que precisa");
+            library
+                .set_rating(&[item], stars)
                 .expect("o teste prepara o que precisa");
             item
         })
         .collect();
-    let _ = biblioteca.apagar_pasta(pastas[acaso.ate(8)]);
-    biblioteca
-        .mandar_para_lixeira(&itens[..5])
+    let _ = library.delete_folder(folders[random.below(8)]);
+    library
+        .move_to_trash(&items[..5])
         .expect("o teste prepara o que precisa");
-    (itens, pastas)
+    (items, folders)
 }
 
 #[test]
-fn toda_consulta_responde_o_mesmo_que_olhar_item_por_item() {
-    std::thread::scope(|linhas| {
-        for semente in 1..=6_u64 {
-            linhas.spawn(move || {
-                let dentro = pasta();
-                let mut acaso = Acaso(semente.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-                let mut biblioteca = abrir(dentro.path());
-                let (itens, pastas) = acervo(&mut biblioteca, &mut acaso);
-                let leitor = biblioteca.leitor().unwrap();
-                let fichas: Vec<Ficha> = itens
+fn every_query_answers_the_same_as_looking_item_by_item() {
+    std::thread::scope(|rows| {
+        for seed in 1..=6_u64 {
+            rows.spawn(move || {
+                let inside = folder();
+                let mut random = RandomSource(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                let mut library = open(inside.path());
+                let (items, folders) = populate(&mut library, &mut random);
+                let reader = library.reader().unwrap();
+                let all_details: Vec<ItemDetails> = items
                     .iter()
-                    .map(|item| leitor.ficha(*item).unwrap())
+                    .map(|item| reader.details(*item).unwrap())
                     .collect();
-                let maes = leitor
-                    .pastas()
+                let parents = reader
+                    .folders()
                     .unwrap()
                     .iter()
-                    .map(|pasta| (pasta.id, pasta.mae))
+                    .map(|folder| (folder.id, folder.parent))
                     .collect();
-                let mut parciais = 0;
+                let mut partial = 0;
                 for _ in 0..2_500 {
-                    let juncao = [Juncao::Todas, Juncao::Qualquer][acaso.ate(2)];
-                    let lugar = [Lugar::Biblioteca, Lugar::Lixeira][usize::from(acaso.ate(5) == 0)];
-                    let regras: Vec<Regra> = (0..1 + acaso.ate(3))
-                        .map(|_| acaso.regra(&pastas, 3))
+                    let combine = [Combine::All, Combine::Any][random.below(2)];
+                    let place = [Place::Library, Place::Trash][usize::from(random.below(5) == 0)];
+                    let rules: Vec<Rule> = (0..1 + random.below(3))
+                        .map(|_| random.rule(&folders, 3))
                         .collect();
-                    let esperados: BTreeSet<[u8; 16]> = fichas
+                    let expected: BTreeSet<[u8; 16]> = all_details
                         .iter()
-                        .filter(|ficha| ficha.lixeira_em.is_some() == (lugar == Lugar::Lixeira))
-                        .filter(|ficha| match juncao {
-                            Juncao::Todas => regras.iter().all(|r| combina(r, ficha, &maes)),
-                            Juncao::Qualquer => regras.iter().any(|r| combina(r, ficha, &maes)),
+                        .filter(|details| details.trashed_at.is_some() == (place == Place::Trash))
+                        .filter(|details| match combine {
+                            Combine::All => {
+                                rules.iter().all(|r| matches_rule(r, details, &parents))
+                            }
+                            Combine::Any => {
+                                rules.iter().any(|r| matches_rule(r, details, &parents))
+                            }
                         })
-                        .map(|ficha| ficha.id.bytes())
+                        .map(|details| details.id.bytes())
                         .collect();
-                    let consulta = Consulta {
-                        regras,
-                        juncao,
-                        lugar,
-                        ..Consulta::default()
+                    let query = Query {
+                        rules,
+                        combine,
+                        place,
+                        ..Query::default()
                     };
-                    let achados: BTreeSet<[u8; 16]> = leitor
-                        .identificadores(&consulta)
+                    let matches: BTreeSet<[u8; 16]> = reader
+                        .item_ids(&query)
                         .unwrap()
                         .into_iter()
                         .map(ItemId::bytes)
                         .collect();
-                    assert_eq!(achados.len(), leitor.contar(&consulta).unwrap());
-                    parciais += usize::from(!achados.is_empty() && achados.len() < 35);
-                    if achados != esperados {
-                        let nomes: Vec<_> = fichas
+                    assert_eq!(matches.len(), reader.count(&query).unwrap());
+                    partial += usize::from(!matches.is_empty() && matches.len() < 35);
+                    if matches != expected {
+                        let names: Vec<_> = all_details
                             .iter()
-                            .filter(|ficha| {
-                                achados.contains(&ficha.id.bytes())
-                                    != esperados.contains(&ficha.id.bytes())
+                            .filter(|details| {
+                                matches.contains(&details.id.bytes())
+                                    != expected.contains(&details.id.bytes())
                             })
-                            .map(|ficha| (&ficha.nome, &ficha.nota, &ficha.etiquetas))
+                            .map(|details| (&details.name, &details.note, &details.tags))
                             .collect();
-                        panic!("{consulta:?}\ndiferem em {nomes:?}");
+                        panic!("{query:?}\ndiferem em {names:?}");
                     }
                 }
-                assert!(parciais > 500, "só {parciais} consultas escolheram algo");
+                assert!(partial > 500, "só {partial} consultas escolheram algo");
             });
         }
     });
 }
 
-fn com_um_item() -> (tempfile::TempDir, Biblioteca, ItemId) {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "gato preto.txt", "um");
-    (dentro, biblioteca, item)
+fn with_one_item() -> (tempfile::TempDir, Library, ItemId) {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "gato preto.txt", "um");
+    (inside, library, item)
 }
 
 #[test]
-fn texto_colado_muito_longo_e_procurado_sem_falhar() {
-    let (_dentro, biblioteca, _) = com_um_item();
-    let longo = "gato preto ".repeat(1_500);
-    let resposta = biblioteca
-        .leitor()
+fn a_very_long_pasted_text_is_searched_without_failing() {
+    let (_inside, library, _) = with_one_item();
+    let long = "gato preto ".repeat(1_500);
+    let reply = library
+        .reader()
         .unwrap()
-        .contar(&Consulta::default().com(Regra::Texto(longo)));
-    assert!(matches!(resposta, Ok(1)), "{resposta:?}");
+        .count(&Query::default().with(Rule::Text(long)));
+    assert!(matches!(reply, Ok(1)), "{reply:?}");
 }
 
 #[test]
-fn texto_com_caractere_nulo_nao_derruba_a_busca() {
-    let (_dentro, biblioteca, _) = com_um_item();
-    let resposta = biblioteca
-        .leitor()
+fn text_with_a_null_character_does_not_crash_search() {
+    let (_inside, library, _) = with_one_item();
+    let reply = library
+        .reader()
         .unwrap()
-        .contar(&Consulta::default().com(Regra::Texto("gato\0preto".into())));
-    assert!(resposta.is_ok(), "{resposta:?}");
+        .count(&Query::default().with(Rule::Text("gato\0preto".into())));
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn muitas_regras_e_muitos_naos_respondem() {
-    let (_dentro, biblioteca, _) = com_um_item();
-    let leitor = biblioteca.leitor().unwrap();
-    let muitos: Vec<Regra> = (0..2_000)
-        .map(|numero| Regra::Etiqueta(format!("etiqueta {numero}")))
+fn many_rules_and_many_negations_still_answer() {
+    let (_inside, library, _) = with_one_item();
+    let reader = library.reader().unwrap();
+    let many: Vec<Rule> = (0..2_000)
+        .map(|number| Rule::Tag(format!("etiqueta {number}")))
         .collect();
-    let alguma = leitor.contar(&Consulta::default().com(Regra::Alguma(muitos)));
-    assert!(matches!(alguma, Ok(0)), "{alguma:?}");
+    let any_of = reader.count(&Query::default().with(Rule::Any(many)));
+    assert!(matches!(any_of, Ok(0)), "{any_of:?}");
 }
 
 #[test]
-fn uma_pesquisa_salva_ilegivel_nao_esconde_as_outras() {
-    let (dentro, mut biblioteca, _) = com_um_item();
-    biblioteca
-        .salvar_consulta("boa", &Consulta::default())
-        .unwrap();
-    Connection::open(dentro.path().join("rookery.db"))
+fn an_unreadable_saved_search_does_not_hide_the_others() {
+    let (inside, mut library, _) = with_one_item();
+    library.save_query("boa", &Query::default()).unwrap();
+    Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute(
             "INSERT INTO consulta_salva (id, nome, consulta)
@@ -327,40 +341,40 @@ fn uma_pesquisa_salva_ilegivel_nao_esconde_as_outras() {
             [],
         )
         .unwrap();
-    let resposta = biblioteca.leitor().unwrap().consultas_salvas();
-    assert!(resposta.is_ok(), "{resposta:?}");
+    let reply = library.reader().unwrap().saved_queries();
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn pesquisa_salva_e_sempre_lida_de_volta() {
-    let (_dentro, mut biblioteca, _) = com_um_item();
-    let funda = (0..200).fold(Regra::SemPasta, |regra, _| Regra::Nao(Box::new(regra)));
-    let consulta = Consulta::default().com(funda);
-    if biblioteca.salvar_consulta("funda", &consulta).is_ok() {
-        let resposta = biblioteca.leitor().unwrap().consultas_salvas();
-        assert!(resposta.is_ok(), "{resposta:?}");
+fn a_saved_search_is_always_read_back() {
+    let (_inside, mut library, _) = with_one_item();
+    let deep = (0..200).fold(Rule::Unfiled, |rule, _| Rule::Not(Box::new(rule)));
+    let query = Query::default().with(deep);
+    if library.save_query("funda", &query).is_ok() {
+        let reply = library.reader().unwrap().saved_queries();
+        assert!(reply.is_ok(), "{reply:?}");
     }
 }
 
 #[test]
-fn nome_com_acento_fica_no_lugar_certo_da_ordem_alfabetica() {
-    let (dentro, mut biblioteca, gato) = com_um_item();
-    let fora = pasta();
-    let agua = biblioteca
-        .guardar(&texto(fora.path(), "Água.txt", "2"))
+fn an_accented_name_lands_in_the_right_place_alphabetically() {
+    let (inside, mut library, cat) = with_one_item();
+    let outside = folder();
+    let water = library
+        .add(&text(outside.path(), "Água.txt", "2"))
         .unwrap()
         .item();
-    let zebra = biblioteca
-        .guardar(&texto(fora.path(), "zebra.txt", "3"))
+    let zebra = library
+        .add(&text(outside.path(), "zebra.txt", "3"))
         .unwrap()
         .item();
-    let consulta = Consulta {
-        ordenacao: Ordenacao::Nome,
-        ..Consulta::default()
+    let query = Query {
+        sort: SortOrder::Name,
+        ..Query::default()
     };
-    let ordem = Leitor::abrir(dentro.path())
+    let order = Reader::open(inside.path())
         .unwrap()
-        .identificadores(&consulta)
+        .item_ids(&query)
         .unwrap();
-    assert_eq!(ordem, [agua, gato, zebra]);
+    assert_eq!(order, [water, cat, zebra]);
 }

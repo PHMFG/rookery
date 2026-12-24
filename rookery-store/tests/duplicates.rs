@@ -5,300 +5,300 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use common::{abrir, abrir_como, guardar_texto, pasta, texto};
+use common::{add_text, folder, open, open_as, text};
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageEncoder, Rgb, RgbImage};
 use rookery_store::{
-    Autor, Avaliacao, Biblioteca, Consulta, Efeito, Erro, Ficha, Gesto, Guardado, ItemId, Leitor,
-    Problema, Progresso, Quais, Repeticao, Rigor, consertar, examinar,
+    Added, Author, CheckDepth, Effect, Error, ItemDetails, ItemId, Library, OperationKind, Problem,
+    ProgressFn, Query, Rating, Reader, Similarity, ThumbnailScope, check, repair,
 };
 use rusqlite::Connection;
 
-const NADA: Progresso<'static> = &|_, _| {};
-const DISPLAY_P3_DO_MACOS: &str = "/System/Library/ColorSync/Profiles/Display P3.icc";
+const NO_PROGRESS: ProgressFn<'static> = &|_, _| {};
+const MACOS_DISPLAY_P3: &str = "/System/Library/ColorSync/Profiles/Display P3.icc";
 
 struct Camera {
-    largura: u32,
-    altura: u32,
-    para_o_lado: f32,
-    filme: [f32; 3],
+    width: u32,
+    height: u32,
+    sideways: f32,
+    film: [f32; 3],
 }
 
-const GRANDE: Camera = Camera {
-    largura: 800,
-    altura: 600,
-    para_o_lado: 0.0,
-    filme: [1.0, 0.8, 0.5],
+const LARGE: Camera = Camera {
+    width: 800,
+    height: 600,
+    sideways: 0.0,
+    film: [1.0, 0.8, 0.5],
 };
 
 impl Camera {
-    fn enquadrar(&self) -> RgbImage {
-        RgbImage::from_fn(self.largura, self.altura, |x, y| {
-            let x = (x as f32 + 0.5) / self.largura as f32 + self.para_o_lado;
-            let y = (y as f32 + 0.5) / self.altura as f32;
-            let ondas = (x * 11.0).sin() + (y * 7.0 + x * 5.0).cos() + (x * 31.0 + y * 23.0).sin();
-            Rgb(self.filme.map(|peso| (110.0 + 45.0 * ondas * peso) as u8))
+    fn frame_shot(&self) -> RgbImage {
+        RgbImage::from_fn(self.width, self.height, |x, y| {
+            let x = (x as f32 + 0.5) / self.width as f32 + self.sideways;
+            let y = (y as f32 + 0.5) / self.height as f32;
+            let waves = (x * 11.0).sin() + (y * 7.0 + x * 5.0).cos() + (x * 31.0 + y * 23.0).sin();
+            Rgb(self
+                .film
+                .map(|weight| (110.0 + 45.0 * waves * weight) as u8))
         })
     }
 
-    fn fotografar(&self, caminho: &Path) -> PathBuf {
-        let mut dados = Vec::new();
-        self.enquadrar()
-            .write_with_encoder(JpegEncoder::new_with_quality(&mut dados, 70))
+    fn photograph(&self, path: &Path) -> PathBuf {
+        let mut data = Vec::new();
+        self.frame_shot()
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut data, 70))
             .expect("a foto de teste é escrita");
-        fs::write(caminho, dados).expect("a pasta temporária aceita escrita");
-        caminho.to_path_buf()
+        fs::write(path, data).expect("a pasta temporária aceita escrita");
+        path.to_path_buf()
     }
 
-    fn fotografar_em_display_p3(&self, caminho: &Path) -> PathBuf {
-        let perfil = fs::read(DISPLAY_P3_DO_MACOS).expect("o macOS traz o perfil");
-        let mut dados = Vec::new();
-        let mut gravador = JpegEncoder::new_with_quality(&mut dados, 90);
-        gravador
-            .set_icc_profile(perfil)
+    fn photograph_in_display_p3(&self, path: &Path) -> PathBuf {
+        let profile = fs::read(MACOS_DISPLAY_P3).expect("o macOS traz o perfil");
+        let mut data = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut data, 90);
+        encoder
+            .set_icc_profile(profile)
             .expect("o JPEG aceita perfil");
-        self.enquadrar()
-            .write_with_encoder(gravador)
+        self.frame_shot()
+            .write_with_encoder(encoder)
             .expect("a foto de teste é escrita");
-        fs::write(caminho, dados).expect("a pasta temporária aceita escrita");
-        caminho.to_path_buf()
+        fs::write(path, data).expect("a pasta temporária aceita escrita");
+        path.to_path_buf()
     }
 
-    fn guardar(&self, biblioteca: &mut Biblioteca, nome: &str) -> ItemId {
-        let fora = pasta();
-        let foto = self.fotografar(&fora.path().join(nome));
-        biblioteca.guardar(&foto).expect("a foto entra").item()
+    fn add(&self, library: &mut Library, name: &str) -> ItemId {
+        let outside = folder();
+        let photo = self.photograph(&outside.path().join(name));
+        library.add(&photo).expect("a foto entra").item()
     }
 }
 
-fn em_heic(foto: &Path) -> PathBuf {
-    let destino = foto.with_extension("heic");
-    let saida = Command::new("/usr/bin/sips")
+fn as_heic(photo: &Path) -> PathBuf {
+    let destination = photo.with_extension("heic");
+    let output = Command::new("/usr/bin/sips")
         .args(["-s", "format", "heic"])
-        .arg(foto)
+        .arg(photo)
         .arg("--out")
-        .arg(&destino)
+        .arg(&destination)
         .output()
         .expect("o macOS traz o sips");
-    assert!(saida.status.success(), "{saida:?}");
-    destino
+    assert!(output.status.success(), "{output:?}");
+    destination
 }
 
-fn grupos(leitor: &Leitor) -> Vec<(Repeticao, Vec<ItemId>)> {
-    let grupos = leitor.repetidos().expect("a biblioteca abre");
-    grupos
+fn groups(reader: &Reader) -> Vec<(Similarity, Vec<ItemId>)> {
+    let groups = reader.duplicates().expect("a biblioteca abre");
+    groups
         .into_iter()
-        .map(|grupo| {
-            let itens = grupo.itens.iter().map(|entrada| {
-                leitor
-                    .identificador(entrada.ordem)
+        .map(|group| {
+            let items = group.items.iter().map(|entry| {
+                reader
+                    .item_id(entry.sequence)
                     .expect("o item do grupo existe")
             });
-            (grupo.repeticao, itens.collect())
+            (group.similarity, items.collect())
         })
         .collect()
 }
 
-fn ficha(biblioteca: &Biblioteca, item: ItemId) -> Ficha {
-    biblioteca
-        .leitor()
-        .and_then(|leitor| leitor.ficha(item))
+fn details(library: &Library, item: ItemId) -> ItemDetails {
+    library
+        .reader()
+        .and_then(|reader| reader.details(item))
         .expect("o item existe")
 }
 
 #[test]
-fn a_mesma_foto_em_dois_tamanhos_fica_no_mesmo_grupo() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let pequena = Camera {
-        largura: 320,
-        altura: 240,
-        ..GRANDE
+fn the_same_photo_in_two_sizes_lands_in_the_same_group() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let small = Camera {
+        width: 320,
+        height: 240,
+        ..LARGE
     };
-    let pequena = pequena.guardar(&mut biblioteca, "pequena.jpg");
-    let grande = GRANDE.guardar(&mut biblioteca, "grande.jpg");
-    let leitor = biblioteca.leitor().unwrap();
-    assert_eq!(
-        grupos(&leitor),
-        [(Repeticao::Parecidos, vec![grande, pequena])]
-    );
+    let small = small.add(&mut library, "pequena.jpg");
+    let large = LARGE.add(&mut library, "grande.jpg");
+    let reader = library.reader().unwrap();
+    assert_eq!(groups(&reader), [(Similarity::Similar, vec![large, small])]);
 }
 
 #[test]
-fn a_foto_do_iphone_em_heic_e_em_jpeg_fica_no_mesmo_grupo() {
-    let (dentro, fora) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let colorida = Camera {
-        filme: [1.0, 0.1, -0.9],
-        ..GRANDE
+fn an_iphone_photo_in_heic_and_in_jpeg_lands_in_the_same_group() {
+    let (inside, outside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let colorful = Camera {
+        film: [1.0, 0.1, -0.9],
+        ..LARGE
     };
-    let heic = em_heic(&colorida.fotografar_em_display_p3(&fora.path().join("original.jpg")));
-    let menor = Camera {
-        largura: 400,
-        altura: 300,
-        ..colorida
+    let heic = as_heic(&colorful.photograph_in_display_p3(&outside.path().join("original.jpg")));
+    let smaller = Camera {
+        width: 400,
+        height: 300,
+        ..colorful
     }
-    .fotografar_em_display_p3(&fora.path().join("enviada.jpg"));
-    let itens = [heic, menor].map(|foto| biblioteca.guardar(&foto).expect("a foto entra").item());
+    .photograph_in_display_p3(&outside.path().join("enviada.jpg"));
+    let items = [heic, smaller].map(|photo| library.add(&photo).expect("a foto entra").item());
     assert_eq!(
-        grupos(&biblioteca.leitor().unwrap()),
-        [(Repeticao::Parecidos, itens.to_vec())]
+        groups(&library.reader().unwrap()),
+        [(Similarity::Similar, items.to_vec())]
     );
 }
 
 #[test]
-fn outra_foto_da_mesma_cena_nao_e_a_mesma_foto() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let outras = [
-        GRANDE,
+fn another_photo_of_the_same_scene_is_not_the_same_photo() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let others = [
+        LARGE,
         Camera {
-            para_o_lado: 0.02,
-            ..GRANDE
+            sideways: 0.02,
+            ..LARGE
         },
         Camera {
-            filme: [0.5, 0.8, 1.0],
-            ..GRANDE
+            film: [0.5, 0.8, 1.0],
+            ..LARGE
         },
         Camera {
-            largura: 600,
-            altura: 600,
-            ..GRANDE
+            width: 600,
+            height: 600,
+            ..LARGE
         },
     ];
-    for (numero, camera) in outras.iter().enumerate() {
-        camera.guardar(&mut biblioteca, &format!("{numero}.jpg"));
+    for (number, camera) in others.iter().enumerate() {
+        camera.add(&mut library, &format!("{number}.jpg"));
     }
-    let leitor = biblioteca.leitor().unwrap();
-    assert_eq!(grupos(&leitor), []);
-    assert_eq!(leitor.quantos().unwrap(), 4);
+    let reader = library.reader().unwrap();
+    assert_eq!(groups(&reader), []);
+    assert_eq!(reader.total().unwrap(), 4);
 }
 
 #[test]
-fn o_mesmo_arquivo_duas_vezes_sao_dois_itens_e_um_original() {
-    let (dentro, fora) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let nota = texto(fora.path(), "nota.txt", "igual");
-    let Guardado::Novo(primeiro) = biblioteca.guardar(&nota).unwrap() else {
+fn the_same_file_twice_is_two_items_and_one_original() {
+    let (inside, outside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let note = text(outside.path(), "nota.txt", "igual");
+    let Added::New(first) = library.add(&note).unwrap() else {
         unreachable!("a biblioteca estava vazia")
     };
-    let Guardado::Repetido(segundo) = biblioteca.guardar(&nota).unwrap() else {
+    let Added::Duplicate(second) = library.add(&note).unwrap() else {
         unreachable!("o arquivo já estava na biblioteca")
     };
-    guardar_texto(&mut biblioteca, "outra.txt", "diferente");
-    let leitor = biblioteca.leitor().unwrap();
+    add_text(&mut library, "outra.txt", "diferente");
+    let reader = library.reader().unwrap();
     assert_eq!(
-        grupos(&leitor),
-        [(Repeticao::Iguais, vec![primeiro, segundo])]
+        groups(&reader),
+        [(Similarity::Identical, vec![first, second])]
     );
-    assert_eq!(leitor.resumo().unwrap().originais, 2);
+    assert_eq!(reader.summary().unwrap().originals, 2);
 }
 
 #[test]
-fn no_mesmo_tamanho_o_item_mais_antigo_vem_primeiro() {
-    let clara = GRANDE;
-    let escura = Camera {
-        filme: [0.98, 0.78, 0.48],
-        ..GRANDE
+fn at_the_same_size_the_oldest_item_comes_first() {
+    let bright = LARGE;
+    let dark = Camera {
+        film: [0.98, 0.78, 0.48],
+        ..LARGE
     };
-    for cameras in [[&clara, &escura, &clara], [&escura, &clara, &escura]] {
-        let dentro = pasta();
-        let mut biblioteca = abrir(dentro.path());
-        let pequena = Camera {
-            largura: 400,
-            altura: 300,
-            ..GRANDE
+    for cameras in [[&bright, &dark, &bright], [&dark, &bright, &dark]] {
+        let inside = folder();
+        let mut library = open(inside.path());
+        let small = Camera {
+            width: 400,
+            height: 300,
+            ..LARGE
         }
-        .guardar(&mut biblioteca, "pequena.jpg");
-        let mut itens = cameras
-            .map(|camera| camera.guardar(&mut biblioteca, "grande.jpg"))
+        .add(&mut library, "pequena.jpg");
+        let mut items = cameras
+            .map(|camera| camera.add(&mut library, "grande.jpg"))
             .to_vec();
-        itens.push(pequena);
+        items.push(small);
         assert_eq!(
-            grupos(&biblioteca.leitor().unwrap()),
-            [(Repeticao::Parecidos, itens)]
+            groups(&library.reader().unwrap()),
+            [(Similarity::Similar, items)]
         );
     }
 }
 
 #[test]
-fn o_que_esta_na_lixeira_nao_conta_como_repetido() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let copias = [
-        guardar_texto(&mut biblioteca, "a.txt", "igual"),
-        guardar_texto(&mut biblioteca, "b.txt", "igual"),
-        GRANDE.guardar(&mut biblioteca, "grande.jpg"),
+fn what_is_in_the_trash_does_not_count_as_duplicate() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let backups = [
+        add_text(&mut library, "a.txt", "igual"),
+        add_text(&mut library, "b.txt", "igual"),
+        LARGE.add(&mut library, "grande.jpg"),
         Camera {
-            largura: 400,
-            altura: 300,
-            ..GRANDE
+            width: 400,
+            height: 300,
+            ..LARGE
         }
-        .guardar(&mut biblioteca, "media.jpg"),
+        .add(&mut library, "media.jpg"),
     ];
-    let leitor = biblioteca.leitor().unwrap();
-    assert_eq!(grupos(&leitor).len(), 2);
-    biblioteca
-        .mandar_para_lixeira(&[copias[0], copias[3]])
-        .unwrap();
-    assert_eq!(grupos(&leitor), []);
+    let reader = library.reader().unwrap();
+    assert_eq!(groups(&reader).len(), 2);
+    library.move_to_trash(&[backups[0], backups[3]]).unwrap();
+    assert_eq!(groups(&reader), []);
 }
 
 #[test]
-fn juntar_soma_a_organizacao_e_volta_com_um_desfazer() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let fica = guardar_texto(&mut biblioteca, "a.txt", "igual");
-    let sai = guardar_texto(&mut biblioteca, "b.txt", "igual");
-    let praia = biblioteca.criar_pasta("Praia", None).unwrap();
-    let viagem = biblioteca.criar_pasta("Viagem", None).unwrap();
-    biblioteca.por_na_pasta(&[fica, sai], praia).unwrap();
-    biblioteca.por_na_pasta(&[sai], viagem).unwrap();
-    biblioteca.etiquetar(&[fica], &["mar"]).unwrap();
-    biblioteca.etiquetar(&[sai], &["mar", "sol"]).unwrap();
-    biblioteca.anotar(fica, "de manhã").unwrap();
-    biblioteca.anotar(sai, "com a família").unwrap();
-    biblioteca.avaliar(&[sai], Avaliacao::MAIOR).unwrap();
-    biblioteca
-        .dizer_de_onde_veio(sai, "https://exemplo.com")
+fn merging_combines_the_organization_and_one_undo_reverts_it() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let kept = add_text(&mut library, "a.txt", "igual");
+    let removed = add_text(&mut library, "b.txt", "igual");
+    let beach = library.create_folder("Praia", None).unwrap();
+    let trip = library.create_folder("Viagem", None).unwrap();
+    library.add_to_folder(&[kept, removed], beach).unwrap();
+    library.add_to_folder(&[removed], trip).unwrap();
+    library.add_tags(&[kept], &["mar"]).unwrap();
+    library.add_tags(&[removed], &["mar", "sol"]).unwrap();
+    library.set_note(kept, "de manhã").unwrap();
+    library.set_note(removed, "com a família").unwrap();
+    library.set_rating(&[removed], Rating::MAX).unwrap();
+    library
+        .set_source_url(removed, "https://exemplo.com")
         .unwrap();
-    let antes = (ficha(&biblioteca, fica), ficha(&biblioteca, sai));
+    let before = (details(&library, kept), details(&library, removed));
 
-    biblioteca.juntar(fica, &[fica, sai]).unwrap();
-    let junto = ficha(&biblioteca, fica);
-    assert_eq!(junto.nome, "a.txt");
-    assert_eq!(junto.pastas, [praia, viagem]);
-    assert_eq!(junto.etiquetas, ["mar", "sol"]);
-    assert_eq!(junto.nota, "de manhã\n\ncom a família");
-    assert_eq!(junto.avaliacao, Avaliacao::MAIOR);
-    assert_eq!(junto.endereco, "https://exemplo.com");
-    assert!(junto.lixeira_em.is_none());
-    assert!(ficha(&biblioteca, sai).lixeira_em.is_some());
-    assert_eq!(grupos(&biblioteca.leitor().unwrap()), []);
+    library.merge_duplicates(kept, &[kept, removed]).unwrap();
+    let merged = details(&library, kept);
+    assert_eq!(merged.name, "a.txt");
+    assert_eq!(merged.folders, [beach, trip]);
+    assert_eq!(merged.tags, ["mar", "sol"]);
+    assert_eq!(merged.note, "de manhã\n\ncom a família");
+    assert_eq!(merged.rating, Rating::MAX);
+    assert_eq!(merged.source_url, "https://exemplo.com");
+    assert!(merged.trashed_at.is_none());
+    assert!(details(&library, removed).trashed_at.is_some());
+    assert_eq!(groups(&library.reader().unwrap()), []);
 
-    assert_eq!(biblioteca.desfazer().unwrap(), Gesto::Juntar);
-    assert_eq!((ficha(&biblioteca, fica), ficha(&biblioteca, sai)), antes);
-    assert_eq!(biblioteca.refazer().unwrap(), Gesto::Juntar);
-    assert_eq!(ficha(&biblioteca, fica), junto);
+    assert_eq!(library.undo().unwrap(), OperationKind::Merge);
+    assert_eq!(
+        (details(&library, kept), details(&library, removed)),
+        before
+    );
+    assert_eq!(library.redo().unwrap(), OperationKind::Merge);
+    assert_eq!(details(&library, kept), merged);
 }
 
 #[test]
-fn juntar_de_novo_nao_repete_a_nota() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens: Vec<_> = ["a.txt", "b.txt", "c.txt"]
-        .map(|nome| guardar_texto(&mut biblioteca, nome, "igual"))
+fn merging_again_does_not_repeat_the_note() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items: Vec<_> = ["a.txt", "b.txt", "c.txt"]
+        .map(|name| add_text(&mut library, name, "igual"))
         .into();
-    for item in &itens[1..] {
-        biblioteca.anotar(*item, "mesma nota").unwrap();
+    for item in &items[1..] {
+        library.set_note(*item, "mesma nota").unwrap();
     }
-    biblioteca.juntar(itens[0], &itens).unwrap();
-    assert_eq!(ficha(&biblioteca, itens[0]).nota, "mesma nota");
+    library.merge_duplicates(items[0], &items).unwrap();
+    assert_eq!(details(&library, items[0]).note, "mesma nota");
 }
 
 #[test]
-fn nota_que_e_so_um_pedaco_da_outra_nao_se_perde() {
-    for (fica, sai, junta) in [
+fn a_note_that_is_only_a_piece_of_the_other_is_not_lost() {
+    for (kept, removed, merged) in [
         (
             "Não usar na capa",
             "usar na capa",
@@ -316,146 +316,146 @@ fn nota_que_e_so_um_pedaco_da_outra_nao_se_perde() {
         ("mar", "", "mar"),
         ("", "", ""),
     ] {
-        let dentro = pasta();
-        let mut biblioteca = abrir(dentro.path());
-        let itens = [("a.txt", fica), ("b.txt", sai)].map(|(nome, nota)| {
-            let item = guardar_texto(&mut biblioteca, nome, "igual");
-            biblioteca.anotar(item, nota).unwrap();
+        let inside = folder();
+        let mut library = open(inside.path());
+        let items = [("a.txt", kept), ("b.txt", removed)].map(|(name, note)| {
+            let item = add_text(&mut library, name, "igual");
+            library.set_note(item, note).unwrap();
             item
         });
-        biblioteca.juntar(itens[0], &itens).unwrap();
-        assert_eq!(ficha(&biblioteca, itens[0]).nota, junta);
-        biblioteca.trazer_da_lixeira(&itens[1..]).unwrap();
-        biblioteca.juntar(itens[0], &itens).unwrap();
-        assert_eq!(ficha(&biblioteca, itens[0]).nota, junta);
-        biblioteca.trazer_da_lixeira(&itens[1..]).unwrap();
-        biblioteca.juntar(itens[1], &itens).unwrap();
-        assert_eq!(ficha(&biblioteca, itens[1]).nota, junta);
+        library.merge_duplicates(items[0], &items).unwrap();
+        assert_eq!(details(&library, items[0]).note, merged);
+        library.restore_from_trash(&items[1..]).unwrap();
+        library.merge_duplicates(items[0], &items).unwrap();
+        assert_eq!(details(&library, items[0]).note, merged);
+        library.restore_from_trash(&items[1..]).unwrap();
+        library.merge_duplicates(items[1], &items).unwrap();
+        assert_eq!(details(&library, items[1]).note, merged);
     }
 }
 
-fn dois_apps_e_dois_iguais(dentro: &Path) -> (Biblioteca, Biblioteca, [ItemId; 2]) {
-    let mut um = abrir_como(dentro, Autor::tela("um"));
-    let dois = abrir_como(dentro, Autor::tela("dois"));
-    let itens = ["a.txt", "b.txt"].map(|nome| guardar_texto(&mut um, nome, "igual"));
-    (um, dois, itens)
+fn two_apps_and_two_identical_items(inside: &Path) -> (Library, Library, [ItemId; 2]) {
+    let mut one = open_as(inside, Author::screen("um"));
+    let two = open_as(inside, Author::screen("dois"));
+    let items = ["a.txt", "b.txt"].map(|name| add_text(&mut one, name, "igual"));
+    (one, two, items)
 }
 
 #[test]
-fn refazer_nao_junta_por_cima_do_que_outro_app_escreveu() {
-    type Escrita = fn(&mut Biblioteca, ItemId) -> Result<(), Erro>;
-    let escritas: [Escrita; 5] = [
-        |biblioteca, item| biblioteca.etiquetar(&[item], &["mar"]),
-        |biblioteca, item| biblioteca.anotar(item, "do outro app"),
-        |biblioteca, item| biblioteca.avaliar(&[item], Avaliacao::MAIOR),
-        |biblioteca, item| biblioteca.dizer_de_onde_veio(item, "https://exemplo.com"),
-        |biblioteca, item| {
-            let praia = biblioteca.criar_pasta("Praia", None)?;
-            biblioteca.por_na_pasta(&[item], praia)
+fn redo_does_not_merge_over_what_another_app_wrote() {
+    type Edit = fn(&mut Library, ItemId) -> Result<(), Error>;
+    let edits: [Edit; 5] = [
+        |library, item| library.add_tags(&[item], &["mar"]),
+        |library, item| library.set_note(item, "do outro app"),
+        |library, item| library.set_rating(&[item], Rating::MAX),
+        |library, item| library.set_source_url(item, "https://exemplo.com"),
+        |library, item| {
+            let beach = library.create_folder("Praia", None)?;
+            library.add_to_folder(&[item], beach)
         },
     ];
-    for escrever in escritas {
-        for qual in [0, 1] {
-            let dentro = pasta();
-            let (mut um, mut dois, itens) = dois_apps_e_dois_iguais(dentro.path());
-            um.juntar(itens[0], &itens).unwrap();
-            um.desfazer().unwrap();
-            escrever(&mut dois, itens[qual]).unwrap();
-            let antes = itens.map(|item| ficha(&um, item));
-            assert!(matches!(um.refazer(), Err(Erro::MudouDepois)));
-            assert_eq!(itens.map(|item| ficha(&um, item)), antes);
-            um.juntar(itens[0], &itens).unwrap();
+    for write in edits {
+        for which in [0, 1] {
+            let inside = folder();
+            let (mut one, mut two, items) = two_apps_and_two_identical_items(inside.path());
+            one.merge_duplicates(items[0], &items).unwrap();
+            one.undo().unwrap();
+            write(&mut two, items[which]).unwrap();
+            let before = items.map(|item| details(&one, item));
+            assert!(matches!(one.redo(), Err(Error::ChangedSince)));
+            assert_eq!(items.map(|item| details(&one, item)), before);
+            one.merge_duplicates(items[0], &items).unwrap();
         }
     }
 }
 
 #[test]
-fn refazer_nao_junta_por_cima_do_que_outro_app_trouxe_de_volta() {
-    let dentro = pasta();
-    let (mut um, mut dois, itens) = dois_apps_e_dois_iguais(dentro.path());
-    dois.etiquetar(&itens[1..], &["mar"]).unwrap();
-    dois.desfazer().unwrap();
-    um.juntar(itens[0], &itens).unwrap();
-    um.desfazer().unwrap();
-    dois.refazer().unwrap();
-    assert!(matches!(um.refazer(), Err(Erro::MudouDepois)));
-    assert_eq!(ficha(&um, itens[1]).etiquetas, ["mar"]);
-    assert!(ficha(&um, itens[1]).lixeira_em.is_none());
+fn redo_does_not_merge_over_what_another_app_brought_back() {
+    let inside = folder();
+    let (mut one, mut two, items) = two_apps_and_two_identical_items(inside.path());
+    two.add_tags(&items[1..], &["mar"]).unwrap();
+    two.undo().unwrap();
+    one.merge_duplicates(items[0], &items).unwrap();
+    one.undo().unwrap();
+    two.redo().unwrap();
+    assert!(matches!(one.redo(), Err(Error::ChangedSince)));
+    assert_eq!(details(&one, items[1]).tags, ["mar"]);
+    assert!(details(&one, items[1]).trashed_at.is_none());
 }
 
 #[test]
-fn refazer_junta_quando_o_outro_app_mexeu_em_outra_coisa() {
-    let dentro = pasta();
-    let (mut um, mut dois, itens) = dois_apps_e_dois_iguais(dentro.path());
-    let alheio = guardar_texto(&mut um, "c.txt", "outro");
-    um.etiquetar(&itens[1..], &["sol"]).unwrap();
-    um.juntar(itens[0], &itens).unwrap();
-    um.desfazer().unwrap();
-    um.desfazer().unwrap();
-    dois.etiquetar(&[alheio], &["mar"]).unwrap();
-    dois.criar_pasta("Praia", None).unwrap();
-    dois.anotar(itens[0], "engano").unwrap();
-    dois.desfazer().unwrap();
-    assert_eq!(um.refazer().unwrap(), Gesto::Etiquetar);
-    assert_eq!(um.refazer().unwrap(), Gesto::Juntar);
-    assert_eq!(ficha(&um, itens[0]).etiquetas, ["sol"]);
-    assert!(ficha(&um, itens[1]).lixeira_em.is_some());
+fn redo_merges_when_the_other_app_touched_something_else() {
+    let inside = folder();
+    let (mut one, mut two, items) = two_apps_and_two_identical_items(inside.path());
+    let foreign = add_text(&mut one, "c.txt", "outro");
+    one.add_tags(&items[1..], &["sol"]).unwrap();
+    one.merge_duplicates(items[0], &items).unwrap();
+    one.undo().unwrap();
+    one.undo().unwrap();
+    two.add_tags(&[foreign], &["mar"]).unwrap();
+    two.create_folder("Praia", None).unwrap();
+    two.set_note(items[0], "engano").unwrap();
+    two.undo().unwrap();
+    assert_eq!(one.redo().unwrap(), OperationKind::AddTags);
+    assert_eq!(one.redo().unwrap(), OperationKind::Merge);
+    assert_eq!(details(&one, items[0]).tags, ["sol"]);
+    assert!(details(&one, items[1]).trashed_at.is_some());
 }
 
 #[test]
-fn nada_se_junta_se_um_dos_itens_ja_esta_na_lixeira() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens: Vec<_> = ["a.txt", "b.txt", "c.txt"]
-        .map(|nome| guardar_texto(&mut biblioteca, nome, "igual"))
+fn nothing_is_merged_if_one_of_the_items_is_already_in_the_trash() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items: Vec<_> = ["a.txt", "b.txt", "c.txt"]
+        .map(|name| add_text(&mut library, name, "igual"))
         .into();
-    biblioteca.etiquetar(&itens[1..2], &["mar"]).unwrap();
-    biblioteca.mandar_para_lixeira(&itens[2..]).unwrap();
-    for (fica, saem) in [(itens[0], &itens[1..]), (itens[2], &itens[..1])] {
+    library.add_tags(&items[1..2], &["mar"]).unwrap();
+    library.move_to_trash(&items[2..]).unwrap();
+    for (kept, leave) in [(items[0], &items[1..]), (items[2], &items[..1])] {
         assert!(matches!(
-            biblioteca.juntar(fica, saem),
-            Err(Erro::ItemInexistente)
+            library.merge_duplicates(kept, leave),
+            Err(Error::ItemNotFound)
         ));
     }
-    assert!(ficha(&biblioteca, itens[0]).etiquetas.is_empty());
-    assert_eq!(biblioteca.leitor().unwrap().quantos().unwrap(), 2);
+    assert!(details(&library, items[0]).tags.is_empty());
+    assert_eq!(library.reader().unwrap().total().unwrap(), 2);
 }
 
 #[test]
-fn sem_as_assinaturas_so_os_iguais_aparecem_ate_preparar() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    GRANDE.guardar(&mut biblioteca, "grande.jpg");
-    let pequena = Camera {
-        largura: 400,
-        altura: 300,
-        ..GRANDE
+fn without_signatures_only_identical_ones_show_up_until_prepared() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    LARGE.add(&mut library, "grande.jpg");
+    let small = Camera {
+        width: 400,
+        height: 300,
+        ..LARGE
     };
-    pequena.guardar(&mut biblioteca, "pequena.jpg");
-    guardar_texto(&mut biblioteca, "a.txt", "igual");
-    guardar_texto(&mut biblioteca, "b.txt", "igual");
-    drop(biblioteca);
-    Connection::open(dentro.path().join("miniaturas.db"))
+    small.add(&mut library, "pequena.jpg");
+    add_text(&mut library, "a.txt", "igual");
+    add_text(&mut library, "b.txt", "igual");
+    drop(library);
+    Connection::open(inside.path().join("miniaturas.db"))
         .unwrap()
         .execute_batch("DROP TABLE assinatura")
         .unwrap();
-    let leitor = Leitor::abrir(dentro.path()).unwrap();
-    let so_iguais = grupos(&leitor);
-    assert_eq!(so_iguais.len(), 1);
-    assert_eq!(so_iguais[0].0, Repeticao::Iguais);
+    let reader = Reader::open(inside.path()).unwrap();
+    let identical_only = groups(&reader);
+    assert_eq!(identical_only.len(), 1);
+    assert_eq!(identical_only[0].0, Similarity::Identical);
 
-    let mut ensaio = abrir(dentro.path()).com_efeito(Efeito::Simular);
-    assert_eq!(ensaio.preparar_repetidos(NADA).unwrap(), 2);
-    assert_eq!(grupos(&leitor).len(), 1);
-    let mut biblioteca = abrir(dentro.path());
-    assert_eq!(biblioteca.preparar_repetidos(NADA).unwrap(), 2);
-    assert_eq!(biblioteca.preparar_repetidos(NADA).unwrap(), 0);
-    assert_eq!(grupos(&leitor).len(), 2);
+    let mut dry_run = open(inside.path()).with_effect(Effect::DryRun);
+    assert_eq!(dry_run.prepare_duplicates(NO_PROGRESS).unwrap(), 2);
+    assert_eq!(groups(&reader).len(), 1);
+    let mut library = open(inside.path());
+    assert_eq!(library.prepare_duplicates(NO_PROGRESS).unwrap(), 2);
+    assert_eq!(library.prepare_duplicates(NO_PROGRESS).unwrap(), 0);
+    assert_eq!(groups(&reader).len(), 2);
 }
 
-fn estragar_uma_pagina_livre(miniaturas: &Path) {
-    let banco = Connection::open(miniaturas).expect("o banco das miniaturas abre");
-    banco
+fn corrupt_a_free_page(thumbnails: &Path) {
+    let database = Connection::open(thumbnails).expect("o banco das miniaturas abre");
+    database
         .execute_batch(
             "DROP TABLE assinatura;
              CREATE TABLE sobra (dados BLOB);
@@ -464,78 +464,80 @@ fn estragar_uma_pagina_livre(miniaturas: &Path) {
              PRAGMA wal_checkpoint(TRUNCATE);",
         )
         .expect("o banco das miniaturas aceita escrita");
-    drop(banco);
-    let mut dados = fs::read(miniaturas).expect("o arquivo existe");
-    let numero = |lugar: usize| {
+    drop(database);
+    let mut data = fs::read(thumbnails).expect("o arquivo existe");
+    let number = |position: usize| {
         u32::from_be_bytes([
-            dados[lugar],
-            dados[lugar + 1],
-            dados[lugar + 2],
-            dados[lugar + 3],
+            data[position],
+            data[position + 1],
+            data[position + 2],
+            data[position + 3],
         ]) as usize
     };
-    let (tamanho, livre) = (
-        usize::from(u16::from_be_bytes([dados[16], dados[17]])),
-        numero(32),
+    let (size, free) = (
+        usize::from(u16::from_be_bytes([data[16], data[17]])),
+        number(32),
     );
-    assert!(livre > 0, "há uma página livre");
-    dados[(livre - 1) * tamanho..livre * tamanho].fill(0xEE);
-    fs::write(miniaturas, dados).expect("a pasta temporária aceita escrita");
+    assert!(free > 0, "há uma página livre");
+    data[(free - 1) * size..free * size].fill(0xEE);
+    fs::write(thumbnails, data).expect("a pasta temporária aceita escrita");
 }
 
 #[test]
-fn miniaturas_com_uma_pagina_livre_estragada_nao_impedem_de_abrir_nem_de_guardar() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    GRANDE.guardar(&mut biblioteca, "grande.jpg");
-    let iguais = ["a.txt", "b.txt"].map(|nome| guardar_texto(&mut biblioteca, nome, "igual"));
-    drop(biblioteca);
-    estragar_uma_pagina_livre(&dentro.path().join("miniaturas.db"));
+fn thumbnails_with_a_corrupted_free_page_do_not_block_opening_or_adding() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    LARGE.add(&mut library, "grande.jpg");
+    let equal = ["a.txt", "b.txt"].map(|name| add_text(&mut library, name, "igual"));
+    drop(library);
+    corrupt_a_free_page(&inside.path().join("miniaturas.db"));
 
-    let mut biblioteca = abrir(dentro.path());
-    let leitor = biblioteca.leitor().unwrap();
-    let grande = leitor.procurar(&Consulta::default()).unwrap();
-    let com_miniatura = grande
+    let mut library = open(inside.path());
+    let reader = library.reader().unwrap();
+    let large = reader.find(&Query::default()).unwrap();
+    let with_thumbnail = large
         .iter()
-        .filter(|entrada| leitor.miniatura(entrada.ordem).unwrap().is_some());
-    assert_eq!(com_miniatura.count(), 1);
-    assert_eq!(grupos(&leitor), [(Repeticao::Iguais, iguais.to_vec())]);
+        .filter(|entry| reader.thumbnail(entry.sequence).unwrap().is_some());
+    assert_eq!(with_thumbnail.count(), 1);
+    assert_eq!(groups(&reader), [(Similarity::Identical, equal.to_vec())]);
     assert!(matches!(
-        biblioteca.preparar_repetidos(NADA),
-        Err(Erro::Banco(_))
+        library.prepare_duplicates(NO_PROGRESS),
+        Err(Error::Database(_))
     ));
     Camera {
-        largura: 40,
-        altura: 30,
-        ..GRANDE
+        width: 40,
+        height: 30,
+        ..LARGE
     }
-    .guardar(&mut biblioteca, "nova.jpg");
-    assert_eq!(leitor.quantos().unwrap(), 4);
+    .add(&mut library, "nova.jpg");
+    assert_eq!(reader.total().unwrap(), 4);
 
-    drop((leitor, biblioteca));
-    let exame = examinar(dentro.path(), Rigor::Rapido, NADA).unwrap();
-    assert_eq!(exame.problemas, [Problema::MiniaturasDanificadas]);
-    let manutencao = Autor::manutencao("teste");
-    consertar(dentro.path(), manutencao, Efeito::Gravar, NADA).unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    assert_eq!(biblioteca.preparar_repetidos(NADA).unwrap(), 0);
+    drop((reader, library));
+    let report = check(inside.path(), CheckDepth::Quick, NO_PROGRESS).unwrap();
+    assert_eq!(report.problems, [Problem::DamagedThumbnails]);
+    let maintenance = Author::maintenance("teste");
+    repair(inside.path(), maintenance, Effect::Apply, NO_PROGRESS).unwrap();
+    let mut library = open(inside.path());
+    assert_eq!(library.prepare_duplicates(NO_PROGRESS).unwrap(), 0);
 }
 
 #[test]
-fn a_assinatura_acompanha_a_miniatura() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = GRANDE.guardar(&mut biblioteca, "grande.jpg");
-    let assinaturas = || -> usize {
-        Connection::open(dentro.path().join("miniaturas.db"))
+fn the_signature_follows_the_thumbnail() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = LARGE.add(&mut library, "grande.jpg");
+    let signatures = || -> usize {
+        Connection::open(inside.path().join("miniaturas.db"))
             .unwrap()
-            .query_row("SELECT count(*) FROM assinatura", [], |linha| linha.get(0))
+            .query_row("SELECT count(*) FROM assinatura", [], |row| row.get(0))
             .unwrap()
     };
-    assert_eq!(assinaturas(), 1);
-    biblioteca.refazer_miniaturas(Quais::Todas, NADA).unwrap();
-    assert_eq!(assinaturas(), 1);
-    biblioteca.mandar_para_lixeira(&[item]).unwrap();
-    biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
-    assert_eq!(assinaturas(), 0);
+    assert_eq!(signatures(), 1);
+    library
+        .rebuild_thumbnails(ThumbnailScope::All, NO_PROGRESS)
+        .unwrap();
+    assert_eq!(signatures(), 1);
+    library.move_to_trash(&[item]).unwrap();
+    library.empty_trash(Duration::ZERO).unwrap();
+    assert_eq!(signatures(), 0);
 }

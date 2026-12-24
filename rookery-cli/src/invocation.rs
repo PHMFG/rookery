@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use rookery_store::{Ajustes, Efeito};
+use rookery_store::{Effect, UserSettings};
 
 use crate::program::{Comando, OPCOES_GERAIS, Opcao};
 use crate::{Codigo, Falha};
@@ -101,11 +101,11 @@ impl Pedido {
         })
     }
 
-    pub fn efeito(&self) -> Efeito {
+    pub fn efeito(&self) -> Effect {
         if self.tem("dry-run") {
-            Efeito::Simular
+            Effect::DryRun
         } else {
-            Efeito::Gravar
+            Effect::Apply
         }
     }
 
@@ -113,7 +113,7 @@ impl Pedido {
         self.valor("library")
             .map(PathBuf::from)
             .or_else(|| env::var_os(VARIAVEL_DA_BIBLIOTECA).map(PathBuf::from))
-            .or_else(|| Some(Ajustes::do_usuario()?.biblioteca()?.caminho))
+            .or_else(|| Some(UserSettings::for_user()?.library()?.path))
             .ok_or_else(|| {
                 Falha::nova(
                     Codigo::BibliotecaNaoEncontrada,

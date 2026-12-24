@@ -2,44 +2,38 @@ mod common;
 
 use std::fs;
 
-use common::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
+use common::{add_text, files, folder, image, open, text};
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
 use rookery_store::{
-    Acao, Autor, Biblioteca, Consulta, Erro, Guardado, LADO_DA_MINIATURA, Leitor, Situacao, Tipo,
+    Added, Author, ChangeKind, Condition, Error, FileKind, Library, Query, Reader, THUMBNAIL_SIZE,
 };
 
 #[test]
-fn original_fica_identico_ao_que_entrou() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "gato.PNG", [200, 40, 10]);
-    let mut biblioteca = abrir(dentro.path());
-    let guardado = biblioteca.guardar(&origem).unwrap();
-    let original = biblioteca.original(guardado.item()).unwrap();
-    assert_eq!(fs::read(&origem).unwrap(), fs::read(&original).unwrap());
+fn the_original_stays_identical_to_what_came_in() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "gato.PNG", [200, 40, 10]);
+    let mut library = open(inside.path());
+    let added = library.add(&source).unwrap();
+    let original = library.original_path(added.item()).unwrap();
+    assert_eq!(fs::read(&source).unwrap(), fs::read(&original).unwrap());
     assert_eq!(original.extension().unwrap(), "png");
 }
 
 #[test]
-fn conteudo_repetido_nao_ocupa_espaco_de_novo() {
-    let (fora, dentro) = (pasta(), pasta());
-    let primeira = imagem(fora.path(), "a.png", [1, 2, 3]);
-    let segunda = imagem(fora.path(), "b.png", [1, 2, 3]);
-    let mut biblioteca = abrir(dentro.path());
-    assert!(matches!(
-        biblioteca.guardar(&primeira).unwrap(),
-        Guardado::Novo(_)
-    ));
-    assert!(matches!(
-        biblioteca.guardar(&segunda).unwrap(),
-        Guardado::Repetido(_)
-    ));
-    assert_eq!(arquivos(&dentro.path().join("originais")).len(), 1);
+fn duplicate_content_takes_no_extra_space() {
+    let (outside, inside) = (folder(), folder());
+    let first = image(outside.path(), "a.png", [1, 2, 3]);
+    let second = image(outside.path(), "b.png", [1, 2, 3]);
+    let mut library = open(inside.path());
+    assert!(matches!(library.add(&first).unwrap(), Added::New(_)));
+    assert!(matches!(library.add(&second).unwrap(), Added::Duplicate(_)));
+    assert_eq!(files(&inside.path().join("originais")).len(), 1);
     assert_eq!(
-        biblioteca
-            .leitor()
+        library
+            .reader()
             .unwrap()
-            .procurar(&Consulta::default())
+            .find(&Query::default())
             .unwrap()
             .len(),
         2
@@ -47,250 +41,244 @@ fn conteudo_repetido_nao_ocupa_espaco_de_novo() {
 }
 
 #[test]
-fn indice_traz_medidas_e_cor_sem_abrir_a_imagem() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "a.png", [200, 40, 10]);
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&origem).unwrap();
-    let indice = biblioteca
-        .leitor()
-        .unwrap()
-        .procurar(&Consulta::default())
-        .unwrap();
-    assert_eq!((indice[0].largura, indice[0].altura), (800, 400));
-    assert_eq!(indice[0].cor, [200, 40, 10]);
+fn the_index_has_dimensions_and_color_without_opening_the_image() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "a.png", [200, 40, 10]);
+    let mut library = open(inside.path());
+    library.add(&source).unwrap();
+    let index = library.reader().unwrap().find(&Query::default()).unwrap();
+    assert_eq!((index[0].width, index[0].height), (800, 400));
+    assert_eq!(index[0].color, [200, 40, 10]);
 }
 
 #[test]
-fn miniatura_cabe_no_lado_maximo_e_guarda_a_proporcao() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "a.png", [9, 9, 9]);
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&origem).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
-    let miniatura = image::load_from_memory(&leitor.miniatura(ordem).unwrap().unwrap()).unwrap();
+fn a_thumbnail_fits_the_maximum_side_and_keeps_the_ratio() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "a.png", [9, 9, 9]);
+    let mut library = open(inside.path());
+    library.add(&source).unwrap();
+    let reader = library.reader().unwrap();
+    let sequence = reader.find(&Query::default()).unwrap()[0].sequence;
+    let thumbnail = image::load_from_memory(&reader.thumbnail(sequence).unwrap().unwrap()).unwrap();
     assert_eq!(
-        (miniatura.width(), miniatura.height()),
-        (LADO_DA_MINIATURA, LADO_DA_MINIATURA / 2)
+        (thumbnail.width(), thumbnail.height()),
+        (THUMBNAIL_SIZE, THUMBNAIL_SIZE / 2)
     );
 }
 
 #[test]
-fn miniatura_de_imagem_transparente_continua_transparente() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = fora.path().join("a.png");
+fn the_thumbnail_of_a_transparent_image_stays_transparent() {
+    let (outside, inside) = (folder(), folder());
+    let source = outside.path().join("a.png");
     RgbaImage::from_pixel(300, 300, Rgba([255, 0, 0, 0]))
-        .save(&origem)
+        .save(&source)
         .unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&origem).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
-    let miniatura = image::load_from_memory(&leitor.miniatura(ordem).unwrap().unwrap()).unwrap();
-    assert_eq!(miniatura.to_rgba8().get_pixel(0, 0).0[3], 0);
+    let mut library = open(inside.path());
+    library.add(&source).unwrap();
+    let reader = library.reader().unwrap();
+    let sequence = reader.find(&Query::default()).unwrap()[0].sequence;
+    let thumbnail = image::load_from_memory(&reader.thumbnail(sequence).unwrap().unwrap()).unwrap();
+    assert_eq!(thumbnail.to_rgba8().get_pixel(0, 0).0[3], 0);
 }
 
 #[test]
-fn arquivo_danificado_entra_sem_miniatura() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = fora.path().join("quebrada.jpg");
-    fs::write(&origem, b"isto nao e uma imagem").unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&origem).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let ordem = leitor.procurar(&Consulta::default()).unwrap()[0].ordem;
-    assert_eq!(leitor.miniatura(ordem).unwrap(), None);
+fn a_damaged_file_gets_in_without_a_thumbnail() {
+    let (outside, inside) = (folder(), folder());
+    let source = outside.path().join("quebrada.jpg");
+    fs::write(&source, b"isto nao e uma imagem").unwrap();
+    let mut library = open(inside.path());
+    library.add(&source).unwrap();
+    let reader = library.reader().unwrap();
+    let sequence = reader.find(&Query::default()).unwrap()[0].sequence;
+    assert_eq!(reader.thumbnail(sequence).unwrap(), None);
 }
 
 #[test]
-fn arquivo_que_nao_existe_nao_deixa_rastro() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let erro = biblioteca
-        .guardar(&fora.path().join("sumiu.png"))
-        .unwrap_err();
-    assert!(matches!(erro, Erro::Arquivo { .. }));
-    assert!(arquivos(&dentro.path().join("originais")).is_empty());
+fn a_file_that_does_not_exist_leaves_no_trace() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let error = library.add(&outside.path().join("sumiu.png")).unwrap_err();
+    assert!(matches!(error, Error::File { .. }));
+    assert!(files(&inside.path().join("originais")).is_empty());
     assert!(
-        biblioteca
-            .leitor()
+        library
+            .reader()
             .unwrap()
-            .procurar(&Consulta::default())
+            .find(&Query::default())
             .unwrap()
             .is_empty()
     );
 }
 
 #[test]
-fn item_volta_da_lixeira_com_o_original() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca.guardar(&origem).unwrap().item();
-    let leitor = biblioteca.leitor().unwrap();
-    biblioteca.mandar_para_lixeira(&[item]).unwrap();
-    assert!(leitor.procurar(&Consulta::default()).unwrap().is_empty());
-    assert!(biblioteca.original(item).unwrap().exists());
-    biblioteca.trazer_da_lixeira(&[item]).unwrap();
-    assert_eq!(leitor.procurar(&Consulta::default()).unwrap().len(), 1);
+fn item_comes_back_from_trash_with_its_original() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "a.png", [5, 5, 5]);
+    let mut library = open(inside.path());
+    let item = library.add(&source).unwrap().item();
+    let reader = library.reader().unwrap();
+    library.move_to_trash(&[item]).unwrap();
+    assert!(reader.find(&Query::default()).unwrap().is_empty());
+    assert!(library.original_path(item).unwrap().exists());
+    library.restore_from_trash(&[item]).unwrap();
+    assert_eq!(reader.find(&Query::default()).unwrap().len(), 1);
 }
 
 #[test]
-fn mandar_duas_vezes_para_a_lixeira_avisa() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca.guardar(&origem).unwrap().item();
-    biblioteca.mandar_para_lixeira(&[item]).unwrap();
+fn moving_to_the_trash_twice_reports_it() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "a.png", [5, 5, 5]);
+    let mut library = open(inside.path());
+    let item = library.add(&source).unwrap().item();
+    library.move_to_trash(&[item]).unwrap();
     assert!(matches!(
-        biblioteca.mandar_para_lixeira(&[item]),
-        Err(Erro::ItemInexistente)
+        library.move_to_trash(&[item]),
+        Err(Error::ItemNotFound)
     ));
 }
 
 #[test]
-fn outro_app_fica_sabendo_do_que_mudou_desde_a_ultima_vez() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = imagem(fora.path(), "a.png", [5, 5, 5]);
-    let mut primeiro = abrir(dentro.path());
-    let outro = abrir(dentro.path()).leitor().unwrap();
-    let item = primeiro.guardar(&origem).unwrap().item();
-    let vistas = outro.mudancas_desde(0).unwrap();
-    assert_eq!(vistas.len(), 1);
-    primeiro.mandar_para_lixeira(&[item]).unwrap();
-    let novas = outro.mudancas_desde(vistas[0].numero).unwrap();
+fn another_app_learns_what_changed_since_last_time() {
+    let (outside, inside) = (folder(), folder());
+    let source = image(outside.path(), "a.png", [5, 5, 5]);
+    let mut first = open(inside.path());
+    let other = open(inside.path()).reader().unwrap();
+    let item = first.add(&source).unwrap().item();
+    let seen_changes = other.changes_since(0).unwrap();
+    assert_eq!(seen_changes.len(), 1);
+    first.move_to_trash(&[item]).unwrap();
+    let new_changes = other.changes_since(seen_changes[0].number).unwrap();
     assert_eq!(
-        novas.iter().map(|m| (m.item, m.acao)).collect::<Vec<_>>(),
-        [(Some(item), Acao::FoiParaLixeira)]
+        new_changes
+            .iter()
+            .map(|m| (m.item, m.kind))
+            .collect::<Vec<_>>(),
+        [(Some(item), ChangeKind::Trashed)]
     );
 }
 
 #[test]
-fn foto_de_celular_deitada_aparece_em_pe() {
-    const GIRAR_90_GRAUS: [u8; 26] = [
+fn a_sideways_phone_photo_shows_upright() {
+    const ROTATE_90_DEGREES: [u8; 26] = [
         b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
     ];
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = fora.path().join("foto.jpg");
-    let mut codificador = JpegEncoder::new(fs::File::create(&origem).unwrap());
-    codificador
-        .set_exif_metadata(GIRAR_90_GRAUS.to_vec())
+    let (outside, inside) = (folder(), folder());
+    let source = outside.path().join("foto.jpg");
+    let mut encoder = JpegEncoder::new(fs::File::create(&source).unwrap());
+    encoder
+        .set_exif_metadata(ROTATE_90_DEGREES.to_vec())
         .unwrap();
     RgbImage::from_pixel(80, 40, Rgb([9, 9, 9]))
-        .write_with_encoder(codificador)
+        .write_with_encoder(encoder)
         .unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&origem).unwrap();
-    let indice = biblioteca
-        .leitor()
-        .unwrap()
-        .procurar(&Consulta::default())
-        .unwrap();
-    assert_eq!((indice[0].largura, indice[0].altura), (40, 80));
+    let mut library = open(inside.path());
+    library.add(&source).unwrap();
+    let index = library.reader().unwrap().find(&Query::default()).unwrap();
+    assert_eq!((index[0].width, index[0].height), (40, 80));
 }
 
 #[test]
-fn abrir_uma_pasta_que_sumiu_nao_cria_outra_biblioteca() {
-    let fora = pasta();
-    let sumida = fora.path().join("disco/biblioteca");
-    for resposta in [
-        Biblioteca::abrir(&sumida, Autor::tela("teste")).map(drop),
-        Leitor::abrir(&sumida).map(drop),
+fn opening_a_folder_that_vanished_does_not_create_another_library() {
+    let outside = folder();
+    let vanished = outside.path().join("disco/biblioteca");
+    for reply in [
+        Library::open(&vanished, Author::screen("teste")).map(drop),
+        Reader::open(&vanished).map(drop),
     ] {
-        assert!(matches!(
-            resposta,
-            Err(Erro::BibliotecaNaoEncontrada { .. })
-        ));
+        assert!(matches!(reply, Err(Error::LibraryNotFound { .. })));
     }
-    assert!(!sumida.exists());
+    assert!(!vanished.exists());
 }
 
 #[test]
-fn biblioteca_nao_nasce_no_meio_de_outros_arquivos() {
-    let ocupada = pasta();
-    texto(ocupada.path(), "tese.txt", "importante");
-    let resposta = Biblioteca::abrir_ou_criar(ocupada.path(), Autor::tela("teste"));
-    assert!(matches!(resposta, Err(Erro::PastaOcupada { .. })));
-    assert_eq!(arquivos(ocupada.path()).len(), 1);
+fn a_library_is_not_created_among_other_files() {
+    let busy = folder();
+    text(busy.path(), "tese.txt", "importante");
+    let reply = Library::open_or_create(busy.path(), Author::screen("teste"));
+    assert!(matches!(reply, Err(Error::FolderNotEmpty { .. })));
+    assert_eq!(files(busy.path()).len(), 1);
 }
 
 #[test]
-fn cada_formato_entra_com_o_tipo_e_a_situacao_certos() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let casos = [
+fn each_format_gets_in_with_the_right_kind_and_condition() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let cases = [
         (
-            imagem(fora.path(), "a.png", [1, 1, 1]),
-            Tipo::Imagem,
-            Situacao::Inteiro,
+            image(outside.path(), "a.png", [1, 1, 1]),
+            FileKind::Image,
+            Condition::Intact,
         ),
         (
-            texto(fora.path(), "b.jpg", "quebrada"),
-            Tipo::Imagem,
-            Situacao::Danificado,
+            text(outside.path(), "b.jpg", "quebrada"),
+            FileKind::Image,
+            Condition::Damaged,
         ),
         (
-            texto(fora.path(), "c.heic", "sem leitor"),
-            Tipo::Imagem,
-            Situacao::SemPrevia,
+            text(outside.path(), "c.heic", "sem leitor"),
+            FileKind::Image,
+            Condition::NoPreview,
         ),
         (
-            texto(fora.path(), "d.mp4", "filme"),
-            Tipo::Video,
-            Situacao::SemPrevia,
+            text(outside.path(), "d.mp4", "filme"),
+            FileKind::Video,
+            Condition::NoPreview,
         ),
         (
-            texto(fora.path(), "e.glb", "modelo"),
-            Tipo::Modelo3d,
-            Situacao::SemPrevia,
+            text(outside.path(), "e.glb", "modelo"),
+            FileKind::Model3d,
+            Condition::NoPreview,
         ),
         (
-            texto(fora.path(), "f", "sem nome"),
-            Tipo::Outro,
-            Situacao::SemPrevia,
+            text(outside.path(), "f", "sem nome"),
+            FileKind::Other,
+            Condition::NoPreview,
         ),
     ];
-    for (origem, tipo, situacao) in casos {
-        let item = biblioteca.guardar(&origem).unwrap().item();
-        let ficha = biblioteca.leitor().unwrap().ficha(item).unwrap();
-        assert_eq!((ficha.tipo, ficha.situacao), (tipo, situacao), "{origem:?}");
-        assert!(ficha.original.is_file());
+    for (source, kind, condition) in cases {
+        let item = library.add(&source).unwrap().item();
+        let details = library.reader().unwrap().details(item).unwrap();
+        assert_eq!(
+            (details.kind, details.condition),
+            (kind, condition),
+            "{source:?}"
+        );
+        assert!(details.original.is_file());
     }
 }
 
 #[test]
-fn mesmo_conteudo_com_outra_extensao_ocupa_um_arquivo_so() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let jpg = texto(fora.path(), "a.jpg", "igual");
-    let jpeg = texto(fora.path(), "b.jpeg", "igual");
-    biblioteca.guardar(&jpg).unwrap();
-    let item = biblioteca.guardar(&jpeg).unwrap().item();
-    assert_eq!(arquivos(&dentro.path().join("originais")).len(), 1);
-    assert!(biblioteca.original(item).unwrap().is_file());
+fn same_content_under_another_extension_takes_a_single_file() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let jpg = text(outside.path(), "a.jpg", "igual");
+    let jpeg = text(outside.path(), "b.jpeg", "igual");
+    library.add(&jpg).unwrap();
+    let item = library.add(&jpeg).unwrap().item();
+    assert_eq!(files(&inside.path().join("originais")).len(), 1);
+    assert!(library.original_path(item).unwrap().is_file());
 }
 
 #[test]
-fn original_apagado_entre_preparar_e_registrar_e_recusado() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let origem = texto(fora.path(), "a.txt", "some");
-    let preparado = Biblioteca::preparar(dentro.path(), &origem).unwrap();
-    for original in arquivos(&dentro.path().join("originais")) {
+fn an_original_deleted_between_preparing_and_adding_is_refused() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let source = text(outside.path(), "a.txt", "some");
+    let prepared = Library::prepare(inside.path(), &source).unwrap();
+    for original in files(&inside.path().join("originais")) {
         fs::remove_file(original).unwrap();
     }
     assert!(matches!(
-        biblioteca.registrar([&preparado]),
-        Err(Erro::OriginalSumiu)
+        library.add_prepared([&prepared]),
+        Err(Error::MissingOriginal)
     ));
-    assert_eq!(biblioteca.leitor().unwrap().quantos().unwrap(), 0);
+    assert_eq!(library.reader().unwrap().total().unwrap(), 0);
 }
 
 #[test]
-fn miniaturas_estragadas_nao_impedem_de_abrir() {
-    let dentro = pasta();
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    fs::write(dentro.path().join("miniaturas.db"), [7; 9000]).unwrap();
-    assert_eq!(abrir(dentro.path()).leitor().unwrap().quantos().unwrap(), 1);
+fn corrupted_thumbnails_do_not_block_opening() {
+    let inside = folder();
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    fs::write(inside.path().join("miniaturas.db"), [7; 9000]).unwrap();
+    assert_eq!(open(inside.path()).reader().unwrap().total().unwrap(), 1);
 }

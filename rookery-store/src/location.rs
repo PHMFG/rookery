@@ -4,47 +4,48 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BibliotecaId, Erro};
+use crate::{Error, LibraryId};
 
-const NOME: &str = "biblioteca.json";
+const FILE_NAME: &str = "biblioteca.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Endereco {
-    pub biblioteca: BibliotecaId,
-    pub caminho: PathBuf,
+pub struct LibraryLocation {
+    #[serde(rename = "biblioteca")]
+    pub library: LibraryId,
+    #[serde(rename = "caminho")]
+    pub path: PathBuf,
 }
 
-pub struct Ajustes {
-    pasta: PathBuf,
+pub struct UserSettings {
+    folder: PathBuf,
 }
 
-impl Ajustes {
-    pub fn do_usuario() -> Option<Self> {
-        env::home_dir().map(|casa| Self::em(casa.join("Library/Application Support/Rookery")))
+impl UserSettings {
+    pub fn for_user() -> Option<Self> {
+        env::home_dir().map(|home| Self::at(home.join("Library/Application Support/Rookery")))
     }
 
-    pub fn em(pasta: impl Into<PathBuf>) -> Self {
+    pub fn at(folder: impl Into<PathBuf>) -> Self {
         Self {
-            pasta: pasta.into(),
+            folder: folder.into(),
         }
     }
 
-    pub fn biblioteca(&self) -> Option<Endereco> {
-        let escrito = fs::read(self.pasta.join(NOME)).ok()?;
-        serde_json::from_slice(&escrito).ok()
+    pub fn library(&self) -> Option<LibraryLocation> {
+        let written = fs::read(self.folder.join(FILE_NAME)).ok()?;
+        serde_json::from_slice(&written).ok()
     }
 
-    pub fn lembrar(&self, biblioteca: BibliotecaId, caminho: &Path) -> Result<(), Erro> {
-        let caminho = fs::canonicalize(caminho).map_err(Erro::arquivo(caminho))?;
-        let endereco = Endereco {
-            biblioteca,
-            caminho,
-        };
-        let escrito = serde_json::to_vec_pretty(&endereco).map_err(Erro::ConsultaIlegivel)?;
-        fs::create_dir_all(&self.pasta).map_err(Erro::arquivo(&self.pasta))?;
-        let destino = self.pasta.join(NOME);
-        let provisorio = self.pasta.join(format!("{NOME}.{}", std::process::id()));
-        fs::write(&provisorio, escrito).map_err(Erro::arquivo(&provisorio))?;
-        fs::rename(&provisorio, &destino).map_err(Erro::arquivo(&destino))
+    pub fn remember(&self, library: LibraryId, path: &Path) -> Result<(), Error> {
+        let path = fs::canonicalize(path).map_err(Error::file(path))?;
+        let source_url = LibraryLocation { library, path };
+        let written = serde_json::to_vec_pretty(&source_url).map_err(Error::UnreadableQuery)?;
+        fs::create_dir_all(&self.folder).map_err(Error::file(&self.folder))?;
+        let destination = self.folder.join(FILE_NAME);
+        let temporary = self
+            .folder
+            .join(format!("{FILE_NAME}.{}", std::process::id()));
+        fs::write(&temporary, written).map_err(Error::file(&temporary))?;
+        fs::rename(&temporary, &destination).map_err(Error::file(&destination))
     }
 }

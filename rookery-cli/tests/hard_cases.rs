@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use rookery_store::{Ajustes, Autor, Biblioteca};
+use rookery_store::{Author, Library, UserSettings};
 use rusqlite::Connection;
 
 fn rookery(casa: &Path, dentro: &Path, argumentos: &[&str]) -> (Option<i32>, String) {
@@ -51,9 +51,9 @@ fn dry_run_nao_atualiza_o_formato_da_biblioteca() {
 fn sample_nao_escreve_dentro_da_biblioteca_da_pessoa_nem_com_caminho_relativo() {
     let casa = tempfile::tempdir().unwrap();
     let raiz = casa.path().join("biblioteca");
-    let biblioteca = Biblioteca::abrir_ou_criar(&raiz, Autor::tela("galeria")).unwrap();
-    Ajustes::em(casa.path().join("Library/Application Support/Rookery"))
-        .lembrar(biblioteca.id(), biblioteca.pasta())
+    let biblioteca = Library::open_or_create(&raiz, Author::screen("galeria")).unwrap();
+    UserSettings::at(casa.path().join("Library/Application Support/Rookery"))
+        .remember(biblioteca.id(), biblioteca.folder())
         .unwrap();
     let absoluto = raiz.canonicalize().unwrap().join("teste");
     let absoluto = absoluto.to_string_lossy().into_owned();

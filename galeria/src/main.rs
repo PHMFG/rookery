@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use rookery_cli::criar_amostra;
-use rookery_store::{Autor, Biblioteca, Erro};
+use rookery_store::{Author, Error, Library};
 use window::Vista;
 
 const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
@@ -43,7 +43,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Erro> {
+fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Error> {
     preparar(&pedido)?;
     if pedido.so_criar {
         return Ok(());
@@ -52,10 +52,10 @@ fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Erro> {
     Ok(())
 }
 
-fn preparar(pedido: &Pedido) -> Result<(), Erro> {
-    let autor = Autor::tela(NOME);
-    let pronta = Biblioteca::abrir(&pedido.pasta, autor.clone())
-        .and_then(|biblioteca| biblioteca.leitor()?.quantos())
+fn preparar(pedido: &Pedido) -> Result<(), Error> {
+    let autor = Author::screen(NOME);
+    let pronta = Library::open(&pedido.pasta, autor.clone())
+        .and_then(|biblioteca| biblioteca.reader()?.total())
         .is_ok_and(|guardados| guardados >= pedido.itens);
     if !pronta {
         criar_amostra(&pedido.pasta, autor, pedido.itens, &|_, _| {})?;

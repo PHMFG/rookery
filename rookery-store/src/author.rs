@@ -1,51 +1,51 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Porta {
-    Tela,
+pub enum Channel {
+    Screen,
     Terminal,
-    Manutencao,
+    Maintenance,
 }
 
-impl Porta {
-    pub(crate) const fn codigo(self) -> u8 {
+impl Channel {
+    pub(crate) const fn code(self) -> u8 {
         match self {
-            Self::Tela => 1,
+            Self::Screen => 1,
             Self::Terminal => 2,
-            Self::Manutencao => 3,
+            Self::Maintenance => 3,
         }
     }
 
-    pub(crate) const fn do_codigo(codigo: u8) -> Self {
-        match codigo {
+    pub(crate) const fn from_code(code: u8) -> Self {
+        match code {
             2 => Self::Terminal,
-            3 => Self::Manutencao,
-            _ => Self::Tela,
+            3 => Self::Maintenance,
+            _ => Self::Screen,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Autor {
+pub struct Author {
     pub(crate) app: String,
-    pub(crate) porta: Porta,
+    pub(crate) channel: Channel,
 }
 
-impl Autor {
-    pub fn tela(app: impl Into<String>) -> Self {
-        Self::novo(app, Porta::Tela)
+impl Author {
+    pub fn screen(app: impl Into<String>) -> Self {
+        Self::new(app, Channel::Screen)
     }
 
     pub fn terminal(app: impl Into<String>) -> Self {
-        Self::novo(app, Porta::Terminal)
+        Self::new(app, Channel::Terminal)
     }
 
-    pub fn manutencao(app: impl Into<String>) -> Self {
-        Self::novo(app, Porta::Manutencao)
+    pub fn maintenance(app: impl Into<String>) -> Self {
+        Self::new(app, Channel::Maintenance)
     }
 
-    fn novo(app: impl Into<String>, porta: Porta) -> Self {
+    fn new(app: impl Into<String>, channel: Channel) -> Self {
         Self {
             app: app.into(),
-            porta,
+            channel,
         }
     }
 }

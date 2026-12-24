@@ -5,372 +5,379 @@ use std::sync::Arc;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::backup::{
-    CopiaDoBanco, Volta, apagar_miniaturas_de_lado, guardar_o_atual, guardar_o_danificado,
-    melhor_volta, por_miniaturas_de_lado, trocar_banco, voltar_a,
+    DatabaseBackup, Recovery, best_recovery, delete_set_aside_thumbnails, go_back_to,
+    set_current_aside, set_damaged_aside, set_thumbnails_aside, swap_database,
 };
-use crate::check::{Exame, Problema, Rigor, examinar_sem_travar, miniaturas_presentes};
-use crate::connection::{ESPERA_DO_EXAME, ensinar_funcoes, usar_sozinho};
-use crate::database::Banco;
-use crate::history::Registro;
-use crate::library::{
-    Conteudo, SeForAntiga, avisar_donos, marcar_como_reposto, registrar_conteudo,
-};
-use crate::parallel::{Progresso, em_paralelo};
-use crate::prepare::{Preparado, preparar, previa};
-use crate::reader::Acao;
-use crate::rebuild::refazer_textos;
-use crate::rescued::MiniaturasSalvas;
+use crate::check::{CheckDepth, CheckReport, Problem, check_without_locking, present_thumbnails};
+use crate::connection::{CHECK_TIMEOUT, register_functions, use_exclusively};
+use crate::database::DatabaseState;
+use crate::history::Record;
+use crate::library::{ContentStatus, IfStale, mark_as_put_back, notify_owners, register_content};
+use crate::parallel::{ProgressFn, in_parallel};
+use crate::prepare::{PreparedFile, prepare, preview};
+use crate::reader::ChangeKind;
+use crate::rebuild::rebuild_search_texts;
+use crate::rescued::RescuedThumbnails;
 use crate::{
-    Autor, Biblioteca, Efeito, Erro, Gesto, Impressao, ItemId, PastaId, Quais, Situacao, migration,
-    original,
+    Author, Condition, Effect, Error, Fingerprint, FolderId, ItemId, Library, OperationKind,
+    ThumbnailScope, migration, original,
 };
 
-const PASTA_DOS_RECUPERADOS: &str = "Recuperados";
-const LETRAS_DO_NOME: usize = 8;
+const RECOVERED_FOLDER: &str = "Recuperados";
+const NAME_CODE_LENGTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Conserto {
-    pub exame: Exame,
-    pub copia: Option<PathBuf>,
-    pub volta: Option<Volta>,
-    pub miniaturas_de_lado: Option<PathBuf>,
-    pub miniaturas_salvas: Option<MiniaturasSalvas>,
-    pub ficaram: Vec<PathBuf>,
+pub struct RepairReport {
+    pub check: CheckReport,
+    pub backup: Option<PathBuf>,
+    pub recovery: Option<Recovery>,
+    pub set_aside_thumbnails: Option<PathBuf>,
+    pub rescued_thumbnails: Option<RescuedThumbnails>,
+    pub remaining: Vec<PathBuf>,
 }
 
-pub fn consertar(
-    pasta: &Path,
-    autor: Autor,
-    efeito: Efeito,
-    progresso: Progresso<'_>,
-) -> Result<Conserto, Erro> {
-    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
-        return Err(Erro::BibliotecaNaoEncontrada {
-            caminho: pasta.to_path_buf(),
+pub fn repair(
+    folder: &Path,
+    author: Author,
+    effect: Effect,
+    progress: ProgressFn<'_>,
+) -> Result<RepairReport, Error> {
+    if matches!(
+        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
+        DatabaseState::Absent
+    ) {
+        return Err(Error::LibraryNotFound {
+            path: folder.to_path_buf(),
         });
     }
-    let sozinho = Arc::new(usar_sozinho(pasta)?);
-    let mut exame = examinar_sem_travar(pasta, Rigor::Completo, false, progresso)?;
-    let volta = o_que_volta(pasta, &exame)?;
-    let so_apareceu_agora = exame.problemas.iter().any(|problema| {
+    let exclusive = Arc::new(use_exclusively(folder)?);
+    let mut report = check_without_locking(folder, CheckDepth::Full, false, progress)?;
+    let recovery = choose_recovery(folder, &report)?;
+    let only_appeared_now = report.problems.iter().any(|problem| {
         matches!(
-            problema,
-            Problema::FormatoAntigo { .. }
-                | Problema::BancoDanificado
-                | Problema::RecomecouVazia { .. }
+            problem,
+            Problem::OutdatedFormat { .. }
+                | Problem::DamagedDatabase
+                | Problem::RestartedEmpty { .. }
         )
     });
-    let miniaturas_danificadas = exame.problemas.contains(&Problema::MiniaturasDanificadas)
-        || so_apareceu_agora && miniaturas_presentes(pasta)?.is_none();
-    let precisa = exame.problemas.iter().any(Problema::tem_conserto);
-    if efeito == Efeito::Simular || !precisa {
-        return Ok(Conserto {
-            exame,
-            copia: None,
-            volta,
-            miniaturas_de_lado: None,
-            miniaturas_salvas: None,
-            ficaram: Vec::new(),
+    let damaged_thumbnails = report.problems.contains(&Problem::DamagedThumbnails)
+        || only_appeared_now && present_thumbnails(folder)?.is_none();
+    let needed = report.problems.iter().any(Problem::is_repairable);
+    if effect == Effect::DryRun || !needed {
+        return Ok(RepairReport {
+            check: report,
+            backup: None,
+            recovery,
+            set_aside_thumbnails: None,
+            rescued_thumbnails: None,
+            remaining: Vec::new(),
         });
     }
-    let danificado = exame.problemas.contains(&Problema::BancoDanificado);
-    let nao_nasceu = Problema::FormatoAntigo { versao: 0 };
-    let mut copia = if danificado {
-        guardar_o_danificado(pasta)?
-    } else if exame.problemas.contains(&nao_nasceu) {
+    let damaged = report.problems.contains(&Problem::DamagedDatabase);
+    let never_created = Problem::OutdatedFormat { version: 0 };
+    let mut backup = if damaged {
+        set_damaged_aside(folder)?
+    } else if report.problems.contains(&never_created) {
         None
     } else {
-        Some(guardar_o_atual(pasta, "antes-do-conserto")?)
+        Some(set_current_aside(folder, "antes-do-conserto")?)
     };
-    if let Some(volta) = &volta {
-        trocar_pela_volta(pasta, volta)?;
+    if let Some(recovery) = &recovery {
+        apply_recovery(folder, recovery)?;
     }
-    let mut miniaturas_de_lado = miniaturas_danificadas
-        .then(|| por_miniaturas_de_lado(pasta))
+    let mut set_aside_thumbnails = damaged_thumbnails
+        .then(|| set_thumbnails_aside(folder))
         .transpose()?;
-    let mut biblioteca =
-        Biblioteca::preparar_pasta(pasta.to_path_buf(), autor, sozinho, SeForAntiga::Atualizar)?;
-    let alvos = if so_apareceu_agora {
-        let resto = examinar_sem_travar(pasta, Rigor::Completo, false, progresso)?.problemas;
-        exame.problemas.extend(resto.clone());
-        resto
+    let mut library =
+        Library::prepare_folder(folder.to_path_buf(), author, exclusive, IfStale::Update)?;
+    let targets = if only_appeared_now {
+        let rest = check_without_locking(folder, CheckDepth::Full, false, progress)?.problems;
+        report.problems.extend(rest.clone());
+        rest
     } else {
-        exame.problemas.clone()
+        report.problems.clone()
     };
-    let ficaram = biblioteca.resolver(&alvos)?;
-    let miniaturas_salvas = biblioteca.limpar_miniaturas_soltas(&alvos)?;
-    biblioteca.refazer_miniaturas(Quais::Faltando, progresso)?;
-    let sem_original = |problema: &Problema| {
+    let remaining = library.resolve(&targets)?;
+    let rescued_thumbnails = library.remove_loose_thumbnails(&targets)?;
+    library.rebuild_thumbnails(ThumbnailScope::Missing, progress)?;
+    let lacks_original = |problem: &Problem| {
         matches!(
-            problema,
-            Problema::OriginalSumiu { .. } | Problema::OriginalAlterado { .. }
+            problem,
+            Problem::MissingOriginal { .. } | Problem::AlteredOriginal { .. }
         )
     };
-    if volta.is_none()
-        && !exame.problemas.iter().any(sem_original)
-        && let Some(de_lado) = miniaturas_de_lado.take()
+    if recovery.is_none()
+        && !report.problems.iter().any(lacks_original)
+        && let Some(aside) = set_aside_thumbnails.take()
     {
-        apagar_miniaturas_de_lado(&de_lado)?;
+        delete_set_aside_thumbnails(&aside)?;
     }
-    if !danificado && alvos.is_empty() && !so_apareceu_agora {
-        copia = None;
+    if !damaged && targets.is_empty() && !only_appeared_now {
+        backup = None;
     }
-    Ok(Conserto {
-        exame,
-        copia,
-        volta,
-        miniaturas_de_lado,
-        miniaturas_salvas,
-        ficaram,
+    Ok(RepairReport {
+        check: report,
+        backup,
+        recovery,
+        set_aside_thumbnails,
+        rescued_thumbnails,
+        remaining,
     })
 }
 
-fn o_que_volta(pasta: &Path, exame: &Exame) -> Result<Option<Volta>, Erro> {
-    if exame.problemas.contains(&Problema::BancoDanificado) {
-        return melhor_volta(pasta).map(Some);
+fn choose_recovery(folder: &Path, report: &CheckReport) -> Result<Option<Recovery>, Error> {
+    if report.problems.contains(&Problem::DamagedDatabase) {
+        return best_recovery(folder).map(Some);
     }
-    Ok(exame.problemas.iter().find_map(|problema| match problema {
-        Problema::RecomecouVazia { copia } => Some(Volta::Copia(copia.clone())),
+    Ok(report.problems.iter().find_map(|problem| match problem {
+        Problem::RestartedEmpty { backup } => Some(Recovery::CopyOutcome(backup.clone())),
         _ => None,
     }))
 }
 
-fn trocar_pela_volta(pasta: &Path, volta: &Volta) -> Result<(), Erro> {
-    match volta {
-        Volta::Copia(CopiaDoBanco { caminho, .. }) | Volta::CopiaVazia(caminho) => {
-            voltar_a(pasta, caminho)
+fn apply_recovery(folder: &Path, recovery: &Recovery) -> Result<(), Error> {
+    match recovery {
+        Recovery::CopyOutcome(DatabaseBackup { path, .. }) | Recovery::EmptyBackup(path) => {
+            go_back_to(folder, path)
         }
-        Volta::BancoNovo => {
-            let mut novo = Connection::open_in_memory()?;
-            ensinar_funcoes(&novo)?;
-            migration::atualizar(&mut novo, pasta)?;
-            trocar_banco(pasta, &novo)
+        Recovery::NewDatabase => {
+            let mut new = Connection::open_in_memory()?;
+            register_functions(&new)?;
+            migration::update(&mut new, folder)?;
+            swap_database(folder, &new)
         }
     }
 }
 
-struct Achado {
-    preparado: Preparado,
-    de: PathBuf,
+struct FoundFile {
+    prepared: PreparedFile,
+    source: PathBuf,
 }
 
-impl Biblioteca {
-    fn resolver(&mut self, problemas: &[Problema]) -> Result<Vec<PathBuf>, Erro> {
-        if problemas.is_empty() {
+impl Library {
+    fn resolve(&mut self, problems: &[Problem]) -> Result<Vec<PathBuf>, Error> {
+        if problems.is_empty() {
             return Ok(Vec::new());
         }
-        let (achados, mut ficaram) = self.ler_achados(problemas)?;
-        let voltaram = self.ler_os_que_voltaram(problemas)?;
-        let (pasta, app) = (self.pasta.clone(), self.autor.app.clone());
-        let lidos: Vec<&Preparado> = achados
+        let (matches, mut remaining) = self.read_found_files(problems)?;
+        let returned = self.read_returned_originals(problems)?;
+        let (folder, app) = (self.folder.clone(), self.author.app.clone());
+        let read_results: Vec<&PreparedFile> = matches
             .iter()
-            .map(|achado| &achado.preparado)
-            .chain(&voltaram)
+            .map(|found| &found.prepared)
+            .chain(&returned)
             .collect();
-        self.gravar_miniaturas(&lidos)?;
-        self.operar(Gesto::Consertar, |registro| {
-            if problemas.contains(&Problema::BuscaDesatualizada) {
-                refazer_textos(registro.transacao)?;
+        self.write_thumbnails(&read_results)?;
+        self.run_operation(OperationKind::Repair, |record| {
+            if problems.contains(&Problem::StaleTextIndex) {
+                rebuild_search_texts(record.transaction)?;
             }
-            for problema in problemas {
-                marcar(registro, problema)?;
+            for problem in problems {
+                mark(record, problem)?;
             }
-            for preparado in &voltaram {
-                marcar_como_reposto(registro, preparado)?;
+            for prepared in &returned {
+                mark_as_put_back(record, prepared)?;
             }
-            registrar_achados(registro, &pasta, &app, &achados)
+            register_found_files(record, &folder, &app, &matches)
         })?;
-        ficaram.extend(self.tirar_sobras(problemas, &achados)?);
-        Ok(ficaram)
+        remaining.extend(self.remove_leftovers(problems, &matches)?);
+        Ok(remaining)
     }
 
-    fn ler_achados(&self, problemas: &[Problema]) -> Result<(Vec<Achado>, Vec<PathBuf>), Erro> {
-        let caminhos: Vec<&PathBuf> = problemas
+    fn read_found_files(
+        &self,
+        problems: &[Problem],
+    ) -> Result<(Vec<FoundFile>, Vec<PathBuf>), Error> {
+        let paths: Vec<&PathBuf> = problems
             .iter()
-            .filter_map(|problema| match problema {
-                Problema::ArquivoSemRegistro { caminho, .. } => Some(caminho),
+            .filter_map(|problem| match problem {
+                Problem::UnregisteredFile { path, .. } => Some(path),
                 _ => None,
             })
             .collect();
-        let pasta = &self.pasta;
-        let lidos = em_paralelo(&caminhos, &|_, _| {}, |caminho| {
-            (caminho.to_path_buf(), preparar(pasta, caminho))
+        let folder = &self.folder;
+        let read_results = in_parallel(&paths, &|_, _| {}, |path| {
+            (path.to_path_buf(), prepare(folder, path))
         });
-        let (mut achados, mut ilegiveis) = (Vec::new(), Vec::new());
-        for (de, lido) in lidos {
-            match lido {
-                Ok(preparado) => achados.push(Achado { preparado, de }),
-                Err(Erro::Arquivo { .. }) => ilegiveis.push(de),
-                Err(erro) => return Err(erro),
+        let (mut matches, mut unreadable_files) = (Vec::new(), Vec::new());
+        for (from, read_result) in read_results {
+            match read_result {
+                Ok(prepared) => matches.push(FoundFile {
+                    prepared,
+                    source: from,
+                }),
+                Err(Error::File { .. }) => unreadable_files.push(from),
+                Err(error) => return Err(error),
             }
         }
-        Ok((achados, ilegiveis))
+        Ok((matches, unreadable_files))
     }
 
-    fn ler_os_que_voltaram(&self, problemas: &[Problema]) -> Result<Vec<Preparado>, Erro> {
-        problemas
+    fn read_returned_originals(&self, problems: &[Problem]) -> Result<Vec<PreparedFile>, Error> {
+        problems
             .iter()
-            .filter_map(|problema| match problema {
-                Problema::OriginalVoltou { impressao } => Some(*impressao),
+            .filter_map(|problem| match problem {
+                Problem::ReturnedOriginal { fingerprint } => Some(*fingerprint),
                 _ => None,
             })
-            .map(|impressao| self.reler(impressao))
+            .map(|fingerprint| self.reread(fingerprint))
             .collect()
     }
 
-    fn reler(&self, impressao: Impressao) -> Result<Preparado, Erro> {
-        let extensao: String = self.conexao.query_row(
+    fn reread(&self, fingerprint: Fingerprint) -> Result<PreparedFile, Error> {
+        let extension: String = self.connection.query_row(
             "SELECT extensao FROM conteudo WHERE impressao = ?1",
-            [impressao],
-            |linha| linha.get(0),
+            [fingerprint],
+            |row| row.get(0),
         )?;
-        Ok(Preparado {
-            previa: previa(&original::caminho(&self.pasta, impressao, &extensao)),
-            impressao,
-            extensao,
+        Ok(PreparedFile {
+            preview: preview(&original::path(&self.folder, fingerprint, &extension)),
+            fingerprint,
+            extension,
             bytes: 0,
-            nome: String::new(),
-            na_biblioteca: true,
+            name: String::new(),
+            in_library: true,
         })
     }
 
-    fn limpar_miniaturas_soltas(
+    fn remove_loose_thumbnails(
         &self,
-        problemas: &[Problema],
-    ) -> Result<Option<MiniaturasSalvas>, Erro> {
-        let soltas: Vec<Impressao> = problemas
+        problems: &[Problem],
+    ) -> Result<Option<RescuedThumbnails>, Error> {
+        let loose: Vec<Fingerprint> = problems
             .iter()
-            .filter_map(|problema| match problema {
-                Problema::MiniaturaSolta { impressao } => Some(*impressao),
+            .filter_map(|problem| match problem {
+                Problem::OrphanThumbnail { fingerprint } => Some(*fingerprint),
                 _ => None,
             })
             .collect();
-        let salvas = self.salvar_miniaturas_sem_dono(&soltas)?;
-        for impressao in soltas {
-            self.conexao.execute(
+        let rescued = self.rescue_orphan_thumbnails(&loose)?;
+        for fingerprint in loose {
+            self.connection.execute(
                 "DELETE FROM miniaturas.miniatura WHERE impressao = ?1
                  AND impressao NOT IN (SELECT impressao FROM conteudo)",
-                [impressao],
+                [fingerprint],
             )?;
         }
-        Ok(salvas)
+        Ok(rescued)
     }
 
-    fn tirar_sobras(
+    fn remove_leftovers(
         &self,
-        problemas: &[Problema],
-        achados: &[Achado],
-    ) -> Result<Vec<PathBuf>, Erro> {
-        let mut sobras: Vec<&Path> = problemas
+        problems: &[Problem],
+        matches: &[FoundFile],
+    ) -> Result<Vec<PathBuf>, Error> {
+        let mut leftovers: Vec<&Path> = problems
             .iter()
-            .filter_map(|problema| match problema {
-                Problema::EntradaAbandonada { caminho } => Some(caminho.as_path()),
+            .filter_map(|problem| match problem {
+                Problem::AbandonedImport { path } => Some(path.as_path()),
                 _ => None,
             })
             .collect();
-        for achado in achados {
-            let registrado = self.caminho_registrado(achado.preparado.impressao)?;
-            let guardado = original::calcular(&registrado)
-                .is_ok_and(|(presente, _)| presente == achado.preparado.impressao);
-            if guardado && !original::mesmo_arquivo(&registrado, &achado.de) {
-                sobras.push(&achado.de);
+        for found in matches {
+            let registered = self.registered_path(found.prepared.fingerprint)?;
+            let is_stored = original::compute(&registered)
+                .is_ok_and(|(present, _)| present == found.prepared.fingerprint);
+            if is_stored && !original::same_file(&registered, &found.source) {
+                leftovers.push(&found.source);
             }
         }
-        Ok(sobras
+        Ok(leftovers
             .into_iter()
-            .filter(|sobra| fs::remove_file(sobra).is_err() && sobra.exists())
+            .filter(|leftover| fs::remove_file(leftover).is_err() && leftover.exists())
             .map(Path::to_path_buf)
             .collect())
     }
 
-    fn caminho_registrado(&self, impressao: Impressao) -> Result<PathBuf, Erro> {
-        let extensao: String = self.conexao.query_row(
+    fn registered_path(&self, fingerprint: Fingerprint) -> Result<PathBuf, Error> {
+        let extension: String = self.connection.query_row(
             "SELECT extensao FROM conteudo WHERE impressao = ?1",
-            [impressao],
-            |linha| linha.get(0),
+            [fingerprint],
+            |row| row.get(0),
         )?;
-        Ok(original::caminho(&self.pasta, impressao, &extensao))
+        Ok(original::path(&self.folder, fingerprint, &extension))
     }
 }
 
-fn marcar(registro: &Registro<'_>, problema: &Problema) -> Result<(), Erro> {
-    let (impressao, situacao) = match problema {
-        Problema::OriginalSumiu { impressao, .. } => (impressao, Situacao::Sumiu),
-        Problema::OriginalAlterado { impressao, .. } => (impressao, Situacao::Alterado),
+fn mark(record: &Record<'_>, problem: &Problem) -> Result<(), Error> {
+    let (fingerprint, condition) = match problem {
+        Problem::MissingOriginal { fingerprint, .. } => (fingerprint, Condition::Missing),
+        Problem::AlteredOriginal { fingerprint, .. } => (fingerprint, Condition::Altered),
         _ => return Ok(()),
     };
-    registro.transacao.execute(
+    record.transaction.execute(
         "UPDATE conteudo SET situacao = ?2 WHERE impressao = ?1",
-        params![impressao, situacao.codigo()],
+        params![fingerprint, condition.code()],
     )?;
-    avisar_donos(registro, *impressao, Acao::Mudou)
+    notify_owners(record, *fingerprint, ChangeKind::Changed)
 }
 
-fn registrar_achados(
-    registro: &Registro<'_>,
-    pasta: &Path,
+fn register_found_files(
+    record: &Record<'_>,
+    folder: &Path,
     app: &str,
-    achados: &[Achado],
-) -> Result<(), Erro> {
-    let mut recuperados = None;
-    for achado in achados {
-        let conteudo = registrar_conteudo(registro, pasta, &achado.preparado)?;
-        if conteudo == Conteudo::Repetido {
+    matches: &[FoundFile],
+) -> Result<(), Error> {
+    let mut recovered = None;
+    for found in matches {
+        let content = register_content(record, folder, &found.prepared)?;
+        if content == ContentStatus::Duplicate {
             continue;
         }
-        let destino = match recuperados {
-            Some(destino) => destino,
-            None => *recuperados.insert(pasta_dos_recuperados(registro)?),
+        let destination = match recovered {
+            Some(destination) => destination,
+            None => *recovered.insert(recovered_folder(record)?),
         };
-        let item = ItemId::novo();
-        registro.transacao.execute(
+        let item = ItemId::new();
+        record.transaction.execute(
             "INSERT INTO item (id, impressao, nome, origem, guardado_em)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 item,
-                achado.preparado.impressao,
-                nome_do_recuperado(&achado.preparado),
+                found.prepared.fingerprint,
+                recovered_name(&found.prepared),
                 app,
-                registro.agora
+                record.now
             ],
         )?;
-        registro.transacao.execute(
+        record.transaction.execute(
             "INSERT INTO item_pasta (item, pasta) SELECT ordem, ?2 FROM item WHERE id = ?1",
-            params![item, destino],
+            params![item, destination],
         )?;
-        registro.refazer_texto(item)?;
-        registro.anotar(item, Acao::Guardou)?;
+        record.rebuild_search_text(item)?;
+        record.log_change(item, ChangeKind::Added)?;
     }
     Ok(())
 }
 
-fn nome_do_recuperado(preparado: &Preparado) -> String {
-    let codigo = preparado.impressao.to_string();
-    let curto = &codigo[..LETRAS_DO_NOME];
-    if preparado.extensao.is_empty() {
-        curto.to_owned()
+fn recovered_name(prepared: &PreparedFile) -> String {
+    let code = prepared.fingerprint.to_string();
+    let short = &code[..NAME_CODE_LENGTH];
+    if prepared.extension.is_empty() {
+        short.to_owned()
     } else {
-        format!("{curto}.{}", preparado.extensao)
+        format!("{short}.{}", prepared.extension)
     }
 }
 
-fn pasta_dos_recuperados(registro: &Registro<'_>) -> Result<PastaId, Erro> {
-    let presente = registro
-        .transacao
+fn recovered_folder(record: &Record<'_>) -> Result<FolderId, Error> {
+    let present = record
+        .transaction
         .query_row(
             "SELECT id FROM pasta WHERE nome = ?1 AND mae IS NULL AND lixeira_em IS NULL",
-            [PASTA_DOS_RECUPERADOS],
-            |linha| linha.get(0),
+            [RECOVERED_FOLDER],
+            |row| row.get(0),
         )
         .optional()?;
-    if let Some(presente) = presente {
-        return Ok(presente);
+    if let Some(present) = present {
+        return Ok(present);
     }
-    let nova = PastaId::novo();
-    registro.transacao.execute(
+    let new = FolderId::new();
+    record.transaction.execute(
         "INSERT INTO pasta (id, mae, nome, criada_em) VALUES (?1, NULL, ?2, ?3)",
-        params![nova, PASTA_DOS_RECUPERADOS, registro.agora],
+        params![new, RECOVERED_FOLDER, record.now],
     )?;
-    registro.anotar_organizacao()?;
-    Ok(nova)
+    record.log_organized()?;
+    Ok(new)
 }

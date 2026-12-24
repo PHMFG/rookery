@@ -4,25 +4,24 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
-use crate::calendar::dia_escrito;
+use crate::calendar::format_day;
 use crate::connection::{
-    ESPERA_DO_EXAME, agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos,
-    ensinar_funcoes, esta_danificado, exigir_leitura, usar_sozinho,
+    CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, register_functions,
+    require_readable, thumbnails_path, use_exclusively,
 };
-use crate::database::Banco;
-use crate::parallel::{Progresso, em_paralelo};
-use crate::reader::{Acao, identidade};
+use crate::database::DatabaseState;
+use crate::parallel::{ProgressFn, in_parallel};
+use crate::reader::{ChangeKind, library_id};
 use crate::{
-    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, Leitor, disk_space, migration,
-    original,
+    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration, original,
 };
 
-const DIAS_GUARDADOS: usize = 7;
-const PREFIXO_DO_DIA: &str = "dia-";
-const PREFIXO_DO_DANIFICADO: &str = "danificado-";
-const BANCO_INCOMPLETO: &str = "rookery.copiando";
-const PASTA_DOS_APPS: &str = "apps";
-const TABELAS_COM_CONTEUDO: [&str; 6] = [
+const DAYS_KEPT: usize = 7;
+const DAILY_PREFIX: &str = "dia-";
+const DAMAGED_PREFIX: &str = "danificado-";
+const PARTIAL_DATABASE: &str = "rookery.copiando";
+const APPS_FOLDER: &str = "apps";
+const CONTENT_TABLES: [&str; 6] = [
     "item",
     "pasta",
     "etiqueta",
@@ -30,765 +29,786 @@ const TABELAS_COM_CONTEUDO: [&str; 6] = [
     "anotacao",
     "dado",
 ];
-const TENTATIVAS_DE_COPIA: usize = 5;
+const COPY_ATTEMPTS: usize = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Copiado {
-    pub originais: usize,
+pub struct CopySummary {
+    pub originals: usize,
     pub bytes: u64,
-    pub faltando: usize,
-    pub alterados: usize,
+    pub missing: usize,
+    pub altered: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CopiaDoBanco {
-    pub caminho: PathBuf,
-    pub feita_em: i64,
-    pub itens: usize,
+pub struct DatabaseBackup {
+    pub path: PathBuf,
+    pub created_at: i64,
+    pub items: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Volta {
-    Copia(CopiaDoBanco),
-    CopiaVazia(PathBuf),
-    BancoNovo,
+pub enum Recovery {
+    CopyOutcome(DatabaseBackup),
+    EmptyBackup(PathBuf),
+    NewDatabase,
 }
 
-struct ConteudoGuardado {
-    impressao: Impressao,
-    extensao: String,
+struct StoredContent {
+    fingerprint: Fingerprint,
+    extension: String,
     bytes: u64,
 }
 
-impl ConteudoGuardado {
-    fn em(&self, pasta: &Path) -> PathBuf {
-        original::caminho(pasta, self.impressao, &self.extensao)
+impl StoredContent {
+    fn path_in(&self, folder: &Path) -> PathBuf {
+        original::path(folder, self.fingerprint, &self.extension)
     }
 
-    fn inteiro_em(&self, pasta: &Path) -> bool {
-        original::inteiro(&self.em(pasta), self.impressao, self.bytes)
+    fn is_intact_in(&self, folder: &Path) -> bool {
+        original::is_intact(&self.path_in(folder), self.fingerprint, self.bytes)
     }
 }
 
-impl Biblioteca {
-    pub fn copiar_o_dia(&self) -> Result<Option<PathBuf>, Erro> {
-        let nome = format!("{PREFIXO_DO_DIA}{}.db", dia_escrito(agora())?);
-        let destino = caminho_das_copias(&self.pasta).join(nome);
-        if destino.exists() {
+impl Library {
+    pub fn back_up_today(&self) -> Result<Option<PathBuf>, Error> {
+        let name = format!("{DAILY_PREFIX}{}.db", format_day(now())?);
+        let destination = backups_path(&self.folder).join(name);
+        if destination.exists() {
             return Ok(None);
         }
-        if self.efeito == Efeito::Simular {
-            return Ok(Some(destino));
+        if self.effect == Effect::DryRun {
+            return Ok(Some(destination));
         }
-        let copias = pasta_das_copias(&self.pasta)?;
-        copiar_banco(&self.conexao, &destino)?;
-        let mut antigas = copias_que_comecam(&copias, PREFIXO_DO_DIA)?;
-        if antigas.len() > DIAS_GUARDADOS {
-            antigas.retain(|copia| self.reconhece(copia));
+        let backups = backups_folder(&self.folder)?;
+        copy_database(&self.connection, &destination)?;
+        let mut old_backups = backups_starting_with(&backups, DAILY_PREFIX)?;
+        if old_backups.len() > DAYS_KEPT {
+            old_backups.retain(|backup| self.recognizes(backup));
         }
-        antigas.sort();
-        let sobram = antigas.len().saturating_sub(DIAS_GUARDADOS);
-        let fica = ultima_com_conteudo(&antigas);
-        antigas.truncate(sobram);
-        antigas.retain(|copia| Some(copia) != fica.as_ref());
-        for antiga in antigas {
-            match fs::remove_file(&antiga) {
-                Err(causa) if causa.kind() != io::ErrorKind::NotFound => {
-                    return Err(Erro::arquivo(&antiga)(causa));
+        old_backups.sort();
+        let excess = old_backups.len().saturating_sub(DAYS_KEPT);
+        let kept = last_with_content(&old_backups);
+        old_backups.truncate(excess);
+        old_backups.retain(|backup| Some(backup) != kept.as_ref());
+        for old in old_backups {
+            match fs::remove_file(&old) {
+                Err(cause) if cause.kind() != io::ErrorKind::NotFound => {
+                    return Err(Error::file(&old)(cause));
                 }
                 _ => {}
             }
         }
-        Ok(Some(destino))
+        Ok(Some(destination))
     }
 
-    fn reconhece(&self, copia: &Path) -> bool {
-        abrir_copia(copia)
-            .and_then(|copia| identidade(&copia))
-            .is_ok_and(|dela| dela == self.id())
+    fn recognizes(&self, backup: &Path) -> bool {
+        open_backup(backup)
+            .and_then(|backup| library_id(&backup))
+            .is_ok_and(|its| its == self.id())
     }
 
-    pub fn copiar_tudo(&self, destino: &Path, progresso: Progresso<'_>) -> Result<Copiado, Erro> {
-        let dentro = real(&self.pasta)?;
-        exigir_destino_livre(&dentro, destino)?;
-        if self.efeito == Efeito::Simular {
-            return self.medir_copia();
+    pub fn back_up_to(
+        &self,
+        destination: &Path,
+        progress: ProgressFn<'_>,
+    ) -> Result<CopySummary, Error> {
+        let inside = real_path(&self.folder)?;
+        require_free_destination(&inside, destination)?;
+        if self.effect == Effect::DryRun {
+            return self.measure_backup();
         }
-        fs::create_dir_all(destino).map_err(Erro::arquivo(destino))?;
-        let fora = real(destino)?;
-        let incompleto = fora.join(BANCO_INCOMPLETO);
-        copiar_banco(&self.conexao, &incompleto)?;
-        let conteudos = conteudos(&abrir_copia(&incompleto)?)?;
-        let copiado = copiar_originais(&dentro, &fora, &conteudos, Efeito::Gravar, progresso)?;
-        copiar_miniaturas(&dentro, &fora)?;
-        copiar_dados_dos_apps(&dentro.join(PASTA_DOS_APPS), &fora.join(PASTA_DOS_APPS))?;
-        let banco = caminho_do_banco(&fora);
-        fs::rename(&incompleto, &banco).map_err(Erro::arquivo(&banco))?;
-        Ok(copiado)
+        fs::create_dir_all(destination).map_err(Error::file(destination))?;
+        let outside = real_path(destination)?;
+        let partial = outside.join(PARTIAL_DATABASE);
+        copy_database(&self.connection, &partial)?;
+        let contents = contents(&open_backup(&partial)?)?;
+        let copied = copy_originals(&inside, &outside, &contents, Effect::Apply, progress)?;
+        copy_thumbnails(&inside, &outside)?;
+        copy_app_data(&inside.join(APPS_FOLDER), &outside.join(APPS_FOLDER))?;
+        let database = database_path(&outside);
+        fs::rename(&partial, &database).map_err(Error::file(&database))?;
+        Ok(copied)
     }
 
-    fn medir_copia(&self) -> Result<Copiado, Erro> {
-        let (presentes, faltando): (Vec<_>, Vec<_>) = conteudos(&self.conexao)?
+    fn measure_backup(&self) -> Result<CopySummary, Error> {
+        let (present_files, missing): (Vec<_>, Vec<_>) = contents(&self.connection)?
             .into_iter()
-            .map(|conteudo| fs::metadata(conteudo.em(&self.pasta)))
+            .map(|content| fs::metadata(content.path_in(&self.folder)))
             .partition(Result::is_ok);
-        Ok(Copiado {
-            originais: presentes.len(),
-            bytes: presentes.iter().flatten().map(Metadata::len).sum(),
-            faltando: faltando.len(),
-            alterados: 0,
+        Ok(CopySummary {
+            originals: present_files.len(),
+            bytes: present_files.iter().flatten().map(Metadata::len).sum(),
+            missing: missing.len(),
+            altered: 0,
         })
     }
 }
 
-pub fn restaurar(
-    pasta: &Path,
-    copia: &Path,
-    efeito: Efeito,
-    progresso: Progresso<'_>,
-) -> Result<Copiado, Erro> {
-    let atual = caminho_do_banco(pasta);
-    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
-        return Err(Erro::BibliotecaNaoEncontrada {
-            caminho: pasta.to_path_buf(),
+pub fn restore(
+    folder: &Path,
+    backup: &Path,
+    effect: Effect,
+    progress: ProgressFn<'_>,
+) -> Result<CopySummary, Error> {
+    let current = database_path(folder);
+    if matches!(
+        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
+        DatabaseState::Absent
+    ) {
+        return Err(Error::LibraryNotFound {
+            path: folder.to_path_buf(),
         });
     }
-    let inteira = copia.is_dir();
-    let banco = if inteira {
-        caminho_do_banco(copia)
+    let whole = backup.is_dir();
+    let database = if whole {
+        database_path(backup)
     } else {
-        copia.to_path_buf()
+        backup.to_path_buf()
     };
-    if original::mesmo_arquivo(&banco, &atual) {
-        return Err(Erro::CopiaDentroDaBiblioteca);
+    if original::same_file(&database, &current) {
+        return Err(Error::BackupInsideLibrary);
     }
-    let conexao = conferir_copia(&banco)?;
-    let _sozinho = usar_sozinho(pasta)?;
-    let conteudos = conteudos(&conexao)?;
-    if efeito == Efeito::Simular {
-        return if inteira {
-            copiar_originais(copia, pasta, &conteudos, efeito, progresso)
+    let connection = check_backup(&database)?;
+    let _exclusive = use_exclusively(folder)?;
+    let contents = contents(&connection)?;
+    if effect == Effect::DryRun {
+        return if whole {
+            copy_originals(backup, folder, &contents, effect, progress)
         } else {
-            Ok(contar_faltas(pasta, &conteudos))
+            Ok(count_missing(folder, &contents))
         };
     }
-    guardar_como_der(pasta)?;
-    if !inteira {
-        trocar_banco(pasta, &conexao)?;
-        return Ok(contar_faltas(pasta, &conteudos));
+    set_aside_if_possible(folder)?;
+    if !whole {
+        swap_database(folder, &connection)?;
+        return Ok(count_missing(folder, &contents));
     }
-    let copiado = copiar_originais(copia, pasta, &conteudos, efeito, progresso)?;
-    let trocados = trocar_dados_dos_apps(copia, pasta)?;
-    if let Err(erro) = trocar_banco(pasta, &conexao) {
-        trocados.voltar()?;
-        return Err(erro);
+    let copied = copy_originals(backup, folder, &contents, effect, progress)?;
+    let swapped = swap_app_data(backup, folder)?;
+    if let Err(error) = swap_database(folder, &connection) {
+        swapped.roll_back()?;
+        return Err(error);
     }
-    Ok(copiado)
+    Ok(copied)
 }
 
-fn guardar_como_der(pasta: &Path) -> Result<(), Erro> {
-    if !matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Nascido) {
-        return guardar_o_danificado(pasta).map(drop);
+fn set_aside_if_possible(folder: &Path) -> Result<(), Error> {
+    if !matches!(
+        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
+        DatabaseState::Created
+    ) {
+        return set_damaged_aside(folder).map(drop);
     }
-    match guardar_o_atual(pasta, "antes-de-voltar") {
-        Err(Erro::Banco(causa)) if esta_danificado(&causa) => guardar_o_danificado(pasta).map(drop),
-        guardado => guardado.map(drop),
+    match set_current_aside(folder, "antes-de-voltar") {
+        Err(Error::Database(cause)) if is_damaged(&cause) => set_damaged_aside(folder).map(drop),
+        aside_path => aside_path.map(drop),
     }
 }
 
-fn contar_faltas(pasta: &Path, conteudos: &[ConteudoGuardado]) -> Copiado {
-    Copiado {
-        faltando: conteudos
+fn count_missing(folder: &Path, contents: &[StoredContent]) -> CopySummary {
+    CopySummary {
+        missing: contents
             .iter()
-            .filter(|conteudo| !conteudo.em(pasta).is_file())
+            .filter(|content| !content.path_in(folder).is_file())
             .count(),
-        ..Copiado::default()
+        ..CopySummary::default()
     }
 }
 
-fn caminho_das_copias(pasta: &Path) -> PathBuf {
-    pasta.join("copias")
+fn backups_path(folder: &Path) -> PathBuf {
+    folder.join("copias")
 }
 
-pub(crate) fn pasta_das_copias(pasta: &Path) -> Result<PathBuf, Erro> {
-    let copias = caminho_das_copias(pasta);
-    fs::create_dir_all(&copias).map_err(Erro::arquivo(&copias))?;
-    Ok(copias)
+pub(crate) fn backups_folder(folder: &Path) -> Result<PathBuf, Error> {
+    let backups = backups_path(folder);
+    fs::create_dir_all(&backups).map_err(Error::file(&backups))?;
+    Ok(backups)
 }
 
-pub(crate) fn copiar_banco(conexao: &Connection, destino: &Path) -> Result<(), Erro> {
-    let provisorio = ao_lado(destino);
-    let copiado = copiar_banco_para(conexao, destino, &provisorio);
-    if copiado.is_err() {
-        let _nunca_existiu = fs::remove_file(&provisorio);
+pub(crate) fn copy_database(connection: &Connection, destination: &Path) -> Result<(), Error> {
+    let temporary = temporary_beside(destination);
+    let copied = copy_database_via(connection, destination, &temporary);
+    if copied.is_err() {
+        let _never_existed = fs::remove_file(&temporary);
     }
-    copiado
+    copied
 }
 
-pub(crate) fn guardar_antes_de_atualizar(
-    conexao: &Connection,
-    pasta: &Path,
-    versao: u32,
-) -> Result<(), Erro> {
-    let copias = pasta_das_copias(pasta)?;
-    let prefixo = format!("rookery-v{versao}");
-    let anteriores = copias_que_comecam(&copias, &prefixo)?;
-    if anteriores.is_empty() {
-        return copiar_banco(conexao, &copias.join(format!("{prefixo}.db")));
+pub(crate) fn back_up_before_upgrade(
+    connection: &Connection,
+    folder: &Path,
+    version: u32,
+) -> Result<(), Error> {
+    let backups = backups_folder(folder)?;
+    let prefix = format!("rookery-v{version}");
+    let previous_backups = backups_starting_with(&backups, &prefix)?;
+    if previous_backups.is_empty() {
+        return copy_database(connection, &backups.join(format!("{prefix}.db")));
     }
-    let nova = copias.join(format!("{prefixo}-{}.db", agora()));
-    copiar_banco(conexao, &nova)?;
-    let conteudo = original::calcular(&nova)?;
-    if anteriores
+    let new = backups.join(format!("{prefix}-{}.db", now()));
+    copy_database(connection, &new)?;
+    let content = original::compute(&new)?;
+    if previous_backups
         .iter()
-        .any(|anterior| original::calcular(anterior).is_ok_and(|dela| dela == conteudo))
+        .any(|previous| original::compute(previous).is_ok_and(|its| its == content))
     {
-        fs::remove_file(&nova).map_err(Erro::arquivo(&nova))?;
+        fs::remove_file(&new).map_err(Error::file(&new))?;
     }
     Ok(())
 }
 
-fn copiar_banco_para(conexao: &Connection, destino: &Path, provisorio: &Path) -> Result<(), Erro> {
-    let pasta = destino.parent().unwrap_or(destino);
-    let paginas: u64 = conexao.query_row("PRAGMA main.page_count", [], |linha| linha.get(0))?;
-    let tamanho: u64 = conexao.query_row("PRAGMA main.page_size", [], |linha| linha.get(0))?;
-    disk_space::exigir(pasta, paginas * tamanho)?;
-    conexao.execute("VACUUM main INTO ?1", [provisorio.to_string_lossy()])?;
-    File::open(provisorio)
-        .and_then(|arquivo| arquivo.sync_all())
-        .map_err(Erro::arquivo(provisorio))?;
-    fs::rename(provisorio, destino).map_err(Erro::arquivo(destino))
+fn copy_database_via(
+    connection: &Connection,
+    destination: &Path,
+    temporary: &Path,
+) -> Result<(), Error> {
+    let folder = destination.parent().unwrap_or(destination);
+    let pages: u64 = connection.query_row("PRAGMA main.page_count", [], |row| row.get(0))?;
+    let size: u64 = connection.query_row("PRAGMA main.page_size", [], |row| row.get(0))?;
+    disk_space::require(folder, pages * size)?;
+    connection.execute("VACUUM main INTO ?1", [temporary.to_string_lossy()])?;
+    File::open(temporary)
+        .and_then(|file| file.sync_all())
+        .map_err(Error::file(temporary))?;
+    fs::rename(temporary, destination).map_err(Error::file(destination))
 }
 
-fn ao_lado(destino: &Path) -> PathBuf {
-    let nome = destino.file_name().unwrap_or_default().to_string_lossy();
-    destino.with_file_name(format!(".{nome}-{}.copiando", ItemId::novo()))
+fn temporary_beside(destination: &Path) -> PathBuf {
+    let name = destination
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    destination.with_file_name(format!(".{name}-{}.copiando", ItemId::new()))
 }
 
-pub(crate) fn guardar_o_atual(pasta: &Path, motivo: &str) -> Result<PathBuf, Erro> {
-    let destino = pasta_das_copias(pasta)?.join(format!("{motivo}-{}.db", agora()));
-    let conexao = Connection::open(caminho_do_banco(pasta))?;
-    copiar_banco(&conexao, &destino)?;
-    Ok(destino)
+pub(crate) fn set_current_aside(folder: &Path, reason: &str) -> Result<PathBuf, Error> {
+    let destination = backups_folder(folder)?.join(format!("{reason}-{}.db", now()));
+    let connection = Connection::open(database_path(folder))?;
+    copy_database(&connection, &destination)?;
+    Ok(destination)
 }
 
-pub(crate) fn guardar_o_danificado(pasta: &Path) -> Result<Option<PathBuf>, Erro> {
-    let nome = format!("{PREFIXO_DO_DANIFICADO}{}.db", agora());
-    let guardado = pasta_das_copias(pasta)?.join(nome);
-    for anexo in ["", "-wal"] {
-        let de = com_final(&caminho_do_banco(pasta), anexo);
-        if de.exists() {
-            fs::copy(&de, com_final(&guardado, anexo)).map_err(Erro::arquivo(&de))?;
+pub(crate) fn set_damaged_aside(folder: &Path) -> Result<Option<PathBuf>, Error> {
+    let name = format!("{DAMAGED_PREFIX}{}.db", now());
+    let aside_path = backups_folder(folder)?.join(name);
+    for sidecar in ["", "-wal"] {
+        let from = with_suffix(&database_path(folder), sidecar);
+        if from.exists() {
+            fs::copy(&from, with_suffix(&aside_path, sidecar)).map_err(Error::file(&from))?;
         }
     }
-    Ok(guardado.is_file().then_some(guardado))
+    Ok(aside_path.is_file().then_some(aside_path))
 }
 
-pub(crate) fn por_miniaturas_de_lado(pasta: &Path) -> Result<PathBuf, Erro> {
-    let miniaturas = caminho_das_miniaturas(pasta);
-    let nome = format!("{PREFIXO_DO_DANIFICADO}miniaturas-{}.db", agora());
-    let de_lado = pasta_das_copias(pasta)?.join(nome);
-    for anexo in ["-shm", "-wal", ""] {
-        let de = com_final(&miniaturas, anexo);
-        if de.exists() {
-            fs::rename(&de, com_final(&de_lado, anexo)).map_err(Erro::arquivo(&de))?;
+pub(crate) fn set_thumbnails_aside(folder: &Path) -> Result<PathBuf, Error> {
+    let thumbnails = thumbnails_path(folder);
+    let name = format!("{DAMAGED_PREFIX}miniaturas-{}.db", now());
+    let aside = backups_folder(folder)?.join(name);
+    for sidecar in ["-shm", "-wal", ""] {
+        let from = with_suffix(&thumbnails, sidecar);
+        if from.exists() {
+            fs::rename(&from, with_suffix(&aside, sidecar)).map_err(Error::file(&from))?;
         }
     }
-    Ok(de_lado)
+    Ok(aside)
 }
 
-pub(crate) fn apagar_miniaturas_de_lado(de_lado: &Path) -> Result<(), Erro> {
-    for anexo in ["-shm", "-wal", ""] {
-        let de = com_final(de_lado, anexo);
-        if de.exists() {
-            fs::remove_file(&de).map_err(Erro::arquivo(&de))?;
+pub(crate) fn delete_set_aside_thumbnails(aside: &Path) -> Result<(), Error> {
+    for sidecar in ["-shm", "-wal", ""] {
+        let from = with_suffix(aside, sidecar);
+        if from.exists() {
+            fs::remove_file(&from).map_err(Error::file(&from))?;
         }
     }
     Ok(())
 }
 
-fn com_final(caminho: &Path, anexo: &str) -> PathBuf {
-    let mut nome = caminho.as_os_str().to_owned();
-    nome.push(anexo);
-    PathBuf::from(nome)
+fn with_suffix(path: &Path, sidecar: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(sidecar);
+    PathBuf::from(name)
 }
 
-pub(crate) fn trocar_banco(pasta: &Path, novo: &Connection) -> Result<(), Erro> {
-    let banco = caminho_do_banco(pasta);
-    let provisorio = pasta.join("rookery.novo");
-    copiar_banco(novo, &provisorio)?;
-    avisar_que_voltou(&provisorio, &banco)?;
-    if let Ok(atual) = Connection::open(&banco) {
-        let _ = atual.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+pub(crate) fn swap_database(folder: &Path, new: &Connection) -> Result<(), Error> {
+    let database = database_path(folder);
+    let temporary = folder.join("rookery.novo");
+    copy_database(new, &temporary)?;
+    log_restore(&temporary, &database)?;
+    if let Ok(current) = Connection::open(&database) {
+        let _ = current.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
-    for anexo in ["-wal", "-shm"] {
-        let anexo = com_final(&banco, anexo);
-        if anexo.exists() {
-            fs::remove_file(&anexo).map_err(Erro::arquivo(&anexo))?;
+    for sidecar in ["-wal", "-shm"] {
+        let sidecar = with_suffix(&database, sidecar);
+        if sidecar.exists() {
+            fs::remove_file(&sidecar).map_err(Error::file(&sidecar))?;
         }
     }
-    fs::rename(&provisorio, &banco).map_err(Erro::arquivo(&banco))
+    fs::rename(&temporary, &database).map_err(Error::file(&database))
 }
 
-fn avisar_que_voltou(novo: &Path, atual: &Path) -> Result<(), Erro> {
-    let de_antes = ultimo_aviso(atual).unwrap_or_else(|_| agora());
-    let mut conexao = Connection::open(novo)?;
-    let transacao = conexao.transaction()?;
-    let do_novo: i64 =
-        transacao.query_row("SELECT ifnull(max(numero), 0) FROM mudanca", [], |linha| {
-            linha.get(0)
+fn log_restore(new: &Path, current: &Path) -> Result<(), Error> {
+    let previous_notice = last_notice(current).unwrap_or_else(|_| now());
+    let mut connection = Connection::open(new)?;
+    let transaction = connection.transaction()?;
+    let from_new: i64 =
+        transaction.query_row("SELECT ifnull(max(numero), 0) FROM mudanca", [], |row| {
+            row.get(0)
         })?;
-    let proximo = de_antes.max(do_novo) + 1;
-    let quando = agora();
-    transacao.execute(
+    let next = previous_notice.max(from_new) + 1;
+    let when = now();
+    transaction.execute(
         "INSERT INTO mudanca (numero, item, acao, em) VALUES (?1, zeroblob(16), ?2, ?3)",
-        params![proximo, Acao::Restaurou.codigo(), quando],
+        params![next, ChangeKind::RolledBack.code(), when],
     )?;
-    for item in itens_que_mudaram(&transacao, atual).unwrap_or_default() {
-        transacao.execute(
+    for item in changed_items(&transaction, current).unwrap_or_default() {
+        transaction.execute(
             "INSERT INTO mudanca (item, acao, em) VALUES (?1, ?2, ?3)",
-            params![item, Acao::Trocou.codigo(), quando],
+            params![item, ChangeKind::Replaced.code(), when],
         )?;
     }
-    transacao.commit()?;
+    transaction.commit()?;
     Ok(())
 }
 
-fn ultimo_aviso(banco: &Path) -> Result<i64, Erro> {
-    let conexao = Connection::open(banco)?;
-    let numero: Option<i64> = conexao
+fn last_notice(database: &Path) -> Result<i64, Error> {
+    let connection = Connection::open(database)?;
+    let number: Option<i64> = connection
         .query_row(
             "SELECT seq FROM sqlite_sequence WHERE name = 'mudanca'",
             [],
-            |linha| linha.get(0),
+            |row| row.get(0),
         )
         .optional()?;
-    Ok(numero.unwrap_or(0))
+    Ok(number.unwrap_or(0))
 }
 
-fn itens_que_mudaram(novo: &Connection, atual: &Path) -> Result<Vec<ItemId>, Erro> {
-    let ler = |conexao: &Connection| -> Result<Vec<(ItemId, Impressao, String)>, Erro> {
-        let itens = conexao
+fn changed_items(new: &Connection, current: &Path) -> Result<Vec<ItemId>, Error> {
+    let read = |connection: &Connection| -> Result<Vec<(ItemId, Fingerprint, String)>, Error> {
+        let items = connection
             .prepare(
                 "SELECT item.id, item.impressao, texto.conteudo
                  FROM item JOIN texto ON texto.item = item.ordem ORDER BY item.id",
             )?
-            .query_map([], |linha| {
-                Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?))
-            })?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<Result<_, _>>()?;
-        Ok(itens)
+        Ok(items)
     };
-    let antes = ler(&Connection::open(atual)?)?;
-    let mut mudaram = ler(novo)?;
-    mudaram.retain(|depois| {
-        antes
-            .binary_search_by_key(&depois.0, |(item, ..)| *item)
-            .is_ok_and(|posicao| antes[posicao] != *depois)
+    let before = read(&Connection::open(current)?)?;
+    let mut changed = read(new)?;
+    changed.retain(|after| {
+        before
+            .binary_search_by_key(&after.0, |(item, ..)| *item)
+            .is_ok_and(|position| before[position] != *after)
     });
-    Ok(mudaram.into_iter().map(|(item, ..)| item).collect())
+    Ok(changed.into_iter().map(|(item, ..)| item).collect())
 }
 
-pub(crate) fn melhor_volta(pasta: &Path) -> Result<Volta, Erro> {
-    let mut vazia = None;
-    for caminho in copias_da_mais_nova(pasta)? {
-        exigir_leitura(&caminho)?;
-        let conferida =
-            conferir_copia(&caminho).and_then(|conexao| Ok((tem_conteudo(&conexao)?, conexao)));
-        match conferida {
-            Ok((true, conexao)) => return descrever(caminho, &conexao).map(Volta::Copia),
+pub(crate) fn best_recovery(folder: &Path) -> Result<Recovery, Error> {
+    let mut empty = None;
+    for path in backups_newest_first(folder)? {
+        require_readable(&path)?;
+        let checked =
+            check_backup(&path).and_then(|connection| Ok((has_content(&connection)?, connection)));
+        match checked {
+            Ok((true, connection)) => {
+                return describe(path, &connection).map(Recovery::CopyOutcome);
+            }
             Ok((false, _)) => {
-                vazia.get_or_insert(caminho);
+                empty.get_or_insert(path);
             }
             Err(_) => {}
         }
     }
-    Ok(vazia.map_or(Volta::BancoNovo, Volta::CopiaVazia))
+    Ok(empty.map_or(Recovery::NewDatabase, Recovery::EmptyBackup))
 }
 
-pub(crate) fn copia_de_antes_do_recomeco(
-    pasta: &Path,
-    conexao: &Connection,
-) -> Result<Option<CopiaDoBanco>, Erro> {
-    if tem_conteudo(conexao)? {
+pub(crate) fn backup_from_before_restart(
+    folder: &Path,
+    connection: &Connection,
+) -> Result<Option<DatabaseBackup>, Error> {
+    if has_content(connection)? {
         Ok(None)
     } else {
-        copia_de_outra(pasta, conexao)
+        backup_of_another(folder, connection)
     }
 }
 
-fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<CopiaDoBanco>, Erro> {
-    let atual = identidade_se_houver(conexao)?;
-    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
-        let conexao = abrir_copia(copia)?;
-        Ok(identidade_se_houver(&conexao)? != atual && tem_conteudo(&conexao)?)
+fn backup_of_another(
+    folder: &Path,
+    connection: &Connection,
+) -> Result<Option<DatabaseBackup>, Error> {
+    let current = library_id_if_any(connection)?;
+    let is_from_another = |backup: &PathBuf| -> Result<bool, Error> {
+        let connection = open_backup(backup)?;
+        Ok(library_id_if_any(&connection)? != current && has_content(&connection)?)
     };
-    copias_da_mais_nova(pasta)?
+    backups_newest_first(folder)?
         .into_iter()
-        .filter(|copia| e_de_outra(copia).unwrap_or(false))
-        .find_map(|copia| {
-            let conexao = conferir_copia(&copia).ok()?;
-            Some(descrever(copia, &conexao))
+        .filter(|backup| is_from_another(backup).unwrap_or(false))
+        .find_map(|backup| {
+            let connection = check_backup(&backup).ok()?;
+            Some(describe(backup, &connection))
         })
         .transpose()
 }
 
-impl Leitor {
-    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro> {
-        copia_de_outra(self.pasta(), &self.conexao)
+impl Reader {
+    pub fn backup_from_another_library(&self) -> Result<Option<DatabaseBackup>, Error> {
+        backup_of_another(self.folder(), &self.connection)
     }
 }
 
-fn ultima_com_conteudo(copias: &[PathBuf]) -> Option<PathBuf> {
-    let cheia = |copia: &&PathBuf| abrir_copia(copia).and_then(|conexao| tem_conteudo(&conexao));
-    let achada = copias
+fn last_with_content(backups: &[PathBuf]) -> Option<PathBuf> {
+    let full =
+        |backup: &&PathBuf| open_backup(backup).and_then(|connection| has_content(&connection));
+    let found = backups
         .iter()
         .rev()
-        .find(|copia| cheia(copia).unwrap_or(false));
-    achada.cloned()
+        .find(|backup| full(backup).unwrap_or(false));
+    found.cloned()
 }
 
-fn descrever(caminho: PathBuf, conexao: &Connection) -> Result<CopiaDoBanco, Erro> {
-    let feita_em = fs::metadata(&caminho)
-        .and_then(|dados| dados.modified())
-        .map_err(Erro::arquivo(&caminho))?;
-    let itens = conexao.query_row(
+fn describe(path: PathBuf, connection: &Connection) -> Result<DatabaseBackup, Error> {
+    let created_at = fs::metadata(&path)
+        .and_then(|data| data.modified())
+        .map_err(Error::file(&path))?;
+    let items = connection.query_row(
         "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
         [],
-        |linha| linha.get(0),
+        |row| row.get(0),
     )?;
-    Ok(CopiaDoBanco {
-        caminho,
-        feita_em: em_milissegundos(feita_em),
-        itens,
+    Ok(DatabaseBackup {
+        path,
+        created_at: as_milliseconds(created_at),
+        items,
     })
 }
 
-fn identidade_se_houver(conexao: &Connection) -> Result<Option<BibliotecaId>, Erro> {
-    if conexao.table_exists(Some("main"), "biblioteca")? {
-        identidade(conexao).map(Some)
+fn library_id_if_any(connection: &Connection) -> Result<Option<LibraryId>, Error> {
+    if connection.table_exists(Some("main"), "biblioteca")? {
+        library_id(connection).map(Some)
     } else {
         Ok(None)
     }
 }
 
-fn tem_conteudo(conexao: &Connection) -> Result<bool, Erro> {
-    for tabela in TABELAS_COM_CONTEUDO {
-        if !conexao.table_exists(Some("main"), tabela)? {
+fn has_content(connection: &Connection) -> Result<bool, Error> {
+    for table in CONTENT_TABLES {
+        if !connection.table_exists(Some("main"), table)? {
             continue;
         }
-        let pergunta = format!("SELECT EXISTS (SELECT 1 FROM {tabela})");
-        if conexao.query_row(&pergunta, [], |linha| linha.get(0))? {
+        let sql_query = format!("SELECT EXISTS (SELECT 1 FROM {table})");
+        if connection.query_row(&sql_query, [], |row| row.get(0))? {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-pub(crate) fn voltar_a(pasta: &Path, copia: &Path) -> Result<(), Erro> {
-    trocar_banco(pasta, &conferir_copia(copia)?)
+pub(crate) fn go_back_to(folder: &Path, backup: &Path) -> Result<(), Error> {
+    swap_database(folder, &check_backup(backup)?)
 }
 
-fn copias_da_mais_nova(pasta: &Path) -> Result<Vec<PathBuf>, Erro> {
-    let mut copias: Vec<_> = copias_que_comecam(&caminho_das_copias(pasta), "")?
+fn backups_newest_first(folder: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut backups: Vec<_> = backups_starting_with(&backups_path(folder), "")?
         .into_iter()
-        .filter_map(|copia| {
-            let quando = fs::metadata(&copia)
-                .and_then(|dados| dados.modified())
+        .filter_map(|backup| {
+            let when = fs::metadata(&backup)
+                .and_then(|data| data.modified())
                 .ok()?;
-            Some((quando, copia))
+            Some((when, backup))
         })
         .collect();
-    copias.sort();
-    Ok(copias.into_iter().rev().map(|(_, copia)| copia).collect())
+    backups.sort();
+    Ok(backups
+        .into_iter()
+        .rev()
+        .map(|(_, backup)| backup)
+        .collect())
 }
 
-fn conferir_copia(banco: &Path) -> Result<Connection, Erro> {
-    let ilegivel = || Erro::CopiaIlegivel {
-        caminho: banco.to_path_buf(),
+fn check_backup(database: &Path) -> Result<Connection, Error> {
+    let unreadable = || Error::UnreadableBackup {
+        path: database.to_path_buf(),
     };
-    let conexao = abrir_copia(banco).map_err(|_| ilegivel())?;
-    let resposta: String = conexao
-        .query_row("PRAGMA integrity_check(1)", [], |linha| linha.get(0))
-        .map_err(|_| ilegivel())?;
-    let formato = migration::conferir(&conexao)?;
-    if resposta == "ok" && formato.atual > 0 {
-        Ok(conexao)
+    let connection = open_backup(database).map_err(|_| unreadable())?;
+    let reply: String = connection
+        .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))
+        .map_err(|_| unreadable())?;
+    let format = migration::check(&connection)?;
+    if reply == "ok" && format.current > 0 {
+        Ok(connection)
     } else {
-        Err(ilegivel())
+        Err(unreadable())
     }
 }
 
-fn abrir_copia(banco: &Path) -> Result<Connection, Erro> {
-    let conexao = abrir_e_provar(&banco.to_string_lossy(), OpenFlags::empty())
-        .or_else(|erro| abrir_sem_diario(banco).ok_or(erro)?)?;
-    ensinar_funcoes(&conexao)?;
-    Ok(conexao)
+fn open_backup(database: &Path) -> Result<Connection, Error> {
+    let connection = open_and_probe(&database.to_string_lossy(), OpenFlags::empty())
+        .or_else(|error| open_without_journal(database).ok_or(error)?)?;
+    register_functions(&connection)?;
+    Ok(connection)
 }
 
-fn abrir_sem_diario(banco: &Path) -> Option<rusqlite::Result<Connection>> {
-    let diario = fs::metadata(com_final(banco, "-wal")).map_or(0, |dados| dados.len());
-    (diario == 0).then(|| {
-        let escapado = banco
+fn open_without_journal(database: &Path) -> Option<rusqlite::Result<Connection>> {
+    let journal = fs::metadata(with_suffix(database, "-wal")).map_or(0, |data| data.len());
+    (journal == 0).then(|| {
+        let escaped = database
             .to_string_lossy()
             .replace('%', "%25")
             .replace('?', "%3f")
             .replace('#', "%23");
-        abrir_e_provar(
-            &format!("file:{escapado}?immutable=1"),
+        open_and_probe(
+            &format!("file:{escaped}?immutable=1"),
             OpenFlags::SQLITE_OPEN_URI,
         )
     })
 }
 
-fn abrir_e_provar(endereco: &str, outras: OpenFlags) -> rusqlite::Result<Connection> {
-    let conexao = Connection::open_with_flags(endereco, OpenFlags::SQLITE_OPEN_READ_ONLY | outras)?;
-    conexao.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
-    Ok(conexao)
+fn open_and_probe(source_url: &str, others: OpenFlags) -> rusqlite::Result<Connection> {
+    let connection =
+        Connection::open_with_flags(source_url, OpenFlags::SQLITE_OPEN_READ_ONLY | others)?;
+    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
+    Ok(connection)
 }
 
-fn copias_que_comecam(copias: &Path, prefixo: &str) -> Result<Vec<PathBuf>, Erro> {
-    let entradas = match fs::read_dir(copias) {
-        Err(causa) if causa.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        entradas => entradas.map_err(Erro::arquivo(copias))?,
+fn backups_starting_with(backups: &Path, prefix: &str) -> Result<Vec<PathBuf>, Error> {
+    let entries = match fs::read_dir(backups) {
+        Err(cause) if cause.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.map_err(Error::file(backups))?,
     };
-    Ok(entradas
+    Ok(entries
         .filter_map(Result::ok)
-        .filter(|entrada| {
-            let nome = entrada.file_name();
-            let nome = nome.to_string_lossy();
-            nome.starts_with(prefixo)
-                && nome.ends_with(".db")
-                && !nome.starts_with(PREFIXO_DO_DANIFICADO)
+        .filter(|incoming| {
+            let name = incoming.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(prefix) && name.ends_with(".db") && !name.starts_with(DAMAGED_PREFIX)
         })
-        .map(|entrada| entrada.path())
+        .map(|incoming| incoming.path())
         .collect())
 }
 
-fn conteudos(conexao: &Connection) -> Result<Vec<ConteudoGuardado>, Erro> {
-    let mut consulta = conexao.prepare("SELECT impressao, extensao, bytes FROM conteudo")?;
-    let conteudos = consulta
-        .query_map([], |linha| {
-            Ok(ConteudoGuardado {
-                impressao: linha.get(0)?,
-                extensao: linha.get(1)?,
-                bytes: linha.get(2)?,
+fn contents(connection: &Connection) -> Result<Vec<StoredContent>, Error> {
+    let mut query = connection.prepare("SELECT impressao, extensao, bytes FROM conteudo")?;
+    let contents = query
+        .query_map([], |row| {
+            Ok(StoredContent {
+                fingerprint: row.get(0)?,
+                extension: row.get(1)?,
+                bytes: row.get(2)?,
             })
         })?
         .collect::<Result<_, _>>()?;
-    Ok(conteudos)
+    Ok(contents)
 }
 
-enum Copia {
-    Feita(u64),
-    Alterada,
-    JaEstava,
-    Falta,
+enum CopyOutcome {
+    Copied(u64),
+    Altered,
+    AlreadyThere,
+    Missing,
 }
 
-fn copiar_originais(
-    de: &Path,
-    para: &Path,
-    conteudos: &[ConteudoGuardado],
-    efeito: Efeito,
-    progresso: Progresso<'_>,
-) -> Result<Copiado, Erro> {
-    if efeito == Efeito::Gravar {
-        let entrada = original::pasta_de_entrada(para);
-        fs::create_dir_all(&entrada).map_err(Erro::arquivo(&entrada))?;
+fn copy_originals(
+    from: &Path,
+    to: &Path,
+    contents: &[StoredContent],
+    effect: Effect,
+    progress: ProgressFn<'_>,
+) -> Result<CopySummary, Error> {
+    if effect == Effect::Apply {
+        let incoming = original::incoming_folder(to);
+        fs::create_dir_all(&incoming).map_err(Error::file(&incoming))?;
     }
-    let respostas = em_paralelo(conteudos, progresso, |conteudo| {
-        copiar_original(de, para, conteudo, efeito)
+    let replies = in_parallel(contents, progress, |content| {
+        copy_original(from, to, content, effect)
     });
-    let mut copiado = Copiado::default();
-    for resposta in respostas {
-        match resposta? {
-            Copia::Feita(bytes) => {
-                copiado.originais += 1;
-                copiado.bytes += bytes;
+    let mut copied = CopySummary::default();
+    for reply in replies {
+        match reply? {
+            CopyOutcome::Copied(bytes) => {
+                copied.originals += 1;
+                copied.bytes += bytes;
             }
-            Copia::Alterada => copiado.alterados += 1,
-            Copia::Falta => copiado.faltando += 1,
-            Copia::JaEstava => {}
+            CopyOutcome::Altered => copied.altered += 1,
+            CopyOutcome::Missing => copied.missing += 1,
+            CopyOutcome::AlreadyThere => {}
         }
     }
-    Ok(copiado)
+    Ok(copied)
 }
 
-fn copiar_original(
-    de: &Path,
-    para: &Path,
-    conteudo: &ConteudoGuardado,
-    efeito: Efeito,
-) -> Result<Copia, Erro> {
-    let origem = conteudo.em(de);
-    for _ in 0..TENTATIVAS_DE_COPIA {
-        match tentar_copiar(de, para, conteudo, efeito) {
-            Err(Erro::Arquivo { caminho, causa })
-                if causa.kind() == io::ErrorKind::NotFound && caminho == origem => {}
-            copiado => return copiado,
+fn copy_original(
+    from: &Path,
+    to: &Path,
+    content: &StoredContent,
+    effect: Effect,
+) -> Result<CopyOutcome, Error> {
+    let source = content.path_in(from);
+    for _ in 0..COPY_ATTEMPTS {
+        match try_copy(from, to, content, effect) {
+            Err(Error::File { path, cause })
+                if cause.kind() == io::ErrorKind::NotFound && path == source => {}
+            copied => return copied,
         }
     }
-    Ok(Copia::Falta)
+    Ok(CopyOutcome::Missing)
 }
 
-fn tentar_copiar(
-    de: &Path,
-    para: &Path,
-    conteudo: &ConteudoGuardado,
-    efeito: Efeito,
-) -> Result<Copia, Erro> {
-    let (origem, destino) = (conteudo.em(de), conteudo.em(para));
-    if conteudo.inteiro_em(para) {
-        return Ok(Copia::JaEstava);
+fn try_copy(
+    from: &Path,
+    to: &Path,
+    content: &StoredContent,
+    effect: Effect,
+) -> Result<CopyOutcome, Error> {
+    let (source, destination) = (content.path_in(from), content.path_in(to));
+    if content.is_intact_in(to) {
+        return Ok(CopyOutcome::AlreadyThere);
     }
-    let Ok(dados) = fs::metadata(&origem) else {
-        return Ok(Copia::Falta);
+    let Ok(data) = fs::metadata(&source) else {
+        return Ok(CopyOutcome::Missing);
     };
-    if efeito == Efeito::Simular {
-        return Ok(Copia::Feita(dados.len()));
+    if effect == Effect::DryRun {
+        return Ok(CopyOutcome::Copied(data.len()));
     }
-    disk_space::exigir_para_copia(para, &origem)?;
-    let provisorio = original::pasta_de_entrada(para).join(ItemId::novo().to_string());
-    original::duplicar(&origem, &provisorio)?;
-    let certo = original::inteiro(&provisorio, conteudo.impressao, conteudo.bytes);
-    if destino.exists() {
-        if !certo {
-            fs::remove_file(&provisorio).map_err(Erro::arquivo(&provisorio))?;
-            return Ok(Copia::Alterada);
+    disk_space::require_space_to_copy(to, &source)?;
+    let temporary = original::incoming_folder(to).join(ItemId::new().to_string());
+    original::duplicate(&source, &temporary)?;
+    let correct = original::is_intact(&temporary, content.fingerprint, content.bytes);
+    if destination.exists() {
+        if !correct {
+            fs::remove_file(&temporary).map_err(Error::file(&temporary))?;
+            return Ok(CopyOutcome::Altered);
         }
-        original::separar_alterado(para, &destino)?;
+        original::move_altered_aside(to, &destination)?;
     }
-    original::colocar(&provisorio, &destino)?;
-    Ok(if certo {
-        Copia::Feita(conteudo.bytes)
+    original::put_in_place(&temporary, &destination)?;
+    Ok(if correct {
+        CopyOutcome::Copied(content.bytes)
     } else {
-        Copia::Alterada
+        CopyOutcome::Altered
     })
 }
 
-fn copiar_miniaturas(de: &Path, para: &Path) -> Result<(), Erro> {
-    let miniaturas = Connection::open(caminho_das_miniaturas(de))?;
-    match copiar_banco(&miniaturas, &caminho_das_miniaturas(para)) {
-        Err(Erro::Banco(causa)) if esta_danificado(&causa) => Ok(()),
-        copiadas => copiadas,
+fn copy_thumbnails(from: &Path, to: &Path) -> Result<(), Error> {
+    let thumbnails = Connection::open(thumbnails_path(from))?;
+    match copy_database(&thumbnails, &thumbnails_path(to)) {
+        Err(Error::Database(cause)) if is_damaged(&cause) => Ok(()),
+        copied => copied,
     }
 }
 
-fn copiar_dados_dos_apps(de: &Path, para: &Path) -> Result<(), Erro> {
-    if !de.is_dir() {
+fn copy_app_data(from: &Path, to: &Path) -> Result<(), Error> {
+    if !from.is_dir() {
         return Ok(());
     }
-    fs::create_dir_all(para).map_err(Erro::arquivo(para))?;
-    for entrada in fs::read_dir(de).map_err(Erro::arquivo(de))? {
-        let entrada = entrada.map_err(Erro::arquivo(de))?;
-        let (origem, destino) = (entrada.path(), para.join(entrada.file_name()));
-        let tipo = entrada.file_type().map_err(Erro::arquivo(&origem))?;
-        if tipo.is_dir() {
-            copiar_dados_dos_apps(&origem, &destino)?;
-        } else if tipo.is_file() {
-            copiar_dado(&origem, &destino)?;
+    fs::create_dir_all(to).map_err(Error::file(to))?;
+    for incoming in fs::read_dir(from).map_err(Error::file(from))? {
+        let incoming = incoming.map_err(Error::file(from))?;
+        let (source, destination) = (incoming.path(), to.join(incoming.file_name()));
+        let kind = incoming.file_type().map_err(Error::file(&source))?;
+        if kind.is_dir() {
+            copy_app_data(&source, &destination)?;
+        } else if kind.is_file() {
+            copy_data_file(&source, &destination)?;
         }
     }
     Ok(())
 }
 
-fn copiar_dado(origem: &Path, destino: &Path) -> Result<(), Erro> {
-    let nome = origem.to_string_lossy();
+fn copy_data_file(source: &Path, destination: &Path) -> Result<(), Error> {
+    let name = source.to_string_lossy();
     if ["-wal", "-shm", ".lock"]
         .iter()
-        .any(|anexo| nome.ends_with(anexo))
+        .any(|sidecar| name.ends_with(sidecar))
     {
         return Ok(());
     }
-    if nome.ends_with(".db") {
-        let conexao = Connection::open_with_flags(origem, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        match copiar_banco(&conexao, destino) {
-            Err(Erro::Banco(causa)) if esta_danificado(&causa) => {}
-            copiado => return copiado,
+    if name.ends_with(".db") {
+        let connection = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        match copy_database(&connection, destination) {
+            Err(Error::Database(cause)) if is_damaged(&cause) => {}
+            copied => return copied,
         }
     }
-    fs::copy(origem, destino)
+    fs::copy(source, destination)
         .map(drop)
-        .map_err(Erro::arquivo(origem))
+        .map_err(Error::file(source))
 }
 
-struct DadosTrocados(Vec<(PathBuf, PathBuf)>);
+struct SwappedData(Vec<(PathBuf, PathBuf)>);
 
-impl DadosTrocados {
-    fn voltar(self) -> Result<(), Erro> {
-        for (guardado, lugar) in self.0.into_iter().rev() {
-            if lugar.exists() {
-                fs::remove_dir_all(&lugar).map_err(Erro::arquivo(&lugar))?;
+impl SwappedData {
+    fn roll_back(self) -> Result<(), Error> {
+        for (aside_path, place) in self.0.into_iter().rev() {
+            if place.exists() {
+                fs::remove_dir_all(&place).map_err(Error::file(&place))?;
             }
-            if guardado.exists() {
-                fs::rename(&guardado, &lugar).map_err(Erro::arquivo(&lugar))?;
+            if aside_path.exists() {
+                fs::rename(&aside_path, &place).map_err(Error::file(&place))?;
             }
         }
         Ok(())
     }
 }
 
-fn trocar_dados_dos_apps(copia: &Path, pasta: &Path) -> Result<DadosTrocados, Erro> {
-    let (novos, apps) = (pasta.join("apps.novo"), pasta.join(PASTA_DOS_APPS));
-    if novos.exists() {
-        fs::remove_dir_all(&novos).map_err(Erro::arquivo(&novos))?;
+fn swap_app_data(backup: &Path, folder: &Path) -> Result<SwappedData, Error> {
+    let (new_names, apps) = (folder.join("apps.novo"), folder.join(APPS_FOLDER));
+    if new_names.exists() {
+        fs::remove_dir_all(&new_names).map_err(Error::file(&new_names))?;
     }
-    let mut trocados = DadosTrocados(Vec::new());
-    copiar_dados_dos_apps(&copia.join(PASTA_DOS_APPS), &novos)?;
-    if !novos.is_dir() {
-        return Ok(trocados);
+    let mut swapped = SwappedData(Vec::new());
+    copy_app_data(&backup.join(APPS_FOLDER), &new_names)?;
+    if !new_names.is_dir() {
+        return Ok(swapped);
     }
-    let guardados = pasta_das_copias(pasta)?.join(format!("apps-antes-de-voltar-{}", agora()));
-    for caminho in [&apps, &guardados] {
-        fs::create_dir_all(caminho).map_err(Erro::arquivo(caminho))?;
+    let aside_apps = backups_folder(folder)?.join(format!("apps-antes-de-voltar-{}", now()));
+    for path in [&apps, &aside_apps] {
+        fs::create_dir_all(path).map_err(Error::file(path))?;
     }
-    for novo in fs::read_dir(&novos).map_err(Erro::arquivo(&novos))? {
-        let novo = novo.map_err(Erro::arquivo(&novos))?;
-        let (lugar, guardado) = (
-            apps.join(novo.file_name()),
-            guardados.join(novo.file_name()),
-        );
-        if let Err(erro) = trocar_pasta(&novo.path(), &lugar, &guardado) {
-            trocados.voltar()?;
-            return Err(erro);
+    for new in fs::read_dir(&new_names).map_err(Error::file(&new_names))? {
+        let new = new.map_err(Error::file(&new_names))?;
+        let (place, aside_path) = (apps.join(new.file_name()), aside_apps.join(new.file_name()));
+        if let Err(error) = swap_folder(&new.path(), &place, &aside_path) {
+            swapped.roll_back()?;
+            return Err(error);
         }
-        trocados.0.push((guardado, lugar));
+        swapped.0.push((aside_path, place));
     }
-    fs::remove_dir_all(&novos).map_err(Erro::arquivo(&novos))?;
-    Ok(trocados)
+    fs::remove_dir_all(&new_names).map_err(Error::file(&new_names))?;
+    Ok(swapped)
 }
 
-fn trocar_pasta(nova: &Path, lugar: &Path, guardado: &Path) -> Result<(), Erro> {
-    if lugar.exists() {
-        fs::rename(lugar, guardado).map_err(Erro::arquivo(lugar))?;
+fn swap_folder(new: &Path, place: &Path, aside_path: &Path) -> Result<(), Error> {
+    if place.exists() {
+        fs::rename(place, aside_path).map_err(Error::file(place))?;
     }
-    fs::rename(nova, lugar).map_err(|causa| {
-        let _devolvida = fs::rename(guardado, lugar);
-        Erro::arquivo(lugar)(causa)
+    fs::rename(new, place).map_err(|cause| {
+        let _given_back = fs::rename(aside_path, place);
+        Error::file(place)(cause)
     })
 }
 
-fn exigir_destino_livre(dentro: &Path, destino: &Path) -> Result<(), Erro> {
-    let ja_existe = destino.ancestors().find(|acima| acima.exists());
-    if real(ja_existe.unwrap_or(Path::new(".")))?.starts_with(dentro) {
-        return Err(Erro::CopiaDentroDaBiblioteca);
+fn require_free_destination(inside: &Path, destination: &Path) -> Result<(), Error> {
+    let existing = destination.ancestors().find(|ancestor| ancestor.exists());
+    if real_path(existing.unwrap_or(Path::new(".")))?.starts_with(inside) {
+        return Err(Error::BackupInsideLibrary);
     }
-    let comecada = destino.join(BANCO_INCOMPLETO).is_file();
-    let ocupada = destino.exists()
-        && fs::read_dir(destino)
-            .map_err(Erro::arquivo(destino))?
+    let started = destination.join(PARTIAL_DATABASE).is_file();
+    let busy = destination.exists()
+        && fs::read_dir(destination)
+            .map_err(Error::file(destination))?
             .next()
             .is_some();
-    if ocupada && !comecada {
-        Err(Erro::PastaOcupada {
-            caminho: destino.to_path_buf(),
+    if busy && !started {
+        Err(Error::FolderNotEmpty {
+            path: destination.to_path_buf(),
         })
     } else {
         Ok(())
     }
 }
 
-fn real(caminho: &Path) -> Result<PathBuf, Erro> {
-    fs::canonicalize(caminho).map_err(Erro::arquivo(caminho))
+fn real_path(path: &Path) -> Result<PathBuf, Error> {
+    fs::canonicalize(path).map_err(Error::file(path))
 }

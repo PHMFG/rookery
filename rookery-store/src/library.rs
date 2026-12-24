@@ -3,439 +3,436 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
-use crate::backup::por_miniaturas_de_lado;
+use crate::backup::set_thumbnails_aside;
 use crate::colors::perceptual;
 use crate::connection::{
-    ESPERA, Uso, abrir_para_gravar, agora, cabecalho_das_miniaturas_danificado,
-    dizer_se_esta_em_uso, esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas,
-    travar_abertura, usar_sozinho_na_vez,
+    TIMEOUT, UseLock, is_damaged, lock_opening, mark_in_use, mark_in_use_in_turn, now,
+    open_for_writing, prepare_thumbnails, report_if_in_use, thumbnails_header_damaged,
+    use_exclusively_in_turn,
 };
-use crate::database::{Banco, exigir_banco};
-use crate::duplicates::gravar_assinatura;
-use crate::history::Registro;
-use crate::organize::exigir;
-use crate::prepare::{Preparado, empacotar, preparar, preparar_sem_gravar};
-use crate::reader::{Acao, Leitor, caminho_do_original, identidade};
-use crate::watcher::tocar;
+use crate::database::{DatabaseState, require_database};
+use crate::duplicates::write_signature;
+use crate::history::Record;
+use crate::organize::require;
+use crate::prepare::{PreparedFile, pack_color, prepare, prepare_without_writing};
+use crate::reader::{ChangeKind, Reader, library_id, original_path_of};
+use crate::watcher::ring;
 use crate::{
-    Autor, BibliotecaId, Efeito, Erro, Gesto, Impressao, ItemId, Porta, Situacao, Tipo, migration,
-    original,
+    Author, Channel, Condition, Effect, Error, FileKind, Fingerprint, ItemId, LibraryId,
+    OperationKind, migration, original,
 };
 
-const UM_DIA: i64 = 24 * 60 * 60 * 1000;
+const ONE_DAY: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Guardado {
-    Novo(ItemId),
-    Repetido(ItemId),
+pub enum Added {
+    New(ItemId),
+    Duplicate(ItemId),
 }
 
-impl Guardado {
+impl Added {
     pub const fn item(self) -> ItemId {
         match self {
-            Self::Novo(item) | Self::Repetido(item) => item,
+            Self::New(item) | Self::Duplicate(item) => item,
         }
     }
 }
 
-pub struct Biblioteca {
-    pub(crate) conexao: Connection,
-    pub(crate) pasta: PathBuf,
-    pub(crate) autor: Autor,
-    pub(crate) efeito: Efeito,
-    id: BibliotecaId,
-    uso: Uso,
+pub struct Library {
+    pub(crate) connection: Connection,
+    pub(crate) folder: PathBuf,
+    pub(crate) author: Author,
+    pub(crate) effect: Effect,
+    id: LibraryId,
+    use_lock: UseLock,
 }
 
-impl Biblioteca {
-    pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro> {
-        let pasta = pasta.into();
-        exigir_banco(&pasta)?;
-        let se_for_antiga = if autor.porta == Porta::Manutencao {
-            SeForAntiga::Recusar
+impl Library {
+    pub fn open(folder: impl Into<PathBuf>, author: Author) -> Result<Self, Error> {
+        let folder = folder.into();
+        require_database(&folder)?;
+        let if_stale = if author.channel == Channel::Maintenance {
+            IfStale::Refuse
         } else {
-            SeForAntiga::Atualizar
+            IfStale::Update
         };
-        Self::entrar(pasta, autor, se_for_antiga)
+        Self::enter(folder, author, if_stale)
     }
 
-    pub fn abrir_ou_criar(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro> {
-        let pasta = pasta.into();
-        fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
-        let tem_outros = tem_outros_arquivos(&pasta)?;
-        match Banco::em(&pasta, ESPERA)? {
-            Banco::Ausente if tem_outros => return Err(Erro::PastaOcupada { caminho: pasta }),
-            Banco::Ausente => {}
-            _ => exigir_banco(&pasta)?,
+    pub fn open_or_create(folder: impl Into<PathBuf>, author: Author) -> Result<Self, Error> {
+        let folder = folder.into();
+        fs::create_dir_all(&folder).map_err(Error::file(&folder))?;
+        let has_others = has_other_files(&folder)?;
+        match DatabaseState::inspect(&folder, TIMEOUT)? {
+            DatabaseState::Absent if has_others => {
+                return Err(Error::FolderNotEmpty { path: folder });
+            }
+            DatabaseState::Absent => {}
+            _ => require_database(&folder)?,
         }
-        Self::entrar(pasta, autor, SeForAntiga::Atualizar)
+        Self::enter(folder, author, IfStale::Update)
     }
 
-    fn entrar(pasta: PathBuf, autor: Autor, se_for_antiga: SeForAntiga) -> Result<Self, Erro> {
-        let _um_app_por_vez = travar_abertura(&pasta)?;
-        if cabecalho_das_miniaturas_danificado(&pasta)? && usar_sozinho_na_vez(&pasta).is_ok() {
-            por_miniaturas_de_lado(&pasta)?;
+    fn enter(folder: PathBuf, author: Author, if_stale: IfStale) -> Result<Self, Error> {
+        let _one_app_at_a_time = lock_opening(&folder)?;
+        if thumbnails_header_damaged(&folder)? && use_exclusively_in_turn(&folder).is_ok() {
+            set_thumbnails_aside(&folder)?;
         }
-        let uso = marcar_uso_na_vez(&pasta)?;
-        Self::preparar_pasta(pasta, autor, uso, se_for_antiga).map_err(dizer_se_esta_em_uso)
+        let use_lock = mark_in_use_in_turn(&folder)?;
+        Self::prepare_folder(folder, author, use_lock, if_stale).map_err(report_if_in_use)
     }
 
-    pub(crate) fn preparar_pasta(
-        pasta: PathBuf,
-        autor: Autor,
-        uso: Uso,
-        se_for_antiga: SeForAntiga,
-    ) -> Result<Self, Erro> {
-        let mut conexao = abrir_para_gravar(&pasta)?;
-        match se_for_antiga {
-            SeForAntiga::Atualizar => migration::atualizar(&mut conexao, &pasta)?,
-            SeForAntiga::Recusar => {
-                migration::exigir_formato_atual(&conexao)?;
+    pub(crate) fn prepare_folder(
+        folder: PathBuf,
+        author: Author,
+        use_lock: UseLock,
+        if_stale: IfStale,
+    ) -> Result<Self, Error> {
+        let mut connection = open_for_writing(&folder)?;
+        match if_stale {
+            IfStale::Update => migration::update(&mut connection, &folder)?,
+            IfStale::Refuse => {
+                migration::require_current_format(&connection)?;
             }
         }
-        preparar_miniaturas(&conexao)?;
-        let id = identidade(&conexao)?;
-        anotar_visita(&conexao, &autor)?;
+        prepare_thumbnails(&connection)?;
+        let id = library_id(&connection)?;
+        record_visit(&connection, &author)?;
         Ok(Self {
-            conexao,
-            pasta,
-            autor,
-            efeito: Efeito::default(),
+            connection,
+            folder,
+            author,
+            effect: Effect::default(),
             id,
-            uso,
+            use_lock,
         })
     }
 
-    pub const fn id(&self) -> BibliotecaId {
+    pub const fn id(&self) -> LibraryId {
         self.id
     }
 
-    pub fn pasta(&self) -> &Path {
-        &self.pasta
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
-    pub fn leitor(&self) -> Result<Leitor, Erro> {
-        Leitor::com_uso(&self.pasta, self.uso.clone())
+    pub fn reader(&self) -> Result<Reader, Error> {
+        Reader::with_use_lock(&self.folder, self.use_lock.clone())
     }
 
-    pub fn preparar(pasta: &Path, origem: &Path) -> Result<Preparado, Erro> {
-        let _uso = marcar_uso(pasta)?;
-        preparar(pasta, origem)
+    pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error> {
+        let _use_lock = mark_in_use(folder)?;
+        prepare(folder, source)
     }
 
-    pub fn guardar(&mut self, origem: &Path) -> Result<Guardado, Erro> {
-        migration::conferir(&self.conexao)?;
-        let guardados = match self.efeito {
-            Efeito::Simular => self.registrar([&preparar_sem_gravar(origem)?]),
-            Efeito::Gravar => {
-                let tentativa = self.registrar([&preparar(&self.pasta, origem)?]);
-                if matches!(tentativa, Err(Erro::OriginalSumiu)) {
-                    self.registrar([&preparar(&self.pasta, origem)?])
+    pub fn add(&mut self, source: &Path) -> Result<Added, Error> {
+        migration::check(&self.connection)?;
+        let added_items = match self.effect {
+            Effect::DryRun => self.add_prepared([&prepare_without_writing(source)?]),
+            Effect::Apply => {
+                let attempt = self.add_prepared([&prepare(&self.folder, source)?]);
+                if matches!(attempt, Err(Error::MissingOriginal)) {
+                    self.add_prepared([&prepare(&self.folder, source)?])
                 } else {
-                    tentativa
+                    attempt
                 }
             }
         };
-        guardados?.pop().ok_or(Erro::ItemInexistente)
+        added_items?.pop().ok_or(Error::ItemNotFound)
     }
 
-    pub fn registrar<'a>(
+    pub fn add_prepared<'a>(
         &mut self,
-        preparados: impl IntoIterator<Item = &'a Preparado>,
-    ) -> Result<Vec<Guardado>, Erro> {
-        let (pasta, app) = (self.pasta.clone(), self.autor.app.clone());
-        let preparados: Vec<&Preparado> = preparados.into_iter().collect();
-        self.gravar_miniaturas(&preparados)?;
-        self.operar(Gesto::Guardar, |registro| {
-            preparados
+        prepared_files: impl IntoIterator<Item = &'a PreparedFile>,
+    ) -> Result<Vec<Added>, Error> {
+        let (folder, app) = (self.folder.clone(), self.author.app.clone());
+        let prepared_files: Vec<&PreparedFile> = prepared_files.into_iter().collect();
+        self.write_thumbnails(&prepared_files)?;
+        self.run_operation(OperationKind::Add, |record| {
+            prepared_files
                 .into_iter()
-                .map(|preparado| {
-                    let conteudo = registrar_conteudo(registro, &pasta, preparado)?;
-                    registrar_item(registro, preparado, &app).map(|item| match conteudo {
-                        Conteudo::Novo => Guardado::Novo(item),
-                        Conteudo::Repetido => Guardado::Repetido(item),
+                .map(|prepared| {
+                    let content = register_content(record, &folder, prepared)?;
+                    register_item(record, prepared, &app).map(|item| match content {
+                        ContentStatus::New => Added::New(item),
+                        ContentStatus::Duplicate => Added::Duplicate(item),
                     })
                 })
                 .collect()
         })
     }
 
-    pub fn mandar_para_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro> {
-        self.operar(Gesto::MandarParaLixeira, |registro| {
-            let mut troca = registro.transacao.prepare_cached(
+    pub fn move_to_trash(&mut self, items: &[ItemId]) -> Result<(), Error> {
+        self.run_operation(OperationKind::MoveToTrash, |record| {
+            let mut swap = record.transaction.prepare_cached(
                 "UPDATE item SET lixeira_em = ?2 WHERE id = ?1 AND lixeira_em IS NULL",
             )?;
-            for item in itens {
-                exigir(troca.execute(params![item, registro.agora])?)?;
-                registro.anotar(*item, Acao::FoiParaLixeira)?;
+            for item in items {
+                require(swap.execute(params![item, record.now])?)?;
+                record.log_change(*item, ChangeKind::Trashed)?;
             }
             Ok(())
         })
     }
 
-    pub fn trazer_da_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro> {
-        self.operar(Gesto::TrazerDaLixeira, |registro| {
-            let mut troca = registro.transacao.prepare_cached(
+    pub fn restore_from_trash(&mut self, items: &[ItemId]) -> Result<(), Error> {
+        self.run_operation(OperationKind::RestoreFromTrash, |record| {
+            let mut swap = record.transaction.prepare_cached(
                 "UPDATE item SET lixeira_em = NULL WHERE id = ?1 AND lixeira_em IS NOT NULL",
             )?;
-            for item in itens {
-                exigir(troca.execute([item])?)?;
-                registro.anotar(*item, Acao::Voltou)?;
+            for item in items {
+                require(swap.execute([item])?)?;
+                record.log_change(*item, ChangeKind::Restored)?;
             }
             Ok(())
         })
     }
 
-    pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro> {
-        caminho_do_original(&self.conexao, &self.pasta, item)
+    pub fn original_path(&self, item: ItemId) -> Result<PathBuf, Error> {
+        original_path_of(&self.connection, &self.folder, item)
     }
 
-    pub(crate) fn gravar_miniaturas(&mut self, preparados: &[&Preparado]) -> Result<(), Erro> {
-        if self.efeito == Efeito::Simular {
+    pub(crate) fn write_thumbnails(
+        &mut self,
+        prepared_files: &[&PreparedFile],
+    ) -> Result<(), Error> {
+        if self.effect == Effect::DryRun {
             return Ok(());
         }
-        let prontas = preparados.iter().filter_map(|preparado| {
-            let imagem = preparado.previa.miniatura()?;
-            Some((preparado.impressao, imagem))
+        let ready = prepared_files.iter().filter_map(|prepared| {
+            let image = prepared.preview.thumbnail()?;
+            Some((prepared.fingerprint, image))
         });
-        self.mexer_nas_miniaturas(|transacao| {
-            let mut inserir = transacao.prepare_cached(
+        self.edit_thumbnails(|transaction| {
+            let mut insert = transaction.prepare_cached(
                 "INSERT OR IGNORE INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
             )?;
-            for (impressao, imagem) in prontas {
-                inserir.execute(params![impressao, imagem.dados])?;
-                gravar_assinatura(transacao, impressao, &imagem.assinatura)?;
+            for (fingerprint, image) in ready {
+                insert.execute(params![fingerprint, image.data])?;
+                write_signature(transaction, fingerprint, &image.signature)?;
             }
             Ok(())
         })
     }
 
-    pub(crate) fn mexer_nas_miniaturas(
+    pub(crate) fn edit_thumbnails(
         &mut self,
-        mexer: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
-    ) -> Result<(), Erro> {
-        let transacao = self
-            .conexao
+        edit: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
+    ) -> Result<(), Error> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        match mexer(&transacao).and_then(|()| transacao.commit()) {
-            Err(causa) if !esta_danificado(&causa) => Err(causa.into()),
+        migration::check(&transaction)?;
+        match edit(&transaction).and_then(|()| transaction.commit()) {
+            Err(cause) if !is_damaged(&cause) => Err(cause.into()),
             _ => Ok(()),
         }
     }
 
-    pub(crate) fn avisar(&self) {
-        if self.efeito == Efeito::Gravar {
-            tocar(self.id);
+    pub(crate) fn notify(&self) {
+        if self.effect == Effect::Apply {
+            ring(self.id);
         }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SeForAntiga {
-    Atualizar,
-    Recusar,
+pub(crate) enum IfStale {
+    Update,
+    Refuse,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Conteudo {
-    Novo,
-    Repetido,
+pub(crate) enum ContentStatus {
+    New,
+    Duplicate,
 }
 
-pub(crate) fn registrar_conteudo(
-    registro: &Registro<'_>,
-    pasta: &Path,
-    preparado: &Preparado,
-) -> Result<Conteudo, Erro> {
-    let imagem = preparado.previa.miniatura();
-    let (largura, altura, cor) = imagem.map_or((0, 0, 0), |imagem| {
-        (imagem.largura, imagem.altura, imagem.cor)
-    });
-    let linhas = registro
-        .transacao
+pub(crate) fn register_content(
+    record: &Record<'_>,
+    folder: &Path,
+    prepared: &PreparedFile,
+) -> Result<ContentStatus, Error> {
+    let image = prepared.preview.thumbnail();
+    let (width, height, color) =
+        image.map_or((0, 0, 0), |image| (image.width, image.height, image.color));
+    let rows = record
+        .transaction
         .prepare_cached(
             "INSERT OR IGNORE INTO conteudo
                  (impressao, extensao, bytes, largura, altura, cor, tipo, situacao)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )?
         .execute(params![
-            preparado.impressao,
-            preparado.extensao,
-            preparado.bytes,
-            largura,
-            altura,
-            cor,
-            preparado.tipo().codigo(),
-            preparado.previa.situacao().codigo(),
+            prepared.fingerprint,
+            prepared.extension,
+            prepared.bytes,
+            width,
+            height,
+            color,
+            prepared.kind().code(),
+            prepared.preview.condition().code(),
         ])?;
-    registro
-        .transacao
+    record
+        .transaction
         .prepare_cached("DELETE FROM a_apagar WHERE impressao = ?1")?
-        .execute([preparado.impressao])?;
-    if preparado.na_biblioteca {
-        conferir_presenca(registro, pasta, preparado)?;
+        .execute([prepared.fingerprint])?;
+    if prepared.in_library {
+        check_presence(record, folder, prepared)?;
     }
-    gravar_cores(registro.transacao, preparado)?;
-    if linhas == 0 {
-        reconhecer(registro, preparado)?;
-        Ok(Conteudo::Repetido)
+    write_colors(record.transaction, prepared)?;
+    if rows == 0 {
+        recognize(record, prepared)?;
+        Ok(ContentStatus::Duplicate)
     } else {
-        Ok(Conteudo::Novo)
+        Ok(ContentStatus::New)
     }
 }
 
-fn reconhecer(registro: &Registro<'_>, preparado: &Preparado) -> Result<(), Erro> {
-    let (tipo, situacao) = registro
-        .transacao
+fn recognize(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> {
+    let (kind, condition) = record
+        .transaction
         .prepare_cached("SELECT tipo, situacao FROM conteudo WHERE impressao = ?1")?
-        .query_row([preparado.impressao], |linha| {
+        .query_row([prepared.fingerprint], |row| {
             Ok((
-                Tipo::do_codigo(linha.get(0)?),
-                Situacao::do_codigo(linha.get(1)?),
+                FileKind::from_code(row.get(0)?),
+                Condition::from_code(row.get(1)?),
             ))
         })?;
-    if tipo == Tipo::Outro && preparado.tipo() != Tipo::Outro {
-        registro.transacao.execute(
+    if kind == FileKind::Other && prepared.kind() != FileKind::Other {
+        record.transaction.execute(
             "UPDATE conteudo SET tipo = ?2 WHERE impressao = ?1",
-            params![preparado.impressao, preparado.tipo().codigo()],
+            params![prepared.fingerprint, prepared.kind().code()],
         )?;
     }
-    if preparado.na_biblioteca && matches!(situacao, Situacao::Sumiu | Situacao::Alterado) {
-        marcar_como_reposto(registro, preparado)?;
+    if prepared.in_library && matches!(condition, Condition::Missing | Condition::Altered) {
+        mark_as_put_back(record, prepared)?;
     }
     Ok(())
 }
 
-pub(crate) fn marcar_como_reposto(
-    registro: &Registro<'_>,
-    preparado: &Preparado,
-) -> Result<(), Erro> {
-    registro.transacao.execute(
+pub(crate) fn mark_as_put_back(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> {
+    record.transaction.execute(
         "UPDATE conteudo SET situacao = ?2 WHERE impressao = ?1",
-        params![preparado.impressao, preparado.previa.situacao().codigo()],
+        params![prepared.fingerprint, prepared.preview.condition().code()],
     )?;
-    gravar_cores(registro.transacao, preparado)?;
-    avisar_donos(registro, preparado.impressao, Acao::Trocou)
+    write_colors(record.transaction, prepared)?;
+    notify_owners(record, prepared.fingerprint, ChangeKind::Replaced)
 }
 
-pub(crate) fn avisar_donos(
-    registro: &Registro<'_>,
-    impressao: Impressao,
-    acao: Acao,
-) -> Result<(), Erro> {
-    let donos: Vec<ItemId> = registro
-        .transacao
+pub(crate) fn notify_owners(
+    record: &Record<'_>,
+    fingerprint: Fingerprint,
+    change_kind: ChangeKind,
+) -> Result<(), Error> {
+    let owners: Vec<ItemId> = record
+        .transaction
         .prepare_cached("SELECT id FROM item WHERE impressao = ?1")?
-        .query_map([impressao], |linha| linha.get(0))?
+        .query_map([fingerprint], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    donos
+    owners
         .into_iter()
-        .try_for_each(|item| registro.anotar(item, acao))
+        .try_for_each(|item| record.log_change(item, change_kind))
 }
 
-pub(crate) fn gravar_cores(conexao: &Connection, preparado: &Preparado) -> Result<(), Erro> {
-    let Some(imagem) = preparado.previa.miniatura() else {
+pub(crate) fn write_colors(connection: &Connection, prepared: &PreparedFile) -> Result<(), Error> {
+    let Some(image) = prepared.preview.thumbnail() else {
         return Ok(());
     };
-    let mut inserir = conexao.prepare_cached(
+    let mut insert = connection.prepare_cached(
         "INSERT OR IGNORE INTO cor
              (impressao, posicao, cor, parte, luz, verde_vermelho, azul_amarelo)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
-    for (posicao, tom) in imagem.tons.iter().enumerate() {
-        let [luz, verde_vermelho, azul_amarelo] = perceptual(tom.cor);
-        inserir.execute(params![
-            preparado.impressao,
-            posicao,
-            empacotar(tom.cor),
-            tom.parte,
-            luz,
-            verde_vermelho,
-            azul_amarelo,
+    for (position, tone) in image.tones.iter().enumerate() {
+        let [lightness, green_red, blue_yellow] = perceptual(tone.color);
+        insert.execute(params![
+            prepared.fingerprint,
+            position,
+            pack_color(tone.color),
+            tone.share,
+            lightness,
+            green_red,
+            blue_yellow,
         ])?;
     }
     Ok(())
 }
 
-fn conferir_presenca(
-    registro: &Registro<'_>,
-    pasta: &Path,
-    preparado: &Preparado,
-) -> Result<(), Erro> {
-    let extensao: String = registro
-        .transacao
+fn check_presence(
+    record: &Record<'_>,
+    folder: &Path,
+    prepared: &PreparedFile,
+) -> Result<(), Error> {
+    let extension: String = record
+        .transaction
         .prepare_cached("SELECT extensao FROM conteudo WHERE impressao = ?1")?
-        .query_row([preparado.impressao], |linha| linha.get(0))?;
-    let registrado = original::caminho(pasta, preparado.impressao, &extensao);
-    let presente = original::caminho(pasta, preparado.impressao, &preparado.extensao);
-    if extensao == preparado.extensao || !presente.is_file() {
-        return if registrado.is_file() {
+        .query_row([prepared.fingerprint], |row| row.get(0))?;
+    let registered = original::path(folder, prepared.fingerprint, &extension);
+    let present = original::path(folder, prepared.fingerprint, &prepared.extension);
+    if extension == prepared.extension || !present.is_file() {
+        return if registered.is_file() {
             Ok(())
         } else {
-            Err(Erro::OriginalSumiu)
+            Err(Error::MissingOriginal)
         };
     }
-    if !original::inteiro(&registrado, preparado.impressao, preparado.bytes) {
-        registro.transacao.execute(
+    if !original::is_intact(&registered, prepared.fingerprint, prepared.bytes) {
+        record.transaction.execute(
             "UPDATE conteudo SET extensao = ?2 WHERE impressao = ?1",
-            params![preparado.impressao, preparado.extensao],
+            params![prepared.fingerprint, prepared.extension],
         )?;
     }
     Ok(())
 }
 
-fn registrar_item(
-    registro: &Registro<'_>,
-    preparado: &Preparado,
-    app: &str,
-) -> Result<ItemId, Erro> {
-    let item = ItemId::novo();
-    registro
-        .transacao
+fn register_item(record: &Record<'_>, prepared: &PreparedFile, app: &str) -> Result<ItemId, Error> {
+    let item = ItemId::new();
+    record
+        .transaction
         .prepare_cached(
             "INSERT INTO item (id, impressao, nome, origem, guardado_em)
              VALUES (?1, ?2, ?3, ?4, ?5)",
         )?
         .execute(params![
             item,
-            preparado.impressao,
-            preparado.nome,
+            prepared.fingerprint,
+            prepared.name,
             app,
-            registro.agora
+            record.now
         ])?;
-    registro.refazer_texto(item)?;
-    registro.anotar(item, Acao::Guardou)?;
+    record.rebuild_search_text(item)?;
+    record.log_change(item, ChangeKind::Added)?;
     Ok(item)
 }
 
-fn anotar_visita(conexao: &Connection, autor: &Autor) -> Result<(), Erro> {
-    let agora = agora();
-    let anterior: Option<(u32, i64)> = conexao
+fn record_visit(connection: &Connection, author: &Author) -> Result<(), Error> {
+    let now = now();
+    let previous: Option<(u32, i64)> = connection
         .query_row(
             "SELECT formato, visto_em FROM app WHERE nome = ?1",
-            [&autor.app],
-            |linha| Ok((linha.get(0)?, linha.get(1)?)),
+            [&author.app],
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let formato = migration::formato_conhecido();
-    if anterior.is_some_and(|(antes, visto)| antes == formato && agora - visto < UM_DIA) {
+    let format = migration::known_format();
+    if previous.is_some_and(|(before, seen)| before == format && now - seen < ONE_DAY) {
         return Ok(());
     }
-    conexao.execute(
+    connection.execute(
         "INSERT INTO app (nome, formato, visto_em) VALUES (?1, ?2, ?3)
          ON CONFLICT (nome) DO UPDATE SET formato = excluded.formato, visto_em = excluded.visto_em",
-        params![autor.app, formato, agora],
+        params![author.app, format, now],
     )?;
     Ok(())
 }
 
-fn tem_outros_arquivos(pasta: &Path) -> Result<bool, Erro> {
-    let entradas = fs::read_dir(pasta).map_err(Erro::arquivo(pasta))?;
-    for entrada in entradas {
-        let nome = entrada.map_err(Erro::arquivo(pasta))?.file_name();
-        let nome = nome.to_string_lossy();
-        if !nome.starts_with('.') && !nome.ends_with(".lock") {
+fn has_other_files(folder: &Path) -> Result<bool, Error> {
+    let entries = fs::read_dir(folder).map_err(Error::file(folder))?;
+    for entry in entries {
+        let name = entry.map_err(Error::file(folder))?.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with('.') && !name.ends_with(".lock") {
             return Ok(true);
         }
     }

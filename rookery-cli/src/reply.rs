@@ -1,4 +1,4 @@
-use rookery_store::Erro;
+use rookery_store::Error;
 use serde_json::{Value, json};
 
 const FORMATO: u32 = 1;
@@ -140,29 +140,31 @@ impl Falha {
     }
 }
 
-impl From<Erro> for Falha {
-    fn from(erro: Erro) -> Self {
+impl From<Error> for Falha {
+    fn from(erro: Error) -> Self {
         let codigo = match erro {
-            Erro::Banco(_) | Erro::BancoPerdido { .. } | Erro::ConsultaIlegivel(_) => Codigo::Banco,
-            Erro::Arquivo { .. } | Erro::OriginalSumiu | Erro::CopiaIlegivel { .. } => {
+            Error::Database(_) | Error::LostDatabase { .. } | Error::UnreadableQuery(_) => {
+                Codigo::Banco
+            }
+            Error::File { .. } | Error::MissingOriginal | Error::UnreadableBackup { .. } => {
                 Codigo::Arquivo
             }
-            Erro::AppAntigo { .. } | Erro::FormatoAntigo { .. } => Codigo::AppAntigo,
-            Erro::BibliotecaNaoEncontrada { .. } => Codigo::BibliotecaNaoEncontrada,
-            Erro::BibliotecaEmUso => Codigo::BibliotecaEmUso,
-            Erro::DiscoCheio { .. } => Codigo::DiscoCheio,
-            Erro::ItemInexistente
-            | Erro::PastaInexistente
-            | Erro::EtiquetaInexistente
-            | Erro::AnotacaoInexistente => Codigo::NaoExiste,
-            Erro::NomeVazio | Erro::AnotacaoVazia => Codigo::UsoErrado,
-            Erro::PastaOcupada { .. }
-            | Erro::CopiaDentroDaBiblioteca
-            | Erro::PastaDentroDela
-            | Erro::MudouDepois
-            | Erro::NadaParaDesfazer => Codigo::Conflito,
+            Error::AppTooOld { .. } | Error::OutdatedFormat { .. } => Codigo::AppAntigo,
+            Error::LibraryNotFound { .. } => Codigo::BibliotecaNaoEncontrada,
+            Error::LibraryInUse => Codigo::BibliotecaEmUso,
+            Error::DiskFull { .. } => Codigo::DiscoCheio,
+            Error::ItemNotFound
+            | Error::FolderNotFound
+            | Error::TagNotFound
+            | Error::AnnotationNotFound => Codigo::NaoExiste,
+            Error::EmptyName | Error::EmptyAnnotation => Codigo::UsoErrado,
+            Error::FolderNotEmpty { .. }
+            | Error::BackupInsideLibrary
+            | Error::FolderInsideItself
+            | Error::ChangedSince
+            | Error::NothingToUndo => Codigo::Conflito,
         };
-        Self::nova(codigo, erro.o_que_houve(), erro.proximo_passo())
+        Self::nova(codigo, erro.what_happened(), erro.next_step())
     }
 }
 
@@ -181,7 +183,7 @@ mod testes {
 
     #[test]
     fn toda_falha_diz_o_proximo_passo() {
-        let falha = Falha::from(Erro::BibliotecaEmUso);
+        let falha = Falha::from(Error::LibraryInUse);
         assert_eq!(falha.codigo, Codigo::BibliotecaEmUso);
         assert!(!falha.proximo.is_empty());
     }

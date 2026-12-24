@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use rookery_indexer::Cliente;
 use rookery_search::{Modo, Pesquisa, ler, pesquisar, por_em_dia};
-use rookery_store::{Autor, Biblioteca};
+use rookery_store::{Author, Library};
 
 const MOSTRAR: usize = 5;
 
@@ -18,11 +18,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let pasta = tempfile::tempdir()?;
     let biblioteca = pasta.path().canonicalize()?.join("biblioteca");
     let indice = Cliente::novo(&biblioteca, modelo).com_programa(programa());
-    let mut biblioteca = Biblioteca::abrir_ou_criar(&biblioteca, Autor::terminal("procurar"))?;
+    let mut biblioteca = Library::open_or_create(&biblioteca, Author::terminal("procurar"))?;
     for arquivo in fs::read_dir(arquivos)? {
-        biblioteca.guardar(&arquivo?.path())?;
+        biblioteca.add(&arquivo?.path())?;
     }
-    let leitor = biblioteca.leitor()?;
+    let leitor = biblioteca.reader()?;
     por_em_dia(&leitor, &indice, None)?;
     while indice.situacao()?.na_fila > 0 {
         thread::sleep(Duration::from_millis(50));
@@ -37,11 +37,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         let resultado = pesquisar(&leitor, &indice, &ler(&frase, &[])?, &pesquisa)?;
         println!("{frase}");
         for achado in resultado.achados.iter().take(MOSTRAR) {
-            let ficha = leitor.ficha(leitor.identificador(achado.entrada.ordem)?)?;
+            let ficha = leitor.details(leitor.item_id(achado.entrada.sequence)?)?;
             println!(
                 "    {:.3}  {}",
                 achado.semelhanca.unwrap_or(0.0),
-                ficha.nome
+                ficha.name
             );
         }
     }

@@ -7,7 +7,7 @@ mod start;
 
 use gpui::TestAppContext;
 use image::{Rgb, RgbImage};
-use rookery::store::{Autor, Biblioteca, Consulta, Leitor};
+use rookery::store::{Author, Library, Query, Reader};
 
 #[gpui::test]
 fn o_exemplo_de_comecar_abre_uma_janela(cx: &mut TestAppContext) {
@@ -31,8 +31,8 @@ fn o_exemplo_completo_guarda_as_fotos_uma_vez_so(cx: &mut TestAppContext) {
         cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
         cx.run_until_parked();
         assert_eq!(cx.windows().len(), janelas);
-        let guardadas = Leitor::abrir(&biblioteca)
-            .and_then(|leitor| leitor.contar(&Consulta::default()))
+        let guardadas = Reader::open(&biblioteca)
+            .and_then(|leitor| leitor.count(&Query::default()))
             .expect("o exemplo criou a biblioteca");
         assert_eq!(guardadas, 2);
     }
@@ -49,18 +49,18 @@ fn o_exemplo_completo_nao_guarda_de_novo_o_que_esta_na_lixeira(cx: &mut TestAppC
     cx.executor().allow_parking();
     cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
     cx.run_until_parked();
-    let itens = Leitor::abrir(&biblioteca)
-        .and_then(|leitor| leitor.identificadores(&Consulta::default()))
+    let itens = Reader::open(&biblioteca)
+        .and_then(|leitor| leitor.item_ids(&Query::default()))
         .expect("o exemplo criou a biblioteca");
-    Biblioteca::abrir(&biblioteca, Autor::tela("album"))
-        .and_then(|mut biblioteca| biblioteca.mandar_para_lixeira(&itens))
+    Library::open(&biblioteca, Author::screen("album"))
+        .and_then(|mut biblioteca| biblioteca.move_to_trash(&itens))
         .expect("a foto vai para a lixeira");
     cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
     cx.run_until_parked();
-    let resumo = Leitor::abrir(&biblioteca)
-        .and_then(|leitor| leitor.resumo())
+    let resumo = Reader::open(&biblioteca)
+        .and_then(|leitor| leitor.summary())
         .expect("a biblioteca abre");
-    assert_eq!((resumo.itens, resumo.na_lixeira), (0, 1));
+    assert_eq!((resumo.items, resumo.trashed), (0, 1));
 }
 
 #[gpui::test]
@@ -72,14 +72,14 @@ fn o_exemplo_completo_nao_guarda_as_fotos_em_uma_biblioteca_que_ja_existe(cx: &m
         .save(fotos.join("gralha.png"))
         .expect("a pasta temporária aceita escrita");
     drop(
-        Biblioteca::abrir_ou_criar(&biblioteca, Autor::tela("outro"))
+        Library::open_or_create(&biblioteca, Author::screen("outro"))
             .expect("a biblioteca é criada"),
     );
     cx.executor().allow_parking();
     cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
     cx.run_until_parked();
-    let guardadas = Leitor::abrir(&biblioteca)
-        .and_then(|leitor| leitor.quantos())
+    let guardadas = Reader::open(&biblioteca)
+        .and_then(|leitor| leitor.total())
         .expect("a biblioteca abre");
     assert_eq!(guardadas, 0);
 }

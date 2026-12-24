@@ -6,12 +6,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use rookery_cli::Codigo;
-use rookery_store::{Autor, Avaliacao, Biblioteca, ItemId};
+use rookery_store::{Author, ItemId, Library, Rating};
 use tempfile::TempDir;
 
 struct Casa {
     raiz: TempDir,
-    biblioteca: Biblioteca,
+    biblioteca: Library,
     gato: ItemId,
     carta: ItemId,
 }
@@ -20,17 +20,17 @@ impl Casa {
     fn nova() -> Self {
         let raiz = tempfile::tempdir().expect("a pasta de teste é criada");
         let pasta = raiz.path().join("biblioteca");
-        let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("estante"))
+        let mut biblioteca = Library::open_or_create(pasta, Author::screen("estante"))
             .expect("a biblioteca é criada");
         let [gato, carta] = ["gato.txt", "carta.txt"].map(|nome| {
             let origem = raiz.path().join(nome);
             fs::write(&origem, nome).expect("o arquivo de teste é escrito");
-            let guardado = biblioteca.guardar(&origem).expect("o arquivo é guardado");
+            let guardado = biblioteca.add(&origem).expect("o arquivo é guardado");
             guardado.item()
         });
         biblioteca
-            .etiquetar(&[gato], &["rua"])
-            .and_then(|()| biblioteca.avaliar(&[gato], Avaliacao::MAIOR))
+            .add_tags(&[gato], &["rua"])
+            .and_then(|()| biblioteca.set_rating(&[gato], Rating::MAX))
             .expect("o gato fica organizado");
         Self {
             raiz,
@@ -81,7 +81,7 @@ fn o_terminal_ve_o_que_foi_escolhido_na_janela() {
     let nomes: Vec<String> = shelf::escolhidos(&casa.pasta())
         .expect("a escolha é lida")
         .into_iter()
-        .map(|ficha| ficha.nome)
+        .map(|ficha| ficha.name)
         .collect();
     assert_eq!(nomes, ["carta.txt", "gato.txt"]);
 }

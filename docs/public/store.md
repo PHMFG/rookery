@@ -6,324 +6,324 @@ Uma biblioteca é uma pasta:
 | :- | :- |
 | `rookery.db` | Itens, pastas, etiquetas, versões, histórico e dados de cada app |
 | `miniaturas.db` | Miniaturas de 256 px e a assinatura visual de cada uma. Se for apagado, dá para refazer |
-| `originais/` | Os arquivos intactos, só para leitura, com a impressão digital no nome |
+| `originals/` | Os arquivos intactos, só para leitura, com a impressão digital no nome |
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
 
-`Biblioteca` grava. `Leitor` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `Acervo` do mosaico, põe o `Leitor` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
+`Library` grava. `Reader` só lê, e cada linha de trabalho abre o seu. Quem precisa entregar um a várias linhas, como o `Acervo` do mosaico, põe o `Reader` em um `Mutex`. Vários programas podem usar a mesma pasta ao mesmo tempo.
 
 # Abrir
 
-`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia. O `caminho` de `BancoPerdido` é o do arquivo `rookery.db`, e não o da pasta.
+`open` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Error::LibraryNotFound`, e o app pede o novo caminho. `open_or_create` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Error::LostDatabase`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia. O `path` de `LostDatabase` é o do arquivo `rookery.db`, e não o da pasta.
 
-Quem recebe esse conselho precisa do programa `rookery`, que não vem com o app. O guia da linha de comando mostra como instalar. Se as pessoas do seu app não usam o terminal, ofereça o conserto na tela, com `consertar`.
+Quem recebe esse conselho precisa do programa `rookery`, que não vem com o app. O guia da linha de comando mostra como instalar. Se as pessoas do seu app não usam o terminal, ofereça o conserto na tela, com `repair`.
 
-Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Essa cópia nunca é apagada nem trocada por outra. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
+Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Essa cópia nunca é apagada nem trocada por outra. Com `Author::maintenance`, ela não é atualizada, e a resposta é `Error::OutdatedFormat`.
 
-`Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação. Ela fica em `~/Library/Application Support/Rookery`, a mesma para todos os apps. Nos testes, use `Ajustes::em` com uma pasta provisória.
+`UserSettings::remember` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `UserSettings::library` lê essa anotação. Ela fica em `~/Library/Application Support/Rookery`, a mesma para todos os apps. Nos testes, use `UserSettings::at` com uma pasta provisória.
 
-Abra com o caminho inteiro. Com um caminho relativo, como `./biblioteca`, os caminhos dos originais também saem relativos. `std::path::absolute` resolve.
+Abra com o caminho inteiro. Com um caminho relativo, como `./library`, os caminhos dos originais também saem relativos. `std::path::absolute` resolve.
 
-O `Autor` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
+O `Author` diz qual app está mexendo e por onde, pela tela ou pelo terminal. Ele aparece no histórico.
 
 ```no_run
-use rookery_store::{Ajustes, Autor, Biblioteca};
+use rookery_store::{UserSettings, Author, Library};
 
-let autor = Autor::tela("galeria");
-let biblioteca = Biblioteca::abrir_ou_criar("/caminho/da/biblioteca", autor)?;
-if let Some(ajustes) = Ajustes::do_usuario() {
-    ajustes.lembrar(biblioteca.id(), biblioteca.pasta())?;
+let autor = Author::screen("galeria");
+let biblioteca = Library::open_or_create("/caminho/da/biblioteca", autor)?;
+if let Some(ajustes) = UserSettings::for_user() {
+    ajustes.remember(biblioteca.id(), biblioteca.folder())?;
 }
-# Ok::<(), rookery_store::Erro>(())
+# Ok::<(), rookery_store::Error>(())
 ```
 
 # Guardar
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro};
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
-let guardado = biblioteca.guardar("gato.png".as_ref())?;
-let caminho = biblioteca.original(guardado.item())?;
-# Ok::<(), Erro>(())
+# use rookery_store::{Author, Library, Error};
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
+let guardado = biblioteca.add("gato.png".as_ref())?;
+let caminho = biblioteca.original_path(guardado.item())?;
+# Ok::<(), Error>(())
 ```
 
-`guardar` sempre cria um item, e `item()` é sempre o item novo:
+`add` sempre cria um item, e `item()` é sempre o item novo:
 
 | Resposta | O que aconteceu |
 | :- | :- |
-| `Guardado::Novo` | O conteúdo não estava na biblioteca |
-| `Guardado::Repetido` | O mesmo conteúdo já estava lá, mesmo que só na lixeira ou em uma versão antiga. O item novo tem nome, pastas e etiquetas próprios, usa o original que já existia, e o espaço não aumenta |
+| `Added::New` | O conteúdo não estava na biblioteca |
+| `Added::Duplicate` | O mesmo conteúdo já estava lá, mesmo que só na lixeira ou em uma versão antiga. O item novo tem nome, pastas e etiquetas próprios, usa o original que já existia, e o espaço não aumenta |
 
-Use `Repetido` para avisar a pessoa. O que fazer com os dois itens está em "Achar e juntar repetidos".
+Use `Duplicate` para avisar a pessoa. O que fazer com os dois itens está em "Achar e juntar repetidos".
 
-Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `abrir_ou_criar` antes de `preparar`.
+Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Library::prepare` em várias linhas e passe o resultado para `add_prepared`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `open_or_create` antes de `prepare`.
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro, Preparado};
+# use rookery_store::{Author, Library, Error, PreparedFile};
 # let pasta = "/caminho";
 use std::path::PathBuf;
 
-use rookery_store::em_paralelo;
+use rookery_store::in_parallel;
 
 let fotos: Vec<PathBuf> = vec!["um.jpg".into(), "dois.jpg".into()];
 let andamento = |feitas, total| println!("{feitas} de {total}");
-let preparadas = em_paralelo(&fotos, &andamento, |foto| {
-    Biblioteca::preparar(pasta.as_ref(), foto)
+let preparadas = in_parallel(&fotos, &andamento, |foto| {
+    Library::prepare(pasta.as_ref(), foto)
 });
-let prontas: Vec<Preparado> = preparadas.into_iter().filter_map(Result::ok).collect();
-let sem_imagem = prontas.iter().filter(|foto| !foto.tem_miniatura()).count();
-let mut biblioteca = Biblioteca::abrir(pasta, Autor::tela("galeria"))?;
-biblioteca.registrar(&prontas)?;
-# Ok::<(), Erro>(())
+let prontas: Vec<PreparedFile> = preparadas.into_iter().filter_map(Result::ok).collect();
+let sem_imagem = prontas.iter().filter(|foto| !foto.has_thumbnail()).count();
+let mut biblioteca = Library::open(pasta, Author::screen("galeria"))?;
+biblioteca.add_prepared(&prontas)?;
+# Ok::<(), Error>(())
 ```
 
-`em_paralelo` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `tem_miniatura` diz se deu para desenhar uma prévia. Os tipos de arquivo que têm prévia estão no guia do `rookery-preview`.
+`in_parallel` divide uma lista entre os núcleos do Mac e responde na mesma ordem. `has_thumbnail` diz se deu para desenhar uma prévia. Os tipos de arquivo que têm prévia estão no guia do `rookery-preview`.
 
 Só dá para guardar um arquivo que está no disco. Para uma imagem colada ou baixada, grave em um arquivo provisório, com o nome que o item deve ter, e guarde esse arquivo.
 
-O original nunca muda. Uma edição entra com `trocar_conteudo`, que guarda a versão anterior.
+O original nunca muda. Uma edição entra com `replace_content`, que guarda a versão anterior.
 
 Guardar de novo um arquivo cujo original sumiu ou foi alterado repõe o original em todos os itens que o usam.
 
 # Organizar e desfazer
 
 ```no_run
-# use rookery_store::{Autor, Avaliacao, Biblioteca, Erro};
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
-# let item = biblioteca.guardar("gato.png".as_ref())?.item();
-let pasta = biblioteca.criar_pasta("Viagem", None)?;
-biblioteca.por_na_pasta(&[item], pasta)?;
-biblioteca.etiquetar(&[item], &["gato", "rua"])?;
-biblioteca.avaliar(&[item], Avaliacao::MAIOR)?;
-biblioteca.desfazer()?;
-biblioteca.refazer()?;
-# Ok::<(), Erro>(())
+# use rookery_store::{Author, Rating, Library, Error};
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
+# let item = biblioteca.add("gato.png".as_ref())?.item();
+let pasta = biblioteca.create_folder("Viagem", None)?;
+biblioteca.add_to_folder(&[item], pasta)?;
+biblioteca.add_tags(&[item], &["gato", "rua"])?;
+biblioteca.set_rating(&[item], Rating::MAX)?;
+biblioteca.undo()?;
+biblioteca.redo()?;
+# Ok::<(), Error>(())
 ```
 
 | Assunto | Funções |
 | :- | :- |
-| Item | `renomear`, `renomear_varios`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
-| Etiqueta | `etiquetar`, `tirar_etiqueta`, `renomear_etiqueta`, que junta duas quando o nome novo já existe |
-| Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
-| Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
+| Item | `rename`, `rename_many`, `set_note`, `set_rating`, `set_source_url` |
+| Etiqueta | `add_tags`, `remove_tag`, `rename_tag`, que junta duas quando o nome novo já existe |
+| Pasta | `create_folder`, `rename_folder`, `move_folder`, `delete_folder`, `restore_folder`, `add_to_folder`, `remove_from_folder` |
+| Pesquisa salva | `save_query`, `delete_query` |
 
-`Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `contar` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `criar_pasta` não junta. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
+`Reader::folders` devolve todas as pastas em uma lista só. `parent` diz dentro de qual cada uma está, e `items`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Rule::Folder`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `count` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `create_folder` não junta. Os identificadores das pastas de um item ficam na `ItemDetails`, em `folders`.
 
-Para trazer uma pasta do disco sem repetir a que já existe, procure antes com `achar_pasta`:
+Para trazer uma pasta do disco sem repetir a que já existe, procure antes com `find_folder`:
 
 ```
-# use rookery_store::{Autor, Biblioteca, Erro, PastaId};
+# use rookery_store::{Author, Library, Error, FolderId};
 # let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path(), Autor::tela("galeria"))?;
-fn trazer(biblioteca: &mut Biblioteca, nome: &str) -> Result<PastaId, Erro> {
-    match biblioteca.leitor()?.achar_pasta(nome, None)? {
+# let mut biblioteca = Library::open_or_create(raiz.path(), Author::screen("galeria"))?;
+fn trazer(biblioteca: &mut Library, nome: &str) -> Result<FolderId, Error> {
+    match biblioteca.reader()?.find_folder(nome, None)? {
         Some(pasta) => Ok(pasta),
-        None => biblioteca.criar_pasta(nome, None),
+        None => biblioteca.create_folder(nome, None),
     }
 }
 
 let do_finder = "Fe\u{301}rias  2026";
 let primeira = trazer(&mut biblioteca, do_finder)?;
 assert_eq!(trazer(&mut biblioteca, do_finder)?, primeira);
-assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
-# Ok::<(), Erro>(())
+assert_eq!(biblioteca.reader()?.folders()?.len(), 1);
+# Ok::<(), Error>(())
 ```
 
-Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga. Procurar e criar são duas chamadas: se dois apps trouxerem a mesma pasta no mesmo instante, ainda podem nascer duas.
+Não compare o nome do disco com o de `folders`: `create_folder` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `find_folder` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga. Procurar e criar são duas chamadas: se dois apps trouxerem a mesma pasta no mesmo instante, ainda podem nascer duas.
 
-`apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
+`delete_folder` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `restore_folder` traz de volta a pasta, as que foram com ela e os itens de cada uma:
 
 ```
-# use rookery_store::{Autor, Biblioteca, Erro};
+# use rookery_store::{Author, Library, Error};
 # let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
 # let foto = raiz.path().join("praia.txt");
 # std::fs::write(&foto, "praia").expect("a pasta temporária aceita escrita");
-# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path().join("b"), Autor::tela("galeria"))?;
-# let item = biblioteca.guardar(&foto)?.item();
-let viagem = biblioteca.criar_pasta("Viagem", None)?;
-let praia = biblioteca.criar_pasta("Praia", Some(viagem))?;
-biblioteca.por_na_pasta(&[item], praia)?;
+# let mut biblioteca = Library::open_or_create(raiz.path().join("b"), Author::screen("galeria"))?;
+# let item = biblioteca.add(&foto)?.item();
+let viagem = biblioteca.create_folder("Viagem", None)?;
+let praia = biblioteca.create_folder("Praia", Some(viagem))?;
+biblioteca.add_to_folder(&[item], praia)?;
 
-biblioteca.apagar_pasta(viagem)?;
-let leitor = biblioteca.leitor()?;
-assert!(leitor.pastas()?.is_empty());
-assert_eq!(leitor.quantos()?, 1);
+biblioteca.delete_folder(viagem)?;
+let leitor = biblioteca.reader()?;
+assert!(leitor.folders()?.is_empty());
+assert_eq!(leitor.total()?, 1);
 
-biblioteca.trazer_pasta(viagem)?;
-assert_eq!(leitor.pastas()?.len(), 2);
-assert_eq!(leitor.ficha(item)?.pastas, [praia]);
-# Ok::<(), Erro>(())
+biblioteca.restore_folder(viagem)?;
+assert_eq!(leitor.folders()?.len(), 2);
+assert_eq!(leitor.details(item)?.folders, [praia]);
+# Ok::<(), Error>(())
 ```
 
 Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
-`Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
+`Rating::new` aceita de 0 a 5, e `stars` devolve o número.
 
-Para dar um nome a cada item, use `renomear_varios`. Se um nome estiver vazio ou um item não existir, nenhum muda:
+Para dar um nome a cada item, use `rename_many`. Se um nome estiver vazio ou um item não existir, nenhum muda:
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Consulta, Erro, Gesto};
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
-# let itens = biblioteca.leitor()?.identificadores(&Consulta::default())?;
+# use rookery_store::{Author, Library, Query, Error, OperationKind};
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
+# let itens = biblioteca.reader()?.item_ids(&Query::default())?;
 let nomes: Vec<_> = itens
     .iter()
     .zip(1..)
     .map(|(item, numero)| (*item, format!("Viagem {numero:03}.jpg")))
     .collect();
-biblioteca.renomear_varios(&nomes)?;
-assert_eq!(biblioteca.desfazer()?, Gesto::Renomear);
-# Ok::<(), Erro>(())
+biblioteca.rename_many(&nomes)?;
+assert_eq!(biblioteca.undo()?, OperationKind::Rename);
+# Ok::<(), Error>(())
 ```
 
-O nome é gravado como foi escrito, com a extensão ou sem ela, mas sem espaços no começo, no fim ou repetidos. O arquivo guardado não muda, e o `formato` também não. Dois itens podem ter o mesmo nome. Se o mesmo item vier duas vezes, vale o último nome.
+O nome é gravado como foi escrito, com a extensão ou sem ela, mas sem espaços no começo, no fim ou repetidos. O arquivo guardado não muda, e o `format` também não. Dois itens podem ter o mesmo nome. Se o mesmo item vier duas vezes, vale o último nome.
 
-Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
+Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `undo`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Error::ChangedSince`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `undo` seguinte tenta a operação anterior.
 
-Desfazer uma etiqueta nova tira só as ligações feitas ali. Se outro app também a usou, ela continua. Uma operação nova apaga o que dava para refazer. `consertar` não entra no `desfazer`: para voltar, use a cópia que ele fez.
+Desfazer uma etiqueta nova tira só as ligações feitas ali. Se outro app também a usou, ela continua. Uma operação nova apaga o que dava para refazer. `repair` não entra no `undo`: para voltar, use a cópia que ele fez.
 
-`com_efeito(Efeito::Simular)` faz tudo igual e não grava nada.
+`with_effect(Effect::DryRun)` faz tudo igual e não grava nada.
 
 # Procurar
 
 ```no_run
-# use rookery_store::{Erro, Leitor};
-use rookery_store::{Consulta, Regra, Tipo};
+# use rookery_store::{Error, Reader};
+use rookery_store::{Query, Rule, FileKind};
 
-let leitor = Leitor::abrir("/caminho/da/biblioteca")?;
-let gatos = Consulta::default()
-    .com(Regra::Texto("gato".into()))
-    .com(Regra::Tipo(Tipo::Imagem));
-let quantos = leitor.contar(&gatos)?;
-let entradas = leitor.procurar(&gatos)?;
-# Ok::<(), Erro>(())
+let leitor = Reader::open("/caminho/da/biblioteca")?;
+let gatos = Query::default()
+    .with(Rule::Text("gato".into()))
+    .with(Rule::FileKind(FileKind::Image));
+let quantos = leitor.count(&gatos)?;
+let entradas = leitor.find(&gatos)?;
+# Ok::<(), Error>(())
 ```
 
-O texto procura em nome, etiqueta, nota e anotação, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
+O texto procura em nome, etiqueta, nota e anotação, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Combine::Any`. `save_query` guarda a mesma `Query` para virar uma pasta que se preenche sozinha, e `saved_queries` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
-`Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
+`ItemEntry` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `sequence`, `width`, `height`, `color`, `kind` e `condition`. A `sequence` é do tipo `Sequence` e serve para pedir a miniatura e o identificador. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `for_each`, que entrega uma `ItemEntry` de cada vez. O resto vem quando for preciso:
 
 ```no_run
-# use rookery_store::{Consulta, Erro, Leitor};
-# let leitor = Leitor::abrir("/caminho")?;
-# let entradas = leitor.procurar(&Consulta::default())?;
+# use rookery_store::{Query, Error, Reader};
+# let leitor = Reader::open("/caminho")?;
+# let entradas = leitor.find(&Query::default())?;
 if let Some(entrada) = entradas.first() {
-    let imagem = leitor.miniatura(entrada.ordem)?;
-    let item = leitor.identificador(entrada.ordem)?;
-    let ficha = leitor.ficha(item)?;
-    println!("{}, {} etiquetas", ficha.nome, ficha.etiquetas.len());
+    let imagem = leitor.thumbnail(entrada.sequence)?;
+    let item = leitor.item_id(entrada.sequence)?;
+    let ficha = leitor.details(item)?;
+    println!("{}, {} etiquetas", ficha.name, ficha.tags.len());
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-A `Ficha` é lida um item de cada vez. Para mostrar o nome e o formato de uma lista inteira, leia os dois junto com ela:
+A `ItemDetails` é lida um item de cada vez. Para mostrar o nome e o formato de uma lista inteira, leia os dois junto com ela:
 
 ```no_run
-# use rookery_store::{Consulta, Erro, Leitor};
-# let leitor = Leitor::abrir("/caminho")?;
-let (entradas, nomes) = leitor.procurar_com_nomes(&Consulta::default())?;
+# use rookery_store::{Query, Error, Reader};
+# let leitor = Reader::open("/caminho")?;
+let (entradas, nomes) = leitor.find_with_names(&Query::default())?;
 for indice in 0..entradas.len() {
-    println!("{} ({})", nomes.nome(indice), nomes.formato(indice));
+    println!("{} ({})", nomes.name(indice), nomes.format(indice));
 }
 
-let primeiras = entradas.iter().take(10).map(|entrada| entrada.ordem);
-let nomes = leitor.nomes(primeiras)?;
-assert!(nomes.quantos() <= 10);
-# Ok::<(), Erro>(())
+let primeiras = entradas.iter().take(10).map(|entrada| entrada.sequence);
+let nomes = leitor.names(primeiras)?;
+assert!(nomes.total() <= 10);
+# Ok::<(), Error>(())
 ```
 
-`Nomes` segue a ordem da lista. `nome` traz a extensão, como em `gato.png`, e `formato` traz só ela, como em `png`. `nomes` serve para uma lista que já veio de outro lugar, como o resultado de uma pesquisa por significado. Um item que foi apagado de vez entre as duas leituras fica com o nome vazio, e os outros não saem do lugar. Medido com 100 mil itens: os nomes ocupam 5 MB, e `procurar_com_nomes` leva o mesmo tempo que `procurar`.
+`Names` segue a ordem da lista. `name` traz a extensão, como em `gato.png`, e `format` traz só ela, como em `png`. `names` serve para uma lista que já veio de outro lugar, como o resultado de uma pesquisa por significado. Um item que foi apagado de vez entre as duas leituras fica com o nome vazio, e os outros não saem do lugar. Medido com 100 mil itens: os nomes ocupam 5 MB, e `find_with_names` leva o mesmo tempo que `find`.
 
 | Para saber | Função |
 | :- | :- |
-| Os identificadores de uma pesquisa, na ordem | `identificadores` |
-| A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
-| Quem usa um item | `usos` |
-| As anotações presas à imagem | `anotacoes` |
-| As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `etiquetas` |
-| O que foi feito, por qual app e quando | `historico` |
-| O tamanho, os tipos e os apps da biblioteca | `resumo` |
+| Os identificadores de uma pesquisa, na ordem | `item_ids` |
+| A entrada de um item, ou de vários de uma vez | `entry`, `entries_for` |
+| Quem usa um item | `usages` |
+| As anotações presas à imagem | `annotations` |
+| As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `tags` |
+| O que foi feito, por qual app e quando | `history` |
+| O tamanho, os tipos e os apps da biblioteca | `summary` |
 
-`simplificar` tira acento e maiúscula do mesmo jeito que a pesquisa. `Tipo::da_extensao` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Periodo::ler` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `dia_escrito` faz o contrário.
+`fold_text` tira acento e maiúscula do mesmo jeito que a pesquisa. `FileKind::from_extension` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Period::parse` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `format_day` faz o contrário.
 
 # Anotar em um ponto da imagem
 
-A nota, de `anotar`, vale para o item inteiro. Uma anotação fica presa a um ponto:
+A nota, de `set_note`, vale para o item inteiro. Uma anotação fica presa a um ponto:
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro};
-use rookery_store::Ponto;
+# use rookery_store::{Author, Library, Error};
+use rookery_store::Spot;
 
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
-# let foto = biblioteca.guardar("praia.jpg".as_ref())?.item();
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
+# let foto = biblioteca.add("praia.jpg".as_ref())?.item();
 let (clique, inicio, lado) = ((420.0, 310.0), (100.0, 50.0), (800.0, 600.0));
-let ponto = Ponto::novo((clique.0 - inicio.0) / lado.0, (clique.1 - inicio.1) / lado.1);
+let ponto = Spot::new((clique.0 - inicio.0) / lado.0, (clique.1 - inicio.1) / lado.1);
 if let Some(ponto) = ponto {
-    let anotacao = biblioteca.criar_anotacao(foto, ponto, "Clarear o céu")?;
-    biblioteca.mudar_anotacao(anotacao, "Clarear só o céu")?;
+    let anotacao = biblioteca.create_annotation(foto, ponto, "Clarear o céu")?;
+    biblioteca.edit_annotation(anotacao, "Clarear só o céu")?;
 }
-for anotacao in biblioteca.leitor()?.anotacoes(foto)? {
-    let x = inicio.0 + anotacao.ponto.x() * lado.0;
-    let y = inicio.1 + anotacao.ponto.y() * lado.1;
-    println!("{} em {x}, {y}", anotacao.texto);
+for anotacao in biblioteca.reader()?.annotations(foto)? {
+    let x = inicio.0 + anotacao.point.x() * lado.0;
+    let y = inicio.1 + anotacao.point.y() * lado.1;
+    println!("{} em {x}, {y}", anotacao.text);
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-O `Ponto` é relativo à imagem: `(0, 0)` é o canto de cima, à esquerda, e `(1, 1)`, o de baixo, à direita. Para guardar, divida pelo tamanho da imagem na tela; para mostrar, multiplique. Assim a anotação continua no mesmo lugar com qualquer zoom. Fora da imagem, `Ponto::novo` devolve `None`.
+O `Spot` é relativo à imagem: `(0, 0)` é o canto de cima, à esquerda, e `(1, 1)`, o de baixo, à direita. Para guardar, divida pelo tamanho da imagem na tela; para mostrar, multiplique. Assim a anotação continua no mesmo lugar com qualquer zoom. Fora da imagem, `Spot::new` devolve `None`.
 
 | Para | Função |
 | :- | :- |
-| Escrever em um ponto | `criar_anotacao`, que devolve o `AnotacaoId` |
-| Trocar o texto | `mudar_anotacao` |
-| Levar para outro ponto | `mover_anotacao` |
-| Tirar | `apagar_anotacao` |
-| Ler as de um item, da mais antiga para a mais nova | `anotacoes`, ou o campo `anotacoes` da `Ficha` |
+| Escrever em um ponto | `create_annotation`, que devolve o `AnnotationId` |
+| Trocar o texto | `edit_annotation` |
+| Levar para outro ponto | `move_annotation` |
+| Tirar | `delete_annotation` |
+| Ler as de um item, da mais antiga para a mais nova | `annotations`, ou o campo `annotations` da `ItemDetails` |
 
-Cada chamada é uma operação, e volta com um `desfazer`. Ao arrastar, chame `mover_anotacao` só quando a pessoa soltar, senão cada passo vira uma operação. Um texto vazio é recusado com `Erro::AnotacaoVazia`: se a pessoa apagar tudo, chame `apagar_anotacao`.
+Cada chamada é uma operação, e volta com um `undo`. Ao arrastar, chame `move_annotation` só quando a pessoa soltar, senão cada passo vira uma operação. Um texto vazio é recusado com `Error::EmptyAnnotation`: se a pessoa apagar tudo, chame `delete_annotation`.
 
-O arquivo original não muda. A anotação acompanha o item: continua no mesmo ponto quando `trocar_conteudo` põe outra versão, e some só quando o item é apagado de vez.
+O arquivo original não muda. A anotação acompanha o item: continua no mesmo ponto quando `replace_content` põe outra versão, e some só quando o item é apagado de vez.
 
 # Achar e juntar repetidos
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro};
-use rookery_store::Repeticao;
+# use rookery_store::{Author, Library, Error};
+use rookery_store::Similarity;
 
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
-biblioteca.preparar_repetidos(&|feitas, total| println!("{feitas} de {total}"))?;
-let leitor = biblioteca.leitor()?;
-for grupo in leitor.repetidos()? {
-    let o_que = match grupo.repeticao {
-        Repeticao::Iguais => "o mesmo arquivo",
-        Repeticao::Parecidos => "a mesma imagem, em arquivos diferentes",
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
+biblioteca.prepare_duplicates(&|feitas, total| println!("{feitas} de {total}"))?;
+let leitor = biblioteca.reader()?;
+for grupo in leitor.duplicates()? {
+    let o_que = match grupo.similarity {
+        Similarity::Identical => "o mesmo arquivo",
+        Similarity::Similar => "a mesma imagem, em arquivos diferentes",
     };
-    println!("{} itens com {o_que}", grupo.itens.len());
+    println!("{} itens com {o_que}", grupo.items.len());
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-`Iguais` são itens com o mesmo arquivo, de qualquer tipo. `Parecidos` são imagens com a mesma aparência em arquivos diferentes, como uma foto e a cópia menor que voltou de uma conversa. Um grupo de parecidos também pode ter itens com o mesmo arquivo. A lixeira fica de fora.
+`Identical` são itens com o mesmo arquivo, de qualquer tipo. `Similar` são imagens com a mesma aparência em arquivos diferentes, como uma foto e a cópia menor que voltou de uma conversa. Um grupo de parecidos também pode ter itens com o mesmo arquivo. A lixeira fica de fora.
 
-Os `itens` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais antigo para o mais novo. O primeiro costuma ser o que vale a pena manter. Os grupos com itens mais novos vêm antes.
+Os `items` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais antigo para o mais novo. O primeiro costuma ser o que vale a pena manter. Os grupos com itens mais novos vêm antes.
 
-A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `repetidos` pode mostrar só os `Iguais`, e `preparar_repetidos` responde com `Erro::Banco`. `rookery repair` refaz esse arquivo a partir dos originais.
+A assinatura visual é calculada ao guardar. `prepare_duplicates` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `duplicates` pode mostrar só os `Identical`, e `prepare_duplicates` responde com `Error::Database`. `rookery repair` refaz esse arquivo a partir dos originais.
 
-**`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
+**`Similar` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `merge_duplicates`.
 
 Para achar imagens de assunto parecido, e não cópias, use `parecidos`, do `rookery-search`.
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro, ItemId};
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# use rookery_store::{Author, Library, Error, ItemId};
+# let mut biblioteca = Library::open("/caminho", Author::screen("galeria"))?;
 # let escolhidos: Vec<ItemId> = Vec::new();
 if let Some(fica) = escolhidos.first() {
-    biblioteca.juntar(*fica, &escolhidos)?;
+    biblioteca.merge_duplicates(*fica, &escolhidos)?;
 }
-biblioteca.desfazer()?;
-# Ok::<(), Erro>(())
+biblioteca.undo()?;
+# Ok::<(), Error>(())
 ```
 
-`juntar` mantém o primeiro item e manda os outros para a lixeira. O que fica pode vir na lista também: ele é ignorado. O que ele ganha:
+`merge_duplicates` mantém o primeiro item e manda os outros para a lixeira. O que fica pode vir na lista também: ele é ignorado. O que ele ganha:
 
 | Dado | Como é somado |
 | :- | :- |
@@ -333,104 +333,104 @@ biblioteca.desfazer()?;
 | Avaliação | A maior |
 | Endereço de onde veio | O próprio. Se estiver vazio, o do outro |
 
-O nome não muda. É uma operação só, e um `desfazer` devolve todos como estavam. Se outro app mexeu em um dos itens depois disso, `refazer` responde `Erro::MudouDepois` e nada muda: chame `juntar` de novo, para levar também o que ele escreveu. Se um item já estiver na lixeira, a resposta é `Erro::ItemInexistente` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usos` antes, como em "Saber quem usa um item".
+O nome não muda. É uma operação só, e um `undo` devolve todos como estavam. Se outro app mexeu em um dos itens depois disso, `redo` responde `Error::ChangedSince` e nada muda: chame `merge_duplicates` de novo, para levar também o que ele escreveu. Se um item já estiver na lixeira, a resposta é `Error::ItemNotFound` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usages` antes, como em "Saber quem usa um item".
 
 # Saber o que os outros mudaram
 
 ```no_run
-# use rookery_store::{Erro, Leitor};
+# use rookery_store::{Error, Reader};
 use std::time::Duration;
 
-let leitor = Leitor::abrir("/caminho/da/biblioteca")?;
-let mut vigia = leitor.vigia()?;
-let mut visto = leitor.ultima_mudanca()?;
-while vigia.esperar(Duration::from_secs(60))? {
-    for mudanca in leitor.mudancas_desde(visto)? {
-        visto = mudanca.numero;
+let leitor = Reader::open("/caminho/da/biblioteca")?;
+let mut vigia = leitor.watcher()?;
+let mut visto = leitor.last_change()?;
+while vigia.wait(Duration::from_secs(60))? {
+    for mudanca in leitor.changes_since(visto)? {
+        visto = mudanca.number;
     }
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-`Vigia` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `exemplo.md` mostra como ligar o aviso à tela.
+`Watcher` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `exemplo.md` mostra como ligar o aviso à tela.
 
-Depois de uma restauração, aparece uma mudança `Acao::Restaurou`: leia tudo de novo.
+Depois de uma restauração, aparece uma mudança `ChangeKind::RolledBack`: leia tudo de novo.
 
 # Dados de cada app
 
-`guardar_dado`, `apagar_dado` e `pasta_do_app` só alcançam os dados do app que abriu a biblioteca. `dado` lê os de qualquer um. Nada disso entra no histórico nem no `desfazer`. O guia `cli.md` usa os dois para o terminal saber o que está escolhido na janela.
+`set_data`, `delete_data` e `app_folder` só alcançam os dados do app que abriu a biblioteca. `data` lê os de qualquer um. Nada disso entra no histórico nem no `undo`. O guia `cli.md` usa os dois para o terminal saber o que está escolhido na janela.
 
 # Saber quem usa um item
 
 Um documento que mostra um item, como uma página com uma foto, avisa a biblioteca. Guarde no documento o identificador do item: ele não muda quando o item troca de nome, de pasta ou de conteúdo.
 
 ```no_run
-# use rookery_store::{Autor, Biblioteca, Erro};
-# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("caderno"))?;
-# let foto = biblioteca.guardar("gato.png".as_ref())?.item();
-biblioteca.dizer_usos("Viagem.md", &[foto])?;
-let usos = biblioteca.leitor()?.usos(foto)?;
+# use rookery_store::{Author, Library, Error};
+# let mut biblioteca = Library::open("/caminho", Author::screen("caderno"))?;
+# let foto = biblioteca.add("gato.png".as_ref())?.item();
+biblioteca.set_usages("Viagem.md", &[foto])?;
+let usos = biblioteca.reader()?.usages(foto)?;
 for uso in &usos {
-    println!("{} usa em {}", uso.app, uso.documento);
+    println!("{} usa em {}", uso.app, uso.document);
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-`dizer_usos` recebe todos os itens que o documento usa agora e troca a lista anterior dele. Chame de novo quando o documento mudar, e com a lista vazia quando ele for apagado. A `Ficha` também traz os `usos`: olhe antes de mandar para a lixeira, para avisar a pessoa. A lixeira nunca apaga de vez um item em uso.
+`set_usages` recebe todos os itens que o documento usa agora e troca a lista anterior dele. Chame de novo quando o documento mudar, e com a lista vazia quando ele for apagado. A `ItemDetails` também traz os `usages`: olhe antes de mandar para a lixeira, para avisar a pessoa. A lixeira nunca apaga de vez um item em uso.
 
 # Apagar
 
-`mandar_para_lixeira` e `trazer_da_lixeira` não tocam nos arquivos. Se um item da lista já estiver onde deveria chegar, a resposta é `Erro::ItemInexistente` e nenhum item muda: leia a lista de novo e tente com o que sobrou. `esvaziar_lixeira(PRAZO_DA_LIXEIRA)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
+`move_to_trash` e `restore_from_trash` não tocam nos arquivos. Se um item da lista já estiver onde deveria chegar, a resposta é `Error::ItemNotFound` e nenhum item muda: leia a lista de novo e tente com o que sobrou. `empty_trash(TRASH_RETENTION)` apaga de vez o que está lá há mais de 30 dias e ninguém usa. Se um arquivo não puder ser apagado, a limpeza seguinte tenta de novo, e o conserto não o traz de volta. O que ainda dá para desfazer nos últimos 30 dias continua guardado, a menos que o item inteiro tenha sido apagado.
 
 # Copiar, conferir e consertar
 
 ```no_run
-# use rookery_store::{Biblioteca, Erro};
-use rookery_store::{Autor, Efeito, Rigor, consertar, examinar};
+# use rookery_store::{Library, Error};
+use rookery_store::{Author, Effect, CheckDepth, repair, check};
 
 let pasta = "/caminho/da/biblioteca".as_ref();
-let exame = examinar(pasta, Rigor::Completo, &|_, _| {})?;
-if !exame.tudo_bem() {
-    let plano = consertar(pasta, Autor::terminal("rookery"), Efeito::Simular, &|_, _| {})?;
-    let feito = consertar(pasta, Autor::terminal("rookery"), Efeito::Gravar, &|_, _| {})?;
+let exame = check(pasta, CheckDepth::Full, &|_, _| {})?;
+if !exame.is_ok() {
+    let plano = repair(pasta, Author::terminal("rookery"), Effect::DryRun, &|_, _| {})?;
+    let feito = repair(pasta, Author::terminal("rookery"), Effect::Apply, &|_, _| {})?;
 }
-# Ok::<(), Erro>(())
+# Ok::<(), Error>(())
 ```
 
-`examinar` não altera nada e funciona com os apps abertos. `consertar` pede os apps fechados, guarda uma cópia do banco e só então muda. Um arquivo sem registro volta como item, na pasta Recuperados. Um original perdido é marcado, e volta com uma cópia ou guardando o mesmo arquivo de novo. O que não deu para ler ou tirar vem em `ficaram`. Atalhos dentro de `originais/` são ignorados.
+`check` não altera nada e funciona com os apps abertos. `repair` pede os apps fechados, guarda uma cópia do banco e só então muda. Um arquivo sem registro volta como item, na pasta Recuperados. Um original perdido é marcado, e volta com uma cópia ou guardando o mesmo arquivo de novo. O que não deu para ler ou tirar vem em `remaining`. Atalhos dentro de `originals/` são ignorados.
 
-Só conta como danificado o que o SQLite confirma. Se o banco, as miniaturas ou uma cópia estão ocupados por outro programa ou sem permissão, `examinar` e `consertar` respondem com o erro, e nada é apagado nem trocado.
+Só conta como danificado o que o SQLite confirma. Se o banco, as miniaturas ou uma cópia estão ocupados por outro programa ou sem permissão, `check` e `repair` respondem com o erro, e nada é apagado nem trocado.
 
-Miniaturas danificadas são refeitas a partir dos arquivos. As antigas vão para `copias/` se faltar o original de alguma foto ou se o banco também precisou ser trocado, porque podem ser a única imagem que restou. O caminho vem em `miniaturas_de_lado`. Ao abrir, uma biblioteca com o cabeçalho das miniaturas danificado também as põe em `copias/`.
+Miniaturas danificadas são refeitas a partir dos arquivos. As antigas vão para `copias/` se faltar o original de alguma foto ou se o banco também precisou ser trocado, porque podem ser a única imagem que restou. O caminho vem em `set_aside_thumbnails`. Ao abrir, uma biblioteca com o cabeçalho das miniaturas danificado também as põe em `copias/`.
 
-Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
+Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `OutdatedFormat { version: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
 
-Quando o banco volta de uma cópia, pode sobrar a miniatura de uma foto que ele não conhece mais. Se o original estiver na pasta, a foto volta para Recuperados com a miniatura que já tinha. Se não estiver, `consertar` guarda a miniatura como imagem em uma pasta dentro de `copias/`, e `miniaturas_salvas` diz onde e quantas são. Mostre isso à pessoa: pode ser tudo o que restou da foto.
+Quando o banco volta de uma cópia, pode sobrar a miniatura de uma foto que ele não conhece mais. Se o original estiver na pasta, a foto volta para Recuperados com a miniatura que já tinha. Se não estiver, `repair` guarda a miniatura como imagem em uma pasta dentro de `copias/`, e `rescued_thumbnails` diz onde e quantas são. Mostre isso à pessoa: pode ser tudo o que restou da foto.
 
-`RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `consertar` volta a essa cópia e guarda o banco vazio.
+`RestartedEmpty` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `repair` volta a essa cópia e guarda o banco vazio.
 
-`volta` diz de onde veio o banco quando `consertar` precisa trocá-lo. `Volta::Copia` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Volta::CopiaVazia` e `Volta::BancoNovo` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Efeito::Simular`, `volta` diz o que aconteceria.
+`recovery` diz de onde veio o banco quando `repair` precisa trocá-lo. `Recovery::CopyOutcome` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Recovery::EmptyBackup` e `Recovery::NewDatabase` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Effect::DryRun`, `recovery` diz o que aconteceria.
 
-`Leitor::copia_de_outra_biblioteca` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `consertar` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restaurar` troca o banco atual por essa cópia e guarda o atual antes.
+`Reader::backup_from_another_library` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `repair` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restore` troca o banco atual por essa cópia e guarda o atual antes.
 
-`tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
+`is_repairable` diz se um problema se resolve sozinho. `Author::maintenance` marca no histórico o que foi feito por uma ferramenta de manutenção. `in_use` diz se algum programa está com a biblioteca aberta.
 
-`refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.
+`rebuild_thumbnails` e `rebuild_text_index` recriam, a partir dos arquivos, o que pode ser recriado.
 
-**Miniaturas feitas até a `v0.1.1`.** Elas ignoravam o perfil de cor do arquivo, então as fotos em Display P3, como as do iPhone, ficaram com a cor um pouco errada. As miniaturas guardadas continuam assim: o Rookery não refaz nada sozinho. Para corrigir, chame `refazer_miniaturas(Quais::Todas, …)` uma vez, ou rode `rookery rebuild`. Isso lê todos os arquivos e refaz a miniatura, a cor média, os tons e a assinatura visual de cada um. Até lá, a mesma foto guardada antes e depois da atualização pode não aparecer em `repetidos`.
+**Miniaturas feitas até a `v0.1.1`.** Elas ignoravam o perfil de cor do arquivo, então as fotos em Display P3, como as do iPhone, ficaram com a cor um pouco errada. As miniaturas guardadas continuam assim: o Rookery não refaz nada sozinho. Para corrigir, chame `rebuild_thumbnails(ThumbnailScope::All, …)` uma vez, ou rode `rookery rebuild`. Isso lê todos os arquivos e refaz a miniatura, a cor média, os tons e a assinatura visual de cada um. Até lá, a mesma foto guardada antes e depois da atualização pode não aparecer em `duplicates`.
 
-`copiar_o_dia` guarda o banco uma vez por dia e deixa as sete cópias mais novas. Só apaga cópias desta mesma biblioteca: se o banco recomeçou, as de antes ficam. Se as sete estiverem vazias, a última com conteúdo também fica. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
+`back_up_today` guarda o banco uma vez por dia e deixa as sete cópias mais novas. Só apaga cópias desta mesma biblioteca: se o banco recomeçou, as de antes ficam. Se as sete estiverem vazias, a última com conteúdo também fica. `back_up_to` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
 
-`restaurar` volta a uma cópia inteira ou ao banco de um dia. Antes, guarda em `copias/` o banco atual e a pasta de cada app que vai trocar. `Copiado` conta os arquivos que faltavam e os que estavam alterados.
+`restore` volta a uma cópia inteira ou ao banco de um dia. Antes, guarda em `copias/` o banco atual e a pasta de cada app que vai trocar. `CopySummary` conta os arquivos que faltavam e os que estavam alterados.
 
 # Quando dá errado
 
-Todo `Erro` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `o_que_houve`, que devolve uma `String`, e `proximo_passo`, que devolve um texto fixo:
+Todo `Error` escrito diz o que houve e o que fazer. Para mostrar em dois lugares, use `what_happened`, que devolve uma `String`, e `next_step`, que devolve um texto fixo:
 
 ```
-use rookery_store::Erro;
+use rookery_store::Error;
 
-let erro = Erro::BibliotecaEmUso;
-assert_eq!(erro.o_que_houve(), "outro programa está usando a biblioteca");
-assert_eq!(erro.proximo_passo(), "feche os apps e tente de novo");
+let erro = Error::LibraryInUse;
+assert_eq!(erro.what_happened(), "outro programa está usando a biblioteca");
+assert_eq!(erro.next_step(), "feche os apps e tente de novo");
 ```

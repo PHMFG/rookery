@@ -3,90 +3,85 @@ use std::hint::black_box;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use rookery_store::{Consulta, Entrada, Erro, Leitor, Ordenacao};
+use rookery_store::{Error as StoreError, ItemEntry, Query, Reader, SortOrder};
 
-const RODADAS: usize = 9;
+const ROUNDS: usize = 9;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let pasta = std::env::args()
+    let folder = std::env::args()
         .nth(1)
         .ok_or("diga a pasta da biblioteca")?;
     match std::env::args().nth(2).as_deref() {
-        Some("lote") => medir_memoria(&pasta, |leitor, entradas| {
-            Ok(leitor.nomes(entradas.iter().map(|entrada| entrada.ordem))?)
+        Some("lote") => measure_memory(&folder, |reader, entries| {
+            Ok(reader.names(entries.iter().map(|entry| entry.sequence))?)
         }),
-        Some("fichas") => medir_memoria(&pasta, |leitor, entradas| {
-            entradas
+        Some("fichas") => measure_memory(&folder, |reader, entries| {
+            entries
                 .iter()
-                .map(|entrada| Ok(leitor.ficha(leitor.identificador(entrada.ordem)?)?))
+                .map(|entry| Ok(reader.details(reader.item_id(entry.sequence)?)?))
                 .collect::<Result<Vec<_>, Box<dyn Error>>>()
         }),
-        _ => Ok(medir_tempo(&pasta)?),
+        _ => Ok(measure_time(&folder)?),
     }
 }
 
-fn medir_tempo(pasta: &str) -> Result<(), Erro> {
-    let leitor = Leitor::abrir(pasta)?;
-    for ordenacao in [Ordenacao::MaisNovos, Ordenacao::Nome] {
-        let consulta = Consulta {
-            ordenacao,
-            ..Consulta::default()
+fn measure_time(folder: &str) -> Result<(), StoreError> {
+    let reader = Reader::open(folder)?;
+    for sort in [SortOrder::Newest, SortOrder::Name] {
+        let query = Query {
+            sort,
+            ..Query::default()
         };
-        let entradas = leitor.procurar(&consulta)?;
-        println!("{} itens, {ordenacao:?}", entradas.len());
-        escrever("procurar", || leitor.procurar(&consulta))?;
-        escrever("nomes", || {
-            leitor.nomes(entradas.iter().map(|entrada| entrada.ordem))
+        let entries = reader.find(&query)?;
+        println!("{} itens, {sort:?}", entries.len());
+        write("procurar", || reader.find(&query))?;
+        write("nomes", || {
+            reader.names(entries.iter().map(|entry| entry.sequence))
         })?;
-        escrever("procurar_com_nomes", || {
-            leitor.procurar_com_nomes(&consulta)
-        })?;
+        write("find_with_names", || reader.find_with_names(&query))?;
     }
     Ok(())
 }
 
-fn escrever<T>(nome: &str, fazer: impl Fn() -> Result<T, Erro>) -> Result<(), Erro> {
-    let mut tempos = Vec::with_capacity(RODADAS);
-    for _ in 0..RODADAS {
-        let inicio = Instant::now();
-        black_box(fazer()?);
-        tempos.push(inicio.elapsed());
+fn write<T>(name: &str, run: impl Fn() -> Result<T, StoreError>) -> Result<(), StoreError> {
+    let mut timings = Vec::with_capacity(ROUNDS);
+    for _ in 0..ROUNDS {
+        let start = Instant::now();
+        black_box(run()?);
+        timings.push(start.elapsed());
     }
-    tempos.sort();
-    let em_ms = |tempo: Duration| tempo.as_secs_f64() * 1000.0;
+    timings.sort();
+    let as_ms = |time: Duration| time.as_secs_f64() * 1000.0;
     println!(
-        "{:>8.1} ms no meio, {:.1} ms o melhor: {nome}",
-        em_ms(tempos[RODADAS / 2]),
-        em_ms(tempos[0])
+        "{:>8.1} ms no meio, {:.1} ms o melhor: {name}",
+        as_ms(timings[ROUNDS / 2]),
+        as_ms(timings[0])
     );
     Ok(())
 }
 
-fn medir_memoria<T>(
-    pasta: &str,
-    ler: impl Fn(&Leitor, &[Entrada]) -> Result<T, Box<dyn Error>>,
+fn measure_memory<T>(
+    folder: &str,
+    read: impl Fn(&Reader, &[ItemEntry]) -> Result<T, Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
-    let leitor = Leitor::abrir(pasta)?;
-    let entradas = leitor.procurar(&Consulta::default())?;
-    let antes = memoria()?;
-    let inicio = Instant::now();
-    let lidos = black_box(ler(&leitor, &entradas)?);
-    let tempo = inicio.elapsed();
-    let depois = memoria()?;
-    black_box(&lidos);
-    println!(
-        "{} itens em {tempo:?}, de {antes} a {depois}",
-        entradas.len()
-    );
+    let reader = Reader::open(folder)?;
+    let entries = reader.find(&Query::default())?;
+    let before = memory()?;
+    let start = Instant::now();
+    let names_read = black_box(read(&reader, &entries)?);
+    let time = start.elapsed();
+    let after = memory()?;
+    black_box(&names_read);
+    println!("{} itens em {time:?}, de {before} a {after}", entries.len());
     Ok(())
 }
 
-fn memoria() -> Result<String, Box<dyn Error>> {
-    let eu = std::process::id().to_string();
-    let resposta = Command::new("/usr/bin/footprint").arg(&eu).output()?;
-    let texto = String::from_utf8(resposta.stdout)?;
-    let linha = texto
+fn memory() -> Result<String, Box<dyn Error>> {
+    let own_pid = std::process::id().to_string();
+    let reply = Command::new("/usr/bin/footprint").arg(&own_pid).output()?;
+    let text = String::from_utf8(reply.stdout)?;
+    let row = text
         .lines()
-        .find_map(|linha| linha.trim().strip_prefix("phys_footprint: "));
-    Ok(linha.ok_or("o footprint não respondeu")?.to_owned())
+        .find_map(|row| row.trim().strip_prefix("phys_footprint: "));
+    Ok(row.ok_or("o footprint não respondeu")?.to_owned())
 }

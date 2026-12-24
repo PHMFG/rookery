@@ -1,4 +1,4 @@
-use rookery_store::{Avaliacao, Erro, Lugar, Pasta, PastaId, Periodo, Regra, simplificar};
+use rookery_store::{Error, Folder, FolderId, Period, Place, Rating, Rule, fold_text};
 
 use crate::vocabulary::{bytes, cor, tipo};
 
@@ -41,57 +41,57 @@ const CHAVES: [(Chave, &[&str]); 13] = [
 ];
 
 pub(crate) enum Entendido {
-    Regras(Vec<Regra>),
-    Lugar(Lugar),
+    Regras(Vec<Rule>),
+    Lugar(Place),
     Nao(&'static str),
 }
 
 impl Chave {
     pub(crate) fn do_nome(nome: &str) -> Option<Self> {
-        let nome = simplificar(nome);
+        let nome = fold_text(nome);
         CHAVES
             .iter()
             .find(|(_, nomes)| nomes.contains(&nome.as_str()))
             .map(|(chave, _)| *chave)
     }
 
-    pub(crate) fn entender(self, valor: &str, pastas: &[Pasta]) -> Result<Entendido, Erro> {
-        let simples = simplificar(valor);
+    pub(crate) fn entender(self, valor: &str, pastas: &[Folder]) -> Result<Entendido, Error> {
+        let simples = fold_text(valor);
         let regra = match self {
-            Self::Tipo => tipo(&simples).map(Regra::Tipo),
-            Self::Formato => (!simples.is_empty()).then_some(Regra::Formato(simples)),
+            Self::Tipo => tipo(&simples).map(Rule::FileKind),
+            Self::Formato => (!simples.is_empty()).then_some(Rule::Format(simples)),
             Self::Etiqueta => {
-                (!simples.is_empty()).then(|| Regra::EtiquetaSemAcento(valor.to_owned()))
+                (!simples.is_empty()).then(|| Rule::TagIgnoringAccents(valor.to_owned()))
             }
-            Self::Pasta => achar_pasta(&simples, pastas).map(Regra::Pasta),
-            Self::Cor => cor(&simples).map(Regra::PertoDaCor),
+            Self::Pasta => achar_pasta(&simples, pastas).map(Rule::Folder),
+            Self::Cor => cor(&simples).map(Rule::NearColor),
             Self::Avaliacao => simples
                 .parse()
                 .ok()
-                .and_then(Avaliacao::nova)
-                .map(Regra::AvaliacaoMinima),
-            Self::Maior => bytes(&simples).map(Regra::BytesDesde),
-            Self::Menor => bytes(&simples).map(Regra::BytesAte),
-            Self::Desde => Periodo::ler(&simples)?.map(|dia| Regra::GuardadoDesde(dia.inicio)),
-            Self::Ate => Periodo::ler(&simples)?.map(|dia| Regra::GuardadoAte(dia.fim)),
+                .and_then(Rating::new)
+                .map(Rule::MinRating),
+            Self::Maior => bytes(&simples).map(Rule::BytesAtLeast),
+            Self::Menor => bytes(&simples).map(Rule::BytesAtMost),
+            Self::Desde => Period::parse(&simples)?.map(|dia| Rule::AddedSince(dia.start)),
+            Self::Ate => Period::parse(&simples)?.map(|dia| Rule::AddedUntil(dia.end)),
             Self::Dia => {
                 return Ok(
-                    Periodo::ler(&simples)?.map_or(Entendido::Nao(self.dica()), |dia| {
+                    Period::parse(&simples)?.map_or(Entendido::Nao(self.dica()), |dia| {
                         Entendido::Regras(vec![
-                            Regra::GuardadoDesde(dia.inicio),
-                            Regra::GuardadoAte(dia.fim),
+                            Rule::AddedSince(dia.start),
+                            Rule::AddedUntil(dia.end),
                         ])
                     }),
                 );
             }
             Self::Sem => match simples.as_str() {
-                "etiqueta" | "etiquetas" | "tag" | "tags" => Some(Regra::SemEtiqueta),
-                "pasta" | "pastas" | "folder" | "folders" => Some(Regra::SemPasta),
+                "etiqueta" | "etiquetas" | "tag" | "tags" => Some(Rule::Untagged),
+                "pasta" | "pastas" | "folder" | "folders" => Some(Rule::Unfiled),
                 _ => None,
             },
             Self::Em => {
                 return Ok(match simples.as_str() {
-                    "lixeira" | "trash" => Entendido::Lugar(Lugar::Lixeira),
+                    "lixeira" | "trash" => Entendido::Lugar(Place::Trash),
                     _ => Entendido::Nao(self.dica()),
                 });
             }
@@ -117,17 +117,17 @@ impl Chave {
     }
 }
 
-fn achar_pasta(escrita: &str, pastas: &[Pasta]) -> Option<PastaId> {
+fn achar_pasta(escrita: &str, pastas: &[Folder]) -> Option<FolderId> {
     let escrita = escrita.trim();
     pastas
         .iter()
         .filter(|pasta| fica_em(pasta, escrita, pastas, pastas.len()))
-        .min_by_key(|pasta| simplificar(&pasta.nome) != escrita)
+        .min_by_key(|pasta| fold_text(&pasta.name) != escrita)
         .map(|pasta| pasta.id)
 }
 
-fn fica_em(pasta: &Pasta, escrita: &str, pastas: &[Pasta], andares: usize) -> bool {
-    let nome = simplificar(&pasta.nome);
+fn fica_em(pasta: &Folder, escrita: &str, pastas: &[Folder], andares: usize) -> bool {
+    let nome = fold_text(&pasta.name);
     if nome == escrita {
         return !nome.is_empty();
     }
@@ -141,6 +141,6 @@ fn fica_em(pasta: &Pasta, escrita: &str, pastas: &[Pasta], andares: usize) -> bo
     andares > 0
         && pastas
             .iter()
-            .find(|outra| Some(outra.id) == pasta.mae)
+            .find(|outra| Some(outra.id) == pasta.parent)
             .is_some_and(|mae| fica_em(mae, acima.trim(), pastas, andares - 1))
 }

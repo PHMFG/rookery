@@ -36,34 +36,32 @@ mod text_folding;
 mod undo;
 mod watcher;
 
-pub use annotation::{Anotacao, Ponto};
-pub use author::{Autor, Porta};
-pub use backup::{CopiaDoBanco, Copiado, Volta, restaurar};
-pub use calendar::{Periodo, dia_escrito};
-pub use check::{Exame, Problema, Rigor, examinar};
-pub use cleanup::{Limpeza, PRAZO_DA_LIXEIRA};
-pub use colors::Tom;
-pub use duplicates::{Repeticao, Repetidos};
-pub use error::Erro;
-pub use history::{Efeito, Gesto};
-pub use ids::{
-    AnotacaoId, BibliotecaId, ConsultaId, EtiquetaId, Impressao, ItemId, Ordem, PastaId,
-};
-pub use kind::{Situacao, Tipo};
-pub use library::{Biblioteca, Guardado};
-pub use location::{Ajustes, Endereco};
-pub use migration::Formato;
-pub use names::Nomes;
-pub use organize::Avaliacao;
-pub use parallel::{Progresso, em_paralelo};
-pub use prepare::{LADO_DA_MINIATURA, Preparado};
-pub use query::{Consulta, Juncao, Lugar, Ordenacao, Regra};
+pub use annotation::{Annotation, Spot};
+pub use author::{Author, Channel};
+pub use backup::{CopySummary, DatabaseBackup, Recovery, restore};
+pub use calendar::{Period, format_day};
+pub use check::{CheckDepth, CheckReport, Problem, check};
+pub use cleanup::{CleanupSummary, TRASH_RETENTION};
+pub use colors::Tone;
+pub use duplicates::{Duplicates, Similarity};
+pub use error::Error;
+pub use history::{Effect, OperationKind};
+pub use ids::{AnnotationId, Fingerprint, FolderId, ItemId, LibraryId, QueryId, Sequence, TagId};
+pub use kind::{Condition, FileKind};
+pub use library::{Added, Library};
+pub use location::{LibraryLocation, UserSettings};
+pub use migration::Format;
+pub use names::Names;
+pub use organize::Rating;
+pub use parallel::{ProgressFn, in_parallel};
+pub use prepare::{PreparedFile, THUMBNAIL_SIZE};
+pub use query::{Combine, Place, Query, Rule, SortOrder};
 pub use reader::{
-    Acao, ConsultaSalva, Entrada, Etiqueta, Ficha, Leitor, Mudanca, Operacao, Pasta, Referencia,
+    Change, ChangeKind, Folder, ItemDetails, ItemEntry, Operation, Reader, SavedQuery, Tag, Usage,
 };
-pub use rebuild::Quais;
-pub use repair::{Conserto, consertar};
-pub use rescued::MiniaturasSalvas;
-pub use summary::{Resumo, Visita, em_uso};
-pub use text_folding::simplificar;
-pub use watcher::Vigia;
+pub use rebuild::ThumbnailScope;
+pub use repair::{RepairReport, repair};
+pub use rescued::RescuedThumbnails;
+pub use summary::{AppVisit, Summary, in_use};
+pub use text_folding::fold_text;
+pub use watcher::Watcher;
