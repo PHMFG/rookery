@@ -18,6 +18,8 @@ cargo run --release -p galeria -- --so-criar --pasta "$TMPDIR/rookery-galeria/bi
 
 `cargo xtask medir` monta o `.app` nessa mesma pasta, rola a tela sozinho, troca o tema, recarrega as fotos e muda de vista por uns 35 segundos, e mostra os números. Deixe a janela na frente enquanto ele roda: fora de foco, a GPUI desenha no máximo 30 quadros por segundo.
 
+`cargo test -p galeria --test tema -- --conferir` abre uma janela do macOS que nunca aparece na tela, troca a aparência do app e confere se o tema acompanha.
+
 `cargo test -p galeria --test retratos -- --retratar` desenha as peças em imagens, sem abrir janela. Na pasta `tiras`, cada movimento vira uma tira de quadros, no claro e no escuro. Para fazer só algumas, diga parte do nome: `TIRA=salto`.
 
 `cargo test --profile rapido -p galeria --test retratos -- --cronometrar` mede, também sem janela, quanto o processador gasta para montar cada quadro dos movimentos maiores.

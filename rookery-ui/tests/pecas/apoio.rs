@@ -143,21 +143,23 @@ pub fn clicar_vezes(cx: &mut VisualTestContext, marca: &'static str, vezes: usiz
 }
 
 pub fn clicar_em(cx: &mut VisualTestContext, position: Point<Pixels>, vezes: usize) {
-    for click_count in 1..=vezes {
-        cx.simulate_event(MouseDownEvent {
-            position,
-            modifiers: Modifiers::default(),
-            button: MouseButton::Left,
-            click_count,
-            first_mouse: false,
-        });
-        cx.simulate_event(MouseUpEvent {
-            position,
-            modifiers: Modifiers::default(),
-            button: MouseButton::Left,
-            click_count,
-        });
-    }
+    (1..=vezes).for_each(|vez| so_o_clique(cx, position, vez));
+}
+
+pub fn so_o_clique(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    cx.simulate_event(MouseDownEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count,
+        first_mouse: false,
+    });
+    cx.simulate_event(MouseUpEvent {
+        position,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count,
+    });
 }
 
 #[derive(Clone, Debug)]

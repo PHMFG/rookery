@@ -38,7 +38,7 @@ use crate::previa::Foto;
 use crate::rolagem::{BarraDeRolagem, Rolagem};
 use crate::selecao::{Escolha, Selecao};
 
-use acoes::{Acoes, camada_de_acoes, so_o_selo};
+use acoes::{Acoes, DonoDaAcao, camada_de_acoes, so_o_selo};
 use arranjo::{Arranjo, MARGEM, Olhar, Posto};
 use colunas::cabecalho;
 use fala::{Falados, falar, ouvir_cliques};
@@ -172,6 +172,7 @@ pub struct Mosaico {
     foco_das_acoes: FocusHandle,
     foco_da_acao: Option<FocusHandle>,
     em_acao: bool,
+    primeiro_clique: Option<DonoDaAcao>,
 }
 
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
@@ -222,6 +223,7 @@ impl Mosaico {
             foco_das_acoes: cx.focus_handle(),
             foco_da_acao: None,
             em_acao: false,
+            primeiro_clique: None,
         }
     }
 

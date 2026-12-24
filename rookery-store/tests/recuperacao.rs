@@ -1,6 +1,7 @@
 mod comum;
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -289,6 +290,178 @@ fn banco_danificado_sem_copia_nenhuma_ainda_salva_os_arquivos() {
     let leitor = Leitor::abrir(raiz).unwrap();
     assert_eq!(leitor.quantos().unwrap(), 2);
     assert_eq!(leitor.pastas().unwrap()[0].nome, "Recuperados");
+}
+
+fn esvaziar(banco: &Path) {
+    fs::write(banco, []).expect("o teste prepara o que precisa");
+}
+
+fn deixar_sem_tabelas(banco: &Path) {
+    fs::remove_file(banco).expect("o teste prepara o que precisa");
+    Connection::open(banco)
+        .and_then(|conexao| conexao.pragma_update(None, "journal_mode", "WAL"))
+        .expect("o teste prepara o que precisa");
+}
+
+#[test]
+fn miniaturas_sem_tabela_contam_como_nenhuma_e_nao_como_dano() {
+    for interromper in [esvaziar, deixar_sem_tabelas] {
+        let recente = pasta();
+        drop(abrir(recente.path()));
+        interromper(&recente.path().join("miniaturas.db"));
+        assert_eq!(exame(recente.path()).problemas, []);
+
+        let cena = cena();
+        let raiz = cena.pasta.path();
+        interromper(&raiz.join("miniaturas.db"));
+        let problemas = exame(raiz).problemas;
+        assert!(
+            matches!(problemas[..], [Problema::MiniaturaFaltando { .. }]),
+            "{problemas:?}"
+        );
+        conserto(raiz, Efeito::Gravar);
+        assert!(exame(raiz).tudo_bem());
+        let leitor = Leitor::abrir(raiz).unwrap();
+        let ordem = leitor.ficha(cena.foto).unwrap().ordem;
+        assert!(leitor.miniatura(ordem).unwrap().is_some());
+    }
+}
+
+#[test]
+fn miniaturas_ilegiveis_continuam_sendo_dano() {
+    let cena = cena();
+    let raiz = cena.pasta.path();
+    fs::write(raiz.join("miniaturas.db"), [3; 60_000]).unwrap();
+    assert_eq!(exame(raiz).problemas, [Problema::MiniaturasDanificadas]);
+}
+
+#[test]
+fn biblioteca_que_nao_terminou_de_nascer_nao_e_dano() {
+    for interromper in [esvaziar, deixar_sem_tabelas] {
+        let (aberta, consertada) = (pasta(), pasta());
+        for dentro in [&aberta, &consertada] {
+            let banco = dentro.path().join("rookery.db");
+            esvaziar(&banco);
+            interromper(&banco);
+            assert_eq!(
+                exame(dentro.path()).problemas,
+                [Problema::FormatoAntigo { versao: 0 }]
+            );
+        }
+        drop(abrir(aberta.path()));
+        assert!(exame(aberta.path()).tudo_bem());
+        assert_eq!(conserto(consertada.path(), Efeito::Gravar).copia, None);
+        assert!(!consertada.path().join("copias").exists());
+        assert!(exame(consertada.path()).tudo_bem());
+    }
+}
+
+fn com_um_so_sinal_de_uso(sinal: &str) -> TempDir {
+    let dentro = pasta();
+    let raiz = dentro.path();
+    let mut biblioteca = abrir(raiz);
+    biblioteca
+        .criar_pasta("Viagem", None)
+        .expect("o teste prepara o que precisa");
+    match sinal {
+        "arquivo guardado" | "originais sem leitura" => {
+            guardar_texto(&mut biblioteca, "a.txt", "um");
+        }
+        "copia do dia" => {
+            biblioteca
+                .copiar_o_dia()
+                .expect("o teste prepara o que precisa");
+        }
+        "documento de um app" => {
+            let do_app = biblioteca
+                .pasta_do_app()
+                .expect("o teste prepara o que precisa");
+            texto(&do_app, "pagina.md", "texto");
+        }
+        _ => {}
+    }
+    drop(biblioteca);
+    if !sinal.starts_with("miniaturas") {
+        fs::remove_file(raiz.join("miniaturas.db")).expect("o teste prepara o que precisa");
+    }
+    match sinal {
+        "miniaturas ilegiveis" => {
+            fs::write(raiz.join("miniaturas.db"), [3; 60_000])
+                .expect("o teste prepara o que precisa");
+        }
+        "originais sem leitura" => {
+            fs::set_permissions(raiz.join("originais"), Permissions::from_mode(0o000))
+                .expect("o teste prepara o que precisa");
+        }
+        "originais em um disco desligado" => {
+            symlink("/disco/desligado", raiz.join("originais"))
+                .expect("o teste prepara o que precisa");
+        }
+        _ => {}
+    }
+    match sinal {
+        "banco sem a linha da versao" => banco(raiz).execute_batch("DELETE FROM versao"),
+        "banco sem a tabela da versao" => banco(raiz).execute_batch("DROP TABLE versao"),
+        _ => {
+            esvaziar(&raiz.join("rookery.db"));
+            Ok(())
+        }
+    }
+    .expect("o teste prepara o que precisa");
+    dentro
+}
+
+const SINAIS_DE_USO: [&str; 9] = [
+    "arquivo guardado",
+    "copia do dia",
+    "documento de um app",
+    "miniaturas com tabela",
+    "miniaturas ilegiveis",
+    "banco sem a linha da versao",
+    "banco sem a tabela da versao",
+    "originais sem leitura",
+    "originais em um disco desligado",
+];
+
+fn devolver_a_leitura(originais: &Path) {
+    if originais.is_dir() {
+        fs::set_permissions(originais, Permissions::from_mode(0o755))
+            .expect("o teste prepara o que precisa");
+    }
+}
+
+#[test]
+fn um_so_sinal_de_uso_basta_para_o_banco_perdido_ser_dano() {
+    let mut calados = SINAIS_DE_USO.to_vec();
+    calados.retain(|sinal| {
+        let dentro = com_um_so_sinal_de_uso(sinal);
+        let problemas = exame(dentro.path()).problemas;
+        devolver_a_leitura(&dentro.path().join("originais"));
+        problemas != [Problema::BancoDanificado]
+    });
+    assert!(calados.is_empty(), "o exame não acusou: {calados:?}");
+}
+
+#[test]
+fn banco_perdido_tem_conserto_e_volta_o_que_ainda_existe() {
+    for sinal in SINAIS_DE_USO {
+        if ["originais em um disco desligado", "miniaturas ilegiveis"].contains(&sinal) {
+            continue;
+        }
+        let dentro = com_um_so_sinal_de_uso(sinal);
+        let raiz = dentro.path();
+        devolver_a_leitura(&raiz.join("originais"));
+        conserto(raiz, Efeito::Gravar);
+        assert!(exame(raiz).tudo_bem(), "{sinal}");
+        let pastas = Leitor::abrir(raiz).unwrap().pastas().unwrap();
+        let nomes: Vec<_> = pastas.iter().map(|pasta| pasta.nome.as_str()).collect();
+        let esperadas: &[&str] = match sinal {
+            "copia do dia" => &["Viagem"],
+            "arquivo guardado" | "originais sem leitura" => &["Recuperados"],
+            _ => &[],
+        };
+        assert_eq!(nomes, esperadas, "{sinal}");
+    }
 }
 
 #[test]

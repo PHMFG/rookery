@@ -74,7 +74,10 @@ mod visor;
 pub use abas::Abas;
 pub use abertura::Abertura;
 pub use amostra::{AmostraDeCor, Paleta};
-pub use aparencia::{ComTema, iniciar, tinta, trocar_glifo, trocar_marca, trocar_modo};
+pub use aparencia::{
+    Aspecto, ComTema, acompanhar_sistema, iniciar, tinta, trocar_aspecto, trocar_glifo,
+    trocar_marca, trocar_modo,
+};
 pub use arco::Arco;
 pub use area_de_texto::AreaDeTexto;
 pub use aviso::{Aviso, Avisos};
