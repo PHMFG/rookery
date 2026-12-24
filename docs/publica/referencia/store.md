@@ -456,6 +456,9 @@ impl Preparado {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problema {
     BancoDanificado,
+    RecomecouVazia {
+        copia: PathBuf,
+    },
     FormatoAntigo {
         versao: u32,
     },

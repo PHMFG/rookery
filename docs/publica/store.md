@@ -14,7 +14,7 @@ Uma biblioteca é uma pasta:
 
 # Abrir
 
-`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco estiver vazio e os originais estiverem no lugar, a resposta é `Erro::BancoPerdido`: abrir assim começaria uma biblioteca nova por cima da antiga.
+`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia.
 
 Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
 
@@ -313,11 +313,13 @@ if !exame.tudo_bem() {
 
 Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
 
+`RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia com itens, pastas, etiquetas ou pesquisas salvas de antes. `consertar` volta a essa cópia e guarda o banco vazio.
+
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 
 `refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.
 
-`copiar_o_dia` guarda o banco uma vez por dia. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
+`copiar_o_dia` guarda o banco uma vez por dia e deixa as sete cópias mais novas. Só apaga cópias desta mesma biblioteca: se o banco recomeçou, as de antes ficam. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
 
 `restaurar` volta a uma cópia inteira ou ao banco de um dia. Antes, guarda em `copias/` o banco atual e a pasta de cada app que vai trocar. `Copiado` conta os arquivos que faltavam e os que estavam alterados.
 

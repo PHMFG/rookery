@@ -120,13 +120,18 @@ pub(crate) fn integridade(caminho: &Path, pergunta: &str) -> Result<Integridade,
     }
 }
 
-fn perguntar(caminho: &Path, pergunta: &str) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn abrir_sem_tocar_no_diario(caminho: &Path) -> rusqlite::Result<Connection> {
     let conexao = Connection::open_with_flags(
         caminho,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     conexao.busy_timeout(ESPERA_DO_EXAME)?;
     conexao.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    Ok(conexao)
+}
+
+fn perguntar(caminho: &Path, pergunta: &str) -> rusqlite::Result<Vec<String>> {
+    let conexao = abrir_sem_tocar_no_diario(caminho)?;
     let mut consulta = conexao.prepare(pergunta)?;
     consulta
         .query_map([], |linha| linha.get(0))?
@@ -253,7 +258,7 @@ fn configurar(conexao: &Connection, miniaturas: &str) -> Result<(), Erro> {
     Ok(())
 }
 
-fn caminho_do_uso(pasta: &Path) -> PathBuf {
+pub(crate) fn caminho_do_uso(pasta: &Path) -> PathBuf {
     pasta.join("uso.lock")
 }
 

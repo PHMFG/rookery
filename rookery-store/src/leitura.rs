@@ -4,7 +4,8 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
 use crate::aviso::Vigia;
-use crate::conexao::{Uso, abrir_para_ler, caminho_do_banco, marcar_uso};
+use crate::banco::exigir_banco;
+use crate::conexao::{Uso, abrir_para_ler, marcar_uso};
 use crate::cores::Tom;
 use crate::preparo::separar;
 use crate::{
@@ -143,9 +144,7 @@ pub struct Leitor {
 impl Leitor {
     pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro> {
         let pasta = pasta.into();
-        if !caminho_do_banco(&pasta).is_file() {
-            return Err(Erro::BibliotecaNaoEncontrada { caminho: pasta });
-        }
+        exigir_banco(&pasta)?;
         let uso = marcar_uso(&pasta)?;
         let conexao = abrir_para_ler(&pasta)?;
         migracao::exigir_formato_atual(&conexao)?;

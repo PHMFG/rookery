@@ -3,6 +3,7 @@
 mod assinatura;
 mod autor;
 mod aviso;
+mod banco;
 mod biblioteca;
 mod calendario;
 mod conexao;

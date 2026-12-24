@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Statement};
 
+use crate::banco::Banco;
 use crate::conexao::{
     Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes,
     integridade, marcar_uso, usar_sozinho,
 };
-use crate::copia::copiar_banco;
+use crate::copia::{copia_de_antes_do_recomeco, copiar_banco};
 use crate::historico::TEXTO_DO_ITEM;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{Erro, Impressao, ItemId, Situacao, migracao, original};
@@ -31,6 +32,9 @@ impl Rigor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problema {
     BancoDanificado,
+    RecomecouVazia {
+        copia: PathBuf,
+    },
     FormatoAntigo {
         versao: u32,
     },
@@ -96,7 +100,7 @@ struct Registro {
 }
 
 pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro> {
-    if !caminho_do_banco(pasta).is_file() {
+    if matches!(Banco::em(pasta)?, Banco::Ausente) {
         return Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         });
@@ -116,14 +120,14 @@ pub(crate) fn examinar_sem_travar(
         problemas: vec![Problema::BancoDanificado],
         ..Exame::default()
     };
+    if matches!(Banco::em(pasta)?, Banco::Perdido | Banco::Ilegivel(_)) {
+        return Ok(perdido());
+    }
     let integridade = integridade(&caminho_do_banco(pasta), rigor.pergunta())?;
     if integridade == Integridade::Danificado {
         return Ok(perdido());
     }
     let conexao = abrir_so_o_banco(pasta)?;
-    if migracao::sem_formato(&conexao)? && !nao_terminou_de_nascer(pasta, &conexao)? {
-        return Ok(perdido());
-    }
     let versao = match migracao::exigir_formato_atual(&conexao) {
         Ok(_) => None,
         Err(Erro::FormatoAntigo { biblioteca }) => Some(biblioteca),
@@ -142,6 +146,9 @@ pub(crate) fn examinar_sem_travar(
         bytes: registros.values().map(|registro| registro.bytes).sum(),
         problemas: Vec::new(),
     };
+    if let Some(copia) = copia_de_antes_do_recomeco(pasta, &conexao)? {
+        exame.problemas.push(Problema::RecomecouVazia { copia });
+    }
     exame
         .problemas
         .extend(conferir_originais(pasta, &registros, rigor, progresso));
@@ -157,32 +164,6 @@ pub(crate) fn examinar_sem_travar(
         exame.problemas.push(Problema::BuscaDesatualizada);
     }
     Ok(exame)
-}
-
-fn nao_terminou_de_nascer(pasta: &Path, conexao: &Connection) -> Result<bool, Erro> {
-    let miniaturas = caminho_das_miniaturas(pasta);
-    let miniaturas_sem_tabelas = !miniaturas.exists()
-        || Connection::open(&miniaturas)
-            .and_then(|conexao| sem_tabelas(&conexao))
-            .unwrap_or(false);
-    Ok(miniaturas_sem_tabelas && sem_tabelas(conexao)? && so_tem_arquivos(pasta)?)
-}
-
-fn sem_tabelas(conexao: &Connection) -> rusqlite::Result<bool> {
-    conexao.query_row("SELECT count(*) = 0 FROM sqlite_schema", [], |linha| {
-        linha.get(0)
-    })
-}
-
-fn so_tem_arquivos(pasta: &Path) -> Result<bool, Erro> {
-    for entrada in fs::read_dir(pasta).map_err(Erro::arquivo(pasta))? {
-        let entrada = entrada.map_err(Erro::arquivo(pasta))?;
-        let tipo = entrada.file_type().map_err(Erro::arquivo(pasta))?;
-        if !tipo.is_file() && !entrada.file_name().to_string_lossy().starts_with('.') {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 fn registros(conexao: &Connection) -> Result<HashMap<Impressao, Registro>, Erro> {

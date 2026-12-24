@@ -15,6 +15,12 @@ const BANCO: Especie = Especie {
     muitos: "bancos danificados",
     conserto: "volta à melhor cópia e recupera os arquivos que faltarem nela",
 };
+const RECOMECOU: Especie = Especie {
+    codigo: "library_restarted",
+    um: "biblioteca recomeçou vazia, e a organização antiga está em uma cópia",
+    muitos: "bibliotecas recomeçaram vazias, e a organização antiga está em uma cópia",
+    conserto: "volta à cópia; o banco vazio fica guardado",
+};
 const FORMATO: Especie = Especie {
     codigo: "old_format",
     um: "biblioteca em um formato antigo",
@@ -79,6 +85,7 @@ const BUSCA: Especie = Especie {
 const fn especie(problema: &Problema) -> &'static Especie {
     match problema {
         Problema::BancoDanificado => &BANCO,
+        Problema::RecomecouVazia { .. } => &RECOMECOU,
         Problema::FormatoAntigo { .. } => &FORMATO,
         Problema::OriginalSumiu { .. } => &SUMIU,
         Problema::OriginalAlterado { .. } => &ALTERADO,
@@ -164,7 +171,8 @@ pub(crate) fn um_a_um(problemas: &[Problema]) -> Value {
                     escrito["path"] = json!(caminho);
                     escrito["bytes"] = json!(bytes);
                 }
-                Problema::EntradaAbandonada { caminho } => {
+                Problema::EntradaAbandonada { caminho }
+                | Problema::RecomecouVazia { copia: caminho } => {
                     escrito["path"] = json!(caminho);
                 }
                 Problema::FormatoAntigo { versao } => {

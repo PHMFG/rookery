@@ -59,7 +59,7 @@ impl Erro {
             }
             Self::BancoPerdido { caminho } => {
                 format!(
-                    "{} está vazio, mas os arquivos da biblioteca estão no lugar",
+                    "falta o banco da biblioteca, {}, mas o resto dela está no lugar",
                     caminho.display()
                 )
             }
@@ -103,7 +103,9 @@ impl Erro {
                 "abra em um app atual ou use `rookery repair`, que guarda uma cópia antes"
             }
             Self::BibliotecaNaoEncontrada { .. } => "ligue o disco ou escolha a pasta nova",
-            Self::BancoPerdido { .. } => "use `rookery repair`, que volta a uma cópia",
+            Self::BancoPerdido { .. } => {
+                "feche os apps e use `rookery repair`, que volta à melhor cópia e recupera os arquivos"
+            }
             Self::CopiaDentroDaBiblioteca => "escolha outra pasta",
             Self::CopiaIlegivel { .. } => "escolha outra cópia",
             Self::PastaOcupada { .. } => "escolha uma pasta vazia",
