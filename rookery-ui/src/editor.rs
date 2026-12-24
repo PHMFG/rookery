@@ -12,7 +12,7 @@ use gpui::{
     StatefulInteractiveElement, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, Window,
     actions, div, fill, point, px, relative, size,
 };
-use rookery_tokens::{Cor, espaco, texto, traco};
+use rookery_tokens::{Color, space, stroke, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::Uso;
@@ -453,7 +453,7 @@ impl Editor {
             self.recuo = Pixels::ZERO;
             return;
         }
-        let traco = px(traco::MARCA);
+        let traco = px(stroke::BRAND);
         let maximo = (texto.tamanho().width + traco - area.size.width).max(Pixels::ZERO);
         self.recuo = self
             .recuo
@@ -485,13 +485,13 @@ impl Editor {
             SharedString::from(self.edicao.texto().to_owned())
         };
         let trechos = if vazio {
-            vec![trecho(conteudo.len(), tema.texto.fraco, letra)]
+            vec![trecho(conteudo.len(), tema.text.weak, letra)]
         } else {
             self.trechos(letra, janela, cx)
         };
         let quebra = match self.linhas {
             Linhas::Uma => None,
-            Linhas::Varias => Some((largura - px(traco::MARCA)).max(px(1.0))),
+            Linhas::Varias => Some((largura - px(stroke::BRAND)).max(px(1.0))),
         };
         Moldado::novo(conteudo, &trechos, quebra, letra, janela)
     }
@@ -514,15 +514,15 @@ impl Editor {
             .windows(2)
             .map(|corte| {
                 let cor = if escolhida.contains(&corte[0]) && janela.is_window_active() {
-                    tema.sobre_acento
+                    tema.on_accent
                 } else {
-                    tema.texto.forte
+                    tema.text.strong
                 };
                 let mut trecho = trecho(corte[1] - corte[0], cor, letra);
                 if composta.contains(&corte[0]) {
                     trecho.underline = Some(UnderlineStyle {
                         color: Some(tinta(cor)),
-                        thickness: px(traco::FINO),
+                        thickness: px(stroke::THIN),
                         wavy: false,
                     });
                 }
@@ -532,7 +532,7 @@ impl Editor {
     }
 }
 
-fn trecho(tamanho: usize, cor: Cor, letra: &Letra) -> TextRun {
+fn trecho(tamanho: usize, cor: Color, letra: &Letra) -> TextRun {
     TextRun {
         len: tamanho,
         font: letra.fonte.clone(),
@@ -684,7 +684,7 @@ impl Render for Editor {
             .map(|pendurada| (pendurada.conteudo, pendurada.descricao))
             .unzip();
         let descricao = junta(self.descricao.clone(), quantas);
-        let editor = com_estilo(div(), texto::CORPO_MEDIO)
+        let editor = com_estilo(div(), text::BODY_MEDIUM)
             .id("editor")
             .role(self.papel)
             .aria_label(self.nome.clone())
@@ -697,11 +697,11 @@ impl Render for Editor {
             .flex()
             .flex_1()
             .min_w_0()
-            .px(px(espaco::E8))
+            .px(px(space::S8))
             .map(|peca| match self.linhas {
                 Linhas::Uma => peca.h_full().items_center(),
                 Linhas::Varias => peca
-                    .py(px(espaco::E4))
+                    .py(px(space::S4))
                     .track_scroll(&self.rolagem)
                     .overflow_y_scroll(),
             })
@@ -863,9 +863,9 @@ impl Folha {
         };
         if !escolhida.is_empty() {
             let cor = if janela.is_window_active() {
-                tema.acento
+                tema.accent
             } else {
-                tema.borda.sutil
+                tema.border.subtle
             };
             for faixa in texto.faixas(&escolhida, area.size.width + editor.recuo) {
                 janela.paint_quad(fill(faixa + inicio, tinta(cor)));
@@ -875,9 +875,9 @@ impl Folha {
         if foco.is_focused(janela) && janela.is_window_active() && escolhida.is_empty() {
             let traco = Bounds::new(
                 point(cursor.x.floor(), cursor.y),
-                size(px(traco::MARCA), texto.linha()),
+                size(px(stroke::BRAND), texto.linha()),
             );
-            janela.paint_quad(fill(traco, tinta(tema.texto_acento)));
+            janela.paint_quad(fill(traco, tinta(tema.accent_text)));
         }
     }
 
@@ -908,13 +908,13 @@ impl Folha {
 #[cfg(test)]
 mod testes {
     use gpui::{TestAppContext, VisualTestContext};
-    use rookery_tokens::{Marca, Modo};
+    use rookery_tokens::{Brand, ColorMode};
 
     use super::*;
 
     fn em_foco(cx: &mut TestAppContext) -> (Entity<Editor>, &mut VisualTestContext) {
         cx.update(|cx| {
-            crate::iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+            crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
         });
         cx.add_window_view(|janela, cx| {
             let editor = Editor::novo("Nome".into(), Role::TextInput, cx);

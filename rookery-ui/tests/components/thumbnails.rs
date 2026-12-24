@@ -7,7 +7,7 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseUpEvent, NoopTextSystem, px, size,
 };
 use image::{ImageFormat, Rgb, RgbImage};
-use rookery_tokens::{Cor, Marca, Modo};
+use rookery_tokens::{Brand, Color, ColorMode};
 use rookery_ui::{Acervo, Mosaico, Movimento, Quadro, Selecao, Vista, iniciar, trocar_movimento};
 
 use crate::painter::PintorDeFotos;
@@ -37,7 +37,7 @@ impl Acervo for Coloridas {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: Cor::hex(u32::from(self.fotos[indice]) << 16),
+            cor: Color::hex(u32::from(self.fotos[indice]) << 16),
         }
     }
 
@@ -63,7 +63,7 @@ impl Prova {
                 Ok(Some(Box::new(PintorDeFotos::default())))
             });
         cx.update(|cx| {
-            iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+            iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
             trocar_movimento(cx, movimento);
         });
         let janela = cx

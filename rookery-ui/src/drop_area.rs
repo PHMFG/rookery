@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, ElementId, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{celula, raio};
+use rookery_tokens::{cell, radius};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -55,10 +55,10 @@ impl RenderOnce for AreaDeSoltar {
         let tema = cx.tema();
         let ninho = Ninho::da(parte(&self.id, "ninho"), janela, cx);
         let borda = Borda {
-            raio: raio::PAINEL,
-            tracejada: Some(tema.borda.forte),
+            raio: radius::PANEL,
+            tracejada: Some(tema.border.strong),
             fundura: FUNDURA,
-            cor: tema.texto_acento,
+            cor: tema.accent_text,
         };
         let aceita = self.aceita;
         div()
@@ -71,7 +71,7 @@ impl RenderOnce for AreaDeSoltar {
             .items_center()
             .justify_center()
             .size_full()
-            .p(px(FUNDURA as f32 * celula::MOVIMENTO))
+            .p(px(FUNDURA as f32 * cell::MOTION))
             .child(borda_do_ninho(&ninho, borda, false))
             .children(self.conteudo)
             .when_some(self.ao_soltar, |area, acao| {

@@ -4,7 +4,7 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
     ScrollEvent, Stateful, StatefulInteractiveElement, Window, px,
 };
-use rookery_tokens::{espaco, tempo};
+use rookery_tokens::{duration, space};
 
 use super::arrangement::MARGEM;
 use super::marquee::Laco;
@@ -44,7 +44,7 @@ impl Mosaico {
         self.escolher(cx, mudar);
         if !ja_estava && !parado(cx) {
             self.pousos
-                .insert(indice, Marcha::nova(tempo::TROCA, agora(cx)));
+                .insert(indice, Marcha::nova(duration::SWAP, agora(cx)));
         }
     }
 
@@ -58,7 +58,7 @@ impl Mosaico {
         }
         let disposicao = &self.arranjo.as_ref()?.disposicao;
         let dentro = ponto - self.canto;
-        let x = f32::from(dentro.x) - espaco::E12;
+        let x = f32::from(dentro.x) - space::S12;
         let y = f64::from(f32::from(dentro.y)) - MARGEM + self.rolagem;
         disposicao.no_ponto(x, y).map(|lugar| lugar.indice)
     }

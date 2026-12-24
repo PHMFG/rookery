@@ -3,7 +3,7 @@ use gpui::{
     App, Div, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::card_frame::Caixa;
@@ -81,13 +81,13 @@ fn com_troca(
 impl RenderOnce for Interruptor {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let trilho = Trilho::novo(parte(&self.id, "trilho"), self.chave);
-        let peca = Peca::nova(self.id, Role::Switch, self.nome, raio::CONTROLE)
-            .recuar_anel((size::ALVO_MINIMO - altura::CHIP) / 2.0)
+        let peca = Peca::nova(self.id, Role::Switch, self.nome, radius::CONTROL)
+            .recuar_anel((size::ALVO_MINIMO - height::CHIP) / 2.0)
             .montar(div(), &self.uso, janela, cx)
             .flex_none()
             .child(trilho);
         com_troca(
-            com_alvo_minimo(peca, altura::CHIP),
+            com_alvo_minimo(peca, height::CHIP),
             self.chave,
             &self.uso,
             self.ao_trocar,
@@ -137,7 +137,7 @@ impl RenderOnce for LinhaDeAjuste {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
         let trilho = Trilho::novo(parte(&self.id, "trilho"), self.chave);
-        let peca = Peca::nova(self.id, Role::Switch, self.rotulo.clone(), raio::CONTROLE)
+        let peca = Peca::nova(self.id, Role::Switch, self.rotulo.clone(), radius::CONTROL)
             .montar(div(), &self.uso, janela, cx)
             .when_some(self.ajuda.clone(), |peca, ajuda| {
                 peca.aria_description(ajuda)
@@ -146,24 +146,24 @@ impl RenderOnce for LinhaDeAjuste {
             .w_full()
             .items_center()
             .justify_between()
-            .gap(px(espaco::E16))
+            .gap(px(space::S16))
             .h(px(size::ALTURA_DO_AJUSTE))
-            .rounded(px(raio::CONTROLE))
+            .rounded(px(radius::CONTROL))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .min_w_0()
                     .child(
-                        com_estilo(div(), texto::CORPO_MEDIO)
+                        com_estilo(div(), text::BODY_MEDIUM)
                             .truncate()
-                            .text_color(tinta(tema.texto.forte))
+                            .text_color(tinta(tema.text.strong))
                             .child(self.rotulo),
                     )
                     .children(self.ajuda.map(|ajuda| {
-                        com_estilo(div(), texto::ROTULO_PEQUENO)
+                        com_estilo(div(), text::LABEL_SMALL)
                             .truncate()
-                            .text_color(tinta(tema.texto.fraco))
+                            .text_color(tinta(tema.text.weak))
                             .child(ajuda)
                     })),
             )
@@ -238,8 +238,8 @@ impl RenderOnce for MarcaDeSelecao {
         let marcacao = self.marcacao;
         let livre = self.uso.livre();
         let caixa = Caixa::nova(parte(&self.id, "caixa"), marcacao);
-        let peca = Peca::nova(self.id, Role::CheckBox, self.nome, raio::CELULA)
-            .recuar_anel((size::ALVO_MINIMO - altura::CHIP) / 2.0)
+        let peca = Peca::nova(self.id, Role::CheckBox, self.nome, radius::CELL)
+            .recuar_anel((size::ALVO_MINIMO - height::CHIP) / 2.0)
             .montar(div(), &self.uso, janela, cx)
             .flex_none()
             .aria_toggled(marcacao.acessivel())
@@ -247,6 +247,6 @@ impl RenderOnce for MarcaDeSelecao {
             .when_some(self.ao_marcar.filter(|_| livre), |peca, acao| {
                 peca.on_click(move |_, janela, cx| acao(marcacao.seguinte(), janela, cx))
             });
-        com_alvo_minimo(peca, altura::CHIP)
+        com_alvo_minimo(peca, height::CHIP)
     }
 }

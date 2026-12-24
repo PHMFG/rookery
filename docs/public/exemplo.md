@@ -118,7 +118,7 @@ use gpui::{
 };
 use image::Frame;
 use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, ItemId, Leitor, Nomes, Ordem};
-use rookery::tokens::{Cor, Marca, Modo, neutro};
+use rookery::tokens::{Brand, Color, ColorMode, neutral};
 use rookery::ui::{
     Acervo, Aspecto, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico,
     Icone, ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro,
@@ -179,14 +179,14 @@ impl Acervo for Lista {
             return Quadro {
                 largura: 1.0,
                 altura: 1.0,
-                cor: neutro::N300,
+                cor: neutral::N300,
             };
         }
         let [vermelho, verde, azul] = entrada.cor;
         Quadro {
             largura: f32::from(entrada.largura),
             altura: f32::from(entrada.altura),
-            cor: Cor::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
+            cor: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
         }
     }
 
@@ -471,9 +471,9 @@ impl Tela {
 impl Render for Tela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let guardadas = self.lista.as_ref().map_or(0, |lista| lista.guardadas);
-        let (rotulo, outro) = match cx.tema().modo {
-            Modo::Claro => ("Tema escuro", Modo::Escuro),
-            Modo::Escuro => ("Tema claro", Modo::Claro),
+        let (rotulo, outro) = match cx.tema().mode {
+            ColorMode::Light => ("Tema escuro", ColorMode::Dark),
+            ColorMode::Dark => ("Tema claro", ColorMode::Light),
         };
         let lixeira = BotaoDeIcone::novo("lixeira", Icone::Lixeira, "Mandar para a lixeira");
         let lixeira = if self.mosaico.read(cx).selecao().vazia() {
@@ -517,7 +517,7 @@ impl Acervo for Nenhuma {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 
@@ -555,7 +555,7 @@ fn ligar_o_menu(cx: &mut App) {
 }
 
 pub fn abrir(biblioteca: PathBuf, fotos: PathBuf, cx: &mut App) {
-    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     trocar_aspecto(cx, Aspecto::DoSistema);
     ligar_o_menu(cx);
     let abertura = cx.open_window(opcoes_da_janela(), |janela, cx| {

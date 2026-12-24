@@ -8,7 +8,7 @@ use gpui::{
     MouseUpEvent, ParentElement, Pixels, Point, ScrollDelta, ScrollEvent, Styled, TestAppContext,
     VisualTestContext, div, point, px,
 };
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{
     Acervo, BotaoDeIcone, Dialogo, EventoDoMosaico, Icone, ItemDeMenu, Menu, Mosaico, Quadro,
     Selecao, Vista,
@@ -29,7 +29,7 @@ impl Acervo for ComSelo {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 

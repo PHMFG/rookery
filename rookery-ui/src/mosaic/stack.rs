@@ -4,7 +4,7 @@ use gpui::{
     Bounds, Context, IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled,
     Window, canvas, div, point, px, size,
 };
-use rookery_tokens::{Cor, curva, espaco, raio, tempo};
+use rookery_tokens::{Color, curve, duration, radius, space};
 
 use super::arrangement::a_caminho;
 use super::motions::pintar_foto;
@@ -18,12 +18,12 @@ use crate::unfold::Desdobra;
 
 pub(super) const CARTOES_NA_PILHA: usize = 3;
 const LADO: f32 = 96.0;
-const DEGRAU: f32 = espaco::E8;
+const DEGRAU: f32 = space::S8;
 const CHEGADA: Duration = Duration::from_millis(400 + 2 * 33 + 67);
 
 pub(super) struct CartaoArrastado {
     pub foto: Bounds<Pixels>,
-    pub cor: Cor,
+    pub cor: Color,
     pub imagem: Option<Miniatura>,
 }
 
@@ -52,8 +52,8 @@ impl Pilha {
                 let para = no_cursor(cartao.foto, mouse, degrau);
                 self.desde.map_or(para, |desde| {
                     let deslize =
-                        Deslize::novo(tempo::DESLIZE, desde + ENTRE_CARTOES * degrau as u32);
-                    a_caminho(cartao.foto, para, deslize.andado(curva::MOLA, agora))
+                        Deslize::novo(duration::SLIDE, desde + ENTRE_CARTOES * degrau as u32);
+                    a_caminho(cartao.foto, para, deslize.andado(curve::SPRING, agora))
                 })
             })
             .collect()
@@ -61,7 +61,7 @@ impl Pilha {
 
     fn contagem(&self, agora: Instant) -> f32 {
         self.desde.map_or(1.0, |desde| {
-            Deslize::novo(tempo::TEXTO, desde + CHEGADA).andado(curva::FREADA, agora)
+            Deslize::novo(duration::TEXT, desde + CHEGADA).andado(curve::EASE_OUT, agora)
         })
     }
 }
@@ -84,7 +84,7 @@ impl Render for Pilha {
             |_, _, _| (),
             move |_, (), janela, _| {
                 for (lugar, cor, imagem) in fotos.into_iter().rev() {
-                    pintar_foto(lugar, raio::CONTROLE, cor, imagem.as_ref(), janela);
+                    pintar_foto(lugar, radius::CONTROL, cor, imagem.as_ref(), janela);
                 }
             },
         );
@@ -104,7 +104,7 @@ impl Render for Pilha {
 
 #[cfg(test)]
 mod testes {
-    use rookery_tokens::neutro;
+    use rookery_tokens::neutral;
 
     use super::*;
 
@@ -114,7 +114,7 @@ mod testes {
             cartoes: (0..quantos)
                 .map(|_| CartaoArrastado {
                     foto,
-                    cor: neutro::N300,
+                    cor: neutral::N300,
                     imagem: None,
                 })
                 .collect(),

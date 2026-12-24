@@ -5,7 +5,7 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderOnce, Styled, Window, canvas,
     px,
 };
-use rookery_tokens::{Cor, curva, frente, tempo};
+use rookery_tokens::{Color, curve, duration, front};
 
 use crate::motion::bands::Celula;
 use crate::motion::clock::{agora, na_batida, parado};
@@ -50,7 +50,7 @@ impl Resposta {
                     Some(passagem)
                 }
                 Some(_) | None => Some(Passagem {
-                    marcha: Marcha::nova(tempo::RESPOSTA, agora),
+                    marcha: Marcha::nova(duration::RESPONSE, agora),
                     lado,
                     para: if dentro { Tinta::Hover } else { Tinta::Repouso },
                 }),
@@ -73,8 +73,8 @@ impl Resposta {
     fn em_hover(&self, grade: (usize, usize), agora: Instant) -> impl Fn(Celula) -> bool + use<> {
         let dentro = self.dentro;
         let passagem = self.passagem.map(|passagem| {
-            let andado = passagem.marcha.andado(curva::FREADA, agora);
-            let passou = Avanco::do_lado(passagem.lado, frente::MEDIA, andado).na(grade);
+            let andado = passagem.marcha.andado(curve::EASE_OUT, agora);
+            let passou = Avanco::do_lado(passagem.lado, front::MEDIUM, andado).na(grade);
             (passou, passagem.para == Tinta::Hover)
         });
         move |celula| passagem.map_or(dentro, |(passou, para_hover)| passou(celula) == para_hover)
@@ -96,9 +96,9 @@ fn lado_mais_perto(area: Bounds<Pixels>, ponto: Point<Pixels>) -> Lado {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Tons {
-    pub repouso: Option<Cor>,
-    pub hover: Option<Cor>,
-    pub bicada: Option<Cor>,
+    pub repouso: Option<Color>,
+    pub hover: Option<Color>,
+    pub bicada: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,11 +151,11 @@ impl Tons {
         if let (Some(cor), Some(bicada)) = (self.bicada, resposta.bicada) {
             let (coluna, linha) = em_celulas(area, area.origin + bicada.ponto);
             let origem = Origem::Ponto { coluna, linha };
-            let andado = bicada.marcha.andado(curva::FREADA, agora);
-            let alcance = andado * (origem.maior(grade) + frente::PEQUENA);
+            let andado = bicada.marcha.andado(curve::EASE_OUT, agora);
+            let alcance = andado * (origem.maior(grade) + front::SMALL);
             let acesa = |celula| {
                 let distancia = origem.distancia(celula, grade);
-                no_anel(distancia, celula, alcance, frente::PEQUENA)
+                no_anel(distancia, celula, alcance, front::SMALL)
             };
             pintar_celulas(area, raio, cor, acesa, janela);
         }
@@ -213,7 +213,7 @@ fn ouvir_toque(alvo: Hitbox, resposta: Entity<Resposta>, janela: &mut Window) {
     janela.on_mouse_event(move |evento: &MouseDownEvent, fase, janela, cx| {
         let tocou = fase.bubble() && evento.button == MouseButton::Left;
         if tocou && alvo.is_hovered(janela) && !parado(cx) {
-            let marcha = Marcha::nova(tempo::AVISO, agora(cx));
+            let marcha = Marcha::nova(duration::NOTICE, agora(cx));
             resposta.update(cx, |resposta, cx| {
                 resposta.bicada = Some(Bicada {
                     marcha,
@@ -257,12 +257,12 @@ mod testes {
         let mut resposta = Resposta::default();
         resposta.passar(true, Lado::Esquerda, inicio, false);
         assert!(em_hover(&resposta, inicio) > 0);
-        let meio = inicio + tempo::BATIDA * 4;
+        let meio = inicio + duration::BEAT * 4;
         let antes = em_hover(&resposta, meio);
         resposta.passar(false, Lado::Direita, meio, false);
         assert!(em_hover(&resposta, meio) < antes);
         assert_eq!(resposta.passagem.map(|p| p.lado), Some(Lado::Esquerda));
-        let fim = meio + tempo::RESPOSTA;
+        let fim = meio + duration::RESPONSE;
         resposta.passar(false, Lado::Direita, fim, false);
         assert_eq!((em_hover(&resposta, fim), resposta.passagem), (0, None));
     }
@@ -272,7 +272,7 @@ mod testes {
         let inicio = Instant::now();
         let mut resposta = Resposta::default();
         resposta.passar(true, Lado::Esquerda, inicio, false);
-        let cheio = inicio + tempo::RESPOSTA;
+        let cheio = inicio + duration::RESPONSE;
         assert_eq!(em_hover(&resposta, cheio), GRADE.0 * GRADE.1);
         resposta.passar(false, Lado::Direita, cheio, false);
         let acesa = resposta.em_hover(GRADE, cheio);

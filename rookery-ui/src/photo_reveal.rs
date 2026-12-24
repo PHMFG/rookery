@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, Bounds, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
     Window, canvas, div, px,
 };
-use rookery_tokens::{Cor, curva, frente, raio, tempo};
+use rookery_tokens::{Color, curve, duration, front, radius};
 
 use crate::motion::bands::Celula;
 use crate::motion::clock::{agora, na_batida, parado};
@@ -25,20 +25,20 @@ pub(crate) fn marcha_da_chegada(ordem: usize, agora: Instant) -> Marcha {
     let vez = u32::try_from(ordem)
         .unwrap_or(CARTOES_EM_FILA)
         .min(CARTOES_EM_FILA);
-    let desde = agora + tempo::BATIDA * (BATIDAS_ENTRE_CARTOES * vez);
-    Marcha::nova(tempo::CONTEUDO, desde)
+    let desde = agora + duration::BEAT * (BATIDAS_ENTRE_CARTOES * vez);
+    Marcha::nova(duration::CONTENT, desde)
 }
 
 pub(crate) fn pintar_cobertura(
     area: Bounds<Pixels>,
     raio: f32,
-    cor: Cor,
+    cor: Color,
     andado: f32,
     janela: &mut Window,
 ) {
     let avanco = Avanco {
         origem: Origem::Canto,
-        largura: frente::MEDIA,
+        largura: front::MEDIUM,
         andado,
     };
     let abriu = avanco.na(grade_de(area));
@@ -64,7 +64,7 @@ impl Abertura {
         match (self.carga, self.marcha) {
             (Carga::Esperando, _) => 0.0,
             (Carga::Pronta, None) => 1.0,
-            (Carga::Pronta, Some(marcha)) => marcha.andado(curva::FREADA, agora),
+            (Carga::Pronta, Some(marcha)) => marcha.andado(curve::EASE_OUT, agora),
         }
     }
 }
@@ -72,7 +72,7 @@ impl Abertura {
 #[derive(IntoElement)]
 pub struct Chegada {
     id: ElementId,
-    cor: Cor,
+    cor: Color,
     carga: Carga,
     foto: AnyElement,
     raio: f32,
@@ -80,13 +80,18 @@ pub struct Chegada {
 }
 
 impl Chegada {
-    pub fn nova(id: impl Into<ElementId>, cor: Cor, carga: Carga, foto: impl IntoElement) -> Self {
+    pub fn nova(
+        id: impl Into<ElementId>,
+        cor: Color,
+        carga: Carga,
+        foto: impl IntoElement,
+    ) -> Self {
         Self {
             id: id.into(),
             cor,
             carga,
             foto: foto.into_any_element(),
-            raio: raio::CONTROLE,
+            raio: radius::CONTROL,
             ordem: 0,
         }
     }
@@ -150,7 +155,7 @@ mod testes {
         let inicio = Instant::now();
         let comeco = |ordem| {
             (0..40).find(|batida| {
-                marcha_da_chegada(ordem, inicio).batida(inicio + tempo::BATIDA * *batida) == 1
+                marcha_da_chegada(ordem, inicio).batida(inicio + duration::BEAT * *batida) == 1
             })
         };
         assert_eq!(

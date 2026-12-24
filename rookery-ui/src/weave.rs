@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, Bounds, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Styled,
     Window, canvas, div, px,
 };
-use rookery_tokens::{Cor, curva, raio, tempo};
+use rookery_tokens::{Color, curve, duration, radius};
 
 use crate::appearance::ComTema;
 use crate::motion::bands::Celula;
@@ -37,7 +37,7 @@ fn chegou(posicao: usize, total: usize, pelo_comeco: bool, andado: f32) -> bool 
 }
 
 fn trama(celula: Celula, grade: (usize, usize), tempo: f32) -> Fio {
-    let parte = |(comeco, fim)| andado(curva::FREADA, trecho(tempo, comeco, fim));
+    let parte = |(comeco, fim)| andado(curve::EASE_OUT, trecho(tempo, comeco, fim));
     let Celula { coluna, linha } = celula;
     if bayer(coluna, linha) < parte(ALISAR) {
         return Fio::Liso;
@@ -55,9 +55,9 @@ fn trama(celula: Celula, grade: (usize, usize), tempo: f32) -> Fio {
 
 #[derive(Clone, Copy)]
 struct Cores {
-    deitado: Cor,
-    em_pe: Cor,
-    liso: Cor,
+    deitado: Color,
+    em_pe: Color,
+    liso: Color,
 }
 
 fn pintar(area: Bounds<Pixels>, raio: f32, tempo: f32, cores: Cores, janela: &mut Window) {
@@ -80,7 +80,7 @@ pub struct Tecer {
     id: ElementId,
     conteudo: AnyElement,
     raio: f32,
-    fundo: Option<Cor>,
+    fundo: Option<Color>,
 }
 
 impl Tecer {
@@ -88,7 +88,7 @@ impl Tecer {
         Self {
             id: id.into(),
             conteudo: conteudo.into_any_element(),
-            raio: raio::CONTROLE,
+            raio: radius::CONTROL,
             fundo: None,
         }
     }
@@ -98,7 +98,7 @@ impl Tecer {
         self
     }
 
-    pub fn fundo(mut self, fundo: Cor) -> Self {
+    pub fn fundo(mut self, fundo: Color) -> Self {
         self.fundo = Some(fundo);
         self
     }
@@ -106,7 +106,7 @@ impl Tecer {
 
 fn chegada_do_texto(nasceu: Option<Instant>, agora: Instant) -> f32 {
     nasceu.map_or(1.0, |nasceu| {
-        Deslize::novo(tempo::TEXTO, nasceu + tempo::CONTEUDO).andado(curva::FREADA, agora)
+        Deslize::novo(duration::TEXT, nasceu + duration::CONTENT).andado(curve::EASE_OUT, agora)
     })
 }
 
@@ -114,12 +114,12 @@ impl RenderOnce for Tecer {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
         let cores = Cores {
-            deitado: tema.acento,
-            em_pe: tema.acento_hover,
-            liso: self.fundo.unwrap_or(tema.fundo.recuo),
+            deitado: tema.accent,
+            em_pe: tema.accent_hover,
+            liso: self.fundo.unwrap_or(tema.background.inset),
         };
         let nasceu = nascimento(self.id, janela, cx);
-        let marcha = nasceu.map(|nasceu| Marcha::nova(tempo::CONTEUDO, nasceu));
+        let marcha = nasceu.map(|nasceu| Marcha::nova(duration::CONTENT, nasceu));
         let texto = chegada_do_texto(nasceu, agora(cx));
         if (f32::EPSILON..1.0).contains(&texto) {
             no_proximo_quadro(janela);
@@ -133,7 +133,7 @@ impl RenderOnce for Tecer {
                 pintar(area, raio, tempo, cores, janela);
                 let da_trama = marcha.and_then(|marcha| marcha.proxima(agora));
                 let do_texto = nasceu
-                    .map(|nasceu| nasceu + tempo::CONTEUDO + tempo::BATIDA)
+                    .map(|nasceu| nasceu + duration::CONTENT + duration::BEAT)
                     .filter(|quando| *quando > agora);
                 na_batida(da_trama.or(do_texto), janela, cx);
             },

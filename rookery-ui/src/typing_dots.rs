@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
     Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, size,
 };
-use rookery_tokens::{Cor, altura, celula, curva, espaco, tempo, texto};
+use rookery_tokens::{Color, cell, curve, duration, height, space, text};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -16,19 +16,19 @@ use crate::motion::playback::{batidas, volta};
 use crate::placeholder_card::{Demora, Paciencia};
 
 const PECAS: usize = 3;
-const LADO: f32 = 2.0 * celula::MOVIMENTO;
+const LADO: f32 = 2.0 * cell::MOTION;
 const ALTO: f32 = 4.0;
 const METADE_DO_PULO: f32 = 0.45;
 
 fn altura_da_peca(indice: usize, decorrido: Duration) -> f32 {
-    let na_volta = volta(decorrido, tempo::ESPERA) as f32 / batidas(tempo::ESPERA) as f32;
+    let na_volta = volta(decorrido, duration::WAIT) as f32 / batidas(duration::WAIT) as f32;
     let no_pulo = na_volta * PECAS as f32 - indice as f32;
     if !(0.0..1.0).contains(&no_pulo) {
         return 0.0;
     }
-    let sobe = andado(curva::FREADA, trecho(no_pulo, 0.0, METADE_DO_PULO));
+    let sobe = andado(curve::EASE_OUT, trecho(no_pulo, 0.0, METADE_DO_PULO));
     let desce = andado(
-        curva::ARRANCADA,
+        curve::EASE_IN,
         trecho(no_pulo, METADE_DO_PULO, 2.0 * METADE_DO_PULO),
     );
     ((sobe - desce) * ALTO).round()
@@ -38,14 +38,14 @@ fn altura_da_peca(indice: usize, decorrido: Duration) -> f32 {
 pub struct Trinado {
     id: ElementId,
     frase: SharedString,
-    cores: [Cor; PECAS],
+    cores: [Color; PECAS],
 }
 
 impl Trinado {
     pub fn novo(
         id: impl Into<ElementId>,
         frase: impl Into<SharedString>,
-        cores: [Cor; PECAS],
+        cores: [Color; PECAS],
     ) -> Self {
         Self {
             id: id.into(),
@@ -57,15 +57,15 @@ impl Trinado {
 
 fn pintar(
     area: Bounds<Pixels>,
-    cores: [Cor; PECAS],
+    cores: [Color; PECAS],
     decorrido: Option<Duration>,
     janela: &mut Window,
 ) {
     for (indice, cor) in cores.into_iter().enumerate() {
         let subiu = decorrido.map_or(0.0, |decorrido| altura_da_peca(indice, decorrido));
         let origem = point(
-            area.left() + px((LADO + espaco::E4) * indice as f32),
-            area.bottom() - px(LADO + subiu * celula::MOVIMENTO),
+            area.left() + px((LADO + space::S4) * indice as f32),
+            area.bottom() - px(LADO + subiu * cell::MOTION),
         );
         let peca = Bounds::new(origem, size(px(LADO), px(LADO)));
         pintar_liso(peca, 0.0, cor, janela);
@@ -76,7 +76,7 @@ impl RenderOnce for Trinado {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let paciencia = Demora::da(parte(&self.id, "demora"), janela, cx);
         let cores = self.cores;
-        let largura = LADO * PECAS as f32 + espaco::E4 * (PECAS - 1) as f32;
+        let largura = LADO * PECAS as f32 + space::S4 * (PECAS - 1) as f32;
         let pecas = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
@@ -91,13 +91,13 @@ impl RenderOnce for Trinado {
             .aria_label(self.frase.clone())
             .flex()
             .items_center()
-            .gap(px(espaco::E8))
-            .h(px(altura::CONTROLE))
-            .child(pecas.w(px(largura)).h(px(LADO + ALTO * celula::MOVIMENTO)))
+            .gap(px(space::S8))
+            .h(px(height::CONTROL))
+            .child(pecas.w(px(largura)).h(px(LADO + ALTO * cell::MOTION)))
             .children(explica.then(|| {
-                Texto::novo(self.frase, texto::CORPO_MEDIO)
+                Texto::novo(self.frase, text::BODY_MEDIUM)
                     .mudo()
-                    .cor(cx.tema().texto.medio)
+                    .cor(cx.tema().text.medium)
             }))
     }
 }
@@ -107,7 +107,7 @@ mod testes {
     use super::*;
 
     fn alturas(batida: u32) -> [f32; PECAS] {
-        std::array::from_fn(|indice| altura_da_peca(indice, tempo::BATIDA * batida))
+        std::array::from_fn(|indice| altura_da_peca(indice, duration::BEAT * batida))
     }
 
     #[test]

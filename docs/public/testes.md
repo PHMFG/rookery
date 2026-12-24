@@ -248,7 +248,7 @@ use gpui::{
     AppContext, Context, Entity, IntoElement, Modifiers, MouseButton, ParentElement, Render,
     Styled, TestAppContext, VisualTestContext, Window, div,
 };
-use rookery::tokens::{Marca, Modo, neutro};
+use rookery::tokens::{Brand, ColorMode, neutral};
 use rookery::ui::{Acervo, EventoDoMosaico, Mosaico, Quadro, iniciar};
 
 struct Fotos;
@@ -262,7 +262,7 @@ impl Acervo for Fotos {
         Quadro {
             largura: 4.0,
             altura: 3.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 
@@ -314,7 +314,7 @@ fn clicar(
 
 #[gpui::test]
 fn o_menu_vale_para_a_foto_embaixo_do_mouse_ou_para_todas_as_escolhidas(cx: &mut TestAppContext) {
-    cx.update(|cx| iniciar(cx, Marca::NEUTRA, Modo::Claro))
+    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
         .expect("as fontes vêm no pacote");
     let (tela, cx) = cx.add_window_view(|_, cx| Tela::nova(cx));
     cx.run_until_parked();
@@ -345,7 +345,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
-use rookery::tokens::{Marca, Modo};
+use rookery::tokens::{Brand, ColorMode};
 use rookery::ui::{Movimento, iniciar, trocar_modo, trocar_movimento};
 
 const VOLTAS: usize = 60;
@@ -369,14 +369,14 @@ fn fotografar(biblioteca: PathBuf, fotos: PathBuf, saida: &str) -> Result<(), Bo
         gpui_platform::current_headless_renderer()
     });
     cx.allow_parking();
-    cx.update(|cx| iniciar(cx, Marca::NEUTRA, Modo::Claro))?;
+    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))?;
     cx.update(|cx| trocar_movimento(cx, Movimento::Reduzido));
     let janela = cx
         .open_window(size(px(1200.0), px(760.0)), |janela, cx| {
             album::raiz(biblioteca, fotos, janela, cx)
         })?
         .into();
-    for (modo, nome) in [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")] {
+    for (modo, nome) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
         cx.update(|cx| trocar_modo(cx, modo));
         assentar(janela, &mut cx)?;
         cx.capture_screenshot(janela)?

@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Bounds, Div, IntoElement, ParentElement, Pixels, ScrollHandle, Styled, canvas,
     div, px,
 };
-use rookery_tokens::{Cor, espaco, raio};
+use rookery_tokens::{Color, radius, space};
 
 use super::{Entrada, Menu, lugar_da_linha, tom_do_destaque};
 use crate::appearance::ComTema;
@@ -32,7 +32,7 @@ impl LugarNaTela {
         let marcada = Rc::clone(&self.area);
         canvas(move |area, _, _| marcada.set(Some(area)), |_, (), _, _| {})
             .absolute()
-            .inset(px(-rookery_tokens::traco::FINO))
+            .inset(px(-rookery_tokens::stroke::THIN))
     }
 }
 
@@ -116,10 +116,10 @@ impl FolhaQueSai {
             },
         );
         self.desmanche
-            .fechar(Folha::flutuante(raio::FLUTUANTE, cx), &recorte, cx)
+            .fechar(Folha::flutuante(radius::FLOATING, cx), &recorte, cx)
             .flex()
             .flex_col()
-            .p(px(espaco::E4))
+            .p(px(space::S4))
             .child(
                 div().flex().flex_col().min_h_0().overflow_hidden().child(
                     div()
@@ -144,24 +144,24 @@ fn linha_que_sai(
     let tema = cx.tema();
     match entrada {
         Entrada::Divisor if chegada > 0.0 => {
-            lugar_do_divisor().child(cor_lisa(tema.borda.sutil, 0.0, recorte))
+            lugar_do_divisor().child(cor_lisa(tema.border.subtle, 0.0, recorte))
         }
         Entrada::Divisor => lugar_do_divisor(),
         Entrada::Grupo(nome) => surgir(
-            div().child(lugar_do_titulo(tema.texto.fraco).child(recorte.em(nome.clone()))),
+            div().child(lugar_do_titulo(tema.text.weak).child(recorte.em(nome.clone()))),
             chegada,
         ),
         Entrada::Item(item) => lugar_da_linha(cx)
             .when(!item.uso.livre(), |linha| linha.opacity(size::DESATIVADO))
             .children(
                 (destaque == Estado::Ativo)
-                    .then(|| cor_lisa(tom_do_destaque(cx), raio::CONTROLE, recorte)),
+                    .then(|| cor_lisa(tom_do_destaque(cx), radius::CONTROL, recorte)),
             )
             .child(surgir(Menu::conteudo(item, destaque, recorte, cx), chegada)),
     }
 }
 
-fn cor_lisa(cor: Cor, raio: f32, recorte: &Recorte) -> impl IntoElement {
+fn cor_lisa(cor: Color, raio: f32, recorte: &Recorte) -> impl IntoElement {
     let recorte = recorte.clone();
     canvas(
         |_, _, _| (),

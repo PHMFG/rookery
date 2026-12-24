@@ -2,7 +2,7 @@ use gpui::{
     Context, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PinchEvent, Pixels, Point, ScrollEvent, Window, point, px,
 };
-use rookery_tokens::espaco;
+use rookery_tokens::space;
 
 use super::framing::{TAMANHO_REAL, Zoom, degrau};
 use super::{EventoDoVisor, Visor};
@@ -10,9 +10,9 @@ use super::{EventoDoVisor, Visor};
 const LINHA_DA_RODA: f32 = 40.0;
 const RODA_POR_DOBRO: f32 = 120.0;
 const PASSO_DO_ZOOM: f32 = 1.25;
-const PASSO_DA_SETA: f32 = 2.0 * espaco::E32;
+const PASSO_DA_SETA: f32 = 2.0 * space::S32;
 const PASSOS_LARGOS: f32 = 4.0;
-const TREMOR: f32 = espaco::E4;
+const TREMOR: f32 = space::S4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Mao {

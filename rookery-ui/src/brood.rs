@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, Point, RenderOnce, Styled,
     Window, div, point, px, relative,
 };
-use rookery_tokens::{curva, espaco, tempo};
+use rookery_tokens::{curve, duration, space};
 
 use crate::control::parte;
 use crate::motion::clock::{agora, nascimento, no_proximo_quadro};
@@ -44,8 +44,8 @@ fn desvio(
     nasceu: Instant,
     agora: Instant,
 ) -> Point<Pixels> {
-    let deslize = Deslize::novo(tempo::DESLIZE, nasceu + ENTRE_CARTOES * indice as u32);
-    let andado = deslize.andado(curva::MOLA, agora);
+    let deslize = Deslize::novo(duration::SLIDE, nasceu + ENTRE_CARTOES * indice as u32);
+    let andado = deslize.andado(curve::SPRING, agora);
     let eixo = |de: Pixels, para: Pixels| px(entre(f32::from(de), f32::from(para), andado)) - para;
     point(eixo(primeira.x, lugar.x), eixo(primeira.y, lugar.y))
 }
@@ -57,12 +57,12 @@ impl RenderOnce for Ninhada {
         let agora = agora(cx);
         let total = self.filhos.len() as u32;
         let nasceu = nascimento(self.id, janela, cx)
-            .filter(|nasceu| agora < *nasceu + tempo::DESLIZE + ENTRE_CARTOES * total);
+            .filter(|nasceu| agora < *nasceu + duration::SLIDE + ENTRE_CARTOES * total);
         if nasceu.is_some() {
             no_proximo_quadro(janela);
         }
         let largura = relative(1.0 / self.colunas as f32);
-        let meio_vao = px(espaco::E12 / 2.0);
+        let meio_vao = px(space::S12 / 2.0);
         let filhos = self.filhos.into_iter().enumerate().map(|(indice, filho)| {
             let primeira = primeira.clone();
             let peca = div().w(largura).p(meio_vao).child(filho);

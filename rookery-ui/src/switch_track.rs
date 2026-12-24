@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px,
     size,
 };
-use rookery_tokens::{Cor, altura, curva, espaco, frente, raio, tempo};
+use rookery_tokens::{Color, curve, duration, front, height, radius, space};
 
 use crate::appearance::ComTema;
 use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
@@ -31,8 +31,8 @@ struct Rastro {
 
 fn parada(chave: Chave) -> f32 {
     match chave {
-        Chave::Desligada => espaco::E4,
-        Chave::Ligada => LARGURA - espaco::E4 - LADO_DA_CHAVE,
+        Chave::Desligada => space::S4,
+        Chave::Ligada => LARGURA - space::S4 - LADO_DA_CHAVE,
     }
 }
 
@@ -55,16 +55,16 @@ impl Rastro {
                     cor.inverter(agora);
                     cor
                 }
-                None if chave == Chave::Ligada => Marcha::nova(tempo::TROCA, agora),
+                None if chave == Chave::Ligada => Marcha::nova(duration::SWAP, agora),
                 None => {
-                    let mut cor = Marcha::no_fim(tempo::TROCA, agora);
+                    let mut cor = Marcha::no_fim(duration::SWAP, agora);
                     cor.inverter(agora);
                     cor
                 }
             });
             self.corrida = Some(Corrida {
                 de,
-                deslize: Deslize::novo(tempo::TROCA, agora),
+                deslize: Deslize::novo(duration::SWAP, agora),
             });
             self.chave = chave;
         }
@@ -77,13 +77,17 @@ impl Rastro {
     fn posicao(&self, agora: Instant) -> f32 {
         let fim = parada(self.chave);
         self.corrida.map_or(fim, |corrida| {
-            entre(corrida.de, fim, corrida.deslize.andado(curva::MOLA, agora))
+            entre(
+                corrida.de,
+                fim,
+                corrida.deslize.andado(curve::SPRING, agora),
+            )
         })
     }
 
     fn andado(&self, agora: Instant) -> f32 {
         match (self.cor, self.chave) {
-            (Some(cor), _) => cor.andado(curva::S, agora),
+            (Some(cor), _) => cor.andado(curve::S, agora),
             (None, Chave::Desligada) => 0.0,
             (None, Chave::Ligada) => 1.0,
         }
@@ -92,8 +96,8 @@ impl Rastro {
 
 #[derive(Clone, Copy)]
 struct Cores {
-    trilho: Cor,
-    chave: Cor,
+    trilho: Color,
+    chave: Color,
 }
 
 #[derive(IntoElement)]
@@ -115,13 +119,13 @@ fn pintar(
     janela: &mut Window,
 ) {
     let lado = px(LADO_DA_CHAVE);
-    let chave = Bounds::new(area.origin + point(px(x), px(espaco::E4)), size(lado, lado));
-    let passou = Avanco::do_lado(Lado::Esquerda, frente::PEQUENA, andado).na(grade_de(area));
-    pintar_liso(area, raio::CONTROLE, desligada.trilho, janela);
-    pintar_celulas(area, raio::CONTROLE, ligada.trilho, passou, janela);
-    pintar_liso(chave, raio::CELULA, desligada.chave, janela);
+    let chave = Bounds::new(area.origin + point(px(x), px(space::S4)), size(lado, lado));
+    let passou = Avanco::do_lado(Lado::Esquerda, front::SMALL, andado).na(grade_de(area));
+    pintar_liso(area, radius::CONTROL, desligada.trilho, janela);
+    pintar_celulas(area, radius::CONTROL, ligada.trilho, passou, janela);
+    pintar_liso(chave, radius::CELL, desligada.chave, janela);
     recortar(area, passou, janela, |janela| {
-        pintar_liso(chave, raio::CELULA, ligada.chave, janela);
+        pintar_liso(chave, radius::CELL, ligada.chave, janela);
     });
 }
 
@@ -132,12 +136,12 @@ impl RenderOnce for Trilho {
         let tema = cx.tema();
         let cores = [
             Cores {
-                trilho: tema.borda.forte,
-                chave: tema.fundo.painel,
+                trilho: tema.border.strong,
+                chave: tema.background.panel,
             },
             Cores {
-                trilho: tema.acento,
-                chave: tema.sobre_acento,
+                trilho: tema.accent,
+                chave: tema.on_accent,
             },
         ];
         canvas(
@@ -161,7 +165,7 @@ impl RenderOnce for Trilho {
         )
         .flex_none()
         .w(px(LARGURA))
-        .h(px(altura::CHIP))
+        .h(px(height::CHIP))
     }
 }
 
@@ -175,7 +179,7 @@ mod testes {
         let mut rastro = Rastro::em_repouso(Chave::Desligada);
         rastro.trocar(Chave::Ligada, inicio, false);
         let posicoes: Vec<f32> = (0..=14)
-            .map(|batida| rastro.posicao(inicio + tempo::BATIDA * batida))
+            .map(|batida| rastro.posicao(inicio + duration::BEAT * batida))
             .collect();
         assert_eq!(posicoes[0], 4.0);
         assert!(posicoes.iter().any(|x| *x > 20.5));
@@ -187,12 +191,12 @@ mod testes {
         let inicio = Instant::now();
         let mut rastro = Rastro::em_repouso(Chave::Desligada);
         rastro.trocar(Chave::Ligada, inicio, false);
-        let meio = inicio + tempo::BATIDA * 5;
+        let meio = inicio + duration::BEAT * 5;
         let (x, cor) = (rastro.posicao(meio), rastro.andado(meio));
         rastro.trocar(Chave::Desligada, meio, false);
         assert_eq!(rastro.posicao(meio), x);
         assert!(rastro.andado(meio) < cor);
-        let fim = meio + tempo::TROCA;
+        let fim = meio + duration::SWAP;
         rastro.trocar(Chave::Desligada, fim, false);
         assert_eq!((rastro.posicao(fim), rastro.andado(fim)), (4.0, 0.0));
         assert!(rastro.cor.is_none() && rastro.corrida.is_none());

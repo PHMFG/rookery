@@ -4,7 +4,7 @@ use gpui::{
     AnyView, App, AppContext, Context, Div, Global, IntoElement, ParentElement, Render,
     SharedString, Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::motion::clock::agora;
@@ -89,15 +89,15 @@ pub(crate) fn balao(
 ) -> Div {
     let tema = cx.tema();
     let folha = Folha {
-        raio: raio::CONTROLE,
-        fundo: tema.fundo.inverso,
+        raio: radius::CONTROL,
+        fundo: tema.background.inverse,
         borda: None,
     };
-    let conteudo = com_estilo(div(), texto::ROTULO_PEQUENO)
+    let conteudo = com_estilo(div(), text::LABEL_SMALL)
         .flex()
         .items_center()
-        .gap(px(espaco::E8))
-        .text_color(tinta(tema.texto.inverso))
+        .gap(px(space::S8))
+        .text_color(tinta(tema.text.inverse))
         .whitespace_nowrap()
         .child(nome)
         .children(atalho);
@@ -105,7 +105,7 @@ pub(crate) fn balao(
         .abrir(folha, cx)
         .flex()
         .items_center()
-        .h(px(altura::CONTROLE))
-        .px(px(espaco::E8))
+        .h(px(height::CONTROL))
+        .px(px(space::S8))
         .child(surgir(conteudo, desdobra.chegada_da_linha(0, agora(cx))))
 }

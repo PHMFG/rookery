@@ -7,7 +7,7 @@ use gpui::{
     Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point,
     Render, Styled, TestAppContext, VisualTestContext, Window, div, px,
 };
-use rookery_tokens::{Marca, Modo};
+use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::Movimento;
 use serde_json::Value;
 
@@ -44,7 +44,7 @@ pub fn montar_sem_leitor<E: IntoElement + 'static>(
     preparar: impl FnOnce(&mut Window, &mut App) -> Box<dyn Fn(&mut Window, &mut App) -> E>,
 ) -> &mut VisualTestContext {
     cx.update(|cx| {
-        rookery_ui::iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+        rookery_ui::iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
         rookery_ui::trocar_movimento(cx, Movimento::Reduzido);
     });
     let (_, cx) = cx.add_window_view(|janela, cx| {

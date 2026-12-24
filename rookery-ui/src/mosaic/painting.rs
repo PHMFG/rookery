@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, IntoElement, ParentElement, Pixels, SharedString, Styled,
     Window, div, point, px, quad, size, transparent_black,
 };
-use rookery_tokens::{Cor, altura, raio, texto, traco};
+use rookery_tokens::{Color, height, radius, stroke, text};
 
 use super::arrangement::{Posto, Vista};
 use super::motions::pintar_foto;
@@ -27,7 +27,7 @@ pub(super) enum Marca {
 pub(super) struct Pintura {
     pub indice: usize,
     pub posto: Posto,
-    pub cor: Cor,
+    pub cor: Color,
     pub imagem: Option<Miniatura>,
     pub marca: Marca,
     pub abertura: f32,
@@ -44,9 +44,9 @@ pub(super) struct Dizeres {
 }
 
 pub(super) fn formato(dizer: String, cx: &App) -> AnyElement {
-    com_estilo(div(), texto::ROTULO_PEQUENO)
+    com_estilo(div(), text::LABEL_SMALL)
         .flex_none()
-        .text_color(tinta(cx.tema().texto.fraco))
+        .text_color(tinta(cx.tema().text.weak))
         .child(gpui::Text::new_inaccessible(dizer.into()))
         .into_any_element()
 }
@@ -60,12 +60,12 @@ pub(super) fn escrever(
 ) -> AnyElement {
     let tema = cx.tema();
     let cor_do_nome = match marca {
-        Marca::Escolhido => tema.texto_acento,
-        Marca::Nenhuma | Marca::EmFoco => tema.texto.forte,
+        Marca::Escolhido => tema.accent_text,
+        Marca::Nenhuma | Marca::EmFoco => tema.text.strong,
     };
     let estilo = match vista {
-        Vista::Mosaico | Vista::Grade => texto::ROTULO_PEQUENO,
-        Vista::Lista => texto::CORPO_MEDIO,
+        Vista::Mosaico | Vista::Grade => text::LABEL_SMALL,
+        Vista::Lista => text::BODY_MEDIUM,
     };
     let linha = com_estilo(div(), estilo)
         .size_full()
@@ -102,24 +102,24 @@ pub(super) fn pintar_item(pintura: &Pintura, vista: Vista, janela: &mut Window, 
         (Vista::Lista, Marca::Escolhido) => {
             contornar_linha(item, pintura.pouso, janela, cx);
             let caixa =
-                Bounds::centered_at(foto.center(), size(px(altura::CHIP), px(altura::CHIP)));
+                Bounds::centered_at(foto.center(), size(px(height::CHIP), px(height::CHIP)));
             pintar_caixa(caixa, Marcacao::Marcada, pintura.pouso, janela, cx);
         }
     }
 }
 
 pub(super) fn riscar_embaixo(linha: Bounds<Pixels>, janela: &mut Window, cx: &App) {
-    let espessura = px(traco::FINO);
+    let espessura = px(stroke::THIN);
     let risco = Bounds::new(
         point(linha.left(), linha.bottom() - espessura),
         size(linha.size.width, espessura),
     );
-    pintar_liso(risco, 0.0, cx.tema().borda.sutil, janela);
+    pintar_liso(risco, 0.0, cx.tema().border.subtle, janela);
 }
 
 fn contornar_linha(linha: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {
     let traco = Traco {
-        raio: raio::CONTROLE,
+        raio: radius::CONTROL,
         espessura: size::ANEL,
         cor: cor_do_anel(janela, cx),
     };
@@ -132,7 +132,7 @@ pub(super) fn pintar_laco(moldura: Bounds<Pixels>, janela: &mut Window, cx: &App
         px(0.0),
         transparent_black(),
         px(size::ANEL),
-        tinta(cx.tema().texto_acento),
+        tinta(cx.tema().accent_text),
         BorderStyle::Solid,
     ));
 }

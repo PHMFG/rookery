@@ -144,7 +144,7 @@ mod testes {
     use std::sync::Arc;
 
     use gpui::TestAppContext;
-    use rookery_tokens::{Marca, Modo, neutro};
+    use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
     use crate::mosaic::{Acervo, Quadro};
@@ -161,7 +161,7 @@ mod testes {
             Quadro {
                 largura: 1.0,
                 altura: 1.0,
-                cor: neutro::N300,
+                cor: neutral::N300,
             }
         }
 
@@ -172,7 +172,7 @@ mod testes {
 
     #[gpui::test]
     fn clique_do_leitor_antes_do_desenho_nao_escolhe_outro_item(cx: &mut TestAppContext) {
-        cx.update(|cx| crate::iniciar(cx, Marca::NEUTRA, Modo::Claro))
+        cx.update(|cx| crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
         let (mosaico, cx) = cx.add_window_view(|_, cx| Mosaico::novo(Arc::new(Quadrados(5)), cx));
         cx.update(|janela, cx| {

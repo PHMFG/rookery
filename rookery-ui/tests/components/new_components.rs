@@ -2,7 +2,7 @@ use gpui::{
     AppContext, Entity, Focusable, InteractiveElement, Modifiers, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 use rookery_ui::{
     AmostraDeCor, AreaDeTexto, BarraDeRolagem, Deslizante, EventoDoCampo, Medidor, Paleta, Rolagem,
     acoes,
@@ -226,11 +226,11 @@ fn clicar_na_cor_copia_o_codigo(cx: &mut TestAppContext) {
                 div()
                     .debug_selector(|| "amostra".into())
                     .w(px(24.0))
-                    .child(AmostraDeCor::nova("a", Cor::hex(0x3A5F8A))),
+                    .child(AmostraDeCor::nova("a", Color::hex(0x3A5F8A))),
             )
             .child(Paleta::nova(
                 "p",
-                (0..9).map(|parte| Cor::hex(0x101010 * (parte + 1))),
+                (0..9).map(|parte| Color::hex(0x101010 * (parte + 1))),
             ))
     });
     clicar(cx, "amostra");

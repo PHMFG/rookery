@@ -1,5 +1,5 @@
 use gpui::{Styled, Svg, px, svg};
-use rookery_tokens::{Cor, altura};
+use rookery_tokens::{Color, height};
 
 use crate::appearance::tinta;
 
@@ -137,11 +137,11 @@ impl Icone {
         }
     }
 
-    pub(crate) fn desenhar(self, cor: Cor) -> Svg {
-        self.no_tamanho(altura::ICONE, cor)
+    pub(crate) fn desenhar(self, cor: Color) -> Svg {
+        self.no_tamanho(height::ICON, cor)
     }
 
-    pub(crate) fn no_tamanho(self, lado: f32, cor: Cor) -> Svg {
+    pub(crate) fn no_tamanho(self, lado: f32, cor: Color) -> Svg {
         svg()
             .data(self.svg())
             .flex_none()

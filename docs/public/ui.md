@@ -2,20 +2,20 @@ As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem e
 
 # Começar
 
-`iniciar` guarda as fontes, os atalhos e as cores do app. Chame uma vez, antes de abrir a janela. As cores vêm da `Marca`, e as peças nunca escrevem uma cor na tela.
+`iniciar` guarda as fontes, os atalhos e as cores do app. Chame uma vez, antes de abrir a janela. As cores vêm da `Brand`, e as peças nunca escrevem uma cor na tela.
 
 ```no_run
 use gpui::App;
-use rookery_tokens::{Marca, Modo};
+use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{Glifo, iniciar, trocar_glifo, trocar_modo};
 
 fn abrir(cx: &mut App) {
-    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     trocar_glifo(
         cx,
         Glifo::novo([0b10001, 0b01010, 0b00100, 0b01010, 0b10001]),
     );
-    trocar_modo(cx, Modo::Escuro);
+    trocar_modo(cx, ColorMode::Dark);
 }
 ```
 
@@ -25,7 +25,7 @@ fn abrir(cx: &mut App) {
 
 ```no_run
 use gpui::{App, AppContext, Context, IntoElement, Render, Window, WindowOptions};
-use rookery_tokens::{Marca, Modo};
+use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{
     Aspecto, Palco, Segmentado, acompanhar_sistema, iniciar, trocar_aspecto,
 };
@@ -57,7 +57,7 @@ impl Render for Tela {
 }
 
 fn abrir(aspecto: usize, cx: &mut App) {
-    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     trocar_aspecto(cx, ASPECTOS[aspecto].1);
     cx.open_window(WindowOptions::default(), move |janela, cx| {
         acompanhar_sistema(janela, cx);
@@ -70,7 +70,7 @@ fn abrir(aspecto: usize, cx: &mut App) {
 
 - **Sem piscar:** `trocar_aspecto` antes de `open_window` faz a janela já nascer no modo certo.
 - **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Palco`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
-- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
+- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `ColorMode`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
 - **Sem `acompanhar_sistema`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
 - **O que é do macOS:** depois de `trocar_aspecto`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
 - **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `trocar_modo`, ele continua funcionando. Para passar para o `Aspecto`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `trocar_modo` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
@@ -90,7 +90,7 @@ O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um d
 
 Toda peça que responde a uma ação tem papel e nome para o leitor de tela, entra na ordem do Tab e mostra o anel quando o foco chega pelo teclado. Uma peça desativada pede o motivo, que aparece na dica.
 
-`tema`, da característica `ComTema`, entrega as cores do modo atual em qualquer `App` ou `Context`, e `tinta` converte uma `Cor` para a tela. São para o app desenhar algo dele sem escrever cor.
+`tema`, da característica `ComTema`, entrega as cores do modo atual em qualquer `App` ou `Context`, e `tinta` converte uma `Color` para a tela. São para o app desenhar algo dele sem escrever cor.
 
 # Botões e escolhas
 
@@ -156,7 +156,7 @@ impl Render for Ajustes {
 
 ```no_run
 use gpui::{IntoElement, ParentElement, div};
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 use rookery_ui::{AmostraDeCor, Deslizante, Medidor, Paleta};
 
 fn detalhes(colunas: f32, nota: u8) -> impl IntoElement {
@@ -168,8 +168,8 @@ fn detalhes(colunas: f32, nota: u8) -> impl IntoElement {
                 .ao_mudar(|novo, _, _| println!("{novo}")),
         )
         .child(Medidor::novo("nota", "Nota", nota).ao_mudar(|nova, _, _| println!("{nova}")))
-        .child(Paleta::nova("paleta", [Cor::hex(0x3A5F8A), Cor::hex(0xE8D5B0)]))
-        .child(AmostraDeCor::nova("fundo", Cor::hex(0x3A5F8A)))
+        .child(Paleta::nova("paleta", [Color::hex(0x3A5F8A), Color::hex(0xE8D5B0)]))
+        .child(AmostraDeCor::nova("fundo", Color::hex(0x3A5F8A)))
 }
 ```
 
@@ -292,7 +292,7 @@ fn parecidas(cidades: &[Cidade], texto: &str) -> Vec<Sugestao<u32>> {
 - **Depois de escolher,** o nome da opção fica no campo. Para juntar várias, chame `trocar_texto("")` ao receber `Escolheu` e mostre as escolhidas em uma `Fila` de `Etiqueta`.
 - **Teclado:** ↑ e ↓ andam na lista, Enter escolhe, Esc fecha só a lista. Sem opção em destaque, Enter confirma o texto escrito.
 
-`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().texto.fraco)`, e `id` serve quando dois textos iguais ficam lado a lado.
+`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().text.weak)`, e `id` serve quando dois textos iguais ficam lado a lado.
 
 A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
 
@@ -535,7 +535,7 @@ O mosaico pede as imagens por um `Acervo`. A leitura roda fora da linha que dese
 use std::sync::Arc;
 
 use gpui::{AppContext, Context, Entity, SharedString};
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 use rookery_ui::{Acervo, EventoDoMosaico, Mosaico, Quadro};
 
 struct Fotos;
@@ -549,7 +549,7 @@ impl Acervo for Fotos {
         Quadro {
             largura: 4.0,
             altura: 3.0,
-            cor: Cor::hex(0x3A5F8A),
+            cor: Color::hex(0x3A5F8A),
         }
     }
 
@@ -708,7 +708,7 @@ Para a lista mostrar os dados dos itens em colunas:
 use std::sync::Arc;
 
 use gpui::Context;
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Vista};
 
 struct Fotos;
@@ -722,7 +722,7 @@ impl Acervo for Fotos {
         Quadro {
             largura: 4.0,
             altura: 3.0,
-            cor: Cor::hex(0x3A5F8A),
+            cor: Color::hex(0x3A5F8A),
         }
     }
 
@@ -842,7 +842,7 @@ use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
     Styled, Window, div, px,
 };
-use rookery_tokens::espaco;
+use rookery_tokens::space;
 use rookery_ui::{EventoDoMosaico, Mosaico, Visor, acoes};
 
 struct Album {
@@ -903,7 +903,7 @@ impl Render for Album {
         }
         div()
             .size_full()
-            .p(px(espaco::E16))
+            .p(px(space::S16))
             .on_action(cx.listener(|album, _: &acoes::Fechar, janela, cx| album.fechar(janela, cx)))
             .child(self.visor.clone())
     }
@@ -922,7 +922,7 @@ impl Render for Album {
 - **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
 - **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
 - **Margem:** dentro do painel da `Moldura`, deixe 16 em volta, como no exemplo. Encostado na borda, o visor deixa pontas nos cantos de baixo, porque o painel é mais redondo que ele.
-- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
+- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.background.inset)`.
 
 # Rolagem e espera
 
@@ -975,7 +975,7 @@ Cada peça já traz o movimento dela: o botão responde ao mouse em células, o 
 
 ```no_run
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
-use rookery_tokens::{Modo, raio};
+use rookery_tokens::{ColorMode, radius};
 use rookery_ui::{
     Chao, ComTema, FechouPrevia, Mosaico, Palco, Previa, migrar, trocar_modo,
 };
@@ -1010,15 +1010,15 @@ impl Render for Tela {
         div()
             .relative()
             .size_full()
-            .child(Chao::novo(|tema| tema.fundo.painel).raio(raio::PAINEL))
+            .child(Chao::novo(|tema| tema.background.panel).raio(radius::PANEL))
             .child(self.mosaico.clone())
             .child(self.previa.clone())
     }
 }
 
 fn raiz(tela: Entity<Tela>, janela: &mut Window, cx: &mut Context<Palco>) -> Palco {
-    if cx.tema().modo == Modo::Claro {
-        trocar_modo(cx, Modo::Escuro);
+    if cx.tema().mode == ColorMode::Light {
+        trocar_modo(cx, ColorMode::Dark);
     }
     Palco::novo(tela, janela, cx)
 }
@@ -1039,13 +1039,13 @@ fn raiz(tela: Entity<Tela>, janela: &mut Window, cx: &mut Context<Palco>) -> Pal
 
 ```no_run
 use gpui::{IntoElement, ParentElement, Styled, div, point, px};
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{Carga, Canto, Dobra, Eixo, Fila, Fio, Murmurio, Ramo, Som, Tecer, Trinado};
 
 fn exemplos(volumes: Vec<f32>) -> impl IntoElement {
     let etiquetas = ["azul", "aves"].into_iter().fold(
         Fila::nova("etiquetas", Eixo::Deitado),
-        |fila, nome| fila.peca(nome, neutro::N100, div().child(nome)),
+        |fila, nome| fila.peca(nome, neutral::N100, div().child(nome)),
     );
     div()
         .relative()
@@ -1058,6 +1058,6 @@ fn exemplos(volumes: Vec<f32>) -> impl IntoElement {
         )
         .child(Murmurio::novo("imagem", Carga::Esperando, "Passo 9 de 12", div()))
         .child(Canto::novo("som", "Canto da gralha", Som::Tocando, volumes).tempo("0:42"))
-        .child(Trinado::novo("resposta", "Pensando", [neutro::N300, neutro::N450, neutro::N700]))
+        .child(Trinado::novo("resposta", "Pensando", [neutral::N300, neutral::N450, neutral::N700]))
 }
 ```

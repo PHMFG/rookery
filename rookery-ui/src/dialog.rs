@@ -4,7 +4,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, px,
 };
-use rookery_tokens::{espaco, raio, texto};
+use rookery_tokens::{radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::button::{Botao, Destaque, Tamanho};
@@ -156,7 +156,7 @@ impl Dialogo {
         div()
             .flex()
             .justify_end()
-            .gap(px(espaco::E8))
+            .gap(px(space::S8))
             .child(
                 Botao::novo("cancelar", "Cancelar")
                     .tamanho(Tamanho::Grande)
@@ -191,7 +191,7 @@ impl Dialogo {
             Natureza::Apagar => Role::AlertDialog,
         };
         desdobra
-            .abrir(Folha::flutuante(raio::PAINEL, cx), cx)
+            .abrir(Folha::flutuante(radius::PANEL, cx), cx)
             .id("dialogo")
             .role(papel)
             .aria_label(self.pergunta.clone())
@@ -200,23 +200,23 @@ impl Dialogo {
             .track_focus(&self.foco)
             .flex()
             .flex_col()
-            .gap(px(espaco::E16))
+            .gap(px(space::S16))
             .w(px(size::DIALOGO))
             .max_w_full()
-            .p(px(espaco::E16))
+            .p(px(space::S16))
             .child(surgir(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(espaco::E8))
+                    .gap(px(space::S8))
                     .child(
-                        com_estilo(div(), texto::TITULO_MEDIO)
-                            .text_color(tinta(tema.texto.forte))
+                        com_estilo(div(), text::TITLE_MEDIUM)
+                            .text_color(tinta(tema.text.strong))
                             .child(self.pergunta.clone()),
                     )
                     .child(
-                        com_estilo(div(), texto::CORPO_MEDIO)
-                            .text_color(tinta(tema.texto.medio))
+                        com_estilo(div(), text::BODY_MEDIUM)
+                            .text_color(tinta(tema.text.medium))
                             .child(self.frase.clone()),
                     ),
                 chegou(0),
@@ -233,7 +233,7 @@ impl Dialogo {
 impl Render for Dialogo {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let raiz = div().absolute();
-        let veu = cx.tema().fundo.veu;
+        let veu = cx.tema().background.veil;
         raiz.when(self.aberto(), |raiz| {
             let cobertura = div()
                 .occlude()
@@ -241,7 +241,7 @@ impl Render for Dialogo {
                 .flex()
                 .items_center()
                 .justify_center()
-                .p(px(espaco::E16))
+                .p(px(space::S16))
                 .bg(tinta(veu))
                 .on_any_mouse_down(|_, janela, _| janela.prevent_default())
                 .on_action(cx.listener(|dialogo, _: &Avancar, janela, cx| {

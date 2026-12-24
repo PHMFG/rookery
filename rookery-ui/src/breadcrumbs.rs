@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::control::{Peca, Uso, parte};
@@ -66,22 +66,22 @@ fn anterior(indice: usize, nivel: Nivel, janela: &mut Window, cx: &mut App) -> A
         ("nivel", indice),
         Role::Link,
         nivel.nome.clone(),
-        raio::CONTROLE,
+        radius::CONTROL,
     )
     .montar(
-        com_estilo(div(), texto::CORPO_MEDIO),
+        com_estilo(div(), text::BODY_MEDIUM),
         &Uso::Livre,
         janela,
         cx,
     )
     .flex()
     .items_center()
-    .h(px(altura::CONTROLE))
-    .px(px(espaco::E4))
-    .rounded(px(raio::CONTROLE))
-    .text_color(tinta(tema.texto.medio))
+    .h(px(height::CONTROL))
+    .px(px(space::S4))
+    .rounded(px(radius::CONTROL))
+    .text_color(tinta(tema.text.medium))
     .whitespace_nowrap()
-    .hover(|peca| peca.bg(tinta(tema.fundo.controle)))
+    .hover(|peca| peca.bg(tinta(tema.background.control)))
     .child(nivel.nome)
     .on_click(move |_, janela, cx| ir(janela, cx))
     .into_any_element()
@@ -122,18 +122,18 @@ impl RenderOnce for Trilha {
             .items_center()
             .min_w_0()
             .children(niveis.into_iter().flat_map(|nivel| {
-                let seta = Icone::Direita.desenhar(tema.texto.fraco);
+                let seta = Icone::Direita.desenhar(tema.text.weak);
                 [nivel, seta.into_any_element()]
             }))
             .child(
-                com_estilo(div(), texto::ROTULO_MEDIO)
+                com_estilo(div(), text::LABEL_MEDIUM)
                     .id("atual")
                     .role(Role::Label)
                     .aria_label(self.atual.clone())
                     .min_w_0()
-                    .px(px(espaco::E4))
+                    .px(px(space::S4))
                     .truncate()
-                    .text_color(tinta(tema.texto.forte))
+                    .text_color(tinta(tema.text.strong))
                     .child(self.atual),
             )
     }

@@ -5,7 +5,7 @@ use gpui::{
     App, Bounds, CursorStyle, DragMoveEvent, ElementId, Entity, ExternalPaths, InteractiveElement,
     IntoElement, Pixels, StatefulInteractiveElement, Styled, Window, canvas, point, px,
 };
-use rookery_tokens::{Cor, celula, curva, tempo};
+use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::mosaic::ItensArrastados;
 use crate::motion::bands::Celula;
@@ -38,9 +38,9 @@ impl Ninho {
                     marcha.inverter(agora);
                     Some(marcha)
                 }
-                None if em_cima => Some(Marcha::nova(tempo::AVISO, agora)),
+                None if em_cima => Some(Marcha::nova(duration::NOTICE, agora)),
                 None => {
-                    let mut marcha = Marcha::no_fim(tempo::AVISO, agora);
+                    let mut marcha = Marcha::no_fim(duration::NOTICE, agora);
                     marcha.inverter(agora);
                     Some(marcha)
                 }
@@ -51,7 +51,7 @@ impl Ninho {
 
     fn andado(&self, agora: Instant) -> f32 {
         match self.marcha {
-            Some(marcha) => marcha.andado(curva::FREADA, agora),
+            Some(marcha) => marcha.andado(curve::EASE_OUT, agora),
             None if self.em_cima => 1.0,
             None => 0.0,
         }
@@ -104,9 +104,9 @@ pub(crate) fn ouvir_itens<E: InteractiveElement>(peca: E, ninho: &Entity<Ninho>)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Borda {
     pub raio: f32,
-    pub tracejada: Option<Cor>,
+    pub tracejada: Option<Color>,
     pub fundura: usize,
-    pub cor: Cor,
+    pub cor: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,18 +126,18 @@ enum Pinta {
 impl Grade {
     fn de(area: Bounds<Pixels>, raio: f32) -> Self {
         let quantas = |tamanho: Pixels| {
-            let cabem = (f32::from(tamanho) / celula::MOVIMENTO).floor() as usize;
+            let cabem = (f32::from(tamanho) / cell::MOTION).floor() as usize;
             cabem - usize::from(cabem.is_multiple_of(2) && cabem > 0)
         };
         Self {
             colunas: quantas(area.size.width),
             linhas: quantas(area.size.height),
-            raio: raio / celula::MOVIMENTO,
+            raio: raio / cell::MOTION,
         }
     }
 
     fn area(self, dentro_de: Bounds<Pixels>) -> Bounds<Pixels> {
-        let lado = |quantas: usize| px(celula::MOVIMENTO * quantas as f32);
+        let lado = |quantas: usize| px(cell::MOTION * quantas as f32);
         let sobra = |tamanho: Pixels, quantas| ((tamanho - lado(quantas)) / 2.0).floor();
         let origem = dentro_de.origin
             + point(
@@ -239,7 +239,7 @@ pub(crate) fn borda_do_ninho(
 fn pintar(area: Bounds<Pixels>, borda: &Borda, andado: f32, janela: &mut Window) {
     let grade = Grade::de(area, borda.raio);
     let area = grade.area(area);
-    let mut com = |pinta: Pinta, cor: Cor| {
+    let mut com = |pinta: Pinta, cor: Color| {
         pintar_celulas(
             area,
             0.0,
@@ -258,21 +258,21 @@ fn pintar(area: Bounds<Pixels>, borda: &Borda, andado: f32, janela: &mut Window)
 
 #[cfg(test)]
 mod testes {
-    use rookery_tokens::{neutro, raio};
+    use rookery_tokens::{neutral, radius};
 
     use super::*;
 
     const GRADE: Grade = Grade {
         colunas: 41,
         linhas: 31,
-        raio: raio::PAINEL / celula::MOVIMENTO,
+        raio: radius::PANEL / cell::MOTION,
     };
 
     const BORDA: Borda = Borda {
-        raio: raio::PAINEL,
-        tracejada: Some(neutro::N450),
+        raio: radius::PANEL,
+        tracejada: Some(neutral::N450),
         fundura: FUNDURA,
-        cor: neutro::N900,
+        cor: neutral::N900,
     };
 
     fn acesas(andado: f32, borda: &Borda) -> Vec<Celula> {
@@ -356,7 +356,7 @@ mod testes {
     #[test]
     fn grade_minuscula_nao_quebra() {
         let nada = Bounds::new(point(px(0.0), px(0.0)), gpui::size(px(1.0), px(9.0)));
-        let grade = Grade::de(nada, raio::PAINEL);
+        let grade = Grade::de(nada, radius::PANEL);
         assert_eq!((grade.colunas, grade.linhas), (0, 1));
     }
 
@@ -365,11 +365,11 @@ mod testes {
         let inicio = Instant::now();
         let mut ninho = Ninho::default();
         ninho.mudar(true, inicio, false);
-        let meio = inicio + tempo::BATIDA * 5;
+        let meio = inicio + duration::BEAT * 5;
         let antes = ninho.andado(meio);
         ninho.mudar(false, meio, false);
         assert!(ninho.andado(meio) < antes);
-        let fim = meio + tempo::AVISO;
+        let fim = meio + duration::NOTICE;
         ninho.mudar(false, fim, false);
         assert_eq!((ninho.andado(fim), ninho.marcha), (0.0, None));
     }

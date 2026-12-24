@@ -5,7 +5,7 @@ use gpui::{
     AppContext, Bounds, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
     ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px, size,
 };
-use rookery_tokens::{Modo, neutro, tempo};
+use rookery_tokens::{ColorMode, duration, neutral};
 use rookery_ui::{
     Abas, Acervo, AreaDeSoltar, Aviso, Avisos, Botao, BotaoDeIcone, Campo, CartaoDeItem,
     CartaoEmEspera, Chave, ComMenu, ComTema, Dialogo, Eixo, Etiqueta, EventoDoMosaico, Fila, Icone,
@@ -36,7 +36,7 @@ fn parada_a_tela_nao_pede_quadros(cx: &mut TestAppContext) {
             .child(AreaDeSoltar::nova("i", "Soltar"))
             .child(Fila::nova("j", Eixo::Deitado).peca(
                 "k",
-                neutro::N100,
+                neutral::N100,
                 Etiqueta::nova("k", "azul"),
             ))
     });
@@ -56,11 +56,11 @@ fn o_hover_pede_quadros_e_depois_para(cx: &mut TestAppContext) {
     let meio = lugar(cx, "botao").center();
     cx.simulate_mouse_move(meio, None, Modifiers::default());
     assert!(quadros_pedidos(cx) > 0);
-    passar(cx, tempo::RESPOSTA + tempo::BATIDA);
+    passar(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
     cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
     assert!(quadros_pedidos(cx) > 0);
-    passar(cx, tempo::RESPOSTA + tempo::BATIDA);
+    passar(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
 }
 
@@ -71,7 +71,7 @@ fn com_movimento_reduzido_nada_pede_quadros(cx: &mut TestAppContext) {
             .debug_selector(|| "botao".into())
             .child(Botao::novo("a", "Importar"))
             .child(CartaoEmEspera::novo("b", 80.0).dizer("Procurando"))
-            .child(Trinado::novo("c", "Pensando", [neutro::N300; 3]))
+            .child(Trinado::novo("c", "Pensando", [neutral::N300; 3]))
     });
     clicar(cx, "botao");
     cx.executor().advance_clock(MUITO);
@@ -89,10 +89,10 @@ fn a_espera_para_quando_a_janela_perde_o_foco(cx: &mut TestAppContext) {
     passar(cx, Duration::from_secs(1));
     assert!(quadros_pedidos(cx) > 0);
     cx.deactivate_window();
-    passar(cx, tempo::BATIDA * 3);
+    passar(cx, duration::BEAT * 3);
     assert_eq!(quadros_pedidos(cx), 0);
     cx.update(|janela, _| janela.activate_window());
-    passar(cx, tempo::BATIDA);
+    passar(cx, duration::BEAT);
     assert!(quadros_pedidos(cx) > 0);
 }
 
@@ -135,12 +135,12 @@ fn aviso_fechado_sai_da_arvore_e_termina_de_descer(cx: &mut TestAppContext) {
         });
     });
     arvore(cx).no("Status", "3 itens movidos.");
-    passar(cx, tempo::RESPOSTA + tempo::BATIDA);
+    passar(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
     cx.update(|janela, cx| avisos.update(cx, |avisos, cx| avisos.fechar(janela, cx)));
     assert!(arvore(cx).achar("Status", "3 itens movidos.").is_none());
     assert!(quadros_pedidos(cx) > 0);
-    passar(cx, tempo::RESPOSTA + tempo::BATIDA);
+    passar(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
 }
 
@@ -209,7 +209,7 @@ impl Acervo for Fotos {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 
@@ -355,16 +355,16 @@ fn trocar_o_tema_nao_perde_o_foco_nem_age_duas_vezes(cx: &mut TestAppContext) {
     });
     let campo = guardado.expect("o campo foi montado");
     com_movimento(cx);
-    cx.update(|_, cx| trocar_modo(cx, Modo::Escuro));
+    cx.update(|_, cx| trocar_modo(cx, ColorMode::Dark));
     cx.run_until_parked();
     assert!(quadros_pedidos(cx) > 0);
     cx.simulate_input("oi");
     assert_eq!(cx.update(|_, cx| campo.read(cx).texto(cx).to_owned()), "oi");
     clicar(cx, "botao");
     assert_eq!(fatos.fatos(), ["clicou"]);
-    passar(cx, tempo::TRAVESSIA + tempo::BATIDA * 2);
+    passar(cx, duration::CROSSING + duration::BEAT * 2);
     assert_eq!(quadros_pedidos(cx), 0);
-    assert_eq!(cx.update(|_, cx| cx.tema().modo), Modo::Escuro);
+    assert_eq!(cx.update(|_, cx| cx.tema().mode), ColorMode::Dark);
 }
 
 struct Tela {
@@ -407,13 +407,13 @@ fn a_contagem_da_pasta_so_muda_quando_as_celulas_pousam(cx: &mut TestAppContext)
     assert_eq!(contada(cx), "8");
     cx.update(|janela, cx| {
         let cartao = Bounds::new(point(px(200.0), px(200.0)), size(px(100.0), px(80.0)));
-        migrar(cartao, "viagens", [neutro::N300; 3], janela, cx);
+        migrar(cartao, "viagens", [neutral::N300; 3], janela, cx);
         guardar(&contagem, "9", cx);
     });
     assert_eq!(contada(cx), "8");
-    passar(cx, tempo::TRAVESSIA + tempo::BATIDA);
+    passar(cx, duration::CROSSING + duration::BEAT);
     assert_eq!(contada(cx), "9");
-    passar(cx, tempo::AVISO * 2 + tempo::BATIDA);
+    passar(cx, duration::NOTICE * 2 + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
 }
 
@@ -454,7 +454,7 @@ fn recolher_a_lateral_anda_e_tira_a_barra_da_arvore(cx: &mut TestAppContext) {
     assert!(barra(cx));
     cx.update(|_, cx| guardar(&coluna, Coluna::Recolhida, cx));
     assert!(quadros_pedidos(cx) > 0);
-    passar(cx, tempo::RESPOSTA + tempo::BATIDA);
+    passar(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(quadros_pedidos(cx), 0);
     assert!(!barra(cx));
 }

@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px,
     size,
 };
-use rookery_tokens::{altura, celula, curva, frente, raio, tempo, traco};
+use rookery_tokens::{cell, curve, duration, front, height, radius, stroke};
 
 use crate::appearance::{ComTema, glifo};
 use crate::motion::clock::{agora, na_batida, parado};
@@ -36,7 +36,7 @@ impl Pouso {
     pub fn marcar(&mut self, marcacao: Marcacao, agora: Instant, parado: bool) {
         if marcacao != self.marcacao {
             let anima = marcacao != Marcacao::Vazia && !parado;
-            self.marcha = anima.then(|| Marcha::nova(tempo::TROCA, agora));
+            self.marcha = anima.then(|| Marcha::nova(duration::SWAP, agora));
             self.marcacao = marcacao;
         }
         self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
@@ -44,7 +44,7 @@ impl Pouso {
 
     pub fn andado(&self, agora: Instant) -> f32 {
         self.marcha
-            .map_or(1.0, |marcha| marcha.andado(curva::FREADA, agora))
+            .map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora))
     }
 
     pub fn proxima(&self, agora: Instant) -> Option<Instant> {
@@ -61,26 +61,26 @@ pub(crate) fn pintar_caixa(
 ) {
     let tema = cx.tema();
     let vazia = Traco {
-        raio: raio::CELULA,
-        espessura: traco::FINO,
-        cor: tema.borda.forte,
+        raio: radius::CELL,
+        espessura: stroke::THIN,
+        cor: tema.border.strong,
     };
     if marcacao == Marcacao::Vazia {
         return pintar_traco(area, &vazia, janela);
     }
     let grade = grade_de(area);
     let meio = (grade.0 as f32 / 2.0, grade.1 as f32 / 2.0);
-    let passou = Avanco::do_ponto(meio, frente::PEQUENA, andado).na(grade);
+    let passou = Avanco::do_ponto(meio, front::SMALL, andado).na(grade);
     if andado < 1.0 {
         pintar_traco(area, &vazia, janela);
     }
-    pintar_celulas(area, raio::CELULA, tema.acento, passou, janela);
-    let desenho = area.dilate(px((LADO_DO_GLIFO - altura::CHIP) / 2.0));
+    pintar_celulas(area, radius::CELL, tema.accent, passou, janela);
+    let desenho = area.dilate(px((LADO_DO_GLIFO - height::CHIP) / 2.0));
     let tracinho = Bounds::new(
-        point(desenho.left(), area.center().y - px(celula::ICONE / 2.0)),
-        size(px(LADO_DO_GLIFO), px(celula::ICONE)),
+        point(desenho.left(), area.center().y - px(cell::ICON / 2.0)),
+        size(px(LADO_DO_GLIFO), px(cell::ICON)),
     );
-    let (glifo, cor) = (glifo(cx), tema.sobre_acento);
+    let (glifo, cor) = (glifo(cx), tema.on_accent);
     recortar(area, passou, janela, |janela| match marcacao {
         Marcacao::Vazia => {}
         Marcacao::Parcial => pintar_liso(tracinho, 0.0, cor, janela),
@@ -124,9 +124,9 @@ impl EscolhaDoCartao {
 
 pub(crate) fn pintar_escolha(foto: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {
     let recuo = px(size::RECUO_DO_CANTO);
-    let lado = px(altura::CHIP);
+    let lado = px(height::CHIP);
     let caixa = Bounds::new(foto.origin + point(recuo, recuo), size(lado, lado));
-    pintar_anel(foto, raio::CONTROLE, andado, janela, cx);
+    pintar_anel(foto, radius::CONTROL, andado, janela, cx);
     pintar_caixa(caixa, Marcacao::Marcada, andado, janela, cx);
 }
 
@@ -182,7 +182,7 @@ impl RenderOnce for Caixa {
             },
         )
         .flex_none()
-        .size(px(altura::CHIP))
+        .size(px(height::CHIP))
     }
 }
 
@@ -212,7 +212,7 @@ mod testes {
 
     #[test]
     fn a_celula_do_meio_acende_antes_do_canto() {
-        let passou = Avanco::do_ponto((2.5, 2.5), frente::PEQUENA, 0.35).na((5, 5));
+        let passou = Avanco::do_ponto((2.5, 2.5), front::SMALL, 0.35).na((5, 5));
         let em = |coluna, linha| passou(Celula { coluna, linha });
         assert!(em(2, 2));
         assert!(!em(0, 0) && !em(4, 4));

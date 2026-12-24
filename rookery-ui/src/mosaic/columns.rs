@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, SharedString, Styled, Text, canvas, div, px,
 };
-use rookery_tokens::{espaco, texto, traco};
+use rookery_tokens::{space, stroke, text};
 
 use super::Mosaico;
 use super::arrangement::{RECUO_DO_NOME, Vista};
@@ -10,7 +10,7 @@ use crate::appearance::{ComTema, com_estilo, tinta};
 use crate::size;
 
 const NOME: &str = "Nome";
-pub(super) const VAO: f32 = espaco::E16;
+pub(super) const VAO: f32 = space::S16;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColunaDaLista {
@@ -50,7 +50,7 @@ impl ColunaDaLista {
 }
 
 fn quantas_cabem(colunas: &[ColunaDaLista], largura: f32) -> usize {
-    let sobra = largura - RECUO_DO_NOME - espaco::E8 - size::NOME_NA_LISTA;
+    let sobra = largura - RECUO_DO_NOME - space::S8 - size::NOME_NA_LISTA;
     colunas
         .iter()
         .scan(0.0, |ocupado, coluna| {
@@ -108,7 +108,7 @@ impl Mosaico {
         largura: Pixels,
         cx: &App,
     ) -> Vec<AnyElement> {
-        let cor = cx.tema().texto.medio;
+        let cor = cx.tema().text.medium;
         self.colunas_a_vista(largura)
             .iter()
             .zip(dados)
@@ -138,17 +138,17 @@ impl Mosaico {
             .colunas_a_vista(largura)
             .iter()
             .map(|coluna| coluna.celula(coluna.nome.clone()));
-        com_estilo(div(), texto::ROTULO_PEQUENO)
+        com_estilo(div(), text::LABEL_SMALL)
             .flex()
             .flex_none()
             .items_center()
             .gap(px(VAO))
             .size_full()
             .pl(px(RECUO_DO_NOME))
-            .pr(px(espaco::E8))
-            .border_b(px(traco::FINO))
-            .border_color(tinta(tema.borda.sutil))
-            .text_color(tinta(tema.texto.fraco))
+            .pr(px(space::S8))
+            .border_b(px(stroke::THIN))
+            .border_color(tinta(tema.border.subtle))
+            .text_color(tinta(tema.text.weak))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(
@@ -173,7 +173,7 @@ pub(super) fn cabecalho(mosaico: Entity<Mosaico>) -> impl IntoElement {
     )
     .flex_none()
     .h(px(size::CABECALHO_DA_LISTA))
-    .mx(px(espaco::E12))
+    .mx(px(space::S12))
 }
 
 #[cfg(test)]
@@ -187,7 +187,7 @@ mod testes {
             ColunaDaLista::nova("Medidas", 100.0),
             ColunaDaLista::nova("Tamanho", 80.0).numero(),
         ];
-        let fixo = RECUO_DO_NOME + espaco::E8 + size::NOME_NA_LISTA;
+        let fixo = RECUO_DO_NOME + space::S8 + size::NOME_NA_LISTA;
         let todas = fixo + 3.0 * VAO + 240.0;
         assert_eq!(quantas_cabem(&colunas, todas), 3);
         assert_eq!(quantas_cabem(&colunas, todas - 1.0), 2);

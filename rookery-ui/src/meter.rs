@@ -6,7 +6,7 @@ use gpui::{
     AccessibleAction, App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{espaco, raio};
+use rookery_tokens::{radius, space};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::{Peca, Uso};
@@ -62,18 +62,18 @@ impl RenderOnce for Medidor {
         let acao = self.ao_mudar;
         let celulas = (1..=CELULAS).map(|celula| {
             let cor = if celula <= cheias {
-                tema.texto_acento
+                tema.accent_text
             } else {
-                tema.fundo.controle_hover
+                tema.background.control_hover
             };
             div()
                 .id(("celula", usize::from(celula)))
                 .py(px((size::ALVO_MINIMO - LADO) / 2.0))
-                .pr(px(espaco::E2))
+                .pr(px(space::S2))
                 .child(
                     div()
                         .size(px(LADO))
-                        .rounded(px(raio::CELULA))
+                        .rounded(px(radius::CELL))
                         .bg(tinta(cor)),
                 )
                 .when_some(acao.clone(), |peca, acao| {
@@ -97,7 +97,7 @@ impl RenderOnce for Medidor {
                 .into_any_element();
         };
         let (somar, tirar, escrever) = (Rc::clone(&acao), Rc::clone(&acao), Rc::clone(&acao));
-        Peca::nova(self.id, Role::Slider, self.nome, raio::CELULA)
+        Peca::nova(self.id, Role::Slider, self.nome, radius::CELL)
             .montar(base, &Uso::Livre, janela, cx)
             .aria_value(valor)
             .aria_numeric_value(f64::from(cheias))

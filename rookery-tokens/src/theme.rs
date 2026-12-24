@@ -1,238 +1,238 @@
-use crate::Cor;
+use crate::Color;
 
-pub mod neutro {
-    use crate::Cor;
+pub mod neutral {
+    use crate::Color;
 
-    pub const N0: Cor = Cor::hex(0xFFFFFF);
-    pub const N50: Cor = Cor::hex(0xF5F5F5);
-    pub const N100: Cor = Cor::hex(0xEFEFEF);
-    pub const N200: Cor = Cor::hex(0xE4E4E4);
-    pub const N300: Cor = Cor::hex(0xBDBDBD);
-    pub const N400: Cor = Cor::hex(0x9A9A9A);
-    pub const N450: Cor = Cor::hex(0x8A8A8A);
-    pub const N500: Cor = Cor::hex(0x696969);
-    pub const N600: Cor = Cor::hex(0x545454);
-    pub const N675: Cor = Cor::hex(0x393939);
-    pub const N700: Cor = Cor::hex(0x333333);
-    pub const N775: Cor = Cor::hex(0x2C2C2C);
-    pub const N825: Cor = Cor::hex(0x222222);
-    pub const N875: Cor = Cor::hex(0x1A1A1A);
-    pub const N900: Cor = Cor::hex(0x131313);
-    pub const N950: Cor = Cor::hex(0x0A0A0A);
+    pub const N0: Color = Color::hex(0xFFFFFF);
+    pub const N50: Color = Color::hex(0xF5F5F5);
+    pub const N100: Color = Color::hex(0xEFEFEF);
+    pub const N200: Color = Color::hex(0xE4E4E4);
+    pub const N300: Color = Color::hex(0xBDBDBD);
+    pub const N400: Color = Color::hex(0x9A9A9A);
+    pub const N450: Color = Color::hex(0x8A8A8A);
+    pub const N500: Color = Color::hex(0x696969);
+    pub const N600: Color = Color::hex(0x545454);
+    pub const N675: Color = Color::hex(0x393939);
+    pub const N700: Color = Color::hex(0x333333);
+    pub const N775: Color = Color::hex(0x2C2C2C);
+    pub const N825: Color = Color::hex(0x222222);
+    pub const N875: Color = Color::hex(0x1A1A1A);
+    pub const N900: Color = Color::hex(0x131313);
+    pub const N950: Color = Color::hex(0x0A0A0A);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Modo {
-    Claro,
-    Escuro,
+pub enum ColorMode {
+    Light,
+    Dark,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Chassi {
-    pub fundo: Cor,
-    pub texto: Cor,
-    pub texto_medio: Cor,
-    pub hover: Cor,
-    pub contorno: Cor,
-    pub ativo: Cor,
-    pub ativo_contagem: Cor,
+pub struct Chrome {
+    pub background: Color,
+    pub text: Color,
+    pub text_medium: Color,
+    pub hover: Color,
+    pub outline: Color,
+    pub active: Color,
+    pub active_count: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Acento {
-    pub fundo: Cor,
-    pub hover: Cor,
-    pub sobre: Cor,
+pub struct Accent {
+    pub background: Color,
+    pub hover: Color,
+    pub on_accent: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Marca {
-    pub acento_no_claro: Acento,
-    pub acento_no_escuro: Acento,
-    pub texto_no_claro: Cor,
-    pub texto_no_escuro: Cor,
-    pub suave_no_claro: Cor,
-    pub suave_no_escuro: Cor,
-    pub chassi_claro: Chassi,
-    pub chassi_escuro: Chassi,
+pub struct Brand {
+    pub accent_light: Accent,
+    pub accent_dark: Accent,
+    pub text_light: Color,
+    pub text_dark: Color,
+    pub soft_light: Color,
+    pub soft_dark: Color,
+    pub chrome_light: Chrome,
+    pub chrome_dark: Chrome,
 }
 
-impl Marca {
-    pub const NEUTRA: Self = Self {
-        acento_no_claro: Acento {
-            fundo: neutro::N900,
-            hover: neutro::N700,
-            sobre: neutro::N0,
+impl Brand {
+    pub const NEUTRAL: Self = Self {
+        accent_light: Accent {
+            background: neutral::N900,
+            hover: neutral::N700,
+            on_accent: neutral::N0,
         },
-        acento_no_escuro: Acento {
-            fundo: neutro::N0,
-            hover: neutro::N200,
-            sobre: neutro::N900,
+        accent_dark: Accent {
+            background: neutral::N0,
+            hover: neutral::N200,
+            on_accent: neutral::N900,
         },
-        texto_no_claro: neutro::N900,
-        texto_no_escuro: neutro::N0,
-        suave_no_claro: neutro::N100,
-        suave_no_escuro: neutro::N775,
-        chassi_claro: Chassi {
-            fundo: neutro::N900,
-            texto: neutro::N0,
-            texto_medio: neutro::N300,
-            hover: neutro::N700,
-            contorno: neutro::N900,
-            ativo: neutro::N0,
-            ativo_contagem: neutro::N500,
+        text_light: neutral::N900,
+        text_dark: neutral::N0,
+        soft_light: neutral::N100,
+        soft_dark: neutral::N775,
+        chrome_light: Chrome {
+            background: neutral::N900,
+            text: neutral::N0,
+            text_medium: neutral::N300,
+            hover: neutral::N700,
+            outline: neutral::N900,
+            active: neutral::N0,
+            active_count: neutral::N500,
         },
-        chassi_escuro: Chassi {
-            fundo: neutro::N900,
-            texto: neutro::N0,
-            texto_medio: neutro::N300,
-            hover: neutro::N700,
-            contorno: neutro::N900,
-            ativo: neutro::N675,
-            ativo_contagem: neutro::N300,
+        chrome_dark: Chrome {
+            background: neutral::N900,
+            text: neutral::N0,
+            text_medium: neutral::N300,
+            hover: neutral::N700,
+            outline: neutral::N900,
+            active: neutral::N675,
+            active_count: neutral::N300,
         },
     };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Fundos {
-    pub painel: Cor,
-    pub recuo: Cor,
-    pub controle: Cor,
-    pub controle_hover: Cor,
-    pub flutuante: Cor,
-    pub inverso: Cor,
-    pub veu: Cor,
+pub struct Backgrounds {
+    pub panel: Color,
+    pub inset: Color,
+    pub control: Color,
+    pub control_hover: Color,
+    pub floating: Color,
+    pub inverse: Color,
+    pub veil: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Textos {
-    pub forte: Cor,
-    pub medio: Cor,
-    pub fraco: Cor,
-    pub inverso: Cor,
+pub struct TextColors {
+    pub strong: Color,
+    pub medium: Color,
+    pub weak: Color,
+    pub inverse: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bordas {
-    pub sutil: Cor,
-    pub forte: Cor,
-    pub amostra: Cor,
+pub struct Borders {
+    pub subtle: Color,
+    pub strong: Color,
+    pub swatch: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Selo {
-    pub fundo: Cor,
-    pub texto: Cor,
+pub struct Badge {
+    pub background: Color,
+    pub text: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Sinais {
-    pub erro: Cor,
-    pub ok: Cor,
+pub struct Signals {
+    pub error: Color,
+    pub ok: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tema {
-    pub modo: Modo,
-    pub fundo: Fundos,
-    pub texto: Textos,
-    pub borda: Bordas,
-    pub selo: Selo,
-    pub sinal: Sinais,
-    pub acento: Cor,
-    pub acento_hover: Cor,
-    pub sobre_acento: Cor,
-    pub texto_acento: Cor,
-    pub suave: Cor,
-    pub chassi: Chassi,
+pub struct Theme {
+    pub mode: ColorMode,
+    pub background: Backgrounds,
+    pub text: TextColors,
+    pub border: Borders,
+    pub badge: Badge,
+    pub signal: Signals,
+    pub accent: Color,
+    pub accent_hover: Color,
+    pub on_accent: Color,
+    pub accent_text: Color,
+    pub soft: Color,
+    pub chrome: Chrome,
 }
 
-impl Tema {
-    pub const fn novo(marca: &Marca, modo: Modo) -> Self {
-        match modo {
-            Modo::Claro => Self::claro(marca),
-            Modo::Escuro => Self::escuro(marca),
+impl Theme {
+    pub const fn new(brand: &Brand, mode: ColorMode) -> Self {
+        match mode {
+            ColorMode::Light => Self::light(brand),
+            ColorMode::Dark => Self::dark(brand),
         }
     }
 
-    const fn claro(marca: &Marca) -> Self {
+    const fn light(brand: &Brand) -> Self {
         Self {
-            modo: Modo::Claro,
-            fundo: Fundos {
-                painel: neutro::N0,
-                recuo: neutro::N50,
-                controle: neutro::N100,
-                controle_hover: neutro::N200,
-                flutuante: neutro::N0,
-                inverso: neutro::N900,
-                veu: neutro::N950.com_opacidade(45),
+            mode: ColorMode::Light,
+            background: Backgrounds {
+                panel: neutral::N0,
+                inset: neutral::N50,
+                control: neutral::N100,
+                control_hover: neutral::N200,
+                floating: neutral::N0,
+                inverse: neutral::N900,
+                veil: neutral::N950.with_opacity(45),
             },
-            texto: Textos {
-                forte: neutro::N900,
-                medio: neutro::N600,
-                fraco: neutro::N500,
-                inverso: neutro::N0,
+            text: TextColors {
+                strong: neutral::N900,
+                medium: neutral::N600,
+                weak: neutral::N500,
+                inverse: neutral::N0,
             },
-            borda: Bordas {
-                sutil: neutro::N200,
-                forte: neutro::N450,
-                amostra: neutro::N900,
+            border: Borders {
+                subtle: neutral::N200,
+                strong: neutral::N450,
+                swatch: neutral::N900,
             },
-            selo: Selo {
-                fundo: neutro::N900,
-                texto: neutro::N0,
+            badge: Badge {
+                background: neutral::N900,
+                text: neutral::N0,
             },
-            sinal: Sinais {
-                erro: Cor::hex(0xC8102E),
-                ok: Cor::hex(0x1A7A25),
+            signal: Signals {
+                error: Color::hex(0xC8102E),
+                ok: Color::hex(0x1A7A25),
             },
-            acento: marca.acento_no_claro.fundo,
-            acento_hover: marca.acento_no_claro.hover,
-            sobre_acento: marca.acento_no_claro.sobre,
-            texto_acento: marca.texto_no_claro,
-            suave: marca.suave_no_claro,
-            chassi: marca.chassi_claro,
+            accent: brand.accent_light.background,
+            accent_hover: brand.accent_light.hover,
+            on_accent: brand.accent_light.on_accent,
+            accent_text: brand.text_light,
+            soft: brand.soft_light,
+            chrome: brand.chrome_light,
         }
     }
 
-    const fn escuro(marca: &Marca) -> Self {
+    const fn dark(brand: &Brand) -> Self {
         Self {
-            modo: Modo::Escuro,
-            fundo: Fundos {
-                painel: neutro::N875,
-                recuo: neutro::N825,
-                controle: neutro::N775,
-                controle_hover: neutro::N675,
-                flutuante: neutro::N825,
-                inverso: neutro::N0,
-                veu: neutro::N950.com_opacidade(45),
+            mode: ColorMode::Dark,
+            background: Backgrounds {
+                panel: neutral::N875,
+                inset: neutral::N825,
+                control: neutral::N775,
+                control_hover: neutral::N675,
+                floating: neutral::N825,
+                inverse: neutral::N0,
+                veil: neutral::N950.with_opacity(45),
             },
-            texto: Textos {
-                forte: neutro::N0,
-                medio: neutro::N300,
-                fraco: neutro::N400,
-                inverso: neutro::N900,
+            text: TextColors {
+                strong: neutral::N0,
+                medium: neutral::N300,
+                weak: neutral::N400,
+                inverse: neutral::N900,
             },
-            borda: Bordas {
-                sutil: neutro::N700,
-                forte: neutro::N450,
-                amostra: neutro::N450,
+            border: Borders {
+                subtle: neutral::N700,
+                strong: neutral::N450,
+                swatch: neutral::N450,
             },
-            selo: Selo {
-                fundo: neutro::N900,
-                texto: neutro::N0,
+            badge: Badge {
+                background: neutral::N900,
+                text: neutral::N0,
             },
-            sinal: Sinais {
-                erro: Cor::hex(0xFF7D8A),
-                ok: Cor::hex(0x39C946),
+            signal: Signals {
+                error: Color::hex(0xFF7D8A),
+                ok: Color::hex(0x39C946),
             },
-            acento: marca.acento_no_escuro.fundo,
-            acento_hover: marca.acento_no_escuro.hover,
-            sobre_acento: marca.acento_no_escuro.sobre,
-            texto_acento: marca.texto_no_escuro,
-            suave: marca.suave_no_escuro,
-            chassi: marca.chassi_escuro,
+            accent: brand.accent_dark.background,
+            accent_hover: brand.accent_dark.hover,
+            on_accent: brand.accent_dark.on_accent,
+            accent_text: brand.text_dark,
+            soft: brand.soft_dark,
+            chrome: brand.chrome_dark,
         }
     }
 }

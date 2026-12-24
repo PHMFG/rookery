@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
     Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, size,
 };
-use rookery_tokens::{Cor, altura, celula, curva, espaco, tempo, texto};
+use rookery_tokens::{Color, cell, curve, duration, height, space, text};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -15,7 +15,7 @@ use crate::motion::painting::pintar_liso;
 use crate::motion::playback::Marcha;
 
 const SUBIDA: Duration = Duration::from_millis(100);
-const DESCIDA: Duration = tempo::DESLIZE;
+const DESCIDA: Duration = duration::SLIDE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Som {
@@ -33,9 +33,9 @@ struct Nota {
 impl Nota {
     fn volume(&self, agora: Instant) -> f32 {
         let curva = if self.para > self.de {
-            curva::FREADA
+            curve::EASE_OUT
         } else {
-            curva::S
+            curve::S
         };
         entre(self.de, self.para, self.marcha.andado(curva, agora))
     }
@@ -83,19 +83,19 @@ impl Coro {
 }
 
 fn em_celulas(volume: f32, altura: f32) -> f32 {
-    let cabem = (altura / celula::MOVIMENTO).floor();
+    let cabem = (altura / cell::MOTION).floor();
     (volume.clamp(0.0, 1.0) * cabem).round().max(1.0)
 }
 
-fn pintar(area: Bounds<Pixels>, volumes: &[f32], cor: Cor, janela: &mut Window) {
-    let passo = celula::MOVIMENTO + espaco::E2;
+fn pintar(area: Bounds<Pixels>, volumes: &[f32], cor: Color, janela: &mut Window) {
+    let passo = cell::MOTION + space::S2;
     for (indice, volume) in volumes.iter().enumerate() {
-        let alta = px(em_celulas(*volume, f32::from(area.size.height)) * celula::MOVIMENTO);
+        let alta = px(em_celulas(*volume, f32::from(area.size.height)) * cell::MOTION);
         let origem = point(
             area.left() + px(passo * indice as f32),
             area.bottom() - alta,
         );
-        let barra = Bounds::new(origem, size(px(celula::MOVIMENTO), alta));
+        let barra = Bounds::new(origem, size(px(cell::MOTION), alta));
         pintar_liso(barra, 0.0, cor, janela);
     }
 }
@@ -137,18 +137,18 @@ impl RenderOnce for Canto {
         let coro = janela.use_keyed_state(parte(&self.id, "coro"), cx, |_, _| Coro::default());
         let fixo = self.som == Som::Parado || parado(cx);
         let volumes = self.volumes;
-        let largura = volumes.len() as f32 * (celula::MOVIMENTO + espaco::E2);
+        let largura = volumes.len() as f32 * (cell::MOTION + space::S2);
         let barras = canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
                 if fixo {
-                    return pintar(area, &volumes, tema.texto_acento, janela);
+                    return pintar(area, &volumes, tema.accent_text, janela);
                 }
                 let agora = agora(cx);
                 let (atuais, proxima) = coro.update(cx, |coro, _| {
                     (coro.cantar(&volumes, agora), coro.proxima(agora))
                 });
-                pintar(area, &atuais, tema.texto_acento, janela);
+                pintar(area, &atuais, tema.accent_text, janela);
                 na_batida(proxima, janela, cx);
             },
         );
@@ -166,11 +166,11 @@ impl RenderOnce for Canto {
             .aria_value(dito)
             .flex()
             .items_center()
-            .gap(px(espaco::E8))
-            .child(barras.w(px(largura)).h(px(altura::CONTROLE)))
+            .gap(px(space::S8))
+            .child(barras.w(px(largura)).h(px(height::CONTROL)))
             .children(
                 self.tempo
-                    .map(|tempo| Texto::novo(tempo, texto::ROTULO_PEQUENO).cor(tema.texto.medio)),
+                    .map(|tempo| Texto::novo(tempo, text::LABEL_SMALL).cor(tema.text.medium)),
             )
     }
 }

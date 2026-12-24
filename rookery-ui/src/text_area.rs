@@ -2,7 +2,7 @@ use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
     ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, px,
 };
-use rookery_tokens::{espaco, raio, texto};
+use rookery_tokens::{radius, space, text};
 
 use crate::control::Uso;
 use crate::editing::Linhas;
@@ -107,8 +107,8 @@ impl AreaDeTexto {
 }
 
 fn altura_de(linhas: usize) -> f32 {
-    let estilo = texto::CORPO_MEDIO;
-    (estilo.tamanho * estilo.linha).round() * linhas as f32 + 2.0 * espaco::E4
+    let estilo = text::BODY_MEDIUM;
+    (estilo.size * estilo.line_height).round() * linhas as f32 + 2.0 * space::S4
 }
 
 impl Render for AreaDeTexto {
@@ -119,7 +119,7 @@ impl Render for AreaDeTexto {
         div()
             .flex()
             .flex_col()
-            .gap(px(espaco::E4))
+            .gap(px(space::S4))
             .child(
                 caixa(&foco, &self.uso, janela, cx)
                     .h_auto()
@@ -128,7 +128,7 @@ impl Render for AreaDeTexto {
                     .max_h(px(altura_de(maximo)))
                     .child(self.editor.clone())
                     .child(BarraDeRolagem::da_alca("rolagem", &rolagem))
-                    .children(self.alerta.contorno(raio::CONTROLE)),
+                    .children(self.alerta.contorno(radius::CONTROL)),
             )
             .children(self.alerta.legenda(janela, cx))
     }

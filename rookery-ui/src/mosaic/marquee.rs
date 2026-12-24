@@ -1,5 +1,5 @@
 use gpui::{Bounds, Pixels, Point, point, px};
-use rookery_tokens::espaco;
+use rookery_tokens::space;
 
 use super::arrangement::MARGEM;
 use crate::selection::Selecao;
@@ -58,7 +58,7 @@ impl Laco {
         let (y0, y1) = (self.ancora.y.min(ate.y), self.ancora.y.max(ate.y));
         let mut escolhidos = self.antes.clone();
         for lugar in disposicao.na_faixa(y0 - MARGEM..y1 - MARGEM) {
-            let esquerda = lugar.x + espaco::E12;
+            let esquerda = lugar.x + space::S12;
             if esquerda < x1 && esquerda + lugar.largura > x0 {
                 escolhidos.juntar(lugar.indice..lugar.indice + 1);
             }

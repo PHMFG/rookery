@@ -1,9 +1,9 @@
-use rookery_tokens::Curva;
+use rookery_tokens::Curve;
 
 const MAIOR_PASSAGEM: f32 = 12.0;
 const PASSOS_DE_BUSCA: usize = 24;
 
-pub(crate) fn andado(curva: Curva, tempo: f32) -> f32 {
+pub(crate) fn andado(curva: Curve, tempo: f32) -> f32 {
     if tempo <= 0.0 {
         return 0.0;
     }
@@ -44,28 +44,28 @@ pub(crate) fn trecho(tempo: f32, comeco: f32, fim: f32) -> f32 {
 
 #[cfg(test)]
 mod testes {
-    use rookery_tokens::curva;
+    use rookery_tokens::curve;
 
     use super::*;
 
-    fn pontos(curva: Curva) -> Vec<f32> {
+    fn pontos(curva: Curve) -> Vec<f32> {
         (0..=100)
             .map(|parte| andado(curva, parte as f32 / 100.0))
             .collect()
     }
 
-    fn maior(curva: Curva) -> f32 {
+    fn maior(curva: Curve) -> f32 {
         pontos(curva).into_iter().fold(0.0, f32::max)
     }
 
     #[test]
     fn toda_curva_sai_do_zero_e_chega_ao_um() {
         for curva in [
-            curva::S,
-            curva::FREADA,
-            curva::ARRANCADA,
-            curva::MOLA,
-            curva::MOLA_CURTA,
+            curve::S,
+            curve::EASE_OUT,
+            curve::EASE_IN,
+            curve::SPRING,
+            curve::SPRING_SHORT,
         ] {
             assert_eq!((andado(curva, 0.0), andado(curva, 1.0)), (0.0, 1.0));
             assert_eq!((andado(curva, -1.0), andado(curva, 9.0)), (0.0, 1.0));
@@ -74,20 +74,20 @@ mod testes {
 
     #[test]
     fn freada_corre_no_comeco_e_arrancada_corre_no_fim() {
-        assert!(andado(curva::FREADA, 0.25) > 0.6);
-        assert!(andado(curva::ARRANCADA, 0.75) < 0.4);
-        assert!((andado(curva::S, 0.5) - 0.6).abs() < 0.12);
+        assert!(andado(curve::EASE_OUT, 0.25) > 0.6);
+        assert!(andado(curve::EASE_IN, 0.75) < 0.4);
+        assert!((andado(curve::S, 0.5) - 0.6).abs() < 0.12);
     }
 
     #[test]
     fn so_as_molas_passam_do_ponto_e_passam_uma_vez() {
-        for curva in [curva::S, curva::FREADA, curva::ARRANCADA] {
+        for curva in [curve::S, curve::EASE_OUT, curve::EASE_IN] {
             assert!(maior(curva) <= 1.0);
             assert!(pontos(curva).is_sorted());
         }
-        assert!((maior(curva::MOLA) - 1.08).abs() < 0.01);
-        assert!((maior(curva::MOLA_CURTA) - 1.03).abs() < 0.015);
-        for curva in [curva::MOLA, curva::MOLA_CURTA] {
+        assert!((maior(curve::SPRING) - 1.08).abs() < 0.01);
+        assert!((maior(curve::SPRING_SHORT) - 1.03).abs() < 0.015);
+        for curva in [curve::SPRING, curve::SPRING_SHORT] {
             let pontos = pontos(curva);
             let viradas = pontos
                 .windows(3)

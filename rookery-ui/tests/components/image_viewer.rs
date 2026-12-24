@@ -8,7 +8,7 @@ use gpui::{
     ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use image::DynamicImage;
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{Botao, EventoDoVisor, Foto, PontoDaImagem, Preso, Visor};
 
 use crate::support::{
@@ -87,7 +87,7 @@ fn provar_com(
                 let marca = div().debug_selector(|| "marca".into()).child(marca);
                 vec![Preso::novo(MARCADO, marca)]
             });
-            let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), proporcao);
+            let foto = Foto::nova("gralha", neutral::N300, Bounds::default(), proporcao);
             let abrir = move || {
                 contadas.fetch_add(1, Ordering::Relaxed);
                 abrir()
@@ -302,7 +302,7 @@ fn trocar_de_imagem_volta_a_mostrar_a_inteira(cx: &mut TestAppContext) {
     let mut prova = provar(cx, 3000, 2000);
     teclar(prova.cx, "0 right");
     prova.mudar(|visor, cx| {
-        let foto = Foto::nova("tuiuiú", neutro::N300, Bounds::default(), 2.0);
+        let foto = Foto::nova("tuiuiú", neutral::N300, Bounds::default(), 2.0);
         visor.mostrar(foto, || Some(DynamicImage::new_rgba8(1000, 2000)), cx);
     });
     let (area, meio) = (prova.area(), PontoDaImagem { x: 0.5, y: 0.5 });
@@ -318,7 +318,7 @@ fn o_deslizante_anda_junto_com_o_zoom(cx: &mut TestAppContext) {
     let cx = montar(cx, |_, cx| {
         let visor = cx.new(|cx| {
             let mut visor = Visor::novo(cx);
-            let foto = Foto::nova("gralha", neutro::N300, Bounds::default(), 0.5);
+            let foto = Foto::nova("gralha", neutral::N300, Bounds::default(), 0.5);
             visor.mostrar(foto, || Some(DynamicImage::new_rgb8(4000, 2000)), cx);
             visor
         });
@@ -374,7 +374,7 @@ fn passar_depressa_pelas_imagens_le_uma_por_vez_e_so_a_ultima(cx: &mut TestAppCo
         let anotadas = Arc::clone(&lidas);
         prova.cx.update(|_, cx| {
             prova.visor.update(cx, |visor, cx| {
-                let foto = Foto::nova(nome, neutro::N300, Bounds::default(), 0.5);
+                let foto = Foto::nova(nome, neutral::N300, Bounds::default(), 0.5);
                 let abrir = move || {
                     anotadas.lock().ok()?.push(nome);
                     Some(DynamicImage::new_rgb8(4000, 2000))

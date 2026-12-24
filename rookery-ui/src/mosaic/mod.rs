@@ -21,7 +21,7 @@ use gpui::{
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
     Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
 };
-use rookery_tokens::{Cor, curva, espaco};
+use rookery_tokens::{Color, curve, space};
 
 pub use arrangement::{Legenda, Vista};
 pub use columns::ColunaDaLista;
@@ -61,7 +61,7 @@ const ABERTURAS_POR_VEZ: usize = 3;
 pub struct Quadro {
     pub largura: f32,
     pub altura: f32,
-    pub cor: Cor,
+    pub cor: Color,
 }
 
 pub trait Acervo: Send + Sync + 'static {
@@ -591,7 +591,7 @@ impl Mosaico {
         let pouso = self
             .pousos
             .get(&indice)
-            .map_or(1.0, |marcha| marcha.andado(curva::FREADA, agora));
+            .map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora));
         let chegada = self
             .mudanca
             .as_ref()
@@ -640,7 +640,7 @@ impl Mosaico {
             Dizeres {
                 nome,
                 ao_lado: vec![formato(self.acervo.formato(indice), cx)],
-                vao: espaco::E8,
+                vao: space::S8,
             }
         }
     }
@@ -714,7 +714,7 @@ impl Render for Mosaico {
         let barra = BarraDeRolagem::nova("rolagem", rolagem)
             .ao_rolar(cx.processor(|mosaico, posicao: f64, _, cx| mosaico.rolar_ate(posicao, cx)));
         let em_colunas = self.em_colunas();
-        let encostada = if em_colunas { -espaco::E12 } else { 0.0 };
+        let encostada = if em_colunas { -space::S12 } else { 0.0 };
         let itens = div()
             .absolute()
             .inset_0()
@@ -777,7 +777,7 @@ fn pedir_quadros(mosaico: &Entity<Mosaico>, janela: &mut Window, cx: &App) {
 }
 
 fn pintar(mosaico: &Entity<Mosaico>, tela: Tela, janela: &mut Window, cx: &mut App) {
-    let (agora, cinza) = (agora(cx), cx.tema().fundo.controle);
+    let (agora, cinza) = (agora(cx), cx.tema().background.control);
     let mosaico = mosaico.read(cx);
     let (vista, em_colunas) = (mosaico.vista, mosaico.em_colunas());
     if let Some(despedida) = &mosaico.despedida {

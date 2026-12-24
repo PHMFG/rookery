@@ -4,7 +4,7 @@ use gpui::{
     AppContext, Context, Entity, IntoElement, Modifiers, MouseButton, ParentElement, Render,
     Styled, TestAppContext, VisualTestContext, Window, div,
 };
-use rookery::tokens::{Marca, Modo, neutro};
+use rookery::tokens::{Brand, ColorMode, neutral};
 use rookery::ui::{Acervo, EventoDoMosaico, Mosaico, Quadro, iniciar};
 
 struct Fotos;
@@ -18,7 +18,7 @@ impl Acervo for Fotos {
         Quadro {
             largura: 4.0,
             altura: 3.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 
@@ -70,7 +70,7 @@ fn clicar(
 
 #[gpui::test]
 fn o_menu_vale_para_a_foto_embaixo_do_mouse_ou_para_todas_as_escolhidas(cx: &mut TestAppContext) {
-    cx.update(|cx| iniciar(cx, Marca::NEUTRA, Modo::Claro))
+    cx.update(|cx| iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
         .expect("as fontes vêm no pacote");
     let (tela, cx) = cx.add_window_view(|_, cx| Tela::nova(cx));
     cx.run_until_parked();

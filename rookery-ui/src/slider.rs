@@ -9,7 +9,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, canvas, div, px, relative,
 };
-use rookery_tokens::{altura, raio};
+use rookery_tokens::{height, radius};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::{Peca, Uso, parte};
@@ -189,25 +189,25 @@ impl RenderOnce for Deslizante {
             .absolute()
             .left_0()
             .right_0()
-            .top(px((altura::CONTROLE - TRILHO) / 2.0))
+            .top(px((height::CONTROL - TRILHO) / 2.0))
             .h(px(TRILHO))
-            .rounded(px(raio::CELULA))
-            .bg(tinta(tema.fundo.controle_hover))
+            .rounded(px(radius::CELL))
+            .bg(tinta(tema.background.control_hover))
             .child(
                 div()
                     .h_full()
                     .w(relative(fracao))
-                    .rounded(px(raio::CELULA))
-                    .bg(tinta(tema.texto_acento)),
+                    .rounded(px(radius::CELL))
+                    .bg(tinta(tema.accent_text)),
             );
         let chave = div()
             .absolute()
-            .top(px((altura::CONTROLE - CHAVE) / 2.0))
+            .top(px((height::CONTROL - CHAVE) / 2.0))
             .left(relative(fracao))
             .ml(px(-CHAVE * fracao))
             .size(px(CHAVE))
-            .rounded(px(raio::CELULA))
-            .bg(tinta(tema.texto_acento))
+            .rounded(px(radius::CELL))
+            .bg(tinta(tema.accent_text))
             .children(arrastando.then(|| {
                 let dica = balao(dito.clone(), None, Desdobra::pronta(), cx);
                 suspender(dica, Posicao::Abaixo, Camada::Aviso)
@@ -220,7 +220,7 @@ impl RenderOnce for Deslizante {
             .absolute()
             .inset(px(0.0))
         });
-        Peca::nova(self.id, Role::Slider, self.nome, raio::CONTROLE)
+        Peca::nova(self.id, Role::Slider, self.nome, radius::CONTROL)
             .montar(div(), &self.uso, janela, cx)
             .aria_value(dito)
             .aria_numeric_value(f64::from(valor))
@@ -228,7 +228,7 @@ impl RenderOnce for Deslizante {
             .aria_max_numeric_value(f64::from(escala.maior))
             .aria_numeric_value_step(f64::from(escala.passo))
             .w_full()
-            .h(px(altura::CONTROLE))
+            .h(px(height::CONTROL))
             .child(trilho)
             .child(chave)
             .children(da_mao)

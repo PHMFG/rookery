@@ -5,7 +5,7 @@ use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
     ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{Acervo, ColunaDaLista, Mosaico, Quadro, Selecao, Vista};
 
 use crate::support::{arvore, lugar, montar_sem_leitor, teclar};
@@ -28,7 +28,7 @@ impl Acervo for Ficha {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 

@@ -1,7 +1,7 @@
 use gpui::{
     App, Bounds, IntoElement, Pixels, Point, RenderOnce, Styled, Window, canvas, point, px,
 };
-use rookery_tokens::{Cor, Modo, Tema, celula, curva, frente};
+use rookery_tokens::{Color, ColorMode, Theme, cell, curve, front};
 
 use crate::appearance::{ComTema, Papel, lado_da_noite, noite, papel, revoada, tema_final};
 use crate::motion::bands::Celula;
@@ -10,7 +10,7 @@ use crate::motion::front::{Frente, Lado};
 use crate::motion::painting::{pintar_celulas, pintar_liso};
 use crate::stage::lugar_do_glifo;
 
-type Tom = fn(&Tema) -> Cor;
+type Tom = fn(&Theme) -> Color;
 
 #[derive(IntoElement)]
 pub struct Chao {
@@ -20,7 +20,7 @@ pub struct Chao {
 }
 
 impl Chao {
-    pub fn novo(tom: fn(&Tema) -> Cor) -> Self {
+    pub fn novo(tom: fn(&Theme) -> Color) -> Self {
         Self {
             tom,
             raio: 0.0,
@@ -40,7 +40,7 @@ impl Chao {
 }
 
 fn na_grade_da_janela(area: Bounds<Pixels>, celula: Celula) -> (Celula, Point<f32>) {
-    let inicio = |lado: Pixels| f32::from(lado) / celula::MOVIMENTO;
+    let inicio = |lado: Pixels| f32::from(lado) / cell::MOTION;
     let (x, y) = (
         inicio(area.left()) + celula.coluna as f32,
         inicio(area.top()) + celula.linha as f32,
@@ -53,7 +53,7 @@ fn na_grade_da_janela(area: Bounds<Pixels>, celula: Celula) -> (Celula, Point<f3
 }
 
 fn em_celulas(tamanho: Pixels) -> f32 {
-    f32::from(tamanho) / celula::MOVIMENTO
+    f32::from(tamanho) / cell::MOTION
 }
 
 pub(crate) fn pintar_chao(
@@ -71,8 +71,8 @@ pub(crate) fn pintar_chao(
     {
         let (antes, depois) = (tom(&noite.antes), tom(&tema_final(cx)));
         let altura = em_celulas(janela.viewport_size().height);
-        let frente = Frente::nova(altura, frente::JANELA);
-        let andado = noite.marcha.andado(curva::S, agora);
+        let frente = Frente::nova(altura, front::WINDOW);
+        let andado = noite.marcha.andado(curve::S, agora);
         let lado = lado_da_noite(&noite);
         let acesa = |celula| {
             let (na_janela, lugar) = na_grade_da_janela(area, celula);
@@ -90,15 +90,15 @@ pub(crate) fn pintar_chao(
         return pintar_liso(area, raio, cor, janela);
     };
     let depois = tema_final(cx);
-    if depois.modo == Modo::Escuro && !so_a_placa {
+    if depois.mode == ColorMode::Dark && !so_a_placa {
         return pintar_liso(area, raio, tom(&depois), janela);
     }
     let meio = lugar_do_glifo(janela, cx).unwrap_or_else(|| point(px(0.0), px(0.0)));
     let (x, y) = (em_celulas(meio.x), em_celulas(meio.y));
     let tela = janela.viewport_size();
     let maior = (em_celulas(tela.width) - x).hypot(em_celulas(tela.height) - y);
-    let frente = Frente::nova(maior, frente::MEDIA);
-    let andado = revoada.marcha.andado(curva::S, agora);
+    let frente = Frente::nova(maior, front::MEDIUM);
+    let andado = revoada.marcha.andado(curve::S, agora);
     let acesa = |celula| {
         let (na_janela, lugar) = na_grade_da_janela(area, celula);
         let distancia = (lugar.x + 0.5 - x).hypot(lugar.y + 0.5 - y);

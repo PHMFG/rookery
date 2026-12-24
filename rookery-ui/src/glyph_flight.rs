@@ -4,7 +4,7 @@ use gpui::{
     App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, canvas,
     div, point, px,
 };
-use rookery_tokens::{Cor, celula, curva, tempo, texto};
+use rookery_tokens::{Color, cell, curve, duration, text};
 
 use crate::appearance::{ComTema, Revoada, com_estilo, glifo, revoada, tinta};
 use crate::glyph::Glifo;
@@ -41,11 +41,11 @@ fn celulas_no_ar(antes: Glifo, depois: Glifo, andado: f32) -> Vec<(f32, f32)> {
 
 #[derive(IntoElement)]
 pub(crate) struct GlifoDaPlaca {
-    cor: Cor,
+    cor: Color,
 }
 
 impl GlifoDaPlaca {
-    pub fn novo(cor: Cor) -> Self {
+    pub fn novo(cor: Color) -> Self {
         Self { cor }
     }
 }
@@ -59,8 +59,8 @@ impl RenderOnce for GlifoDaPlaca {
                 let Some(revoada) = revoada(cx) else {
                     return glifo(cx).pintar(area, cor, janela);
                 };
-                let andado = revoada.marcha.andado(curva::S, agora(cx));
-                let passo = |celulas: f32| px(celulas.round() * celula::MOVIMENTO);
+                let andado = revoada.marcha.andado(curve::S, agora(cx));
+                let passo = |celulas: f32| px(celulas.round() * cell::MOTION);
                 for (x, y) in celulas_no_ar(revoada.glifo_antes, glifo(cx), andado) {
                     pintar_celula(area.origin + point(passo(x), passo(y)), cor, janela);
                 }
@@ -68,7 +68,7 @@ impl RenderOnce for GlifoDaPlaca {
             },
         )
         .flex_none()
-        .size(px(celula::MOVIMENTO * LADO))
+        .size(px(cell::MOTION * LADO))
     }
 }
 
@@ -78,14 +78,14 @@ struct Nomes {
 }
 
 fn opacidade_do_nome(revoada: &Revoada, cx: &App) -> (bool, f32) {
-    let passou = agora(cx).saturating_duration_since(revoada.marcha.fim() - tempo::TRAVESSIA);
-    let saindo = 1.0 - andado(curva::FREADA, fracao(passou, tempo::TEXTO));
+    let passou = agora(cx).saturating_duration_since(revoada.marcha.fim() - duration::CROSSING);
+    let saindo = 1.0 - andado(curve::EASE_OUT, fracao(passou, duration::TEXT));
     if saindo > 0.0 {
         return (true, saindo);
     }
-    let espera = tempo::TRAVESSIA.saturating_sub(tempo::TEXTO);
-    let entrando = fracao(passou.saturating_sub(espera), tempo::TEXTO);
-    (false, andado(curva::FREADA, entrando))
+    let espera = duration::CROSSING.saturating_sub(duration::TEXT);
+    let entrando = fracao(passou.saturating_sub(espera), duration::TEXT);
+    (false, andado(curve::EASE_OUT, entrando))
 }
 
 #[derive(IntoElement)]
@@ -121,9 +121,9 @@ impl RenderOnce for NomeDaPlaca {
             }
             (Some(_), None) | (None, _) => (nome, 1.0),
         };
-        com_estilo(div(), texto::MARCA_PEQUENA)
+        com_estilo(div(), text::BRAND_SMALL)
             .opacity(opacidade)
-            .text_color(tinta(cx.tema().sobre_acento))
+            .text_color(tinta(cx.tema().on_accent))
             .child(nome)
     }
 }

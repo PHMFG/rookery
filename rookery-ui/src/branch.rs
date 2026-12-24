@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
     Styled, Window, canvas, div, px,
 };
-use rookery_tokens::{curva, espaco, tempo};
+use rookery_tokens::{curve, duration, space};
 
 use crate::motion::clock::{agora, no_proximo_quadro, parado};
 use crate::motion::curve::{andado, entre};
@@ -52,7 +52,10 @@ impl Galho {
         let Some(passeio) = self.passeio else {
             return fim;
         };
-        let passou = fracao(agora.saturating_duration_since(passeio.desde), tempo::TROCA);
+        let passou = fracao(
+            agora.saturating_duration_since(passeio.desde),
+            duration::SWAP,
+        );
         match self.dobra {
             Dobra::Aberta => (passeio.de + passou).min(fim),
             Dobra::Fechada => (passeio.de - passou).max(fim),
@@ -81,7 +84,7 @@ impl Galho {
 
     fn altura(&self, agora: Instant) -> f32 {
         let natural = self.altura.map_or(0.0, f32::from);
-        entre(0.0, natural, andado(curva::MOLA, self.tempo(agora)))
+        entre(0.0, natural, andado(curve::SPRING, self.tempo(agora)))
     }
 }
 
@@ -145,7 +148,7 @@ impl RenderOnce for Ramo {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(espaco::E2))
+            .gap(px(space::S2))
             .child(medir.absolute().inset(px(0.0)));
         let Some(altura) = altura else {
             return raiz.child(coluna.children(self.filhos));

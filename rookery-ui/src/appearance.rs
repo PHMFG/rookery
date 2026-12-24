@@ -5,7 +5,7 @@ use std::time::Instant;
 use gpui::{
     App, FontWeight, Global, Hsla, Pixels, Result, Styled, Window, WindowAppearance, px, relative,
 };
-use rookery_tokens::{Cor, Estilo, FAMILIA, Marca, Modo, Tema, curva, tempo};
+use rookery_tokens::{Brand, Color, ColorMode, FAMILY, Theme, TypeStyle, curve, duration};
 
 use crate::glyph::Glifo;
 use crate::motion::clock::{self, agora, parado};
@@ -28,10 +28,10 @@ pub enum Aspecto {
 }
 
 impl Aspecto {
-    fn fixo(modo: Modo) -> Self {
+    fn fixo(modo: ColorMode) -> Self {
         match modo {
-            Modo::Claro => Self::Claro,
-            Modo::Escuro => Self::Escuro,
+            ColorMode::Light => Self::Claro,
+            ColorMode::Dark => Self::Escuro,
         }
     }
 
@@ -43,31 +43,31 @@ impl Aspecto {
         }
     }
 
-    fn modo(self, do_sistema: WindowAppearance) -> Modo {
+    fn modo(self, do_sistema: WindowAppearance) -> ColorMode {
         match self {
             Self::DoSistema => modo_da_janela(do_sistema),
-            Self::Claro => Modo::Claro,
-            Self::Escuro => Modo::Escuro,
+            Self::Claro => ColorMode::Light,
+            Self::Escuro => ColorMode::Dark,
         }
     }
 }
 
-fn modo_da_janela(aparencia: WindowAppearance) -> Modo {
+fn modo_da_janela(aparencia: WindowAppearance) -> ColorMode {
     match aparencia {
-        WindowAppearance::Light | WindowAppearance::VibrantLight => Modo::Claro,
-        WindowAppearance::Dark | WindowAppearance::VibrantDark => Modo::Escuro,
+        WindowAppearance::Light | WindowAppearance::VibrantLight => ColorMode::Light,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => ColorMode::Dark,
     }
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Noite {
-    pub antes: Tema,
+    pub antes: Theme,
     pub marcha: Marcha,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Revoada {
-    pub antes: Tema,
+    pub antes: Theme,
     pub glifo_antes: Glifo,
     pub marcha: Marcha,
 }
@@ -80,14 +80,14 @@ pub(crate) enum Papel {
 
 #[derive(Clone, Copy)]
 struct Cena {
-    tema: Tema,
+    tema: Theme,
     papel: Papel,
 }
 
 struct Aparencia {
-    marca: Marca,
+    marca: Brand,
     aspecto: Option<Aspecto>,
-    tema: Tema,
+    tema: Theme,
     glifo: Glifo,
     noite: Option<Noite>,
     revoada: Option<Revoada>,
@@ -97,12 +97,12 @@ struct Aparencia {
 impl Global for Aparencia {}
 
 impl Aparencia {
-    fn tema(&self, cx: &App) -> Tema {
+    fn tema(&self, cx: &App) -> Theme {
         if let Some(cena) = self.cena.get() {
             return cena.tema;
         }
         match self.revoada {
-            Some(revoada) if revoada.marcha.andado(curva::S, agora(cx)) < TEXTO_TROCA_NO_MEIO => {
+            Some(revoada) if revoada.marcha.andado(curve::S, agora(cx)) < TEXTO_TROCA_NO_MEIO => {
                 revoada.antes
             }
             Some(_) | None => self.tema,
@@ -111,22 +111,22 @@ impl Aparencia {
 }
 
 pub trait ComTema {
-    fn tema(&self) -> Tema;
+    fn tema(&self) -> Theme;
 }
 
 impl ComTema for App {
-    fn tema(&self) -> Tema {
+    fn tema(&self) -> Theme {
         self.global::<Aparencia>().tema(self)
     }
 }
 
-pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
+pub fn iniciar(cx: &mut App, marca: Brand, modo: ColorMode) -> Result<()> {
     cx.text_system()
         .add_fonts(FONTES.map(Cow::Borrowed).to_vec())?;
     cx.set_global(Aparencia {
         marca,
         aspecto: None,
-        tema: Tema::novo(&marca, modo),
+        tema: Theme::new(&marca, modo),
         glifo: Glifo::TORRE,
         noite: None,
         revoada: None,
@@ -143,7 +143,7 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
     Ok(())
 }
 
-pub fn trocar_modo(cx: &mut App, modo: Modo) {
+pub fn trocar_modo(cx: &mut App, modo: ColorMode) {
     match cx.global::<Aparencia>().aspecto {
         Some(_) => trocar_aspecto(cx, Aspecto::fixo(modo)),
         None => anoitecer(cx, modo),
@@ -169,24 +169,24 @@ fn conferir(janela: &Window, cx: &mut App) {
     }
 }
 
-fn anoitecer(cx: &mut App, modo: Modo) {
+fn anoitecer(cx: &mut App, modo: ColorMode) {
     let anima = cx.active_window().is_some() && !parado(cx);
-    let marcha = Marcha::nova(tempo::TRAVESSIA, agora(cx));
+    let marcha = Marcha::nova(duration::CROSSING, agora(cx));
     let aparencia = cx.global_mut::<Aparencia>();
-    if modo == aparencia.tema.modo {
+    if modo == aparencia.tema.mode {
         return;
     }
     aparencia.noite = anima.then_some(Noite {
         antes: aparencia.tema,
         marcha,
     });
-    aparencia.tema = Tema::novo(&aparencia.marca, modo);
+    aparencia.tema = Theme::new(&aparencia.marca, modo);
     cx.refresh_windows();
 }
 
-pub fn trocar_marca(cx: &mut App, marca: Marca, glifo: Glifo) {
+pub fn trocar_marca(cx: &mut App, marca: Brand, glifo: Glifo) {
     let anima = cx.active_window().is_some() && !parado(cx);
-    let marcha = Marcha::nova(tempo::TRAVESSIA, agora(cx));
+    let marcha = Marcha::nova(duration::CROSSING, agora(cx));
     let aparencia = cx.global_mut::<Aparencia>();
     aparencia.revoada = anima.then_some(Revoada {
         antes: aparencia.tema,
@@ -195,7 +195,7 @@ pub fn trocar_marca(cx: &mut App, marca: Marca, glifo: Glifo) {
     });
     aparencia.marca = marca;
     aparencia.glifo = glifo;
-    aparencia.tema = Tema::novo(&marca, aparencia.tema.modo);
+    aparencia.tema = Theme::new(&marca, aparencia.tema.mode);
     cx.refresh_windows();
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn glifo(cx: &App) -> Glifo {
     cx.global::<Aparencia>().glifo
 }
 
-pub(crate) fn tema_final(cx: &App) -> Tema {
+pub(crate) fn tema_final(cx: &App) -> Theme {
     cx.global::<Aparencia>().tema
 }
 
@@ -231,14 +231,14 @@ pub(crate) fn revoada(cx: &App) -> Option<Revoada> {
 }
 
 pub(crate) fn lado_da_noite(noite: &Noite) -> Lado {
-    match noite.antes.modo {
-        Modo::Claro => Lado::Baixo,
-        Modo::Escuro => Lado::Cima,
+    match noite.antes.mode {
+        ColorMode::Light => Lado::Baixo,
+        ColorMode::Dark => Lado::Cima,
     }
 }
 
 pub(crate) fn em_cena<R>(
-    tema: Tema,
+    tema: Theme,
     papel: Papel,
     cx: &mut App,
     montar: impl FnOnce(&mut App) -> R,
@@ -256,20 +256,20 @@ pub(crate) fn papel(cx: &App) -> Option<Papel> {
     cx.global::<Aparencia>().cena.get().map(|cena| cena.papel)
 }
 
-pub fn tinta(cor: Cor) -> Hsla {
+pub fn tinta(cor: Color) -> Hsla {
     gpui::rgba(cor.rgba()).into()
 }
 
-pub(crate) fn com_estilo<E: Styled>(elemento: E, estilo: Estilo) -> E {
+pub(crate) fn com_estilo<E: Styled>(elemento: E, estilo: TypeStyle) -> E {
     elemento
-        .font_family(FAMILIA)
-        .font_weight(FontWeight(f32::from(estilo.peso)))
+        .font_family(FAMILY)
+        .font_weight(FontWeight(f32::from(estilo.weight)))
         .text_size(tamanho(estilo))
-        .line_height(relative(estilo.linha))
+        .line_height(relative(estilo.line_height))
 }
 
-fn tamanho(estilo: Estilo) -> Pixels {
-    px(estilo.tamanho)
+fn tamanho(estilo: TypeStyle) -> Pixels {
+    px(estilo.size)
 }
 
 #[cfg(test)]
@@ -278,8 +278,8 @@ mod testes {
 
     use super::*;
 
-    fn com_modo(cx: &mut TestAppContext, modo: Modo) -> &mut VisualTestContext {
-        cx.update(|cx| iniciar(cx, Marca::NEUTRA, modo))
+    fn com_modo(cx: &mut TestAppContext, modo: ColorMode) -> &mut VisualTestContext {
+        cx.update(|cx| iniciar(cx, Brand::NEUTRAL, modo))
             .expect("as fontes vêm no pacote");
         cx.add_window_view(|janela, cx| {
             acompanhar_sistema(janela, cx);
@@ -288,37 +288,37 @@ mod testes {
         .1
     }
 
-    fn modo(cx: &mut VisualTestContext) -> Modo {
-        cx.update(|_, cx| cx.tema().modo)
+    fn modo(cx: &mut VisualTestContext) -> ColorMode {
+        cx.update(|_, cx| cx.tema().mode)
     }
 
     #[test]
     fn o_aspecto_do_sistema_segue_a_janela_e_o_fixo_nao() {
         use WindowAppearance::{Dark, Light, VibrantDark, VibrantLight};
         for (do_mac, esperado) in [
-            (Light, Modo::Claro),
-            (VibrantLight, Modo::Claro),
-            (Dark, Modo::Escuro),
-            (VibrantDark, Modo::Escuro),
+            (Light, ColorMode::Light),
+            (VibrantLight, ColorMode::Light),
+            (Dark, ColorMode::Dark),
+            (VibrantDark, ColorMode::Dark),
         ] {
             assert_eq!(Aspecto::DoSistema.modo(do_mac), esperado);
-            assert_eq!(Aspecto::Claro.modo(do_mac), Modo::Claro);
-            assert_eq!(Aspecto::Escuro.modo(do_mac), Modo::Escuro);
+            assert_eq!(Aspecto::Claro.modo(do_mac), ColorMode::Light);
+            assert_eq!(Aspecto::Escuro.modo(do_mac), ColorMode::Dark);
         }
     }
 
     #[gpui::test]
     fn abrir_uma_janela_nao_muda_o_modo_que_o_app_fixou(cx: &mut TestAppContext) {
-        let cx = com_modo(cx, Modo::Escuro);
-        assert_eq!(modo(cx), Modo::Escuro);
+        let cx = com_modo(cx, ColorMode::Dark);
+        assert_eq!(modo(cx), ColorMode::Dark);
     }
 
     #[gpui::test]
     fn trocar_o_modo_so_escolhe_um_aspecto_para_quem_ja_tinha_escolhido(cx: &mut TestAppContext) {
-        let cx = com_modo(cx, Modo::Claro);
+        let cx = com_modo(cx, ColorMode::Light);
         let aspecto = |cx: &mut VisualTestContext| {
             cx.update(|_, cx| {
-                trocar_modo(cx, Modo::Escuro);
+                trocar_modo(cx, ColorMode::Dark);
                 cx.global::<Aparencia>().aspecto
             })
         };
@@ -329,11 +329,11 @@ mod testes {
 
     #[gpui::test]
     fn do_fixo_para_o_do_sistema_e_de_volta(cx: &mut TestAppContext) {
-        let cx = com_modo(cx, Modo::Escuro);
+        let cx = com_modo(cx, ColorMode::Dark);
         cx.update(|_, cx| trocar_aspecto(cx, Aspecto::DoSistema));
-        assert_eq!(modo(cx), Modo::Claro);
-        cx.update(|_, cx| trocar_modo(cx, Modo::Escuro));
+        assert_eq!(modo(cx), ColorMode::Light);
+        cx.update(|_, cx| trocar_modo(cx, ColorMode::Dark));
         cx.update(|janela, cx| conferir(janela, cx));
-        assert_eq!(modo(cx), Modo::Escuro);
+        assert_eq!(modo(cx), ColorMode::Dark);
     }
 }

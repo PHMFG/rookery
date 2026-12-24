@@ -1,5 +1,5 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div, px};
-use rookery_tokens::{espaco, raio};
+use rookery_tokens::{radius, space};
 use rookery_ui::{
     Abas, ComTema, Estado, Icone, ItemDeNavegacao, NivelDaBarra, TituloDeGrupo, Trilha, tinta,
 };
@@ -41,12 +41,12 @@ impl Navegacao {
             })
             .collect();
         let chassi = div()
-            .p(px(espaco::E8))
-            .rounded(px(raio::PAINEL))
-            .bg(tinta(cx.tema().chassi.fundo))
+            .p(px(space::S8))
+            .rounded(px(radius::PANEL))
+            .bg(tinta(cx.tema().chrome.background))
             .flex()
             .flex_col()
-            .gap(px(espaco::E2))
+            .gap(px(space::S2))
             .child(TituloDeGrupo::novo("Pastas").onde(rookery_ui::Onde::Chassi))
             .children(itens);
         com_largura(chassi)

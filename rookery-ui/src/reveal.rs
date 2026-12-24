@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
     Window, canvas, div, px,
 };
-use rookery_tokens::{curva, espaco, frente, tempo, texto};
+use rookery_tokens::{curve, duration, front, space, text};
 
 use crate::appearance::{ComTema, tinta};
 use crate::label::Texto;
@@ -44,7 +44,7 @@ impl RenderOnce for Abertura {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
         let tema = cx.tema();
         let nasceu = nascimento(self.id, janela, cx);
-        let marcha = nasceu.map(|nasceu| Marcha::nova(tempo::MARCA, nasceu));
+        let marcha = nasceu.map(|nasceu| Marcha::nova(duration::BRAND, nasceu));
         let cabeca = self.cabeca;
         let cobertura = canvas(
             |_, _, _| (),
@@ -53,12 +53,12 @@ impl RenderOnce for Abertura {
                 let Some(marcha) = marcha.filter(|marcha| !marcha.acabou(agora)) else {
                     return;
                 };
-                let andado = marcha.andado(curva::S, agora);
-                let abriu = Avanco::do_lado(cabeca, frente::MEDIA, andado).na(grade_de(area));
+                let andado = marcha.andado(curve::S, agora);
+                let abriu = Avanco::do_lado(cabeca, front::MEDIUM, andado).na(grade_de(area));
                 pintar_celulas(
                     area,
                     0.0,
-                    tema.acento,
+                    tema.accent,
                     |celula: Celula| !abriu(celula),
                     janela,
                 );
@@ -71,15 +71,15 @@ impl RenderOnce for Abertura {
             .items_center()
             .justify_center()
             .size_full()
-            .gap(px(espaco::E32))
-            .p(px(espaco::E32))
-            .bg(tinta(tema.acento))
+            .gap(px(space::S32))
+            .p(px(space::S32))
+            .bg(tinta(tema.accent))
             .child(
                 div()
                     .relative()
                     .child(self.desenho)
                     .child(cobertura.absolute().inset(px(0.0))),
             )
-            .child(Texto::novo(self.frase, texto::MARCA_MEDIA).cor(tema.sobre_acento))
+            .child(Texto::novo(self.frase, text::BRAND_MEDIUM).cor(tema.on_accent))
     }
 }

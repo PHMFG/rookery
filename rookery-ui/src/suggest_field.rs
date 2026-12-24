@@ -9,7 +9,7 @@ use gpui::{
     Point, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
     Subscription, Window, div, point, px,
 };
-use rookery_tokens::{altura, espaco, traco};
+use rookery_tokens::{height, space, stroke};
 
 use crate::appearance::{ComTema, tinta};
 use crate::control::Estado;
@@ -24,7 +24,7 @@ use crate::unfold::{Desdobra, superficie};
 
 const CONTEXTO: &str = "CampoComSugestoes";
 const LINHAS_A_VISTA: usize = 8;
-const MARGEM: f32 = espaco::E4 + traco::FINO;
+const MARGEM: f32 = space::S4 + stroke::THIN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
 #[action(namespace = campo_com_sugestoes, no_json)]
@@ -429,14 +429,14 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
             Destaque::Nenhum | Destaque::SaiuDaLista => self.sob_o_mouse.as_ref(),
         };
         let pintada = pintada == Some(&opcao.chave);
-        let tons = cx.tema().texto;
-        let cor_do_numero = if pintada { tons.medio } else { tons.fraco };
+        let tons = cx.tema().text;
+        let cor_do_numero = if pintada { tons.medium } else { tons.weak };
         let conteudo = div()
             .flex()
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(espaco::E8))
+            .gap(px(space::S8))
             .child(
                 div()
                     .flex_1()
@@ -492,7 +492,7 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
 
 impl<C> Lista<C> {
     fn a_vista(&self, visivel: Pixels) -> Range<usize> {
-        let linha = altura::CONTROLE;
+        let linha = height::CONTROL;
         let topo = -f32::from(self.alca.offset().y);
         let primeira = (topo / linha).floor().max(0.0) as usize;
         let depois = ((topo + f32::from(visivel)) / linha).ceil().max(0.0) as usize;
@@ -525,15 +525,15 @@ fn quantas(total: usize) -> SharedString {
 
 fn respiro(total: usize, visivel: Pixels) -> Pixels {
     let rola = topo_da(total) > visivel;
-    px(if rola { espaco::E16 } else { espaco::E8 })
+    px(if rola { space::S16 } else { space::S8 })
 }
 
 fn topo_da(indice: usize) -> Pixels {
-    px(altura::CONTROLE) * indice as f32
+    px(height::CONTROL) * indice as f32
 }
 
 fn altura_a_vista(total: usize, janela: &Window) -> Pixels {
-    let margens = px(2.0 * (espaco::E8 + MARGEM));
+    let margens = px(2.0 * (space::S8 + MARGEM));
     topo_da(total.min(LINHAS_A_VISTA)).min(janela.viewport_size().height - margens)
 }
 
@@ -553,7 +553,7 @@ impl<C: Clone + PartialEq + 'static> Render for CampoComSugestoes<C> {
 #[cfg(test)]
 mod testes {
     use gpui::{EntityInputHandler, TestAppContext, VisualTestContext};
-    use rookery_tokens::{Marca, Modo};
+    use rookery_tokens::{Brand, ColorMode};
 
     use super::*;
     use crate::scroll_bar;
@@ -561,7 +561,7 @@ mod testes {
     type Assunto = Entity<CampoComSugestoes<usize>>;
 
     fn com_foco(cx: &mut TestAppContext) -> (Assunto, &mut VisualTestContext) {
-        cx.update(|cx| crate::iniciar(cx, Marca::NEUTRA, Modo::Claro))
+        cx.update(|cx| crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
         cx.add_window_view(|janela, cx| {
             let peca = CampoComSugestoes::novo("Assunto", janela, cx);
@@ -597,7 +597,7 @@ mod testes {
     #[test]
     fn o_numero_so_se_afasta_quando_ha_barra_de_rolagem() {
         let visivel = topo_da(LINHAS_A_VISTA);
-        assert_eq!(respiro(LINHAS_A_VISTA, visivel), px(espaco::E8));
+        assert_eq!(respiro(LINHAS_A_VISTA, visivel), px(space::S8));
         assert!(respiro(LINHAS_A_VISTA + 1, visivel) > px(scroll_bar::LARGURA));
     }
 

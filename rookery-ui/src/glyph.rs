@@ -1,5 +1,5 @@
 use gpui::{Bounds, Pixels, Window, fill, point, size};
-use rookery_tokens::Cor;
+use rookery_tokens::Color;
 
 use crate::appearance::tinta;
 
@@ -23,7 +23,7 @@ impl Glifo {
             .filter(move |(coluna, linha)| self.linhas[*linha] >> (LADO - 1 - coluna) & 1 == 1)
     }
 
-    pub(crate) fn pintar(self, area: Bounds<Pixels>, cor: Cor, janela: &mut Window) {
+    pub(crate) fn pintar(self, area: Bounds<Pixels>, cor: Color, janela: &mut Window) {
         let bloco = area.size.width / LADO as f32;
         for (coluna, linha) in self.cheias() {
             let origem = area.origin + point(bloco * coluna as f32, bloco * linha as f32);

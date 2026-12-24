@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, ElementId, Entity, IntoElement, Pixels, Styled, Window, canvas, point, px, size,
 };
-use rookery_tokens::{Cor, curva, tempo};
+use rookery_tokens::{Color, curve, duration};
 
 use crate::motion::clock::{agora, no_proximo_quadro, parado};
 use crate::motion::curve::{andado, entre};
@@ -39,12 +39,12 @@ fn pontas_de(opcao: Bounds<Pixels>) -> Pontas {
 }
 
 fn no_meio_do_pulo(de: Pontas, para: Pontas, passou: Duration) -> Pontas {
-    let da_frente = andado(curva::FREADA, fracao(passou, tempo::TROCA));
+    let da_frente = andado(curve::EASE_OUT, fracao(passou, duration::SWAP));
     let (atrasado, restante) = (
         passou.saturating_sub(ATRASO),
-        tempo::TROCA.saturating_sub(ATRASO),
+        duration::SWAP.saturating_sub(ATRASO),
     );
-    let de_tras = andado(curva::MOLA, fracao(atrasado, restante));
+    let de_tras = andado(curve::SPRING, fracao(atrasado, restante));
     let (esquerda, direita) = if para.esquerda >= de.esquerda {
         (de_tras, da_frente)
     } else {
@@ -90,7 +90,7 @@ impl Marcador {
         }
         self.pulo = self
             .pulo
-            .filter(|pulo| agora.saturating_duration_since(pulo.desde) < tempo::TROCA);
+            .filter(|pulo| agora.saturating_duration_since(pulo.desde) < duration::SWAP);
     }
 }
 
@@ -121,7 +121,7 @@ impl Salto {
         .inset(px(0.0))
     }
 
-    pub fn marca(&self, escolhida: usize, raio: f32, cor: Cor) -> impl IntoElement + use<> {
+    pub fn marca(&self, escolhida: usize, raio: f32, cor: Color) -> impl IntoElement + use<> {
         let marcador = self.marcador.clone();
         canvas(
             |_, _, _| (),
@@ -200,10 +200,10 @@ mod testes {
                 .expect("a marca tem lugar");
             assert!(lugar.left() >= px(10.0) && lugar.right() <= px(98.0));
         }
-        marcador.escolher(2, inicio + tempo::TROCA, false);
+        marcador.escolher(2, inicio + duration::SWAP, false);
         assert!(marcador.pulo.is_none());
         assert_eq!(
-            marcador.lugar(inicio + tempo::TROCA),
+            marcador.lugar(inicio + duration::SWAP),
             Some(marcador.opcoes[2])
         );
     }

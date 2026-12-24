@@ -3,7 +3,7 @@ use gpui::{
     App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use rookery_tokens::{Cor, altura, neutro, raio, traco};
+use rookery_tokens::{Color, height, neutral, radius, stroke};
 
 use crate::appearance::{ComTema, tinta};
 use crate::color_copy::{Copia, copiar, resposta};
@@ -15,30 +15,30 @@ use crate::tooltip::Dica;
 const CORES_DA_PALETA: usize = 6;
 const QUASE_PRETO: f64 = 1.35;
 
-fn codigo(cor: Cor) -> SharedString {
+fn codigo(cor: Color) -> SharedString {
     format!("#{:06X}", cor.rgba() >> 8).into()
 }
 
-fn quase_preta(cor: Cor) -> bool {
-    cor.contraste(neutro::N950) < QUASE_PRETO
+fn quase_preta(cor: Color) -> bool {
+    cor.contrast(neutral::N950) < QUASE_PRETO
 }
 
-fn sobre(cor: Cor) -> Cor {
-    if cor.contraste(neutro::N0) > cor.contraste(neutro::N950) {
-        neutro::N0
+fn sobre(cor: Color) -> Color {
+    if cor.contrast(neutral::N0) > cor.contrast(neutral::N950) {
+        neutral::N0
     } else {
-        neutro::N950
+        neutral::N950
     }
 }
 
-fn com_cor(peca: Div, cor: Cor, cx: &App) -> Div {
+fn com_cor(peca: Div, cor: Color, cx: &App) -> Div {
     peca.bg(tinta(cor)).when(quase_preta(cor), |peca| {
-        peca.border(px(traco::FINO))
-            .border_color(tinta(cx.tema().borda.amostra))
+        peca.border(px(stroke::THIN))
+            .border_color(tinta(cx.tema().border.swatch))
     })
 }
 
-fn toque(cor: Cor) -> Tons {
+fn toque(cor: Color) -> Tons {
     Tons {
         bicada: Some(sobre(cor)),
         ..Tons::default()
@@ -48,11 +48,11 @@ fn toque(cor: Cor) -> Tons {
 #[derive(IntoElement)]
 pub struct AmostraDeCor {
     id: ElementId,
-    cor: Cor,
+    cor: Color,
 }
 
 impl AmostraDeCor {
-    pub fn nova(id: impl Into<ElementId>, cor: Cor) -> Self {
+    pub fn nova(id: impl Into<ElementId>, cor: Color) -> Self {
         Self { id: id.into(), cor }
     }
 }
@@ -65,11 +65,11 @@ impl RenderOnce for AmostraDeCor {
         let tinta_da_amostra = com_cor(div(), cor, cx)
             .relative()
             .flex_none()
-            .size(px(altura::CHIP))
-            .rounded(px(raio::CELULA))
+            .size(px(height::CHIP))
+            .rounded(px(radius::CELL))
             .child(Fundo::novo(
                 parte(&self.id, "toque"),
-                raio::CELULA,
+                radius::CELL,
                 toque(cor),
             ))
             .children(resposta);
@@ -77,9 +77,9 @@ impl RenderOnce for AmostraDeCor {
             self.id,
             Role::Button,
             format!("Copiar {codigo}"),
-            raio::CELULA,
+            radius::CELL,
         )
-        .recuar_anel((size::ALVO_MINIMO - altura::CHIP) / 2.0)
+        .recuar_anel((size::ALVO_MINIMO - height::CHIP) / 2.0)
         .montar(div(), &Uso::Livre, janela, cx)
         .flex_none()
         .when(!copia.read(cx).feita(), |peca| {
@@ -88,18 +88,18 @@ impl RenderOnce for AmostraDeCor {
         })
         .child(tinta_da_amostra)
         .on_click(move |_, _, cx| copiar(&copia, &codigo, cx));
-        com_alvo_minimo(peca, altura::CHIP)
+        com_alvo_minimo(peca, height::CHIP)
     }
 }
 
 #[derive(IntoElement)]
 pub struct Paleta {
     id: ElementId,
-    cores: Vec<Cor>,
+    cores: Vec<Color>,
 }
 
 impl Paleta {
-    pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Cor>) -> Self {
+    pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Color>) -> Self {
         Self {
             id: id.into(),
             cores: cores.into_iter().take(CORES_DA_PALETA).collect(),
@@ -110,7 +110,7 @@ impl Paleta {
 fn pedaco(
     indice: usize,
     total: usize,
-    cor: Cor,
+    cor: Color,
     janela: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
@@ -120,7 +120,7 @@ fn pedaco(
     let resposta = resposta(&copia, cor, janela, cx);
     let foco = alca(&id, janela, cx);
     let com_foco = foco_visivel(&foco, janela);
-    let curva = px(raio::CONTROLE);
+    let curva = px(radius::CONTROL);
     com_cor(div(), cor, cx)
         .id(id.clone())
         .role(Role::Button)
@@ -134,7 +134,7 @@ fn pedaco(
         .when(indice == 0, |peca| peca.rounded_l(curva))
         .when(indice + 1 == total, |peca| peca.rounded_r(curva))
         .when(com_foco, |peca| {
-            peca.child(contorno_interno(raio::CELULA, sobre(cor)))
+            peca.child(contorno_interno(radius::CELL, sobre(cor)))
         })
         .when(!copia.read(cx).feita(), |peca| {
             peca.tooltip_show_delay(Dica::espera(cx))
@@ -161,7 +161,7 @@ impl RenderOnce for Paleta {
                 .aria_label("Paleta")
                 .flex()
                 .w_full()
-                .h(px(altura::CONTROLE))
+                .h(px(height::CONTROL))
                 .children(pedacos)
         })
     }
@@ -173,13 +173,13 @@ mod testes {
 
     #[test]
     fn o_codigo_tem_seis_letras_e_nao_leva_a_opacidade() {
-        assert_eq!(codigo(Cor::hex(0x00_5D_FF)), "#005DFF");
-        assert_eq!(codigo(Cor::hex(0x0A0A0A).com_opacidade(45)), "#0A0A0A");
+        assert_eq!(codigo(Color::hex(0x00_5D_FF)), "#005DFF");
+        assert_eq!(codigo(Color::hex(0x0A0A0A).with_opacity(45)), "#0A0A0A");
     }
 
     #[test]
     fn so_o_quase_preto_ganha_contorno() {
-        assert!(quase_preta(Cor::hex(0x000000)) && quase_preta(Cor::hex(0x141414)));
-        assert!(!quase_preta(Cor::hex(0x5A3A2A)) && !quase_preta(Cor::hex(0xFFFFFF)));
+        assert!(quase_preta(Color::hex(0x000000)) && quase_preta(Color::hex(0x141414)));
+        assert!(!quase_preta(Color::hex(0x5A3A2A)) && !quase_preta(Color::hex(0xFFFFFF)));
     }
 }

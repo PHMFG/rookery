@@ -8,7 +8,7 @@ use gpui::{
     Pixels, Point, Render, Style, Styled, WeakEntity, Window, WindowId, canvas, div, point, px,
     relative,
 };
-use rookery_tokens::{Cor, Tema, celula, curva, frente, tempo};
+use rookery_tokens::{Color, Theme, cell, curve, duration, front};
 
 use crate::appearance::{Noite, Papel, em_cena, lado_da_noite, noite, tema_final};
 use crate::motion::clock::{agora, na_batida, parado};
@@ -73,7 +73,7 @@ pub(crate) fn pouso_em(id: &ElementId, janela: &mut Window, cx: &App) -> Pouso {
     let agora = agora(cx);
     let pouso = pouso_agora(id, agora, janela, cx);
     if pouso != Pouso::Nenhum {
-        na_batida(Some(agora + tempo::BATIDA), janela, cx);
+        na_batida(Some(agora + duration::BEAT), janela, cx);
     }
     pouso
 }
@@ -84,7 +84,7 @@ fn pouso_agora(id: &ElementId, agora: Instant, janela: &Window, cx: &App) -> Pou
     match pousos.get(&chave) {
         None => Pouso::Nenhum,
         Some(quando) if agora < *quando => Pouso::AindaNoAr,
-        Some(quando) if agora < *quando + tempo::AVISO => Pouso::Aceso,
+        Some(quando) if agora < *quando + duration::NOTICE => Pouso::Aceso,
         Some(_) => {
             pousos.remove(&chave);
             Pouso::Nenhum
@@ -103,7 +103,7 @@ pub(crate) fn acender(id: ElementId, quando: Instant, janela: &mut Window, cx: &
 pub fn migrar(
     partida: Bounds<Pixels>,
     pasta: impl Into<ElementId>,
-    cores: [Cor; 3],
+    cores: [Color; 3],
     janela: &mut Window,
     cx: &mut App,
 ) {
@@ -126,7 +126,7 @@ pub fn migrar(
         palco.voos.push(voo);
         cx.notify();
     });
-    acender(pasta, agora + tempo::TRAVESSIA, janela, cx);
+    acender(pasta, agora + duration::CROSSING, janela, cx);
 }
 
 pub struct Palco {
@@ -205,7 +205,7 @@ impl Cena {
             }));
         }
         if let Some(vivo) = &mut self.vivo {
-            let tema: Tema = tema_final(cx);
+            let tema: Theme = tema_final(cx);
             feitos.push(if self.noite.is_some() {
                 em_cena(tema, Papel::Vivo, cx, |cx| fazer(vivo, janela, cx))
             } else {
@@ -217,10 +217,10 @@ impl Cena {
 
     fn divisa(&self, area: Bounds<Pixels>, agora: Instant) -> Option<[Bounds<Pixels>; 2]> {
         let noite = self.noite?;
-        let linhas = f32::from(area.size.height) / celula::MOVIMENTO;
-        let andado = noite.marcha.andado(curva::S, agora);
-        let passadas = andado * (linhas + frente::JANELA) - frente::JANELA / 2.0;
-        let passadas = px(passadas.round() * celula::MOVIMENTO)
+        let linhas = f32::from(area.size.height) / cell::MOTION;
+        let andado = noite.marcha.andado(curve::S, agora);
+        let passadas = andado * (linhas + front::WINDOW) - front::WINDOW / 2.0;
+        let passadas = px(passadas.round() * cell::MOTION)
             .max(px(0.0))
             .min(area.size.height);
         let cortar = |y: Pixels| {
@@ -317,7 +317,7 @@ impl Element for Cena {
             janela.with_content_mask(mascaras.next(), |janela| parte.paint(janela, cx));
         });
         let proxima = self.noite.and_then(|noite| {
-            let depois = agora + tempo::BATIDA;
+            let depois = agora + duration::BEAT;
             noite.marcha.proxima(agora).or(Some(depois))
         });
         na_batida(proxima, janela, cx);

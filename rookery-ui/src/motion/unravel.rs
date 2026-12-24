@@ -1,5 +1,5 @@
 use gpui::{Bounds, Pixels, Window, point, px};
-use rookery_tokens::{Cor, celula, curva, frente, tempo};
+use rookery_tokens::{Color, cell, curve, duration, front};
 
 use crate::motion::bands::Celula;
 use crate::motion::curve::andado;
@@ -19,12 +19,12 @@ pub(crate) struct Desfiado {
 
 impl Desfiado {
     pub fn novo(area: Bounds<Pixels>, batida: u32) -> Self {
-        let total = batidas(tempo::CONTEUDO);
+        let total = batidas(duration::CONTENT);
         Self {
             grade: grade_de(area),
             batida: batida.min(total),
             caminho: (0..=total)
-                .map(|batida| andado(curva::ARRANCADA, batida as f32 / total as f32))
+                .map(|batida| andado(curve::EASE_IN, batida as f32 / total as f32))
                 .collect(),
         }
     }
@@ -32,8 +32,8 @@ impl Desfiado {
     fn ordem(&self, celula: Celula) -> f32 {
         let origem = Origem::Lado(Lado::Baixo);
         let distancia = origem.distancia(celula, self.grade);
-        (distancia + frente::PEQUENA * bayer(celula.coluna, celula.linha))
-            / (origem.maior(self.grade) + frente::PEQUENA)
+        (distancia + front::SMALL * bayer(celula.coluna, celula.linha))
+            / (origem.maior(self.grade) + front::SMALL)
     }
 
     pub fn resta(&self, celula: Celula) -> bool {
@@ -51,8 +51,8 @@ impl Desfiado {
         (distancia <= MAIOR_QUEDA).then_some(distancia)
     }
 
-    pub fn pintar_queda(&self, area: Bounds<Pixels>, cor: Cor, janela: &mut Window) {
-        let lado = px(celula::MOVIMENTO);
+    pub fn pintar_queda(&self, area: Bounds<Pixels>, cor: Color, janela: &mut Window) {
+        let lado = px(cell::MOTION);
         for linha in 0..self.grade.1 {
             for coluna in 0..self.grade.0 {
                 let celula = Celula { coluna, linha };

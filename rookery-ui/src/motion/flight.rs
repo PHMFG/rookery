@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use gpui::{Bounds, Pixels, Point, Window, point, px};
-use rookery_tokens::{Cor, celula, curva, tempo};
+use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::motion::curve::{andado, trecho};
 use crate::motion::painting::pintar_celula;
@@ -17,7 +17,7 @@ const NINHO: f32 = 2.0;
 pub(crate) struct Voo {
     partida: Bounds<Pixels>,
     chegada: Point<Pixels>,
-    cores: [Cor; 3],
+    cores: [Color; 3],
     marcha: Marcha,
 }
 
@@ -29,14 +29,14 @@ impl Voo {
     pub fn novo(
         partida: Bounds<Pixels>,
         chegada: Point<Pixels>,
-        cores: [Cor; 3],
+        cores: [Color; 3],
         agora: Instant,
     ) -> Self {
         Self {
             partida,
             chegada,
             cores,
-            marcha: Marcha::nova(tempo::TRAVESSIA, agora),
+            marcha: Marcha::nova(duration::CROSSING, agora),
         }
     }
 
@@ -54,13 +54,13 @@ impl Voo {
         if parte >= 1.0 {
             return None;
         }
-        let andado = andado(curva::S, parte);
+        let andado = andado(curve::S, parte);
         let medida = |tamanho: Pixels| f32::from(tamanho);
         let (x0, y0) = (
             medida(self.partida.left()) + medida(self.partida.size.width) * sorte(numero * 3 + 1),
             medida(self.partida.top()) + medida(self.partida.size.height) * sorte(numero * 5 + 2),
         );
-        let espalha = |numero| (sorte(numero) - 0.5) * 2.0 * NINHO * celula::MOVIMENTO;
+        let espalha = |numero| (sorte(numero) - 0.5) * 2.0 * NINHO * cell::MOTION;
         let (x1, y1) = (
             medida(self.chegada.x) + espalha(numero * 7 + 3),
             medida(self.chegada.y) + espalha(numero * 11 + 4),
@@ -80,7 +80,7 @@ impl Voo {
             let Some(lugar) = self.lugar(numero, tempo) else {
                 continue;
             };
-            let na_grade = |lado: f32| px((lado / celula::MOVIMENTO).round() * celula::MOVIMENTO);
+            let na_grade = |lado: f32| px((lado / cell::MOTION).round() * cell::MOTION);
             let cor = self.cores[numero % self.cores.len()];
             pintar_celula(point(na_grade(lugar.x), na_grade(lugar.y)), cor, janela);
         }
@@ -90,7 +90,7 @@ impl Voo {
 #[cfg(test)]
 mod testes {
     use gpui::size;
-    use rookery_tokens::neutro;
+    use rookery_tokens::neutral;
 
     use super::*;
 
@@ -99,7 +99,7 @@ mod testes {
         Voo::novo(
             partida,
             point(px(20.0), px(300.0)),
-            [neutro::N300, neutro::N500, neutro::N700],
+            [neutral::N300, neutral::N500, neutral::N700],
             agora,
         )
     }

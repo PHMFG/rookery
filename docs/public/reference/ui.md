@@ -31,13 +31,13 @@ pub trait Acervo: Send + Sync + 'static {
 #[derive(IntoElement)]
 pub struct AmostraDeCor { .. }
 impl AmostraDeCor {
-    pub fn nova(id: impl Into<ElementId>, cor: Cor) -> Self;
+    pub fn nova(id: impl Into<ElementId>, cor: Color) -> Self;
 }
 
 #[derive(IntoElement)]
 pub struct Arco { .. }
 impl Arco {
-    pub fn novo(id: impl Into<ElementId>, faixas: [Cor; FAIXAS]) -> Self;
+    pub fn novo(id: impl Into<ElementId>, faixas: [Color; FAIXAS]) -> Self;
 }
 
 #[derive(IntoElement)]
@@ -204,7 +204,7 @@ impl CartaoEmEspera {
 #[derive(IntoElement)]
 pub struct Chao { .. }
 impl Chao {
-    pub fn novo(tom: fn(&Tema) -> Cor) -> Self;
+    pub fn novo(tom: fn(&Theme) -> Color) -> Self;
     pub fn raio(mut self, raio: f32) -> Self;
 }
 
@@ -220,7 +220,7 @@ impl Chave {
 #[derive(IntoElement)]
 pub struct Chegada { .. }
 impl Chegada {
-    pub fn nova(id: impl Into<ElementId>, cor: Cor, carga: Carga, foto: impl IntoElement) -> Self;
+    pub fn nova(id: impl Into<ElementId>, cor: Color, carga: Carga, foto: impl IntoElement) -> Self;
     pub fn ordem(mut self, ordem: usize) -> Self;
     pub fn raio(mut self, raio: f32) -> Self;
 }
@@ -249,7 +249,7 @@ impl ComMenu {
 }
 
 pub trait ComTema {
-    fn tema(&self) -> Tema;
+    fn tema(&self) -> Theme;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -387,24 +387,24 @@ impl Fila {
     pub fn nova(id: impl Into<ElementId>, eixo: Eixo) -> Self;
     pub fn vao(mut self, vao: f32) -> Self;
     pub fn raio(mut self, raio: f32) -> Self;
-    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Cor, peca: impl IntoElement) -> Self;
+    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Color, peca: impl IntoElement) -> Self;
 }
 
 #[derive(IntoElement)]
 pub struct Fio { .. }
 impl Fio {
     pub fn novo(id: impl Into<ElementId>, saida: Point<Pixels>, chegada: Point<Pixels>) -> Self;
-    pub fn cor(mut self, cor: Cor) -> Self;
+    pub fn cor(mut self, cor: Color) -> Self;
     pub fn ao_encostar(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone)]
 pub struct Foto { .. }
 impl Foto {
-    pub fn nova(nome: impl Into<SharedString>, cor: Cor, origem: Bounds<Pixels>, altura_por_largura: f32) -> Self;
+    pub fn nova(nome: impl Into<SharedString>, cor: Color, origem: Bounds<Pixels>, altura_por_largura: f32) -> Self;
     pub fn com_imagem(mut self, imagem: Arc<RenderImage>) -> Self;
     pub fn origem(&self) -> Bounds<Pixels>;
-    pub fn cor(&self) -> Cor;
+    pub fn cor(&self) -> Color;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -642,7 +642,7 @@ impl Palco {
 #[derive(IntoElement)]
 pub struct Paleta { .. }
 impl Paleta {
-    pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Cor>) -> Self;
+    pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Color>) -> Self;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -711,7 +711,7 @@ impl Propriedade {
 pub struct Quadro {
     pub largura: f32,
     pub altura: f32,
-    pub cor: Cor,
+    pub cor: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -813,16 +813,16 @@ pub struct Tecer { .. }
 impl Tecer {
     pub fn novo(id: impl Into<ElementId>, conteudo: impl IntoElement) -> Self;
     pub fn raio(mut self, raio: f32) -> Self;
-    pub fn fundo(mut self, fundo: Cor) -> Self;
+    pub fn fundo(mut self, fundo: Color) -> Self;
 }
 
 #[derive(IntoElement)]
 pub struct Texto { .. }
 impl Texto {
-    pub fn novo(conteudo: impl Into<SharedString>, estilo: Estilo) -> Self;
+    pub fn novo(conteudo: impl Into<SharedString>, estilo: TypeStyle) -> Self;
     pub fn id(mut self, id: impl Into<ElementId>) -> Self;
     pub fn mudo(mut self) -> Self;
-    pub fn cor(mut self, cor: Cor) -> Self;
+    pub fn cor(mut self, cor: Color) -> Self;
     pub fn cortado(mut self) -> Self;
     pub fn cortado_no_meio(mut self) -> Self;
 }
@@ -844,7 +844,7 @@ impl Trilha {
 #[derive(IntoElement)]
 pub struct Trinado { .. }
 impl Trinado {
-    pub fn novo(id: impl Into<ElementId>, frase: impl Into<SharedString>, cores: [Cor; PECAS]) -> Self;
+    pub fn novo(id: impl Into<ElementId>, frase: impl Into<SharedString>, cores: [Color; PECAS]) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -862,7 +862,7 @@ impl EventEmitter<EventoDoVisor> for Visor {}
 impl Focusable for Visor {}
 impl Visor {
     pub fn novo(cx: &mut Context<Self>) -> Self;
-    pub fn com_fundo(mut self, tom: fn(&Tema) -> Cor) -> Self;
+    pub fn com_fundo(mut self, tom: fn(&Theme) -> Color) -> Self;
     pub fn prender(mut self, presos: impl Fn(&mut App) -> Vec<Preso> + 'static) -> Self;
     pub fn mostrar(&mut self, foto: Foto, abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static, cx: &mut Context<Self>);
     pub fn tirar(&mut self, cx: &mut Context<Self>);
@@ -898,19 +898,19 @@ pub mod acoes {
 
 pub fn acompanhar_sistema(janela: &Window, cx: &mut App);
 
-pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()>;
+pub fn iniciar(cx: &mut App, marca: Brand, modo: ColorMode) -> Result<()>;
 
-pub fn migrar(partida: Bounds<Pixels>, pasta: impl Into<ElementId>, cores: [Cor; 3], janela: &mut Window, cx: &mut App);
+pub fn migrar(partida: Bounds<Pixels>, pasta: impl Into<ElementId>, cores: [Color; 3], janela: &mut Window, cx: &mut App);
 
-pub fn tinta(cor: Cor) -> Hsla;
+pub fn tinta(cor: Color) -> Hsla;
 
 pub fn trocar_aspecto(cx: &mut App, aspecto: Aspecto);
 
 pub fn trocar_glifo(cx: &mut App, glifo: Glifo);
 
-pub fn trocar_marca(cx: &mut App, marca: Marca, glifo: Glifo);
+pub fn trocar_marca(cx: &mut App, marca: Brand, glifo: Glifo);
 
-pub fn trocar_modo(cx: &mut App, modo: Modo);
+pub fn trocar_modo(cx: &mut App, modo: ColorMode);
 
 pub fn trocar_movimento(cx: &mut App, movimento: Movimento);
 ```

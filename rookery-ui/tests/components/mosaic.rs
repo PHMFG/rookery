@@ -4,7 +4,7 @@ use gpui::{
     AppContext, Entity, Focusable, InteractiveElement, Modifiers, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
-use rookery_tokens::neutro;
+use rookery_tokens::neutral;
 use rookery_ui::{Acervo, EventoDoMosaico, ItensArrastados, Mosaico, Quadro, Selecao};
 
 use crate::support::{Diario, arvore, lugar, montar, teclar};
@@ -38,7 +38,7 @@ impl Acervo for Quadrados {
         Quadro {
             largura: 1.0,
             altura: 1.0,
-            cor: neutro::N300,
+            cor: neutral::N300,
         }
     }
 

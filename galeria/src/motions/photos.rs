@@ -5,16 +5,16 @@ use gpui::{
     fill, point, px, size,
 };
 use image::{Frame, ImageFormat, RgbaImage};
-use rookery_tokens::{Cor, raio};
+use rookery_tokens::{Color, radius};
 use rookery_ui::{Acervo, Quadro, tinta};
 
-pub(super) const CORES: [Cor; 6] = [
-    Cor::hex(0x3A5F8A),
-    Cor::hex(0x8A5A3A),
-    Cor::hex(0x4F7A4A),
-    Cor::hex(0xB08A3C),
-    Cor::hex(0x6A4A7A),
-    Cor::hex(0x2F6F73),
+pub(super) const CORES: [Color; 6] = [
+    Color::hex(0x3A5F8A),
+    Color::hex(0x8A5A3A),
+    Color::hex(0x4F7A4A),
+    Color::hex(0xB08A3C),
+    Color::hex(0x6A4A7A),
+    Color::hex(0x2F6F73),
 ];
 
 const ALTO: f32 = 0.0;
@@ -22,7 +22,7 @@ const MEIO: f32 = 0.5;
 
 struct Ave {
     nome: &'static str,
-    cor: Cor,
+    cor: Color,
     foco: f32,
     jpeg: &'static [u8],
 }
@@ -31,7 +31,7 @@ macro_rules! ave {
     ($nome:literal, $cor:literal, $foco:expr) => {
         Ave {
             nome: concat!($nome, ".jpg"),
-            cor: Cor::hex($cor),
+            cor: Color::hex($cor),
             foco: $foco,
             jpeg: include_bytes!(concat!("../../fotos/", $nome, ".jpg")),
         }
@@ -137,7 +137,7 @@ impl Foto {
         Self {
             numero,
             altura,
-            raio: raio::CONTROLE,
+            raio: radius::CONTROL,
         }
     }
 
@@ -146,7 +146,7 @@ impl Foto {
         self
     }
 
-    pub fn cor(numero: usize) -> Cor {
+    pub fn cor(numero: usize) -> Color {
         ave(numero).cor
     }
 }
@@ -200,8 +200,8 @@ const PASSARO: [&str; 16] = [
 
 #[derive(IntoElement)]
 pub(super) struct Passaro {
-    pub cor: Cor,
-    pub olho: Cor,
+    pub cor: Color,
+    pub olho: Color,
 }
 
 impl RenderOnce for Passaro {

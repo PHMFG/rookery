@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, App, Bounds, Div, ElementId, Entity, InteractiveElement, IntoElement,
     ParentElement, Pixels, RenderOnce, Size, Styled, Window, canvas, div, px,
 };
-use rookery_tokens::{Cor, curva, espaco, raio, tempo};
+use rookery_tokens::{Color, curve, duration, radius, space};
 
 use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
 use crate::motion::painting::pintar_celulas;
@@ -24,7 +24,7 @@ pub enum Eixo {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Corpo {
     tamanho: Size<Pixels>,
-    cor: Cor,
+    cor: Color,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,14 +36,14 @@ struct Fantasma {
 
 impl Fantasma {
     fn fechamento(&self) -> Deslize {
-        Deslize::novo(tempo::DESLIZE, self.marcha.fim())
+        Deslize::novo(duration::SLIDE, self.marcha.fim())
     }
 
     fn sobra(&self, agora: Instant) -> f32 {
         if agora < self.marcha.fim() {
             1.0
         } else {
-            1.0 - self.fechamento().andado(curva::MOLA, agora)
+            1.0 - self.fechamento().andado(curve::SPRING, agora)
         }
     }
 }
@@ -78,7 +78,7 @@ impl Memoria {
                     self.saindo.push(Fantasma {
                         chave,
                         corpo,
-                        marcha: Marcha::nova(tempo::CONTEUDO, agora),
+                        marcha: Marcha::nova(duration::CONTENT, agora),
                     });
                 }
             }
@@ -123,7 +123,7 @@ pub struct Fila {
     eixo: Eixo,
     vao: f32,
     raio: f32,
-    pecas: Vec<(ElementId, Cor, AnyElement)>,
+    pecas: Vec<(ElementId, Color, AnyElement)>,
 }
 
 impl Fila {
@@ -131,8 +131,8 @@ impl Fila {
         Self {
             id: id.into(),
             eixo,
-            vao: espaco::E4,
-            raio: raio::CELULA,
+            vao: space::S4,
+            raio: radius::CELL,
             pecas: Vec::new(),
         }
     }
@@ -147,7 +147,7 @@ impl Fila {
         self
     }
 
-    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Cor, peca: impl IntoElement) -> Self {
+    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Color, peca: impl IntoElement) -> Self {
         self.pecas
             .push((chave.into(), cor, peca.into_any_element()));
         self
@@ -161,7 +161,7 @@ fn com_folga(peca: Div, eixo: Eixo, folga: f32) -> Div {
     }
 }
 
-fn viva(chave: ElementId, cor: Cor, peca: AnyElement, memoria: &Entity<Memoria>) -> Div {
+fn viva(chave: ElementId, cor: Color, peca: AnyElement, memoria: &Entity<Memoria>) -> Div {
     let memoria = memoria.clone();
     let medir = canvas(
         move |area, _, cx| {
@@ -257,7 +257,7 @@ impl RenderOnce for Fila {
 #[cfg(test)]
 mod testes {
     use gpui::size;
-    use rookery_tokens::neutro;
+    use rookery_tokens::neutral;
 
     use super::*;
 
@@ -270,7 +270,7 @@ mod testes {
         for chave in chaves(nomes) {
             let corpo = Corpo {
                 tamanho: size(px(40.0), px(20.0)),
-                cor: neutro::N300,
+                cor: neutral::N300,
             };
             memoria.corpos.insert(chave, corpo);
         }
@@ -295,10 +295,10 @@ mod testes {
         let sem_b = chaves(&["a", "c"]);
         let ver = |memoria: &mut Memoria, agora| escrita(&memoria.conferir(&sem_b, agora, false));
         assert_eq!(ver(&mut memoria, inicio), ["a", "-b", "c"]);
-        let fechando = inicio + tempo::CONTEUDO + tempo::DESLIZE / 4;
+        let fechando = inicio + duration::CONTENT + duration::SLIDE / 4;
         assert_eq!(ver(&mut memoria, fechando), ["a", "-b", "c"]);
         assert!(memoria.saindo[0].sobra(fechando) < 1.0);
-        let fim = inicio + tempo::CONTEUDO + tempo::DESLIZE * 2;
+        let fim = inicio + duration::CONTENT + duration::SLIDE * 2;
         assert_eq!(ver(&mut memoria, fim), ["a", "c"]);
     }
 

@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, Point, RenderOnce, Styled, Window, canvas, point,
     px, size,
 };
-use rookery_tokens::{Cor, celula, curva, tempo};
+use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::appearance::ComTema;
 use crate::control::parte;
@@ -21,7 +21,7 @@ pub struct Fio {
     id: ElementId,
     saida: Point<Pixels>,
     chegada: Point<Pixels>,
-    cor: Option<Cor>,
+    cor: Option<Color>,
     ao_encostar: Option<AoEncostar>,
 }
 
@@ -36,7 +36,7 @@ impl Fio {
         }
     }
 
-    pub fn cor(mut self, cor: Cor) -> Self {
+    pub fn cor(mut self, cor: Color) -> Self {
         self.cor = Some(cor);
         self
     }
@@ -48,7 +48,7 @@ impl Fio {
 }
 
 fn em_celulas(ponto: Point<Pixels>) -> (i32, i32) {
-    let para = |tamanho: Pixels| (f32::from(tamanho) / celula::MOVIMENTO).floor() as i32;
+    let para = |tamanho: Pixels| (f32::from(tamanho) / cell::MOTION).floor() as i32;
     (para(ponto.x), para(ponto.y))
 }
 
@@ -59,7 +59,7 @@ fn caminho(saida: (i32, i32), chegada: (i32, i32)) -> Vec<(i32, i32)> {
     let mut celulas = Vec::new();
     let mut antes = saida.1;
     for passo in 0..=passos {
-        let parte = andado(curva::S, passo as f32 / passos as f32);
+        let parte = andado(curve::S, passo as f32 / passos as f32);
         let linha = saida.1 + (descida * parte).round() as i32;
         let coluna = saida.0 + sentido * passo;
         let mut atual = antes;
@@ -74,7 +74,7 @@ fn caminho(saida: (i32, i32), chegada: (i32, i32)) -> Vec<(i32, i32)> {
     celulas
 }
 
-fn pintar(origem: Point<Pixels>, celulas: &[(i32, i32)], cor: Cor, janela: &mut Window) {
+fn pintar(origem: Point<Pixels>, celulas: &[(i32, i32)], cor: Color, janela: &mut Window) {
     let (Some(esquerda), Some(topo)) = (
         celulas.iter().map(|celula| celula.0).min(),
         celulas.iter().map(|celula| celula.1).min(),
@@ -91,7 +91,7 @@ fn pintar(origem: Point<Pixels>, celulas: &[(i32, i32)], cor: Cor, janela: &mut 
     for (coluna, linha) in celulas {
         acesas[(linha - topo) as usize * grade.0 + (coluna - esquerda) as usize] = true;
     }
-    let lado = |quantas: f32| px(celula::MOVIMENTO * quantas);
+    let lado = |quantas: f32| px(cell::MOTION * quantas);
     let area = Bounds::new(
         origem + point(lado(esquerda as f32), lado(topo as f32)),
         size(lado(grade.0 as f32), lado(grade.1 as f32)),
@@ -102,17 +102,17 @@ fn pintar(origem: Point<Pixels>, celulas: &[(i32, i32)], cor: Cor, janela: &mut 
 
 impl RenderOnce for Fio {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cor = self.cor.unwrap_or(cx.tema().texto_acento);
+        let cor = self.cor.unwrap_or(cx.tema().accent_text);
         let avisado = janela.use_keyed_state(parte(&self.id, "avisado"), cx, |_, _| false);
         let nasceu = nascimento(self.id, janela, cx);
-        let marcha = nasceu.map(|nasceu| Marcha::nova(tempo::CONTEUDO, nasceu));
+        let marcha = nasceu.map(|nasceu| Marcha::nova(duration::CONTENT, nasceu));
         let celulas = caminho(em_celulas(self.saida), em_celulas(self.chegada));
         let ao_encostar = self.ao_encostar;
         canvas(
             |_, _, _| (),
             move |area, (), janela, cx| {
                 let agora = agora(cx);
-                let andado = marcha.map_or(1.0, |marcha| marcha.andado(curva::S, agora));
+                let andado = marcha.map_or(1.0, |marcha| marcha.andado(curve::S, agora));
                 let prontas = (andado * celulas.len() as f32).round() as usize;
                 pintar(area.origin, &celulas[..prontas], cor, janela);
                 na_batida(marcha.and_then(|marcha| marcha.proxima(agora)), janela, cx);

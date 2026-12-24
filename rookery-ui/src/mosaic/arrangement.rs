@@ -1,15 +1,15 @@
 use gpui::{Bounds, Pixels, point, px, size};
-use rookery_tokens::{altura, espaco, raio};
+use rookery_tokens::{height, radius, space};
 
 use super::Acervo;
 use crate::motion::curve::entre;
 use crate::size;
 use crate::tile_layout::{Disposicao, Lugar};
 
-pub(super) const MARGEM: f64 = espaco::E12 as f64;
-const LINHA: f32 = altura::CONTROLE_GRANDE;
+pub(super) const MARGEM: f64 = space::S12 as f64;
+const LINHA: f32 = height::CONTROL_LARGE;
 const FOTO_NA_LINHA: (f32, f32) = (40.0, 28.0);
-pub(super) const RECUO_DO_NOME: f32 = FOTO_NA_LINHA.0 + espaco::E4 + espaco::E8;
+pub(super) const RECUO_DO_NOME: f32 = FOTO_NA_LINHA.0 + space::S4 + space::S8;
 const QUADRADO: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,7 +43,7 @@ impl Legenda {
     fn altura(self) -> f32 {
         match self {
             Self::Oculta => 0.0,
-            Self::Visivel => espaco::E4 + size::ALTURA_DA_LEGENDA,
+            Self::Visivel => space::S4 + size::ALTURA_DA_LEGENDA,
         }
     }
 }
@@ -76,7 +76,7 @@ impl Arranjo {
         vista: Vista,
         legenda: Legenda,
     ) -> Self {
-        let util = f32::from(largura) - 2.0 * espaco::E12;
+        let util = f32::from(largura) - 2.0 * space::S12;
         let disposicao = match vista {
             Vista::Lista => Disposicao::em_lista(acervo.total(), util, LINHA),
             Vista::Mosaico | Vista::Grade => {
@@ -86,7 +86,7 @@ impl Arranjo {
                     proporcoes,
                     util,
                     coluna_minima,
-                    espaco::E12,
+                    space::S12,
                     legenda.altura(),
                 )
             }
@@ -100,7 +100,7 @@ impl Arranjo {
     }
 
     pub fn largura_da_linha(&self) -> Pixels {
-        self.largura - px(2.0 * espaco::E12)
+        self.largura - px(2.0 * space::S12)
     }
 
     pub fn mostra_selo(&self) -> bool {
@@ -112,8 +112,8 @@ impl Arranjo {
     }
 
     pub fn posto(&self, lugar: &Lugar, proporcao: f32, olhar: Olhar) -> Posto {
-        let topo = (lugar.topo - olhar.rolagem) as f32 + espaco::E12;
-        let origem = olhar.area.origin + point(px(lugar.x + espaco::E12), px(topo));
+        let topo = (lugar.topo - olhar.rolagem) as f32 + space::S12;
+        let origem = olhar.area.origin + point(px(lugar.x + space::S12), px(topo));
         let inteiro = Bounds::new(origem, size(px(lugar.largura), px(lugar.altura)));
         match self.vista {
             Vista::Mosaico | Vista::Grade => {
@@ -124,13 +124,13 @@ impl Arranjo {
                 Posto {
                     foto: inteiro,
                     item: Bounds::new(origem, com_texto),
-                    raio: raio::CONTROLE,
+                    raio: radius::CONTROL,
                 }
             }
             Vista::Lista => Posto {
                 foto: na_linha(inteiro, proporcao),
                 item: inteiro,
-                raio: raio::CELULA,
+                raio: radius::CELL,
             },
         }
     }
@@ -138,12 +138,12 @@ impl Arranjo {
     pub fn lugar_do_texto(&self, posto: &Posto) -> Bounds<Pixels> {
         match self.vista {
             Vista::Mosaico | Vista::Grade => Bounds::new(
-                point(posto.foto.left(), posto.foto.bottom() + px(espaco::E4)),
+                point(posto.foto.left(), posto.foto.bottom() + px(space::S4)),
                 size(posto.foto.size.width, px(size::ALTURA_DA_LEGENDA)),
             ),
             Vista::Lista => Bounds::from_corners(
                 point(posto.item.left() + px(RECUO_DO_NOME), posto.item.top()),
-                point(posto.item.right() - px(espaco::E8), posto.item.bottom()),
+                point(posto.item.right() - px(space::S8), posto.item.bottom()),
             ),
         }
     }
@@ -154,7 +154,7 @@ fn na_linha(linha: Bounds<Pixels>, proporcao: f32) -> Bounds<Pixels> {
     let largura = (alta / proporcao).min(cabe);
     let altura = largura * proporcao;
     let origem = point(
-        linha.left() + px(espaco::E4 + (cabe - largura) / 2.0),
+        linha.left() + px(space::S4 + (cabe - largura) / 2.0),
         linha.center().y - px(altura / 2.0),
     );
     Bounds::new(origem, size(px(largura), px(altura)))

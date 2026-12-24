@@ -4,7 +4,7 @@ use gpui::{
     App, AppContext, AsyncApp, Context, IntoElement, Render, Window, WindowAppearance,
     WindowOptions, WindowingRequest, div,
 };
-use rookery_tokens::{Marca, Modo};
+use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{Aspecto, ComTema, acompanhar_sistema, iniciar, trocar_aspecto, trocar_modo};
 
 const PEDIDO: &str = "--conferir";
@@ -41,9 +41,9 @@ fn conferir() {
 
 fn conferir_quem_nao_escolhe_um_aspecto(cx: &mut App) {
     let do_mac = cx.window_appearance();
-    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     assert_eq!(cx.window_appearance(), do_mac, "iniciar");
-    for modo in [Modo::Escuro, Modo::Claro] {
+    for modo in [ColorMode::Dark, ColorMode::Light] {
         trocar_modo(cx, modo);
         assert_eq!(cx.window_appearance(), do_mac, "trocar_modo com {modo:?}");
     }
@@ -75,16 +75,16 @@ async fn acompanhar(cx: &mut AsyncApp) {
     ] {
         muda_o_sistema(aparencia, cx).await;
         let esperado = match aparencia {
-            WindowAppearance::Dark => Modo::Escuro,
-            _ => Modo::Claro,
+            WindowAppearance::Dark => ColorMode::Dark,
+            _ => ColorMode::Light,
         };
         conferido("o macOS trocou", esperado, cx);
     }
     janela
-        .update(cx, |_, _, cx| trocar_modo(cx, Modo::Escuro))
+        .update(cx, |_, _, cx| trocar_modo(cx, ColorMode::Dark))
         .expect("a janela continua aberta");
     muda_o_sistema(WindowAppearance::Light, cx).await;
-    conferido("o macOS trocou, com o modo fixo", Modo::Escuro, cx);
+    conferido("o macOS trocou, com o modo fixo", ColorMode::Dark, cx);
     janela
         .update(cx, |_, _, cx| trocar_aspecto(cx, Aspecto::DoSistema))
         .expect("a janela continua aberta");
@@ -98,11 +98,11 @@ async fn muda_o_sistema(aparencia: WindowAppearance, cx: &mut AsyncApp) {
     cx.background_executor().timer(ATE_O_MACOS_AVISAR).await;
 }
 
-fn modo(cx: &App) -> Modo {
-    cx.tema().modo
+fn modo(cx: &App) -> ColorMode {
+    cx.tema().mode
 }
 
-fn conferido(quando: &str, esperado: Modo, cx: &mut AsyncApp) {
+fn conferido(quando: &str, esperado: ColorMode, cx: &mut AsyncApp) {
     let atual = cx.update(|cx| modo(cx));
     assert_eq!(atual, esperado, "{quando}");
     println!("{quando}: {atual:?}");

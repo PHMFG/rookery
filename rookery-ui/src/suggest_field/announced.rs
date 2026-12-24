@@ -4,7 +4,7 @@ use gpui::{
     AccessibleAction, Context, Div, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
     Stateful, StatefulInteractiveElement, Styled, div, px,
 };
-use rookery_tokens::altura;
+use rookery_tokens::height;
 
 use super::{CampoComSugestoes, Lista, MARGEM, quantas, topo_da};
 use crate::layer::{Posicao, pousar};
@@ -73,5 +73,5 @@ fn opcao_falada<C: Clone + PartialEq + 'static>(
         .top(px(MARGEM) + topo_da(indice) + lista.alca.offset().y)
         .left(px(MARGEM))
         .right(px(MARGEM))
-        .h(px(altura::CONTROLE))
+        .h(px(height::CONTROL))
 }

@@ -3,7 +3,7 @@ use gpui::{
     App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Toggled, Window, div, px,
 };
-use rookery_tokens::{Cor, altura, raio};
+use rookery_tokens::{Color, height, radius};
 
 use crate::appearance::ComTema;
 use crate::button::AoClicar;
@@ -33,10 +33,10 @@ enum AoAtivar {
 }
 
 struct Cores {
-    icone: Cor,
-    hover: Cor,
-    ativo: Cor,
-    icone_ativo: Cor,
+    icone: Color,
+    hover: Color,
+    ativo: Color,
+    icone_ativo: Color,
 }
 
 impl BotaoDeIcone {
@@ -106,22 +106,22 @@ impl BotaoDeIcone {
         let tema = cx.tema();
         match self.onde {
             Onde::Painel => Cores {
-                icone: tema.texto.forte,
-                hover: tema.fundo.controle,
-                ativo: tema.suave,
-                icone_ativo: tema.texto_acento,
+                icone: tema.text.strong,
+                hover: tema.background.control,
+                ativo: tema.soft,
+                icone_ativo: tema.accent_text,
             },
             Onde::Chassi => Cores {
-                icone: tema.chassi.texto,
-                hover: tema.chassi.hover,
-                ativo: tema.chassi.ativo,
-                icone_ativo: tema.texto_acento,
+                icone: tema.chrome.text,
+                hover: tema.chrome.hover,
+                ativo: tema.chrome.active,
+                icone_ativo: tema.accent_text,
             },
             Onde::Placa => Cores {
-                icone: tema.sobre_acento,
-                hover: tema.acento_hover,
-                ativo: tema.acento_hover,
-                icone_ativo: tema.sobre_acento,
+                icone: tema.on_accent,
+                hover: tema.accent_hover,
+                ativo: tema.accent_hover,
+                icone_ativo: tema.on_accent,
             },
         }
     }
@@ -156,7 +156,7 @@ impl RenderOnce for BotaoDeIcone {
                 bicada: Some(cores.ativo),
             }
         };
-        Peca::nova(self.id, Role::Button, self.nome, raio::CONTROLE)
+        Peca::nova(self.id, Role::Button, self.nome, radius::CONTROL)
             .onde(self.onde)
             .tons(tons)
             .montar(div(), &self.uso, janela, cx)
@@ -170,10 +170,12 @@ impl RenderOnce for BotaoDeIcone {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(altura::CONTROLE))
-            .rounded(px(raio::CONTROLE))
+            .size(px(height::CONTROL))
+            .rounded(px(radius::CONTROL))
             .child(icone.desenhar(cor))
-            .children(brilho.and_then(|brilho| brilho.fagulhas(tema.fundo.inverso, tema.acento)))
+            .children(
+                brilho.and_then(|brilho| brilho.fagulhas(tema.background.inverse, tema.accent)),
+            )
             .when(livre, |peca| {
                 peca.tooltip_show_delay(Dica::espera(cx))
                     .tooltip(self.dica.ao_passar())
