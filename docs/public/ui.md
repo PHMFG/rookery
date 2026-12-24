@@ -70,7 +70,7 @@ fn abrir(aspecto: usize, cx: &mut App) {
 
 - **Sem piscar:** `trocar_aspecto` antes de `open_window` faz a janela já nascer no modo certo.
 - **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Palco`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
-- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
+- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `ColorMode`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
 - **Sem `acompanhar_sistema`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
 - **O que é do macOS:** depois de `trocar_aspecto`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
 - **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `trocar_modo`, ele continua funcionando. Para passar para o `Aspecto`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `trocar_modo` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
@@ -292,7 +292,7 @@ fn parecidas(cidades: &[Cidade], texto: &str) -> Vec<Sugestao<u32>> {
 - **Depois de escolher,** o nome da opção fica no campo. Para juntar várias, chame `trocar_texto("")` ao receber `Escolheu` e mostre as escolhidas em uma `Fila` de `Etiqueta`.
 - **Teclado:** ↑ e ↓ andam na lista, Enter escolhe, Esc fecha só a lista. Sem opção em destaque, Enter confirma o texto escrito.
 
-`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().texto.fraco)`, e `id` serve quando dois textos iguais ficam lado a lado.
+`Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().text.weak)`, e `id` serve quando dois textos iguais ficam lado a lado.
 
 A `Busca` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
 
@@ -922,7 +922,7 @@ impl Render for Album {
 - **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
 - **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
 - **Margem:** dentro do painel da `Moldura`, deixe 16 em volta, como no exemplo. Encostado na borda, o visor deixa pontas nos cantos de baixo, porque o painel é mais redondo que ele.
-- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
+- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.background.inset)`.
 
 # Rolagem e espera
 

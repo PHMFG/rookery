@@ -25,4 +25,4 @@ assert!(azul.contrast(Color::hex(0xffffff)) > 4.5);
 
 # Movimento
 
-`duration` tem as durações, `curve` tem as cinco curvas e `front` diz quantas células tem a faixa em que duas cores se misturam: 4 na peça pequena, 8 no botão e no painel, 16 na janela inteira. Uma `duration::BATIDA` dura 1/30 de segundo, e a célula em movimento tem `cell::MOVIMENTO` de lado. Quem faz a conta é o `rookery-ui`.
+`duration` tem as durações, `curve` tem as cinco curvas e `front` diz quantas células tem a faixa em que duas cores se misturam: 4 na peça pequena, 8 no botão e no painel, 16 na janela inteira. Uma `duration::BEAT` dura 1/30 de segundo, e a célula em movimento tem `cell::MOTION` de lado. Quem faz a conta é o `rookery-ui`.
