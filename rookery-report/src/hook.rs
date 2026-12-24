@@ -78,10 +78,10 @@ mod testes {
     #[test]
     fn caminho_do_mac_de_quem_compilou_nao_aparece() {
         assert_eq!(
-            encurtar("/Users/alguem/projetos/rookery-ui/src/botao.rs"),
+            encurtar("/Users/alguem/projetos/rookery-ui/src/button.rs"),
             "rookery-ui/src/button.rs"
         );
-        assert_eq!(encurtar("src/botao.rs"), "src/botao.rs");
+        assert_eq!(encurtar("src/button.rs"), "src/button.rs");
     }
 
     #[test]

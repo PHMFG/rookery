@@ -7,7 +7,7 @@ use std::process::Command;
 
 use comments::comments;
 
-const IGNORED_FOLDERS: [&str; 3] = ["target", "terceiros", ".git"];
+const IGNORED_FOLDERS: [&str; 3] = ["target", "third-party", ".git"];
 
 pub type Checked<T> = Result<T, Box<dyn Error>>;
 

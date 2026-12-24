@@ -73,7 +73,7 @@ fn forcar_quedas() -> Resultado<()> {
             .current_dir(raiz())
             .env("ROOKERY_QUEDAS", QUEDAS)
             .args(["test", "--release", "--package", "rookery-store"])
-            .args(["--test", "queda", "--", "--nocapture"]),
+            .args(["--test", "crash", "--", "--nocapture"]),
     )
 }
 

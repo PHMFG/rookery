@@ -67,7 +67,7 @@ Os filtros valem para os três. Sem o modelo instalado, a busca por palavras res
 
 O que fica abaixo de `parecido` vai para `menos_parecidos`, para o app esconder até a pessoa pedir. O que fica abaixo de `pouco_parecido` não aparece.
 
-Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example procurar -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
+Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example search -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
 
 `parecidos` acha o que se parece com um item, sem trazer o próprio. `porque` diz se o motivo foi o nome, uma etiqueta, a nota, uma anotação ou o conteúdo.
 

@@ -274,7 +274,7 @@ fn main() {
         return documentation::ilustrar();
     }
     if !std::env::args().any(|argumento| argumento == PEDIDO) {
-        return println!("para ver as peças em imagem: cargo test --test retratos -- {PEDIDO}");
+        return println!("para ver as peças em imagem: cargo test --test portraits -- {PEDIDO}");
     }
     let pasta: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
     std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");

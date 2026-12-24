@@ -64,6 +64,26 @@ impl Biblioteca {
     pub fn mover_anotacao(&mut self, anotacao: AnotacaoId, ponto: Ponto) -> Result<(), Erro>;
     pub fn apagar_anotacao(&mut self, anotacao: AnotacaoId) -> Result<(), Erro>;
 }
+impl Biblioteca {
+    pub fn guardar_dado(&mut self, chave: &str, valor: &[u8]) -> Result<(), Erro>;
+    pub fn apagar_dado(&mut self, chave: &str) -> Result<(), Erro>;
+    pub fn dizer_usos(&mut self, documento: &str, itens: &[ItemId]) -> Result<(), Erro>;
+    pub fn pasta_do_app(&self) -> Result<PathBuf, Erro>;
+}
+impl Biblioteca {
+    pub fn copiar_o_dia(&self) -> Result<Option<PathBuf>, Erro>;
+    pub fn copiar_tudo(&self, destino: &Path, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
+}
+impl Biblioteca {
+    pub fn esvaziar_lixeira(&mut self, prazo: Duration) -> Result<Limpeza, Erro>;
+}
+impl Biblioteca {
+    pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro>;
+    pub fn juntar(&mut self, fica: ItemId, repetidos: &[ItemId]) -> Result<(), Erro>;
+}
+impl Biblioteca {
+    pub fn com_efeito(mut self, efeito: Efeito) -> Self;
+}
 pub struct Biblioteca { .. }
 impl Biblioteca {
     pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro>;
@@ -77,22 +97,6 @@ impl Biblioteca {
     pub fn trazer_da_lixeira(&mut self, itens: &[ItemId]) -> Result<(), Erro>;
     pub fn original(&self, item: ItemId) -> Result<PathBuf, Erro>;
     pub const fn id(&self) -> BibliotecaId;
-}
-impl Biblioteca {
-    pub fn copiar_o_dia(&self) -> Result<Option<PathBuf>, Erro>;
-    pub fn copiar_tudo(&self, destino: &Path, progresso: Progresso<'_>) -> Result<Copiado, Erro>;
-}
-impl Biblioteca {
-    pub fn guardar_dado(&mut self, chave: &str, valor: &[u8]) -> Result<(), Erro>;
-    pub fn apagar_dado(&mut self, chave: &str) -> Result<(), Erro>;
-    pub fn dizer_usos(&mut self, documento: &str, itens: &[ItemId]) -> Result<(), Erro>;
-    pub fn pasta_do_app(&self) -> Result<PathBuf, Erro>;
-}
-impl Biblioteca {
-    pub fn com_efeito(mut self, efeito: Efeito) -> Self;
-}
-impl Biblioteca {
-    pub fn esvaziar_lixeira(&mut self, prazo: Duration) -> Result<Limpeza, Erro>;
 }
 impl Biblioteca {
     pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro>;
@@ -117,10 +121,6 @@ impl Biblioteca {
 impl Biblioteca {
     pub fn refazer_miniaturas(&mut self, quais: Quais, progresso: Progresso<'_>) -> Result<usize, Erro>;
     pub fn refazer_busca(&mut self) -> Result<usize, Erro>;
-}
-impl Biblioteca {
-    pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro>;
-    pub fn juntar(&mut self, fica: ItemId, repetidos: &[ItemId]) -> Result<(), Erro>;
 }
 impl Biblioteca {
     pub fn desfazer(&mut self) -> Result<Gesto, Erro>;
@@ -366,6 +366,13 @@ impl Leitor {
 impl Leitor {
     pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro>;
 }
+impl Leitor {
+    pub fn repetidos(&self) -> Result<Vec<Repetidos>, Erro>;
+}
+impl Leitor {
+    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
+    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
+}
 pub struct Leitor { .. }
 impl Leitor {
     pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro>;
@@ -392,13 +399,6 @@ impl Leitor {
     pub fn historico(&self, limite: usize) -> Result<Vec<Operacao>, Erro>;
     pub fn mudancas_desde(&self, numero: u64) -> Result<Vec<Mudanca>, Erro>;
     pub fn ultima_mudanca(&self) -> Result<u64, Erro>;
-}
-impl Leitor {
-    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro>;
-    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro>;
-}
-impl Leitor {
-    pub fn repetidos(&self) -> Result<Vec<Repetidos>, Erro>;
 }
 impl Leitor {
     pub fn resumo(&self) -> Result<Resumo, Erro>;

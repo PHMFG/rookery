@@ -22,7 +22,7 @@ fn main() {
     if std::env::args().any(|argumento| argumento == PEDIDO) {
         return conferir();
     }
-    println!("para conferir o tema do sistema: cargo test -p galeria --test tema -- {PEDIDO}");
+    println!("para conferir o tema do sistema: cargo test -p galeria --test theme -- {PEDIDO}");
 }
 
 fn conferir() {

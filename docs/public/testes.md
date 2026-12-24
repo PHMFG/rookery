@@ -395,7 +395,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 ```
 
 ```bash
-cargo run -p rookery --example foto -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
+cargo run -p rookery --example photo -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
 ```
 
 `Movimento::Reduzido` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `trocar_movimento` depois de `iniciar`.

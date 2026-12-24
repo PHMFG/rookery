@@ -883,7 +883,6 @@ pub enum Vista {
 }
 
 pub mod acoes {
-    pub struct Procurar;
     pub struct Colar;
     pub struct Copiar;
     pub struct Desfazer;
@@ -894,6 +893,7 @@ pub mod acoes {
     pub struct Confirmar;
     pub struct Fechar;
     pub struct Voltar;
+    pub struct Procurar;
 }
 
 pub fn acompanhar_sistema(janela: &Window, cx: &mut App);

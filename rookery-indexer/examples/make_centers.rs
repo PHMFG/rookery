@@ -10,9 +10,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut argumentos = std::env::args_os().skip(1).map(PathBuf::from);
     let modelo = Modelo::sem_centros(&argumentos.next().ok_or(AJUDA)?)?;
     let imagens = argumentos.next().ok_or(AJUDA)?;
-    let pasta = Path::new(env!("CARGO_MANIFEST_DIR")).join("centros");
-    let frases = fs::read_to_string(pasta.join("frases.txt"))?;
-    let textos = fs::read_to_string(pasta.join("textos.txt"))?;
+    let pasta = Path::new(env!("CARGO_MANIFEST_DIR")).join("centers");
+    let frases = fs::read_to_string(pasta.join("phrases.txt"))?;
+    let textos = fs::read_to_string(pasta.join("texts.txt"))?;
     let frases = frases
         .lines()
         .map(|frase| modelo.ler_frase(frase))
@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .flat_map(|vetores| centro(vetores))
         .flat_map(f32::to_le_bytes)
         .collect();
-    fs::write(pasta.join("centros.bin"), centros)?;
+    fs::write(pasta.join("centers.bin"), centros)?;
     Ok(())
 }
 

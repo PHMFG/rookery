@@ -18,7 +18,7 @@ const CAPA: &str = "docs/brand/capa.png";
 const LETRAS: [(&str, &str); 3] = [
     ("rookery-ui/fonts", "Sora-Regular.ttf"),
     ("rookery-ui/fonts", "Sora-SemiBold.ttf"),
-    ("terceiros", "LICENSE-sora.txt"),
+    ("third-party", "LICENSE-sora.txt"),
 ];
 const DO_TEMA: [&str; 3] = ["estilo.css", "movimento.js", "site.js"];
 const SEM_USO: [&str; 10] = [

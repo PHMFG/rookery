@@ -59,7 +59,6 @@ pub enum Erro {
 }
 impl fmt::Display for Erro {}
 
-impl From<rusqlite::Error> for Falha {}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Falha {
     SemModelo,
@@ -71,6 +70,7 @@ pub enum Falha {
 }
 impl fmt::Display for Falha {}
 impl From<Error> for Falha {}
+impl From<rusqlite::Error> for Falha {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Identidade([u8; 16]);

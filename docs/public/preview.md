@@ -36,4 +36,4 @@ A biblioteca já usa este pacote para as miniaturas, e o indexador, para ler o q
 
 Esses entram na biblioteca do mesmo jeito e são achados pelo nome, pela etiqueta e pela nota.
 
-Para ver uma prévia: `cargo run --release -p rookery-preview --example desenhar -- PASTA_DE_SAIDA ARQUIVOS`.
+Para ver uma prévia: `cargo run --release -p rookery-preview --example draw -- PASTA_DE_SAIDA ARQUIVOS`.

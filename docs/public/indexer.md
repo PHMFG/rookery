@@ -76,8 +76,8 @@ O programa chama um `Leitor`, com `ler_frase`, `ler_texto` e `ler_imagem`. `Mode
 
 EmbeddingGemma 2, do Google, em dois arquivos na mesma pasta: `model.safetensors` e `tokenizer.json`. Nada é baixado sozinho.
 
-De cada vetor sai a parte que é comum a tudo, medida uma vez com frases, textos e imagens variados. Sem isso, um nome sem sentido como `arquivo_1` parecia combinar com qualquer busca, e um texto sempre passava na frente de uma foto. A média fica em `centros/centros.bin`. Para refazer com outro modelo: `cargo run --release -p rookery-indexer --example centrar -- PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS`, que usa `Modelo::sem_centros` e `Vetor::unitario`.
+De cada vetor sai a parte que é comum a tudo, medida uma vez com frases, textos e imagens variados. Sem isso, um nome sem sentido como `arquivo_1` parecia combinar com qualquer busca, e um texto sempre passava na frente de uma foto. A média fica em `centers/centers.bin`. Para refazer com outro modelo: `cargo run --release -p rookery-indexer --example make_centers -- PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS`, que usa `Modelo::sem_centros` e `Vetor::unitario`.
 
 Cada vetor tem 768 números de um byte. Os 256 primeiros ficam na memória e escolhem 500 candidatos. Os 768 decidem a ordem.
 
-Para medir no seu Mac: `cargo run --release -p rookery-indexer --example medir -- PASTA_DO_MODELO PASTA_DE_IMAGENS`, depois de `cargo build --release -p rookery-indexer`.
+Para medir no seu Mac: `cargo run --release -p rookery-indexer --example measure -- PASTA_DO_MODELO PASTA_DE_IMAGENS`, depois de `cargo build --release -p rookery-indexer`.

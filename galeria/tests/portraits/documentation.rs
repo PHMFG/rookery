@@ -12,7 +12,7 @@ use crate::{
     com_selos, com_sugestoes, fotografar, fotografar_depois, image_viewer, strips,
 };
 
-const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/publica/imagens");
+const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/public/images");
 const COLUNA_DO_TEXTO: f32 = 672.0;
 const SOBRA: f32 = 1600.0;
 const MARGEM_EMBAIXO: u32 = 24;
