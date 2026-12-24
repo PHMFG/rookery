@@ -7407,6 +7407,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
+name = "workspace-checks"
+version = "0.2.0"
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7455,6 +7459,7 @@ dependencies = [
  "rookery-tokens",
  "rookery-update",
  "tempfile",
+ "workspace-checks",
 ]
 
 [[package]]

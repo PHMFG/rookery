@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use crate::{Resultado, listar_rust, raiz};
+use workspace_checks::rust_files;
+
+use crate::{Resultado, raiz};
 
 const PREFIXO: &str = "rookery-";
 const DEPENDENCIAS: &str = "docs/DEPENDENCIAS.md";
@@ -44,10 +46,8 @@ pub fn exigir() -> Resultado<()> {
 
 fn funcoes_do_pacote(pacote: &Path) -> Resultado<BTreeSet<String>> {
     let publicos = publicados(&fs::read_to_string(pacote.join("src/lib.rs"))?);
-    let mut arquivos = Vec::new();
-    listar_rust(&pacote.join("src"), &mut arquivos)?;
     let mut funcoes = BTreeSet::new();
-    for arquivo in arquivos {
+    for arquivo in rust_files(&pacote.join("src"))? {
         funcoes.extend(funcoes_publicas(&fs::read_to_string(arquivo)?, &publicos));
     }
     Ok(funcoes)

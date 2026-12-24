@@ -13,6 +13,7 @@ imagesize.workspace = true
 minisign.workspace = true
 rookery-tokens.workspace = true
 rookery-update.workspace = true
+workspace-checks.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
