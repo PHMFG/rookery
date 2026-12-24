@@ -37,6 +37,10 @@ impl Preparo {
         visivel.start - tela * acima..visivel.end + tela * abaixo
     }
 
+    pub fn rolando(&self, agora: Instant) -> bool {
+        self.sentido(agora).is_some()
+    }
+
     fn sentido(&self, agora: Instant) -> Option<Sentido> {
         self.rolou
             .filter(|(_, quando)| agora.saturating_duration_since(*quando) < REPOUSO)

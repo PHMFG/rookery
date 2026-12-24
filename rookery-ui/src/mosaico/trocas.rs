@@ -57,12 +57,14 @@ impl Mosaico {
 
     fn receber(&mut self, acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) {
         self.acervo = acervo;
+        self.lista += 1;
         self.arranjo = None;
         self.ancora = None;
         self.espera = None;
         self.laco = None;
         self.apertado = None;
         self.primeiro_visivel = None;
+        self.em_destaque = None;
         self.vistos.clear();
         self.chegadas.esquecer();
         self.pousos.clear();

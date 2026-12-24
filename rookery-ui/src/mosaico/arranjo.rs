@@ -98,6 +98,10 @@ impl Arranjo {
         }
     }
 
+    pub fn mostra_selo(&self) -> bool {
+        self.vista != Vista::Lista
+    }
+
     pub fn tem_texto(&self) -> bool {
         self.vista == Vista::Lista || self.legenda == Legenda::Visivel
     }

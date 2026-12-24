@@ -1,6 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, KeyboardButton,
+    AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, IntoElement, KeyboardButton,
     MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, px,
 };
@@ -85,20 +85,45 @@ fn pede_para_abrir(clique: &ClickEvent) -> bool {
     }
 }
 
-fn selo(texto_do_selo: SharedString, cx: &App) -> impl IntoElement {
+pub(crate) fn selo(dizer: impl IntoElement, cx: &App) -> Div {
     let tema = cx.tema();
     com_estilo(div(), texto::ROTULO_PEQUENO)
-        .absolute()
-        .right(px(espaco::E8))
-        .bottom(px(espaco::E8))
         .flex()
+        .flex_none()
         .items_center()
         .h(px(altura::CHIP))
-        .px(px(espaco::E4))
+        .px(px(espaco::E8))
         .rounded(px(raio::CELULA))
         .bg(tinta(tema.selo.fundo))
         .text_color(tinta(tema.selo.texto))
-        .child(texto_do_selo)
+        .child(dizer)
+}
+
+pub(crate) fn barra_de_acoes(cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(espaco::E2))
+        .p(px(espaco::E2))
+        .rounded(px(raio::CONTROLE))
+        .bg(tinta(cx.tema().fundo.flutuante))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+pub(crate) fn canto_de_cima(selo: Option<AnyElement>, acoes: Option<AnyElement>) -> Div {
+    let depois_da_marca = 2.0 * medida::RECUO_DO_CANTO + altura::CHIP;
+    div()
+        .absolute()
+        .top(px(medida::RECUO_DO_CANTO))
+        .right(px(medida::RECUO_DO_CANTO))
+        .left(px(depois_da_marca))
+        .flex()
+        .flex_wrap_reverse()
+        .justify_end()
+        .items_end()
+        .gap(px(espaco::E4))
+        .children(acoes)
+        .children(selo)
 }
 
 impl RenderOnce for CartaoDeItem {
@@ -117,25 +142,20 @@ impl RenderOnce for CartaoDeItem {
             .w_full()
             .rounded(px(raio::CONTROLE))
             .child(self.foto)
-            .children(self.selo.map(|texto| selo(texto, cx)))
             .child(EscolhaDoCartao::nova(parte(&self.id, "escolha"), ativo))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(espaco::E4))
-                    .right(px(espaco::E4))
-                    .flex()
-                    .gap(px(espaco::E2))
-                    .when(!com_teclado, |acoes| {
-                        acoes
-                            .invisible()
-                            .group_hover(GRUPO, |acoes| acoes.visible())
-                    })
-                    .rounded(px(raio::CONTROLE))
-                    .bg(tinta(tema.fundo.flutuante))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .children(self.acoes),
-            );
+            .child(canto_de_cima(
+                self.selo.map(|texto| selo(texto, cx).into_any_element()),
+                (!self.acoes.is_empty()).then(|| {
+                    barra_de_acoes(cx)
+                        .when(!com_teclado, |acoes| {
+                            acoes
+                                .invisible()
+                                .group_hover(GRUPO, |acoes| acoes.visible())
+                        })
+                        .children(self.acoes)
+                        .into_any_element()
+                }),
+            ));
         let legenda = com_estilo(div(), texto::ROTULO_PEQUENO)
             .flex()
             .gap(px(espaco::E8))

@@ -24,6 +24,7 @@ pub trait Acervo: Send + Sync + 'static {
     fn miniatura(&self, indice: usize) -> Option<Vec<u8>>;
     fn nome(&self, indice: usize) -> String { .. }
     fn formato(&self, _indice: usize) -> String { .. }
+    fn selo(&self, _indice: usize) -> Option<String> { .. }
 }
 
 #[derive(IntoElement)]
@@ -521,6 +522,9 @@ impl Moldura {
     pub fn ao_recolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
 
+impl Mosaico {
+    pub fn com_acoes(mut self, acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static) -> Self;
+}
 pub struct Mosaico { .. }
 impl EventEmitter<EventoDoMosaico> for Mosaico {}
 impl Focusable for Mosaico {}

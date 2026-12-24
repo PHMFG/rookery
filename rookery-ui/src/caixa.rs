@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px,
     size,
 };
-use rookery_tokens::{altura, celula, curva, espaco, frente, raio, tempo, traco};
+use rookery_tokens::{altura, celula, curva, frente, raio, tempo, traco};
 
 use crate::aparencia::{ComTema, glifo};
 use crate::interruptor::Marcacao;
@@ -123,7 +123,7 @@ impl EscolhaDoCartao {
 }
 
 pub(crate) fn pintar_escolha(foto: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {
-    let recuo = px(espaco::E8);
+    let recuo = px(medida::RECUO_DO_CANTO);
     let lado = px(altura::CHIP);
     let caixa = Bounds::new(foto.origin + point(recuo, recuo), size(lado, lado));
     pintar_anel(foto, raio::CONTROLE, andado, janela, cx);
