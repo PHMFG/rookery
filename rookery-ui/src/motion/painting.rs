@@ -7,7 +7,7 @@ use gpui::{
 use rookery_tokens::{Color, cell, front};
 
 use crate::appearance::to_hsla;
-use crate::motion::bands::{Band, GridCell, merge_into_window};
+use crate::motion::bands::{Band, GridCell, merge_cells_within};
 use crate::motion::clip::Clip;
 use crate::motion::outline::{Departure, Outline};
 
@@ -65,7 +65,7 @@ pub(crate) fn clip(
     mut paint: impl FnMut(&mut Window),
 ) {
     let (columns, rows) = visible_range(area, grid_of(area), window);
-    for band in merge_into_window(columns, rows, lit) {
+    for band in merge_cells_within(columns, rows, lit) {
         let mask = ContentMask {
             bounds: band_bounds(band, area),
         };
@@ -75,7 +75,7 @@ pub(crate) fn clip(
 
 pub(crate) fn cells_only(area: Bounds<Pixels>, lit: impl Fn(GridCell) -> bool) -> Clip {
     let (columns, rows) = grid_of(area);
-    let bands = merge_into_window(0..columns, 0..rows, lit);
+    let bands = merge_cells_within(0..columns, 0..rows, lit);
     Clip::from_parts(bands.into_iter().map(|band| band_bounds(band, area)))
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn paint_cells(
 ) {
     let (columns, rows) = visible_range(area, grid_of(area), window);
     let full = fill(area, to_hsla(color)).corner_radii(px(radius));
-    for band in merge_into_window(columns, rows, lit) {
+    for band in merge_cells_within(columns, rows, lit) {
         let place = band_bounds(band, area);
         if touches_corner(place, area, px(radius)) {
             let mask = ContentMask { bounds: place };

@@ -40,7 +40,7 @@ pub struct Dialog {
     focus: FocusHandle,
     confirm_focus: FocusHandle,
     cancel_focus: FocusHandle,
-    is_open: Option<OpenState>,
+    open_state: Option<OpenState>,
 }
 
 impl EventEmitter<DialogAnswer> for Dialog {}
@@ -68,7 +68,7 @@ impl Dialog {
             focus: cx.focus_handle(),
             confirm_focus: cx.focus_handle().tab_stop(true),
             cancel_focus: cx.focus_handle().tab_stop(true),
-            is_open: None,
+            open_state: None,
         }
     }
 
@@ -88,12 +88,12 @@ impl Dialog {
     }
 
     pub fn is_open(&self) -> bool {
-        self.is_open.is_some()
+        self.open_state.is_some()
     }
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_open.is_none() {
-            self.is_open = Some(OpenState {
+        if self.open_state.is_none() {
+            self.open_state = Some(OpenState {
                 before: window.focused(cx),
                 unfold: Unfold::from_pointer(window, cx),
             });
@@ -103,10 +103,10 @@ impl Dialog {
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(is_open) = self.is_open.take() else {
+        let Some(open) = self.open_state.take() else {
             return;
         };
-        match is_open.before {
+        match open.before {
             Some(before) => before.focus(window, cx),
             None => window.blur(cx),
         }
@@ -184,9 +184,9 @@ impl Dialog {
     fn panel(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let unfold = self
-            .is_open
+            .open_state
             .as_ref()
-            .map_or(Unfold::ready(), |is_open| is_open.unfold);
+            .map_or(Unfold::ready(), |open| open.unfold);
         unfold.follow(PARTS, window, cx);
         let now = now(cx);
         let arrived = |part| unfold.row_arrival(part, now);

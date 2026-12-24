@@ -237,14 +237,14 @@ impl Mosaic {
 
     pub fn set_column_width(&mut self, min_width: f32, cx: &mut Context<Self>) {
         self.min_column = min_width.clamp(MIN_COLUMN, MAX_COLUMN);
-        self.redo(cx);
+        self.rebuild_layout(cx);
     }
 
     pub fn column_width(&self) -> f32 {
         self.min_column
     }
 
-    fn redo(&mut self, cx: &mut Context<Self>) {
+    fn rebuild_layout(&mut self, cx: &mut Context<Self>) {
         self.set_anchor();
         self.arrangement = None;
         cx.notify();
@@ -273,14 +273,14 @@ impl Mosaic {
             self.view = view;
             self.set_anchor();
             self.form(Rc::new(Some), Duration::ZERO, cx);
-            self.redo(cx);
+            self.rebuild_layout(cx);
         }
     }
 
     pub fn show_captions(&mut self, caption: Captions, cx: &mut Context<Self>) {
         if caption != self.caption {
             self.caption = caption;
-            self.redo(cx);
+            self.rebuild_layout(cx);
         }
     }
 
@@ -598,7 +598,7 @@ impl Mosaic {
         let arrival = self
             .transition
             .as_ref()
-            .map_or(1.0, |transition| transition.text(turn, now));
+            .map_or(1.0, |transition| transition.text_opacity(turn, now));
         let width = arrangement.row_width();
         let data = self.data(index, width, window.is_a11y_active());
         let text = (arrangement.has_text() && arrival > 0.0).then(|| {
@@ -725,7 +725,7 @@ impl Render for Mosaic {
             .absolute()
             .inset_0()
             .top(px(tucked))
-            .child(screen(mosaic.clone(), to_announce));
+            .child(mosaic_canvas(mosaic.clone(), to_announce));
         let area = self
             .with_drag(area, cx)
             .flex()
@@ -746,16 +746,17 @@ impl Render for Mosaic {
     }
 }
 
-fn screen(mosaic: Entity<Mosaic>, announced: AnnouncedList) -> impl IntoElement {
+fn mosaic_canvas(mosaic: Entity<Mosaic>, announced: AnnouncedList) -> impl IntoElement {
     let (to_paint, to_announce) = (mosaic.clone(), Rc::clone(&announced));
     canvas(
         move |area, window, cx| {
-            let screen = mosaic.update(cx, |mosaic, cx| mosaic.prepare_frame(area, window, cx));
-            let current = announce(&mosaic, &screen.paintings, &to_announce, window, cx);
-            (screen, current)
+            let paint_frame =
+                mosaic.update(cx, |mosaic, cx| mosaic.prepare_frame(area, window, cx));
+            let current = announce(&mosaic, &paint_frame.paintings, &to_announce, window, cx);
+            (paint_frame, current)
         },
-        move |_, (screen, current), window, cx| {
-            paint(&to_paint, screen, window, cx);
+        move |_, (paint_frame, current), window, cx| {
+            paint(&to_paint, paint_frame, window, cx);
             if let Some(mut current) = current {
                 current.paint(window, cx);
             }
@@ -782,7 +783,7 @@ fn request_frames(mosaic: &Entity<Mosaic>, window: &mut Window, cx: &App) {
     }
 }
 
-fn paint(mosaic: &Entity<Mosaic>, screen: PaintFrame, window: &mut Window, cx: &mut App) {
+fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, cx: &mut App) {
     let (now, gray) = (now(cx), cx.theme().background.control);
     let mosaic = mosaic.read(cx);
     let (view, in_columns) = (mosaic.view, mosaic.in_columns());
@@ -792,7 +793,7 @@ fn paint(mosaic: &Entity<Mosaic>, screen: PaintFrame, window: &mut Window, cx: &
             return;
         }
     }
-    for mut painting in screen.paintings {
+    for mut painting in paint_frame.paintings {
         if in_columns && painting.text.is_some() {
             underline_row(painting.slot.item, window, cx);
         }
@@ -804,7 +805,7 @@ fn paint(mosaic: &Entity<Mosaic>, screen: PaintFrame, window: &mut Window, cx: &
             overlay.paint(window, cx);
         }
     }
-    if let Some(frame) = screen.marquee {
+    if let Some(frame) = paint_frame.marquee {
         paint_marquee(frame, window, cx);
     }
 }

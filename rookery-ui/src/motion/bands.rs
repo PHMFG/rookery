@@ -15,11 +15,11 @@ pub(crate) struct Band {
 }
 
 #[cfg(test)]
-fn add_range((columns, rows): (usize, usize), lit: impl Fn(GridCell) -> bool) -> Vec<Band> {
-    merge_into_window(0..columns, 0..rows, lit)
+fn merge_cells((columns, rows): (usize, usize), lit: impl Fn(GridCell) -> bool) -> Vec<Band> {
+    merge_cells_within(0..columns, 0..rows, lit)
 }
 
-pub(crate) fn merge_into_window(
+pub(crate) fn merge_cells_within(
     columns: Range<usize>,
     rows: Range<usize>,
     lit: impl Fn(GridCell) -> bool,
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn a_full_area_becomes_a_single_rectangle() {
         assert_eq!(
-            add_range((320, 200), |_| true),
+            merge_cells((320, 200), |_| true),
             [Band {
                 column: 0,
                 row: 0,
@@ -102,7 +102,7 @@ mod tests {
                 rows: 200
             }]
         );
-        assert!(add_range((320, 200), |_| false).is_empty());
+        assert!(merge_cells((320, 200), |_| false).is_empty());
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
             |cell| (cell.column * 7 + cell.row * 5) % 11 < 6,
         ];
         for lit in drawings {
-            let bands = add_range((13, 9), lit);
+            let bands = merge_cells((13, 9), lit);
             for row in 0..9 {
                 for column in 0..13 {
                     let cell = GridCell { column, row };
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn half_a_plain_area_does_not_multiply_the_rectangles() {
-        let bands = add_range((320, 200), |cell| cell.row < 100);
+        let bands = merge_cells((320, 200), |cell| cell.row < 100);
         assert_eq!(bands.len(), 1);
     }
 }

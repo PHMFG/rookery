@@ -33,7 +33,7 @@ pub(crate) struct Unfold {
 pub(crate) struct Dissolve {
     pub area: Bounds<Pixels>,
     point: Point<Pixels>,
-    opened: f32,
+    open_radius: f32,
     extent: f32,
     shadow: f32,
     timeline: Timeline,
@@ -117,12 +117,12 @@ impl Unfold {
     fn dissolve(&self, area: Bounds<Pixels>, now: Instant) -> Dissolve {
         let point = self.point_at(area);
         let progress = self.progress(now);
-        let opened = progress * path_to_end(area, point);
+        let open_radius = progress * path_to_end(area, point);
         Dissolve {
             area,
             point,
-            opened,
-            extent: opened,
+            open_radius,
+            extent: open_radius,
             shadow: progress * progress,
             timeline: Timeline::new(duration::RESPONSE, now),
         }
@@ -184,13 +184,13 @@ impl Unfold {
 
 impl Dissolve {
     pub fn with_other(self, area: Bounds<Pixels>) -> (Self, Self) {
-        let opened = path_to_end(area, self.point);
-        let extent = self.extent.max(opened);
+        let open_radius = path_to_end(area, self.point);
+        let extent = self.extent.max(open_radius);
         (
             Self { extent, ..self },
             Self {
                 area,
-                opened,
+                open_radius,
                 extent,
                 ..self
             },
@@ -206,7 +206,7 @@ impl Dissolve {
         let (column, row) = to_cells(self.area, self.point);
         let origin = Origin::Point { column, row };
         let missing = 1.0 - self.timeline.progress(curve::EASE_OUT, now);
-        let limit = self.opened.min(self.extent * missing);
+        let limit = self.open_radius.min(self.extent * missing);
         let clamp_to_sheet = move |cell: usize, total: usize| {
             cell.saturating_sub(around).min(total.saturating_sub(1))
         };
@@ -319,7 +319,7 @@ mod tests {
 
     use super::*;
 
-    fn opened(since: Instant) -> Unfold {
+    fn opening_since(since: Instant) -> Unfold {
         Unfold {
             anchor: None,
             since: Some(since),
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn the_second_line_comes_after_the_first() {
         let start = Instant::now();
-        let unfold = opened(start);
+        let unfold = opening_since(start);
         let at = |index, ms| unfold.row_arrival(index, start + Duration::from_millis(ms));
         assert_eq!(at(0, 100), 0.0);
         assert!(at(0, 160) > at(1, 160) && at(1, 160) == 0.0);
@@ -342,8 +342,8 @@ mod tests {
         let now = Instant::now();
         assert_eq!(Unfold::ready().row_arrival(3, now), 1.0);
         assert!(Unfold::ready().finished(now));
-        assert!(!opened(now).finished(now));
-        assert!(opened(now).finished(now + duration::SWAP));
+        assert!(!opening_since(now).finished(now));
+        assert!(opening_since(now).finished(now + duration::SWAP));
     }
 
     #[test]
@@ -401,7 +401,7 @@ mod tests {
     #[test]
     fn closing_midway_through_the_opening_does_not_show_what_had_not_opened_yet() {
         let start = Instant::now();
-        let unfold = opened(start);
+        let unfold = opening_since(start);
         let area = sheet(20.0);
         let now = start + duration::BEAT;
         let point = to_cells(area, area.origin);

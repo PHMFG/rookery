@@ -117,7 +117,7 @@ struct Dive {
 }
 
 impl Dive {
-    fn is_open(&self, now: Instant) -> f32 {
+    fn openness(&self, now: Instant) -> f32 {
         let end = match self.heading {
             Heading::Opening => 1.0,
             Heading::Closing => 0.0,
@@ -129,13 +129,13 @@ impl Dive {
 
     fn place(&self, screen: Size<Pixels>, now: Instant) -> (Bounds<Pixels>, f32) {
         let (from, to) = (self.photo.origin, open_bounds(screen, self.photo.ratio));
-        let is_open = self.is_open(now);
+        let openness = self.openness(now);
         let axis = |from: Pixels, to: Pixels| {
             let (from, to) = (f32::from(from), f32::from(to));
-            px(if is_open >= 0.0 {
-                between(from, to, is_open)
+            px(if openness >= 0.0 {
+                between(from, to, openness)
             } else {
-                between(to, from, 1.0 - is_open)
+                between(to, from, 1.0 - openness)
             })
         };
         let place = Bounds::new(
@@ -145,7 +145,7 @@ impl Dive {
                 axis(from.size.height, to.size.height).max(px(1.0)),
             ),
         );
-        let radius = radius::CONTROL + (radius::PANEL - radius::CONTROL) * is_open.clamp(0.0, 1.0);
+        let radius = radius::CONTROL + (radius::PANEL - radius::CONTROL) * openness.clamp(0.0, 1.0);
         (place, radius)
     }
 
@@ -213,7 +213,7 @@ impl Preview {
         }
         let (now, still) = (now(cx), still(cx));
         self.dive = self.dive.take().filter(|_| !still).map(|dive| {
-            let departure = dive.is_open(now);
+            let departure = dive.openness(now);
             Dive {
                 heading: Heading::Closing,
                 departure,
@@ -336,7 +336,7 @@ mod tests {
         let middle = start + Duration::from_millis(100);
         let returning = Dive {
             heading: Heading::Closing,
-            departure: midway.is_open(middle),
+            departure: midway.openness(middle),
             slide: Some(Slide::new(duration::SLIDE, middle)),
             photo: midway.photo.clone(),
         };

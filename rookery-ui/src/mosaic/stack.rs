@@ -29,7 +29,7 @@ pub(super) struct DraggedCard {
 
 pub(super) struct Stack {
     pub cards: Vec<DraggedCard>,
-    pub count: SharedString,
+    pub total: SharedString,
     pub since: Option<Instant>,
 }
 
@@ -58,7 +58,7 @@ impl Stack {
             .collect()
     }
 
-    fn count(&self, now: Instant) -> f32 {
+    fn count_opacity(&self, now: Instant) -> f32 {
         self.since.map_or(1.0, |since| {
             Slide::new(duration::TEXT, since + ARRIVAL).progress(curve::EASE_OUT, now)
         })
@@ -68,8 +68,8 @@ impl Stack {
 impl Render for Stack {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = now(cx);
-        let count = self.count(now);
-        if count < 1.0 {
+        let count_opacity = self.count_opacity(now);
+        if count_opacity < 1.0 {
             on_next_frame(window);
         }
         let mouse = window.mouse_position();
@@ -87,14 +87,16 @@ impl Render for Stack {
                 }
             },
         );
-        let tag = bubble(self.count.clone(), None, Unfold::ready(), cx);
+        let tag = bubble(self.total.clone(), None, Unfold::ready(), cx);
         let several = self.cards.len() > 1;
         let gap = px(STEP);
         div()
             .child(stack.absolute().size_full())
-            .children((several && count > 0.0).then(|| {
+            .children((several && count_opacity > 0.0).then(|| {
                 let origin = mouse + point(gap * 2.0, gap * 2.0);
-                gpui::anchored().position(origin).child(fade_in(tag, count))
+                gpui::anchored()
+                    .position(origin)
+                    .child(fade_in(tag, count_opacity))
             }))
     }
 }
@@ -115,7 +117,7 @@ mod tests {
                     image: None,
                 })
                 .collect(),
-            count: "3 itens".into(),
+            total: "3 itens".into(),
             since,
         }
     }
@@ -130,8 +132,8 @@ mod tests {
         assert_eq!(end[0].origin, point(px(58.0), px(68.0)));
         assert_eq!(end[2].origin, point(px(74.0), px(84.0)));
         assert_eq!(end[0].size, size(px(96.0), px(48.0)));
-        assert_eq!(stack.count(start + Duration::from_millis(500)), 0.0);
-        assert_eq!(stack.count(start + Duration::from_millis(800)), 1.0);
+        assert_eq!(stack.count_opacity(start + Duration::from_millis(500)), 0.0);
+        assert_eq!(stack.count_opacity(start + Duration::from_millis(800)), 1.0);
     }
 
     #[test]

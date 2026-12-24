@@ -70,7 +70,7 @@ impl Twig {
         }
     }
 
-    fn size(&mut self, height: Pixels, now: Instant) {
+    fn set_height(&mut self, height: Pixels, now: Instant) {
         if self.height.is_none()
             && let Some(travel) = &mut self.travel
         {
@@ -136,7 +136,7 @@ impl RenderOnce for Branch {
         }
         let measure = canvas(
             move |area, _, cx| {
-                twig.update(cx, |twig, _| twig.size(area.size.height, now));
+                twig.update(cx, |twig, _| twig.set_height(area.size.height, now));
             },
             |_, (), _, _| {},
         );
@@ -151,10 +151,10 @@ impl RenderOnce for Branch {
             return root.child(column.children(self.children));
         };
         on_next_frame(window);
-        let is_open = if natural > 0.0 { height / natural } else { 0.0 };
+        let openness = if natural > 0.0 { height / natural } else { 0.0 };
         let children = self.children.into_iter().enumerate().map(|(index, child)| {
             div()
-                .opacity(child_arrival(index, total, is_open))
+                .opacity(child_arrival(index, total, openness))
                 .child(child)
         });
         root.relative()
@@ -177,7 +177,7 @@ mod tests {
             height: None,
         };
         twig.set_fold(Fold::Open, start, false);
-        twig.size(px(height), start);
+        twig.set_height(px(height), start);
         twig
     }
 

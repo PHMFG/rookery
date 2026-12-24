@@ -318,7 +318,7 @@ impl Mosaic {
             .collect();
         Stack {
             cards,
-            count: format!("{count} itens").into(),
+            total: format!("{count} itens").into(),
             since: (count > 1 && !still(cx)).then(|| now(cx)),
         }
     }

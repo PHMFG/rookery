@@ -57,7 +57,7 @@ impl Transition {
         (self.where_it_was)(index).is_some() || self.slide(turn).finished(now)
     }
 
-    pub fn text(&self, turn: usize, now: Instant) -> f32 {
+    pub fn text_opacity(&self, turn: usize, now: Instant) -> f32 {
         let arrived =
             self.since + duration::SLIDE + BETWEEN_CARDS * turn.min(CARDS_IN_QUEUE) as u32;
         if now < self.since {
