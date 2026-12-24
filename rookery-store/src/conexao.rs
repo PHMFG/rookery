@@ -158,6 +158,13 @@ pub(crate) fn esta_danificado(causa: &rusqlite::Error) -> bool {
     )
 }
 
+pub(crate) fn dizer_se_esta_em_uso(erro: Erro) -> Erro {
+    match erro {
+        Erro::Banco(causa) if esta_ocupado(&causa) => Erro::BibliotecaEmUso,
+        outro => outro,
+    }
+}
+
 pub(crate) fn esta_ocupado(causa: &rusqlite::Error) -> bool {
     matches!(
         causa.sqlite_error_code(),

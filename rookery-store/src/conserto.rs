@@ -19,6 +19,7 @@ use crate::leitura::Acao;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::preparo::{Preparado, preparar, previa};
 use crate::refazer::refazer_textos;
+use crate::salvas::MiniaturasSalvas;
 use crate::{
     Autor, Biblioteca, Efeito, Erro, Gesto, Impressao, ItemId, PastaId, Quais, Situacao, migracao,
     original,
@@ -33,6 +34,7 @@ pub struct Conserto {
     pub copia: Option<PathBuf>,
     pub volta: Option<Volta>,
     pub miniaturas_de_lado: Option<PathBuf>,
+    pub miniaturas_salvas: Option<MiniaturasSalvas>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -67,6 +69,7 @@ pub fn consertar(
             copia: None,
             volta,
             miniaturas_de_lado: None,
+            miniaturas_salvas: None,
             ficaram: Vec::new(),
         });
     }
@@ -95,6 +98,7 @@ pub fn consertar(
         exame.problemas.clone()
     };
     let ficaram = biblioteca.resolver(&alvos)?;
+    let miniaturas_salvas = biblioteca.limpar_miniaturas_soltas(&alvos)?;
     biblioteca.refazer_miniaturas(Quais::Faltando, progresso)?;
     let sem_original = |problema: &Problema| {
         matches!(
@@ -116,6 +120,7 @@ pub fn consertar(
         copia,
         volta,
         miniaturas_de_lado,
+        miniaturas_salvas,
         ficaram,
     })
 }
@@ -229,24 +234,40 @@ impl Biblioteca {
         })
     }
 
+    fn limpar_miniaturas_soltas(
+        &self,
+        problemas: &[Problema],
+    ) -> Result<Option<MiniaturasSalvas>, Erro> {
+        let soltas: Vec<Impressao> = problemas
+            .iter()
+            .filter_map(|problema| match problema {
+                Problema::MiniaturaSolta { impressao } => Some(*impressao),
+                _ => None,
+            })
+            .collect();
+        let salvas = self.salvar_miniaturas_sem_dono(&soltas)?;
+        for impressao in soltas {
+            self.conexao.execute(
+                "DELETE FROM miniaturas.miniatura WHERE impressao = ?1
+                 AND impressao NOT IN (SELECT impressao FROM conteudo)",
+                [impressao],
+            )?;
+        }
+        Ok(salvas)
+    }
+
     fn tirar_sobras(
         &self,
         problemas: &[Problema],
         achados: &[Achado],
     ) -> Result<Vec<PathBuf>, Erro> {
-        let mut sobras: Vec<&Path> = Vec::new();
-        for problema in problemas {
-            match problema {
-                Problema::EntradaAbandonada { caminho } => sobras.push(caminho),
-                Problema::MiniaturaSolta { impressao } => {
-                    self.conexao.execute(
-                        "DELETE FROM miniaturas.miniatura WHERE impressao = ?1",
-                        [impressao],
-                    )?;
-                }
-                _ => {}
-            }
-        }
+        let mut sobras: Vec<&Path> = problemas
+            .iter()
+            .filter_map(|problema| match problema {
+                Problema::EntradaAbandonada { caminho } => Some(caminho.as_path()),
+                _ => None,
+            })
+            .collect();
         for achado in achados {
             let registrado = self.caminho_registrado(achado.preparado.impressao)?;
             let guardado = original::calcular(&registrado)

@@ -142,6 +142,7 @@ pub struct Conserto {
     pub copia: Option<PathBuf>,
     pub volta: Option<Volta>,
     pub miniaturas_de_lado: Option<PathBuf>,
+    pub miniaturas_salvas: Option<MiniaturasSalvas>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -415,6 +416,12 @@ pub enum Lugar {
     #[default]
     Biblioteca,
     Lixeira,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MiniaturasSalvas {
+    pub pasta: PathBuf,
+    pub quantas: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

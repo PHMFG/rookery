@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
 use crate::aviso::Vigia;
 use crate::banco::exigir_banco;
-use crate::conexao::{Uso, abrir_para_ler, marcar_uso};
+use crate::conexao::{Uso, abrir_para_ler, dizer_se_esta_em_uso, marcar_uso};
 use crate::cores::Tom;
 use crate::preparo::separar;
 use crate::{
@@ -147,7 +147,7 @@ impl Leitor {
         let pasta = pasta.into();
         exigir_banco(&pasta)?;
         let uso = marcar_uso(&pasta)?;
-        let conexao = abrir_para_ler(&pasta)?;
+        let conexao = abrir_para_ler(&pasta).map_err(dizer_se_esta_em_uso)?;
         migracao::exigir_formato_atual(&conexao)?;
         Ok(Self {
             conexao,

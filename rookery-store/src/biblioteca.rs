@@ -6,8 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use crate::aviso::tocar;
 use crate::banco::{Banco, exigir_banco};
 use crate::conexao::{
-    ESPERA, Uso, abrir_para_gravar, agora, cabecalho_das_miniaturas_danificado, esta_danificado,
-    marcar_uso, marcar_uso_na_vez, preparar_miniaturas, travar_abertura, usar_sozinho_na_vez,
+    ESPERA, Uso, abrir_para_gravar, agora, cabecalho_das_miniaturas_danificado,
+    dizer_se_esta_em_uso, esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas,
+    travar_abertura, usar_sozinho_na_vez,
 };
 use crate::copia::por_miniaturas_de_lado;
 use crate::cores::perceptual;
@@ -76,7 +77,7 @@ impl Biblioteca {
             por_miniaturas_de_lado(&pasta)?;
         }
         let uso = marcar_uso_na_vez(&pasta)?;
-        Self::preparar_pasta(pasta, autor, uso, se_for_antiga)
+        Self::preparar_pasta(pasta, autor, uso, se_for_antiga).map_err(dizer_se_esta_em_uso)
     }
 
     pub(crate) fn preparar_pasta(
