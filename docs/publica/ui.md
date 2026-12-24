@@ -305,6 +305,22 @@ impl Render for Barra {
 - **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
 - **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Aviso::andamento` fica até o app trocar ou fechar. `Aviso::erro` interrompe o leitor de tela para ser lido na hora.
 
+# Teclas prontas
+
+`iniciar` liga estas teclas. Cada uma chega como uma ação do módulo `acoes` a quem tem o foco e, se ninguém responder, sobe até a raiz da tela. Para tratar uma no app, use `on_action` em um elemento que tenha o foco dentro dele.
+
+| Ação | Tecla | Quem já responde |
+| :- | :- | :- |
+| `Fechar` | Esc | `Menu`, `Dialogo`, `Previa`, `Seletor`, `Busca`, a `Moldura` com algo por cima, e o `Mosaico` com itens escolhidos |
+| `Procurar` | ⌘F | Ninguém: o app chama `Busca::chamar` |
+| `Avancar`, `Voltar` | Tab, shift Tab | O Rookery, que leva o foco à peça seguinte ou à anterior |
+| `Confirmar` | Enter no `Campo`, ⌘Enter na `AreaDeTexto` | O campo, que avisa com `EventoDoCampo::Confirmou`, e o `Dialogo` em volta dele |
+| `EscolherTudo` | ⌘A em um campo ou no mosaico | O campo ou o mosaico |
+| `Copiar`, `Recortar`, `Colar` | ⌘C, ⌘X, ⌘V em um campo | O campo |
+| `Desfazer`, `Refazer` | ⌘Z, shift ⌘Z em um campo | O campo |
+
+Fora de um campo, as teclas das três últimas linhas ficam livres para o app ligar às ações dele, menos o ⌘A no mosaico.
+
 # Moldura da janela
 
 ```no_run
@@ -331,33 +347,97 @@ fn janela(por_cima: PorCima) -> impl IntoElement {
 
 `acao` põe os botões da placa embaixo, na linha do nome. `no_canto` põe um no canto de cima, na linha dos três botões da janela, que é o lugar de recolher a barra. Na janela compacta, a placa tem uma linha só, e o botão do canto fica no fim dela.
 
-Quando a barra se recolhe, a placa vai junto, e o botão some com ela. Enquanto a placa não aparece, mostre o mesmo botão nas ferramentas:
+Quando a barra se recolhe, a placa vai junto, e o botão some com ela. Enquanto a placa não aparece, mostre o mesmo botão nas ferramentas. O que ele muda depende da largura: em janela estreita ou compacta, `por_cima`; nas outras, `coluna_lateral`.
 
 ```no_run
-use gpui::{App, ClickEvent, IntoElement, Window, div};
-use rookery_ui::{BotaoDeIcone, Coluna, Icone, Moldura, Onde, Placa, PorCima, Quebra};
+use gpui::{
+    Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
+    div,
+};
+use rookery_ui::{
+    BotaoDeIcone, Coluna, Icone, ItemDeNavegacao, Moldura, Onde, Placa, PorCima, Quebra, acoes,
+};
 
-fn placa_a_vista(quebra: Quebra, lateral: Coluna, por_cima: PorCima) -> bool {
-    match quebra {
-        Quebra::Compacta => true,
-        Quebra::Estreita => por_cima == PorCima::Barra,
-        Quebra::Media | Quebra::Larga => lateral == Coluna::Aberta,
+struct Tela {
+    foco: FocusHandle,
+    lateral: Coluna,
+    por_cima: PorCima,
+}
+
+impl Tela {
+    fn nova(janela: &mut Window, cx: &mut Context<Self>) -> Self {
+        let foco = cx.focus_handle();
+        foco.focus(janela, cx);
+        cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
+            .detach();
+        Self {
+            foco,
+            lateral: Coluna::Aberta,
+            por_cima: PorCima::Nada,
+        }
+    }
+
+    fn placa_a_vista(&self, quebra: Quebra) -> bool {
+        match quebra {
+            Quebra::Compacta => true,
+            Quebra::Estreita => self.por_cima == PorCima::Barra,
+            Quebra::Media | Quebra::Larga => self.lateral == Coluna::Aberta,
+        }
+    }
+
+    fn recolher(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        match Quebra::da_largura(janela.viewport_size().width) {
+            Quebra::Compacta | Quebra::Estreita => {
+                self.por_cima = match self.por_cima {
+                    PorCima::Barra => PorCima::Nada,
+                    PorCima::Nada | PorCima::Inspetor => PorCima::Barra,
+                };
+            }
+            Quebra::Media | Quebra::Larga => {
+                self.lateral = match self.lateral {
+                    Coluna::Aberta => Coluna::Recolhida,
+                    Coluna::Recolhida => Coluna::Aberta,
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    fn fechar(&mut self, cx: &mut Context<Self>) {
+        self.por_cima = PorCima::Nada;
+        cx.notify();
     }
 }
 
-fn janela(
-    a_vista: bool,
-    recolher: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let placa = Placa::nova("exemplo");
-    let botao = BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral").ao_clicar(recolher);
-    if a_vista {
-        Moldura::nova(placa.no_canto(botao.onde(Onde::Placa)), div())
-    } else {
-        Moldura::nova(placa, div()).ferramenta(botao)
+impl Render for Tela {
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let quebra = Quebra::da_largura(janela.viewport_size().width);
+        let botao = BotaoDeIcone::novo("barra", Icone::Barra, "Barra lateral")
+            .ao_clicar(cx.listener(|tela, _, janela, cx| tela.recolher(janela, cx)));
+        let placa = Placa::nova("exemplo");
+        let moldura = if self.placa_a_vista(quebra) {
+            Moldura::nova(placa.no_canto(botao.onde(Onde::Placa)), div())
+        } else {
+            Moldura::nova(placa, div()).ferramenta(botao)
+        };
+        let tela = cx.weak_entity();
+        let moldura = moldura
+            .na_barra(ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo"))
+            .coluna_lateral(self.lateral)
+            .por_cima(self.por_cima)
+            .ao_recolher(move |_, cx| {
+                let _a_tela_fechou = tela.update(cx, |tela, cx| tela.fechar(cx));
+            });
+        div()
+            .size_full()
+            .track_focus(&self.foco)
+            .on_action(cx.listener(|tela, _: &acoes::Fechar, _, cx| tela.fechar(cx)))
+            .child(moldura)
     }
 }
 ```
+
+Hoje, quem abre a barra pelo teclado perde o foco, porque o botão muda de lugar, e o Esc não chega à `Moldura`. Por isso o exemplo faz duas coisas: devolve o foco à raiz com `on_focus_lost` e trata `acoes::Fechar` ali. Uma sem a outra não basta.
 
 A moldura guarda o lugar dos três botões da janela, e eles ficam por cima da placa. Para isso, a barra de título precisa ser transparente. Com `WindowOptions::default()`, aparece a barra do macOS e sobra um buraco:
 
@@ -440,7 +520,7 @@ impl Biblioteca {
 }
 ```
 
-- **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. Arrastar a partir de um vão desenha um retângulo que escolhe tudo o que toca, e passar da borda rola a tela. A `Selecao` guarda faixas, então escolher 100 mil itens não pesa.
+- **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. O botão direito escolhe a foto embaixo do mouse antes de avisar com `PediuMenu`, a não ser que ela já esteja entre as escolhidas: aí o menu vale para todas. Arrastar a partir de um vão desenha um retângulo que escolhe tudo o que toca, e passar da borda rola a tela. A `Selecao` guarda faixas, então escolher 100 mil itens não pesa.
 - **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia. Dois cliques também abrem.
 - **Arrastar:** dentro do app, quem recebe trata `ItensArrastados`, como o `ItemDeNavegacao::ao_receber`. Para soltar em outro app, `Mosaico::arrastar_arquivos` diz os caminhos.
 - **Vista:** `trocar_vista` recebe uma `Vista`. `Mosaico` guarda a proporção de cada foto, `Grade` põe todas em quadros iguais e `Lista` dá uma linha a cada item. Na grade, a foto não é deformada: o que passa do quadro é cortado, com o centro à mostra. A troca mantém a seleção e o ponto da rolagem, e voltar para a vista de antes volta ao mesmo lugar. Para lembrar a vista de cada pasta, guarde o que `vista` responde. `mostrar_legendas` recebe uma `Legenda`, `Visivel` ou `Oculta`, e põe o nome e o `Acervo::formato` embaixo de cada foto. A pinça e `trocar_coluna` mudam o tamanho das miniaturas, e `coluna` diz o atual.
@@ -555,6 +635,7 @@ impl Render for Album {
 - Ao trocar a lista, troque também os números. Um clique que começou na lista antiga não faz nada na nova.
 - Tab leva do item às ações dele, e shift Tab volta. Ao fechar o menu ou o diálogo que a ação abriu, o teclado volta para ela. Se o item saiu, volta para o mosaico.
 - As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
+- Hoje nenhuma tecla abre o menu do botão direito. Para quem usa o teclado, deixe à vista um botão como "Mais ações": o Tab chega nele, e Enter abre o menu. Na lista, ponha esse botão nas ferramentas da `Moldura`.
 - Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
 - Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.
 
@@ -614,6 +695,7 @@ fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
 - Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
 - O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
 - `dado` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
+- O tamanho do arquivo só vem na `Ficha`, um item de cada vez. Hoje não há leitura em lote, como a dos nomes. Para uma coluna de tamanho, leia as fichas fora da linha que desenha a tela e guarde os textos.
 - Com colunas, o `Acervo::formato` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
 
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
@@ -688,6 +770,83 @@ impl Render for Aberta {
 }
 ```
 
+Para abrir no `Visor` uma foto do mosaico, dê a ele a `Foto` do item e o foco, e devolva o foco ao fechar:
+
+```no_run
+use std::path::PathBuf;
+
+use gpui::{
+    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div, px,
+};
+use rookery_tokens::espaco;
+use rookery_ui::{EventoDoMosaico, Mosaico, Visor, acoes};
+
+struct Album {
+    mosaico: Entity<Mosaico>,
+    visor: Entity<Visor>,
+    arquivos: Vec<PathBuf>,
+    aberta: bool,
+}
+
+impl Album {
+    fn novo(
+        mosaico: Entity<Mosaico>,
+        arquivos: Vec<PathBuf>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.subscribe_in(&mosaico, janela, |album, _, evento, janela, cx| {
+            if let EventoDoMosaico::Abriu(indice) = evento {
+                album.abrir(*indice, janela, cx);
+            }
+        })
+        .detach();
+        Self {
+            mosaico,
+            visor: cx.new(Visor::novo),
+            arquivos,
+            aberta: false,
+        }
+    }
+
+    fn abrir(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
+        let Some(foto) = self.mosaico.read(cx).foto(indice) else {
+            return;
+        };
+        let Some(arquivo) = self.arquivos.get(indice).cloned() else {
+            return;
+        };
+        let ler = move || Some(rookery_preview::abrir(&arquivo, 2048).ok()?.imagem);
+        self.visor
+            .update(cx, |visor, cx| visor.mostrar(foto, ler, cx));
+        self.visor.focus_handle(cx).focus(janela, cx);
+        self.aberta = true;
+        cx.notify();
+    }
+
+    fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
+        self.visor.update(cx, |visor, cx| visor.tirar(cx));
+        self.mosaico.focus_handle(cx).focus(janela, cx);
+        self.aberta = false;
+        cx.notify();
+    }
+}
+
+impl Render for Album {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.aberta {
+            return div().size_full().child(self.mosaico.clone());
+        }
+        div()
+            .size_full()
+            .p(px(espaco::E16))
+            .on_action(cx.listener(|album, _: &acoes::Fechar, janela, cx| album.fechar(janela, cx)))
+            .child(self.visor.clone())
+    }
+}
+```
+
 - **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
 - **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::abrir` já entrega a imagem de pé. O `image::open` ignora a rotação.
 - **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
@@ -699,6 +858,7 @@ impl Render for Aberta {
 - **Prender a um ponto:** `prender` recebe a função que devolve o que fica por cima da imagem, cada peça com um `PontoDaImagem`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
 - **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
 - **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
+- **Margem:** dentro do painel da `Moldura`, deixe 16 em volta, como no exemplo. Encostado na borda, o visor deixa pontas nos cantos de baixo, porque o painel é mais redondo que ele.
 - **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
 
 # Rolagem e espera

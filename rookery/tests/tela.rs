@@ -36,12 +36,16 @@ impl Prova {
     }
 
     fn nomes(&mut self, papel: &str) -> Vec<String> {
-        self.arvore()["nodes"]
-            .as_object()
-            .into_iter()
+        let arvore = self.arvore();
+        let nos = arvore["nodes"].as_object().into_iter();
+        let mut achados: Vec<&Value> = nos
             .flat_map(|nos| nos.values())
             .map(|no| &no["aria"])
             .filter(|aria| aria["role"] == papel)
+            .collect();
+        achados.sort_by_key(|aria| aria["position_in_set"].as_u64());
+        achados
+            .into_iter()
             .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
             .collect()
     }

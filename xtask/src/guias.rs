@@ -108,10 +108,11 @@ const TERMINAL: Guia = Guia {
     nome: "Linha de comando",
 };
 
-const EXEMPLOS: [(&Guia, &str); 5] = [
+const EXEMPLOS: [(&Guia, &str); 6] = [
     (&PRINCIPAL, "rookery/examples/comecar.rs"),
     (&COMPLETO, "rookery/examples/album.rs"),
     (&TESTES, "rookery/tests/tela.rs"),
+    (&TESTES, "rookery/tests/botao_direito.rs"),
     (&TESTES, "rookery/examples/foto.rs"),
     (&TERMINAL, "rookery-cli/examples/estante.rs"),
 ];
