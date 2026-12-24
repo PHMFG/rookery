@@ -43,7 +43,7 @@ Um texto solto, como os do `EmptyState`, é `Label`, e o que está escrito vem e
 
 A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `SegmentedControl` e nas `Tabs`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
 
-Clicar com o mouse na `Plate` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `trocar_aspecto` ou `trocar_modo`, e veja a troca do macOS com o app aberto.
+Clicar com o mouse na `Plate` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `set_appearance` ou `set_color_mode`, e veja a troca do macOS com o app aberto.
 
 Este é `rookery/tests/screen.rs`, que testa o app do guia `exemplo.md`:
 
@@ -398,6 +398,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 cargo run -p rookery --example photo -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
 ```
 
-`Motion::Reduced` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `trocar_movimento` depois de `iniciar`.
+`Motion::Reduced` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `set_motion` depois de `init`.
 
 A foto pede a linha principal do programa. Por isso ela é um exemplo com `main`, e não um `#[test]`.

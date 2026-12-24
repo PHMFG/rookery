@@ -21,7 +21,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | `Tela::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
 | `abrir` | Como começar no tema do macOS e trocar junto com ele |
 | `opcoes_da_janela` | A barra de título que combina com a `WindowFrame` |
-| `ligar_o_menu` | O menu do app e ⌘Q, que `iniciar` não liga |
+| `ligar_o_menu` | O menu do app e ⌘Q, que `init` não liga |
 
 # Ler fora da linha que desenha a tela
 
@@ -36,7 +36,7 @@ A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma l
 # Não perder o foco nem a escolha
 
 - **Foco:** um atalho como ⌘F só chega à tela se algo dela estiver em foco. Quando o botão em foco some ou é desativado, o foco vai embora com ele, e os atalhos param sem erro. `cx.on_focus_lost` devolve o foco à tela.
-- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Sequence` das escolhidas, acha onde elas estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
+- **Escolha:** `set_source` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Sequence` das escolhidas, acha onde elas estão na lista nova e chama `set_selection`. Sem isso, a pessoa escolhe de novo a cada mudança.
 
 # Gravar
 

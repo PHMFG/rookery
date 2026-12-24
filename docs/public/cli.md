@@ -182,7 +182,7 @@ fn main() -> ExitCode {
 
 O app da janela e a linha de comando usam o mesmo nome no `Author`: é ele que separa os dados de cada app. A janela chama `lembrar_escolhidos` quando a seleção muda. Espere meio segundo sem mudança antes de gravar, porque cada gravação acorda todos os programas que acompanham a biblioteca.
 
-O caminho do original é só para ler. Quem quiser mudar o arquivo faz uma cópia, muda a cópia e chama `trocar_conteudo`.
+O caminho do original é só para ler. Quem quiser mudar o arquivo faz uma cópia, muda a cópia e chama `replace_content`.
 
 # Regras iguais em todas
 

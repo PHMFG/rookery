@@ -113,7 +113,7 @@ fn tabela_de_guias() -> Resultado<String> {
 fn indice() -> Resultado<String> {
     let inicio = PRINCIPAL.texto()?;
     let mut indice = format!(
-        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em português. Só para macOS. Estes guias são da versão {VERSAO}.\n\n## Começar\n\n",
+        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em inglês. Só para macOS. Estes guias são da versão {VERSAO}.\n\n## Começar\n\n",
         primeiro_paragrafo(&inicio)
     );
     indice.push_str(&linha_do_indice(&PRINCIPAL)?);

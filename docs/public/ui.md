@@ -296,7 +296,7 @@ fn parecidas(cidades: &[Cidade], texto: &str) -> Vec<Suggestion<u32>> {
 
 A `SearchBox` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
 
-O atalho ⌘F só funciona se a tela responder à ação `actions::Find` com `SearchBox::focus`. Um atalho chega a quem tem o foco. Para ele valer logo ao abrir, crie um `cx.focus_handle()`, ponha na raiz da tela com `track_focus` e dê o foco a ele ao abrir a janela, como no guia `placeholder.md`.
+O atalho ⌘F só funciona se a tela responder à ação `actions::Find` com `SearchBox::focus`. Um atalho chega a quem tem o foco. Para ele valer logo ao abrir, crie um `cx.focus_handle()`, ponha na raiz da tela com `track_focus` e dê o foco a ele ao abrir a janela, como no guia `exemplo.md`.
 
 # O que flutua
 
@@ -365,7 +365,7 @@ impl Render for Barra {
 - **Menu:** `checked` põe o sinal de escolhido, e `set_entries` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `PopupMenu::open_at` abre em um ponto, para o botão direito. Ao fechar, `is_open` já responde `false`, o foco volta e a ação roda na hora; só a imagem demora um terço de segundo para se desfazer, sem receber clique nem tecla. Por isso, deixe a `Entity<PopupMenu>` sempre na tela, e não só enquanto `is_open` for verdadeiro.
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Intent::Destructive`, começa no Cancelar, e Enter em um campo não confirma. `Dialog::content` recebe um campo.
 - **Pergunta que muda:** o texto do `Dialog` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
-- **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `placeholder.md`. Voltar "a última mudança" pode voltar outra, feita depois.
+- **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
 - **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Notice::progress` fica até o app trocar ou chamar `close`. O leitor de tela diz cada aviso uma vez, com o nome da ação oferecida. Do andamento, ele diz só o primeiro passo. `Notice::error` interrompe a fala que estiver no meio.
 
 # Teclas prontas
