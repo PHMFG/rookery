@@ -35,10 +35,16 @@ pub const FIGURAS: [Figura; 10] = [
     Figura {
         guia: "ui",
         secao: "Texto",
-        imagens: &[(
-            "escrita",
-            "Campo, campo com erro, área de texto, número, busca e seletor",
-        )],
+        imagens: &[
+            (
+                "escrita",
+                "Campo, campo com sugestões, área de texto, número, busca e seletor",
+            ),
+            (
+                "sugestoes",
+                "Lista de sugestões aberta, com a segunda opção em destaque",
+            ),
+        ],
     },
     Figura {
         guia: "ui",

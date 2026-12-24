@@ -201,6 +201,10 @@ impl No {
         self.aria("selected").as_bool().unwrap_or_default()
     }
 
+    pub fn lugar_na_lista(&self) -> Option<u64> {
+        self.aria("position_in_set").as_u64()
+    }
+
     pub fn expandido(&self) -> Option<bool> {
         self.aria("expanded").as_bool()
     }
@@ -226,6 +230,10 @@ pub struct Arvore {
 pub fn arvore(cx: &mut VisualTestContext) -> Arvore {
     cx.update(|janela, _| janela.refresh());
     cx.run_until_parked();
+    arvore_do_ultimo_quadro(cx)
+}
+
+pub fn arvore_do_ultimo_quadro(cx: &mut VisualTestContext) -> Arvore {
     let json = cx
         .update(|janela, _| janela.debug_a11y_tree_json())
         .expect("a acessibilidade está ligada");

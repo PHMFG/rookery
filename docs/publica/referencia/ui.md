@@ -146,6 +146,21 @@ impl Campo {
     pub fn ativar(&mut self, cx: &mut Context<Self>);
 }
 
+pub struct CampoComSugestoes<C> { .. }
+impl<C: Clone + PartialEq + 'static> EventEmitter<EventoDasSugestoes<C>> for CampoComSugestoes<C> {}
+impl<C: 'static> Focusable for CampoComSugestoes<C> {}
+impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
+    pub fn novo(nome: impl Into<SharedString>, janela: &mut Window, cx: &mut Context<Self>) -> Self;
+    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn com_texto(mut self, texto: &str, cx: &mut Context<Self>) -> Self;
+    pub fn texto<'a>(&self, cx: &'a App) -> &'a str;
+    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>);
+    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>);
+    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn ativar(&mut self, cx: &mut Context<Self>);
+    pub fn sugerir(&mut self, pedido: &Pedido, opcoes: impl IntoIterator<Item = Sugestao<C>>, cx: &mut Context<Self>);
+}
+
 pub struct CampoNumerico { .. }
 impl EventEmitter<TrocouNumero> for CampoNumerico {}
 impl Focusable for CampoNumerico {}
@@ -334,6 +349,13 @@ impl Etiqueta {
     pub fn estado(mut self, estado: Estado) -> Self;
     pub fn ao_clicar(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
     pub fn ao_remover(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EventoDasSugestoes<C> {
+    Mudou(Pedido),
+    Escolheu(C),
+    Confirmou(SharedString),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -623,6 +645,12 @@ impl Paleta {
     pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Cor>) -> Self;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pedido { .. }
+impl Pedido {
+    pub fn texto(&self) -> &str;
+}
+
 #[derive(IntoElement)]
 pub struct Placa { .. }
 impl Placa {
@@ -758,6 +786,13 @@ impl Seletor {
 pub enum Som {
     Tocando,
     Parado,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sugestao<C> { .. }
+impl<C> Sugestao<C> {
+    pub fn nova(chave: C, nome: impl Into<SharedString>) -> Self;
+    pub fn numero(mut self, numero: u64) -> Self;
 }
 
 #[derive(IntoElement, Default)]

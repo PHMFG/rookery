@@ -11,7 +11,7 @@ use crate::glifo::Glifo;
 use crate::movimento::compasso::{self, agora, parado};
 use crate::movimento::frente::Lado;
 use crate::movimento::marcha::Marcha;
-use crate::{busca, campo_numerico, editor, mosaico, palco, teclado};
+use crate::{busca, campo_com_sugestoes, campo_numerico, editor, mosaico, palco, teclado};
 
 const FONTES: [&[u8]; 2] = [
     include_bytes!("../fontes/Sora-Regular.ttf"),
@@ -137,6 +137,7 @@ pub fn iniciar(cx: &mut App, marca: Marca, modo: Modo) -> Result<()> {
     teclado::ligar(cx);
     editor::ligar(cx);
     campo_numerico::ligar(cx);
+    campo_com_sugestoes::ligar(cx);
     busca::ligar(cx);
     mosaico::ligar(cx);
     Ok(())

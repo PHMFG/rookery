@@ -11,6 +11,7 @@ mod movimentos;
 mod novas;
 mod pintor;
 mod saida;
+mod sugestoes;
 mod texto;
 mod visor;
 mod vistas;
