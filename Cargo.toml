@@ -48,12 +48,14 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 jiff = { version = "0.2.46", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 minisign = "0.11.0"
 minisign-verify = "0.3.2"
+moxcms = "0.8.2"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
 objc2-pdf-kit = { version = "0.3.2", default-features = false, features = ["std", "PDFDocument", "PDFPage", "objc2-core-foundation"] }
-objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = ["std", "bitflags", "block2", "objc2-core-foundation", "QLThumbnailGenerationRequest", "QLThumbnailGenerator", "objc2-uniform-type-identifiers"] }
+objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = ["std", "bitflags", "block2", "objc2-core-foundation", "objc2-core-graphics", "QLThumbnailGenerationRequest", "QLThumbnailGenerator", "QLThumbnailRepresentation", "objc2-uniform-type-identifiers"] }
 objc2-uniform-type-identifiers = { version = "0.3.2", default-features = false, features = ["std", "UTType"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "collation", "fallible_uint", "functions", "session"] }
 rustix = { version = "1.1.7", features = ["fs"] }

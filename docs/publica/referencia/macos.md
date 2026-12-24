@@ -10,7 +10,16 @@ pub enum Falha {
 }
 impl fmt::Display for Falha {}
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pintura {
+    pub largura: u32,
+    pub altura: u32,
+    pub rgba: Vec<u8>,
+}
+
 pub fn desenhar(origem: &Path, destino: &Path, lado: u32, prazo: Duration) -> Result<(), Falha>;
+
+pub fn pintar(origem: &Path, lado: u32, prazo: Duration) -> Result<Pintura, Falha>;
 
 pub fn texto_do_pdf(origem: &Path, letras: usize) -> Option<String>;
 ```
