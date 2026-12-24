@@ -682,6 +682,7 @@ pub(crate) struct Rolavel {
     id: &'static str,
     linhas: Vec<AnyElement>,
     alca: Option<ScrollHandle>,
+    mudo: bool,
 }
 
 impl Rolavel {
@@ -690,11 +691,17 @@ impl Rolavel {
             id,
             linhas,
             alca: None,
+            mudo: false,
         }
     }
 
-    fn com_alca(mut self, alca: &ScrollHandle) -> Self {
+    pub fn com_alca(mut self, alca: &ScrollHandle) -> Self {
         self.alca = Some(alca.clone());
+        self
+    }
+
+    pub fn mudo(mut self) -> Self {
+        self.mudo = true;
         self
     }
 }
@@ -704,6 +711,7 @@ impl RenderOnce for Rolavel {
         let alca = self
             .alca
             .unwrap_or_else(|| alca_de_rolagem(self.id.into(), janela, cx));
+        let barra = BarraDeRolagem::da_alca("rolagem", &alca);
         div()
             .relative()
             .flex()
@@ -719,7 +727,7 @@ impl RenderOnce for Rolavel {
                     .overflow_y_scroll()
                     .children(self.linhas),
             )
-            .child(BarraDeRolagem::da_alca("rolagem", &alca))
+            .child(if self.mudo { barra.muda() } else { barra })
     }
 }
 
@@ -739,10 +747,8 @@ fn lugar_da_linha(cx: &App) -> Div {
         .text_color(tinta(cx.tema().texto.forte))
 }
 
-pub(crate) fn linha_da_lista(
+pub(crate) fn linha_muda(
     id: impl Into<gpui::ElementId>,
-    papel: Role,
-    nome: SharedString,
     destaque: Estado,
     cx: &App,
 ) -> Stateful<Div> {
@@ -758,9 +764,19 @@ pub(crate) fn linha_da_lista(
     );
     lugar_da_linha(cx)
         .id(id)
+        .child(fundo.aceso(destaque == Estado::Ativo))
+}
+
+pub(crate) fn linha_da_lista(
+    id: impl Into<gpui::ElementId>,
+    papel: Role,
+    nome: SharedString,
+    destaque: Estado,
+    cx: &App,
+) -> Stateful<Div> {
+    linha_muda(id, destaque, cx)
         .role(papel)
         .aria_label(nome)
-        .child(fundo.aceso(destaque == Estado::Ativo))
         .when(destaque == Estado::Ativo, |linha| {
             linha.aria_active_descendant()
         })

@@ -29,14 +29,22 @@ pub(crate) enum Posicao {
 pub(crate) struct Suspenso {
     conteudo: Option<AnyElement>,
     posicao: Posicao,
-    camada: Camada,
+    camada: Option<Camada>,
 }
 
 pub(crate) fn suspender(conteudo: impl IntoElement, posicao: Posicao, camada: Camada) -> Suspenso {
     Suspenso {
         conteudo: Some(conteudo.into_any_element()),
         posicao,
-        camada,
+        camada: Some(camada),
+    }
+}
+
+pub(crate) fn pousar(conteudo: impl IntoElement, posicao: Posicao) -> Suspenso {
+    Suspenso {
+        conteudo: Some(conteudo.into_any_element()),
+        posicao,
+        camada: None,
     }
 }
 
@@ -169,8 +177,13 @@ impl Element for Suspenso {
         let tela = janela.viewport_size();
         let tamanho = conteudo.layout_as_root(self.posicao.espaco(alvo, tela), janela, cx);
         let origem = self.posicao.origem(alvo, tamanho, tela);
+        let Some(camada) = self.camada else {
+            conteudo.prepaint_at(origem, janela, cx);
+            self.conteudo = Some(conteudo);
+            return;
+        };
         let mascara = self.posicao.mascara(alvo);
-        janela.defer_draw(conteudo, origem, self.camada as usize, mascara);
+        janela.defer_draw(conteudo, origem, camada as usize, mascara);
     }
 
     fn paint(
@@ -180,9 +193,12 @@ impl Element for Suspenso {
         _alvo: Bounds<Pixels>,
         _pedido: &mut (),
         _preparo: &mut (),
-        _janela: &mut Window,
-        _cx: &mut App,
+        janela: &mut Window,
+        cx: &mut App,
     ) {
+        if let Some(conteudo) = &mut self.conteudo {
+            conteudo.paint(janela, cx);
+        }
     }
 }
 

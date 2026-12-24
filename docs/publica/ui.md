@@ -78,7 +78,7 @@ fn abrir(aspecto: usize, cx: &mut App) {
 # Dois jeitos de usar
 
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
-- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Visor`, `Palco` e `Mosaico`.
+- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `CampoComSugestoes`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Visor`, `Palco` e `Mosaico`.
 
 O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um destes, conforme o que o aviso entrega:
 
@@ -228,6 +228,69 @@ impl Formulario {
 | Desligar e dizer o motivo | `desativar`, `ativar` |
 
 `AreaDeTexto` é o campo de várias linhas, com as mesmas funções do `Campo`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `linhas`; depois disso, rola.
+
+`CampoComSugestoes` é o `Campo` com uma lista embaixo. A pessoa escreve sem perder o cursor, e pode escolher o que já existe ou confirmar um texto novo. Use quando há opções demais para um `Seletor`, como cidades ou assuntos.
+
+```no_run
+use std::sync::Arc;
+
+use gpui::{AppContext, Context, Entity, Window};
+use rookery_ui::{CampoComSugestoes, EventoDasSugestoes, Pedido, Sugestao};
+
+struct Cidade {
+    chave: u32,
+    nome: String,
+    visitas: u64,
+}
+
+struct Roteiro {
+    destino: Entity<CampoComSugestoes<u32>>,
+    cidades: Arc<[Cidade]>,
+}
+
+impl Roteiro {
+    fn novo(cidades: Arc<[Cidade]>, janela: &mut Window, cx: &mut Context<Self>) -> Self {
+        let destino = cx.new(|cx| CampoComSugestoes::novo("Destino", janela, cx));
+        cx.subscribe(&destino, |roteiro, _, evento, cx| match evento {
+            EventoDasSugestoes::Mudou(pedido) => roteiro.procurar(pedido.clone(), cx),
+            EventoDasSugestoes::Escolheu(chave) => println!("cidade {chave}"),
+            EventoDasSugestoes::Confirmou(nome) => println!("cidade nova: {nome}"),
+        })
+        .detach();
+        Self { destino, cidades }
+    }
+
+    fn procurar(&mut self, pedido: Pedido, cx: &mut Context<Self>) {
+        let (cidades, procurado) = (self.cidades.clone(), pedido.clone());
+        let busca = cx.background_spawn(async move { parecidas(&cidades, procurado.texto()) });
+        cx.spawn(async move |roteiro, cx| {
+            let achadas = busca.await;
+            roteiro.update(cx, |roteiro, cx| {
+                roteiro
+                    .destino
+                    .update(cx, |destino, cx| destino.sugerir(&pedido, achadas, cx));
+            })
+        })
+        .detach();
+    }
+}
+
+fn parecidas(cidades: &[Cidade], texto: &str) -> Vec<Sugestao<u32>> {
+    let texto = texto.trim().to_lowercase();
+    cidades
+        .iter()
+        .filter(|cidade| !texto.is_empty() && cidade.nome.to_lowercase().starts_with(&texto))
+        .map(|cidade| Sugestao::nova(cidade.chave, cidade.nome.clone()).numero(cidade.visitas))
+        .collect()
+}
+```
+
+- **Responda a todo `Mudou`,** mesmo sem nada achado. Até a resposta chegar, a lista mostra as opções de antes. Uma lista vazia fecha.
+- **Resposta atrasada:** devolva as opções com o `Pedido` que chegou. A peça recusa sozinha a resposta de um texto antigo, e a que chega depois de Esc.
+- **Ordem:** a lista mostra as opções na ordem em que você entrega, oito por vez.
+- **Chave:** é o seu identificador da opção, e volta em `Escolheu`. Se a lista mudar enquanto a pessoa escolhe, o destaque e o clique continuam na mesma opção.
+- **Depois de escolher,** o nome da opção fica no campo. Para juntar várias, chame `trocar_texto("")` ao receber `Escolheu` e mostre as escolhidas em uma `Fila` de `Etiqueta`.
+- **Teclado:** ↑ e ↓ andam na lista, Enter escolhe, Esc fecha só a lista. Sem opção em destaque, Enter confirma o texto escrito.
 
 `Texto` é o texto que não se edita. `cortado` tira o fim quando não cabe, `cortado_no_meio` guarda o fim do nome, `mudo` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `cor` troca a cor, como em `cor(cx.tema().texto.fraco)`, e `id` serve quando dois textos iguais ficam lado a lado.
 

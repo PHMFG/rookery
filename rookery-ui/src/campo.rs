@@ -54,6 +54,10 @@ impl Campo {
         }
     }
 
+    pub(crate) fn editor(&self) -> &Entity<Editor> {
+        &self.editor
+    }
+
     pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         self.editor
             .update(cx, |editor, cx| editor.trocar_exemplo(exemplo.into(), cx));

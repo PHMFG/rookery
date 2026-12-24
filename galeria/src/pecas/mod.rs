@@ -1,6 +1,6 @@
 mod conteudo;
 mod escolhas;
-mod escrita;
+pub(crate) mod escrita;
 mod flutuantes;
 mod moldura;
 mod navegacao;
