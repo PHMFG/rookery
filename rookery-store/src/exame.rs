@@ -1,15 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Statement};
 
 use crate::banco::Banco;
 use crate::conexao::{
-    Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes,
-    integridade, marcar_uso, usar_sozinho,
+    ESPERA_DO_EXAME, Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco,
+    ensinar_funcoes, integridade, marcar_uso, usar_sozinho,
 };
-use crate::copia::{copia_de_antes_do_recomeco, copiar_banco};
+use crate::copia::{CopiaDoBanco, copia_de_antes_do_recomeco, copiar_banco};
 use crate::historico::TEXTO_DO_ITEM;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{Erro, Impressao, ItemId, Situacao, migracao, original};
@@ -33,7 +34,7 @@ impl Rigor {
 pub enum Problema {
     BancoDanificado,
     RecomecouVazia {
-        copia: PathBuf,
+        copia: CopiaDoBanco,
     },
     FormatoAntigo {
         versao: u32,
@@ -100,7 +101,7 @@ struct Registro {
 }
 
 pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro> {
-    if matches!(Banco::em(pasta)?, Banco::Ausente) {
+    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
         return Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         });
@@ -120,7 +121,10 @@ pub(crate) fn examinar_sem_travar(
         problemas: vec![Problema::BancoDanificado],
         ..Exame::default()
     };
-    if matches!(Banco::em(pasta)?, Banco::Perdido | Banco::Ilegivel(_)) {
+    if matches!(
+        Banco::em(pasta, ESPERA_DO_EXAME)?,
+        Banco::Perdido | Banco::Ilegivel(_)
+    ) {
         return Ok(perdido());
     }
     let integridade = integridade(&caminho_do_banco(pasta), rigor.pergunta())?;
@@ -133,9 +137,13 @@ pub(crate) fn examinar_sem_travar(
         Err(Erro::FormatoAntigo { biblioteca }) => Some(biblioteca),
         Err(outro) => return Err(outro),
     };
+    let recomeco = copia_de_antes_do_recomeco(pasta, &conexao)?
+        .map(|copia| Problema::RecomecouVazia { copia });
     if let Some(versao) = versao {
         return Ok(Exame {
-            problemas: vec![Problema::FormatoAntigo { versao }],
+            problemas: iter::once(Problema::FormatoAntigo { versao })
+                .chain(recomeco)
+                .collect(),
             ..Exame::default()
         });
     }
@@ -144,11 +152,8 @@ pub(crate) fn examinar_sem_travar(
         itens: conexao.query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))?,
         originais: registros.len(),
         bytes: registros.values().map(|registro| registro.bytes).sum(),
-        problemas: Vec::new(),
+        problemas: recomeco.into_iter().collect(),
     };
-    if let Some(copia) = copia_de_antes_do_recomeco(pasta, &conexao)? {
-        exame.problemas.push(Problema::RecomecouVazia { copia });
-    }
     exame
         .problemas
         .extend(conferir_originais(pasta, &registros, rigor, progresso));

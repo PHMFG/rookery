@@ -1,5 +1,5 @@
 use rookery_cli::{contar, tabela};
-use rookery_store::Problema;
+use rookery_store::{Problema, dia_escrito};
 use serde_json::{Value, json};
 
 pub(crate) struct Especie {
@@ -13,7 +13,7 @@ const BANCO: Especie = Especie {
     codigo: "database_damaged",
     um: "banco danificado",
     muitos: "bancos danificados",
-    conserto: "volta à melhor cópia e recupera os arquivos que faltarem nela",
+    conserto: "volta à cópia mais nova com conteúdo e recupera os arquivos que faltarem nela",
 };
 const RECOMECOU: Especie = Especie {
     codigo: "library_restarted",
@@ -171,9 +171,13 @@ pub(crate) fn um_a_um(problemas: &[Problema]) -> Value {
                     escrito["path"] = json!(caminho);
                     escrito["bytes"] = json!(bytes);
                 }
-                Problema::EntradaAbandonada { caminho }
-                | Problema::RecomecouVazia { copia: caminho } => {
+                Problema::EntradaAbandonada { caminho } => {
                     escrito["path"] = json!(caminho);
+                }
+                Problema::RecomecouVazia { copia } => {
+                    escrito["path"] = json!(copia.caminho);
+                    escrito["date"] = json!(dia_escrito(copia.feita_em).ok());
+                    escrito["items"] = json!(copia.itens);
                 }
                 Problema::FormatoAntigo { versao } => {
                     escrito["format"] = json!(versao);

@@ -48,8 +48,13 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     } else {
         "O que falta só volta de uma cópia: rookery restore <cópia>"
     };
+    let espere = if exame.problemas.contains(&Problema::BancoDanificado) {
+        "Se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira de novo.\n"
+    } else {
+        ""
+    };
     let texto = format!(
-        "{} em {}.\n\n{}\n\n{proximo}",
+        "{} em {}.\n\n{}\n\n{espere}{proximo}",
         contar(
             exame.problemas.len(),
             "problema encontrado",
