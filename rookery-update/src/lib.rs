@@ -1,23 +1,23 @@
-#![doc = include_str!("../../docs/publica/update.md")]
+#![doc = include_str!("../../docs/public/update.md")]
 
-mod anuncio;
-mod atualizador;
+mod address;
+mod archive;
 mod download;
-mod endereco;
-mod erro;
-mod estado;
-mod identidade;
-mod montagem;
-mod oficina;
-mod pacote;
-mod publicacao;
-mod reabertura;
-mod rede;
-mod troca;
+mod error;
+mod github_release;
+mod identity;
+mod manifest;
+mod network;
+mod packaging;
+mod reopen;
+mod state;
+mod swap;
+mod updater;
+mod workshop;
 
-pub use anuncio::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO, Novidade};
-pub use atualizador::{Ajustes, Atualizador, Ocasiao, Procura};
 pub use download::Andamento;
-pub use erro::Erro;
-pub use montagem::{descrever, empacotar};
-pub use troca::{Pronta, Trocada};
+pub use error::Erro;
+pub use manifest::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO, Novidade};
+pub use packaging::{descrever, empacotar};
+pub use swap::{Pronta, Trocada};
+pub use updater::{Ajustes, Atualizador, Ocasiao, Procura};

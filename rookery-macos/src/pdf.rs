@@ -4,7 +4,7 @@ use objc2::AnyThread;
 use objc2::rc::autoreleasepool;
 use objc2_pdf_kit::PDFDocument;
 
-use crate::previa::endereco;
+use crate::preview::endereco;
 
 #[expect(
     unsafe_code,

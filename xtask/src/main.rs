@@ -1,9 +1,9 @@
+mod ai;
 mod apps;
-mod assinatura;
-mod documentacao;
-mod guias;
-mod ia;
-mod referencia;
+mod documentation;
+mod guides;
+mod reference;
+mod signing;
 mod site;
 
 use std::fs;
@@ -24,15 +24,15 @@ fn main() -> ExitCode {
     let argumentos: Vec<String> = std::env::args().skip(2).collect();
     let resultado = match comando.as_str() {
         "comentarios" => reject_comments(&raiz()),
-        "documentacao" => documentacao::exigir(),
-        "ia" => ia::gerar(),
+        "documentacao" => documentation::exigir(),
+        "ia" => ai::gerar(),
         "site" => site::montar(),
         "verificar" => verificar(),
         "testar-apps" => apps::test_all(),
         "medir" => medir(),
         "quedas" => forcar_quedas(),
-        "chave" => assinatura::criar_chave(&argumentos),
-        "assinar" => assinatura::assinar(&argumentos),
+        "chave" => signing::criar_chave(&argumentos),
+        "assinar" => signing::assinar(&argumentos),
         _ => Err(
             "use: cargo xtask verificar | comentarios | documentacao | ia | site | testar-apps | medir | quedas | chave | assinar"
                 .into(),
@@ -52,8 +52,8 @@ fn verificar() -> Resultado<()> {
     reject_comments(&raiz())?;
     recusar_nomes_de_app()?;
     recusar_unsafe_fora_do_lugar()?;
-    documentacao::exigir()?;
-    ia::exigir()?;
+    documentation::exigir()?;
+    ai::exigir()?;
     site::exigir()?;
     cargo(&[
         "clippy",

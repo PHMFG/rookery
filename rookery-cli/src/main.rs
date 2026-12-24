@@ -1,5 +1,5 @@
-mod comandos;
-mod problemas;
+mod commands;
+mod problems;
 
 use std::process::ExitCode;
 
@@ -14,14 +14,14 @@ const ROOKERY: Programa = Programa {
     versao: VERSAO,
     resumo: "Cuida da biblioteca: confere, conserta, copia e restaura.",
     comandos: &[
-        comandos::check::CHECK,
-        comandos::status::STATUS,
-        comandos::repair::REPAIR,
-        comandos::rebuild::REBUILD,
-        comandos::backup::BACKUP,
-        comandos::restore::RESTORE,
-        comandos::diagnose::DIAGNOSE,
-        comandos::sample::SAMPLE,
+        commands::check::CHECK,
+        commands::status::STATUS,
+        commands::repair::REPAIR,
+        commands::rebuild::REBUILD,
+        commands::backup::BACKUP,
+        commands::restore::RESTORE,
+        commands::diagnose::DIAGNOSE,
+        commands::sample::SAMPLE,
     ],
 };
 

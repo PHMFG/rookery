@@ -1,48 +1,48 @@
-#![doc = include_str!("../../docs/publica/indexer.md")]
+#![doc = include_str!("../../docs/public/indexer.md")]
+
+mod address;
+mod client;
+#[cfg(feature = "programa")]
+mod collection;
+#[cfg(feature = "programa")]
+mod embedder;
+mod error;
+mod hex;
+#[cfg(feature = "programa")]
+mod image;
+mod item_key;
+#[cfg(feature = "programa")]
+mod listener;
+#[cfg(feature = "programa")]
+mod model;
+mod protocol;
+#[cfg(feature = "programa")]
+mod queue;
+#[cfg(feature = "programa")]
+mod reading_desk;
+#[cfg(feature = "programa")]
+mod server;
+#[cfg(feature = "programa")]
+mod store;
+mod vector;
+#[cfg(feature = "programa")]
+mod vector_index;
+#[cfg(feature = "programa")]
+mod workbench;
+
+pub use client::Cliente;
+pub use error::{Erro, Falha};
+pub use item_key::Identidade;
+pub use protocol::{Achado, Conteudo, Danificado, Novo, Onde, Situacao};
+pub use vector::{NUMEROS, Vetor};
 
 #[cfg(feature = "programa")]
-mod acervo;
+pub use embedder::Leitor;
 #[cfg(feature = "programa")]
-mod armazem;
+pub use image::Imagem;
 #[cfg(feature = "programa")]
-mod bancada;
-mod cliente;
-mod endereco;
-mod erro;
+pub use model::{Modelo, conferir_modelo};
 #[cfg(feature = "programa")]
-mod fila;
-mod hexadecimal;
-mod identidade;
-#[cfg(feature = "programa")]
-mod imagem;
-#[cfg(feature = "programa")]
-mod leitor;
-#[cfg(feature = "programa")]
-mod leitura;
-#[cfg(feature = "programa")]
-mod modelo;
-#[cfg(feature = "programa")]
-mod peneira;
-#[cfg(feature = "programa")]
-mod porta;
-mod protocolo;
-#[cfg(feature = "programa")]
-mod servidor;
-mod vetor;
-
-pub use cliente::Cliente;
-pub use erro::{Erro, Falha};
-pub use identidade::Identidade;
-pub use protocolo::{Achado, Conteudo, Danificado, Novo, Onde, Situacao};
-pub use vetor::{NUMEROS, Vetor};
-
-#[cfg(feature = "programa")]
-pub use imagem::Imagem;
-#[cfg(feature = "programa")]
-pub use leitor::Leitor;
-#[cfg(feature = "programa")]
-pub use modelo::{Modelo, conferir_modelo};
-#[cfg(feature = "programa")]
-pub use servidor::programa;
+pub use server::programa;
 
 const NAO_ABRIU: u8 = 2;

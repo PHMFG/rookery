@@ -1,10 +1,10 @@
-#![doc = include_str!("../../docs/publica/preview.md")]
+#![doc = include_str!("../../docs/public/preview.md")]
 
-mod cor;
+mod color;
+mod dimensions;
 mod gltf;
-mod malha;
-mod matriz;
-mod medidas;
-mod previa;
+mod matrix;
+mod mesh;
+mod preview;
 
-pub use previa::{Desenho, Falha, abrir};
+pub use preview::{Desenho, Falha, abrir};

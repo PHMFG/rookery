@@ -1,15 +1,15 @@
-#![doc = include_str!("../../docs/publica/search.md")]
+#![doc = include_str!("../../docs/public/search.md")]
 
-mod corte;
-mod filtro;
-mod indexador;
-mod indice;
-mod leitura;
-mod nomes;
-mod pesquisa;
-mod sincronia;
+mod client;
+mod filter;
+mod index;
+mod parse;
+mod search;
+mod split;
+mod sync;
+mod vocabulary;
 
-pub use indice::{Falta, Indice, Leitura, ParaLer, Semelhante};
-pub use leitura::{Aviso, Escrito, Filtro, ler};
-pub use pesquisa::{Achado, Modo, Motivo, Pesquisa, Resultado, parecidos, pesquisar, porque};
-pub use sincronia::por_em_dia;
+pub use index::{Falta, Indice, Leitura, ParaLer, Semelhante};
+pub use parse::{Aviso, Escrito, Filtro, ler};
+pub use search::{Achado, Modo, Motivo, Pesquisa, Resultado, parecidos, pesquisar, porque};
+pub use sync::por_em_dia;

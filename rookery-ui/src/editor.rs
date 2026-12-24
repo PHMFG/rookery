@@ -14,11 +14,11 @@ use gpui::{
 };
 use rookery_tokens::{Cor, espaco, texto, traco};
 
-use crate::aparencia::{ComTema, com_estilo, tinta};
-use crate::edicao::{Alcance, Alvo, Edicao, Linhas};
-use crate::moldado::{Letra, Moldado};
-use crate::peca::Uso;
-use crate::teclado::Confirmar;
+use crate::appearance::{ComTema, com_estilo, tinta};
+use crate::control::Uso;
+use crate::editing::{Alcance, Alvo, Edicao, Linhas};
+use crate::keyboard::Confirmar;
+use crate::shaped_text::{Letra, Moldado};
 
 const CONTEXTO: &str = "Editor";
 const CONTEXTO_DE_VARIAS: &str = "Editor Paragrafos";
