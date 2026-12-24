@@ -60,6 +60,7 @@ identificador!(ItemId);
 identificador!(PastaId);
 identificador!(EtiquetaId);
 identificador!(ConsultaId);
+identificador!(AnotacaoId);
 identificador!(BibliotecaId);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -68,6 +69,10 @@ pub struct Impressao([u8; 32]);
 impl Impressao {
     pub(crate) const fn nova(bytes: [u8; 32]) -> Self {
         Self(bytes)
+    }
+
+    pub(crate) const fn bytes(self) -> [u8; 32] {
+        self.0
     }
 
     pub(crate) fn do_nome(nome: &str) -> Option<Self> {

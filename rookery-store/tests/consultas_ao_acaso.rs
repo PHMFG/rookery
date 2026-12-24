@@ -4,8 +4,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use comum::{abrir, guardar_texto, pasta, texto};
 use rookery_store::{
-    Avaliacao, Biblioteca, Consulta, Ficha, ItemId, Juncao, Leitor, Lugar, Ordenacao, PastaId,
-    Regra, Tipo, simplificar,
+    Anotacao, Avaliacao, Biblioteca, Consulta, Ficha, ItemId, Juncao, Leitor, Lugar, Ordenacao,
+    PastaId, Ponto, Regra, Tipo, simplificar,
 };
 use rusqlite::Connection;
 
@@ -121,11 +121,13 @@ fn combina(regra: &Regra, ficha: &Ficha, maes: &HashMap<PastaId, Option<PastaId>
         ficha.nota,
         ficha.etiquetas.join("\n")
     ));
+    let tem = |trecho: &str| {
+        let na_anotacao = |anotacao: &Anotacao| simplificar(&anotacao.texto).contains(trecho);
+        conteudo.contains(trecho) || ficha.anotacoes.iter().any(na_anotacao)
+    };
     match regra {
-        Regra::Texto(texto) => simplificar(texto)
-            .split_whitespace()
-            .all(|palavra| conteudo.contains(palavra)),
-        Regra::Frase(frase) => conteudo.contains(&simplificar(frase)),
+        Regra::Texto(texto) => simplificar(texto).split_whitespace().all(tem),
+        Regra::Frase(frase) => tem(&simplificar(frase)),
         Regra::Tipo(tipo) => ficha.tipo == *tipo,
         Regra::Formato(formato) => ficha.formato == formato.to_lowercase(),
         Regra::Etiqueta(nome) => ficha
@@ -164,6 +166,7 @@ fn acervo(biblioteca: &mut Biblioteca, acaso: &mut Acaso) -> (Vec<ItemId>, Vec<P
                 .expect("o teste prepara o que precisa"),
         );
     }
+    let meio = Ponto::novo(0.5, 0.5).expect("o ponto cai na imagem");
     let itens: Vec<ItemId> = (0..40)
         .map(|numero| {
             let extensao = EXTENSOES[acaso.ate(5)];
@@ -180,6 +183,7 @@ fn acervo(biblioteca: &mut Biblioteca, acaso: &mut Acaso) -> (Vec<ItemId>, Vec<P
                     .expect("o teste prepara o que precisa");
             }
             for _ in 0..acaso.ate(3) {
+                let _ = biblioteca.criar_anotacao(item, meio, &acaso.frase(4));
                 biblioteca
                     .etiquetar(&[item], &[ETIQUETAS[acaso.ate(6)]])
                     .expect("o teste prepara o que precisa");

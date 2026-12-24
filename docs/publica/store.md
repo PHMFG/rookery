@@ -5,7 +5,7 @@ Uma biblioteca é uma pasta:
 | Nome | O que tem |
 | :- | :- |
 | `rookery.db` | Itens, pastas, etiquetas, versões, histórico e dados de cada app |
-| `miniaturas.db` | Miniaturas de 256 px. Se for apagado, dá para refazer |
+| `miniaturas.db` | Miniaturas de 256 px e a assinatura visual de cada uma. Se for apagado, dá para refazer |
 | `originais/` | Os arquivos intactos, só para leitura, com a impressão digital no nome |
 | `apps/` | Uma pasta para cada app guardar o que é só dele |
 | `copias/` | O banco de cada um dos últimos sete dias e de antes de cada mudança grande. Também guarda um original que apareceu alterado |
@@ -44,6 +44,15 @@ let guardado = biblioteca.guardar("gato.png".as_ref())?;
 let caminho = biblioteca.original(guardado.item())?;
 # Ok::<(), Erro>(())
 ```
+
+`guardar` sempre cria um item, e `item()` é sempre o item novo:
+
+| Resposta | O que aconteceu |
+| :- | :- |
+| `Guardado::Novo` | O conteúdo não estava na biblioteca |
+| `Guardado::Repetido` | O mesmo conteúdo já estava lá, mesmo que só na lixeira ou em uma versão antiga. O item novo tem nome, pastas e etiquetas próprios, usa o original que já existia, e o espaço não aumenta |
+
+Use `Repetido` para avisar a pessoa. O que fazer com os dois itens está em "Achar e juntar repetidos".
 
 Copiar e reduzir imagens é a parte demorada. Para guardar muitas, chame `Biblioteca::preparar` em várias linhas e passe o resultado para `registrar`, que grava tudo de uma vez. A biblioteca já precisa existir: na primeira vez, chame `abrir_ou_criar` antes de `preparar`.
 
@@ -91,7 +100,7 @@ biblioteca.refazer()?;
 
 | Assunto | Funções |
 | :- | :- |
-| Item | `renomear`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
+| Item | `renomear`, `renomear_varios`, `anotar`, `avaliar`, `dizer_de_onde_veio` |
 | Etiqueta | `etiquetar`, `tirar_etiqueta`, `renomear_etiqueta`, que junta duas quando o nome novo já existe |
 | Pasta | `criar_pasta`, `renomear_pasta`, `mover_pasta`, `apagar_pasta`, `trazer_pasta`, `por_na_pasta`, `tirar_da_pasta` |
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
@@ -101,6 +110,24 @@ biblioteca.refazer()?;
 Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
 `Avaliacao::nova` aceita de 0 a 5, e `estrelas` devolve o número.
+
+Para dar um nome a cada item, use `renomear_varios`. Se um nome estiver vazio ou um item não existir, nenhum muda:
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Consulta, Erro, Gesto};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let itens = biblioteca.leitor()?.identificadores(&Consulta::default())?;
+let nomes: Vec<_> = itens
+    .iter()
+    .zip(1..)
+    .map(|(item, numero)| (*item, format!("Viagem {numero:03}.jpg")))
+    .collect();
+biblioteca.renomear_varios(&nomes)?;
+assert_eq!(biblioteca.desfazer()?, Gesto::Renomear);
+# Ok::<(), Erro>(())
+```
+
+O nome é gravado como foi escrito, com a extensão ou sem ela, mas sem espaços no começo, no fim ou repetidos. O arquivo guardado não muda, e o `formato` também não. Dois itens podem ter o mesmo nome. Se o mesmo item vier duas vezes, vale o último nome.
 
 Cada chamada é uma operação só, mesmo com muitos itens, e volta inteira com um `desfazer`. Ele volta sempre a última operação: serve para ⌘Z. O botão "Desfazer" de um aviso precisa da função contrária com os mesmos itens, porque a pessoa pode ter feito outra coisa antes de clicar. Um app desfaz só o que ele mesmo fez. Se outro app mexeu na mesma coisa depois, a resposta é `Erro::MudouDepois`, e nada é alterado: isso vale para o mesmo campo de um item, para uma pasta que ganhou conteúdo e para um item novo que alguém já organizou. O `desfazer` seguinte tenta a operação anterior.
 
@@ -123,7 +150,7 @@ let entradas = leitor.procurar(&gatos)?;
 # Ok::<(), Erro>(())
 ```
 
-O texto procura em nome, etiqueta e nota, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
+O texto procura em nome, etiqueta, nota e anotação, em qualquer parte da palavra, sem ligar para acento nem maiúscula. As regras valem todas juntas, ou qualquer uma com `Juncao::Qualquer`. `salvar_consulta` guarda a mesma `Consulta` para virar uma pasta que se preenche sozinha, e `consultas_salvas` devolve as que este app entende. Uma feita por um app mais novo fica guardada e fora da lista.
 
 `Entrada` é pequena, para caber cem mil na memória, e traz só o que o mosaico desenha: `ordem`, `largura`, `altura`, `cor`, `tipo` e `situacao`. A `ordem` é do tipo `Ordem` e serve para pedir a miniatura e o identificador. Um item sem imagem tem largura e altura zero. Para montar uma lista própria sem guardar esta inteira pelo caminho, use `percorrer`, que entrega uma `Entrada` de cada vez. O resto vem quando for preciso:
 
@@ -163,11 +190,102 @@ assert!(nomes.quantos() <= 10);
 | Os identificadores de uma pesquisa, na ordem | `identificadores` |
 | A entrada de um item, ou de vários de uma vez | `entrada`, `entradas_de` |
 | Quem usa um item | `usos` |
+| As anotações presas à imagem | `anotacoes` |
 | As etiquetas de algum item, com quantos cada uma tem fora da lixeira. Uma que só tem itens na lixeira vem com zero | `etiquetas` |
 | O que foi feito, por qual app e quando | `historico` |
 | O tamanho, os tipos e os apps da biblioteca | `resumo` |
 
 `simplificar` tira acento e maiúscula do mesmo jeito que a pesquisa. `Tipo::da_extensao` diz se um arquivo é imagem, vídeo, fonte e assim por diante. `Periodo::ler` entende `hoje`, `2026-12` ou `2026-12-22` no fuso do Mac, e `dia_escrito` faz o contrário.
+
+# Anotar em um ponto da imagem
+
+A nota, de `anotar`, vale para o item inteiro. Uma anotação fica presa a um ponto:
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+use rookery_store::Ponto;
+
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let foto = biblioteca.guardar("praia.jpg".as_ref())?.item();
+let (clique, inicio, lado) = ((420.0, 310.0), (100.0, 50.0), (800.0, 600.0));
+let ponto = Ponto::novo((clique.0 - inicio.0) / lado.0, (clique.1 - inicio.1) / lado.1);
+if let Some(ponto) = ponto {
+    let anotacao = biblioteca.criar_anotacao(foto, ponto, "Clarear o céu")?;
+    biblioteca.mudar_anotacao(anotacao, "Clarear só o céu")?;
+}
+for anotacao in biblioteca.leitor()?.anotacoes(foto)? {
+    let x = inicio.0 + anotacao.ponto.x() * lado.0;
+    let y = inicio.1 + anotacao.ponto.y() * lado.1;
+    println!("{} em {x}, {y}", anotacao.texto);
+}
+# Ok::<(), Erro>(())
+```
+
+O `Ponto` é relativo à imagem: `(0, 0)` é o canto de cima, à esquerda, e `(1, 1)`, o de baixo, à direita. Para guardar, divida pelo tamanho da imagem na tela; para mostrar, multiplique. Assim a anotação continua no mesmo lugar com qualquer zoom. Fora da imagem, `Ponto::novo` devolve `None`.
+
+| Para | Função |
+| :- | :- |
+| Escrever em um ponto | `criar_anotacao`, que devolve o `AnotacaoId` |
+| Trocar o texto | `mudar_anotacao` |
+| Levar para outro ponto | `mover_anotacao` |
+| Tirar | `apagar_anotacao` |
+| Ler as de um item, da mais antiga para a mais nova | `anotacoes`, ou o campo `anotacoes` da `Ficha` |
+
+Cada chamada é uma operação, e volta com um `desfazer`. Ao arrastar, chame `mover_anotacao` só quando a pessoa soltar, senão cada passo vira uma operação. Um texto vazio é recusado com `Erro::AnotacaoVazia`: se a pessoa apagar tudo, chame `apagar_anotacao`.
+
+O arquivo original não muda. A anotação acompanha o item: continua no mesmo ponto quando `trocar_conteudo` põe outra versão, e some só quando o item é apagado de vez.
+
+# Achar e juntar repetidos
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro};
+use rookery_store::Repeticao;
+
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+biblioteca.preparar_repetidos(&|feitas, total| println!("{feitas} de {total}"))?;
+let leitor = biblioteca.leitor()?;
+for grupo in leitor.repetidos()? {
+    let o_que = match grupo.repeticao {
+        Repeticao::Iguais => "o mesmo arquivo",
+        Repeticao::Parecidos => "a mesma imagem, em arquivos diferentes",
+    };
+    println!("{} itens com {o_que}", grupo.itens.len());
+}
+# Ok::<(), Erro>(())
+```
+
+`Iguais` são itens com o mesmo arquivo, de qualquer tipo. `Parecidos` são imagens com a mesma aparência em arquivos diferentes, como uma foto e a cópia menor que voltou de uma conversa. Um grupo de parecidos também pode ter itens com o mesmo arquivo. A lixeira fica de fora.
+
+Os `itens` vêm da imagem maior para a menor e, no mesmo tamanho, do item mais antigo para o mais novo. O primeiro costuma ser o que vale a pena manter. Os grupos com itens mais novos vêm antes.
+
+A assinatura visual é calculada ao guardar. `preparar_repetidos` calcula as que faltam, a partir das miniaturas, e responde quantas fez: serve para uma biblioteca feita por uma versão anterior. Com tudo em dia, ela volta na hora. As duas funções leem a biblioteca inteira, então chame fora da linha que desenha a tela. Se o arquivo das miniaturas estiver danificado, a biblioteca abre do mesmo jeito, mas `repetidos` pode mostrar só os `Iguais`, e `preparar_repetidos` responde com `Erro::Banco`. `rookery repair` refaz esse arquivo a partir dos originais.
+
+**`Parecidos` é uma sugestão.** Uma foto girada, recortada ou com outra proporção não é achada. A mesma foto em HEIC e em JPEG pode não ser achada quando usa cores amplas, como o Display P3 do iPhone. Duas fotos seguidas da mesma cena quase sempre ficam separadas, mas podem cair no mesmo grupo se a câmera não se mexeu, e texturas lisas da mesma cor também. Mostre as imagens e espere a pessoa escolher. Nada é juntado sem uma chamada a `juntar`.
+
+Para achar imagens de assunto parecido, e não cópias, use `parecidos`, do `rookery-search`.
+
+```no_run
+# use rookery_store::{Autor, Biblioteca, Erro, ItemId};
+# let mut biblioteca = Biblioteca::abrir("/caminho", Autor::tela("galeria"))?;
+# let escolhidos: Vec<ItemId> = Vec::new();
+if let Some(fica) = escolhidos.first() {
+    biblioteca.juntar(*fica, &escolhidos)?;
+}
+biblioteca.desfazer()?;
+# Ok::<(), Erro>(())
+```
+
+`juntar` mantém o primeiro item e manda os outros para a lixeira. O que fica pode vir na lista também: ele é ignorado. O que ele ganha:
+
+| Dado | Como é somado |
+| :- | :- |
+| Pastas e etiquetas | As de todos |
+| Anotações | As de todos, nos mesmos pontos, sem repetir |
+| Nota | A de cada um, uma embaixo da outra. A que já está inteira na outra não se repete |
+| Avaliação | A maior |
+| Endereço de onde veio | O próprio. Se estiver vazio, o do outro |
+
+O nome não muda. É uma operação só, e um `desfazer` devolve todos como estavam. Se outro app mexeu em um dos itens depois disso, `refazer` responde `Erro::MudouDepois` e nada muda: chame `juntar` de novo, para levar também o que ele escreveu. Se um item já estiver na lixeira, a resposta é `Erro::ItemInexistente` e nada muda. Um documento que usa um item que saiu continua apontando para ele: olhe os `usos` antes, como em "Saber quem usa um item".
 
 # Saber o que os outros mudaram
 

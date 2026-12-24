@@ -8,7 +8,7 @@ use rookery_search::{
     Falta, Indice, Leitura, Modo, Motivo, ParaLer, Pesquisa, Resultado, Semelhante, ler, parecidos,
     pesquisar, por_em_dia, porque,
 };
-use rookery_store::{Autor, Biblioteca, ItemId, Leitor, Ordenacao};
+use rookery_store::{Autor, Biblioteca, ItemId, Leitor, Ordenacao, Ponto};
 use tempfile::TempDir;
 
 #[derive(Default)]
@@ -273,6 +273,20 @@ fn a_explicacao_diz_de_onde_veio() {
     assert_eq!(motivo(cena.praia), Motivo::Etiqueta("Gatos do mar".into()));
     assert_eq!(motivo(cena.nota), Motivo::Nota);
     assert_eq!(motivo(cena.foto), Motivo::Conteudo);
+}
+
+#[test]
+fn a_palavra_que_so_esta_na_anotacao_traz_a_foto_e_explica_por_que() {
+    let mut cena = Cena::nova();
+    let canto = Ponto::novo(0.9, 0.1).unwrap();
+    cena.biblioteca
+        .criar_anotacao(cena.foto, canto, "Aqui aparece a gralha")
+        .unwrap();
+    let achados = cena.procurar("gralha", Modo::Texto).achados;
+    assert_eq!(cena.itens(&achados), [cena.foto]);
+    let ficha = cena.leitor().ficha(cena.foto).unwrap();
+    let escrito = ler("GRALHA", &[]).unwrap();
+    assert_eq!(porque(&ficha, &escrito), Motivo::Anotacao);
 }
 
 #[test]

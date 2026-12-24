@@ -59,6 +59,7 @@ pub enum Motivo {
     Nome,
     Etiqueta(String),
     Nota,
+    Anotacao,
     Conteudo,
 }
 
@@ -124,6 +125,8 @@ pub fn porque(ficha: &Ficha, escrito: &Escrito) -> Motivo {
         Motivo::Etiqueta(etiqueta.clone())
     } else if tem(&ficha.nota) {
         Motivo::Nota
+    } else if ficha.anotacoes.iter().any(|anotacao| tem(&anotacao.texto)) {
+        Motivo::Anotacao
     } else {
         Motivo::Conteudo
     }

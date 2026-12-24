@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use comum::{abrir, arquivos, guardar_texto, pasta};
-use rookery_store::{Avaliacao, Biblioteca, Consulta, Regra, Rigor, examinar};
+use rookery_store::{Avaliacao, Biblioteca, Consulta, Ponto, Regra, Rigor, examinar};
 
 fn publicadas() -> Vec<PathBuf> {
     let guardadas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../testes/bibliotecas");
@@ -69,6 +69,29 @@ fn nada_do_que_a_pessoa_organizou_se_perde_ao_mudar_de_versao() {
         assert_eq!(largura.as_deref(), Some(b"320".as_slice()));
         let entradas = leitor.procurar(&gralha).unwrap();
         assert!(leitor.miniatura(entradas[0].ordem).unwrap().is_some());
+    });
+}
+
+#[test]
+fn fotos_guardadas_por_uma_versao_antiga_entram_na_busca_por_repetidos() {
+    em_cada_versao(|_, mut biblioteca| {
+        assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 4);
+        assert_eq!(biblioteca.preparar_repetidos(&|_, _| {}).unwrap(), 0);
+        let leitor = biblioteca.leitor().unwrap();
+        assert_eq!(leitor.repetidos().unwrap(), []);
+    });
+}
+
+#[test]
+fn biblioteca_de_versao_antiga_aceita_anotacao_e_guarda_uma_copia_antes() {
+    em_cada_versao(|pasta, mut biblioteca| {
+        assert!(pasta.join("copias/rookery-v2.db").is_file());
+        let leitor = biblioteca.leitor().unwrap();
+        let item = leitor.identificadores(&Consulta::default()).unwrap()[0];
+        let meio = Ponto::novo(0.5, 0.5).unwrap();
+        biblioteca.criar_anotacao(item, meio, "ninho").unwrap();
+        let ninho = Consulta::default().com(Regra::Texto("ninho".into()));
+        assert_eq!(leitor.identificadores(&ninho).unwrap(), [item]);
     });
 }
 

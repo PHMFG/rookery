@@ -14,6 +14,7 @@ use crate::historico::Registro;
 use crate::leitura::{Acao, Leitor, caminho_do_original, identidade};
 use crate::organizacao::exigir;
 use crate::preparo::{Preparado, empacotar, preparar, preparar_sem_gravar};
+use crate::repetidos::gravar_assinatura;
 use crate::{
     Autor, BibliotecaId, Efeito, Erro, Gesto, Impressao, ItemId, Porta, Situacao, Tipo, migracao,
     original,
@@ -199,14 +200,15 @@ impl Biblioteca {
         }
         let prontas = preparados.iter().filter_map(|preparado| {
             let imagem = preparado.previa.miniatura()?;
-            Some((preparado.impressao, &imagem.dados))
+            Some((preparado.impressao, imagem))
         });
         self.mexer_nas_miniaturas(|transacao| {
             let mut inserir = transacao.prepare_cached(
                 "INSERT OR IGNORE INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
             )?;
-            for (impressao, dados) in prontas {
-                inserir.execute(params![impressao, dados])?;
+            for (impressao, imagem) in prontas {
+                inserir.execute(params![impressao, imagem.dados])?;
+                gravar_assinatura(transacao, impressao, &imagem.assinatura)?;
             }
             Ok(())
         })

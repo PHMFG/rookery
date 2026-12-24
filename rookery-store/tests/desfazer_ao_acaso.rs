@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use comum::{abrir_como, guardar_texto, pasta, texto};
 use rookery_store::{
-    Autor, Avaliacao, Biblioteca, Consulta, ConsultaId, Efeito, Erro, Gesto, ItemId, PastaId,
-    Preparado, Problema, Rigor, examinar,
+    AnotacaoId, Autor, Avaliacao, Biblioteca, Consulta, ConsultaId, Efeito, Erro, Gesto, ItemId,
+    PastaId, Ponto, Preparado, Problema, Rigor, examinar,
 };
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-const TABELAS: [(&str, &str); 7] = [
+const TABELAS: [(&str, &str); 8] = [
     ("item", "ordem"),
     ("pasta", "hex(id)"),
     ("etiqueta", "hex(id)"),
@@ -23,6 +23,7 @@ const TABELAS: [(&str, &str); 7] = [
         "item || ' ' || hex(impressao) || ' ' || trocada_em",
     ),
     ("consulta_salva", "hex(id)"),
+    ("anotacao", "hex(id)"),
 ];
 const NOMES: [&str; 6] = ["céu", "Ceu", "mar", "praia azul", "rua", "gato"];
 
@@ -43,6 +44,11 @@ impl Acaso {
         (!lista.is_empty()).then(|| lista[self.ate(lista.len())])
     }
 
+    fn ponto(&mut self) -> Ponto {
+        let mut lado = || self.ate(1001) as f32 / 1000.0;
+        Ponto::novo(lado(), lado()).expect("o ponto cai na imagem")
+    }
+
     fn alguns<T: Copy>(&mut self, lista: &[T]) -> Vec<T> {
         (0..=self.ate(3)).filter_map(|_| self.um(lista)).collect()
     }
@@ -52,6 +58,7 @@ struct Mundo {
     itens: Vec<ItemId>,
     pastas: Vec<PastaId>,
     consultas: Vec<ConsultaId>,
+    anotacoes: Vec<AnotacaoId>,
     conteudos: Vec<Preparado>,
 }
 
@@ -100,7 +107,7 @@ fn mexer(
     let outro_nome = acaso.um(&NOMES).expect("o teste prepara o que precisa");
     let pasta = acaso.um(&mundo.pastas);
     let mae = acaso.um(&mundo.pastas).filter(|_| acaso.ate(4) > 0);
-    let (gesto, resposta) = match (acaso.ate(20), pasta) {
+    let (gesto, resposta) = match (acaso.ate(26), pasta) {
         (0, _) => ("renomear", biblioteca.renomear(item, nome)),
         (1, _) => ("anotar", biblioteca.anotar(item, outro_nome)),
         (2, _) => {
@@ -150,6 +157,35 @@ fn mexer(
         (16, Some(pasta)) => ("trazer pasta", biblioteca.trazer_pasta(pasta)),
         (17, Some(pasta)) => ("pôr na pasta", biblioteca.por_na_pasta(&itens, pasta)),
         (18, Some(pasta)) => ("tirar da pasta", biblioteca.tirar_da_pasta(&itens, pasta)),
+        (19, _) => {
+            let nomes: Vec<_> = itens.iter().copied().zip([nome, outro_nome]).collect();
+            ("renomear vários", biblioteca.renomear_varios(&nomes))
+        }
+        (20, _) => {
+            let sai = acaso.um(&mundo.itens).expect("há itens");
+            ("juntar", biblioteca.juntar(item, &[sai]))
+        }
+        (21 | 22, _) => {
+            let resposta = biblioteca.criar_anotacao(item, acaso.ponto(), nome);
+            (
+                "criar anotação",
+                resposta.map(|id| mundo.anotacoes.push(id)),
+            )
+        }
+        (23..=25, _) if !mundo.anotacoes.is_empty() => {
+            let anotacao = acaso.um(&mundo.anotacoes).expect("há anotações");
+            match acaso.ate(3) {
+                0 => (
+                    "mudar anotação",
+                    biblioteca.mudar_anotacao(anotacao, outro_nome),
+                ),
+                1 => (
+                    "mover anotação",
+                    biblioteca.mover_anotacao(anotacao, acaso.ponto()),
+                ),
+                _ => ("apagar anotação", biblioteca.apagar_anotacao(anotacao)),
+            }
+        }
         _ => {
             let resposta = biblioteca.criar_pasta(nome, mae);
             ("criar pasta", resposta.map(|id| mundo.pastas.push(id)))
@@ -166,6 +202,7 @@ fn mundo(raiz: &Path, biblioteca: &mut Biblioteca) -> Mundo {
             .collect(),
         pastas: Vec::new(),
         consultas: Vec::new(),
+        anotacoes: Vec::new(),
         conteudos: (0..4)
             .map(|numero| {
                 let origem = texto(fora.path(), "novo.txt", &format!("versão {numero}"));
