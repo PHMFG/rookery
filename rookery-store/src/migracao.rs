@@ -3,7 +3,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
 use crate::Erro;
-use crate::copia::{copiar_banco, pasta_das_copias};
+use crate::copia::guardar_antes_de_atualizar;
 
 struct Migracao {
     versao: u32,
@@ -88,7 +88,7 @@ fn aplicar(conexao: &mut Connection, pasta: &Path, migracoes: &[Migracao]) -> Re
         return Ok(());
     }
     if anterior > 0 {
-        copiar(conexao, pasta, anterior)?;
+        guardar_antes_de_atualizar(conexao, pasta, anterior)?;
     }
     let transacao = conexao.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let presente = formato(&transacao)?.atual;
@@ -121,11 +121,6 @@ fn formato(conexao: &Connection) -> Result<Formato, Erro> {
         })
         .optional()?;
     Ok(formato.unwrap_or(NENHUM))
-}
-
-fn copiar(conexao: &Connection, pasta: &Path, versao: u32) -> Result<(), Erro> {
-    let destino = pasta_das_copias(pasta)?.join(format!("rookery-v{versao}.db"));
-    copiar_banco(conexao, &destino)
 }
 
 #[cfg(test)]

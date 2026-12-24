@@ -1,5 +1,5 @@
 use rookery_cli::{contar, tabela};
-use rookery_store::Problema;
+use rookery_store::{Problema, dia_escrito};
 use serde_json::{Value, json};
 
 pub(crate) struct Especie {
@@ -13,7 +13,13 @@ const BANCO: Especie = Especie {
     codigo: "database_damaged",
     um: "banco danificado",
     muitos: "bancos danificados",
-    conserto: "volta à melhor cópia e recupera os arquivos que faltarem nela",
+    conserto: "volta à cópia mais nova com conteúdo e recupera os arquivos que faltarem nela",
+};
+const RECOMECOU: Especie = Especie {
+    codigo: "library_restarted",
+    um: "biblioteca recomeçou vazia, e a organização antiga está em uma cópia",
+    muitos: "bibliotecas recomeçaram vazias, e a organização antiga está em uma cópia",
+    conserto: "volta à cópia; o banco vazio fica guardado",
 };
 const FORMATO: Especie = Especie {
     codigo: "old_format",
@@ -79,6 +85,7 @@ const BUSCA: Especie = Especie {
 const fn especie(problema: &Problema) -> &'static Especie {
     match problema {
         Problema::BancoDanificado => &BANCO,
+        Problema::RecomecouVazia { .. } => &RECOMECOU,
         Problema::FormatoAntigo { .. } => &FORMATO,
         Problema::OriginalSumiu { .. } => &SUMIU,
         Problema::OriginalAlterado { .. } => &ALTERADO,
@@ -166,6 +173,11 @@ pub(crate) fn um_a_um(problemas: &[Problema]) -> Value {
                 }
                 Problema::EntradaAbandonada { caminho } => {
                     escrito["path"] = json!(caminho);
+                }
+                Problema::RecomecouVazia { copia } => {
+                    escrito["path"] = json!(copia.caminho);
+                    escrito["date"] = json!(dia_escrito(copia.feita_em).ok());
+                    escrito["items"] = json!(copia.itens);
                 }
                 Problema::FormatoAntigo { versao } => {
                     escrito["format"] = json!(versao);

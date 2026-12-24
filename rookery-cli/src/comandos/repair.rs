@@ -1,6 +1,6 @@
-use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta};
-use rookery_store::{Autor, Efeito, Problema, consertar};
-use serde_json::json;
+use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
+use rookery_store::{Autor, Efeito, Problema, Volta, consertar, dia_escrito};
+use serde_json::{Value, json};
 
 use crate::AUTOR;
 use crate::problemas::{agrupar, em_json, escrever};
@@ -38,6 +38,7 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let dados = json!({
         "applied": efeito == Efeito::Gravar && !com_conserto.is_empty(),
         "backup": conserto.copia,
+        "restored": conserto.volta.as_ref().map_or(Ok(Value::Null), volta_em_json)?,
         "changes": em_json(&com_conserto),
         "lost": em_json(&perdidos),
         "skipped": conserto.ficaram,
@@ -51,6 +52,9 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
             Efeito::Gravar => "Consertado:",
         };
         partes.push(format!("{titulo}\n\n{}", escrever(&com_conserto)));
+    }
+    if let Some(volta) = &conserto.volta {
+        partes.push(escrever_volta(volta, efeito)?);
     }
     if let Some(copia) = &conserto.copia {
         partes.push(format!("O banco de antes está em {}", copia.display()));
@@ -77,5 +81,37 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
         resposta
     } else {
         resposta.com_codigo(Codigo::ProblemasEncontrados)
+    })
+}
+
+fn volta_em_json(volta: &Volta) -> Result<Value, Falha> {
+    Ok(match volta {
+        Volta::Copia(copia) => json!({
+            "from": "copy",
+            "path": copia.caminho,
+            "date": dia_escrito(copia.feita_em)?,
+            "items": copia.itens,
+        }),
+        Volta::CopiaVazia(caminho) => json!({ "from": "empty_copy", "path": caminho }),
+        Volta::BancoNovo => json!({ "from": "nothing" }),
+    })
+}
+
+fn escrever_volta(volta: &Volta, efeito: Efeito) -> Result<String, Falha> {
+    let nada_volta = "pastas, etiquetas e nomes não voltam. Os arquivos que ainda estão na \
+                      biblioteca entram na pasta Recuperados";
+    Ok(match volta {
+        Volta::Copia(copia) => format!(
+            "O banco {} à cópia de {}, com {}:\n  {}",
+            match efeito {
+                Efeito::Simular => "voltaria",
+                Efeito::Gravar => "voltou",
+            },
+            dia_escrito(copia.feita_em)?,
+            contar(copia.itens, "item", "itens"),
+            copia.caminho.display(),
+        ),
+        Volta::CopiaVazia(_) => format!("Todas as cópias estão vazias: {nada_volta}"),
+        Volta::BancoNovo => format!("Não há cópia que dê para abrir: {nada_volta}"),
     })
 }

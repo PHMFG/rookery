@@ -1,14 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Statement};
 
+use crate::banco::Banco;
 use crate::conexao::{
-    Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco, ensinar_funcoes,
-    integridade, marcar_uso, usar_sozinho,
+    ESPERA_DO_EXAME, Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco,
+    ensinar_funcoes, integridade, marcar_uso, usar_sozinho,
 };
-use crate::copia::copiar_banco;
+use crate::copia::{CopiaDoBanco, copia_de_antes_do_recomeco, copiar_banco};
 use crate::historico::TEXTO_DO_ITEM;
 use crate::paralelo::{Progresso, em_paralelo};
 use crate::{Erro, Impressao, ItemId, Situacao, migracao, original};
@@ -31,6 +33,9 @@ impl Rigor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problema {
     BancoDanificado,
+    RecomecouVazia {
+        copia: CopiaDoBanco,
+    },
     FormatoAntigo {
         versao: u32,
     },
@@ -96,7 +101,7 @@ struct Registro {
 }
 
 pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro> {
-    if !caminho_do_banco(pasta).is_file() {
+    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
         return Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         });
@@ -116,22 +121,29 @@ pub(crate) fn examinar_sem_travar(
         problemas: vec![Problema::BancoDanificado],
         ..Exame::default()
     };
+    if matches!(
+        Banco::em(pasta, ESPERA_DO_EXAME)?,
+        Banco::Perdido | Banco::Ilegivel(_)
+    ) {
+        return Ok(perdido());
+    }
     let integridade = integridade(&caminho_do_banco(pasta), rigor.pergunta())?;
     if integridade == Integridade::Danificado {
         return Ok(perdido());
     }
     let conexao = abrir_so_o_banco(pasta)?;
-    if migracao::sem_formato(&conexao)? && !nao_terminou_de_nascer(pasta, &conexao)? {
-        return Ok(perdido());
-    }
     let versao = match migracao::exigir_formato_atual(&conexao) {
         Ok(_) => None,
         Err(Erro::FormatoAntigo { biblioteca }) => Some(biblioteca),
         Err(outro) => return Err(outro),
     };
+    let recomeco = copia_de_antes_do_recomeco(pasta, &conexao)?
+        .map(|copia| Problema::RecomecouVazia { copia });
     if let Some(versao) = versao {
         return Ok(Exame {
-            problemas: vec![Problema::FormatoAntigo { versao }],
+            problemas: iter::once(Problema::FormatoAntigo { versao })
+                .chain(recomeco)
+                .collect(),
             ..Exame::default()
         });
     }
@@ -140,7 +152,7 @@ pub(crate) fn examinar_sem_travar(
         itens: conexao.query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))?,
         originais: registros.len(),
         bytes: registros.values().map(|registro| registro.bytes).sum(),
-        problemas: Vec::new(),
+        problemas: recomeco.into_iter().collect(),
     };
     exame
         .problemas
@@ -157,32 +169,6 @@ pub(crate) fn examinar_sem_travar(
         exame.problemas.push(Problema::BuscaDesatualizada);
     }
     Ok(exame)
-}
-
-fn nao_terminou_de_nascer(pasta: &Path, conexao: &Connection) -> Result<bool, Erro> {
-    let miniaturas = caminho_das_miniaturas(pasta);
-    let miniaturas_sem_tabelas = !miniaturas.exists()
-        || Connection::open(&miniaturas)
-            .and_then(|conexao| sem_tabelas(&conexao))
-            .unwrap_or(false);
-    Ok(miniaturas_sem_tabelas && sem_tabelas(conexao)? && so_tem_arquivos(pasta)?)
-}
-
-fn sem_tabelas(conexao: &Connection) -> rusqlite::Result<bool> {
-    conexao.query_row("SELECT count(*) = 0 FROM sqlite_schema", [], |linha| {
-        linha.get(0)
-    })
-}
-
-fn so_tem_arquivos(pasta: &Path) -> Result<bool, Erro> {
-    for entrada in fs::read_dir(pasta).map_err(Erro::arquivo(pasta))? {
-        let entrada = entrada.map_err(Erro::arquivo(pasta))?;
-        let tipo = entrada.file_type().map_err(Erro::arquivo(pasta))?;
-        if !tipo.is_file() && !entrada.file_name().to_string_lossy().starts_with('.') {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 fn registros(conexao: &Connection) -> Result<HashMap<Impressao, Registro>, Erro> {

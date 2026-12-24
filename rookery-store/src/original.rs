@@ -21,10 +21,6 @@ pub(crate) fn pasta_dos_originais(pasta: &Path) -> PathBuf {
     pasta.join("originais")
 }
 
-pub(crate) fn ha_algum(pasta: &Path) -> bool {
-    !arquivos(&pasta_dos_originais(pasta)).is_empty()
-}
-
 pub(crate) fn arquivos(pasta: &Path) -> Vec<PathBuf> {
     let Ok(entradas) = fs::read_dir(pasta) else {
         return Vec::new();
