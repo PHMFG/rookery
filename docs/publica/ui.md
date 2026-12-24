@@ -299,7 +299,7 @@ impl Render for Barra {
 }
 ```
 
-- **Menu:** `marcado` põe o sinal de escolhido, e `trocar_entradas` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `Menu::abrir_em` abre em um ponto, para o botão direito.
+- **Menu:** `marcado` põe o sinal de escolhido, e `trocar_entradas` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `Menu::abrir_em` abre em um ponto, para o botão direito. Ao fechar, `aberto` já responde `false`, o foco volta e a ação roda na hora; só a imagem demora um terço de segundo para se desfazer, sem receber clique nem tecla. Por isso, deixe a `Entity<Menu>` sempre na tela, e não só enquanto `aberto` for verdadeiro.
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Natureza::Apagar`, começa no Cancelar, e Enter em um campo não confirma. `Dialogo::conteudo` recebe um campo.
 - **Pergunta que muda:** o texto do `Dialogo` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
 - **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `exemplo.md`. Voltar "a última mudança" pode voltar outra, feita depois.
@@ -727,7 +727,7 @@ fn vazio() -> impl IntoElement {
 
 # Movimento
 
-Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
+Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão e se desfaz de volta até ele. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
 
 `trocar_movimento`, chamado depois de `iniciar`, diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
 

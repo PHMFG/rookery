@@ -1,10 +1,14 @@
+mod saida;
+
+use std::mem;
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    px,
 };
 use rookery_tokens::{altura, espaco, raio, texto};
 
@@ -17,9 +21,12 @@ use crate::medida;
 use crate::movimento::compasso::agora;
 use crate::movimento::entrada::{Tardio, surgir};
 use crate::movimento::fundo::{Fundo, Tons};
+use crate::movimento::recorte::Recorte;
 use crate::peca::{Estado, Uso, desativar};
 use crate::rolagem::{BarraDeRolagem, alca_de_rolagem};
 use crate::teclado::{Fechar, Sentido, vizinho};
+
+use saida::{Lista, LugarNaTela, Saida};
 
 type Acao = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -132,8 +139,10 @@ enum Nivel {
     Submenu,
 }
 
+#[derive(Default)]
 struct Submenu {
     destaque: Option<usize>,
+    lugar: LugarNaTela,
 }
 
 struct Linha {
@@ -149,6 +158,31 @@ struct Aberto {
     submenu: Option<Submenu>,
     antes: Option<FocusHandle>,
     desdobra: Desdobra,
+    lugar: LugarNaTela,
+}
+
+#[derive(Default)]
+enum Fase {
+    #[default]
+    Fechado,
+    Aberto(Aberto),
+    Saindo(Saida),
+}
+
+impl Fase {
+    fn aberto(&self) -> Option<&Aberto> {
+        match self {
+            Self::Aberto(aberto) => Some(aberto),
+            Self::Fechado | Self::Saindo(_) => None,
+        }
+    }
+
+    fn aberto_mut(&mut self) -> Option<&mut Aberto> {
+        match self {
+            Self::Aberto(aberto) => Some(aberto),
+            Self::Fechado | Self::Saindo(_) => None,
+        }
+    }
 }
 
 pub struct Menu {
@@ -156,7 +190,7 @@ pub struct Menu {
     entradas: Rc<[Entrada]>,
     foco: FocusHandle,
     foco_do_submenu: FocusHandle,
-    aberto: Option<Aberto>,
+    fase: Fase,
 }
 
 impl Focusable for Menu {
@@ -176,7 +210,7 @@ impl Menu {
             entradas: entradas.into_iter().collect(),
             foco: cx.focus_handle(),
             foco_do_submenu: cx.focus_handle(),
-            aberto: None,
+            fase: Fase::Fechado,
         }
     }
 
@@ -194,7 +228,7 @@ impl Menu {
     }
 
     pub fn aberto(&self) -> bool {
-        self.aberto.is_some()
+        self.fase.aberto().is_some()
     }
 
     pub fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
@@ -206,25 +240,43 @@ impl Menu {
     }
 
     fn abrir_na(&mut self, posicao: Posicao, janela: &mut Window, cx: &mut Context<Self>) {
-        let antes = match self.aberto.take() {
-            Some(aberto) => aberto.antes,
-            None => janela.focused(cx),
+        let antes = match mem::take(&mut self.fase) {
+            Fase::Aberto(aberto) => aberto.antes,
+            Fase::Fechado | Fase::Saindo(_) => janela.focused(cx),
         };
-        self.aberto = Some(Aberto {
+        self.fase = Fase::Aberto(Aberto {
             posicao,
             destaque: None,
             submenu: None,
             antes,
             desdobra: Desdobra::da_mao(janela, cx),
+            lugar: LugarNaTela::default(),
         });
         self.foco.focus(janela, cx);
         cx.notify();
     }
 
     pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(aberto) = self.aberto.take() else {
+        if !self.aberto() {
+            return;
+        }
+        let filhas = self.entradas_do_submenu().cloned();
+        let Fase::Aberto(aberto) = mem::take(&mut self.fase) else {
             return;
         };
+        let submenu = aberto.submenu.zip(filhas).map(|(submenu, entradas)| Lista {
+            entradas,
+            destaque: submenu.destaque,
+            desdobra: Desdobra::pronta(),
+            lugar: submenu.lugar,
+        });
+        let primeira = Lista {
+            entradas: Rc::clone(&self.entradas),
+            destaque: aberto.destaque,
+            desdobra: aberto.desdobra,
+            lugar: aberto.lugar,
+        };
+        self.fase = Saida::nova(primeira, submenu, cx).map_or(Fase::Fechado, Fase::Saindo);
         match aberto.antes {
             Some(antes) => antes.focus(janela, cx),
             None => janela.blur(cx),
@@ -273,7 +325,7 @@ impl Menu {
 
     fn destacar(&mut self, nivel: Nivel, indice: usize, cx: &mut Context<Self>) {
         let entradas = Rc::clone(&self.entradas);
-        let Some(aberto) = &mut self.aberto else {
+        let Some(aberto) = self.fase.aberto_mut() else {
             return;
         };
         match nivel {
@@ -284,24 +336,22 @@ impl Menu {
                     .get(indice)
                     .and_then(Entrada::item)
                     .and_then(ItemDeMenu::filhas)
-                    .map(|_| Submenu { destaque: None });
+                    .map(|_| Submenu::default());
             }
             Nivel::Submenu => {
-                aberto.submenu = Some(Submenu {
-                    destaque: Some(indice),
-                })
+                aberto.submenu.get_or_insert_default().destaque = Some(indice);
             }
         }
         cx.notify();
     }
 
     fn entradas_do_submenu(&self) -> Option<&Rc<[Entrada]>> {
-        let destaque = self.aberto.as_ref()?.destaque?;
+        let destaque = self.fase.aberto()?.destaque?;
         self.entradas.get(destaque)?.item()?.filhas()
     }
 
     fn item_em_destaque(&self) -> Option<&ItemDeMenu> {
-        let aberto = self.aberto.as_ref()?;
+        let aberto = self.fase.aberto()?;
         match aberto.submenu.as_ref().and_then(|menu| menu.destaque) {
             Some(indice) => self.entradas_do_submenu()?.get(indice)?.item(),
             None => self.entradas.get(aberto.destaque?)?.item(),
@@ -311,7 +361,7 @@ impl Menu {
     fn andar(&mut self, sentido: Sentido, cx: &mut Context<Self>) {
         let primeiras = Rc::clone(&self.entradas);
         let filhas = self.entradas_do_submenu().cloned();
-        let Some(aberto) = &mut self.aberto else {
+        let Some(aberto) = self.fase.aberto_mut() else {
             return;
         };
         let seguinte = |entradas: &[Entrada], atual| {
@@ -332,7 +382,7 @@ impl Menu {
     }
 
     fn ir_para_a_ponta(&mut self, sentido: Sentido, cx: &mut Context<Self>) {
-        if let Some(aberto) = &mut self.aberto {
+        if let Some(aberto) = self.fase.aberto_mut() {
             match &mut aberto.submenu {
                 Some(submenu) if submenu.destaque.is_some() => return,
                 _ => aberto.destaque = None,
@@ -345,19 +395,18 @@ impl Menu {
         let Some(filhas) = self.entradas_do_submenu().cloned() else {
             return;
         };
-        if let Some(aberto) = &mut self.aberto {
-            aberto.submenu = Some(Submenu {
-                destaque: vizinho(None, Sentido::Seguinte, filhas.len(), |indice| {
+        if let Some(aberto) = self.fase.aberto_mut() {
+            aberto.submenu.get_or_insert_default().destaque =
+                vizinho(None, Sentido::Seguinte, filhas.len(), |indice| {
                     filhas[indice].item().is_some()
-                }),
-            });
+                });
             self.foco_do_submenu.focus(janela, cx);
             cx.notify();
         }
     }
 
     fn sair_do_submenu(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(aberto) = &mut self.aberto else {
+        let Some(aberto) = self.fase.aberto_mut() else {
             return false;
         };
         let estava_dentro = aberto
@@ -402,7 +451,7 @@ impl Menu {
     }
 
     fn lugar_do_destaque(&self) -> Option<(Nivel, usize)> {
-        let aberto = self.aberto.as_ref()?;
+        let aberto = self.fase.aberto()?;
         match aberto.submenu.as_ref().and_then(|menu| menu.destaque) {
             Some(indice) => Some((Nivel::Submenu, indice)),
             None => Some((Nivel::Primeiro, aberto.destaque?)),
@@ -411,7 +460,7 @@ impl Menu {
 
     fn ir_para_letra(&mut self, letra: &str, cx: &mut Context<Self>) {
         let primeiras = Rc::clone(&self.entradas);
-        let Some(aberto) = &mut self.aberto else {
+        let Some(aberto) = self.fase.aberto_mut() else {
             return;
         };
         if aberto
@@ -456,6 +505,7 @@ impl Menu {
             Nivel::Primeiro => self.desdobra(),
             Nivel::Submenu => Desdobra::pronta(),
         };
+        let lugar = self.lugar(nivel).unwrap_or_default();
         desdobra.acompanhar(entradas.len(), janela, cx);
         let agora = agora(cx);
         let mostradas: Vec<AnyElement> = entradas
@@ -495,12 +545,21 @@ impl Menu {
             .max_h(limite)
             .on_key_down(cx.listener(Self::teclar))
             .on_action(cx.listener(Self::ao_fechar))
-            .child(Rolavel::novo("itens", mostradas))
+            .child(lugar.marcar())
+            .child(Rolavel::novo("itens", mostradas).com_alca(&lugar.rolagem))
+    }
+
+    fn lugar(&self, nivel: Nivel) -> Option<LugarNaTela> {
+        let aberto = self.fase.aberto()?;
+        match nivel {
+            Nivel::Primeiro => Some(aberto.lugar.clone()),
+            Nivel::Submenu => Some(aberto.submenu.as_ref()?.lugar.clone()),
+        }
     }
 
     fn desdobra(&self) -> Desdobra {
-        self.aberto
-            .as_ref()
+        self.fase
+            .aberto()
             .map_or(Desdobra::pronta(), |aberto| aberto.desdobra)
     }
 
@@ -540,7 +599,10 @@ impl Menu {
         .when(item.filhas().is_some(), |linha| {
             linha.aria_expanded(submenu.is_some())
         })
-        .child(surgir(self.conteudo(item, destaque, cx), andado))
+        .child(surgir(
+            Self::conteudo(item, destaque, &Recorte::inteiro(), cx),
+            andado,
+        ))
         .children(submenu);
         match &item.uso {
             Uso::Desativado(motivo) => desativar(linha, motivo.clone()),
@@ -555,8 +617,8 @@ impl Menu {
     }
 
     fn submenu_aberto(&self, janela: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let destaque = self.aberto.as_ref()?.submenu.as_ref()?.destaque;
-        let pai = self.entradas.get(self.aberto.as_ref()?.destaque?)?.item()?;
+        let destaque = self.fase.aberto()?.submenu.as_ref()?.destaque;
+        let pai = self.entradas.get(self.fase.aberto()?.destaque?)?.item()?;
         let filhas = Rc::clone(pai.filhas()?);
         let lista = self.lista(
             Nivel::Submenu,
@@ -569,7 +631,7 @@ impl Menu {
         Some(suspender(lista, Posicao::AoLado, Camada::Menu).into_any_element())
     }
 
-    fn conteudo(&self, item: &ItemDeMenu, destaque: Estado, cx: &App) -> Div {
+    fn conteudo(item: &ItemDeMenu, destaque: Estado, recorte: &Recorte, cx: &App) -> Div {
         let tema = cx.tema();
         let cor = match item.natureza {
             Natureza::Comum => tema.texto.forte,
@@ -590,7 +652,7 @@ impl Menu {
             .min_w_0()
             .items_center()
             .gap(px(espaco::E4))
-            .children(icone.map(|icone| icone.desenhar(cor)))
+            .children(icone.map(|icone| recorte.em(icone.desenhar(cor))))
             .when(reserva_lugar, |linha| {
                 linha.child(div().flex_none().size(px(altura::ICONE)))
             })
@@ -600,17 +662,17 @@ impl Menu {
                     .min_w_0()
                     .truncate()
                     .text_color(tinta(cor))
-                    .child(item.rotulo.clone()),
+                    .child(recorte.em(item.rotulo.clone())),
             )
             .children(item.atalho.clone().map(|atalho| {
                 com_estilo(div(), texto::ROTULO_PEQUENO)
                     .flex_none()
                     .pl(px(espaco::E12))
                     .text_color(tinta(cor_do_atalho))
-                    .child(atalho)
+                    .child(recorte.em(atalho))
             }))
             .when(item.filhas().is_some(), |linha| {
-                linha.child(Icone::Direita.desenhar(cor_do_atalho))
+                linha.child(recorte.em(Icone::Direita.desenhar(cor_do_atalho)))
             })
     }
 }
@@ -619,17 +681,29 @@ impl Menu {
 pub(crate) struct Rolavel {
     id: &'static str,
     linhas: Vec<AnyElement>,
+    alca: Option<ScrollHandle>,
 }
 
 impl Rolavel {
     pub fn novo(id: &'static str, linhas: Vec<AnyElement>) -> Self {
-        Self { id, linhas }
+        Self {
+            id,
+            linhas,
+            alca: None,
+        }
+    }
+
+    fn com_alca(mut self, alca: &ScrollHandle) -> Self {
+        self.alca = Some(alca.clone());
+        self
     }
 }
 
 impl RenderOnce for Rolavel {
     fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let alca = alca_de_rolagem(self.id.into(), janela, cx);
+        let alca = self
+            .alca
+            .unwrap_or_else(|| alca_de_rolagem(self.id.into(), janela, cx));
         div()
             .relative()
             .flex()
@@ -653,6 +727,18 @@ pub(crate) fn comeca_com(rotulo: &str, letra: &str) -> bool {
     letra.chars().count() == 1 && rotulo.to_lowercase().starts_with(&letra.to_lowercase())
 }
 
+fn lugar_da_linha(cx: &App) -> Div {
+    com_estilo(div(), texto::CORPO_MEDIO)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(altura::CONTROLE))
+        .pl(px(espaco::E4))
+        .pr(px(espaco::E8))
+        .text_color(tinta(cx.tema().texto.forte))
+}
+
 pub(crate) fn linha_da_lista(
     id: impl Into<gpui::ElementId>,
     papel: Role,
@@ -670,18 +756,10 @@ pub(crate) fn linha_da_lista(
             bicada: Some(tema.fundo.controle_hover),
         },
     );
-    com_estilo(div(), texto::CORPO_MEDIO)
+    lugar_da_linha(cx)
         .id(id)
         .role(papel)
         .aria_label(nome)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(px(altura::CONTROLE))
-        .pl(px(espaco::E4))
-        .pr(px(espaco::E8))
-        .text_color(tinta(tema.texto.forte))
         .child(fundo.aceso(destaque == Estado::Ativo))
         .when(destaque == Estado::Ativo, |linha| {
             linha.aria_active_descendant()
@@ -709,8 +787,13 @@ pub(crate) fn cortina(
 impl Render for Menu {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let raiz = div().absolute().inset_0();
-        let Some(aberto) = &self.aberto else {
-            return raiz.invisible();
+        if matches!(&self.fase, Fase::Saindo(saida) if saida.acabou(agora(cx))) {
+            self.fase = Fase::Fechado;
+        }
+        let aberto = match &self.fase {
+            Fase::Fechado => return raiz.invisible(),
+            Fase::Saindo(saida) => return raiz.children(saida.desenhar(cx)),
+            Fase::Aberto(aberto) => aberto,
         };
         let entradas = Rc::clone(&self.entradas);
         let lista = self.lista(

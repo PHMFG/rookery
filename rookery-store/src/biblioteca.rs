@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use crate::aviso::tocar;
+use crate::banco::{Banco, exigir_banco};
 use crate::conexao::{
-    Uso, abrir_para_gravar, agora, apagar_miniaturas, cabecalho_das_miniaturas_abre,
-    caminho_do_banco, esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas,
-    travar_abertura, usar_sozinho_na_vez,
+    ESPERA, Uso, abrir_para_gravar, agora, apagar_miniaturas, cabecalho_das_miniaturas_abre,
+    esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas, travar_abertura,
+    usar_sozinho_na_vez,
 };
 use crate::cores::perceptual;
 use crate::historico::Registro;
@@ -48,24 +49,23 @@ pub struct Biblioteca {
 impl Biblioteca {
     pub fn abrir(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro> {
         let pasta = pasta.into();
-        if caminho_do_banco(&pasta).is_file() {
-            let se_for_antiga = if autor.porta == Porta::Manutencao {
-                SeForAntiga::Recusar
-            } else {
-                SeForAntiga::Atualizar
-            };
-            Self::entrar(pasta, autor, se_for_antiga)
+        exigir_banco(&pasta)?;
+        let se_for_antiga = if autor.porta == Porta::Manutencao {
+            SeForAntiga::Recusar
         } else {
-            Err(Erro::BibliotecaNaoEncontrada { caminho: pasta })
-        }
+            SeForAntiga::Atualizar
+        };
+        Self::entrar(pasta, autor, se_for_antiga)
     }
 
     pub fn abrir_ou_criar(pasta: impl Into<PathBuf>, autor: Autor) -> Result<Self, Erro> {
         let pasta = pasta.into();
         fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
         let tem_outros = tem_outros_arquivos(&pasta)?;
-        if tem_outros && !caminho_do_banco(&pasta).is_file() {
-            return Err(Erro::PastaOcupada { caminho: pasta });
+        match Banco::em(&pasta, ESPERA)? {
+            Banco::Ausente if tem_outros => return Err(Erro::PastaOcupada { caminho: pasta }),
+            Banco::Ausente => {}
+            _ => exigir_banco(&pasta)?,
         }
         Self::entrar(pasta, autor, SeForAntiga::Atualizar)
     }
@@ -86,11 +86,6 @@ impl Biblioteca {
         se_for_antiga: SeForAntiga,
     ) -> Result<Self, Erro> {
         let mut conexao = abrir_para_gravar(&pasta)?;
-        if migracao::sem_formato(&conexao)? && original::ha_algum(&pasta) {
-            return Err(Erro::BancoPerdido {
-                caminho: caminho_do_banco(&pasta),
-            });
-        }
         match se_for_antiga {
             SeForAntiga::Atualizar => migracao::atualizar(&mut conexao, &pasta)?,
             SeForAntiga::Recusar => {

@@ -140,6 +140,7 @@ impl FromStr for BibliotecaId {}
 pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
+    pub volta: Option<Volta>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -168,6 +169,13 @@ pub struct ConsultaSalva {
     pub id: ConsultaId,
     pub nome: String,
     pub consulta: Consulta,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopiaDoBanco {
+    pub caminho: PathBuf,
+    pub feita_em: i64,
+    pub itens: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -372,6 +380,7 @@ impl Leitor {
     pub fn ficha(&self, item: ItemId) -> Result<Ficha, Erro>;
     pub fn usos(&self, item: ItemId) -> Result<Vec<Referencia>, Erro>;
     pub fn pastas(&self) -> Result<Vec<Pasta>, Erro>;
+    pub fn achar_pasta(&self, nome: &str, mae: Option<PastaId>) -> Result<Option<PastaId>, Erro>;
     pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro>;
     pub fn consultas_salvas(&self) -> Result<Vec<ConsultaSalva>, Erro>;
     pub fn dado(&self, app: &str, chave: &str) -> Result<Option<Vec<u8>>, Erro>;
@@ -496,6 +505,9 @@ impl Preparado {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problema {
     BancoDanificado,
+    RecomecouVazia {
+        copia: CopiaDoBanco,
+    },
     FormatoAntigo {
         versao: u32,
     },
@@ -641,6 +653,13 @@ pub struct Visita {
     pub formato: u32,
     pub visto_em: i64,
     pub consegue_abrir: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Volta {
+    Copia(CopiaDoBanco),
+    CopiaVazia(PathBuf),
+    BancoNovo,
 }
 
 pub fn consertar(pasta: &Path, autor: Autor, efeito: Efeito, progresso: Progresso<'_>) -> Result<Conserto, Erro>;

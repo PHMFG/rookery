@@ -4,9 +4,11 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
 use crate::aviso::Vigia;
-use crate::conexao::{Uso, abrir_para_ler, caminho_do_banco, marcar_uso};
+use crate::banco::exigir_banco;
+use crate::conexao::{Uso, abrir_para_ler, marcar_uso};
 use crate::cores::Tom;
 use crate::preparo::separar;
+use crate::simples::arrumar;
 use crate::{
     Anotacao, Avaliacao, BibliotecaId, Consulta, ConsultaId, Erro, EtiquetaId, Gesto, ItemId,
     Ordem, PastaId, Porta, Situacao, Tipo, migracao, original,
@@ -144,9 +146,7 @@ pub struct Leitor {
 impl Leitor {
     pub fn abrir(pasta: impl Into<PathBuf>) -> Result<Self, Erro> {
         let pasta = pasta.into();
-        if !caminho_do_banco(&pasta).is_file() {
-            return Err(Erro::BibliotecaNaoEncontrada { caminho: pasta });
-        }
+        exigir_banco(&pasta)?;
         let uso = marcar_uso(&pasta)?;
         let conexao = abrir_para_ler(&pasta)?;
         migracao::exigir_formato_atual(&conexao)?;
@@ -329,6 +329,18 @@ impl Leitor {
                 })
             },
         )
+    }
+
+    pub fn achar_pasta(&self, nome: &str, mae: Option<PastaId>) -> Result<Option<PastaId>, Erro> {
+        let pasta = self
+            .conexao
+            .prepare_cached(
+                "SELECT id FROM pasta WHERE mae IS ?1 AND nome = ?2 AND lixeira_em IS NULL
+                 ORDER BY criada_em, id LIMIT 1",
+            )?
+            .query_row(params![mae, arrumar(nome)], |linha| linha.get(0))
+            .optional()?;
+        Ok(pasta)
     }
 
     pub fn etiquetas(&self) -> Result<Vec<Etiqueta>, Erro> {

@@ -10,6 +10,7 @@ pub(crate) mod frente;
 pub(crate) mod fundo;
 pub(crate) mod marcha;
 pub(crate) mod pintura;
+pub(crate) mod recorte;
 pub(crate) mod salto;
 mod sistema;
 pub(crate) mod voo;

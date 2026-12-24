@@ -14,9 +14,9 @@ Uma biblioteca é uma pasta:
 
 # Abrir
 
-`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco estiver vazio e os originais estiverem no lugar, a resposta é `Erro::BancoPerdido`: abrir assim começaria uma biblioteca nova por cima da antiga.
+`abrir` nunca cria uma biblioteca nova: se a pasta foi movida ou o disco saiu, responde `Erro::BibliotecaNaoEncontrada`, e o app pede o novo caminho. `abrir_ou_criar` é para a primeira vez, e recusa uma pasta que já tem outros arquivos. Se o banco sumiu ou está vazio e a biblioteca já foi usada, a resposta das duas é `Erro::BancoPerdido`, e nada é escrito: abrir assim começaria uma biblioteca nova por cima da antiga. Basta um sinal de uso, como um original, uma cópia, a pasta de um app ou as miniaturas. Mostre o erro e deixe a pessoa decidir pelo `rookery repair`, que volta à melhor cópia.
 
-Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
+Uma biblioteca de um formato antigo é atualizada ao abrir, com uma cópia do banco antes. Essa cópia nunca é apagada nem trocada por outra. Com `Autor::manutencao`, ela não é atualizada, e a resposta é `Erro::FormatoAntigo`.
 
 `Ajustes::lembrar` anota onde a biblioteca está, para as linhas de comando e os outros apps a acharem sem perguntar. `Ajustes::biblioteca` lê essa anotação. Ela fica em `~/Library/Application Support/Rookery`, a mesma para todos os apps. Nos testes, use `Ajustes::em` com uma pasta provisória.
 
@@ -106,6 +106,52 @@ biblioteca.refazer()?;
 | Pesquisa salva | `salvar_consulta`, `apagar_consulta` |
 
 `Leitor::pastas` devolve todas as pastas em uma lista só. `mae` diz dentro de qual cada uma está, e `itens`, quantos ela tem direto, sem contar a lixeira. Para mostrar o conteúdo de uma, procure com `Regra::Pasta`, que traz também o que está nas pastas de dentro. Para o número ao lado do nome combinar com isso, use `contar` com a mesma regra. A lista vem em ordem alfabética, e não de árvore. Duas pastas podem ter o mesmo nome: `criar_pasta` não junta. Os identificadores das pastas de um item ficam na `Ficha`, em `pastas`.
+
+Para trazer uma pasta do disco sem repetir a que já existe, procure antes com `achar_pasta`:
+
+```
+# use rookery_store::{Autor, Biblioteca, Erro, PastaId};
+# let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path(), Autor::tela("galeria"))?;
+fn trazer(biblioteca: &mut Biblioteca, nome: &str) -> Result<PastaId, Erro> {
+    match biblioteca.leitor()?.achar_pasta(nome, None)? {
+        Some(pasta) => Ok(pasta),
+        None => biblioteca.criar_pasta(nome, None),
+    }
+}
+
+let do_finder = "Fe\u{301}rias  2026";
+let primeira = trazer(&mut biblioteca, do_finder)?;
+assert_eq!(trazer(&mut biblioteca, do_finder)?, primeira);
+assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
+# Ok::<(), Erro>(())
+```
+
+Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga.
+
+`apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
+
+```
+# use rookery_store::{Autor, Biblioteca, Erro};
+# let raiz = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+# let foto = raiz.path().join("praia.txt");
+# std::fs::write(&foto, "praia").expect("a pasta temporária aceita escrita");
+# let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.path().join("b"), Autor::tela("galeria"))?;
+# let item = biblioteca.guardar(&foto)?.item();
+let viagem = biblioteca.criar_pasta("Viagem", None)?;
+let praia = biblioteca.criar_pasta("Praia", Some(viagem))?;
+biblioteca.por_na_pasta(&[item], praia)?;
+
+biblioteca.apagar_pasta(viagem)?;
+let leitor = biblioteca.leitor()?;
+assert!(leitor.pastas()?.is_empty());
+assert_eq!(leitor.quantos()?, 1);
+
+biblioteca.trazer_pasta(viagem)?;
+assert_eq!(leitor.pastas()?.len(), 2);
+assert_eq!(leitor.ficha(item)?.pastas, [praia]);
+# Ok::<(), Erro>(())
+```
 
 Etiquetas com maiúsculas diferentes são a mesma, e com acentos diferentes, não: "Rua" e "rua" se juntam, "avo" e "avó" não.
 
@@ -353,13 +399,17 @@ if !exame.tudo_bem() {
 
 Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
 
+`RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `consertar` volta a essa cópia e guarda o banco vazio.
+
+`volta` diz de onde veio o banco quando `consertar` precisa trocá-lo. `Volta::Copia` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Volta::CopiaVazia` e `Volta::BancoNovo` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Efeito::Simular`, `volta` diz o que aconteceria.
+
 `tem_conserto` diz se um problema se resolve sozinho. `Autor::manutencao` marca no histórico o que foi feito por uma ferramenta de manutenção. `em_uso` diz se algum programa está com a biblioteca aberta.
 
 `refazer_miniaturas` e `refazer_busca` recriam, a partir dos arquivos, o que pode ser recriado.
 
 **Miniaturas feitas até a `v0.1.1`.** Elas ignoravam o perfil de cor do arquivo, então as fotos em Display P3, como as do iPhone, ficaram com a cor um pouco errada. As miniaturas guardadas continuam assim: o Rookery não refaz nada sozinho. Para corrigir, chame `refazer_miniaturas(Quais::Todas, …)` uma vez, ou rode `rookery rebuild`. Isso lê todos os arquivos e refaz a miniatura, a cor média, os tons e a assinatura visual de cada um. Até lá, a mesma foto guardada antes e depois da atualização pode não aparecer em `repetidos`.
 
-`copiar_o_dia` guarda o banco uma vez por dia. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
+`copiar_o_dia` guarda o banco uma vez por dia e deixa as sete cópias mais novas. Só apaga cópias desta mesma biblioteca: se o banco recomeçou, as de antes ficam. Se as sete estiverem vazias, a última com conteúdo também fica. `copiar_tudo` faz uma biblioteca inteira em outra pasta e confere cada arquivo copiado. O banco só aparece no fim, então uma cópia interrompida não abre, e pedir de novo para a mesma pasta continua de onde parou.
 
 `restaurar` volta a uma cópia inteira ou ao banco de um dia. Antes, guarda em `copias/` o banco atual e a pasta de cada app que vai trocar. `Copiado` conta os arquivos que faltavam e os que estavam alterados.
 
