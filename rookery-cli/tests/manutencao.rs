@@ -164,6 +164,12 @@ fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
     assert_eq!(casa.json(&["repair"]).1["data"]["restored"], Value::Null);
 
     fs::remove_file(&banco).unwrap();
+    fs::write(casa.biblioteca().join("miniaturas.db"), [9; 20_000]).unwrap();
+    let (_, relato) = casa.json(&["repair"]);
+    let miniaturas = relato["data"]["thumbnails_backup"].as_str().unwrap();
+    assert_eq!(fs::read(miniaturas).unwrap(), [9; 20_000]);
+
+    fs::remove_file(&banco).unwrap();
     let (_, relato) = casa.json(&["repair", "--dry-run"]);
     let volta = &relato["data"]["restored"];
     assert_eq!(

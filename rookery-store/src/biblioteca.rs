@@ -6,10 +6,10 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use crate::aviso::tocar;
 use crate::banco::{Banco, exigir_banco};
 use crate::conexao::{
-    ESPERA, Uso, abrir_para_gravar, agora, apagar_miniaturas, cabecalho_das_miniaturas_abre,
-    esta_danificado, marcar_uso, marcar_uso_na_vez, preparar_miniaturas, travar_abertura,
-    usar_sozinho_na_vez,
+    ESPERA, Uso, abrir_para_gravar, agora, cabecalho_das_miniaturas_danificado, esta_danificado,
+    marcar_uso, marcar_uso_na_vez, preparar_miniaturas, travar_abertura, usar_sozinho_na_vez,
 };
+use crate::copia::por_miniaturas_de_lado;
 use crate::cores::perceptual;
 use crate::historico::Registro;
 use crate::leitura::{Acao, Leitor, caminho_do_original, identidade};
@@ -72,8 +72,8 @@ impl Biblioteca {
 
     fn entrar(pasta: PathBuf, autor: Autor, se_for_antiga: SeForAntiga) -> Result<Self, Erro> {
         let _um_app_por_vez = travar_abertura(&pasta)?;
-        if !cabecalho_das_miniaturas_abre(&pasta) && usar_sozinho_na_vez(&pasta).is_ok() {
-            apagar_miniaturas(&pasta)?;
+        if cabecalho_das_miniaturas_danificado(&pasta)? && usar_sozinho_na_vez(&pasta).is_ok() {
+            por_miniaturas_de_lado(&pasta)?;
         }
         let uso = marcar_uso_na_vez(&pasta)?;
         Self::preparar_pasta(pasta, autor, uso, se_for_antiga)

@@ -141,6 +141,7 @@ pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
     pub volta: Option<Volta>,
+    pub miniaturas_de_lado: Option<PathBuf>,
     pub ficaram: Vec<PathBuf>,
 }
 

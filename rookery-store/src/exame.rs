@@ -8,7 +8,7 @@ use rusqlite::{Connection, Statement};
 use crate::banco::Banco;
 use crate::conexao::{
     ESPERA_DO_EXAME, Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco,
-    ensinar_funcoes, integridade, marcar_uso, usar_sozinho,
+    ensinar_funcoes, esta_danificado, exigir_leitura, integridade, marcar_uso, usar_sozinho,
 };
 use crate::copia::{CopiaDoBanco, copia_de_antes_do_recomeco, copiar_banco};
 use crate::historico::TEXTO_DO_ITEM;
@@ -311,7 +311,7 @@ fn conferir_miniaturas(
     registros: &HashMap<Impressao, Registro>,
     conexao: &Connection,
 ) -> Result<Vec<Problema>, Erro> {
-    let Some(presentes) = miniaturas_presentes(pasta) else {
+    let Some(presentes) = miniaturas_presentes(pasta)? else {
         return Ok(vec![Problema::MiniaturasDanificadas]);
     };
     let com_previa: HashSet<Impressao> = conexao
@@ -337,24 +337,29 @@ fn conferir_miniaturas(
         .collect())
 }
 
-pub(crate) fn miniaturas_presentes(pasta: &Path) -> Option<HashSet<Impressao>> {
+pub(crate) fn miniaturas_presentes(pasta: &Path) -> Result<Option<HashSet<Impressao>>, Erro> {
     let caminho = caminho_das_miniaturas(pasta);
-    if !caminho.is_file() {
-        return Some(HashSet::new());
+    if !caminho.exists() {
+        return Ok(Some(HashSet::new()));
     }
-    if integridade(&caminho, "PRAGMA quick_check(1)").ok()? != Integridade::Inteiro {
-        return None;
+    exigir_leitura(&caminho)?;
+    if integridade(&caminho, "PRAGMA quick_check(1)")? != Integridade::Inteiro {
+        return Ok(None);
     }
-    let conexao = Connection::open(&caminho).ok()?;
-    if !conexao.table_exists(Some("main"), "miniatura").ok()? {
-        return Some(HashSet::new());
+    match ler_miniaturas(&caminho) {
+        Err(causa) if esta_danificado(&causa) => Ok(None),
+        lidas => Ok(Some(lidas?)),
     }
-    let mut consulta = conexao.prepare("SELECT impressao FROM miniatura").ok()?;
-    consulta
-        .query_map([], |linha| linha.get(0))
-        .ok()?
-        .collect::<Result<_, _>>()
-        .ok()
+}
+
+fn ler_miniaturas(caminho: &Path) -> rusqlite::Result<HashSet<Impressao>> {
+    let conexao = Connection::open(caminho)?;
+    conexao.busy_timeout(ESPERA_DO_EXAME)?;
+    if !conexao.table_exists(Some("main"), "miniatura")? {
+        return Ok(HashSet::new());
+    }
+    let mut consulta = conexao.prepare("SELECT impressao FROM miniatura")?;
+    consulta.query_map([], |linha| linha.get(0))?.collect()
 }
 
 fn busca_em_dia(conexao: &Connection) -> Result<bool, Erro> {

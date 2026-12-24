@@ -8,7 +8,7 @@ use crate::banco::Banco;
 use crate::calendario::dia_escrito;
 use crate::conexao::{
     ESPERA_DO_EXAME, agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos,
-    ensinar_funcoes, esta_danificado, usar_sozinho,
+    ensinar_funcoes, esta_danificado, exigir_leitura, usar_sozinho,
 };
 use crate::leitura::{Acao, identidade};
 use crate::paralelo::{Progresso, em_paralelo};
@@ -283,6 +283,29 @@ pub(crate) fn guardar_o_danificado(pasta: &Path) -> Result<Option<PathBuf>, Erro
     Ok(guardado.is_file().then_some(guardado))
 }
 
+pub(crate) fn por_miniaturas_de_lado(pasta: &Path) -> Result<PathBuf, Erro> {
+    let miniaturas = caminho_das_miniaturas(pasta);
+    let nome = format!("{PREFIXO_DO_DANIFICADO}miniaturas-{}.db", agora());
+    let de_lado = pasta_das_copias(pasta)?.join(nome);
+    for anexo in ["-shm", "-wal", ""] {
+        let de = com_final(&miniaturas, anexo);
+        if de.exists() {
+            fs::rename(&de, com_final(&de_lado, anexo)).map_err(Erro::arquivo(&de))?;
+        }
+    }
+    Ok(de_lado)
+}
+
+pub(crate) fn apagar_miniaturas_de_lado(de_lado: &Path) -> Result<(), Erro> {
+    for anexo in ["-shm", "-wal", ""] {
+        let de = com_final(de_lado, anexo);
+        if de.exists() {
+            fs::remove_file(&de).map_err(Erro::arquivo(&de))?;
+        }
+    }
+    Ok(())
+}
+
 fn com_final(caminho: &Path, anexo: &str) -> PathBuf {
     let mut nome = caminho.as_os_str().to_owned();
     nome.push(anexo);
@@ -368,6 +391,7 @@ fn itens_que_mudaram(novo: &Connection, atual: &Path) -> Result<Vec<ItemId>, Err
 pub(crate) fn melhor_volta(pasta: &Path) -> Result<Volta, Erro> {
     let mut vazia = None;
     for caminho in copias_da_mais_nova(pasta)? {
+        exigir_leitura(&caminho)?;
         let conferida =
             conferir_copia(&caminho).and_then(|conexao| Ok((tem_conteudo(&conexao)?, conexao)));
         match conferida {
