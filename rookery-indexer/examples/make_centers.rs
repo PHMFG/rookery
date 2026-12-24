@@ -2,65 +2,65 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rookery_indexer::{Imagem, Leitor, Modelo, NUMEROS, Vetor};
+use rookery_indexer::{DIMENSIONS, DecodedImage, Embedder, Model, Vector};
 
-const AJUDA: &str = "use: centrar PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS";
+const USAGE: &str = "use: centrar PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut argumentos = std::env::args_os().skip(1).map(PathBuf::from);
-    let modelo = Modelo::sem_centros(&argumentos.next().ok_or(AJUDA)?)?;
-    let imagens = argumentos.next().ok_or(AJUDA)?;
-    let pasta = Path::new(env!("CARGO_MANIFEST_DIR")).join("centers");
-    let frases = fs::read_to_string(pasta.join("phrases.txt"))?;
-    let textos = fs::read_to_string(pasta.join("texts.txt"))?;
-    let frases = frases
+    let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
+    let model = Model::without_centers(&arguments.next().ok_or(USAGE)?)?;
+    let images = arguments.next().ok_or(USAGE)?;
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("centers");
+    let phrases = fs::read_to_string(folder.join("phrases.txt"))?;
+    let texts = fs::read_to_string(folder.join("texts.txt"))?;
+    let phrases = phrases
         .lines()
-        .map(|frase| modelo.ler_frase(frase))
+        .map(|phrase| model.embed_phrase(phrase))
         .collect::<Result<Vec<_>, _>>()?;
-    let textos = textos
+    let texts = texts
         .lines()
-        .filter_map(|linha| linha.split_once('|'))
-        .map(|(titulo, texto)| modelo.ler_texto(Some(titulo), texto, &mut || {}))
+        .filter_map(|line| line.split_once('|'))
+        .map(|(title, text)| model.embed_text(Some(title), text, &mut || {}))
         .collect::<Result<Vec<_>, _>>()?;
-    let imagens = listar(&imagens)?
+    let images = list(&images)?
         .iter()
-        .map(|caminho| modelo.ler_imagem(&Imagem::abrir(caminho)?, &mut || {}))
+        .map(|path| model.embed_image(&DecodedImage::open(path)?, &mut || {}))
         .collect::<Result<Vec<_>, _>>()?;
     println!(
         "{} frases, {} textos, {} imagens",
-        frases.len(),
-        textos.len(),
-        imagens.len()
+        phrases.len(),
+        texts.len(),
+        images.len()
     );
-    let centros: Vec<u8> = [frases, textos, imagens]
+    let centers: Vec<u8> = [phrases, texts, images]
         .iter()
-        .flat_map(|vetores| centro(vetores))
+        .flat_map(|vectors| center(vectors))
         .flat_map(f32::to_le_bytes)
         .collect();
-    fs::write(pasta.join("centers.bin"), centros)?;
+    fs::write(folder.join("centers.bin"), centers)?;
     Ok(())
 }
 
-fn centro(vetores: &[Vetor]) -> Vec<f32> {
-    let mut soma = vec![0.0; NUMEROS];
-    for vetor in vetores {
-        for (total, numero) in soma.iter_mut().zip(vetor.unitario()) {
-            *total += numero / vetores.len() as f32;
+fn center(vectors: &[Vector]) -> Vec<f32> {
+    let mut sum = vec![0.0; DIMENSIONS];
+    for vector in vectors {
+        for (total, number) in sum.iter_mut().zip(vector.unit()) {
+            *total += number / vectors.len() as f32;
         }
     }
-    soma
+    sum
 }
 
-fn listar(pasta: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
-    let mut arquivos = Vec::new();
-    for entrada in fs::read_dir(pasta)? {
-        let caminho = entrada?.path();
-        if caminho.is_dir() {
-            arquivos.extend(listar(&caminho)?);
+fn list(folder: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            files.extend(list(&path)?);
         } else {
-            arquivos.push(caminho);
+            files.push(path);
         }
     }
-    arquivos.sort();
-    Ok(arquivos)
+    files.sort();
+    Ok(files)
 }

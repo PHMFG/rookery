@@ -12,128 +12,128 @@ use std::path::Path;
 use candle_core::{Device, Error, Result, Tensor};
 use objc2::rc::autoreleasepool;
 
-use crate::image::Imagem;
-use crate::{Falha, Leitor, Vetor};
-use centers::{Centros, Origem};
-pub use files::conferir_modelo;
-use text::{MAIOR_TEXTO, TorreDeTexto};
-use vision::TorreDeVisao;
-use vocabulary::Vocabulario;
-use weights::Pesos;
+use crate::image::DecodedImage;
+use crate::{Embedder, Failure, Vector};
+use centers::{Centers, Source};
+pub use files::verify_model;
+use text::{MAX_TEXT_TOKENS, TextTower};
+use vision::VisionTower;
+use vocabulary::Vocabulary;
+use weights::Weights;
 
-const COMECO: u32 = 2;
-const FIM: u32 = 1;
-const COMECO_DA_IMAGEM: u32 = 255_999;
-const FIM_DA_IMAGEM: u32 = 258_882;
+const BOS: u32 = 2;
+const EOS: u32 = 1;
+const IMAGE_START: u32 = 255_999;
+const IMAGE_END: u32 = 258_882;
 
-type Pausa<'a> = &'a mut dyn FnMut() -> Result<()>;
+type Yield<'a> = &'a mut dyn FnMut() -> Result<()>;
 
-pub struct Modelo {
-    pesos: Pesos,
-    vocabulario: Vocabulario,
-    texto: TorreDeTexto,
-    visao: OnceCell<TorreDeVisao>,
-    centros: Centros,
+pub struct Model {
+    weights: Weights,
+    vocabulary: Vocabulary,
+    text: TextTower,
+    vision: OnceCell<VisionTower>,
+    centers: Centers,
 }
 
-impl Modelo {
-    pub fn abrir(pasta: &Path) -> std::result::Result<Self, Falha> {
-        let pesos = files::PESOS.achar(pasta)?;
-        let vocabulario = files::VOCABULARIO.achar(pasta)?;
-        Ok(autoreleasepool(|_| Self::carregar(&pesos, &vocabulario))?)
+impl Model {
+    pub fn open(folder: &Path) -> std::result::Result<Self, Failure> {
+        let weights = files::WEIGHTS.find(folder)?;
+        let vocabulary = files::VOCABULARY.find(folder)?;
+        Ok(autoreleasepool(|_| Self::load(&weights, &vocabulary))?)
     }
 
-    pub fn sem_centros(pasta: &Path) -> std::result::Result<Self, Falha> {
+    pub fn without_centers(folder: &Path) -> std::result::Result<Self, Failure> {
         Ok(Self {
-            centros: Centros::NENHUM,
-            ..Self::abrir(pasta)?
+            centers: Centers::NONE,
+            ..Self::open(folder)?
         })
     }
 
-    fn carregar(pesos: &Path, vocabulario: &Path) -> Result<Self> {
-        let pesos = Pesos::abrir(pesos, Device::new_metal(0)?)?;
-        let vocabulario = Vocabulario::abrir(vocabulario)?;
-        let texto = TorreDeTexto::abrir(&pesos)?;
+    fn load(weights: &Path, vocabulary: &Path) -> Result<Self> {
+        let weights = Weights::open(weights, Device::new_metal(0)?)?;
+        let vocabulary = Vocabulary::open(vocabulary)?;
+        let text = TextTower::open(&weights)?;
         Ok(Self {
-            pesos,
-            vocabulario,
-            texto,
-            visao: OnceCell::new(),
-            centros: Centros::do_modelo(),
+            weights,
+            vocabulary,
+            text,
+            vision: OnceCell::new(),
+            centers: Centers::bundled(),
         })
     }
 
-    fn texto(&self, texto: &str, pausa: Pausa) -> Result<Vec<f32>> {
-        let palavras = self.vocabulario.separar(texto, MAIOR_TEXTO);
-        let entrada = TorreDeTexto::palavras(&self.pesos, &palavras)?;
-        self.texto.resumir(&entrada, pausa)
+    fn text(&self, text: &str, pause: Yield) -> Result<Vec<f32>> {
+        let tokens = self.vocabulary.tokenize(text, MAX_TEXT_TOKENS);
+        let input = TextTower::embed_tokens(&self.weights, &tokens)?;
+        self.text.encode(&input, pause)
     }
 
-    fn imagem(&self, imagem: &Imagem, pausa: Pausa) -> Result<Vec<f32>> {
-        let vista = self.visao()?.ver(&self.pesos, imagem, pausa)?;
-        let antes = TorreDeTexto::palavras(&self.pesos, &[COMECO, COMECO_DA_IMAGEM])?;
-        let depois = TorreDeTexto::palavras(&self.pesos, &[FIM_DA_IMAGEM, FIM])?;
-        self.texto
-            .resumir(&Tensor::cat(&[antes, vista, depois], 0)?, pausa)
+    fn image(&self, image: &DecodedImage, pause: Yield) -> Result<Vec<f32>> {
+        let image_tokens = self.vision()?.encode(&self.weights, image, pause)?;
+        let before = TextTower::embed_tokens(&self.weights, &[BOS, IMAGE_START])?;
+        let after = TextTower::embed_tokens(&self.weights, &[IMAGE_END, EOS])?;
+        self.text
+            .encode(&Tensor::cat(&[before, image_tokens, after], 0)?, pause)
     }
 
-    fn visao(&self) -> Result<&TorreDeVisao> {
-        if let Some(visao) = self.visao.get() {
-            return Ok(visao);
+    fn vision(&self) -> Result<&VisionTower> {
+        if let Some(vision) = self.vision.get() {
+            return Ok(vision);
         }
-        let visao = TorreDeVisao::abrir(&self.pesos)?;
-        Ok(self.visao.get_or_init(|| visao))
+        let vision = VisionTower::open(&self.weights)?;
+        Ok(self.vision.get_or_init(|| vision))
     }
 
-    fn ler(
+    fn embed(
         &self,
-        origem: Origem,
-        leitura: impl FnOnce() -> Result<Vec<f32>>,
-    ) -> std::result::Result<Vetor, Falha> {
-        let mut numeros = autoreleasepool(|_| leitura())?;
-        self.centros.tirar(origem, &mut numeros);
-        Vetor::novo(&numeros)
-            .ok_or_else(|| Falha::Ilegivel("o modelo não devolveu um vetor válido".into()))
+        source: Source,
+        run: impl FnOnce() -> Result<Vec<f32>>,
+    ) -> std::result::Result<Vector, Failure> {
+        let mut numbers = autoreleasepool(|_| run())?;
+        self.centers.subtract(source, &mut numbers);
+        Vector::new(&numbers)
+            .ok_or_else(|| Failure::Unreadable("o modelo não devolveu um vetor válido".into()))
     }
 
-    fn terminar_e(&self, pausa: &mut dyn FnMut()) -> Result<()> {
-        self.pesos.aparelho().synchronize()?;
-        pausa();
+    fn sync_then(&self, pause: &mut dyn FnMut()) -> Result<()> {
+        self.weights.device().synchronize()?;
+        pause();
         Ok(())
     }
 }
 
-impl Leitor for Modelo {
-    fn ler_frase(&self, frase: &str) -> std::result::Result<Vetor, Falha> {
-        let texto = format!("task: search result | query: {frase}");
-        self.ler(Origem::Frase, || self.texto(&texto, &mut || Ok(())))
+impl Embedder for Model {
+    fn embed_phrase(&self, phrase: &str) -> std::result::Result<Vector, Failure> {
+        let text = format!("task: search result | query: {phrase}");
+        self.embed(Source::Phrase, || self.text(&text, &mut || Ok(())))
     }
 
-    fn ler_texto(
+    fn embed_text(
         &self,
-        titulo: Option<&str>,
-        texto: &str,
-        pausa: &mut dyn FnMut(),
-    ) -> std::result::Result<Vetor, Falha> {
-        let texto = format!("title: {} | text: {texto}", titulo.unwrap_or("none"));
-        self.ler(Origem::Texto, || {
-            self.texto(&texto, &mut || self.terminar_e(pausa))
+        title: Option<&str>,
+        text: &str,
+        pause: &mut dyn FnMut(),
+    ) -> std::result::Result<Vector, Failure> {
+        let text = format!("title: {} | text: {text}", title.unwrap_or("none"));
+        self.embed(Source::Text, || {
+            self.text(&text, &mut || self.sync_then(pause))
         })
     }
 
-    fn ler_imagem(
+    fn embed_image(
         &self,
-        imagem: &Imagem,
-        pausa: &mut dyn FnMut(),
-    ) -> std::result::Result<Vetor, Falha> {
-        self.ler(Origem::Imagem, || {
-            self.imagem(imagem, &mut || self.terminar_e(pausa))
+        image: &DecodedImage,
+        pause: &mut dyn FnMut(),
+    ) -> std::result::Result<Vector, Failure> {
+        self.embed(Source::Image, || {
+            self.image(image, &mut || self.sync_then(pause))
         })
     }
 }
 
-impl From<Error> for Falha {
-    fn from(causa: Error) -> Self {
-        Self::Modelo(causa.to_string())
+impl From<Error> for Failure {
+    fn from(cause: Error) -> Self {
+        Self::Model(cause.to_string())
     }
 }

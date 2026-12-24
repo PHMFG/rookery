@@ -1,100 +1,96 @@
-use rookery_indexer::{Achado, Cliente, Conteudo, Erro, Falha, Identidade, Novo, Onde};
+use rookery_indexer::{Candidates, Client, Content, Error, Failure, ItemKey, Match, NewItem};
 use rookery_store::ItemId;
 
-use crate::{Falta, Indice, Leitura, ParaLer, Semelhante};
+use crate::{Reading, SemanticIndex, SimilarItem, ToRead, Unavailable};
 
-impl Indice for Cliente {
-    fn procurar(
+impl SemanticIndex for Client {
+    fn search(
         &self,
-        frase: &str,
-        quantos: usize,
-        entre: Option<&[ItemId]>,
-    ) -> Result<Vec<Semelhante>, Falta> {
-        let onde = entre.map_or(Onde::EmTudo, |itens| Onde::Entre(identidades(itens)));
-        Ok(semelhantes(&self.pesquisar(frase, quantos, onde)?))
+        phrase: &str,
+        limit: usize,
+        among: Option<&[ItemId]>,
+    ) -> Result<Vec<SimilarItem>, Unavailable> {
+        let candidates = among.map_or(Candidates::All, |items| Candidates::Only(item_keys(items)));
+        Ok(similar_items(&self.search(phrase, limit, candidates)?))
     }
 
-    fn parecidos(&self, com: &ParaLer, quantos: usize) -> Result<Vec<Semelhante>, Falta> {
-        let vetor = match self.vetor_guardado(identidade(com.item))? {
-            Some(vetor) => vetor,
-            None => self.vetor_do_conteudo(conteudo(&com.leitura))?,
+    fn similar(&self, with: &ToRead, limit: usize) -> Result<Vec<SimilarItem>, Unavailable> {
+        let vector = match self.stored_vector(item_key(with.item))? {
+            Some(vector) => vector,
+            None => self.content_vector(content(&with.reading))?,
         };
-        Ok(semelhantes(&self.proximos(vetor, quantos, Onde::EmTudo)?))
+        Ok(similar_items(&self.nearest(
+            vector,
+            limit,
+            Candidates::All,
+        )?))
     }
 
-    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta> {
-        let faltam = Self::faltam(self, &identidades(itens))?;
-        Ok(faltam.into_iter().map(item).collect())
+    fn missing(&self, items: &[ItemId]) -> Result<Vec<ItemId>, Unavailable> {
+        let missing = Self::missing(self, &item_keys(items))?;
+        Ok(missing.into_iter().map(item).collect())
     }
 
-    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta> {
-        let novos: Vec<Novo> = novos
+    fn store(&self, new_items: &[ToRead]) -> Result<(), Unavailable> {
+        let new_items: Vec<NewItem> = new_items
             .iter()
-            .map(|novo| Novo {
-                item: identidade(novo.item),
-                conteudo: conteudo(&novo.leitura),
+            .map(|new_item| NewItem {
+                item: item_key(new_item.item),
+                content: content(&new_item.reading),
             })
             .collect();
-        Ok(self.indexar(&novos)?)
+        Ok(self.index(&new_items)?)
     }
 
-    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta> {
-        Ok(Self::esquecer(self, &identidades(itens))?)
+    fn forget(&self, items: &[ItemId]) -> Result<(), Unavailable> {
+        Ok(Self::forget(self, &item_keys(items))?)
     }
 
-    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta> {
-        Ok(Self::esquecer_descricao(self, &identidades(itens))?)
+    fn forget_description(&self, items: &[ItemId]) -> Result<(), Unavailable> {
+        Ok(Self::forget_description(self, &item_keys(items))?)
     }
 }
 
-impl From<Erro> for Falta {
-    fn from(erro: Erro) -> Self {
-        match erro {
-            Erro::Programa(Falha::SemModelo) => Self::SemModelo,
-            erro => Self::Parado(erro.to_string()),
+impl From<Error> for Unavailable {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Program(Failure::ModelMissing) => Self::ModelMissing,
+            error => Self::Paused(error.to_string()),
         }
     }
 }
 
-fn identidades(itens: &[ItemId]) -> Vec<Identidade> {
-    itens.iter().copied().map(identidade).collect()
+fn item_keys(items: &[ItemId]) -> Vec<ItemKey> {
+    items.iter().copied().map(item_key).collect()
 }
 
-fn identidade(item: ItemId) -> Identidade {
-    Identidade::from(item.bytes())
+fn item_key(item: ItemId) -> ItemKey {
+    ItemKey::from(item.bytes())
 }
 
-fn item(identidade: Identidade) -> ItemId {
-    ItemId::from_bytes(identidade.bytes())
+fn item(item_key: ItemKey) -> ItemId {
+    ItemId::from_bytes(item_key.bytes())
 }
 
-fn semelhantes(achados: &[Achado]) -> Vec<Semelhante> {
-    achados
+fn similar_items(matches: &[Match]) -> Vec<SimilarItem> {
+    matches
         .iter()
-        .map(|achado| Semelhante {
-            item: item(achado.item),
-            semelhanca: achado.semelhanca,
+        .map(|hit| SimilarItem {
+            item: item(hit.item),
+            similarity: hit.similarity,
         })
         .collect()
 }
 
-fn conteudo(leitura: &Leitura) -> Conteudo {
-    match leitura {
-        Leitura::Imagem(caminho) => Conteudo::Imagem(caminho.clone()),
-        Leitura::Texto {
-            titulo,
-            texto,
-            arquivo,
-        } => {
-            let titulo = Some(titulo.clone()).filter(|titulo| !titulo.is_empty());
-            let texto = texto.clone();
-            match arquivo.clone() {
-                Some(arquivo) => Conteudo::Documento {
-                    titulo,
-                    texto,
-                    arquivo,
-                },
-                None => Conteudo::Texto { titulo, texto },
+fn content(reading: &Reading) -> Content {
+    match reading {
+        Reading::Image(path) => Content::Image(path.clone()),
+        Reading::Text { title, text, file } => {
+            let title = Some(title.clone()).filter(|title| !title.is_empty());
+            let text = text.clone();
+            match file.clone() {
+                Some(file) => Content::Document { title, text, file },
+                None => Content::Text { title, text },
             }
         }
     }

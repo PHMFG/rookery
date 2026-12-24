@@ -1,13 +1,13 @@
 Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado.
 
 ```no_run
-use rookery_search::ler;
+use rookery_search::parse;
 use rookery_store::Reader;
 
 # fn main() -> Result<(), rookery_store::Error> {
 let leitor = Reader::open("/Users/voce/Biblioteca")?;
-let escrito = ler("gato tipo:imagem -tag:rua cor:azul", &leitor.folders()?)?;
-let achados = leitor.find(&escrito.com_palavras())?;
+let escrito = parse("gato tipo:imagem -tag:rua cor:azul", &leitor.folders()?)?;
+let achados = leitor.find(&escrito.with_words())?;
 # Ok(())
 # }
 ```
@@ -27,53 +27,53 @@ Palavras soltas procuram no nome, nas etiquetas, na nota e nas anotações. Acen
 | `sem:etiqueta`, `sem:pasta` | `without:` | O que ainda não foi organizado |
 | `em:lixeira` | `in:trash` | Procura na lixeira |
 
-Um filtro com um valor que não existe entra em `Escrito::avisos`, com o que a pessoa escreveu e a `dica` do que escrever. Cada app decide se mostra a dica ou se recusa a busca. Algo que parece filtro e não é, como `12:30`, é procurado como texto.
+Um filtro com um valor que não existe entra em `ParsedSearch::notices`, com o que a pessoa escreveu e a `hint` do que escrever. Cada app decide se mostra a dica ou se recusa a busca. Algo que parece filtro e não é, como `12:30`, é procurado como texto.
 
-`com_palavras` monta a consulta inteira. `so_filtros` deixa as palavras de fora, para elas irem à pesquisa por significado.
+`with_words` monta a consulta inteira. `filters_only` deixa as palavras de fora, para elas irem à pesquisa por significado.
 
 # Procurar também pelo significado
 
 ```no_run
-use rookery_search::{Falta, Indice, Modo, Pesquisa, ler, pesquisar, porque};
+use rookery_search::{Unavailable, SemanticIndex, SearchMode, Search, parse, search, match_reason};
 use rookery_store::{Reader, SortOrder};
 
-fn procurar(leitor: &Reader, indice: &impl Indice) -> Result<(), Falta> {
-    let escrito = ler("gato tag:rua", &leitor.folders()?)?;
-    let pesquisa = Pesquisa {
-        modo: Modo::Tudo,
-        ordenacao: SortOrder::Newest,
-        quantos: 200,
-        ..Pesquisa::default()
+fn procurar(leitor: &Reader, indice: &impl SemanticIndex) -> Result<(), Unavailable> {
+    let escrito = parse("gato tag:rua", &leitor.folders()?)?;
+    let pesquisa = Search {
+        mode: SearchMode::Everything,
+        sort: SortOrder::Newest,
+        limit: 200,
+        ..Search::default()
     };
-    let resultado = pesquisar(leitor, indice, &escrito, &pesquisa)?;
-    if let Some(falta) = resultado.sem_significado {
+    let resultado = search(leitor, indice, &escrito, &pesquisa)?;
+    if let Some(falta) = resultado.semantic_unavailable {
         println!("{falta}");
     }
-    for achado in &resultado.achados {
-        let ficha = leitor.details(leitor.item_id(achado.entrada.sequence)?)?;
-        println!("{}: {:?}", ficha.name, porque(&ficha, &escrito));
+    for achado in &resultado.matches {
+        let ficha = leitor.details(leitor.item_id(achado.entry.sequence)?)?;
+        println!("{}: {:?}", ficha.name, match_reason(&ficha, &escrito));
     }
     Ok(())
 }
 ```
 
-| `Modo` | O que traz |
+| `SearchMode` | O que traz |
 | :- | :- |
-| `Texto` | Só o que tem as palavras escritas |
-| `Significado` | Só o que se parece com a frase, do mais parecido ao menos |
-| `Tudo` | Primeiro o que tem as palavras, depois o que se parece |
+| `Text` | Só o que tem as palavras escritas |
+| `Meaning` | Só o que se parece com a frase, do mais parecido ao menos |
+| `Everything` | Primeiro o que tem as palavras, depois o que se parece |
 
-Os filtros valem para os três. Sem o modelo instalado, a busca por palavras responde do mesmo jeito, e `sem_significado` diz o que faltou.
+Os filtros valem para os três. Sem o modelo instalado, a busca por palavras responde do mesmo jeito, e `semantic_unavailable` diz o que faltou.
 
-O que fica abaixo de `parecido` vai para `menos_parecidos`, para o app esconder até a pessoa pedir. O que fica abaixo de `pouco_parecido` não aparece.
+O que fica abaixo de `similar` vai para `less_similar`, para o app esconder até a pessoa pedir. O que fica abaixo de `weak_similarity` não aparece.
 
 Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example search -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
 
-`parecidos` acha o que se parece com um item, sem trazer o próprio. `porque` diz se o motivo foi o nome, uma etiqueta, a nota, uma anotação ou o conteúdo.
+`similar` acha o que se parece com um item, sem trazer o próprio. `match_reason` diz se o motivo foi o nome, uma etiqueta, a nota, uma anotação ou o conteúdo.
 
 # Manter o índice em dia
 
-`por_em_dia` manda ao índice o que falta ler. Na primeira vez, passe `None`. Depois, passe o número que ela devolveu, e só o que mudou é lido de novo.
+`bring_up_to_date` manda ao índice o que falta ler. Na primeira vez, passe `None`. Depois, passe o número que ela devolveu, e só o que mudou é lido de novo.
 
 Cada item pode ter duas leituras, e vale a que combinar melhor com a busca:
 
@@ -85,34 +85,34 @@ Cada item pode ter duas leituras, e vale a que combinar melhor com a busca:
 Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como `IMG_0042` não diz nada. As anotações presas à imagem não entram na descrição: só a busca por palavras as encontra.
 
 ```no_run
-# use rookery_search::{Falta, Indice, por_em_dia};
+# use rookery_search::{Unavailable, SemanticIndex, bring_up_to_date};
 # use rookery_store::Reader;
 use std::time::Duration;
 
-fn acompanhar(leitor: &Reader, indice: &impl Indice) -> Result<(), Falta> {
+fn acompanhar(leitor: &Reader, indice: &impl SemanticIndex) -> Result<(), Unavailable> {
     let mut vigia = leitor.watcher()?;
-    let mut visto = por_em_dia(leitor, indice, None)?;
+    let mut visto = bring_up_to_date(leitor, indice, None)?;
     while vigia.wait(Duration::from_secs(60))? {
-        visto = por_em_dia(leitor, indice, Some(visto))?;
+        visto = bring_up_to_date(leitor, indice, Some(visto))?;
     }
     Ok(())
 }
 ```
 
-`Indice` é o contrato com quem lê os significados: `procurar`, `parecidos`, `faltam`, `guardar`, `esquecer` e `esquecer_descricao`. O `Cliente` do `rookery-indexer` cumpre esse contrato. Nos testes, use um índice de mentira.
+`SemanticIndex` é o contrato com quem lê os significados: `search`, `similar`, `missing`, `store`, `forget` e `forget_description`. O `Client` do `rookery-indexer` cumpre esse contrato. Nos testes, use um índice de mentira.
 
 ```no_run
-use rookery_indexer::Cliente;
-use rookery_search::{Pesquisa, ler, pesquisar, por_em_dia};
+use rookery_indexer::Client;
+use rookery_search::{Search, parse, search, bring_up_to_date};
 use rookery_store::Reader;
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-let indice = Cliente::novo("/caminho/da/biblioteca", "/caminho/do/modelo");
+let indice = Client::new("/caminho/da/biblioteca", "/caminho/do/modelo");
 let leitor = Reader::open("/caminho/da/biblioteca")?;
-por_em_dia(&leitor, &indice, None)?;
-let achados = pesquisar(&leitor, &indice, &ler("gatos", &[])?, &Pesquisa::default())?;
+bring_up_to_date(&leitor, &indice, None)?;
+let achados = search(&leitor, &indice, &parse("gatos", &[])?, &Search::default())?;
 # Ok(())
 # }
 ```
 
-Depois de uma restauração, `por_em_dia` confere a biblioteca inteira e lê o que mudou.
+Depois de uma restauração, `bring_up_to_date` confere a biblioteca inteira e lê o que mudou.

@@ -3,167 +3,164 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::image::Imagem;
-use crate::queue::Pendente;
-use crate::{Falha, Vetor};
+use crate::image::DecodedImage;
+use crate::queue::Pending;
+use crate::{Failure, Vector};
 
-const MAIS_PRONTOS: usize = 2;
+const MAX_PREPARED: usize = 2;
 
-pub(crate) enum Leitura {
-    Frase(String),
-    Texto {
-        titulo: Option<String>,
-        texto: String,
-    },
-    Imagem(Imagem),
+pub(crate) enum ModelInput {
+    Phrase(String),
+    Text { title: Option<String>, text: String },
+    Image(DecodedImage),
 }
 
-pub(crate) struct Urgente {
-    pub leitura: Leitura,
-    pub resposta: Sender<Result<Vetor, Falha>>,
+pub(crate) struct Urgent {
+    pub input: ModelInput,
+    pub reply: Sender<Result<Vector, Failure>>,
 }
 
-pub(crate) struct Pronto {
-    pub pendente: Pendente,
-    pub leitura: Leitura,
-    pub trabalho: Trabalho,
+pub(crate) struct Prepared {
+    pub pending: Pending,
+    pub input: ModelInput,
+    pub work: Work,
 }
 
-pub(crate) enum Tarefa {
-    Urgente(Urgente),
-    Pronto(Pronto),
+pub(crate) enum Task {
+    Urgent(Urgent),
+    Prepared(Prepared),
 }
 
 #[derive(PartialEq, Eq)]
-enum Entrada {
-    Aberta,
-    Fechada,
+enum Intake {
+    Open,
+    Closed,
 }
 
 #[derive(PartialEq, Eq)]
-enum Fundo {
-    Andando,
-    Parado,
+enum Background {
+    Running,
+    Paused,
 }
 
-struct Estado {
-    urgentes: VecDeque<Urgente>,
-    prontos: VecDeque<Pronto>,
-    fundo: Fundo,
-    novidades: u64,
-    trabalhos: usize,
-    ultimo: Instant,
-    porta: Entrada,
+struct State {
+    urgent_queue: VecDeque<Urgent>,
+    prepared: VecDeque<Prepared>,
+    background: Background,
+    news: u64,
+    in_flight: usize,
+    last_activity: Instant,
+    intake: Intake,
 }
 
-pub(crate) struct Bancada {
-    estado: Mutex<Estado>,
-    mudou: Condvar,
+pub(crate) struct Workbench {
+    state: Mutex<State>,
+    changed: Condvar,
 }
 
-pub(crate) struct Trabalho(Arc<Bancada>);
+pub(crate) struct Work(Arc<Workbench>);
 
-impl Bancada {
-    pub fn nova() -> Arc<Self> {
+impl Workbench {
+    pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            estado: Mutex::new(Estado {
-                urgentes: VecDeque::new(),
-                prontos: VecDeque::new(),
-                fundo: Fundo::Andando,
-                novidades: 0,
-                trabalhos: 0,
-                ultimo: Instant::now(),
-                porta: Entrada::Aberta,
+            state: Mutex::new(State {
+                urgent_queue: VecDeque::new(),
+                prepared: VecDeque::new(),
+                background: Background::Running,
+                news: 0,
+                in_flight: 0,
+                last_activity: Instant::now(),
+                intake: Intake::Open,
             }),
-            mudou: Condvar::new(),
+            changed: Condvar::new(),
         })
     }
 
-    pub fn comecar(self: &Arc<Self>) -> Trabalho {
-        self.mudar(|estado| estado.trabalhos += 1);
-        Trabalho(Arc::clone(self))
+    pub fn start(self: &Arc<Self>) -> Work {
+        self.update(|state| state.in_flight += 1);
+        Work(Arc::clone(self))
     }
 
-    pub fn pedir(&self, leitura: Leitura) -> Receiver<Result<Vetor, Falha>> {
-        let (resposta, chegada) = mpsc::channel();
-        self.mudar(|estado| estado.urgentes.push_back(Urgente { leitura, resposta }));
-        chegada
+    pub fn request(&self, input: ModelInput) -> Receiver<Result<Vector, Failure>> {
+        let (reply, receiver) = mpsc::channel();
+        self.update(|state| state.urgent_queue.push_back(Urgent { input, reply }));
+        receiver
     }
 
-    pub fn urgente(&self) -> Option<Urgente> {
-        self.estado().urgentes.pop_front()
+    pub fn urgent(&self) -> Option<Urgent> {
+        self.state().urgent_queue.pop_front()
     }
 
-    pub fn tarefa(&self) -> Tarefa {
-        let mut estado = self.estado();
+    pub fn next_task(&self) -> Task {
+        let mut state = self.state();
         loop {
-            if let Some(urgente) = estado.urgentes.pop_front() {
-                return Tarefa::Urgente(urgente);
+            if let Some(urgent) = state.urgent_queue.pop_front() {
+                return Task::Urgent(urgent);
             }
-            if let Some(pronto) = estado.prontos.pop_front() {
-                self.mudou.notify_all();
-                return Tarefa::Pronto(pronto);
+            if let Some(prepared) = state.prepared.pop_front() {
+                self.changed.notify_all();
+                return Task::Prepared(prepared);
             }
-            estado = self.esperar(estado);
+            state = self.wait(state);
         }
     }
 
-    pub fn entregar(&self, pronto: Pronto) {
-        let mut estado = self.estado();
-        while estado.prontos.len() >= MAIS_PRONTOS {
-            estado = self.esperar(estado);
+    pub fn deliver(&self, prepared: Prepared) {
+        let mut state = self.state();
+        while state.prepared.len() >= MAX_PREPARED {
+            state = self.wait(state);
         }
-        estado.prontos.push_back(pronto);
-        self.mudou.notify_all();
+        state.prepared.push_back(prepared);
+        self.changed.notify_all();
     }
 
-    pub fn novidades(&self) -> u64 {
-        self.estado().novidades
+    pub fn news(&self) -> u64 {
+        self.state().news
     }
 
-    pub fn avisar(&self) {
-        self.mudar(|estado| estado.novidades += 1);
+    pub fn notify(&self) {
+        self.update(|state| state.news += 1);
     }
 
-    pub fn acordar(&self) {
-        self.mudar(|estado| {
-            estado.novidades += 1;
-            estado.fundo = Fundo::Andando;
+    pub fn wake(&self) {
+        self.update(|state| {
+            state.news += 1;
+            state.background = Background::Running;
         });
     }
 
-    pub fn parar_o_fundo(&self) {
-        self.mudar(|estado| estado.fundo = Fundo::Parado);
+    pub fn pause_background(&self) {
+        self.update(|state| state.background = Background::Paused);
     }
 
-    pub fn esperar_o_fundo(&self) {
-        let mut estado = self.estado();
-        while estado.fundo == Fundo::Parado {
-            estado = self.esperar(estado);
+    pub fn wait_for_background(&self) {
+        let mut state = self.state();
+        while state.background == Background::Paused {
+            state = self.wait(state);
         }
     }
 
-    pub fn esperar_novidade(&self, vistas: u64) {
-        let mut estado = self.estado();
-        while estado.novidades == vistas {
-            estado = self.esperar(estado);
+    pub fn wait_for_news(&self, seen: u64) {
+        let mut state = self.state();
+        while state.news == seen {
+            state = self.wait(state);
         }
     }
 
-    pub fn fechar(&self) {
-        self.mudar(|estado| estado.porta = Entrada::Fechada);
+    pub fn close(&self) {
+        self.update(|state| state.intake = Intake::Closed);
     }
 
-    pub fn esperar_descanso(&self, descanso: Duration) {
-        let mut estado = self.estado();
-        while estado.porta == Entrada::Aberta {
-            let parado = estado.ultimo.elapsed();
-            if estado.trabalhos > 0 {
-                estado = self.esperar(estado);
-            } else if parado < descanso {
-                (estado, _) = self
-                    .mudou
-                    .wait_timeout(estado, descanso.saturating_sub(parado))
+    pub fn wait_until_idle(&self, idle_timeout: Duration) {
+        let mut state = self.state();
+        while state.intake == Intake::Open {
+            let idle = state.last_activity.elapsed();
+            if state.in_flight > 0 {
+                state = self.wait(state);
+            } else if idle < idle_timeout {
+                (state, _) = self
+                    .changed
+                    .wait_timeout(state, idle_timeout.saturating_sub(idle))
                     .unwrap_or_else(PoisonError::into_inner);
             } else {
                 return;
@@ -171,67 +168,67 @@ impl Bancada {
         }
     }
 
-    fn mudar(&self, mudanca: impl FnOnce(&mut Estado)) {
-        mudanca(&mut self.estado());
-        self.mudou.notify_all();
+    fn update(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state());
+        self.changed.notify_all();
     }
 
-    fn estado(&self) -> MutexGuard<'_, Estado> {
-        self.estado.lock().unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn esperar<'a>(&self, estado: MutexGuard<'a, Estado>) -> MutexGuard<'a, Estado> {
-        self.mudou
-            .wait(estado)
+    fn wait<'a>(&self, state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        self.changed
+            .wait(state)
             .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-impl Drop for Trabalho {
+impl Drop for Work {
     fn drop(&mut self) {
-        self.0.mudar(|estado| {
-            estado.trabalhos -= 1;
-            estado.ultimo = Instant::now();
+        self.0.update(|state| {
+            state.in_flight -= 1;
+            state.last_activity = Instant::now();
         });
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::thread;
 
     use super::*;
 
     #[test]
-    fn urgente_passa_na_frente_do_que_ja_estava_pronto() {
-        let bancada = Bancada::nova();
-        bancada.entregar(Pronto {
-            pendente: Pendente {
-                numero: 1,
+    fn urgent_work_jumps_ahead_of_what_was_already_prepared() {
+        let workbench = Workbench::new();
+        workbench.deliver(Prepared {
+            pending: Pending {
+                number: 1,
                 item: [1; 16].into(),
-                conteudo: crate::Conteudo::Imagem("/a.png".into()),
+                content: crate::Content::Image("/a.png".into()),
             },
-            leitura: Leitura::Frase("depois".into()),
-            trabalho: bancada.comecar(),
+            input: ModelInput::Phrase("depois".into()),
+            work: workbench.start(),
         });
-        let _chegada = bancada.pedir(Leitura::Frase("antes".into()));
-        assert!(matches!(bancada.tarefa(), Tarefa::Urgente(_)));
-        assert!(matches!(bancada.tarefa(), Tarefa::Pronto(_)));
+        let _receiver = workbench.request(ModelInput::Phrase("antes".into()));
+        assert!(matches!(workbench.next_task(), Task::Urgent(_)));
+        assert!(matches!(workbench.next_task(), Task::Prepared(_)));
     }
 
     #[test]
-    fn nao_descansa_enquanto_ha_trabalho() {
-        const DESCANSO: Duration = Duration::from_millis(50);
-        const DEMORA: Duration = Duration::from_millis(200);
-        let bancada = Bancada::nova();
-        let trabalho = bancada.comecar();
-        let comeco = Instant::now();
-        let demorado = thread::spawn(move || {
-            thread::sleep(DEMORA);
-            drop(trabalho);
+    fn does_not_go_idle_while_there_is_work() {
+        const IDLE_TIMEOUT: Duration = Duration::from_millis(50);
+        const DELAY: Duration = Duration::from_millis(200);
+        let workbench = Workbench::new();
+        let work = workbench.start();
+        let start = Instant::now();
+        let slow = thread::spawn(move || {
+            thread::sleep(DELAY);
+            drop(work);
         });
-        bancada.esperar_descanso(DESCANSO);
-        assert!(comeco.elapsed() >= DEMORA + DESCANSO);
-        demorado.join().unwrap();
+        workbench.wait_until_idle(IDLE_TIMEOUT);
+        assert!(start.elapsed() >= DELAY + IDLE_TIMEOUT);
+        slow.join().unwrap();
     }
 }

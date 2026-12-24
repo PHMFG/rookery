@@ -1,146 +1,144 @@
 use rookery_store::{Error, Folder, FolderId, Period, Place, Rating, Rule, fold_text};
 
-use crate::vocabulary::{bytes, cor, tipo};
+use crate::vocabulary::{bytes, color, kind};
 
-const SEPARA_PASTAS: char = '/';
+const FOLDER_SEPARATOR: char = '/';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Chave {
-    Tipo,
-    Formato,
-    Etiqueta,
-    Pasta,
-    Cor,
-    Avaliacao,
-    Maior,
-    Menor,
-    Desde,
-    Ate,
-    Dia,
-    Sem,
-    Em,
+pub(crate) enum FilterKey {
+    Kind,
+    Format,
+    Tag,
+    Folder,
+    Color,
+    Rating,
+    Larger,
+    Smaller,
+    Since,
+    Until,
+    Day,
+    Without,
+    In,
 }
 
-const CHAVES: [(Chave, &[&str]); 13] = [
-    (Chave::Tipo, &["tipo", "type"]),
-    (Chave::Formato, &["formato", "format", "ext"]),
-    (Chave::Etiqueta, &["tag", "etiqueta"]),
-    (Chave::Pasta, &["pasta", "folder"]),
-    (Chave::Cor, &["cor", "color"]),
+const KEYS: [(FilterKey, &[&str]); 13] = [
+    (FilterKey::Kind, &["tipo", "type"]),
+    (FilterKey::Format, &["formato", "format", "ext"]),
+    (FilterKey::Tag, &["tag", "etiqueta"]),
+    (FilterKey::Folder, &["pasta", "folder"]),
+    (FilterKey::Color, &["cor", "color"]),
     (
-        Chave::Avaliacao,
+        FilterKey::Rating,
         &["avaliacao", "estrelas", "rating", "stars"],
     ),
-    (Chave::Maior, &["maior", "larger"]),
-    (Chave::Menor, &["menor", "smaller"]),
-    (Chave::Desde, &["desde", "since"]),
-    (Chave::Ate, &["ate", "until"]),
-    (Chave::Dia, &["dia", "data", "date"]),
-    (Chave::Sem, &["sem", "without"]),
-    (Chave::Em, &["em", "in"]),
+    (FilterKey::Larger, &["maior", "larger"]),
+    (FilterKey::Smaller, &["menor", "smaller"]),
+    (FilterKey::Since, &["desde", "since"]),
+    (FilterKey::Until, &["ate", "until"]),
+    (FilterKey::Day, &["dia", "data", "date"]),
+    (FilterKey::Without, &["sem", "without"]),
+    (FilterKey::In, &["em", "in"]),
 ];
 
-pub(crate) enum Entendido {
-    Regras(Vec<Rule>),
-    Lugar(Place),
-    Nao(&'static str),
+pub(crate) enum Understood {
+    Rules(Vec<Rule>),
+    Place(Place),
+    Unknown(&'static str),
 }
 
-impl Chave {
-    pub(crate) fn do_nome(nome: &str) -> Option<Self> {
-        let nome = fold_text(nome);
-        CHAVES
-            .iter()
-            .find(|(_, nomes)| nomes.contains(&nome.as_str()))
-            .map(|(chave, _)| *chave)
+impl FilterKey {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        let name = fold_text(name);
+        KEYS.iter()
+            .find(|(_, names)| names.contains(&name.as_str()))
+            .map(|(key, _)| *key)
     }
 
-    pub(crate) fn entender(self, valor: &str, pastas: &[Folder]) -> Result<Entendido, Error> {
-        let simples = fold_text(valor);
-        let regra = match self {
-            Self::Tipo => tipo(&simples).map(Rule::FileKind),
-            Self::Formato => (!simples.is_empty()).then_some(Rule::Format(simples)),
-            Self::Etiqueta => {
-                (!simples.is_empty()).then(|| Rule::TagIgnoringAccents(valor.to_owned()))
-            }
-            Self::Pasta => achar_pasta(&simples, pastas).map(Rule::Folder),
-            Self::Cor => cor(&simples).map(Rule::NearColor),
-            Self::Avaliacao => simples
+    pub(crate) fn interpret(self, value: &str, folders: &[Folder]) -> Result<Understood, Error> {
+        let folded = fold_text(value);
+        let rule = match self {
+            Self::Kind => kind(&folded).map(Rule::FileKind),
+            Self::Format => (!folded.is_empty()).then_some(Rule::Format(folded)),
+            Self::Tag => (!folded.is_empty()).then(|| Rule::TagIgnoringAccents(value.to_owned())),
+            Self::Folder => find_folder(&folded, folders).map(Rule::Folder),
+            Self::Color => color(&folded).map(Rule::NearColor),
+            Self::Rating => folded
                 .parse()
                 .ok()
                 .and_then(Rating::new)
                 .map(Rule::MinRating),
-            Self::Maior => bytes(&simples).map(Rule::BytesAtLeast),
-            Self::Menor => bytes(&simples).map(Rule::BytesAtMost),
-            Self::Desde => Period::parse(&simples)?.map(|dia| Rule::AddedSince(dia.start)),
-            Self::Ate => Period::parse(&simples)?.map(|dia| Rule::AddedUntil(dia.end)),
-            Self::Dia => {
-                return Ok(
-                    Period::parse(&simples)?.map_or(Entendido::Nao(self.dica()), |dia| {
-                        Entendido::Regras(vec![
-                            Rule::AddedSince(dia.start),
-                            Rule::AddedUntil(dia.end),
+            Self::Larger => bytes(&folded).map(Rule::BytesAtLeast),
+            Self::Smaller => bytes(&folded).map(Rule::BytesAtMost),
+            Self::Since => Period::parse(&folded)?.map(|day| Rule::AddedSince(day.start)),
+            Self::Until => Period::parse(&folded)?.map(|day| Rule::AddedUntil(day.end)),
+            Self::Day => {
+                return Ok(Period::parse(&folded)?.map_or(
+                    Understood::Unknown(self.hint()),
+                    |day| {
+                        Understood::Rules(vec![
+                            Rule::AddedSince(day.start),
+                            Rule::AddedUntil(day.end),
                         ])
-                    }),
-                );
+                    },
+                ));
             }
-            Self::Sem => match simples.as_str() {
+            Self::Without => match folded.as_str() {
                 "etiqueta" | "etiquetas" | "tag" | "tags" => Some(Rule::Untagged),
                 "pasta" | "pastas" | "folder" | "folders" => Some(Rule::Unfiled),
                 _ => None,
             },
-            Self::Em => {
-                return Ok(match simples.as_str() {
-                    "lixeira" | "trash" => Entendido::Lugar(Place::Trash),
-                    _ => Entendido::Nao(self.dica()),
+            Self::In => {
+                return Ok(match folded.as_str() {
+                    "lixeira" | "trash" => Understood::Place(Place::Trash),
+                    _ => Understood::Unknown(self.hint()),
                 });
             }
         };
-        Ok(regra.map_or(Entendido::Nao(self.dica()), |regra| {
-            Entendido::Regras(vec![regra])
+        Ok(rule.map_or(Understood::Unknown(self.hint()), |rule| {
+            Understood::Rules(vec![rule])
         }))
     }
 
-    const fn dica(self) -> &'static str {
+    const fn hint(self) -> &'static str {
         match self {
-            Self::Tipo => "use imagem, vídeo, áudio, fonte, 3d, documento ou outro",
-            Self::Formato => "escreva a extensão, como formato:png",
-            Self::Etiqueta => "escreva a etiqueta, como tag:rua",
-            Self::Pasta => "essa pasta não existe na biblioteca",
-            Self::Cor => "use o nome de uma cor ou um código, como cor:azul ou cor:#3366ff",
-            Self::Avaliacao => "use um número de 1 a 5",
-            Self::Maior | Self::Menor => "escreva um tamanho, como 2mb",
-            Self::Desde | Self::Ate | Self::Dia => "use hoje, ontem, 2026, 2026-12 ou 2026-12-22",
-            Self::Sem => "use sem:etiqueta ou sem:pasta",
-            Self::Em => "use em:lixeira",
+            Self::Kind => "use imagem, vídeo, áudio, fonte, 3d, documento ou outro",
+            Self::Format => "escreva a extensão, como formato:png",
+            Self::Tag => "escreva a etiqueta, como tag:rua",
+            Self::Folder => "essa pasta não existe na biblioteca",
+            Self::Color => "use o nome de uma cor ou um código, como cor:azul ou cor:#3366ff",
+            Self::Rating => "use um número de 1 a 5",
+            Self::Larger | Self::Smaller => "escreva um tamanho, como 2mb",
+            Self::Since | Self::Until | Self::Day => "use hoje, ontem, 2026, 2026-12 ou 2026-12-22",
+            Self::Without => "use sem:etiqueta ou sem:pasta",
+            Self::In => "use em:lixeira",
         }
     }
 }
 
-fn achar_pasta(escrita: &str, pastas: &[Folder]) -> Option<FolderId> {
-    let escrita = escrita.trim();
-    pastas
+fn find_folder(typed: &str, folders: &[Folder]) -> Option<FolderId> {
+    let typed = typed.trim();
+    folders
         .iter()
-        .filter(|pasta| fica_em(pasta, escrita, pastas, pastas.len()))
-        .min_by_key(|pasta| fold_text(&pasta.name) != escrita)
-        .map(|pasta| pasta.id)
+        .filter(|folder| matches_path(folder, typed, folders, folders.len()))
+        .min_by_key(|folder| fold_text(&folder.name) != typed)
+        .map(|folder| folder.id)
 }
 
-fn fica_em(pasta: &Folder, escrita: &str, pastas: &[Folder], andares: usize) -> bool {
-    let nome = fold_text(&pasta.name);
-    if nome == escrita {
-        return !nome.is_empty();
+fn matches_path(folder: &Folder, typed: &str, folders: &[Folder], depth: usize) -> bool {
+    let name = fold_text(&folder.name);
+    if name == typed {
+        return !name.is_empty();
     }
-    let Some(acima) = escrita
-        .strip_suffix(nome.as_str())
+    let Some(parent_path) = typed
+        .strip_suffix(name.as_str())
         .map(str::trim_end)
-        .and_then(|acima| acima.strip_suffix(SEPARA_PASTAS))
+        .and_then(|parent_path| parent_path.strip_suffix(FOLDER_SEPARATOR))
     else {
         return false;
     };
-    andares > 0
-        && pastas
+    depth > 0
+        && folders
             .iter()
-            .find(|outra| Some(outra.id) == pasta.parent)
-            .is_some_and(|mae| fica_em(mae, acima.trim(), pastas, andares - 1))
+            .find(|other| Some(other.id) == folder.parent)
+            .is_some_and(|parent| matches_path(parent, parent_path.trim(), folders, depth - 1))
 }

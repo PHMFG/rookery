@@ -5,77 +5,82 @@ use std::path::Path;
 use std::time::Duration;
 
 use image::{Rgb, RgbImage};
-use rookery_search::{Falta, Indice, ParaLer, Semelhante, ler, por_em_dia};
+use rookery_search::{SemanticIndex, SimilarItem, ToRead, Unavailable, bring_up_to_date, parse};
 use rookery_store::{Author, Effect, ItemId, Library, Reader, repair, restore};
 
 #[derive(Default)]
-struct Falso(RefCell<BTreeSet<[u8; 16]>>);
+struct FakeIndex(RefCell<BTreeSet<[u8; 16]>>);
 
-impl Falso {
-    fn tem(&self, item: ItemId) -> bool {
+impl FakeIndex {
+    fn has(&self, item: ItemId) -> bool {
         self.0.borrow().contains(&item.bytes())
     }
 }
 
-impl Indice for Falso {
-    fn procurar(&self, _: &str, _: usize, _: Option<&[ItemId]>) -> Result<Vec<Semelhante>, Falta> {
+impl SemanticIndex for FakeIndex {
+    fn search(
+        &self,
+        _: &str,
+        _: usize,
+        _: Option<&[ItemId]>,
+    ) -> Result<Vec<SimilarItem>, Unavailable> {
         Ok(Vec::new())
     }
 
-    fn parecidos(&self, _: &ParaLer, _: usize) -> Result<Vec<Semelhante>, Falta> {
+    fn similar(&self, _: &ToRead, _: usize) -> Result<Vec<SimilarItem>, Unavailable> {
         Ok(Vec::new())
     }
 
-    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta> {
-        Ok(itens
+    fn missing(&self, items: &[ItemId]) -> Result<Vec<ItemId>, Unavailable> {
+        Ok(items
             .iter()
-            .filter(|item| !self.tem(**item))
+            .filter(|item| !self.has(**item))
             .copied()
             .collect())
     }
 
-    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta> {
+    fn store(&self, new_items: &[ToRead]) -> Result<(), Unavailable> {
         self.0
             .borrow_mut()
-            .extend(novos.iter().map(|novo| novo.item.bytes()));
+            .extend(new_items.iter().map(|new_item| new_item.item.bytes()));
         Ok(())
     }
 
-    fn esquecer_descricao(&self, _: &[ItemId]) -> Result<(), Falta> {
+    fn forget_description(&self, _: &[ItemId]) -> Result<(), Unavailable> {
         Ok(())
     }
 
-    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta> {
-        for item in itens {
+    fn forget(&self, items: &[ItemId]) -> Result<(), Unavailable> {
+        for item in items {
             self.0.borrow_mut().remove(&item.bytes());
         }
         Ok(())
     }
 }
 
-fn abrir(raiz: &Path) -> Library {
-    Library::open_or_create(raiz, Author::screen("teste")).expect("o teste prepara o que precisa")
+fn open(root: &Path) -> Library {
+    Library::open_or_create(root, Author::screen("teste")).expect("o teste prepara o que precisa")
 }
 
-fn guardar(biblioteca: &mut Library, nome: &str) -> ItemId {
-    let fora = tempfile::tempdir().expect("o teste prepara o que precisa");
-    let origem = fora.path().join(nome);
-    if nome.ends_with(".png") {
+fn add(library: &mut Library, name: &str) -> ItemId {
+    let outside = tempfile::tempdir().expect("o teste prepara o que precisa");
+    let source = outside.path().join(name);
+    if name.ends_with(".png") {
         RgbImage::from_pixel(64, 64, Rgb([10, 90, 200]))
-            .save(&origem)
+            .save(&source)
             .expect("o teste prepara o que precisa");
     } else {
-        fs::write(&origem, nome).expect("o teste prepara o que precisa");
+        fs::write(&source, name).expect("o teste prepara o que precisa");
     }
-    biblioteca
-        .add(&origem)
+    library
+        .add(&source)
         .expect("o teste prepara o que precisa")
         .item()
 }
 
-fn conserto(raiz: &Path) {
+fn repair_all(root: &Path) {
     repair(
-        raiz,
+        root,
         Author::maintenance("teste"),
         Effect::Apply,
         &|_, _| {},
@@ -84,67 +89,64 @@ fn conserto(raiz: &Path) {
 }
 
 #[test]
-fn indice_volta_a_ter_o_que_a_copia_restaurada_trouxe() {
-    let raiz = tempfile::tempdir().unwrap();
-    let (dentro, copia) = (raiz.path().join("b"), raiz.path().join("c"));
-    let indice = Falso::default();
-    let mut biblioteca = abrir(&dentro);
-    let item = guardar(&mut biblioteca, "receita.txt");
-    biblioteca.back_up_to(&copia, &|_, _| {}).unwrap();
-    biblioteca.move_to_trash(&[item]).unwrap();
-    biblioteca.empty_trash(Duration::ZERO).unwrap();
-    let visto = por_em_dia(&biblioteca.reader().unwrap(), &indice, None).unwrap();
-    drop(biblioteca);
-    restore(&dentro, &copia, Effect::Apply, &|_, _| {}).unwrap();
-    let leitor = Reader::open(&dentro).unwrap();
-    assert_eq!(leitor.total().unwrap(), 1);
-    por_em_dia(&leitor, &indice, Some(visto)).unwrap();
-    assert!(indice.tem(item));
+fn the_index_gets_back_what_the_restored_backup_brought() {
+    let root = tempfile::tempdir().unwrap();
+    let (inner, copy) = (root.path().join("b"), root.path().join("c"));
+    let index = FakeIndex::default();
+    let mut library = open(&inner);
+    let item = add(&mut library, "receita.txt");
+    library.back_up_to(&copy, &|_, _| {}).unwrap();
+    library.move_to_trash(&[item]).unwrap();
+    library.empty_trash(Duration::ZERO).unwrap();
+    let seen = bring_up_to_date(&library.reader().unwrap(), &index, None).unwrap();
+    drop(library);
+    restore(&inner, &copy, Effect::Apply, &|_, _| {}).unwrap();
+    let reader = Reader::open(&inner).unwrap();
+    assert_eq!(reader.total().unwrap(), 1);
+    bring_up_to_date(&reader, &index, Some(seen)).unwrap();
+    assert!(index.has(item));
 }
 
 #[test]
-fn foto_perdida_que_voltou_entra_no_indice() {
-    let raiz = tempfile::tempdir().unwrap();
-    let indice = Falso::default();
-    let mut biblioteca = abrir(raiz.path());
-    let foto = guardar(&mut biblioteca, "foto.png");
-    let original = biblioteca.original_path(foto).unwrap();
-    drop(biblioteca);
-    let guardada = fs::read(&original).unwrap();
+fn a_lost_photo_that_came_back_enters_the_index() {
+    let root = tempfile::tempdir().unwrap();
+    let index = FakeIndex::default();
+    let mut library = open(root.path());
+    let photo = add(&mut library, "foto.png");
+    let original = library.original_path(photo).unwrap();
+    drop(library);
+    let saved = fs::read(&original).unwrap();
     fs::remove_file(&original).unwrap();
-    conserto(raiz.path());
-    let visto = por_em_dia(&Reader::open(raiz.path()).unwrap(), &indice, None).unwrap();
-    assert!(!indice.tem(foto));
-    fs::write(&original, guardada).unwrap();
-    conserto(raiz.path());
-    por_em_dia(&Reader::open(raiz.path()).unwrap(), &indice, Some(visto)).unwrap();
-    assert!(indice.tem(foto));
+    repair_all(root.path());
+    let seen = bring_up_to_date(&Reader::open(root.path()).unwrap(), &index, None).unwrap();
+    assert!(!index.has(photo));
+    fs::write(&original, saved).unwrap();
+    repair_all(root.path());
+    bring_up_to_date(&Reader::open(root.path()).unwrap(), &index, Some(seen)).unwrap();
+    assert!(index.has(photo));
 }
 
 #[test]
-fn pasta_com_barra_no_nome_pode_ser_procurada() {
-    let raiz = tempfile::tempdir().unwrap();
-    let mut biblioteca = abrir(raiz.path());
-    biblioteca.create_folder("Fotos 2025/2026", None).unwrap();
-    let pastas = biblioteca.reader().unwrap().folders().unwrap();
-    let escrito = ler("pasta:\"Fotos 2025/2026\"", &pastas).unwrap();
-    assert!(escrito.avisos.is_empty(), "{:?}", escrito.avisos);
+fn a_folder_with_a_slash_in_its_name_can_be_searched() {
+    let root = tempfile::tempdir().unwrap();
+    let mut library = open(root.path());
+    library.create_folder("Fotos 2025/2026", None).unwrap();
+    let folders = library.reader().unwrap().folders().unwrap();
+    let query = parse("pasta:\"Fotos 2025/2026\"", &folders).unwrap();
+    assert!(query.notices.is_empty(), "{:?}", query.notices);
 }
 
 #[test]
-fn etiqueta_sem_acento_no_filtro_acha_a_mesma_que_a_palavra_solta() {
-    let raiz = tempfile::tempdir().unwrap();
-    let mut biblioteca = abrir(raiz.path());
-    let item = guardar(&mut biblioteca, "a.txt");
-    biblioteca.add_tags(&[item], &["Céu"]).unwrap();
-    let leitor = biblioteca.reader().unwrap();
-    let achar = |escrito: &str| {
-        let escrito = ler(escrito, &[]).unwrap();
-        (
-            leitor.count(&escrito.com_palavras()).unwrap(),
-            escrito.avisos,
-        )
+fn a_tag_without_accent_in_the_filter_finds_the_same_as_the_bare_word() {
+    let root = tempfile::tempdir().unwrap();
+    let mut library = open(root.path());
+    let item = add(&mut library, "a.txt");
+    library.add_tags(&[item], &["Céu"]).unwrap();
+    let reader = library.reader().unwrap();
+    let find = |query: &str| {
+        let query = parse(query, &[]).unwrap();
+        (reader.count(&query.with_words()).unwrap(), query.notices)
     };
-    assert_eq!(achar("ceu"), (1, Vec::new()));
-    assert_eq!(achar("tag:ceu"), (1, Vec::new()));
+    assert_eq!(find("ceu"), (1, Vec::new()));
+    assert_eq!(find("tag:ceu"), (1, Vec::new()));
 }

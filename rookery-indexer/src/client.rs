@@ -7,328 +7,344 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::protocol::{Conversa, Pedido, Recebido, Resposta, VERSAO};
+use crate::protocol::{Chat, Received, Reply, Request, VERSION};
 use crate::{
-    Achado, Conteudo, Erro, Falha, Identidade, NAO_ABRIU, Novo, Onde, Situacao, Vetor, address,
+    Candidates, Content, EXIT_NOT_OPENED, Error, Failure, IndexStatus, ItemKey, Match, NewItem,
+    Vector, address,
 };
 
-const NOME_DO_PROGRAMA: &str = "rookery-indexer";
-const DESCANSO: Duration = Duration::from_secs(120);
-const PRAZO: Duration = Duration::from_secs(30);
-const ENTRE_TENTATIVAS: Duration = Duration::from_millis(5);
-const MAIS_QUEDAS: usize = 4;
-const MAIS_PARTIDAS: usize = 5;
-const ITENS_POR_PEDIDO: usize = 500;
-const BYTES_POR_PEDIDO: usize = 4 * 1024 * 1024;
+const PROGRAM_NAME: &str = "rookery-indexer";
+const IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+const TIMEOUT: Duration = Duration::from_secs(30);
+const BETWEEN_ATTEMPTS: Duration = Duration::from_millis(5);
+const MAX_CRASHES: usize = 4;
+const MAX_LAUNCHES: usize = 5;
+const ITEMS_PER_REQUEST: usize = 500;
+const BYTES_PER_REQUEST: usize = 4 * 1024 * 1024;
 
-pub struct Cliente {
-    biblioteca: PathBuf,
-    modelo: PathBuf,
-    programa: PathBuf,
-    descanso: Duration,
-    prazo: Duration,
-    aberto: Mutex<Option<Child>>,
+pub struct Client {
+    library: PathBuf,
+    model: PathBuf,
+    program: PathBuf,
+    idle_timeout: Duration,
+    timeout: Duration,
+    child: Mutex<Option<Child>>,
 }
 
 #[derive(PartialEq, Eq)]
-enum Partida {
-    Tranquila,
-    DepoisDeCair,
+enum Launch {
+    Clean,
+    AfterCrash,
 }
 
-enum Tropeco {
-    Fechado,
-    Caiu,
-    Definitivo(Erro),
+enum Stumble {
+    Closed,
+    Crashed,
+    Fatal(Error),
 }
 
-impl Cliente {
-    pub fn novo(biblioteca: impl Into<PathBuf>, modelo: impl Into<PathBuf>) -> Self {
+impl Client {
+    pub fn new(library: impl Into<PathBuf>, model: impl Into<PathBuf>) -> Self {
         Self {
-            biblioteca: biblioteca.into(),
-            modelo: modelo.into(),
-            programa: ao_lado_deste_programa(),
-            descanso: DESCANSO,
-            prazo: PRAZO,
-            aberto: Mutex::default(),
+            library: library.into(),
+            model: model.into(),
+            program: next_to_this_program(),
+            idle_timeout: IDLE_TIMEOUT,
+            timeout: TIMEOUT,
+            child: Mutex::default(),
         }
     }
 
     #[must_use]
-    pub fn com_programa(mut self, programa: impl Into<PathBuf>) -> Self {
-        self.programa = programa.into();
+    pub fn with_program(mut self, program: impl Into<PathBuf>) -> Self {
+        self.program = program.into();
         self
     }
 
     #[must_use]
-    pub const fn com_descanso(mut self, descanso: Duration) -> Self {
-        self.descanso = descanso;
+    pub const fn with_idle_timeout(mut self, idle_timeout: Duration) -> Self {
+        self.idle_timeout = idle_timeout;
         self
     }
 
     #[must_use]
-    pub const fn com_prazo(mut self, prazo: Duration) -> Self {
-        self.prazo = prazo;
+    pub const fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
         self
     }
 
-    pub fn aquecer(&self) -> Result<(), Erro> {
-        self.fazer(&Pedido::Aquecer)
+    pub fn warm_up(&self) -> Result<(), Error> {
+        self.perform(&Request::WarmUp)
     }
 
-    pub fn vetor_da_frase(&self, frase: &str) -> Result<Vetor, Erro> {
-        self.vetor(&Pedido::LerFrase(frase.to_owned()))
+    pub fn phrase_vector(&self, phrase: &str) -> Result<Vector, Error> {
+        self.vector(&Request::EmbedPhrase(phrase.to_owned()))
     }
 
-    pub fn vetor_do_conteudo(&self, conteudo: Conteudo) -> Result<Vetor, Erro> {
-        self.vetor(&Pedido::LerConteudo(conteudo))
+    pub fn content_vector(&self, content: Content) -> Result<Vector, Error> {
+        self.vector(&Request::EmbedContent(content))
     }
 
-    pub fn vetor_guardado(&self, item: Identidade) -> Result<Option<Vetor>, Erro> {
-        match self.pedir(&Pedido::LerGuardado(item))? {
-            Resposta::Guardado(vetor) => Ok(vetor),
-            _ => Err(resposta_trocada()),
+    pub fn stored_vector(&self, item: ItemKey) -> Result<Option<Vector>, Error> {
+        match self.request(&Request::ReadStored(item))? {
+            Reply::Stored(vector) => Ok(vector),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    pub fn pesquisar(&self, frase: &str, quantos: usize, onde: Onde) -> Result<Vec<Achado>, Erro> {
-        self.achados(&Pedido::Pesquisar {
-            frase: frase.to_owned(),
-            quantos,
-            onde,
+    pub fn search(
+        &self,
+        phrase: &str,
+        limit: usize,
+        candidates: Candidates,
+    ) -> Result<Vec<Match>, Error> {
+        self.matches(&Request::Search {
+            phrase: phrase.to_owned(),
+            limit,
+            candidates,
         })
     }
 
-    pub fn proximos(&self, vetor: Vetor, quantos: usize, onde: Onde) -> Result<Vec<Achado>, Erro> {
-        self.achados(&Pedido::Proximos {
-            vetor,
-            quantos,
-            onde,
+    pub fn nearest(
+        &self,
+        vector: Vector,
+        limit: usize,
+        candidates: Candidates,
+    ) -> Result<Vec<Match>, Error> {
+        self.matches(&Request::Nearest {
+            vector,
+            limit,
+            candidates,
         })
     }
 
-    pub fn indexar(&self, novos: &[Novo]) -> Result<(), Erro> {
-        em_partes(novos)
+    pub fn index(&self, new_items: &[NewItem]) -> Result<(), Error> {
+        split_into_parts(new_items)
             .into_iter()
-            .try_for_each(|parte| self.fazer(&Pedido::Indexar(parte.to_vec())))
+            .try_for_each(|part| self.perform(&Request::Index(part.to_vec())))
     }
 
-    pub fn esquecer(&self, itens: &[Identidade]) -> Result<(), Erro> {
-        self.fazer(&Pedido::Esquecer(itens.to_vec()))
+    pub fn forget(&self, items: &[ItemKey]) -> Result<(), Error> {
+        self.perform(&Request::Forget(items.to_vec()))
     }
 
-    pub fn esquecer_descricao(&self, itens: &[Identidade]) -> Result<(), Erro> {
-        self.fazer(&Pedido::EsquecerDescricao(itens.to_vec()))
+    pub fn forget_description(&self, items: &[ItemKey]) -> Result<(), Error> {
+        self.perform(&Request::ForgetDescription(items.to_vec()))
     }
 
-    pub fn faltam(&self, itens: &[Identidade]) -> Result<Vec<Identidade>, Erro> {
-        match self.pedir(&Pedido::Faltam(itens.to_vec()))? {
-            Resposta::Itens(itens) => Ok(itens),
-            _ => Err(resposta_trocada()),
+    pub fn missing(&self, items: &[ItemKey]) -> Result<Vec<ItemKey>, Error> {
+        match self.request(&Request::Missing(items.to_vec()))? {
+            Reply::Items(items) => Ok(items),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    pub fn situacao(&self) -> Result<Situacao, Erro> {
-        match self.pedir(&Pedido::Situacao)? {
-            Resposta::Situacao(situacao) => Ok(situacao),
-            _ => Err(resposta_trocada()),
+    pub fn status(&self) -> Result<IndexStatus, Error> {
+        match self.request(&Request::IndexStatus)? {
+            Reply::IndexStatus(status) => Ok(status),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    pub fn conferir_modelo(&self) -> Result<(), Erro> {
-        self.fazer(&Pedido::ConferirModelo)
+    pub fn verify_model(&self) -> Result<(), Error> {
+        self.perform(&Request::VerifyModel)
     }
 
-    fn fazer(&self, pedido: &Pedido) -> Result<(), Erro> {
-        match self.pedir(pedido)? {
-            Resposta::Feito => Ok(()),
-            _ => Err(resposta_trocada()),
+    fn perform(&self, request: &Request) -> Result<(), Error> {
+        match self.request(request)? {
+            Reply::Done => Ok(()),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    fn vetor(&self, pedido: &Pedido) -> Result<Vetor, Erro> {
-        match self.pedir(pedido)? {
-            Resposta::Vetor(vetor) => Ok(vetor),
-            _ => Err(resposta_trocada()),
+    fn vector(&self, request: &Request) -> Result<Vector, Error> {
+        match self.request(request)? {
+            Reply::Vector(vector) => Ok(vector),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    fn achados(&self, pedido: &Pedido) -> Result<Vec<Achado>, Erro> {
-        match self.pedir(pedido)? {
-            Resposta::Achados(achados) => Ok(achados),
-            _ => Err(resposta_trocada()),
+    fn matches(&self, request: &Request) -> Result<Vec<Match>, Error> {
+        match self.request(request)? {
+            Reply::Matches(matches) => Ok(matches),
+            _ => Err(mismatched_reply()),
         }
     }
 
-    fn pedir(&self, pedido: &Pedido) -> Result<Resposta, Erro> {
-        let fim = Instant::now() + self.prazo;
-        let mut quedas = 0;
-        let mut partidas = 0;
+    fn request(&self, request: &Request) -> Result<Reply, Error> {
+        let deadline = Instant::now() + self.timeout;
+        let mut crashes = 0;
+        let mut launches = 0;
         loop {
-            match self.tentar(pedido, fim) {
-                Ok(Resposta::Falha(Falha::Versao { programa })) if programa < VERSAO => {}
-                Ok(Resposta::Falha(falha)) => return Err(Erro::Programa(falha)),
-                Ok(resposta) => return Ok(resposta),
-                Err(Tropeco::Definitivo(erro)) => return Err(erro),
-                Err(Tropeco::Fechado) if partidas < MAIS_PARTIDAS => {
-                    if self.ligar()? == Partida::DepoisDeCair {
-                        partidas += 1;
+            match self.try_request(request, deadline) {
+                Ok(Reply::Failure(Failure::Version { program })) if program < VERSION => {}
+                Ok(Reply::Failure(failure)) => return Err(Error::Program(failure)),
+                Ok(reply) => return Ok(reply),
+                Err(Stumble::Fatal(error)) => return Err(error),
+                Err(Stumble::Closed) if launches < MAX_LAUNCHES => {
+                    if self.launch_program()? == Launch::AfterCrash {
+                        launches += 1;
                     }
                 }
-                Err(Tropeco::Fechado) => {
-                    return Err(Erro::Parou("ele não consegue ficar aberto".into()));
+                Err(Stumble::Closed) => {
+                    return Err(Error::Stopped("ele não consegue ficar aberto".into()));
                 }
-                Err(Tropeco::Caiu) if quedas < MAIS_QUEDAS => quedas += 1,
-                Err(Tropeco::Caiu) => {
-                    return Err(Erro::Parou("ele cai sempre que recebe este pedido".into()));
+                Err(Stumble::Crashed) if crashes < MAX_CRASHES => crashes += 1,
+                Err(Stumble::Crashed) => {
+                    return Err(Error::Stopped(
+                        "ele cai sempre que recebe este pedido".into(),
+                    ));
                 }
             }
-            if Instant::now() >= fim {
-                return Err(Erro::Prazo);
+            if Instant::now() >= deadline {
+                return Err(Error::Timeout);
             }
-            thread::sleep(ENTRE_TENTATIVAS);
+            thread::sleep(BETWEEN_ATTEMPTS);
         }
     }
 
-    fn tentar(&self, pedido: &Pedido, fim: Instant) -> Result<Resposta, Tropeco> {
-        let ligacao = address::possiveis(&self.biblioteca)
-            .map_err(|causa| Tropeco::Definitivo(Erro::arquivo(&self.biblioteca)(causa)))?
+    fn try_request(&self, request: &Request, deadline: Instant) -> Result<Reply, Stumble> {
+        let stream = address::candidates(&self.library)
+            .map_err(|cause| Stumble::Fatal(Error::file(&self.library)(cause)))?
             .into_iter()
-            .find_map(|endereco| UnixStream::connect(endereco).ok())
-            .ok_or(Tropeco::Fechado)?;
-        let mut conversa = Conversa::nova(ligacao, fim);
-        conversa.enviar(pedido)?;
-        match conversa.receber()? {
-            Recebido::Entendido(resposta) => Ok(resposta),
-            Recebido::OutraVersao(programa) => Ok(Resposta::Falha(Falha::Versao { programa })),
+            .find_map(|address| UnixStream::connect(address).ok())
+            .ok_or(Stumble::Closed)?;
+        let mut chat = Chat::new(stream, deadline);
+        chat.send(request)?;
+        match chat.receive()? {
+            Received::Understood(reply) => Ok(reply),
+            Received::OtherVersion(program) => Ok(Reply::Failure(Failure::Version { program })),
         }
     }
 
-    fn ligar(&self) -> Result<Partida, Erro> {
-        let mut aberto = self.aberto.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut partida = Partida::Tranquila;
-        if let Some(filho) = aberto.as_mut() {
-            match filho.try_wait().map_err(Erro::arquivo(&self.programa))? {
-                None => return Ok(partida),
-                Some(saida) if saida.code() == Some(NAO_ABRIU.into()) => {
-                    let motivo = ultimas_palavras(filho);
-                    *aberto = None;
-                    return Err(Erro::Parou(motivo));
+    fn launch_program(&self) -> Result<Launch, Error> {
+        let mut running = self.child.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut launch = Launch::Clean;
+        if let Some(child) = running.as_mut() {
+            match child.try_wait().map_err(Error::file(&self.program))? {
+                None => return Ok(launch),
+                Some(output) if output.code() == Some(EXIT_NOT_OPENED.into()) => {
+                    let reason = last_words(child);
+                    *running = None;
+                    return Err(Error::Stopped(reason));
                 }
-                Some(saida) if !saida.success() => partida = Partida::DepoisDeCair,
+                Some(output) if !output.success() => launch = Launch::AfterCrash,
                 Some(_) => {}
             }
         }
-        let filho = Command::new(&self.programa)
-            .arg(&self.biblioteca)
-            .arg(&self.modelo)
-            .arg(self.descanso.as_millis().to_string())
+        let child = Command::new(&self.program)
+            .arg(&self.library)
+            .arg(&self.model)
+            .arg(self.idle_timeout.as_millis().to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .process_group(0)
             .spawn()
-            .map_err(Erro::arquivo(&self.programa))?;
-        *aberto = Some(filho);
-        Ok(partida)
+            .map_err(Error::file(&self.program))?;
+        *running = Some(child);
+        Ok(launch)
     }
 }
 
-impl From<std::io::Error> for Tropeco {
-    fn from(causa: std::io::Error) -> Self {
-        match causa.kind() {
-            ErrorKind::WouldBlock | ErrorKind::TimedOut => Self::Definitivo(Erro::Prazo),
+impl From<std::io::Error> for Stumble {
+    fn from(cause: std::io::Error) -> Self {
+        match cause.kind() {
+            ErrorKind::WouldBlock | ErrorKind::TimedOut => Self::Fatal(Error::Timeout),
             ErrorKind::UnexpectedEof
             | ErrorKind::BrokenPipe
             | ErrorKind::ConnectionReset
-            | ErrorKind::NotConnected => Self::Caiu,
-            _ => Self::Definitivo(Erro::Conversa(causa)),
+            | ErrorKind::NotConnected => Self::Crashed,
+            _ => Self::Fatal(Error::Chat(cause)),
         }
     }
 }
 
-fn em_partes(novos: &[Novo]) -> Vec<&[Novo]> {
-    let mut partes = Vec::new();
-    let mut resto = novos;
-    while !resto.is_empty() {
+fn split_into_parts(new_items: &[NewItem]) -> Vec<&[NewItem]> {
+    let mut parts = Vec::new();
+    let mut rest = new_items;
+    while !rest.is_empty() {
         let mut bytes = 0;
-        let cabem = resto
+        let fitting = rest
             .iter()
-            .take(ITENS_POR_PEDIDO)
-            .take_while(|novo| {
-                bytes += tamanho(&novo.conteudo);
-                bytes <= BYTES_POR_PEDIDO
+            .take(ITEMS_PER_REQUEST)
+            .take_while(|new_item| {
+                bytes += size(&new_item.content);
+                bytes <= BYTES_PER_REQUEST
             })
             .count();
-        let (parte, depois) = resto.split_at(cabem.max(1));
-        partes.push(parte);
-        resto = depois;
+        let (part, after) = rest.split_at(fitting.max(1));
+        parts.push(part);
+        rest = after;
     }
-    partes
+    parts
 }
 
-fn tamanho(conteudo: &Conteudo) -> usize {
-    match conteudo {
-        Conteudo::Imagem(caminho) => caminho.as_os_str().len(),
-        Conteudo::Texto { titulo, texto } => texto.len() + titulo.as_ref().map_or(0, String::len),
-        Conteudo::Documento {
-            titulo,
-            texto,
-            arquivo,
-        } => texto.len() + titulo.as_ref().map_or(0, String::len) + arquivo.as_os_str().len(),
+fn size(content: &Content) -> usize {
+    match content {
+        Content::Image(path) => path.as_os_str().len(),
+        Content::Text { title, text } => text.len() + title.as_ref().map_or(0, String::len),
+        Content::Document { title, text, file } => {
+            text.len() + title.as_ref().map_or(0, String::len) + file.as_os_str().len()
+        }
     }
 }
 
-fn ao_lado_deste_programa() -> PathBuf {
+fn next_to_this_program() -> PathBuf {
     std::env::current_exe()
         .ok()
         .as_deref()
         .and_then(Path::parent)
         .map_or_else(
-            || PathBuf::from(NOME_DO_PROGRAMA),
-            |pasta| pasta.join(NOME_DO_PROGRAMA),
+            || PathBuf::from(PROGRAM_NAME),
+            |folder| folder.join(PROGRAM_NAME),
         )
 }
 
-fn ultimas_palavras(filho: &mut Child) -> String {
-    let mut motivo = String::new();
-    if let Some(erros) = filho.stderr.as_mut() {
-        let _sem_motivo = erros.read_to_string(&mut motivo);
+fn last_words(child: &mut Child) -> String {
+    let mut reason = String::new();
+    if let Some(errors) = child.stderr.as_mut() {
+        let _no_reason = errors.read_to_string(&mut reason);
     }
-    motivo.trim().to_owned()
+    reason.trim().to_owned()
 }
 
-fn resposta_trocada() -> Erro {
-    Erro::Programa(Falha::Pedido("a resposta não combina com o pedido".into()))
+fn mismatched_reply() -> Error {
+    Error::Program(Failure::Request(
+        "a resposta não combina com o pedido".into(),
+    ))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn novo(bytes: usize) -> Novo {
-        Novo {
+    fn new(bytes: usize) -> NewItem {
+        NewItem {
             item: [0; 16].into(),
-            conteudo: Conteudo::Texto {
-                titulo: None,
-                texto: "a".repeat(bytes),
+            content: Content::Text {
+                title: None,
+                text: "a".repeat(bytes),
             },
         }
     }
 
-    fn partes(tamanhos: &[usize]) -> Vec<usize> {
-        let novos: Vec<_> = tamanhos.iter().copied().map(novo).collect();
-        em_partes(&novos).into_iter().map(<[Novo]>::len).collect()
+    fn parts(sizes: &[usize]) -> Vec<usize> {
+        let new_items: Vec<_> = sizes.iter().copied().map(new).collect();
+        split_into_parts(&new_items)
+            .into_iter()
+            .map(<[NewItem]>::len)
+            .collect()
     }
 
     #[test]
-    fn muitos_itens_viram_pedidos_pequenos_sem_perder_nenhum() {
-        assert_eq!(partes(&[1; 1200]), [500, 500, 200]);
-        assert_eq!(partes(&[]), [0_usize; 0]);
+    fn many_items_become_small_requests_without_losing_any() {
+        assert_eq!(parts(&[1; 1200]), [500, 500, 200]);
+        assert_eq!(parts(&[]), [0_usize; 0]);
     }
 
     #[test]
-    fn texto_enorme_vai_sozinho() {
-        assert_eq!(partes(&[1, BYTES_POR_PEDIDO + 1, 1, 1]), [1, 1, 2]);
+    fn a_huge_text_goes_alone() {
+        assert_eq!(parts(&[1, BYTES_PER_REQUEST + 1, 1, 1]), [1, 1, 2]);
     }
 }

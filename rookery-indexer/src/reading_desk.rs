@@ -4,160 +4,164 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::collection::Acervo;
-use crate::image::Imagem;
-use crate::queue::Pendente;
-use crate::workbench::{Bancada, Leitura, Pronto, Tarefa, Urgente};
-use crate::{Conteudo, Falha, Leitor, Vetor};
+use crate::collection::Collection;
+use crate::image::DecodedImage;
+use crate::queue::Pending;
+use crate::workbench::{ModelInput, Prepared, Task, Urgent, Workbench};
+use crate::{Content, Embedder, Failure, Vector};
 
-const LETRAS_LIDAS: usize = 12_000;
+const BYTES_READ: usize = 12_000;
 
-pub(crate) type AbrirLeitor = Box<dyn Fn() -> Result<Box<dyn Leitor>, Falha> + Send>;
+pub(crate) type OpenEmbedder = Box<dyn Fn() -> Result<Box<dyn Embedder>, Failure> + Send>;
 
-pub(crate) fn preparar(conteudo: Conteudo) -> Result<Leitura, Falha> {
-    match conteudo {
-        Conteudo::Texto { titulo, texto } => Ok(Leitura::Texto { titulo, texto }),
-        Conteudo::Documento {
-            titulo,
-            texto,
-            arquivo,
-        } => Ok(Leitura::Texto {
-            titulo,
-            texto: [texto, texto_do_arquivo(&arquivo)]
+pub(crate) fn prepare(content: Content) -> Result<ModelInput, Failure> {
+    match content {
+        Content::Text { title, text } => Ok(ModelInput::Text { title, text }),
+        Content::Document { title, text, file } => Ok(ModelInput::Text {
+            title,
+            text: [text, file_text(&file)]
                 .into_iter()
-                .filter(|parte| !parte.is_empty())
+                .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n"),
         }),
-        Conteudo::Imagem(caminho) => Imagem::abrir(&caminho).map(Leitura::Imagem),
+        Content::Image(path) => DecodedImage::open(&path).map(ModelInput::Image),
     }
 }
 
-fn texto_do_arquivo(arquivo: &Path) -> String {
-    let e_pdf = arquivo
+fn file_text(file: &Path) -> String {
+    let is_pdf = file
         .extension()
-        .is_some_and(|tipo| tipo.eq_ignore_ascii_case("pdf"));
-    if e_pdf {
-        return rookery_macos::pdf_text(arquivo, LETRAS_LIDAS).unwrap_or_default();
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+    if is_pdf {
+        return rookery_macos::pdf_text(file, BYTES_READ).unwrap_or_default();
     }
-    let mut comeco = Vec::new();
-    let _so_a_parte_que_deu_para_ler = File::open(arquivo)
-        .and_then(|arquivo| arquivo.take(LETRAS_LIDAS as u64).read_to_end(&mut comeco));
-    String::from_utf8_lossy(&comeco).into_owned()
+    let mut head = Vec::new();
+    let _partial_read =
+        File::open(file).and_then(|file| file.take(BYTES_READ as u64).read_to_end(&mut head));
+    String::from_utf8_lossy(&head).into_owned()
 }
 
-pub(crate) fn preparar_a_fila(bancada: &Arc<Bancada>, acervo: &Mutex<Acervo>) {
+pub(crate) fn prepare_queue(workbench: &Arc<Workbench>, collection: &Mutex<Collection>) {
     loop {
-        bancada.esperar_o_fundo();
-        let vistas = bancada.novidades();
-        let proximo = trancar(acervo).proximo_da_fila();
-        let Ok(Some(pendente)) = proximo else {
-            bancada.esperar_novidade(vistas);
+        workbench.wait_for_background();
+        let seen = workbench.news();
+        let next = lock_collection(collection).next_in_queue();
+        let Ok(Some(pending)) = next else {
+            workbench.wait_for_news(seen);
             continue;
         };
-        let trabalho = bancada.comecar();
-        match preparar(pendente.conteudo.clone()) {
-            Ok(leitura) => bancada.entregar(Pronto {
-                pendente,
-                leitura,
-                trabalho,
+        let work = workbench.start();
+        match prepare(pending.content.clone()) {
+            Ok(input) => workbench.deliver(Prepared {
+                pending,
+                input,
+                work,
             }),
-            Err(falha) => guardar(acervo, &pendente, Err(falha)),
+            Err(failure) => store(collection, &pending, Err(failure)),
         }
     }
 }
 
-pub(crate) struct Mesa {
-    bancada: Arc<Bancada>,
-    acervo: Arc<Mutex<Acervo>>,
-    abrir: AbrirLeitor,
-    leitor: OnceCell<Box<dyn Leitor>>,
+pub(crate) struct ReadingDesk {
+    workbench: Arc<Workbench>,
+    collection: Arc<Mutex<Collection>>,
+    open: OpenEmbedder,
+    embedder: OnceCell<Box<dyn Embedder>>,
 }
 
-impl Mesa {
-    pub fn nova(bancada: Arc<Bancada>, acervo: Arc<Mutex<Acervo>>, abrir: AbrirLeitor) -> Self {
+impl ReadingDesk {
+    pub fn new(
+        workbench: Arc<Workbench>,
+        collection: Arc<Mutex<Collection>>,
+        open: OpenEmbedder,
+    ) -> Self {
         Self {
-            bancada,
-            acervo,
-            abrir,
-            leitor: OnceCell::new(),
+            workbench,
+            collection,
+            open,
+            embedder: OnceCell::new(),
         }
     }
 
-    pub fn trabalhar(&self) {
+    pub fn run(&self) {
         loop {
-            match self.bancada.tarefa() {
-                Tarefa::Urgente(urgente) => self.responder(urgente),
-                Tarefa::Pronto(pronto) => self.indexar(pronto),
+            match self.workbench.next_task() {
+                Task::Urgent(urgent) => self.answer(urgent),
+                Task::Prepared(prepared) => self.index(prepared),
             }
         }
     }
 
-    fn responder(&self, urgente: Urgente) {
-        let vetor = self
-            .leitor()
-            .and_then(|leitor| ler(leitor, &urgente.leitura, &mut || {}));
-        let _quem_pediu_foi_embora = urgente.resposta.send(vetor);
+    fn answer(&self, urgent: Urgent) {
+        let vector = self
+            .embedder()
+            .and_then(|embedder| embed(embedder, &urgent.input, &mut || {}));
+        let _requester_gone = urgent.reply.send(vector);
     }
 
-    fn indexar(&self, pronto: Pronto) {
-        let Pronto {
-            pendente,
-            leitura,
-            trabalho,
-        } = pronto;
-        match self.leitor() {
-            Ok(leitor) => {
-                let vetor = ler(leitor, &leitura, &mut || self.atender_urgentes());
-                if matches!(vetor, Err(Falha::Modelo(_))) {
-                    self.bancada.parar_o_fundo();
+    fn index(&self, prepared: Prepared) {
+        let Prepared {
+            pending,
+            input,
+            work,
+        } = prepared;
+        match self.embedder() {
+            Ok(embedder) => {
+                let vector = embed(embedder, &input, &mut || self.handle_urgent());
+                if matches!(vector, Err(Failure::Model(_))) {
+                    self.workbench.pause_background();
                 }
-                guardar(&self.acervo, &pendente, vetor);
+                store(&self.collection, &pending, vector);
             }
             Err(_) => {
-                self.bancada.parar_o_fundo();
-                let _tenta_na_proxima_vez = trancar(&self.acervo).devolver(&pendente);
+                self.workbench.pause_background();
+                let _retry_later = lock_collection(&self.collection).put_back(&pending);
             }
         }
-        drop(trabalho);
-        self.bancada.avisar();
+        drop(work);
+        self.workbench.notify();
     }
 
-    fn atender_urgentes(&self) {
-        while let Some(urgente) = self.bancada.urgente() {
-            self.responder(urgente);
+    fn handle_urgent(&self) {
+        while let Some(urgent) = self.workbench.urgent() {
+            self.answer(urgent);
         }
     }
 
-    fn leitor(&self) -> Result<&dyn Leitor, Falha> {
-        if let Some(leitor) = self.leitor.get() {
-            return Ok(leitor.as_ref());
+    fn embedder(&self) -> Result<&dyn Embedder, Failure> {
+        if let Some(embedder) = self.embedder.get() {
+            return Ok(embedder.as_ref());
         }
-        let leitor = (self.abrir)()?;
-        Ok(self.leitor.get_or_init(|| leitor).as_ref())
+        let embedder = (self.open)()?;
+        Ok(self.embedder.get_or_init(|| embedder).as_ref())
     }
 }
 
-fn ler(leitor: &dyn Leitor, leitura: &Leitura, pausa: &mut dyn FnMut()) -> Result<Vetor, Falha> {
-    match leitura {
-        Leitura::Frase(frase) => leitor.ler_frase(frase),
-        Leitura::Texto { titulo, texto } => leitor.ler_texto(titulo.as_deref(), texto, pausa),
-        Leitura::Imagem(imagem) => leitor.ler_imagem(imagem, pausa),
+fn embed(
+    embedder: &dyn Embedder,
+    input: &ModelInput,
+    pause: &mut dyn FnMut(),
+) -> Result<Vector, Failure> {
+    match input {
+        ModelInput::Phrase(phrase) => embedder.embed_phrase(phrase),
+        ModelInput::Text { title, text } => embedder.embed_text(title.as_deref(), text, pause),
+        ModelInput::Image(image) => embedder.embed_image(image, pause),
     }
 }
 
-fn guardar(acervo: &Mutex<Acervo>, pendente: &Pendente, lido: Result<Vetor, Falha>) {
-    let mut acervo = trancar(acervo);
-    let guardado = match lido {
-        Ok(vetor) => acervo.concluir(pendente, &vetor),
-        Err(Falha::Ilegivel(motivo)) => acervo.recusar(pendente, &motivo),
-        Err(falha) => Err(falha),
+fn store(collection: &Mutex<Collection>, pending: &Pending, embedded: Result<Vector, Failure>) {
+    let mut collection = lock_collection(collection);
+    let stored = match embedded {
+        Ok(vector) => collection.complete(pending, &vector),
+        Err(Failure::Unreadable(reason)) => collection.reject(pending, &reason),
+        Err(failure) => Err(failure),
     };
-    if guardado.is_err() {
-        acervo.soltar(pendente);
+    if stored.is_err() {
+        collection.release(pending);
     }
 }
 
-pub(crate) fn trancar(acervo: &Mutex<Acervo>) -> MutexGuard<'_, Acervo> {
-    acervo.lock().unwrap_or_else(PoisonError::into_inner)
+pub(crate) fn lock_collection(collection: &Mutex<Collection>) -> MutexGuard<'_, Collection> {
+    collection.lock().unwrap_or_else(PoisonError::into_inner)
 }

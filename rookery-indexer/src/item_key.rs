@@ -5,40 +5,40 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::hex;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Identidade([u8; 16]);
+pub struct ItemKey([u8; 16]);
 
-impl Identidade {
+impl ItemKey {
     pub const fn bytes(self) -> [u8; 16] {
         self.0
     }
 }
 
-impl From<[u8; 16]> for Identidade {
+impl From<[u8; 16]> for ItemKey {
     fn from(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 }
 
-impl fmt::Display for Identidade {
+impl fmt::Display for ItemKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&hex::escrever(&self.0))
+        f.write_str(&hex::encode(&self.0))
     }
 }
 
-impl fmt::Debug for Identidade {
+impl fmt::Debug for ItemKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
     }
 }
 
-impl Serialize for Identidade {
-    fn serialize<S: Serializer>(&self, destino: S) -> Result<S::Ok, S::Error> {
-        destino.serialize_str(&hex::escrever(&self.0))
+impl Serialize for ItemKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&hex::encode(&self.0))
     }
 }
 
-impl<'de> Deserialize<'de> for Identidade {
-    fn deserialize<D: Deserializer<'de>>(origem: D) -> Result<Self, D::Error> {
-        hex::deserializar(origem).map(Self)
+impl<'de> Deserialize<'de> for ItemKey {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        hex::deserialize(deserializer).map(Self)
     }
 }

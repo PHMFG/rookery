@@ -1,189 +1,194 @@
 use candle_core::{DType, Device, Result, Tensor};
 use candle_nn::{Linear, Module};
 
-use super::layers::{Giro, Mistura, Norma, atencao, juntar_cabecas, linear, separar_cabecas};
-use super::weights::Pesos;
-use super::{Pausa, text};
-use crate::image::{Imagem, LADO_DO_QUADRO, QUADROS_POR_PEDACO};
+use super::layers::{FeedForward, RmsNorm, Rotation, attention, linear, merge_heads, split_heads};
+use super::weights::Weights;
+use super::{Yield, text};
+use crate::image::{DecodedImage, PATCH_SIDE, PATCHES_PER_BLOCK};
 
-const LARGURA: usize = 768;
-const MEIO: usize = 3072;
-const CAMADAS: usize = 16;
-const CABECAS: usize = 12;
-const LADO: usize = LARGURA / CABECAS;
+const WIDTH: usize = 768;
+const HIDDEN: usize = 3072;
+const LAYERS: usize = 16;
+const HEADS: usize = 12;
+const HEAD_WIDTH: usize = WIDTH / HEADS;
 const BASE: f64 = 100.0;
-const POSICOES: u32 = 10_240;
-const CORES: usize = 3;
-const CAMADAS_POR_PAUSA: usize = 2;
+const POSITIONS: u32 = 10_240;
+const CHANNELS: usize = 3;
+const LAYERS_PER_PAUSE: usize = 2;
 
-struct Grade {
-    colunas: Giro,
-    linhas: Giro,
+struct Grid {
+    columns: Rotation,
+    rows: Rotation,
 }
 
-impl Grade {
-    fn aplicar(&self, x: &Tensor) -> Result<Tensor> {
-        let metades = x.chunk(2, 3)?;
-        let [coluna, linha] = metades.as_slice() else {
+impl Grid {
+    fn apply(&self, x: &Tensor) -> Result<Tensor> {
+        let halves = x.chunk(2, 3)?;
+        let [column, row] = halves.as_slice() else {
             candle_core::bail!("a imagem precisa de duas metades por cabeça");
         };
-        Tensor::cat(
-            &[self.colunas.aplicar(coluna)?, self.linhas.aplicar(linha)?],
-            3,
-        )
+        Tensor::cat(&[self.columns.apply(column)?, self.rows.apply(row)?], 3)
     }
 }
 
-struct Camada {
-    antes_da_atencao: Norma,
-    pergunta: Linear,
-    chave: Linear,
-    valor: Linear,
-    saida: Linear,
-    norma_da_pergunta: Norma,
-    norma_da_chave: Norma,
-    norma_do_valor: Norma,
-    depois_da_atencao: Norma,
-    antes_da_mistura: Norma,
-    mistura: Mistura,
-    depois_da_mistura: Norma,
+struct Layer {
+    before_attention: RmsNorm,
+    query: Linear,
+    key: Linear,
+    value: Linear,
+    output: Linear,
+    query_norm: RmsNorm,
+    key_norm: RmsNorm,
+    value_norm: RmsNorm,
+    after_attention: RmsNorm,
+    before_feed_forward: RmsNorm,
+    feed_forward: FeedForward,
+    after_feed_forward: RmsNorm,
 }
 
-impl Camada {
-    fn nova(pesos: &Pesos, camada: usize) -> Result<Self> {
-        let nome = format!("vision_tower.encoder.layers.{camada}");
-        let norma = |qual: &str| Norma::nova(pesos, &format!("{nome}.{qual}_layernorm"), LARGURA);
-        let projecao = |qual: &str| {
-            let nome = format!("{nome}.self_attn.{qual}_proj.linear");
-            linear(pesos, &nome, LARGURA, LARGURA)
+impl Layer {
+    fn new(weights: &Weights, layer: usize) -> Result<Self> {
+        let name = format!("vision_tower.encoder.layers.{layer}");
+        let norm = |which: &str| RmsNorm::new(weights, &format!("{name}.{which}_layernorm"), WIDTH);
+        let projection = |which: &str| {
+            let name = format!("{name}.self_attn.{which}_proj.linear");
+            linear(weights, &name, WIDTH, WIDTH)
         };
-        let mistura = ["gate", "up", "down"].map(|qual| format!("{nome}.mlp.{qual}_proj.linear"));
+        let feed_forward =
+            ["gate", "up", "down"].map(|which| format!("{name}.mlp.{which}_proj.linear"));
         Ok(Self {
-            antes_da_atencao: norma("input")?,
-            pergunta: projecao("q")?,
-            chave: projecao("k")?,
-            valor: projecao("v")?,
-            saida: projecao("o")?,
-            norma_da_pergunta: Norma::nova(pesos, &format!("{nome}.self_attn.q_norm"), LADO)?,
-            norma_da_chave: Norma::nova(pesos, &format!("{nome}.self_attn.k_norm"), LADO)?,
-            norma_do_valor: Norma::sem_escala(pesos.aparelho(), LADO)?,
-            depois_da_atencao: norma("post_attention")?,
-            antes_da_mistura: norma("pre_feedforward")?,
-            mistura: Mistura::nova(pesos, mistura, LARGURA, MEIO)?,
-            depois_da_mistura: norma("post_feedforward")?,
+            before_attention: norm("input")?,
+            query: projection("q")?,
+            key: projection("k")?,
+            value: projection("v")?,
+            output: projection("o")?,
+            query_norm: RmsNorm::new(weights, &format!("{name}.self_attn.q_norm"), HEAD_WIDTH)?,
+            key_norm: RmsNorm::new(weights, &format!("{name}.self_attn.k_norm"), HEAD_WIDTH)?,
+            value_norm: RmsNorm::unscaled(weights.device(), HEAD_WIDTH)?,
+            after_attention: norm("post_attention")?,
+            before_feed_forward: norm("pre_feedforward")?,
+            feed_forward: FeedForward::new(weights, feed_forward, WIDTH, HIDDEN)?,
+            after_feed_forward: norm("post_feedforward")?,
         })
     }
 
-    fn atencao(&self, x: &Tensor, grade: &Grade) -> Result<Tensor> {
-        let pergunta = separar_cabecas(&self.pergunta.forward(x)?, CABECAS)?;
-        let chave = separar_cabecas(&self.chave.forward(x)?, CABECAS)?;
-        let valor = separar_cabecas(&self.valor.forward(x)?, CABECAS)?;
-        let pergunta = grade.aplicar(&self.norma_da_pergunta.aplicar(&pergunta)?)?;
-        let chave = grade.aplicar(&self.norma_da_chave.aplicar(&chave)?)?;
-        let valor = self.norma_do_valor.aplicar(&valor)?;
-        let misturado = atencao(&pergunta, &chave, &valor, None)?;
-        self.saida.forward(&juntar_cabecas(&misturado)?)
+    fn attention(&self, x: &Tensor, grid: &Grid) -> Result<Tensor> {
+        let query = split_heads(&self.query.forward(x)?, HEADS)?;
+        let key = split_heads(&self.key.forward(x)?, HEADS)?;
+        let value = split_heads(&self.value.forward(x)?, HEADS)?;
+        let query = grid.apply(&self.query_norm.apply(&query)?)?;
+        let key = grid.apply(&self.key_norm.apply(&key)?)?;
+        let value = self.value_norm.apply(&value)?;
+        let mixed = attention(&query, &key, &value, None)?;
+        self.output.forward(&merge_heads(&mixed)?)
     }
 
-    fn aplicar(&self, x: &Tensor, grade: &Grade) -> Result<Tensor> {
-        let atento = self.atencao(&self.antes_da_atencao.aplicar(x)?, grade)?;
-        let x = (x + self.depois_da_atencao.aplicar(&atento)?)?;
-        let misturado = self.mistura.aplicar(&self.antes_da_mistura.aplicar(&x)?)?;
-        &x + self.depois_da_mistura.aplicar(&misturado)?
+    fn apply(&self, x: &Tensor, grid: &Grid) -> Result<Tensor> {
+        let attended = self.attention(&self.before_attention.apply(x)?, grid)?;
+        let x = (x + self.after_attention.apply(&attended)?)?;
+        let mixed = self
+            .feed_forward
+            .apply(&self.before_feed_forward.apply(&x)?)?;
+        &x + self.after_feed_forward.apply(&mixed)?
     }
 }
 
-pub(super) struct TorreDeVisao {
-    entrada: Linear,
-    camadas: Vec<Camada>,
-    norma: Norma,
-    saida: Linear,
+pub(super) struct VisionTower {
+    input: Linear,
+    layers: Vec<Layer>,
+    norm: RmsNorm,
+    output: Linear,
 }
 
-impl TorreDeVisao {
-    pub fn abrir(pesos: &Pesos) -> Result<Self> {
-        let ponto = LADO_DO_QUADRO as usize * LADO_DO_QUADRO as usize * CORES;
+impl VisionTower {
+    pub fn open(weights: &Weights) -> Result<Self> {
+        let patch_values = PATCH_SIDE as usize * PATCH_SIDE as usize * CHANNELS;
         Ok(Self {
-            entrada: linear(
-                pesos,
+            input: linear(
+                weights,
                 "vision_tower.patch_embedder.input_proj",
-                ponto,
-                LARGURA,
+                patch_values,
+                WIDTH,
             )?,
-            camadas: (0..CAMADAS)
-                .map(|camada| Camada::nova(pesos, camada))
+            layers: (0..LAYERS)
+                .map(|layer| Layer::new(weights, layer))
                 .collect::<Result<_>>()?,
-            norma: Norma::sem_escala(pesos.aparelho(), LARGURA)?,
-            saida: linear(
-                pesos,
+            norm: RmsNorm::unscaled(weights.device(), WIDTH)?,
+            output: linear(
+                weights,
                 "embed_vision.embedding_projection",
-                LARGURA,
-                text::LARGURA,
+                WIDTH,
+                text::WIDTH,
             )?,
         })
     }
 
-    pub fn ver(&self, pesos: &Pesos, imagem: &Imagem, pausa: Pausa) -> Result<Tensor> {
-        let (colunas, linhas) = imagem.quadros();
-        let aparelho = pesos.aparelho();
-        let coluna = || (0..linhas).flat_map(move |_| 0..colunas);
-        let linha = || (0..linhas).flat_map(move |linha| (0..colunas).map(move |_| linha));
-        let grade = Grade {
-            colunas: Giro::novo(BASE, LADO / 2, coluna(), aparelho)?,
-            linhas: Giro::novo(BASE, LADO / 2, linha(), aparelho)?,
+    pub fn encode(&self, weights: &Weights, image: &DecodedImage, pause: Yield) -> Result<Tensor> {
+        let (columns, rows) = image.patch_grid();
+        let device = weights.device();
+        let column = || (0..rows).flat_map(move |_| 0..columns);
+        let row = || (0..rows).flat_map(move |row| (0..columns).map(move |_| row));
+        let grid = Grid {
+            columns: Rotation::new(BASE, HEAD_WIDTH / 2, column(), device)?,
+            rows: Rotation::new(BASE, HEAD_WIDTH / 2, row(), device)?,
         };
-        let lugar =
-            (lugares(pesos, 0, colunas, coluna())? + lugares(pesos, POSICOES, linhas, linha())?)?;
-        let mut x = (self.entrada.forward(&quadros(imagem, aparelho)?)? + lugar)?.unsqueeze(0)?;
-        for (feitas, camada) in self.camadas.iter().enumerate() {
-            if feitas > 0 && feitas.is_multiple_of(CAMADAS_POR_PAUSA) {
-                pausa()?;
+        let position_embedding = (position_embeddings(weights, 0, columns, column())?
+            + position_embeddings(weights, POSITIONS, rows, row())?)?;
+        let mut x =
+            (self.input.forward(&patches(image, device)?)? + position_embedding)?.unsqueeze(0)?;
+        for (done, layer) in self.layers.iter().enumerate() {
+            if done > 0 && done.is_multiple_of(LAYERS_PER_PAUSE) {
+                pause()?;
             }
-            x = camada.aplicar(&x, &grade)?;
+            x = layer.apply(&x, &grid)?;
         }
-        let pedacos = juntar_quadros(&x.squeeze(0)?, colunas as usize, linhas as usize)?;
-        self.saida.forward(&self.norma.aplicar(&pedacos)?)
+        let blocks = merge_patches(&x.squeeze(0)?, columns as usize, rows as usize)?;
+        self.output.forward(&self.norm.apply(&blocks)?)
     }
 }
 
-fn lugares(
-    pesos: &Pesos,
-    primeira: u32,
-    quantas: u32,
-    ordem: impl Iterator<Item = u32>,
+fn position_embeddings(
+    weights: &Weights,
+    first: u32,
+    count: u32,
+    order: impl Iterator<Item = u32>,
 ) -> Result<Tensor> {
-    let tabela = pesos.linhas(
+    let table = weights.rows(
         "vision_tower.patch_embedder.position_embedding_table",
-        primeira..primeira + quantas,
+        first..first + count,
     )?;
-    let ordem: Vec<u32> = ordem.collect();
-    let total = ordem.len();
-    tabela.index_select(&Tensor::from_vec(ordem, total, pesos.aparelho())?, 0)
+    let order: Vec<u32> = order.collect();
+    let total = order.len();
+    table.index_select(&Tensor::from_vec(order, total, weights.device())?, 0)
 }
 
-fn quadros(imagem: &Imagem, aparelho: &Device) -> Result<Tensor> {
-    let (colunas, linhas) = imagem.quadros();
-    let (colunas, linhas) = (colunas as usize, linhas as usize);
-    let lado = LADO_DO_QUADRO as usize;
-    let pontos: Vec<f32> = imagem
-        .cores()
+fn patches(image: &DecodedImage, device: &Device) -> Result<Tensor> {
+    let (columns, rows) = image.patch_grid();
+    let (columns, rows) = (columns as usize, rows as usize);
+    let side = PATCH_SIDE as usize;
+    let values: Vec<f32> = image
+        .colors()
         .iter()
-        .map(|cor| f32::from(*cor) / 127.5 - 1.0)
+        .map(|color| f32::from(*color) / 127.5 - 1.0)
         .collect();
-    Tensor::from_vec(pontos, &[linhas, lado, colunas, lado * CORES], &Device::Cpu)?
-        .transpose(1, 2)?
-        .contiguous()?
-        .reshape((linhas * colunas, lado * lado * CORES))?
-        .to_dtype(DType::BF16)?
-        .to_device(aparelho)
+    Tensor::from_vec(
+        values,
+        &[rows, side, columns, side * CHANNELS],
+        &Device::Cpu,
+    )?
+    .transpose(1, 2)?
+    .contiguous()?
+    .reshape((rows * columns, side * side * CHANNELS))?
+    .to_dtype(DType::BF16)?
+    .to_device(device)
 }
 
-fn juntar_quadros(x: &Tensor, colunas: usize, linhas: usize) -> Result<Tensor> {
-    let lado = QUADROS_POR_PEDACO as usize;
+fn merge_patches(x: &Tensor, columns: usize, rows: usize) -> Result<Tensor> {
+    let side = PATCHES_PER_BLOCK as usize;
     let x = x
         .to_dtype(DType::F32)?
-        .reshape((linhas / lado, lado, colunas / lado, lado, LARGURA))?
+        .reshape((rows / side, side, columns / side, side, WIDTH))?
         .mean((1, 3))?
-        .reshape((linhas * colunas / (lado * lado), LARGURA))?;
-    (x * (LARGURA as f64).sqrt())?.to_dtype(DType::BF16)
+        .reshape((rows * columns / (side * side), WIDTH))?;
+    (x * (WIDTH as f64).sqrt())?.to_dtype(DType::BF16)
 }

@@ -6,281 +6,325 @@ use std::time::{Duration, Instant};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::{Falha, Identidade, Vetor};
+use crate::{Failure, ItemKey, Vector};
 
-pub(crate) const VERSAO: u32 = 1;
-const MAIOR_MENSAGEM: u32 = 64 * 1024 * 1024;
+pub(crate) const VERSION: u32 = 1;
+const MAX_MESSAGE: u32 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Conteudo {
-    Imagem(PathBuf),
-    Texto {
-        titulo: Option<String>,
-        texto: String,
+pub enum Content {
+    #[serde(rename = "Imagem")]
+    Image(PathBuf),
+    #[serde(rename = "Texto")]
+    Text {
+        #[serde(rename = "titulo")]
+        title: Option<String>,
+        #[serde(rename = "texto")]
+        text: String,
     },
-    Documento {
-        titulo: Option<String>,
-        texto: String,
-        arquivo: PathBuf,
+    #[serde(rename = "Documento")]
+    Document {
+        #[serde(rename = "titulo")]
+        title: Option<String>,
+        #[serde(rename = "texto")]
+        text: String,
+        #[serde(rename = "arquivo")]
+        file: PathBuf,
     },
 }
 
 #[cfg(feature = "programa")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) enum Parte {
-    Aparencia,
-    Descricao,
+pub(crate) enum Part {
+    Appearance,
+    Description,
 }
 
 #[cfg(feature = "programa")]
-impl Parte {
-    pub const TODAS: [Self; 2] = [Self::Aparencia, Self::Descricao];
+impl Part {
+    pub const ALL: [Self; 2] = [Self::Appearance, Self::Description];
 
-    pub const fn codigo(self) -> u8 {
+    pub const fn code(self) -> u8 {
         match self {
-            Self::Aparencia => 0,
-            Self::Descricao => 1,
+            Self::Appearance => 0,
+            Self::Description => 1,
         }
     }
 
-    pub const fn do_codigo(codigo: u8) -> Self {
-        match codigo {
-            0 => Self::Aparencia,
-            _ => Self::Descricao,
+    pub const fn from_code(code: u8) -> Self {
+        match code {
+            0 => Self::Appearance,
+            _ => Self::Description,
         }
     }
 }
 
 #[cfg(feature = "programa")]
-impl Conteudo {
-    pub(crate) const fn parte(&self) -> Parte {
+impl Content {
+    pub(crate) const fn part(&self) -> Part {
         match self {
-            Self::Imagem(_) => Parte::Aparencia,
-            Self::Texto { .. } | Self::Documento { .. } => Parte::Descricao,
+            Self::Image(_) => Part::Appearance,
+            Self::Text { .. } | Self::Document { .. } => Part::Description,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Novo {
-    pub item: Identidade,
-    pub conteudo: Conteudo,
+pub struct NewItem {
+    pub item: ItemKey,
+    #[serde(rename = "conteudo")]
+    pub content: Content,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Onde {
-    EmTudo,
-    Entre(Vec<Identidade>),
+pub enum Candidates {
+    #[serde(rename = "EmTudo")]
+    All,
+    #[serde(rename = "Entre")]
+    Only(Vec<ItemKey>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Achado {
-    pub item: Identidade,
-    pub semelhanca: f32,
+pub struct Match {
+    pub item: ItemKey,
+    #[serde(rename = "semelhanca")]
+    pub similarity: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Danificado {
-    pub item: Identidade,
-    pub motivo: String,
+pub struct DamagedItem {
+    pub item: ItemKey,
+    #[serde(rename = "motivo")]
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Situacao {
-    pub prontos: usize,
-    pub na_fila: usize,
-    pub danificados: Vec<Danificado>,
+pub struct IndexStatus {
+    #[serde(rename = "prontos")]
+    pub ready: usize,
+    #[serde(rename = "na_fila")]
+    pub queued: usize,
+    #[serde(rename = "danificados")]
+    pub damaged: Vec<DamagedItem>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) enum Pedido {
-    Aquecer,
-    LerFrase(String),
-    LerConteudo(Conteudo),
-    LerGuardado(Identidade),
-    Pesquisar {
-        frase: String,
-        quantos: usize,
-        onde: Onde,
+pub(crate) enum Request {
+    #[serde(rename = "Aquecer")]
+    WarmUp,
+    #[serde(rename = "LerFrase")]
+    EmbedPhrase(String),
+    #[serde(rename = "LerConteudo")]
+    EmbedContent(Content),
+    #[serde(rename = "LerGuardado")]
+    ReadStored(ItemKey),
+    #[serde(rename = "Pesquisar")]
+    Search {
+        #[serde(rename = "frase")]
+        phrase: String,
+        #[serde(rename = "quantos")]
+        limit: usize,
+        #[serde(rename = "onde")]
+        candidates: Candidates,
     },
-    Proximos {
-        vetor: Vetor,
-        quantos: usize,
-        onde: Onde,
+    #[serde(rename = "Proximos")]
+    Nearest {
+        #[serde(rename = "vetor")]
+        vector: Vector,
+        #[serde(rename = "quantos")]
+        limit: usize,
+        #[serde(rename = "onde")]
+        candidates: Candidates,
     },
-    Indexar(Vec<Novo>),
-    Esquecer(Vec<Identidade>),
-    EsquecerDescricao(Vec<Identidade>),
-    Faltam(Vec<Identidade>),
-    Situacao,
-    ConferirModelo,
+    #[serde(rename = "Indexar")]
+    Index(Vec<NewItem>),
+    #[serde(rename = "Esquecer")]
+    Forget(Vec<ItemKey>),
+    #[serde(rename = "EsquecerDescricao")]
+    ForgetDescription(Vec<ItemKey>),
+    #[serde(rename = "Faltam")]
+    Missing(Vec<ItemKey>),
+    #[serde(rename = "Situacao")]
+    IndexStatus,
+    #[serde(rename = "ConferirModelo")]
+    VerifyModel,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) enum Resposta {
-    Feito,
-    Vetor(Vetor),
-    Guardado(Option<Vetor>),
-    Achados(Vec<Achado>),
-    Itens(Vec<Identidade>),
-    Situacao(Situacao),
-    Falha(Falha),
+pub(crate) enum Reply {
+    #[serde(rename = "Feito")]
+    Done,
+    #[serde(rename = "Vetor")]
+    Vector(Vector),
+    #[serde(rename = "Guardado")]
+    Stored(Option<Vector>),
+    #[serde(rename = "Achados")]
+    Matches(Vec<Match>),
+    #[serde(rename = "Itens")]
+    Items(Vec<ItemKey>),
+    #[serde(rename = "Situacao")]
+    IndexStatus(IndexStatus),
+    #[serde(rename = "Falha")]
+    Failure(Failure),
 }
 
 #[derive(Serialize, Deserialize)]
 struct Envelope<T> {
-    versao: u32,
-    corpo: T,
+    #[serde(rename = "versao")]
+    version: u32,
+    #[serde(rename = "corpo")]
+    body: T,
 }
 
 #[derive(Deserialize)]
-struct SoVersao {
-    versao: u32,
+struct VersionOnly {
+    #[serde(rename = "versao")]
+    version: u32,
 }
 
-pub(crate) enum Recebido<T> {
-    Entendido(T),
-    OutraVersao(u32),
+pub(crate) enum Received<T> {
+    Understood(T),
+    OtherVersion(u32),
 }
 
-pub(crate) struct Conversa {
-    ligacao: UnixStream,
-    fim: Instant,
+pub(crate) struct Chat {
+    stream: UnixStream,
+    deadline: Instant,
 }
 
-impl Conversa {
-    pub const fn nova(ligacao: UnixStream, fim: Instant) -> Self {
-        Self { ligacao, fim }
+impl Chat {
+    pub const fn new(stream: UnixStream, deadline: Instant) -> Self {
+        Self { stream, deadline }
     }
 
     #[cfg(feature = "programa")]
-    pub const fn adiar(&mut self, fim: Instant) {
-        self.fim = fim;
+    pub const fn extend_deadline(&mut self, deadline: Instant) {
+        self.deadline = deadline;
     }
 
-    pub fn enviar(&mut self, corpo: &impl Serialize) -> io::Result<()> {
-        self.enviar_na_versao(VERSAO, corpo)
+    pub fn send(&mut self, body: &impl Serialize) -> io::Result<()> {
+        self.send_with_version(VERSION, body)
     }
 
-    fn enviar_na_versao(&mut self, versao: u32, corpo: &impl Serialize) -> io::Result<()> {
-        let mut mensagem = vec![0; size_of::<u32>()];
-        serde_json::to_writer(&mut mensagem, &Envelope { versao, corpo })?;
-        let tamanho = u32::try_from(mensagem.len() - size_of::<u32>())
+    fn send_with_version(&mut self, version: u32, body: &impl Serialize) -> io::Result<()> {
+        let mut message = vec![0; size_of::<u32>()];
+        serde_json::to_writer(&mut message, &Envelope { version, body })?;
+        let size = u32::try_from(message.len() - size_of::<u32>())
             .ok()
-            .filter(|tamanho| *tamanho <= MAIOR_MENSAGEM)
+            .filter(|size| *size <= MAX_MESSAGE)
             .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "a mensagem é grande demais"))?;
-        mensagem[..size_of::<u32>()].copy_from_slice(&tamanho.to_le_bytes());
-        self.write_all(&mensagem)
+        message[..size_of::<u32>()].copy_from_slice(&size.to_le_bytes());
+        self.write_all(&message)
     }
 
-    pub fn receber<T: DeserializeOwned>(&mut self) -> io::Result<Recebido<T>> {
-        let mut tamanho = [0; size_of::<u32>()];
-        self.read_exact(&mut tamanho)?;
-        let tamanho = u32::from_le_bytes(tamanho);
-        if tamanho > MAIOR_MENSAGEM {
+    pub fn receive<T: DeserializeOwned>(&mut self) -> io::Result<Received<T>> {
+        let mut size = [0; size_of::<u32>()];
+        self.read_exact(&mut size)?;
+        let size = u32::from_le_bytes(size);
+        if size > MAX_MESSAGE {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
                 "a mensagem é grande demais",
             ));
         }
-        let mut mensagem = Vec::new();
+        let mut message = Vec::new();
         Read::by_ref(self)
-            .take(u64::from(tamanho))
-            .read_to_end(&mut mensagem)?;
-        if mensagem.len() < tamanho as usize {
+            .take(u64::from(size))
+            .read_to_end(&mut message)?;
+        if message.len() < size as usize {
             return Err(ErrorKind::UnexpectedEof.into());
         }
-        let SoVersao { versao } = serde_json::from_slice(&mensagem)?;
-        if versao != VERSAO {
-            return Ok(Recebido::OutraVersao(versao));
+        let VersionOnly { version } = serde_json::from_slice(&message)?;
+        if version != VERSION {
+            return Ok(Received::OtherVersion(version));
         }
-        let Envelope { corpo, .. } = serde_json::from_slice(&mensagem)?;
-        Ok(Recebido::Entendido(corpo))
+        let Envelope { body, .. } = serde_json::from_slice(&message)?;
+        Ok(Received::Understood(body))
     }
 
-    fn quanto_falta(&self) -> io::Result<Duration> {
-        let falta = self.fim.saturating_duration_since(Instant::now());
-        if falta.is_zero() {
+    fn time_left(&self) -> io::Result<Duration> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             return Err(ErrorKind::TimedOut.into());
         }
-        Ok(falta)
+        Ok(left)
     }
 }
 
-impl Read for Conversa {
-    fn read(&mut self, destino: &mut [u8]) -> io::Result<usize> {
-        aceitar_fechada(self.ligacao.set_read_timeout(Some(self.quanto_falta()?)))?;
-        self.ligacao.read(destino)
+impl Read for Chat {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        allow_closed(self.stream.set_read_timeout(Some(self.time_left()?)))?;
+        self.stream.read(buffer)
     }
 }
 
-impl Write for Conversa {
-    fn write(&mut self, dados: &[u8]) -> io::Result<usize> {
-        aceitar_fechada(self.ligacao.set_write_timeout(Some(self.quanto_falta()?)))?;
-        self.ligacao.write(dados)
+impl Write for Chat {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        allow_closed(self.stream.set_write_timeout(Some(self.time_left()?)))?;
+        self.stream.write(data)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.ligacao.flush()
+        self.stream.flush()
     }
 }
 
-fn aceitar_fechada(prazo: io::Result<()>) -> io::Result<()> {
-    match prazo {
-        Err(causa) if causa.kind() == ErrorKind::InvalidInput => Ok(()),
-        prazo => prazo,
+fn allow_closed(outcome: io::Result<()>) -> io::Result<()> {
+    match outcome {
+        Err(cause) if cause.kind() == ErrorKind::InvalidInput => Ok(()),
+        outcome => outcome,
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const PRAZO: Duration = Duration::from_secs(5);
+    const TIMEOUT: Duration = Duration::from_secs(5);
 
-    fn par(prazo: Duration) -> (Conversa, Conversa) {
-        let (um, outro) = UnixStream::pair().expect("o sistema cria um par de ligações");
-        let fim = Instant::now() + prazo;
-        (Conversa::nova(um, fim), Conversa::nova(outro, fim))
+    fn pair(timeout: Duration) -> (Chat, Chat) {
+        let (one, other) = UnixStream::pair().expect("o sistema cria um par de ligações");
+        let deadline = Instant::now() + timeout;
+        (Chat::new(one, deadline), Chat::new(other, deadline))
     }
 
     #[test]
-    fn mensagem_chega_igual_mesmo_se_quem_mandou_ja_fechou() {
-        let (mut um, mut outro) = par(PRAZO);
-        let pedido = Pedido::LerFrase("gatos no sofá".into());
-        um.enviar(&pedido).unwrap();
-        drop(um);
-        let Recebido::Entendido(recebido) = outro.receber::<Pedido>().unwrap() else {
+    fn a_message_arrives_intact_even_if_the_sender_already_closed() {
+        let (mut one, mut other) = pair(TIMEOUT);
+        let request = Request::EmbedPhrase("gatos no sofá".into());
+        one.send(&request).unwrap();
+        drop(one);
+        let Received::Understood(received) = other.receive::<Request>().unwrap() else {
             unreachable!("as duas pontas usam a mesma versão");
         };
-        assert_eq!(recebido, pedido);
+        assert_eq!(received, request);
     }
 
     #[test]
-    fn versao_diferente_e_avisada_sem_ler_o_corpo() {
-        let (mut um, mut outro) = par(PRAZO);
-        um.enviar_na_versao(9, &"corpo que esta versão não conhece")
+    fn a_different_version_is_reported_without_reading_the_body() {
+        let (mut one, mut other) = pair(TIMEOUT);
+        one.send_with_version(9, &"corpo que esta versão não conhece")
             .unwrap();
         assert!(matches!(
-            outro.receber::<Pedido>().unwrap(),
-            Recebido::OutraVersao(9)
+            other.receive::<Request>().unwrap(),
+            Received::OtherVersion(9)
         ));
     }
 
     #[test]
-    fn tamanho_absurdo_e_recusado_sem_reservar_memoria() {
-        let (mut um, mut outro) = par(PRAZO);
-        um.write_all(&u32::MAX.to_le_bytes()).unwrap();
-        let erro = outro.receber::<Pedido>().err().unwrap();
-        assert_eq!(erro.kind(), ErrorKind::InvalidData);
+    fn an_absurd_size_is_rejected_without_reserving_memory() {
+        let (mut one, mut other) = pair(TIMEOUT);
+        one.write_all(&u32::MAX.to_le_bytes()).unwrap();
+        let error = other.receive::<Request>().err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
     }
 
     #[test]
-    fn silencio_acaba_no_prazo() {
-        let (_um, mut outro) = par(Duration::from_millis(50));
-        let erro = outro.receber::<Pedido>().err().unwrap();
+    fn silence_ends_at_the_deadline() {
+        let (_one, mut other) = pair(Duration::from_millis(50));
+        let error = other.receive::<Request>().err().unwrap();
         assert!(matches!(
-            erro.kind(),
+            error.kind(),
             ErrorKind::WouldBlock | ErrorKind::TimedOut
         ));
     }

@@ -3,258 +3,260 @@ use std::sync::Arc;
 use candle_core::{D, DType, Device, Result, Tensor};
 use candle_nn::{Linear, Module};
 
-use super::Pausa;
+use super::Yield;
 use super::layers::{
-    Giro, Mistura, Norma, atencao, atencao_larga, juntar_cabecas, linear, separar_cabecas,
+    FeedForward, RmsNorm, Rotation, attention, global_attention, linear, merge_heads, split_heads,
 };
-use super::weights::Pesos;
+use super::weights::Weights;
 
-pub(super) const LARGURA: usize = 512;
-pub(super) const MAIOR_TEXTO: usize = 2048;
-const NUMEROS: usize = 768;
-const MEIO: usize = 2048;
-const CAMADAS: usize = 24;
-const CABECAS: usize = 4;
-const ALCANCE: usize = 512;
-const CAMADAS_POR_PAUSA: usize = 4;
+pub(super) const WIDTH: usize = 512;
+pub(super) const MAX_TEXT_TOKENS: usize = 2048;
+const DIMENSIONS: usize = 768;
+const HIDDEN: usize = 2048;
+const LAYERS: usize = 24;
+const HEADS: usize = 4;
+const LOCAL_REACH: usize = 512;
+const LAYERS_PER_PAUSE: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Visao {
-    Perto,
-    Tudo,
+enum AttentionSpan {
+    Local,
+    Global,
 }
 
-impl Visao {
-    const fn da_camada(camada: usize) -> Self {
-        if camada % 6 == 5 {
-            Self::Tudo
+impl AttentionSpan {
+    const fn for_layer(layer: usize) -> Self {
+        if layer % 6 == 5 {
+            Self::Global
         } else {
-            Self::Perto
+            Self::Local
         }
     }
 
-    const fn lado(self) -> usize {
+    const fn head_width(self) -> usize {
         match self {
-            Self::Perto => 256,
-            Self::Tudo => 512,
+            Self::Local => 256,
+            Self::Global => 512,
         }
     }
 
-    const fn cabecas_de_chave(self) -> usize {
+    const fn key_heads(self) -> usize {
         match self {
-            Self::Perto => 2,
-            Self::Tudo => 1,
+            Self::Local => 2,
+            Self::Global => 1,
         }
     }
 
     const fn base(self) -> f64 {
         match self {
-            Self::Perto => 1e4,
-            Self::Tudo => 1e6,
+            Self::Local => 1e4,
+            Self::Global => 1e6,
         }
     }
 
-    fn giro(self, aparelho: &Device) -> Result<Arc<Giro>> {
-        let posicoes = 0..MAIOR_TEXTO as u32;
-        Giro::novo(self.base(), self.lado(), posicoes, aparelho).map(Arc::new)
+    fn rotation(self, device: &Device) -> Result<Arc<Rotation>> {
+        let positions = 0..MAX_TEXT_TOKENS as u32;
+        Rotation::new(self.base(), self.head_width(), positions, device).map(Arc::new)
     }
 }
 
-struct Atencao {
-    pergunta: Linear,
-    chave: Linear,
-    valor: Linear,
-    saida: Linear,
-    norma_da_pergunta: Norma,
-    norma_da_chave: Norma,
-    norma_do_valor: Norma,
-    giro: Arc<Giro>,
-    visao: Visao,
+struct Attention {
+    query: Linear,
+    key: Linear,
+    value: Linear,
+    output: Linear,
+    query_norm: RmsNorm,
+    key_norm: RmsNorm,
+    value_norm: RmsNorm,
+    rotation: Arc<Rotation>,
+    span: AttentionSpan,
 }
 
-impl Atencao {
-    fn nova(pesos: &Pesos, nome: &str, visao: Visao, giro: Arc<Giro>) -> Result<Self> {
-        let lado = visao.lado();
-        let perguntas = CABECAS * lado;
-        let chaves = visao.cabecas_de_chave() * lado;
+impl Attention {
+    fn new(
+        weights: &Weights,
+        name: &str,
+        span: AttentionSpan,
+        rotation: Arc<Rotation>,
+    ) -> Result<Self> {
+        let head_width = span.head_width();
+        let queries = HEADS * head_width;
+        let keys = span.key_heads() * head_width;
         Ok(Self {
-            pergunta: linear(pesos, &format!("{nome}.q_proj"), LARGURA, perguntas)?,
-            chave: linear(pesos, &format!("{nome}.k_proj"), LARGURA, chaves)?,
-            valor: linear(pesos, &format!("{nome}.v_proj"), LARGURA, chaves)?,
-            saida: linear(pesos, &format!("{nome}.o_proj"), perguntas, LARGURA)?,
-            norma_da_pergunta: Norma::nova(pesos, &format!("{nome}.q_norm"), lado)?,
-            norma_da_chave: Norma::nova(pesos, &format!("{nome}.k_norm"), lado)?,
-            norma_do_valor: Norma::sem_escala(pesos.aparelho(), lado)?,
-            giro,
-            visao,
+            query: linear(weights, &format!("{name}.q_proj"), WIDTH, queries)?,
+            key: linear(weights, &format!("{name}.k_proj"), WIDTH, keys)?,
+            value: linear(weights, &format!("{name}.v_proj"), WIDTH, keys)?,
+            output: linear(weights, &format!("{name}.o_proj"), queries, WIDTH)?,
+            query_norm: RmsNorm::new(weights, &format!("{name}.q_norm"), head_width)?,
+            key_norm: RmsNorm::new(weights, &format!("{name}.k_norm"), head_width)?,
+            value_norm: RmsNorm::unscaled(weights.device(), head_width)?,
+            rotation,
+            span,
         })
     }
 
-    fn aplicar(&self, x: &Tensor, mascara: Option<&Tensor>) -> Result<Tensor> {
-        let chaves = self.visao.cabecas_de_chave();
-        let pergunta = separar_cabecas(&self.pergunta.forward(x)?, CABECAS)?;
-        let chave = separar_cabecas(&self.chave.forward(x)?, chaves)?;
-        let valor = separar_cabecas(&self.valor.forward(x)?, chaves)?;
-        let pergunta = self
-            .giro
-            .aplicar(&self.norma_da_pergunta.aplicar(&pergunta)?)?;
-        let chave = self.giro.aplicar(&self.norma_da_chave.aplicar(&chave)?)?;
-        let valor = self.norma_do_valor.aplicar(&valor)?;
-        let mascara = mascara.filter(|_| self.visao == Visao::Perto);
-        let misturado = match self.visao {
-            Visao::Perto => atencao(&pergunta, &chave, &valor, mascara)?,
-            Visao::Tudo => atencao_larga(&pergunta, &chave, &valor)?,
+    fn apply(&self, x: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
+        let keys = self.span.key_heads();
+        let query = split_heads(&self.query.forward(x)?, HEADS)?;
+        let key = split_heads(&self.key.forward(x)?, keys)?;
+        let value = split_heads(&self.value.forward(x)?, keys)?;
+        let query = self.rotation.apply(&self.query_norm.apply(&query)?)?;
+        let key = self.rotation.apply(&self.key_norm.apply(&key)?)?;
+        let value = self.value_norm.apply(&value)?;
+        let mask = mask.filter(|_| self.span == AttentionSpan::Local);
+        let mixed = match self.span {
+            AttentionSpan::Local => attention(&query, &key, &value, mask)?,
+            AttentionSpan::Global => global_attention(&query, &key, &value)?,
         };
-        self.saida.forward(&juntar_cabecas(&misturado)?)
+        self.output.forward(&merge_heads(&mixed)?)
     }
 }
 
-struct Lembrete {
-    porta: Linear,
-    projecao: Linear,
-    norma: Norma,
+struct PerLayerInput {
+    gate: Linear,
+    projection: Linear,
+    norm: RmsNorm,
 }
 
-impl Lembrete {
-    fn novo(pesos: &Pesos, nome: &str) -> Result<Self> {
+impl PerLayerInput {
+    fn new(weights: &Weights, name: &str) -> Result<Self> {
         Ok(Self {
-            porta: linear(
-                pesos,
-                &format!("{nome}.per_layer_input_gate"),
-                LARGURA,
-                LARGURA,
+            gate: linear(
+                weights,
+                &format!("{name}.per_layer_input_gate"),
+                WIDTH,
+                WIDTH,
             )?,
-            projecao: linear(
-                pesos,
-                &format!("{nome}.per_layer_projection"),
-                LARGURA,
-                LARGURA,
+            projection: linear(
+                weights,
+                &format!("{name}.per_layer_projection"),
+                WIDTH,
+                WIDTH,
             )?,
-            norma: Norma::nova(pesos, &format!("{nome}.post_per_layer_input_norm"), LARGURA)?,
+            norm: RmsNorm::new(weights, &format!("{name}.post_per_layer_input_norm"), WIDTH)?,
         })
     }
 
-    fn aplicar(&self, x: &Tensor, sinal: &Tensor) -> Result<Tensor> {
-        let porta = (self.porta.forward(x)?.gelu()? * sinal)?;
-        x + self.norma.aplicar(&self.projecao.forward(&porta)?)?
+    fn apply(&self, x: &Tensor, signal: &Tensor) -> Result<Tensor> {
+        let gate = (self.gate.forward(x)?.gelu()? * signal)?;
+        x + self.norm.apply(&self.projection.forward(&gate)?)?
     }
 }
 
-struct Camada {
-    antes_da_atencao: Norma,
-    atencao: Atencao,
-    depois_da_atencao: Norma,
-    antes_da_mistura: Norma,
-    mistura: Mistura,
-    depois_da_mistura: Norma,
-    lembrete: Lembrete,
-    escala: Tensor,
+struct Layer {
+    before_attention: RmsNorm,
+    attention: Attention,
+    after_attention: RmsNorm,
+    before_feed_forward: RmsNorm,
+    feed_forward: FeedForward,
+    after_feed_forward: RmsNorm,
+    per_layer_input: PerLayerInput,
+    scale: Tensor,
 }
 
-impl Camada {
-    fn nova(pesos: &Pesos, camada: usize, giro: Arc<Giro>) -> Result<Self> {
-        let nome = format!("language_model.layers.{camada}");
-        let norma = |qual: &str| Norma::nova(pesos, &format!("{nome}.{qual}_layernorm"), LARGURA);
-        let mistura = ["gate", "up", "down"].map(|qual| format!("{nome}.mlp.{qual}_proj"));
+impl Layer {
+    fn new(weights: &Weights, layer: usize, rotation: Arc<Rotation>) -> Result<Self> {
+        let name = format!("language_model.layers.{layer}");
+        let norm = |which: &str| RmsNorm::new(weights, &format!("{name}.{which}_layernorm"), WIDTH);
+        let feed_forward = ["gate", "up", "down"].map(|which| format!("{name}.mlp.{which}_proj"));
         Ok(Self {
-            antes_da_atencao: norma("input")?,
-            atencao: Atencao::nova(
-                pesos,
-                &format!("{nome}.self_attn"),
-                Visao::da_camada(camada),
-                giro,
+            before_attention: norm("input")?,
+            attention: Attention::new(
+                weights,
+                &format!("{name}.self_attn"),
+                AttentionSpan::for_layer(layer),
+                rotation,
             )?,
-            depois_da_atencao: norma("post_attention")?,
-            antes_da_mistura: norma("pre_feedforward")?,
-            mistura: Mistura::nova(pesos, mistura, LARGURA, MEIO)?,
-            depois_da_mistura: norma("post_feedforward")?,
-            lembrete: Lembrete::novo(pesos, &format!("{nome}.ple_block"))?,
-            escala: pesos.inteiro(&format!("{nome}.layer_scalar"), [1])?,
+            after_attention: norm("post_attention")?,
+            before_feed_forward: norm("pre_feedforward")?,
+            feed_forward: FeedForward::new(weights, feed_forward, WIDTH, HIDDEN)?,
+            after_feed_forward: norm("post_feedforward")?,
+            per_layer_input: PerLayerInput::new(weights, &format!("{name}.ple_block"))?,
+            scale: weights.tensor(&format!("{name}.layer_scalar"), [1])?,
         })
     }
 
-    fn aplicar(&self, x: &Tensor, sinal: &Tensor, mascara: Option<&Tensor>) -> Result<Tensor> {
-        let atento = self
-            .atencao
-            .aplicar(&self.antes_da_atencao.aplicar(x)?, mascara)?;
-        let x = (x + self.depois_da_atencao.aplicar(&atento)?)?;
-        let misturado = self.mistura.aplicar(&self.antes_da_mistura.aplicar(&x)?)?;
-        let x = (&x + self.depois_da_mistura.aplicar(&misturado)?)?;
-        self.lembrete
-            .aplicar(&x, sinal)?
-            .broadcast_mul(&self.escala)
+    fn apply(&self, x: &Tensor, signal: &Tensor, mask: Option<&Tensor>) -> Result<Tensor> {
+        let attended = self
+            .attention
+            .apply(&self.before_attention.apply(x)?, mask)?;
+        let x = (x + self.after_attention.apply(&attended)?)?;
+        let mixed = self
+            .feed_forward
+            .apply(&self.before_feed_forward.apply(&x)?)?;
+        let x = (&x + self.after_feed_forward.apply(&mixed)?)?;
+        self.per_layer_input
+            .apply(&x, signal)?
+            .broadcast_mul(&self.scale)
     }
 }
 
-pub(super) struct TorreDeTexto {
-    camadas: Vec<Camada>,
-    sinais: Vec<Linear>,
-    norma_dos_sinais: Norma,
-    norma: Norma,
-    saida: Linear,
+pub(super) struct TextTower {
+    layers: Vec<Layer>,
+    signals: Vec<Linear>,
+    signal_norm: RmsNorm,
+    norm: RmsNorm,
+    output: Linear,
 }
 
-impl TorreDeTexto {
-    pub fn abrir(pesos: &Pesos) -> Result<Self> {
-        let perto = Visao::Perto.giro(pesos.aparelho())?;
-        let tudo = Visao::Tudo.giro(pesos.aparelho())?;
-        let camadas = (0..CAMADAS)
-            .map(|camada| {
-                let giro = match Visao::da_camada(camada) {
-                    Visao::Perto => &perto,
-                    Visao::Tudo => &tudo,
+impl TextTower {
+    pub fn open(weights: &Weights) -> Result<Self> {
+        let local = AttentionSpan::Local.rotation(weights.device())?;
+        let global = AttentionSpan::Global.rotation(weights.device())?;
+        let layers = (0..LAYERS)
+            .map(|layer| {
+                let rotation = match AttentionSpan::for_layer(layer) {
+                    AttentionSpan::Local => &local,
+                    AttentionSpan::Global => &global,
                 };
-                Camada::nova(pesos, camada, Arc::clone(giro))
+                Layer::new(weights, layer, Arc::clone(rotation))
             })
             .collect::<Result<_>>()?;
-        let sinal = pesos.inteiro(
+        let signal = weights.tensor(
             "language_model.ple.per_layer_model_projection.weight",
-            [CAMADAS * LARGURA, LARGURA],
+            [LAYERS * WIDTH, WIDTH],
         )?;
         Ok(Self {
-            camadas,
-            sinais: sinal
-                .chunk(CAMADAS, 0)?
+            layers,
+            signals: signal
+                .chunk(LAYERS, 0)?
                 .into_iter()
-                .map(|parte| Linear::new(parte, None))
+                .map(|part| Linear::new(part, None))
                 .collect(),
-            norma_dos_sinais: Norma::nova(
-                pesos,
+            signal_norm: RmsNorm::new(
+                weights,
                 "language_model.ple.per_layer_projection_norm",
-                LARGURA,
+                WIDTH,
             )?,
-            norma: Norma::nova(pesos, "language_model.norm", LARGURA)?,
-            saida: linear(
-                pesos,
+            norm: RmsNorm::new(weights, "language_model.norm", WIDTH)?,
+            output: linear(
+                weights,
                 "language_model.embedding_projection",
-                LARGURA,
-                NUMEROS,
+                WIDTH,
+                DIMENSIONS,
             )?,
         })
     }
 
-    pub fn palavras(pesos: &Pesos, palavras: &[u32]) -> Result<Tensor> {
-        let linhas = pesos.linhas(
-            "language_model.embed_tokens.weight",
-            palavras.iter().copied(),
-        )?;
-        linhas * (LARGURA as f64).sqrt()
+    pub fn embed_tokens(weights: &Weights, tokens: &[u32]) -> Result<Tensor> {
+        let rows = weights.rows("language_model.embed_tokens.weight", tokens.iter().copied())?;
+        rows * (WIDTH as f64).sqrt()
     }
 
-    pub fn resumir(&self, entrada: &Tensor, pausa: Pausa) -> Result<Vec<f32>> {
-        let entrada = entrada.unsqueeze(0)?;
-        let mascara = mascara_de_perto(entrada.dim(1)?, entrada.device())?;
-        let mut x = entrada.clone();
-        for (feitas, (camada, sinal)) in self.camadas.iter().zip(&self.sinais).enumerate() {
-            if feitas > 0 && feitas.is_multiple_of(CAMADAS_POR_PAUSA) {
-                pausa()?;
+    pub fn encode(&self, input: &Tensor, pause: Yield) -> Result<Vec<f32>> {
+        let input = input.unsqueeze(0)?;
+        let mask = local_mask(input.dim(1)?, input.device())?;
+        let mut x = input.clone();
+        for (done, (layer, signal)) in self.layers.iter().zip(&self.signals).enumerate() {
+            if done > 0 && done.is_multiple_of(LAYERS_PER_PAUSE) {
+                pause()?;
             }
-            let sinal = (sinal.forward(&entrada)? / (LARGURA as f64).sqrt())?;
-            let sinal = self.norma_dos_sinais.aplicar(&sinal)?;
-            x = camada.aplicar(&x, &sinal, mascara.as_ref())?;
+            let signal = (signal.forward(&input)? / (WIDTH as f64).sqrt())?;
+            let signal = self.signal_norm.apply(&signal)?;
+            x = layer.apply(&x, &signal, mask.as_ref())?;
         }
-        self.saida
-            .forward(&self.norma.aplicar(&x)?)?
+        self.output
+            .forward(&self.norm.apply(&x)?)?
             .to_dtype(DType::F32)?
             .mean(D::Minus2)?
             .squeeze(0)?
@@ -262,14 +264,14 @@ impl TorreDeTexto {
     }
 }
 
-fn mascara_de_perto(palavras: usize, aparelho: &Device) -> Result<Option<Tensor>> {
-    if palavras <= ALCANCE + 1 {
+fn local_mask(tokens: usize, device: &Device) -> Result<Option<Tensor>> {
+    if tokens <= LOCAL_REACH + 1 {
         return Ok(None);
     }
-    let mascara: Vec<f32> = (0..palavras)
-        .flat_map(|de| {
-            (0..palavras).map(move |para| {
-                if de.abs_diff(para) <= ALCANCE {
+    let mask: Vec<f32> = (0..tokens)
+        .flat_map(|from| {
+            (0..tokens).map(move |to| {
+                if from.abs_diff(to) <= LOCAL_REACH {
                     0.0
                 } else {
                     f32::NEG_INFINITY
@@ -277,8 +279,8 @@ fn mascara_de_perto(palavras: usize, aparelho: &Device) -> Result<Option<Tensor>
             })
         })
         .collect();
-    Tensor::from_vec(mascara, (1, 1, palavras, palavras), &Device::Cpu)?
+    Tensor::from_vec(mask, (1, 1, tokens, tokens), &Device::Cpu)?
         .to_dtype(DType::BF16)?
-        .to_device(aparelho)
+        .to_device(device)
         .map(Some)
 }

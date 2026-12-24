@@ -7,99 +7,99 @@ use candle_core::{DType, Device, Error, Result, Tensor};
 use serde::Deserialize;
 use serde_json::Value;
 
-const BYTES_DO_TAMANHO: usize = 8;
-const MAIOR_CABECALHO: usize = 16 * 1024 * 1024;
-const SEM_PESO: &str = "__metadata__";
+const LENGTH_BYTES: usize = 8;
+const MAX_HEADER: usize = 16 * 1024 * 1024;
+const METADATA_KEY: &str = "__metadata__";
 
 #[derive(Deserialize)]
-struct Ficha {
+struct TensorInfo {
     dtype: String,
     shape: Vec<usize>,
     data_offsets: (usize, usize),
 }
 
-pub(super) struct Pesos {
-    arquivo: File,
-    inicio: usize,
-    fichas: HashMap<String, Ficha>,
-    aparelho: Device,
+pub(super) struct Weights {
+    file: File,
+    data_start: usize,
+    tensor_infos: HashMap<String, TensorInfo>,
+    device: Device,
 }
 
-impl Pesos {
-    pub fn abrir(caminho: &Path, aparelho: Device) -> Result<Self> {
-        let arquivo = File::open(caminho)?;
-        let mut tamanho = [0; BYTES_DO_TAMANHO];
-        arquivo.read_exact_at(&mut tamanho, 0)?;
-        let tamanho = usize::try_from(u64::from_le_bytes(tamanho))
+impl Weights {
+    pub fn open(path: &Path, device: Device) -> Result<Self> {
+        let file = File::open(path)?;
+        let mut size = [0; LENGTH_BYTES];
+        file.read_exact_at(&mut size, 0)?;
+        let size = usize::try_from(u64::from_le_bytes(size))
             .ok()
-            .filter(|tamanho| *tamanho <= MAIOR_CABECALHO)
+            .filter(|size| *size <= MAX_HEADER)
             .ok_or_else(|| Error::Msg("o arquivo do modelo está danificado".into()))?;
-        let mut cabecalho = vec![0; tamanho];
-        arquivo.read_exact_at(&mut cabecalho, BYTES_DO_TAMANHO as u64)?;
+        let mut header = vec![0; size];
+        file.read_exact_at(&mut header, LENGTH_BYTES as u64)?;
         Ok(Self {
-            arquivo,
-            inicio: BYTES_DO_TAMANHO + tamanho,
-            fichas: fichas(&cabecalho).map_err(Error::wrap)?,
-            aparelho,
+            file,
+            data_start: LENGTH_BYTES + size,
+            tensor_infos: tensor_infos(&header).map_err(Error::wrap)?,
+            device,
         })
     }
 
-    pub const fn aparelho(&self) -> &Device {
-        &self.aparelho
+    pub const fn device(&self) -> &Device {
+        &self.device
     }
 
-    pub fn inteiro<const N: usize>(&self, nome: &str, forma: [usize; N]) -> Result<Tensor> {
-        let ficha = self.ficha(nome)?;
-        if ficha.shape != forma {
+    pub fn tensor<const N: usize>(&self, name: &str, shape: [usize; N]) -> Result<Tensor> {
+        let tensor_info = self.tensor_info(name)?;
+        if tensor_info.shape != shape {
             return Err(Error::Msg(format!(
-                "{nome} tem a forma {:?}, e o esperado era {forma:?}",
-                ficha.shape
+                "{name} tem a forma {:?}, e o esperado era {shape:?}",
+                tensor_info.shape
             )));
         }
-        let (de, ate) = ficha.data_offsets;
-        let mut dados = vec![0; ate.saturating_sub(de)];
-        self.copiar(&mut dados, de)?;
-        Tensor::from_raw_buffer(&dados, DType::BF16, &forma, &self.aparelho)
+        let (start, end) = tensor_info.data_offsets;
+        let mut data = vec![0; end.saturating_sub(start)];
+        self.copy_into(&mut data, start)?;
+        Tensor::from_raw_buffer(&data, DType::BF16, &shape, &self.device)
     }
 
-    pub fn linhas(&self, nome: &str, quais: impl IntoIterator<Item = u32>) -> Result<Tensor> {
-        let ficha = self.ficha(nome)?;
-        let largura = ficha.shape.last().copied().unwrap_or_default();
-        let bytes = largura * DType::BF16.size_in_bytes();
-        let (de, ate) = ficha.data_offsets;
-        let mut dados = Vec::new();
-        for linha in quais {
-            let comeco = de + linha as usize * bytes;
-            if comeco + bytes > ate {
-                return Err(Error::Msg(format!("{nome} não tem a linha {linha}")));
+    pub fn rows(&self, name: &str, which_rows: impl IntoIterator<Item = u32>) -> Result<Tensor> {
+        let tensor_info = self.tensor_info(name)?;
+        let width = tensor_info.shape.last().copied().unwrap_or_default();
+        let bytes = width * DType::BF16.size_in_bytes();
+        let (start, end) = tensor_info.data_offsets;
+        let mut data = Vec::new();
+        for row in which_rows {
+            let offset = start + row as usize * bytes;
+            if offset + bytes > end {
+                return Err(Error::Msg(format!("{name} não tem a linha {row}")));
             }
-            let escritos = dados.len();
-            dados.resize(escritos + bytes, 0);
-            self.copiar(&mut dados[escritos..], comeco)?;
+            let filled = data.len();
+            data.resize(filled + bytes, 0);
+            self.copy_into(&mut data[filled..], offset)?;
         }
-        let forma = [dados.len() / bytes.max(1), largura];
-        Tensor::from_raw_buffer(&dados, DType::BF16, &forma, &self.aparelho)
+        let shape = [data.len() / bytes.max(1), width];
+        Tensor::from_raw_buffer(&data, DType::BF16, &shape, &self.device)
     }
 
-    fn copiar(&self, dados: &mut [u8], de: usize) -> Result<()> {
+    fn copy_into(&self, data: &mut [u8], start: usize) -> Result<()> {
         Ok(self
-            .arquivo
-            .read_exact_at(dados, (self.inicio + de) as u64)?)
+            .file
+            .read_exact_at(data, (self.data_start + start) as u64)?)
     }
 
-    fn ficha(&self, nome: &str) -> Result<&Ficha> {
-        self.fichas
-            .get(nome)
-            .filter(|ficha| ficha.dtype == "BF16")
-            .ok_or_else(|| Error::Msg(format!("o modelo não tem {nome} em bf16")))
+    fn tensor_info(&self, name: &str) -> Result<&TensorInfo> {
+        self.tensor_infos
+            .get(name)
+            .filter(|tensor_info| tensor_info.dtype == "BF16")
+            .ok_or_else(|| Error::Msg(format!("o modelo não tem {name} em bf16")))
     }
 }
 
-fn fichas(cabecalho: &[u8]) -> serde_json::Result<HashMap<String, Ficha>> {
-    let mut lidas: HashMap<String, Value> = serde_json::from_slice(cabecalho)?;
-    lidas.remove(SEM_PESO);
-    lidas
+fn tensor_infos(header: &[u8]) -> serde_json::Result<HashMap<String, TensorInfo>> {
+    let mut parsed: HashMap<String, Value> = serde_json::from_slice(header)?;
+    parsed.remove(METADATA_KEY);
+    parsed
         .into_iter()
-        .map(|(nome, ficha)| Ok((nome, serde_json::from_value(ficha)?)))
+        .map(|(name, tensor_info)| Ok((name, serde_json::from_value(tensor_info)?)))
         .collect()
 }

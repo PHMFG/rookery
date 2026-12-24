@@ -1,22 +1,22 @@
 use std::fs;
 use std::path::Path;
 
-use rookery_search::{Escrito, ler};
+use rookery_search::{ParsedSearch, parse};
 use rookery_store::{Author, FileKind, Folder, ItemId, Library, Period, Place, Rating, Rule};
 
-fn sem_pastas(escrito: &str) -> Escrito {
-    ler(escrito, &[]).expect("a leitura funciona")
+fn parse_without_folders(source: &str) -> ParsedSearch {
+    parse(source, &[]).expect("a leitura funciona")
 }
 
-fn regras(escrito: &str) -> Vec<Rule> {
-    let lido = sem_pastas(escrito);
-    assert_eq!(lido.avisos, [], "{escrito}");
-    lido.com_palavras().rules
+fn rules(source: &str) -> Vec<Rule> {
+    let parsed = parse_without_folders(source);
+    assert_eq!(parsed.notices, [], "{source}");
+    parsed.with_words().rules
 }
 
 #[test]
-fn filtros_em_portugues_e_em_ingles_dizem_o_mesmo() {
-    for (portugues, ingles) in [
+fn filters_in_portuguese_and_english_say_the_same() {
+    for (portuguese, english) in [
         ("tipo:imagem", "type:image"),
         ("Etiqueta:rua", "tag:rua"),
         ("cor:azul", "color:blue"),
@@ -28,46 +28,46 @@ fn filtros_em_portugues_e_em_ingles_dizem_o_mesmo() {
         ("sem:etiqueta", "without:tag"),
         ("formato:PNG", "format:png"),
     ] {
-        assert_eq!(regras(portugues), regras(ingles), "{portugues}");
-        assert_eq!(regras(portugues).len(), 1, "{portugues}");
+        assert_eq!(rules(portuguese), rules(english), "{portuguese}");
+        assert_eq!(rules(portuguese).len(), 1, "{portuguese}");
     }
 }
 
 #[test]
-fn palavras_filtros_e_negacoes_se_separam() {
-    let lido = sem_pastas(r#"gato "ao sol" tipo:foto -tag:rua -cachorro"#);
-    assert_eq!(lido.frase, "gato ao sol");
+fn words_filters_and_negations_are_separated() {
+    let parsed = parse_without_folders(r#"gato "ao sol" tipo:foto -tag:rua -cachorro"#);
+    assert_eq!(parsed.phrase, "gato ao sol");
     assert_eq!(
-        lido.palavras,
+        parsed.words,
         [Rule::Text("gato".into()), Rule::Phrase("ao sol".into())]
     );
     assert_eq!(
-        lido.so_filtros().rules,
+        parsed.filters_only().rules,
         [
             Rule::FileKind(FileKind::Image),
             Rule::Not(Box::new(Rule::TagIgnoringAccents("rua".into()))),
             Rule::Not(Box::new(Rule::Text("cachorro".into()))),
         ]
     );
-    assert_eq!(lido.filtros[1].escrito, "-tag:rua");
+    assert_eq!(parsed.filters[1].source, "-tag:rua");
 }
 
 #[test]
-fn dia_vira_comeco_e_fim() {
-    let dia = Period::parse("2026-12-22").unwrap().unwrap();
+fn a_day_becomes_a_start_and_an_end() {
+    let day = Period::parse("2026-12-22").unwrap().unwrap();
     assert_eq!(
-        regras("dia:2026-12-22"),
-        [Rule::AddedSince(dia.start), Rule::AddedUntil(dia.end)]
+        rules("dia:2026-12-22"),
+        [Rule::AddedSince(day.start), Rule::AddedUntil(day.end)]
     );
     assert!(matches!(
-        &regras("-dia:hoje")[..],
-        [Rule::Not(dentro)] if matches!(&**dentro, Rule::All(duas) if duas.len() == 2)
+        &rules("-dia:hoje")[..],
+        [Rule::Not(inner)] if matches!(&**inner, Rule::All(duas) if duas.len() == 2)
     ));
 }
 
 #[test]
-fn valor_que_nao_existe_vira_aviso_e_nao_filtra() {
-    for errado in [
+fn a_value_that_does_not_exist_becomes_a_notice_and_does_not_filter() {
+    for wrong in [
         "tipo:gato",
         "cor:azulado",
         "estrelas:9",
@@ -78,67 +78,61 @@ fn valor_que_nao_existe_vira_aviso_e_nao_filtra() {
         "pasta:Nenhuma",
         "tag:",
     ] {
-        let lido = sem_pastas(errado);
-        assert_eq!(lido.avisos.len(), 1, "{errado}");
-        assert_eq!(lido.avisos[0].escrito, errado);
-        assert!(!lido.avisos[0].dica.is_empty());
-        assert_eq!(lido.com_palavras().rules, [], "{errado}");
+        let parsed = parse_without_folders(wrong);
+        assert_eq!(parsed.notices.len(), 1, "{wrong}");
+        assert_eq!(parsed.notices[0].source, wrong);
+        assert!(!parsed.notices[0].hint.is_empty());
+        assert_eq!(parsed.with_words().rules, [], "{wrong}");
     }
 }
 
 #[test]
-fn o_que_so_parece_filtro_e_procurado_como_texto() {
-    assert_eq!(regras("12:30"), [Rule::Text("12:30".into())]);
-    assert_eq!(regras("https://exemplo.com").len(), 1);
+fn what_only_looks_like_a_filter_is_searched_as_text() {
+    assert_eq!(rules("12:30"), [Rule::Text("12:30".into())]);
+    assert_eq!(rules("https://exemplo.com").len(), 1);
 }
 
 #[test]
-fn lixeira_e_um_lugar() {
-    assert_eq!(sem_pastas("em:lixeira").lugar, Place::Trash);
-    assert_eq!(sem_pastas("gato").lugar, Place::Library);
+fn the_trash_is_a_place() {
+    assert_eq!(parse_without_folders("em:lixeira").place, Place::Trash);
+    assert_eq!(parse_without_folders("gato").place, Place::Library);
 }
 
-struct Acervo {
-    biblioteca: Library,
-    itens: Vec<ItemId>,
+struct Fixture {
+    library: Library,
+    items: Vec<ItemId>,
 }
 
-fn acervo(raiz: &Path) -> Acervo {
-    let mut biblioteca = Library::open_or_create(raiz.join("biblioteca"), Author::screen("teste"))
+fn fixture(root: &Path) -> Fixture {
+    let mut library = Library::open_or_create(root.join("biblioteca"), Author::screen("teste"))
         .expect("a biblioteca é criada");
-    let itens = ["Gato preto.txt", "Gata ao Sol.md", "Pássaro.txt"]
+    let items = ["Gato preto.txt", "Gata ao Sol.md", "Pássaro.txt"]
         .iter()
-        .map(|nome| {
-            let origem = raiz.join(nome);
-            fs::write(&origem, nome.repeat(40)).expect("o arquivo é escrito");
-            biblioteca
-                .add(&origem)
-                .expect("o arquivo é guardado")
-                .item()
+        .map(|name| {
+            let source = root.join(name);
+            fs::write(&source, name.repeat(40)).expect("o arquivo é escrito");
+            library.add(&source).expect("o arquivo é guardado").item()
         })
         .collect();
-    Acervo { biblioteca, itens }
+    Fixture { library, items }
 }
 
 #[test]
-fn a_busca_escrita_acha_o_que_deve_na_biblioteca() {
-    let raiz = tempfile::tempdir().unwrap();
-    let Acervo {
-        mut biblioteca,
-        itens,
-    } = acervo(raiz.path());
-    let viagem = biblioteca.create_folder("Viagem", None).unwrap();
-    let italia = biblioteca.create_folder("Itália", Some(viagem)).unwrap();
-    let outra = biblioteca.create_folder("Itália", None).unwrap();
-    biblioteca.add_to_folder(&itens[..1], italia).unwrap();
-    biblioteca.add_to_folder(&itens[1..2], outra).unwrap();
-    biblioteca.add_tags(&itens[..2], &["arte de rua"]).unwrap();
-    biblioteca
-        .set_rating(&itens[2..], Rating::new(4).unwrap())
+fn the_typed_search_finds_what_it_should_in_the_library() {
+    let root = tempfile::tempdir().unwrap();
+    let Fixture { mut library, items } = fixture(root.path());
+    let trip = library.create_folder("Viagem", None).unwrap();
+    let italy = library.create_folder("Itália", Some(trip)).unwrap();
+    let other = library.create_folder("Itália", None).unwrap();
+    library.add_to_folder(&items[..1], italy).unwrap();
+    library.add_to_folder(&items[1..2], other).unwrap();
+    library.add_tags(&items[..2], &["arte de rua"]).unwrap();
+    library
+        .set_rating(&items[2..], Rating::new(4).unwrap())
         .unwrap();
-    let leitor = biblioteca.reader().unwrap();
-    let pastas: Vec<Folder> = leitor.folders().unwrap();
-    for (escrito, esperado) in [
+    let reader = library.reader().unwrap();
+    let folders: Vec<Folder> = reader.folders().unwrap();
+    for (source, expected) in [
         ("gat", vec![1, 0]),
         ("gato preto", vec![0]),
         ("preto gato", vec![0]),
@@ -159,10 +153,10 @@ fn a_busca_escrita_acha_o_que_deve_na_biblioteca() {
         ("tipo:imagem", vec![]),
         ("", vec![2, 1, 0]),
     ] {
-        let lido = ler(escrito, &pastas).unwrap();
-        assert_eq!(lido.avisos, [], "{escrito}");
-        let achados = leitor.item_ids(&lido.com_palavras()).unwrap();
-        let esperado: Vec<ItemId> = esperado.iter().map(|qual| itens[*qual]).collect();
-        assert_eq!(achados, esperado, "{escrito}");
+        let parsed = parse(source, &folders).unwrap();
+        assert_eq!(parsed.notices, [], "{source}");
+        let matches = reader.item_ids(&parsed.with_words()).unwrap();
+        let expected: Vec<ItemId> = expected.iter().map(|which| items[*which]).collect();
+        assert_eq!(matches, expected, "{source}");
     }
 }

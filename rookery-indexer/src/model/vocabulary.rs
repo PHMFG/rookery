@@ -7,208 +7,211 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-const COMECO: u32 = 2;
-const FIM: u32 = 1;
-const ESPACO: char = '▁';
+const BOS: u32 = 2;
+const EOS: u32 = 1;
+const SPACE: char = '▁';
 
 #[derive(Deserialize, PartialEq, Eq, Hash)]
-struct Pedaco<'a>(#[serde(borrow)] Cow<'a, str>);
+struct Piece<'a>(#[serde(borrow)] Cow<'a, str>);
 
 #[derive(Deserialize)]
-struct Tabelas<'a> {
+struct Tables<'a> {
     #[serde(borrow)]
-    vocab: HashMap<Pedaco<'a>, u32>,
+    vocab: HashMap<Piece<'a>, u32>,
     #[serde(borrow)]
-    merges: Vec<(Pedaco<'a>, Pedaco<'a>)>,
+    merges: Vec<(Piece<'a>, Piece<'a>)>,
 }
 
 #[derive(Deserialize)]
-struct Arquivo<'a> {
+struct TokenizerFile<'a> {
     #[serde(borrow)]
-    model: Tabelas<'a>,
+    model: Tables<'a>,
 }
 
-struct Uniao {
-    esquerda: u32,
-    direita: u32,
-    ordem: u32,
-    juntos: u32,
+struct BytePair {
+    left: u32,
+    right: u32,
+    rank: u32,
+    merged: u32,
 }
 
-pub(super) struct Vocabulario {
-    letras: HashMap<char, u32>,
+pub(super) struct Vocabulary {
+    letters: HashMap<char, u32>,
     bytes: Vec<u32>,
-    unioes: Vec<Uniao>,
+    byte_pairs: Vec<BytePair>,
 }
 
-impl Vocabulario {
-    pub fn abrir(caminho: &Path) -> io::Result<Self> {
-        Self::ler(&fs::read_to_string(caminho)?)
+impl Vocabulary {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        Self::parse(&fs::read_to_string(path)?)
     }
 
-    fn ler(texto: &str) -> io::Result<Self> {
-        let Arquivo { model: tabelas } = serde_json::from_str(texto)?;
-        let codigo = |pedaco: &str| {
-            tabelas
+    fn parse(text: &str) -> io::Result<Self> {
+        let TokenizerFile { model: tables } = serde_json::from_str(text)?;
+        let code = |piece: &str| {
+            tables
                 .vocab
-                .get(&Pedaco(Cow::Borrowed(pedaco)))
+                .get(&Piece(Cow::Borrowed(piece)))
                 .copied()
                 .ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("o vocabulário não tem {pedaco:?}"),
+                        format!("o vocabulário não tem {piece:?}"),
                     )
                 })
         };
-        let letras = tabelas
+        let letters = tables
             .vocab
             .iter()
-            .filter_map(|(Pedaco(pedaco), codigo)| {
-                let mut letras = pedaco.chars();
-                letras
+            .filter_map(|(Piece(piece), code)| {
+                let mut letters = piece.chars();
+                letters
                     .next()
-                    .filter(|_| letras.next().is_none())
-                    .map(|letra| (letra, *codigo))
+                    .filter(|_| letters.next().is_none())
+                    .map(|letter| (letter, *code))
             })
             .collect();
         let bytes = (0..=u8::MAX)
-            .map(|byte| codigo(&format!("<0x{byte:02X}>")))
+            .map(|byte| code(&format!("<0x{byte:02X}>")))
             .collect::<io::Result<_>>()?;
-        let mut unioes = Vec::with_capacity(tabelas.merges.len());
-        for (ordem, (Pedaco(esquerda), Pedaco(direita))) in (0..).zip(&tabelas.merges) {
-            unioes.push(Uniao {
-                esquerda: codigo(esquerda)?,
-                direita: codigo(direita)?,
-                ordem,
-                juntos: codigo(&format!("{esquerda}{direita}"))?,
+        let mut byte_pairs = Vec::with_capacity(tables.merges.len());
+        for (rank, (Piece(left), Piece(right))) in (0..).zip(&tables.merges) {
+            byte_pairs.push(BytePair {
+                left: code(left)?,
+                right: code(right)?,
+                rank,
+                merged: code(&format!("{left}{right}"))?,
             });
         }
-        unioes.sort_unstable_by_key(|uniao| (uniao.esquerda, uniao.direita, uniao.ordem));
-        unioes.dedup_by_key(|uniao| (uniao.esquerda, uniao.direita));
+        byte_pairs
+            .sort_unstable_by_key(|byte_pair| (byte_pair.left, byte_pair.right, byte_pair.rank));
+        byte_pairs.dedup_by_key(|byte_pair| (byte_pair.left, byte_pair.right));
         Ok(Self {
-            letras,
+            letters,
             bytes,
-            unioes,
+            byte_pairs,
         })
     }
 
-    pub fn separar(&self, texto: &str, maximo: usize) -> Vec<u32> {
-        let mut palavras = vec![COMECO];
-        palavras.extend(self.juntar(self.em_letras(texto)));
-        palavras.truncate(maximo.saturating_sub(1).max(1));
-        palavras.push(FIM);
-        palavras
+    pub fn tokenize(&self, text: &str, max: usize) -> Vec<u32> {
+        let mut tokens = vec![BOS];
+        tokens.extend(self.merge(self.to_letters(text)));
+        tokens.truncate(max.saturating_sub(1).max(1));
+        tokens.push(EOS);
+        tokens
     }
 
-    fn em_letras(&self, texto: &str) -> Vec<u32> {
-        let mut codigos = Vec::with_capacity(texto.len());
-        for letra in texto.chars() {
-            let letra = if letra == ' ' { ESPACO } else { letra };
-            match self.letras.get(&letra) {
-                Some(codigo) => codigos.push(*codigo),
-                None => codigos.extend(
-                    letra
+    fn to_letters(&self, text: &str) -> Vec<u32> {
+        let mut codes = Vec::with_capacity(text.len());
+        for letter in text.chars() {
+            let letter = if letter == ' ' { SPACE } else { letter };
+            match self.letters.get(&letter) {
+                Some(code) => codes.push(*code),
+                None => codes.extend(
+                    letter
                         .encode_utf8(&mut [0; 4])
                         .bytes()
                         .map(|byte| self.bytes[usize::from(byte)]),
                 ),
             }
         }
-        codigos
+        codes
     }
 
-    fn juntar(&self, codigos: Vec<u32>) -> Vec<u32> {
-        let mut corrente = Corrente::nova(codigos);
-        let mut fila = BinaryHeap::new();
-        for lugar in 0..corrente.codigos.len() {
-            fila.extend(self.proposta(&corrente, lugar));
+    fn merge(&self, codes: Vec<u32>) -> Vec<u32> {
+        let mut chain = Chain::new(codes);
+        let mut queue = BinaryHeap::new();
+        for position in 0..chain.codes.len() {
+            queue.extend(self.candidate(&chain, position));
         }
-        while let Some(Reverse((ordem, lugar))) = fila.pop() {
-            let Some(uniao) = self
-                .uniao(&corrente, lugar)
-                .filter(|uniao| uniao.ordem == ordem)
+        while let Some(Reverse((rank, position))) = queue.pop() {
+            let Some(byte_pair) = self
+                .byte_pair(&chain, position)
+                .filter(|byte_pair| byte_pair.rank == rank)
             else {
                 continue;
             };
-            corrente.unir(lugar, uniao.juntos);
-            fila.extend(self.proposta(&corrente, lugar));
-            if let Some(anterior) = corrente.anterior(lugar) {
-                fila.extend(self.proposta(&corrente, anterior));
+            chain.join(position, byte_pair.merged);
+            queue.extend(self.candidate(&chain, position));
+            if let Some(previous) = chain.previous(position) {
+                queue.extend(self.candidate(&chain, previous));
             }
         }
-        corrente.restantes()
+        chain.remaining()
     }
 
-    fn proposta(&self, corrente: &Corrente, lugar: usize) -> Option<Reverse<(u32, usize)>> {
-        self.uniao(corrente, lugar)
-            .map(|uniao| Reverse((uniao.ordem, lugar)))
+    fn candidate(&self, chain: &Chain, position: usize) -> Option<Reverse<(u32, usize)>> {
+        self.byte_pair(chain, position)
+            .map(|byte_pair| Reverse((byte_pair.rank, position)))
     }
 
-    fn uniao(&self, corrente: &Corrente, lugar: usize) -> Option<&Uniao> {
-        let par = corrente.par(lugar)?;
-        self.unioes
-            .binary_search_by_key(&par, |uniao| (uniao.esquerda, uniao.direita))
+    fn byte_pair(&self, chain: &Chain, position: usize) -> Option<&BytePair> {
+        let pair = chain.pair(position)?;
+        self.byte_pairs
+            .binary_search_by_key(&pair, |byte_pair| (byte_pair.left, byte_pair.right))
             .ok()
-            .map(|achado| &self.unioes[achado])
+            .map(|index| &self.byte_pairs[index])
     }
 }
 
-struct Corrente {
-    codigos: Vec<Option<u32>>,
-    antes: Vec<usize>,
-    depois: Vec<usize>,
+struct Chain {
+    codes: Vec<Option<u32>>,
+    previous_links: Vec<usize>,
+    next_links: Vec<usize>,
 }
 
-impl Corrente {
-    fn nova(codigos: Vec<u32>) -> Self {
-        let total = codigos.len();
+impl Chain {
+    fn new(codes: Vec<u32>) -> Self {
+        let total = codes.len();
         Self {
-            codigos: codigos.into_iter().map(Some).collect(),
-            antes: (0..total).map(|lugar| lugar.wrapping_sub(1)).collect(),
-            depois: (1..=total).collect(),
+            codes: codes.into_iter().map(Some).collect(),
+            previous_links: (0..total)
+                .map(|position| position.wrapping_sub(1))
+                .collect(),
+            next_links: (1..=total).collect(),
         }
     }
 
-    fn par(&self, lugar: usize) -> Option<(u32, u32)> {
-        let esquerda = self.codigos[lugar]?;
-        let direita = (*self.codigos.get(self.depois[lugar])?)?;
-        Some((esquerda, direita))
+    fn pair(&self, position: usize) -> Option<(u32, u32)> {
+        let left = self.codes[position]?;
+        let right = (*self.codes.get(self.next_links[position])?)?;
+        Some((left, right))
     }
 
-    fn anterior(&self, lugar: usize) -> Option<usize> {
-        Some(self.antes[lugar]).filter(|antes| *antes < self.codigos.len())
+    fn previous(&self, position: usize) -> Option<usize> {
+        Some(self.previous_links[position]).filter(|before| *before < self.codes.len())
     }
 
-    fn unir(&mut self, lugar: usize, juntos: u32) {
-        let engolido = self.depois[lugar];
-        let seguinte = self.depois[engolido];
-        self.codigos[lugar] = Some(juntos);
-        self.codigos[engolido] = None;
-        self.depois[lugar] = seguinte;
-        if let Some(antes) = self.antes.get_mut(seguinte) {
-            *antes = lugar;
+    fn join(&mut self, position: usize, merged: u32) {
+        let absorbed = self.next_links[position];
+        let next = self.next_links[absorbed];
+        self.codes[position] = Some(merged);
+        self.codes[absorbed] = None;
+        self.next_links[position] = next;
+        if let Some(before) = self.previous_links.get_mut(next) {
+            *before = position;
         }
     }
 
-    fn restantes(self) -> Vec<u32> {
-        self.codigos.into_iter().flatten().collect()
+    fn remaining(self) -> Vec<u32> {
+        self.codes.into_iter().flatten().collect()
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn vocabulario() -> Vocabulario {
-        let mut pedacos = vec!["<pad>", "<eos>", "<bos>"]
+    fn vocabulary() -> Vocabulary {
+        let mut pieces = vec!["<pad>", "<eos>", "<bos>"]
             .into_iter()
             .map(str::to_owned)
             .chain((0..=u8::MAX).map(|byte| format!("<0x{byte:02X}>")))
             .collect::<Vec<_>>();
-        pedacos.extend(
+        pieces.extend(
             ["g", "a", "t", "o", "▁", "ga", "to", "gato", "at", "▁gato"].map(str::to_owned),
         );
-        let vocab: HashMap<_, _> = pedacos.iter().zip(0_u32..).collect();
+        let vocab: HashMap<_, _> = pieces.iter().zip(0_u32..).collect();
         let merges = [
             ["g", "a"],
             ["t", "o"],
@@ -216,45 +219,45 @@ mod testes {
             ["ga", "to"],
             ["▁", "gato"],
         ];
-        let arquivo = serde_json::json!({ "model": { "vocab": vocab, "merges": merges } });
-        Vocabulario::ler(&arquivo.to_string()).unwrap()
+        let file = serde_json::json!({ "model": { "vocab": vocab, "merges": merges } });
+        Vocabulary::parse(&file.to_string()).unwrap()
     }
 
-    fn codigo(pedaco: &str) -> u32 {
-        let pedacos = ["g", "a", "t", "o", "▁", "ga", "to", "gato", "at", "▁gato"];
-        let lugar = pedacos
+    fn code(piece: &str) -> u32 {
+        let pieces = ["g", "a", "t", "o", "▁", "ga", "to", "gato", "at", "▁gato"];
+        let position = pieces
             .iter()
-            .position(|outro| *outro == pedaco)
+            .position(|other| *other == piece)
             .expect("o pedaço existe no vocabulário de teste");
-        3 + 256 + lugar as u32
+        3 + 256 + position as u32
     }
 
     #[test]
-    fn a_uniao_que_vem_antes_na_lista_ganha() {
-        let palavras = vocabulario().separar("gato gato", 64);
-        assert_eq!(palavras, [2, codigo("gato"), codigo("▁gato"), 1]);
+    fn the_merge_listed_first_wins() {
+        let tokens = vocabulary().tokenize("gato gato", 64);
+        assert_eq!(tokens, [2, code("gato"), code("▁gato"), 1]);
     }
 
     #[test]
-    fn letra_desconhecida_vira_os_bytes_dela() {
-        let palavras = vocabulario().separar("é", 64);
-        assert_eq!(palavras, [2, 3 + 0xC3, 3 + 0xA9, 1]);
+    fn an_unknown_letter_becomes_its_bytes() {
+        let tokens = vocabulary().tokenize("é", 64);
+        assert_eq!(tokens, [2, 3 + 0xC3, 3 + 0xA9, 1]);
     }
 
     #[test]
-    fn texto_comprido_e_cortado_e_ainda_termina_com_o_fim() {
-        let palavras = vocabulario().separar(&"o".repeat(100), 10);
-        assert_eq!(palavras.len(), 10);
-        assert_eq!(palavras.last(), Some(&1));
+    fn long_text_is_truncated_and_still_ends_with_the_end_token() {
+        let tokens = vocabulary().tokenize(&"o".repeat(100), 10);
+        assert_eq!(tokens.len(), 10);
+        assert_eq!(tokens.last(), Some(&1));
     }
 
     #[test]
-    fn texto_vazio_tem_so_o_comeco_e_o_fim() {
-        assert_eq!(vocabulario().separar("", 64), [2, 1]);
+    fn empty_text_has_only_the_start_and_end_tokens() {
+        assert_eq!(vocabulary().tokenize("", 64), [2, 1]);
     }
 
     #[test]
-    fn marca_especial_escrita_no_texto_nao_vira_comando() {
-        assert!(vocabulario().separar("<eos>", 64).len() > 3);
+    fn a_special_marker_typed_in_the_text_does_not_become_a_command() {
+        assert!(vocabulary().tokenize("<eos>", 64).len() > 3);
     }
 }

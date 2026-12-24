@@ -4,210 +4,216 @@ use rookery_store::{
     Error, ItemDetails, ItemEntry, ItemId, Place, Query, Reader, Sequence, SortOrder, fold_text,
 };
 
-use crate::sync::leituras;
-use crate::{Escrito, Falta, Indice, ParaLer};
+use crate::sync::readings;
+use crate::{ParsedSearch, SemanticIndex, ToRead, Unavailable};
 
-const FOLGA: usize = 50;
-const QUANTOS: usize = 200;
-const PARECIDO: f32 = 0.14;
-const POUCO_PARECIDO: f32 = 0.08;
+const SLACK: usize = 50;
+const DEFAULT_LIMIT: usize = 200;
+const SIMILAR: f32 = 0.14;
+const WEAK_SIMILARITY: f32 = 0.08;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Modo {
-    Texto,
-    Significado,
+pub enum SearchMode {
+    Text,
+    Meaning,
     #[default]
-    Tudo,
+    Everything,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pesquisa {
-    pub modo: Modo,
-    pub ordenacao: SortOrder,
-    pub quantos: usize,
-    pub parecido: f32,
-    pub pouco_parecido: f32,
+pub struct Search {
+    pub mode: SearchMode,
+    pub sort: SortOrder,
+    pub limit: usize,
+    pub similar: f32,
+    pub weak_similarity: f32,
 }
 
-impl Default for Pesquisa {
+impl Default for Search {
     fn default() -> Self {
         Self {
-            modo: Modo::default(),
-            ordenacao: SortOrder::default(),
-            quantos: QUANTOS,
-            parecido: PARECIDO,
-            pouco_parecido: POUCO_PARECIDO,
+            mode: SearchMode::default(),
+            sort: SortOrder::default(),
+            limit: DEFAULT_LIMIT,
+            similar: SIMILAR,
+            weak_similarity: WEAK_SIMILARITY,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Achado {
-    pub entrada: ItemEntry,
-    pub semelhanca: Option<f32>,
+pub struct SearchMatch {
+    pub entry: ItemEntry,
+    pub similarity: Option<f32>,
 }
 
 #[derive(Debug, Default)]
-pub struct Resultado {
-    pub achados: Vec<Achado>,
-    pub menos_parecidos: Vec<Achado>,
-    pub sem_significado: Option<Falta>,
+pub struct SearchResults {
+    pub matches: Vec<SearchMatch>,
+    pub less_similar: Vec<SearchMatch>,
+    pub semantic_unavailable: Option<Unavailable>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Motivo {
-    Nome,
-    Etiqueta(String),
-    Nota,
-    Anotacao,
-    Conteudo,
+pub enum MatchReason {
+    Name,
+    Tag(String),
+    Note,
+    Annotation,
+    Content,
 }
 
-pub fn pesquisar(
-    leitor: &Reader,
-    indice: &impl Indice,
-    escrito: &Escrito,
-    pesquisa: &Pesquisa,
-) -> Result<Resultado, Error> {
-    let mut resultado = Resultado::default();
-    if escrito.frase.is_empty() || pesquisa.modo != Modo::Significado {
-        resultado.achados = por_texto(leitor, escrito, pesquisa.ordenacao)?;
+pub fn search(
+    reader: &Reader,
+    index: &impl SemanticIndex,
+    parsed: &ParsedSearch,
+    options: &Search,
+) -> Result<SearchResults, Error> {
+    let mut results = SearchResults::default();
+    if parsed.phrase.is_empty() || options.mode != SearchMode::Meaning {
+        results.matches = by_text(reader, parsed, options.sort)?;
     }
-    if escrito.frase.is_empty() || pesquisa.modo == Modo::Texto {
-        return Ok(resultado);
+    if parsed.phrase.is_empty() || options.mode == SearchMode::Text {
+        return Ok(results);
     }
-    match por_significado(leitor, indice, escrito, pesquisa) {
-        Ok(semelhantes) => juntar(&mut resultado, semelhantes, pesquisa),
-        Err(Falta::Biblioteca(erro)) => return Err(erro),
-        Err(falta) => {
-            resultado.sem_significado = Some(falta);
-            if pesquisa.modo == Modo::Significado {
-                resultado.achados = por_texto(leitor, escrito, pesquisa.ordenacao)?;
+    match by_meaning(reader, index, parsed, options) {
+        Ok(similar_items) => merge(&mut results, similar_items, options),
+        Err(Unavailable::Library(error)) => return Err(error),
+        Err(unavailable) => {
+            results.semantic_unavailable = Some(unavailable);
+            if options.mode == SearchMode::Meaning {
+                results.matches = by_text(reader, parsed, options.sort)?;
             }
         }
     }
-    Ok(resultado)
+    Ok(results)
 }
 
-pub fn parecidos(
-    leitor: &Reader,
-    indice: &impl Indice,
+pub fn similar(
+    reader: &Reader,
+    index: &impl SemanticIndex,
     item: ItemId,
-    pesquisa: &Pesquisa,
-) -> Result<Resultado, Falta> {
-    let ficha = leitor.details(item)?;
-    let Some(leitura) = leituras(&ficha).next() else {
-        return Ok(Resultado::default());
+    options: &Search,
+) -> Result<SearchResults, Unavailable> {
+    let details = reader.details(item)?;
+    let Some(reading) = readings(&details).next() else {
+        return Ok(SearchResults::default());
     };
-    let semelhantes = indice.parecidos(&ParaLer { item, leitura }, pesquisa.quantos + FOLGA)?;
-    let mut resultado = Resultado::default();
-    let achados = presentes(leitor, &semelhantes)?
+    let similar_items = index.similar(&ToRead { item, reading }, options.limit + SLACK)?;
+    let mut results = SearchResults::default();
+    let matches = present(reader, &similar_items)?
         .into_iter()
-        .filter(|achado| achado.entrada.sequence != ficha.sequence)
-        .take(pesquisa.quantos)
+        .filter(|hit| hit.entry.sequence != details.sequence)
+        .take(options.limit)
         .collect();
-    juntar(&mut resultado, achados, pesquisa);
-    Ok(resultado)
+    merge(&mut results, matches, options);
+    Ok(results)
 }
 
-pub fn porque(ficha: &ItemDetails, escrito: &Escrito) -> Motivo {
-    let frase = fold_text(&escrito.frase);
-    let palavras: Vec<&str> = frase.split_whitespace().collect();
-    let tem = |texto: &str| {
-        let texto = fold_text(texto);
-        palavras.iter().any(|palavra| texto.contains(palavra))
+pub fn match_reason(details: &ItemDetails, parsed: &ParsedSearch) -> MatchReason {
+    let phrase = fold_text(&parsed.phrase);
+    let words: Vec<&str> = phrase.split_whitespace().collect();
+    let has = |text: &str| {
+        let text = fold_text(text);
+        words.iter().any(|word| text.contains(word))
     };
-    if palavras.is_empty() {
-        Motivo::Conteudo
-    } else if tem(&ficha.name) {
-        Motivo::Nome
-    } else if let Some(etiqueta) = ficha.tags.iter().find(|etiqueta| tem(etiqueta)) {
-        Motivo::Etiqueta(etiqueta.clone())
-    } else if tem(&ficha.note) {
-        Motivo::Nota
-    } else if ficha.annotations.iter().any(|anotacao| tem(&anotacao.text)) {
-        Motivo::Anotacao
+    if words.is_empty() {
+        MatchReason::Content
+    } else if has(&details.name) {
+        MatchReason::Name
+    } else if let Some(tag) = details.tags.iter().find(|tag| has(tag)) {
+        MatchReason::Tag(tag.clone())
+    } else if has(&details.note) {
+        MatchReason::Note
+    } else if details
+        .annotations
+        .iter()
+        .any(|annotation| has(&annotation.text))
+    {
+        MatchReason::Annotation
     } else {
-        Motivo::Conteudo
+        MatchReason::Content
     }
 }
 
-fn por_texto(
-    leitor: &Reader,
-    escrito: &Escrito,
-    ordenacao: SortOrder,
-) -> Result<Vec<Achado>, Error> {
-    let consulta = Query {
-        sort: ordenacao,
-        ..escrito.com_palavras()
+fn by_text(
+    reader: &Reader,
+    parsed: &ParsedSearch,
+    sort: SortOrder,
+) -> Result<Vec<SearchMatch>, Error> {
+    let query = Query {
+        sort,
+        ..parsed.with_words()
     };
-    let mut achados = Vec::new();
-    leitor.for_each(&consulta, |entrada| {
-        achados.push(Achado {
-            entrada,
-            semelhanca: None,
+    let mut matches = Vec::new();
+    reader.for_each(&query, |entry| {
+        matches.push(SearchMatch {
+            entry,
+            similarity: None,
         });
     })?;
-    achados.shrink_to_fit();
-    Ok(achados)
+    matches.shrink_to_fit();
+    Ok(matches)
 }
 
-fn por_significado(
-    leitor: &Reader,
-    indice: &impl Indice,
-    escrito: &Escrito,
-    pesquisa: &Pesquisa,
-) -> Result<Vec<Achado>, Falta> {
-    let filtros = escrito.so_filtros();
-    let entre = if filtros.rules.is_empty() && filtros.place == Place::Library {
+fn by_meaning(
+    reader: &Reader,
+    index: &impl SemanticIndex,
+    parsed: &ParsedSearch,
+    options: &Search,
+) -> Result<Vec<SearchMatch>, Unavailable> {
+    let filters = parsed.filters_only();
+    let among = if filters.rules.is_empty() && filters.place == Place::Library {
         None
     } else {
-        Some(leitor.item_ids(&filtros)?)
+        Some(reader.item_ids(&filters)?)
     };
-    let semelhantes =
-        indice.procurar(&escrito.frase, pesquisa.quantos + FOLGA, entre.as_deref())?;
-    let mut achados = match filtros.place {
-        Place::Library => presentes(leitor, &semelhantes)?,
+    let similar_items = index.search(&parsed.phrase, options.limit + SLACK, among.as_deref())?;
+    let mut matches = match filters.place {
+        Place::Library => present(reader, &similar_items)?,
         Place::Trash => Vec::new(),
     };
-    achados.truncate(pesquisa.quantos);
-    Ok(achados)
+    matches.truncate(options.limit);
+    Ok(matches)
 }
 
-fn presentes(leitor: &Reader, semelhantes: &[crate::Semelhante]) -> Result<Vec<Achado>, Error> {
-    let itens: Vec<ItemId> = semelhantes
+fn present(
+    reader: &Reader,
+    similar_items: &[crate::SimilarItem],
+) -> Result<Vec<SearchMatch>, Error> {
+    let items: Vec<ItemId> = similar_items
         .iter()
-        .map(|semelhante| semelhante.item)
+        .map(|similar_item| similar_item.item)
         .collect();
-    let mut entradas = leitor.entries_for(&itens)?.into_iter().peekable();
-    let achados = semelhantes
+    let mut entries = reader.entries_for(&items)?.into_iter().peekable();
+    let matches = similar_items
         .iter()
-        .filter_map(|semelhante| {
-            entradas
-                .next_if(|(item, _)| *item == semelhante.item)
-                .map(|(_, entrada)| Achado {
-                    entrada,
-                    semelhanca: Some(semelhante.semelhanca),
+        .filter_map(|similar_item| {
+            entries
+                .next_if(|(item, _)| *item == similar_item.item)
+                .map(|(_, entry)| SearchMatch {
+                    entry,
+                    similarity: Some(similar_item.similarity),
                 })
         })
         .collect();
-    Ok(achados)
+    Ok(matches)
 }
 
-fn juntar(resultado: &mut Resultado, semelhantes: Vec<Achado>, pesquisa: &Pesquisa) {
-    let ja_achados: HashSet<Sequence> = resultado
-        .achados
+fn merge(results: &mut SearchResults, similar_items: Vec<SearchMatch>, options: &Search) {
+    let already_found: HashSet<Sequence> = results
+        .matches
         .iter()
-        .map(|achado| achado.entrada.sequence)
+        .map(|hit| hit.entry.sequence)
         .collect();
-    for achado in semelhantes {
-        if ja_achados.contains(&achado.entrada.sequence) {
+    for hit in similar_items {
+        if already_found.contains(&hit.entry.sequence) {
             continue;
         }
-        match achado.semelhanca {
-            Some(semelhanca) if semelhanca >= pesquisa.parecido => resultado.achados.push(achado),
-            Some(semelhanca) if semelhanca >= pesquisa.pouco_parecido => {
-                resultado.menos_parecidos.push(achado);
+        match hit.similarity {
+            Some(similarity) if similarity >= options.similar => results.matches.push(hit),
+            Some(similarity) if similarity >= options.weak_similarity => {
+                results.less_similar.push(hit);
             }
             _ => {}
         }

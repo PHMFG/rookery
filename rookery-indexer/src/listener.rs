@@ -4,104 +4,104 @@ use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
-use crate::{Erro, address};
+use crate::{Error, address};
 
-const TRAVA: &str = "indexador.trava";
-const SO_O_DONO: u32 = 0o600;
+const LOCK_FILE: &str = "indexador.trava";
+const OWNER_ONLY: u32 = 0o600;
 
-pub(crate) struct Porta {
-    pub escuta: UnixListener,
-    pub endereco: PathBuf,
-    _trava: File,
+pub(crate) struct Listener {
+    pub socket: UnixListener,
+    pub address: PathBuf,
+    _lock: File,
 }
 
-impl Porta {
-    pub fn abrir(biblioteca: &Path) -> Result<Option<Self>, Erro> {
-        let caminho = biblioteca.join(TRAVA);
-        let trava = File::options()
+impl Listener {
+    pub fn open(library: &Path) -> Result<Option<Self>, Error> {
+        let path = library.join(LOCK_FILE);
+        let lock = File::options()
             .create(true)
             .append(true)
-            .open(&caminho)
-            .map_err(Erro::arquivo(&caminho))?;
-        match trava.try_lock() {
+            .open(&path)
+            .map_err(Error::file(&path))?;
+        match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Ok(None),
-            Err(TryLockError::Error(causa)) => return Err(Erro::arquivo(&caminho)(causa)),
+            Err(TryLockError::Error(cause)) => return Err(Error::file(&path)(cause)),
         }
-        let (escuta, endereco) = escutar(biblioteca).map_err(Erro::arquivo(biblioteca))?;
+        let (socket, address) = listen(library).map_err(Error::file(library))?;
         Ok(Some(Self {
-            escuta,
-            endereco,
-            _trava: trava,
+            socket,
+            address,
+            _lock: lock,
         }))
     }
 }
 
-impl Drop for Porta {
+impl Drop for Listener {
     fn drop(&mut self) {
-        tirar_ligacao(&self.endereco);
+        remove_socket(&self.address);
     }
 }
 
-fn escutar(biblioteca: &Path) -> io::Result<(UnixListener, PathBuf)> {
-    let mut falha = io::ErrorKind::InvalidFilename.into();
-    for endereco in address::possiveis(biblioteca)? {
-        match escutar_em(&endereco) {
-            Ok(escuta) => return Ok((escuta, endereco)),
-            Err(causa) => falha = causa,
+fn listen(library: &Path) -> io::Result<(UnixListener, PathBuf)> {
+    let mut failure = io::ErrorKind::InvalidFilename.into();
+    for address in address::candidates(library)? {
+        match listen_on(&address) {
+            Ok(socket) => return Ok((socket, address)),
+            Err(cause) => failure = cause,
         }
     }
-    Err(falha)
+    Err(failure)
 }
 
-fn escutar_em(endereco: &Path) -> io::Result<UnixListener> {
-    tirar_ligacao(endereco);
-    let escuta = UnixListener::bind(endereco)?;
-    fs::set_permissions(endereco, Permissions::from_mode(SO_O_DONO))?;
-    Ok(escuta)
+fn listen_on(address: &Path) -> io::Result<UnixListener> {
+    remove_socket(address);
+    let socket = UnixListener::bind(address)?;
+    fs::set_permissions(address, Permissions::from_mode(OWNER_ONLY))?;
+    Ok(socket)
 }
 
-fn tirar_ligacao(endereco: &Path) {
-    if fs::symlink_metadata(endereco).is_ok_and(|dados| dados.file_type().is_socket()) {
-        let _ja_saiu = fs::remove_file(endereco);
+fn remove_socket(address: &Path) {
+    if fs::symlink_metadata(address).is_ok_and(|data| data.file_type().is_socket()) {
+        let _already_gone = fs::remove_file(address);
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn so_um_programa_por_biblioteca() {
-        let pasta = tempfile::tempdir().unwrap();
-        let primeira = Porta::abrir(pasta.path()).unwrap();
-        assert!(primeira.is_some());
-        assert!(Porta::abrir(pasta.path()).unwrap().is_none());
-        drop(primeira);
-        assert!(Porta::abrir(pasta.path()).unwrap().is_some());
+    fn only_one_program_per_library() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = Listener::open(folder.path()).unwrap();
+        assert!(first.is_some());
+        assert!(Listener::open(folder.path()).unwrap().is_none());
+        drop(first);
+        assert!(Listener::open(folder.path()).unwrap().is_some());
     }
 
     #[test]
-    fn ligacao_que_sobrou_de_uma_queda_e_trocada() {
-        let pasta = tempfile::tempdir().unwrap();
-        let sobra = pasta.path().join("indexador.sock");
-        drop(UnixListener::bind(&sobra).unwrap());
-        assert!(sobra.exists());
-        let porta = Porta::abrir(pasta.path()).unwrap().unwrap();
+    fn a_socket_left_over_from_a_crash_is_replaced() {
+        let folder = tempfile::tempdir().unwrap();
+        let leftover = folder.path().join("indexador.sock");
+        drop(UnixListener::bind(&leftover).unwrap());
+        assert!(leftover.exists());
+        let listener = Listener::open(folder.path()).unwrap().unwrap();
         assert!(
-            porta
-                .endereco
-                .starts_with(pasta.path().canonicalize().unwrap())
+            listener
+                .address
+                .starts_with(folder.path().canonicalize().unwrap())
         );
     }
 
     #[test]
-    fn arquivo_com_o_nome_da_ligacao_nunca_e_apagado() {
-        let pasta = tempfile::tempdir().unwrap();
-        let documento = pasta.path().join("indexador.sock");
-        fs::write(&documento, "importante").unwrap();
-        let porta = Porta::abrir(pasta.path()).unwrap().unwrap();
-        assert!(porta.endereco.starts_with(std::env::temp_dir()));
-        assert_eq!(fs::read_to_string(&documento).unwrap(), "importante");
+    fn a_file_with_the_socket_name_is_never_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let document = folder.path().join("indexador.sock");
+        fs::write(&document, "importante").unwrap();
+        let listener = Listener::open(folder.path()).unwrap().unwrap();
+        assert!(listener.address.starts_with(std::env::temp_dir()));
+        assert_eq!(fs::read_to_string(&document).unwrap(), "importante");
     }
 }

@@ -5,355 +5,363 @@ use std::time::Duration;
 
 use image::{Rgb, RgbImage};
 use rookery_search::{
-    Falta, Indice, Leitura, Modo, Motivo, ParaLer, Pesquisa, Resultado, Semelhante, ler, parecidos,
-    pesquisar, por_em_dia, porque,
+    MatchReason, Reading, Search, SearchMode, SearchResults, SemanticIndex, SimilarItem, ToRead,
+    Unavailable, bring_up_to_date, match_reason, parse, search, similar,
 };
 use rookery_store::{Author, ItemId, Library, Reader, SortOrder, Spot};
 use tempfile::TempDir;
 
 #[derive(Default)]
-struct Falso {
-    lidos: RefCell<BTreeMap<[u8; 16], Vec<Leitura>>>,
-    semelhancas: RefCell<BTreeMap<[u8; 16], f32>>,
-    enviados: Cell<usize>,
-    sem_modelo: bool,
+struct FakeIndex {
+    read: RefCell<BTreeMap<[u8; 16], Vec<Reading>>>,
+    similarities: RefCell<BTreeMap<[u8; 16], f32>>,
+    sent: Cell<usize>,
+    model_missing: bool,
 }
 
-impl Falso {
-    fn diz(&self, item: ItemId, semelhanca: f32) {
-        self.semelhancas
+impl FakeIndex {
+    fn set_similarity(&self, item: ItemId, similarity: f32) {
+        self.similarities
             .borrow_mut()
-            .insert(item.bytes(), semelhanca);
+            .insert(item.bytes(), similarity);
     }
 
-    fn em_ordem(&self, quantos: usize, entre: Option<&[ItemId]>) -> Vec<Semelhante> {
-        let mut achados: Vec<Semelhante> = self
-            .semelhancas
+    fn ranked(&self, limit: usize, among: Option<&[ItemId]>) -> Vec<SimilarItem> {
+        let mut matches: Vec<SimilarItem> = self
+            .similarities
             .borrow()
             .iter()
-            .map(|(item, semelhanca)| Semelhante {
+            .map(|(item, similarity)| SimilarItem {
                 item: ItemId::from_bytes(*item),
-                semelhanca: *semelhanca,
+                similarity: *similarity,
             })
-            .filter(|achado| entre.is_none_or(|entre| entre.contains(&achado.item)))
+            .filter(|hit| among.is_none_or(|among| among.contains(&hit.item)))
             .collect();
-        achados.sort_by(|um, outro| outro.semelhanca.total_cmp(&um.semelhanca));
-        achados.truncate(quantos);
-        achados
+        matches.sort_by(|one, other| other.similarity.total_cmp(&one.similarity));
+        matches.truncate(limit);
+        matches
     }
 }
 
-impl Indice for Falso {
-    fn procurar(
+impl SemanticIndex for FakeIndex {
+    fn search(
         &self,
-        _frase: &str,
-        quantos: usize,
-        entre: Option<&[ItemId]>,
-    ) -> Result<Vec<Semelhante>, Falta> {
-        if self.sem_modelo {
-            return Err(Falta::SemModelo);
+        _phrase: &str,
+        limit: usize,
+        among: Option<&[ItemId]>,
+    ) -> Result<Vec<SimilarItem>, Unavailable> {
+        if self.model_missing {
+            return Err(Unavailable::ModelMissing);
         }
-        Ok(self.em_ordem(quantos, entre))
+        Ok(self.ranked(limit, among))
     }
 
-    fn parecidos(&self, _com: &ParaLer, quantos: usize) -> Result<Vec<Semelhante>, Falta> {
-        Ok(self.em_ordem(quantos, None))
+    fn similar(&self, _with: &ToRead, limit: usize) -> Result<Vec<SimilarItem>, Unavailable> {
+        Ok(self.ranked(limit, None))
     }
 
-    fn faltam(&self, itens: &[ItemId]) -> Result<Vec<ItemId>, Falta> {
-        let lidos = self.lidos.borrow();
-        Ok(itens
+    fn missing(&self, items: &[ItemId]) -> Result<Vec<ItemId>, Unavailable> {
+        let read = self.read.borrow();
+        Ok(items
             .iter()
-            .filter(|item| !lidos.contains_key(&item.bytes()))
+            .filter(|item| !read.contains_key(&item.bytes()))
             .copied()
             .collect())
     }
 
-    fn guardar(&self, novos: &[ParaLer]) -> Result<(), Falta> {
-        self.enviados.set(self.enviados.get() + novos.len());
-        for novo in novos {
-            let mut lidos = self.lidos.borrow_mut();
-            let partes = lidos.entry(novo.item.bytes()).or_default();
-            partes.retain(|parte| e_texto(parte) != e_texto(&novo.leitura));
-            partes.push(novo.leitura.clone());
+    fn store(&self, new_items: &[ToRead]) -> Result<(), Unavailable> {
+        self.sent.set(self.sent.get() + new_items.len());
+        for new_item in new_items {
+            let mut read = self.read.borrow_mut();
+            let parts = read.entry(new_item.item.bytes()).or_default();
+            parts.retain(|part| is_text(part) != is_text(&new_item.reading));
+            parts.push(new_item.reading.clone());
         }
         Ok(())
     }
 
-    fn esquecer_descricao(&self, itens: &[ItemId]) -> Result<(), Falta> {
-        for item in itens {
-            if let Some(partes) = self.lidos.borrow_mut().get_mut(&item.bytes()) {
-                partes.retain(|parte| !e_texto(parte));
+    fn forget_description(&self, items: &[ItemId]) -> Result<(), Unavailable> {
+        for item in items {
+            if let Some(parts) = self.read.borrow_mut().get_mut(&item.bytes()) {
+                parts.retain(|part| !is_text(part));
             }
         }
         Ok(())
     }
 
-    fn esquecer(&self, itens: &[ItemId]) -> Result<(), Falta> {
-        let mut lidos = self.lidos.borrow_mut();
-        for item in itens {
-            lidos.remove(&item.bytes());
+    fn forget(&self, items: &[ItemId]) -> Result<(), Unavailable> {
+        let mut read = self.read.borrow_mut();
+        for item in items {
+            read.remove(&item.bytes());
         }
         Ok(())
     }
 }
 
-const fn e_texto(leitura: &Leitura) -> bool {
-    matches!(leitura, Leitura::Texto { .. })
+const fn is_text(reading: &Reading) -> bool {
+    matches!(reading, Reading::Text { .. })
 }
 
-const PESQUISA: Pesquisa = Pesquisa {
-    modo: Modo::Tudo,
-    ordenacao: SortOrder::Newest,
-    quantos: 10,
-    parecido: 0.5,
-    pouco_parecido: 0.3,
+const OPTIONS: Search = Search {
+    mode: SearchMode::Everything,
+    sort: SortOrder::Newest,
+    limit: 10,
+    similar: 0.5,
+    weak_similarity: 0.3,
 };
 
-struct Cena {
-    raiz: TempDir,
-    biblioteca: Library,
-    indice: Falso,
-    gato_escrito: ItemId,
-    foto: ItemId,
-    praia: ItemId,
-    nota: ItemId,
+struct Scene {
+    root: TempDir,
+    library: Library,
+    index: FakeIndex,
+    named_cat: ItemId,
+    photo: ItemId,
+    beach: ItemId,
+    note: ItemId,
 }
 
-impl Cena {
-    fn nova() -> Self {
-        let raiz = tempfile::tempdir().expect("a pasta é criada");
-        let mut biblioteca =
-            Library::open_or_create(raiz.path().join("biblioteca"), Author::screen("teste"))
+impl Scene {
+    fn new() -> Self {
+        let root = tempfile::tempdir().expect("a pasta é criada");
+        let mut library =
+            Library::open_or_create(root.path().join("biblioteca"), Author::screen("teste"))
                 .expect("a biblioteca é criada");
-        let gato_escrito = foto(&mut biblioteca, raiz.path(), "gato na rua.png", 10);
-        let dsc = foto(&mut biblioteca, raiz.path(), "DSC_0042.png", 90);
-        let praia = foto(&mut biblioteca, raiz.path(), "praia.png", 170);
-        let origem = raiz.path().join("receita.txt");
-        std::fs::write(&origem, "bolo").expect("o arquivo é escrito");
-        let nota = biblioteca
-            .add(&origem)
-            .expect("o arquivo é guardado")
-            .item();
-        let indice = Falso::default();
-        indice.diz(gato_escrito, 0.9);
-        indice.diz(dsc, 0.8);
-        indice.diz(praia, 0.4);
-        indice.diz(nota, 0.1);
+        let named_cat = photo(&mut library, root.path(), "gato na rua.png", 10);
+        let dsc = photo(&mut library, root.path(), "DSC_0042.png", 90);
+        let beach = photo(&mut library, root.path(), "praia.png", 170);
+        let source = root.path().join("receita.txt");
+        std::fs::write(&source, "bolo").expect("o arquivo é escrito");
+        let note = library.add(&source).expect("o arquivo é guardado").item();
+        let index = FakeIndex::default();
+        index.set_similarity(named_cat, 0.9);
+        index.set_similarity(dsc, 0.8);
+        index.set_similarity(beach, 0.4);
+        index.set_similarity(note, 0.1);
         Self {
-            raiz,
-            biblioteca,
-            indice,
-            gato_escrito,
-            foto: dsc,
-            praia,
-            nota,
+            root,
+            library,
+            index,
+            named_cat,
+            photo: dsc,
+            beach,
+            note,
         }
     }
 
-    fn leitor(&self) -> Reader {
-        self.biblioteca.reader().expect("a leitura abre")
+    fn reader(&self) -> Reader {
+        self.library.reader().expect("a leitura abre")
     }
 
-    fn procurar(&self, escrito: &str, modo: Modo) -> Resultado {
-        let leitor = self.leitor();
-        let escrito = ler(escrito, &[]).expect("a busca é lida");
-        pesquisar(
-            &leitor,
-            &self.indice,
-            &escrito,
-            &Pesquisa { modo, ..PESQUISA },
-        )
-        .expect("a busca responde")
+    fn search(&self, query: &str, mode: SearchMode) -> SearchResults {
+        let reader = self.reader();
+        let query = parse(query, &[]).expect("a busca é lida");
+        search(&reader, &self.index, &query, &Search { mode, ..OPTIONS }).expect("a busca responde")
     }
 
-    fn itens(&self, achados: &[rookery_search::Achado]) -> Vec<ItemId> {
-        let leitor = self.leitor();
-        achados
+    fn items(&self, matches: &[rookery_search::SearchMatch]) -> Vec<ItemId> {
+        let reader = self.reader();
+        matches
             .iter()
-            .map(|achado| {
-                leitor
-                    .item_id(achado.entrada.sequence)
-                    .expect("o item existe")
-            })
+            .map(|hit| reader.item_id(hit.entry.sequence).expect("o item existe"))
             .collect()
     }
 }
 
-fn foto(biblioteca: &mut Library, raiz: &Path, nome: &str, tom: u8) -> ItemId {
-    let origem = raiz.join(nome);
-    RgbImage::from_pixel(30, 20, Rgb([tom, 80, 120]))
-        .save(&origem)
+fn photo(library: &mut Library, root: &Path, name: &str, tone: u8) -> ItemId {
+    let source = root.join(name);
+    RgbImage::from_pixel(30, 20, Rgb([tone, 80, 120]))
+        .save(&source)
         .expect("a imagem é escrita");
-    biblioteca.add(&origem).expect("a imagem é guardada").item()
+    library.add(&source).expect("a imagem é guardada").item()
 }
 
 #[test]
-fn significado_acha_o_que_o_nome_nao_diz_sem_repetir_o_que_o_nome_disse() {
-    let cena = Cena::nova();
-    let tudo = cena.procurar("gato", Modo::Tudo);
-    assert_eq!(cena.itens(&tudo.achados), [cena.gato_escrito, cena.foto]);
-    assert_eq!(cena.itens(&tudo.menos_parecidos), [cena.praia]);
-    assert_eq!(tudo.achados[0].semelhanca, None);
-    assert_eq!(tudo.achados[1].semelhanca, Some(0.8));
-    let texto = cena.procurar("gato", Modo::Texto);
-    assert_eq!(cena.itens(&texto.achados), [cena.gato_escrito]);
-    let significado = cena.procurar("gato", Modo::Significado);
+fn meaning_finds_what_the_name_does_not_say_without_repeating_what_it_did() {
+    let scene = Scene::new();
+    let everything = scene.search("gato", SearchMode::Everything);
     assert_eq!(
-        cena.itens(&significado.achados),
-        [cena.gato_escrito, cena.foto]
+        scene.items(&everything.matches),
+        [scene.named_cat, scene.photo]
     );
-    assert_eq!(significado.achados[0].semelhanca, Some(0.9));
+    assert_eq!(scene.items(&everything.less_similar), [scene.beach]);
+    assert_eq!(everything.matches[0].similarity, None);
+    assert_eq!(everything.matches[1].similarity, Some(0.8));
+    let text = scene.search("gato", SearchMode::Text);
+    assert_eq!(scene.items(&text.matches), [scene.named_cat]);
+    let meaning = scene.search("gato", SearchMode::Meaning);
+    assert_eq!(
+        scene.items(&meaning.matches),
+        [scene.named_cat, scene.photo]
+    );
+    assert_eq!(meaning.matches[0].similarity, Some(0.9));
 }
 
 #[test]
-fn o_que_nao_existe_na_biblioteca_nao_finge_ter_sido_achado() {
-    let cena = Cena::nova();
-    for item in [cena.gato_escrito, cena.foto, cena.praia, cena.nota] {
-        cena.indice.diz(item, 0.12);
+fn what_is_not_in_the_library_is_not_passed_off_as_found() {
+    let scene = Scene::new();
+    for item in [scene.named_cat, scene.photo, scene.beach, scene.note] {
+        scene.index.set_similarity(item, 0.12);
     }
-    let resultado = cena.procurar("foguete", Modo::Tudo);
-    assert!(resultado.achados.is_empty() && resultado.menos_parecidos.is_empty());
+    let results = scene.search("foguete", SearchMode::Everything);
+    assert!(results.matches.is_empty() && results.less_similar.is_empty());
 }
 
 #[test]
-fn filtros_e_lixeira_valem_tambem_para_o_significado() {
-    let mut cena = Cena::nova();
-    cena.biblioteca.add_tags(&[cena.foto], &["casa"]).unwrap();
-    let com_filtro = cena.procurar("gato tag:casa", Modo::Tudo);
-    assert_eq!(cena.itens(&com_filtro.achados), [cena.foto]);
-    assert!(com_filtro.menos_parecidos.is_empty());
-    let sem = cena.procurar("gato -tag:casa", Modo::Tudo);
-    assert_eq!(cena.itens(&sem.achados), [cena.gato_escrito]);
-    cena.biblioteca.move_to_trash(&[cena.foto]).unwrap();
-    let depois = cena.procurar("gato", Modo::Significado);
-    assert_eq!(cena.itens(&depois.achados), [cena.gato_escrito]);
+fn filters_and_trash_also_apply_to_meaning_search() {
+    let mut scene = Scene::new();
+    scene.library.add_tags(&[scene.photo], &["casa"]).unwrap();
+    let filtered = scene.search("gato tag:casa", SearchMode::Everything);
+    assert_eq!(scene.items(&filtered.matches), [scene.photo]);
+    assert!(filtered.less_similar.is_empty());
+    let without = scene.search("gato -tag:casa", SearchMode::Everything);
+    assert_eq!(scene.items(&without.matches), [scene.named_cat]);
+    scene.library.move_to_trash(&[scene.photo]).unwrap();
+    let after = scene.search("gato", SearchMode::Meaning);
+    assert_eq!(scene.items(&after.matches), [scene.named_cat]);
 }
 
 #[test]
-fn sem_o_modelo_texto_e_filtros_continuam_e_a_falta_e_dita() {
-    let mut cena = Cena::nova();
-    cena.indice.sem_modelo = true;
-    for modo in [Modo::Tudo, Modo::Significado] {
-        let resultado = cena.procurar("gato", modo);
-        assert_eq!(cena.itens(&resultado.achados), [cena.gato_escrito]);
-        assert!(matches!(resultado.sem_significado, Some(Falta::SemModelo)));
+fn without_the_model_text_and_filters_still_work_and_the_absence_is_reported() {
+    let mut scene = Scene::new();
+    scene.index.model_missing = true;
+    for mode in [SearchMode::Everything, SearchMode::Meaning] {
+        let results = scene.search("gato", mode);
+        assert_eq!(scene.items(&results.matches), [scene.named_cat]);
+        assert!(matches!(
+            results.semantic_unavailable,
+            Some(Unavailable::ModelMissing)
+        ));
     }
-    for escrito in ["gato", "tipo:imagem", ""] {
+    for query in ["gato", "tipo:imagem", ""] {
         assert!(
-            cena.procurar(escrito, Modo::Texto)
-                .sem_significado
+            scene
+                .search(query, SearchMode::Text)
+                .semantic_unavailable
                 .is_none()
         );
     }
-    assert_eq!(cena.procurar("tipo:imagem", Modo::Tudo).achados.len(), 3);
-}
-
-#[test]
-fn parecidos_nao_traz_o_proprio_item() {
-    let cena = Cena::nova();
-    let resultado = parecidos(&cena.leitor(), &cena.indice, cena.foto, &PESQUISA).unwrap();
-    assert_eq!(cena.itens(&resultado.achados), [cena.gato_escrito]);
-    assert_eq!(cena.itens(&resultado.menos_parecidos), [cena.praia]);
-}
-
-#[test]
-fn a_explicacao_diz_de_onde_veio() {
-    let mut cena = Cena::nova();
-    cena.biblioteca
-        .add_tags(&[cena.praia], &["Gatos do mar"])
-        .unwrap();
-    cena.biblioteca.set_note(cena.nota, "para o gato").unwrap();
-    let escrito = ler("GATO", &[]).unwrap();
-    let motivo = |item| porque(&cena.leitor().details(item).unwrap(), &escrito);
-    assert_eq!(motivo(cena.gato_escrito), Motivo::Nome);
-    assert_eq!(motivo(cena.praia), Motivo::Etiqueta("Gatos do mar".into()));
-    assert_eq!(motivo(cena.nota), Motivo::Nota);
-    assert_eq!(motivo(cena.foto), Motivo::Conteudo);
-}
-
-#[test]
-fn a_palavra_que_so_esta_na_anotacao_traz_a_foto_e_explica_por_que() {
-    let mut cena = Cena::nova();
-    let canto = Spot::new(0.9, 0.1).unwrap();
-    cena.biblioteca
-        .create_annotation(cena.foto, canto, "Aqui aparece a gralha")
-        .unwrap();
-    let achados = cena.procurar("gralha", Modo::Texto).achados;
-    assert_eq!(cena.itens(&achados), [cena.foto]);
-    let ficha = cena.leitor().details(cena.foto).unwrap();
-    let escrito = ler("GRALHA", &[]).unwrap();
-    assert_eq!(porque(&ficha, &escrito), Motivo::Anotacao);
-}
-
-#[test]
-fn indice_fica_em_dia_lendo_so_o_que_mudou() {
-    let mut cena = Cena::nova();
-    let em_dia = |cena: &Cena, desde| {
-        cena.indice.enviados.set(0);
-        let ate = por_em_dia(&cena.leitor(), &cena.indice, desde).unwrap();
-        (ate, cena.indice.enviados.get())
-    };
-    let (ate, enviados) = em_dia(&cena, None);
-    assert_eq!(enviados, 4);
-    assert_eq!(em_dia(&cena, None), (ate, 0));
-    assert_eq!(em_dia(&cena, Some(ate)), (ate, 0));
-    cena.biblioteca.rename(cena.foto, "gata.png").unwrap();
-    let (ate, enviados) = em_dia(&cena, Some(ate));
-    assert_eq!(enviados, 0);
-    cena.biblioteca
-        .rename(cena.nota, "Bolo de fubá.txt")
-        .unwrap();
-    let (ate, enviados) = em_dia(&cena, Some(ate));
-    assert_eq!(enviados, 1);
     assert_eq!(
-        cena.indice.lidos.borrow()[&cena.nota.bytes()],
-        [Leitura::Texto {
-            titulo: "Bolo de fubá".into(),
-            texto: String::new(),
-            arquivo: Some(cena.leitor().original_path(cena.nota).unwrap()),
+        scene
+            .search("tipo:imagem", SearchMode::Everything)
+            .matches
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn similar_does_not_return_the_item_itself() {
+    let scene = Scene::new();
+    let results = similar(&scene.reader(), &scene.index, scene.photo, &OPTIONS).unwrap();
+    assert_eq!(scene.items(&results.matches), [scene.named_cat]);
+    assert_eq!(scene.items(&results.less_similar), [scene.beach]);
+}
+
+#[test]
+fn the_explanation_says_where_the_match_came_from() {
+    let mut scene = Scene::new();
+    scene
+        .library
+        .add_tags(&[scene.beach], &["Gatos do mar"])
+        .unwrap();
+    scene.library.set_note(scene.note, "para o gato").unwrap();
+    let query = parse("GATO", &[]).unwrap();
+    let reason = |item| match_reason(&scene.reader().details(item).unwrap(), &query);
+    assert_eq!(reason(scene.named_cat), MatchReason::Name);
+    assert_eq!(reason(scene.beach), MatchReason::Tag("Gatos do mar".into()));
+    assert_eq!(reason(scene.note), MatchReason::Note);
+    assert_eq!(reason(scene.photo), MatchReason::Content);
+}
+
+#[test]
+fn a_word_found_only_in_the_annotation_brings_up_the_photo_and_explains_why() {
+    let mut scene = Scene::new();
+    let corner = Spot::new(0.9, 0.1).unwrap();
+    scene
+        .library
+        .create_annotation(scene.photo, corner, "Aqui aparece a gralha")
+        .unwrap();
+    let matches = scene.search("gralha", SearchMode::Text).matches;
+    assert_eq!(scene.items(&matches), [scene.photo]);
+    let details = scene.reader().details(scene.photo).unwrap();
+    let query = parse("GRALHA", &[]).unwrap();
+    assert_eq!(match_reason(&details, &query), MatchReason::Annotation);
+}
+
+#[test]
+fn the_index_stays_up_to_date_reading_only_what_changed() {
+    let mut scene = Scene::new();
+    let sync = |scene: &Scene, since| {
+        scene.index.sent.set(0);
+        let until = bring_up_to_date(&scene.reader(), &scene.index, since).unwrap();
+        (until, scene.index.sent.get())
+    };
+    let (until, sent) = sync(&scene, None);
+    assert_eq!(sent, 4);
+    assert_eq!(sync(&scene, None), (until, 0));
+    assert_eq!(sync(&scene, Some(until)), (until, 0));
+    scene.library.rename(scene.photo, "gata.png").unwrap();
+    let (until, sent) = sync(&scene, Some(until));
+    assert_eq!(sent, 0);
+    scene
+        .library
+        .rename(scene.note, "Bolo de fubá.txt")
+        .unwrap();
+    let (until, sent) = sync(&scene, Some(until));
+    assert_eq!(sent, 1);
+    assert_eq!(
+        scene.index.read.borrow()[&scene.note.bytes()],
+        [Reading::Text {
+            title: "Bolo de fubá".into(),
+            text: String::new(),
+            file: Some(scene.reader().original_path(scene.note).unwrap()),
         }]
     );
-    let nova = cena.raiz.path().join("nova.png");
+    let replacement = scene.root.path().join("nova.png");
     RgbImage::from_pixel(8, 8, Rgb([1, 2, 3]))
-        .save(&nova)
+        .save(&replacement)
         .unwrap();
-    let nova = Library::prepare(cena.biblioteca.folder(), &nova).unwrap();
-    cena.biblioteca.replace_content(cena.foto, &nova).unwrap();
-    let (ate, enviados) = em_dia(&cena, Some(ate));
-    assert_eq!(enviados, 1);
-    cena.biblioteca.move_to_trash(&[cena.praia]).unwrap();
-    let (ate, enviados) = em_dia(&cena, Some(ate));
-    assert_eq!((enviados, cena.indice.lidos.borrow().len()), (0, 4));
-    cena.biblioteca.empty_trash(Duration::ZERO).unwrap();
-    let (_, enviados) = em_dia(&cena, Some(ate));
-    assert_eq!((enviados, cena.indice.lidos.borrow().len()), (0, 3));
+    let replacement = Library::prepare(scene.library.folder(), &replacement).unwrap();
+    scene
+        .library
+        .replace_content(scene.photo, &replacement)
+        .unwrap();
+    let (until, sent) = sync(&scene, Some(until));
+    assert_eq!(sent, 1);
+    scene.library.move_to_trash(&[scene.beach]).unwrap();
+    let (until, sent) = sync(&scene, Some(until));
+    assert_eq!((sent, scene.index.read.borrow().len()), (0, 4));
+    scene.library.empty_trash(Duration::ZERO).unwrap();
+    let (_, sent) = sync(&scene, Some(until));
+    assert_eq!((sent, scene.index.read.borrow().len()), (0, 3));
 }
 
 #[test]
-fn etiqueta_em_foto_manda_so_a_descricao_e_tirar_a_etiqueta_a_esquece() {
-    let mut cena = Cena::nova();
-    let ate = por_em_dia(&cena.leitor(), &cena.indice, None).unwrap();
-    let foto = cena.foto.bytes();
-    let partes = |cena: &Cena| cena.indice.lidos.borrow()[&foto].clone();
-    assert!(matches!(partes(&cena)[..], [Leitura::Imagem(_)]));
-    cena.indice.enviados.set(0);
-    cena.biblioteca
-        .add_tags(&[cena.foto], &["bicho de estimação"])
+fn a_tag_on_a_photo_sends_only_the_description_and_removing_the_tag_forgets_it() {
+    let mut scene = Scene::new();
+    let until = bring_up_to_date(&scene.reader(), &scene.index, None).unwrap();
+    let photo = scene.photo.bytes();
+    let parts = |scene: &Scene| scene.index.read.borrow()[&photo].clone();
+    assert!(matches!(parts(&scene)[..], [Reading::Image(_)]));
+    scene.index.sent.set(0);
+    scene
+        .library
+        .add_tags(&[scene.photo], &["bicho de estimação"])
         .unwrap();
-    let ate = por_em_dia(&cena.leitor(), &cena.indice, Some(ate)).unwrap();
-    assert_eq!(cena.indice.enviados.get(), 1);
+    let until = bring_up_to_date(&scene.reader(), &scene.index, Some(until)).unwrap();
+    assert_eq!(scene.index.sent.get(), 1);
     assert_eq!(
-        partes(&cena)[1],
-        Leitura::Texto {
-            titulo: "DSC_0042".into(),
-            texto: "bicho de estimação".into(),
-            arquivo: None,
+        parts(&scene)[1],
+        Reading::Text {
+            title: "DSC_0042".into(),
+            text: "bicho de estimação".into(),
+            file: None,
         }
     );
-    cena.biblioteca
-        .remove_tag(&[cena.foto], "bicho de estimação")
+    scene
+        .library
+        .remove_tag(&[scene.photo], "bicho de estimação")
         .unwrap();
-    por_em_dia(&cena.leitor(), &cena.indice, Some(ate)).unwrap();
-    assert!(matches!(partes(&cena)[..], [Leitura::Imagem(_)]));
+    bring_up_to_date(&scene.reader(), &scene.index, Some(until)).unwrap();
+    assert!(matches!(parts(&scene)[..], [Reading::Image(_)]));
 }
