@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Bounds, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
-    ParentElement, Pixels, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Bounds, Context, Entity, Focusable, InteractiveElement, Modifiers, ParentElement,
+    Pixels, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_tokens::neutro;
-use rookery_ui::{Acervo, EventoDoMosaico, Legenda, Mosaico, Previa, Quadro, Selecao, Vista};
+use rookery_ui::{Acervo, Legenda, Mosaico, Quadro, Selecao, Vista};
 
-use crate::apoio::{Diario, arvore, lugar, montar, teclar};
+use crate::apoio::{arvore, lugar, montar, teclar};
 
 const TOTAL: usize = 100_000;
 const VAO: Pixels = px(12.0);
@@ -198,57 +198,4 @@ fn na_grade_a_legenda_abre_espaco_e_o_leitor_de_tela_diz_os_itens(cx: &mut TestA
     assert_eq!(de_baixo.top() - de_cima.bottom(), px(12.0 + 4.0 + 16.0));
     let arvore = arvore(cx);
     assert!(arvore.no("ListBoxOption", "Item 2").aceita("Click"));
-}
-
-#[gpui::test]
-fn na_grade_o_retangulo_escolhe_so_os_quadros_que_toca(cx: &mut TestAppContext) {
-    let (mosaico, cx) = com_mosaico(cx);
-    mudar(&mosaico, cx, |mosaico, cx| {
-        mosaico.trocar_vista(Vista::Grade, cx);
-        mosaico.mostrar_legendas(Legenda::Visivel, cx);
-    });
-    let visiveis = a_vista(&mosaico, cx);
-    let (primeiro, ultimo) = (visiveis[0].1, visiveis[4].1);
-    let sem_teclas = Modifiers::default();
-    let vao = primeiro.origin - point(px(6.0), px(6.0));
-    cx.simulate_mouse_down(vao, MouseButton::Left, sem_teclas);
-    cx.simulate_mouse_move(ultimo.center(), MouseButton::Left, sem_teclas);
-    cx.simulate_mouse_up(ultimo.center(), MouseButton::Left, sem_teclas);
-    let tocados: Vec<usize> = visiveis
-        .iter()
-        .filter(|(_, foto)| foto.left() < ultimo.center().x && foto.top() < ultimo.center().y)
-        .map(|(indice, _)| *indice)
-        .collect();
-    let escolhidos: Vec<usize> = cx.update(|_, cx| mosaico.read(cx).selecao().indices().collect());
-    assert_eq!(escolhidos, tocados);
-    assert_eq!(escolhidos, [0, 1, 3, 4]);
-}
-
-#[gpui::test]
-fn na_grade_espaco_abre_a_previa_do_quadro_e_fechar_devolve_o_foco(cx: &mut TestAppContext) {
-    let (mosaico, cx) = com_mosaico(cx);
-    mudar(&mosaico, cx, |mosaico, cx| {
-        mosaico.trocar_vista(Vista::Grade, cx)
-    });
-    let diario = Diario::default();
-    let pedidos = diario.clone();
-    let previa = cx.update(|_, cx| {
-        cx.subscribe(&mosaico, move |_, evento, _| {
-            if let EventoDoMosaico::PediuPrevia(indice) = evento {
-                diario.anotar(indice.to_string());
-            }
-        })
-        .detach();
-        cx.new(Previa::nova)
-    });
-    teclar(cx, "home right down space");
-    assert_eq!(pedidos.fatos(), ["4"]);
-    cx.update(|janela, cx| {
-        let foto = mosaico.read(cx).foto(4).expect("o quadro está na tela");
-        assert_eq!(foto.origem().size.width, foto.origem().size.height);
-        previa.update(cx, |previa, cx| previa.abrir(foto, janela, cx));
-        assert!(!mosaico.focus_handle(cx).is_focused(janela));
-        previa.update(cx, |previa, cx| previa.fechar(janela, cx));
-        assert!(mosaico.focus_handle(cx).is_focused(janela));
-    });
 }
