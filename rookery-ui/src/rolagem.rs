@@ -18,6 +18,7 @@ use crate::peca::parte;
 const PARADA: f32 = 4.0;
 const COM_O_MOUSE: f32 = 8.0;
 const FOLGA: f32 = espaco::E2;
+pub(crate) const LARGURA: f32 = COM_O_MOUSE + 2.0 * FOLGA;
 const MENOR_PEGADOR: f32 = 24.0;
 const SOME_DEPOIS: Duration = Duration::from_millis(1000);
 
@@ -291,7 +292,7 @@ impl RenderOnce for BarraDeRolagem {
             .top_0()
             .right_0()
             .bottom_0()
-            .w(px(COM_O_MOUSE + 2.0 * FOLGA))
+            .w(px(LARGURA))
             .child(desenho.size_full());
         if self.muda || rolagem.sobra() < 1.0 {
             return peca;

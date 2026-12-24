@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Action, AnyElement, App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, KeyBinding, KeyUpEvent, MouseButton, ParentElement,
-    Pixels, Point, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Action, App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyBinding, KeyUpEvent, MouseButton, ParentElement, Pixels,
+    Point, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
     Subscription, Window, div, point, px,
 };
 use rookery_tokens::{altura, espaco, traco};
@@ -399,7 +399,10 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
         lista.desdobra.acompanhar(lista.opcoes.len(), janela, cx);
         let linhas: Vec<_> = lista
             .a_vista(visivel)
-            .map(|indice| self.linha(lista, indice, cx))
+            .map(|indice| {
+                let linha = self.linha(lista, indice, cx);
+                linha.pr(respiro(lista.opcoes.len(), visivel))
+            })
             .collect();
         let folha = div()
             .relative()
@@ -419,12 +422,15 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
             )
     }
 
-    fn linha(&self, lista: &Lista<C>, indice: usize, cx: &Context<Self>) -> AnyElement {
+    fn linha(&self, lista: &Lista<C>, indice: usize, cx: &Context<Self>) -> Stateful<Div> {
         let opcao = &lista.opcoes[indice];
         let pintada = match &self.destaque {
             Destaque::Em(chave) => Some(chave),
             Destaque::Nenhum | Destaque::SaiuDaLista => self.sob_o_mouse.as_ref(),
         };
+        let pintada = pintada == Some(&opcao.chave);
+        let tons = cx.tema().texto;
+        let cor_do_numero = if pintada { tons.medio } else { tons.fraco };
         let conteudo = div()
             .flex()
             .flex_1()
@@ -441,44 +447,39 @@ impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
             .children(opcao.numero.map(|numero| {
                 div()
                     .flex_none()
-                    .text_color(tinta(cx.tema().texto.fraco))
+                    .text_color(tinta(cor_do_numero))
                     .child(numero.to_string())
             }));
         let [andar, sair, apertar, soltar] = [(); 4].map(|()| opcao.chave.clone());
-        linha_muda(
-            ("sugestao", indice),
-            Estado::from(pintada == Some(&opcao.chave)),
-            cx,
-        )
-        .absolute()
-        .top(topo_da(indice))
-        .left_0()
-        .right_0()
-        .child(surgir(
-            conteudo,
-            lista.desdobra.chegada_da_linha(indice, agora(cx)),
-        ))
-        .on_mouse_move(cx.listener(move |peca, _, _, cx| {
-            peca.passar_o_mouse(Some(&andar), cx);
-        }))
-        .on_hover(cx.listener(move |peca, entrou, _, cx| {
-            if !entrou && peca.sob_o_mouse.as_ref() == Some(&sair) {
-                peca.passar_o_mouse(None, cx);
-            }
-        }))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |peca, _, _, _| peca.apertada = Some(apertar.clone())),
-        )
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(move |peca, _, _, cx| {
-                if peca.apertada.take() == Some(soltar.clone()) {
-                    peca.escolher(&soltar, cx);
+        linha_muda(("sugestao", indice), Estado::from(pintada), cx)
+            .absolute()
+            .top(topo_da(indice))
+            .left_0()
+            .right_0()
+            .child(surgir(
+                conteudo,
+                lista.desdobra.chegada_da_linha(indice, agora(cx)),
+            ))
+            .on_mouse_move(cx.listener(move |peca, _, _, cx| {
+                peca.passar_o_mouse(Some(&andar), cx);
+            }))
+            .on_hover(cx.listener(move |peca, entrou, _, cx| {
+                if !entrou && peca.sob_o_mouse.as_ref() == Some(&sair) {
+                    peca.passar_o_mouse(None, cx);
                 }
-            }),
-        )
-        .into_any_element()
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |peca, _, _, _| peca.apertada = Some(apertar.clone())),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |peca, _, _, cx| {
+                    if peca.apertada.take() == Some(soltar.clone()) {
+                        peca.escolher(&soltar, cx);
+                    }
+                }),
+            )
     }
 
     fn passar_o_mouse(&mut self, por_cima_de: Option<&C>, cx: &mut Context<Self>) {
@@ -522,6 +523,11 @@ fn quantas(total: usize) -> SharedString {
     }
 }
 
+fn respiro(total: usize, visivel: Pixels) -> Pixels {
+    let rola = topo_da(total) > visivel;
+    px(if rola { espaco::E16 } else { espaco::E8 })
+}
+
 fn topo_da(indice: usize) -> Pixels {
     px(altura::CONTROLE) * indice as f32
 }
@@ -550,6 +556,7 @@ mod testes {
     use rookery_tokens::{Marca, Modo};
 
     use super::*;
+    use crate::rolagem;
 
     type Assunto = Entity<CampoComSugestoes<usize>>;
 
@@ -585,6 +592,13 @@ mod testes {
         compor(cx);
         cx.update(|janela, cx| editor.update(cx, |editor, cx| editor.unmark_text(janela, cx)));
         assert_eq!(avisado(cx), (3, "pã~".to_owned()));
+    }
+
+    #[test]
+    fn o_numero_so_se_afasta_quando_ha_barra_de_rolagem() {
+        let visivel = topo_da(LINHAS_A_VISTA);
+        assert_eq!(respiro(LINHAS_A_VISTA, visivel), px(espaco::E8));
+        assert!(respiro(LINHAS_A_VISTA + 1, visivel) > px(rolagem::LARGURA));
     }
 
     #[gpui::test]

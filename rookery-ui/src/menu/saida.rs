@@ -9,7 +9,7 @@ use gpui::{
 };
 use rookery_tokens::{Cor, espaco, raio};
 
-use super::{Entrada, Menu, lugar_da_linha};
+use super::{Entrada, Menu, lugar_da_linha, tom_do_destaque};
 use crate::aparencia::ComTema;
 use crate::camada::{Camada, Posicao, suspender};
 use crate::desdobra::{Desdobra, Desmanche, Folha};
@@ -155,7 +155,7 @@ fn linha_que_sai(
             .when(!item.uso.livre(), |linha| linha.opacity(medida::DESATIVADO))
             .children(
                 (destaque == Estado::Ativo)
-                    .then(|| cor_lisa(tema.fundo.controle, raio::CONTROLE, recorte)),
+                    .then(|| cor_lisa(tom_do_destaque(cx), raio::CONTROLE, recorte)),
             )
             .child(surgir(Menu::conteudo(item, destaque, recorte, cx), chegada)),
     }

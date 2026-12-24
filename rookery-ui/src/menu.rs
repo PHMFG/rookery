@@ -10,7 +10,7 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{Cor, altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::camada::{Camada, Posicao, suspender};
@@ -747,6 +747,10 @@ fn lugar_da_linha(cx: &App) -> Div {
         .text_color(tinta(cx.tema().texto.forte))
 }
 
+fn tom_do_destaque(cx: &App) -> Cor {
+    cx.tema().fundo.controle_hover
+}
+
 pub(crate) fn linha_muda(
     id: impl Into<gpui::ElementId>,
     destaque: Estado,
@@ -758,8 +762,8 @@ pub(crate) fn linha_muda(
         raio::CONTROLE,
         Tons {
             repouso: None,
-            hover: Some(tema.fundo.controle),
-            bicada: Some(tema.fundo.controle_hover),
+            hover: Some(tom_do_destaque(cx)),
+            bicada: Some(tema.fundo.controle),
         },
     );
     lugar_da_linha(cx)
@@ -850,5 +854,27 @@ impl RenderOnce for ComMenu {
             .flex_none()
             .child(self.gatilho)
             .child(self.menu)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use gpui::TestAppContext;
+    use rookery_tokens::{Marca, Modo};
+
+    use super::*;
+
+    #[gpui::test]
+    fn o_destaque_se_ve_e_o_texto_se_le_nos_dois_modos(cx: &mut TestAppContext) {
+        for modo in [Modo::Claro, Modo::Escuro] {
+            cx.update(|cx| {
+                crate::iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+                let (tema, tom) = (cx.tema(), tom_do_destaque(cx));
+                assert!(tom.contraste(tema.fundo.flutuante) > 1.25);
+                for texto in [tema.texto.forte, tema.texto.medio, tema.sinal.erro] {
+                    assert!(texto.contraste(tom) >= 4.5);
+                }
+            });
+        }
     }
 }
