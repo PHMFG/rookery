@@ -447,6 +447,7 @@ fn toda_peca_interativa_tem_papel_nome_e_parada_de_teclado() {
 
 const NAO_SAO_PECAS: &[&str] = &[
     "Acervo",
+    "Aspecto",
     "Aviso",
     "Carga",
     "Chave",

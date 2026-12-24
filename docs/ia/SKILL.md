@@ -110,7 +110,9 @@ use gpui::{
     WindowOptions, div,
 };
 use rookery::tokens::{Marca, Modo};
-use rookery::ui::{Chao, Icone, Palco, Vazio, iniciar};
+use rookery::ui::{
+    Aspecto, Chao, Icone, Palco, Vazio, acompanhar_sistema, iniciar, trocar_aspecto,
+};
 
 struct Tela;
 
@@ -132,7 +134,9 @@ impl Render for Tela {
 
 pub fn abrir(cx: &mut App) {
     iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    trocar_aspecto(cx, Aspecto::DoSistema);
     let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
+        acompanhar_sistema(janela, cx);
         let tela = cx.new(|_| Tela);
         cx.new(|cx| Palco::novo(tela, janela, cx))
     });

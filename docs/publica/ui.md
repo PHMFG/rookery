@@ -19,6 +19,62 @@ fn abrir(cx: &mut App) {
 }
 ```
 
+# Claro e escuro
+
+`iniciar` recebe um modo fixo. Para seguir o macOS, escolha `Aspecto::DoSistema` antes de abrir a janela e chame `acompanhar_sistema` em cada janela que o app abrir:
+
+```no_run
+use gpui::{App, AppContext, Context, IntoElement, Render, Window, WindowOptions};
+use rookery_tokens::{Marca, Modo};
+use rookery_ui::{
+    Aspecto, Palco, Segmentado, acompanhar_sistema, iniciar, trocar_aspecto,
+};
+
+const ASPECTOS: [(&str, Aspecto); 3] = [
+    ("Automático", Aspecto::DoSistema),
+    ("Claro", Aspecto::Claro),
+    ("Escuro", Aspecto::Escuro),
+];
+
+struct Tela {
+    aspecto: usize,
+}
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let escolher = cx.processor(|tela: &mut Self, escolhido: usize, _, cx| {
+            tela.aspecto = escolhido;
+            trocar_aspecto(cx, ASPECTOS[escolhido].1);
+            cx.notify();
+        });
+        ASPECTOS
+            .into_iter()
+            .fold(Segmentado::novo("tema", "Tema", self.aspecto), |tema, (nome, _)| {
+                tema.opcao(nome)
+            })
+            .ao_escolher(escolher)
+    }
+}
+
+fn abrir(aspecto: usize, cx: &mut App) {
+    iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+    trocar_aspecto(cx, ASPECTOS[aspecto].1);
+    cx.open_window(WindowOptions::default(), move |janela, cx| {
+        acompanhar_sistema(janela, cx);
+        let tela = cx.new(|_| Tela { aspecto });
+        cx.new(|cx| Palco::novo(tela, janela, cx))
+    })
+    .detach();
+}
+```
+
+- **Sem piscar:** `trocar_aspecto` antes de `open_window` faz a janela já nascer no modo certo.
+- **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Palco`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
+- **Escolha da pessoa:** `Aspecto::Claro` e `Aspecto::Escuro` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `trocar_aspecto`, `trocar_modo` faz o mesmo com um `Modo`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
+- **Sem `acompanhar_sistema`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
+- **O que é do macOS:** depois de `trocar_aspecto`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
+- **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `trocar_modo`, ele continua funcionando. Para passar para o `Aspecto`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `trocar_modo` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
+
 # Dois jeitos de usar
 
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.

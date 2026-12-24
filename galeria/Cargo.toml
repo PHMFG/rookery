@@ -30,3 +30,7 @@ tempfile.workspace = true
 [[test]]
 name = "retratos"
 harness = false
+
+[[test]]
+name = "tema"
+harness = false
