@@ -5,94 +5,94 @@ use std::path::PathBuf;
 use semver::Version;
 
 #[derive(Debug)]
-pub enum Erro {
-    EnderecoInvalido(String),
-    VersaoInvalida(String),
-    ChaveInvalida,
-    ForaDeUmApp,
-    PastaProvisoria,
-    AppMudouDeLugar,
-    EmAndamento,
-    Cancelada,
-    SemResposta(String),
-    Recusado {
-        codigo: u16,
+pub enum Error {
+    InvalidUrl(String),
+    InvalidVersion(String),
+    InvalidKey,
+    NotInsideApp,
+    TempFolder,
+    AppMoved,
+    AlreadyRunning,
+    Canceled,
+    NoResponse(String),
+    Rejected {
+        code: u16,
     },
-    RespostaGrande {
-        limite: u64,
+    ResponseTooLarge {
+        limit: u64,
     },
-    AnuncioIlegivel(String),
-    AssinaturaInvalida,
-    VersaoDiferente {
-        esperada: Version,
-        recebida: Version,
+    UnreadableManifest(String),
+    InvalidSignature,
+    VersionMismatch {
+        expected: Version,
+        received: Version,
     },
-    DownloadCortado {
-        recebidos: u64,
-        esperados: u64,
+    DownloadCutShort {
+        received: u64,
+        expected: u64,
     },
-    PacoteAdulterado,
-    PacoteInvalido(String),
-    OutroApp {
-        esperado: String,
-        recebido: String,
+    TamperedPackage,
+    InvalidPackage(String),
+    DifferentApp {
+        expected: String,
+        received: String,
     },
-    OutroDesenvolvedor(String),
-    SeloQuebrado(String),
-    DiscoSemTroca,
-    NaoReabriu(Box<Erro>),
-    Programa {
-        nome: &'static str,
-        causa: String,
+    DifferentDeveloper(String),
+    BrokenSeal(String),
+    DiskWithoutSwap,
+    DidNotReopen(Box<Error>),
+    Program {
+        name: &'static str,
+        cause: String,
     },
-    Arquivo {
-        caminho: PathBuf,
-        causa: io::Error,
+    File {
+        path: PathBuf,
+        cause: io::Error,
     },
 }
 
-impl Erro {
-    pub(crate) fn arquivo(caminho: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
-        let caminho = caminho.into();
-        move |causa| Self::Arquivo { caminho, causa }
+impl Error {
+    pub(crate) fn file(path: impl Into<PathBuf>) -> impl FnOnce(io::Error) -> Self {
+        let path = path.into();
+        move |cause| Self::File { path, cause }
     }
 
-    pub fn o_que_fazer(&self) -> &'static str {
+    pub fn next_step(&self) -> &'static str {
         match self {
-            Self::EnderecoInvalido(_) | Self::VersaoInvalida(_) | Self::ChaveInvalida => {
+            Self::InvalidUrl(_) | Self::InvalidVersion(_) | Self::InvalidKey => {
                 "Baixe o app de novo na página dele."
             }
-            Self::ForaDeUmApp => "Abra o app pelo ícone e tente de novo.",
-            Self::PastaProvisoria => {
-                "Feche o app, arraste-o para a pasta Aplicativos e abra de novo."
-            }
-            Self::AppMudouDeLugar | Self::NaoReabriu(_) => "Feche o app e abra de novo.",
-            Self::EmAndamento => "Espere a outra janela terminar.",
-            Self::Cancelada => "Nada mudou. Atualize quando quiser.",
-            Self::SemResposta(_) | Self::DownloadCortado { .. } => {
+            Self::NotInsideApp => "Abra o app pelo ícone e tente de novo.",
+            Self::TempFolder => "Feche o app, arraste-o para a pasta Aplicativos e abra de novo.",
+            Self::AppMoved | Self::DidNotReopen(_) => "Feche o app e abra de novo.",
+            Self::AlreadyRunning => "Espere a outra janela terminar.",
+            Self::Canceled => "Nada mudou. Atualize quando quiser.",
+            Self::NoResponse(_) | Self::DownloadCutShort { .. } => {
                 "Nada mudou. Confira a internet e tente de novo."
             }
-            Self::Recusado { .. }
-            | Self::RespostaGrande { .. }
-            | Self::AnuncioIlegivel(_)
-            | Self::Programa { .. } => "Nada mudou. Tente de novo mais tarde.",
-            Self::AssinaturaInvalida
-            | Self::VersaoDiferente { .. }
-            | Self::PacoteAdulterado
-            | Self::PacoteInvalido(_)
-            | Self::OutroApp { .. }
-            | Self::OutroDesenvolvedor(_)
-            | Self::SeloQuebrado(_) => {
+            Self::Rejected { .. }
+            | Self::ResponseTooLarge { .. }
+            | Self::UnreadableManifest(_)
+            | Self::Program { .. } => "Nada mudou. Tente de novo mais tarde.",
+            Self::InvalidSignature
+            | Self::VersionMismatch { .. }
+            | Self::TamperedPackage
+            | Self::InvalidPackage(_)
+            | Self::DifferentApp { .. }
+            | Self::DifferentDeveloper(_)
+            | Self::BrokenSeal(_) => {
                 "Nada mudou, e o arquivo não foi instalado. Tente de novo mais tarde e, se continuar, avise quem faz o app."
             }
-            Self::DiscoSemTroca => "Mova o app para a pasta Aplicativos deste Mac e tente de novo.",
-            Self::Arquivo { causa, .. } => saida_do_disco(causa.kind()),
+            Self::DiskWithoutSwap => {
+                "Mova o app para a pasta Aplicativos deste Mac e tente de novo."
+            }
+            Self::File { cause, .. } => disk_next_step(cause.kind()),
         }
     }
 }
 
-fn saida_do_disco(motivo: ErrorKind) -> &'static str {
-    match motivo {
+fn disk_next_step(kind: ErrorKind) -> &'static str {
+    match kind {
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
             "Mova o app para uma pasta que você possa mudar, ou peça a quem administra este Mac."
         }
@@ -103,84 +103,81 @@ fn saida_do_disco(motivo: ErrorKind) -> &'static str {
     }
 }
 
-impl fmt::Display for Erro {
+impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EnderecoInvalido(texto) => {
-                write!(f, "o endereço de atualização não serve: {texto}")
+            Self::InvalidUrl(text) => {
+                write!(f, "o endereço de atualização não serve: {text}")
             }
-            Self::VersaoInvalida(texto) => {
-                write!(f, "a versão não está no formato 1.2.3: {texto}")
+            Self::InvalidVersion(text) => {
+                write!(f, "a versão não está no formato 1.2.3: {text}")
             }
-            Self::ChaveInvalida => write!(f, "a chave pública de atualização não serve"),
-            Self::ForaDeUmApp => write!(f, "este programa não está dentro de um .app"),
-            Self::PastaProvisoria => write!(
+            Self::InvalidKey => write!(f, "a chave pública de atualização não serve"),
+            Self::NotInsideApp => write!(f, "este programa não está dentro de um .app"),
+            Self::TempFolder => write!(
                 f,
                 "o macOS abriu o app em uma pasta provisória, onde ele não pode ser trocado"
             ),
-            Self::AppMudouDeLugar => write!(f, "o app mudou de lugar depois de aberto"),
-            Self::EmAndamento => write!(f, "já existe uma atualização em andamento"),
-            Self::Cancelada => write!(f, "a atualização foi cancelada"),
-            Self::SemResposta(causa) => {
-                write!(f, "o servidor de atualização não respondeu: {causa}")
+            Self::AppMoved => write!(f, "o app mudou de lugar depois de aberto"),
+            Self::AlreadyRunning => write!(f, "já existe uma atualização em andamento"),
+            Self::Canceled => write!(f, "a atualização foi cancelada"),
+            Self::NoResponse(cause) => {
+                write!(f, "o servidor de atualização não respondeu: {cause}")
             }
-            Self::Recusado { codigo } => {
-                write!(f, "o servidor de atualização respondeu com o erro {codigo}")
+            Self::Rejected { code } => {
+                write!(f, "o servidor de atualização respondeu com o erro {code}")
             }
-            Self::RespostaGrande { limite } => {
-                write!(f, "o servidor mandou mais que os {limite} bytes esperados")
+            Self::ResponseTooLarge { limit } => {
+                write!(f, "o servidor mandou mais que os {limit} bytes esperados")
             }
-            Self::AnuncioIlegivel(causa) => {
-                write!(f, "não foi possível ler o que o servidor publicou: {causa}")
+            Self::UnreadableManifest(cause) => {
+                write!(f, "não foi possível ler o que o servidor publicou: {cause}")
             }
-            Self::AssinaturaInvalida => {
+            Self::InvalidSignature => {
                 write!(f, "a assinatura da versão nova não é de quem faz o app")
             }
-            Self::VersaoDiferente { esperada, recebida } => {
-                write!(f, "a versão anunciada é {esperada}, mas veio a {recebida}")
+            Self::VersionMismatch { expected, received } => {
+                write!(f, "a versão anunciada é {expected}, mas veio a {received}")
             }
-            Self::DownloadCortado {
-                recebidos,
-                esperados,
-            } => write!(
+            Self::DownloadCutShort { received, expected } => write!(
                 f,
-                "o download parou no meio: {recebidos} de {esperados} bytes"
+                "o download parou no meio: {received} de {expected} bytes"
             ),
-            Self::PacoteAdulterado => {
+            Self::TamperedPackage => {
                 write!(f, "o arquivo baixado não é o que foi publicado")
             }
-            Self::PacoteInvalido(causa) => {
-                write!(f, "o arquivo baixado não tem um app inteiro: {causa}")
+            Self::InvalidPackage(cause) => {
+                write!(f, "o arquivo baixado não tem um app inteiro: {cause}")
             }
-            Self::OutroApp { esperado, recebido } => {
-                write!(f, "o arquivo é de outro app: {recebido}, e não {esperado}")
+            Self::DifferentApp { expected, received } => {
+                write!(f, "o arquivo é de outro app: {received}, e não {expected}")
             }
-            Self::OutroDesenvolvedor(equipe) => write!(
+            Self::DifferentDeveloper(team) => write!(
                 f,
-                "a versão nova não foi assinada pela mesma equipe da atual ({equipe})"
+                "a versão nova não foi assinada pela mesma equipe da atual ({team})"
             ),
-            Self::SeloQuebrado(causa) => {
-                write!(f, "o macOS não abriria a versão nova: {causa}")
+            Self::BrokenSeal(cause) => {
+                write!(f, "o macOS não abriria a versão nova: {cause}")
             }
-            Self::DiscoSemTroca => write!(
+            Self::DiskWithoutSwap => write!(
                 f,
                 "o disco onde o app está não permite trocar a versão com segurança"
             ),
-            Self::NaoReabriu(causa) => write!(
+            Self::DidNotReopen(cause) => write!(
                 f,
-                "a versão nova já está instalada, mas o app não conseguiu reabrir sozinho: {causa}"
+                "a versão nova já está instalada, mas o app não conseguiu reabrir sozinho: {cause}"
             ),
-            Self::Programa { nome, causa } => write!(f, "o {nome} do macOS falhou: {causa}"),
-            Self::Arquivo { caminho, causa } => write!(f, "{}: {causa}", caminho.display()),
+            Self::Program { name, cause } => write!(f, "o {name} do macOS falhou: {cause}"),
+            Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
         }
     }
 }
 
-impl std::error::Error for Erro {
+impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Arquivo { causa, .. } => Some(causa),
-            Self::NaoReabriu(causa) => Some(causa),
+            Self::File { cause, .. } => Some(cause),
+            Self::DidNotReopen(cause) => Some(cause),
             _ => None,
         }
     }

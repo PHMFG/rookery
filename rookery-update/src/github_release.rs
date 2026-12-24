@@ -1,154 +1,155 @@
 use semver::Version;
 use serde::Deserialize;
 
-use crate::manifest::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO};
+use crate::manifest::{MANIFEST_NAME, SIGNATURE_NAME};
 
 #[derive(Deserialize)]
-pub(crate) struct Publicacao {
+pub(crate) struct GithubRelease {
     #[serde(rename = "tag_name")]
-    etiqueta: String,
+    tag: String,
     #[serde(rename = "draft")]
-    rascunho: bool,
+    draft: bool,
     #[serde(rename = "prerelease")]
-    teste: bool,
+    prerelease: bool,
     #[serde(rename = "assets")]
-    arquivos: Vec<Arquivo>,
+    assets: Vec<Asset>,
 }
 
 #[derive(Deserialize)]
-struct Arquivo {
+struct Asset {
     #[serde(rename = "name")]
-    nome: String,
+    name: String,
     #[serde(rename = "browser_download_url")]
     url: String,
 }
 
-pub(crate) struct Candidata {
-    pub versao: Version,
-    pub anuncio: String,
-    pub assinatura: String,
-    arquivos: Vec<Arquivo>,
+pub(crate) struct Candidate {
+    pub version: Version,
+    pub manifest: String,
+    pub signature: String,
+    assets: Vec<Asset>,
 }
 
-impl Candidata {
-    fn da_publicacao(publicacao: Publicacao) -> Option<Self> {
-        if publicacao.rascunho || publicacao.teste {
+impl Candidate {
+    fn from_github_release(github_release: GithubRelease) -> Option<Self> {
+        if github_release.draft || github_release.prerelease {
             return None;
         }
-        let versao = versao_da_etiqueta(&publicacao.etiqueta)?;
-        let anuncio = url(&publicacao.arquivos, NOME_DO_ANUNCIO)?.to_owned();
-        let assinatura = url(&publicacao.arquivos, NOME_DA_ASSINATURA)?.to_owned();
+        let version = version_from_tag(&github_release.tag)?;
+        let manifest = url(&github_release.assets, MANIFEST_NAME)?.to_owned();
+        let signature = url(&github_release.assets, SIGNATURE_NAME)?.to_owned();
         Some(Self {
-            versao,
-            anuncio,
-            assinatura,
-            arquivos: publicacao.arquivos,
+            version,
+            manifest,
+            signature,
+            assets: github_release.assets,
         })
     }
 
-    pub fn url(&self, nome: &str) -> Option<&str> {
-        url(&self.arquivos, nome)
+    pub fn url(&self, name: &str) -> Option<&str> {
+        url(&self.assets, name)
     }
 }
 
-pub(crate) fn mais_nova(publicacoes: Vec<Publicacao>, atual: &Version) -> Option<Candidata> {
-    publicacoes
+pub(crate) fn newest(releases: Vec<GithubRelease>, current: &Version) -> Option<Candidate> {
+    releases
         .into_iter()
-        .filter_map(Candidata::da_publicacao)
-        .filter(|candidata| candidata.versao.cmp_precedence(atual).is_gt())
-        .max_by(|uma, outra| uma.versao.cmp_precedence(&outra.versao))
+        .filter_map(Candidate::from_github_release)
+        .filter(|candidate| candidate.version.cmp_precedence(current).is_gt())
+        .max_by(|one, other| one.version.cmp_precedence(&other.version))
 }
 
-fn versao_da_etiqueta(etiqueta: &str) -> Option<Version> {
-    let numero = etiqueta.strip_prefix('v').unwrap_or(etiqueta);
-    Version::parse(numero)
+fn version_from_tag(tag: &str) -> Option<Version> {
+    let number = tag.strip_prefix('v').unwrap_or(tag);
+    Version::parse(number)
         .ok()
-        .filter(|versao| versao.pre.is_empty())
+        .filter(|version| version.pre.is_empty())
 }
 
-fn url<'a>(arquivos: &'a [Arquivo], nome: &str) -> Option<&'a str> {
-    arquivos
+fn url<'a>(assets: &'a [Asset], name: &str) -> Option<&'a str> {
+    assets
         .iter()
-        .find(|arquivo| arquivo.nome == nome)
-        .map(|arquivo| arquivo.url.as_str())
+        .find(|asset| asset.name == name)
+        .map(|asset| asset.url.as_str())
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use semver::Version;
 
-    use super::{Arquivo, Publicacao, mais_nova};
-    use crate::manifest::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO};
+    use super::{Asset, GithubRelease, newest};
+    use crate::manifest::{MANIFEST_NAME, SIGNATURE_NAME};
 
-    fn completa(etiqueta: &str) -> Publicacao {
-        Publicacao {
-            etiqueta: etiqueta.to_owned(),
-            rascunho: false,
-            teste: false,
-            arquivos: [NOME_DO_ANUNCIO, NOME_DA_ASSINATURA]
-                .map(|nome| Arquivo {
-                    nome: nome.to_owned(),
-                    url: format!("/{nome}"),
+    fn complete_release(tag: &str) -> GithubRelease {
+        GithubRelease {
+            tag: tag.to_owned(),
+            draft: false,
+            prerelease: false,
+            assets: [MANIFEST_NAME, SIGNATURE_NAME]
+                .map(|name| Asset {
+                    name: name.to_owned(),
+                    url: format!("/{name}"),
                 })
                 .into(),
         }
     }
 
-    fn escolhida(publicacoes: Vec<Publicacao>, atual: &str) -> Option<String> {
-        let atual = Version::parse(atual).expect("a versão do teste é válida");
-        mais_nova(publicacoes, &atual).map(|candidata| candidata.versao.to_string())
+    fn chosen(releases: Vec<GithubRelease>, current: &str) -> Option<String> {
+        let current = Version::parse(current).expect("a versão do teste é válida");
+        newest(releases, &current).map(|candidate| candidate.version.to_string())
     }
 
     #[test]
-    fn a_maior_versao_ganha_da_ultima_publicada() {
-        let publicadas = ["v0.4.10", "v0.5.0", "v0.4.9"].map(completa).into();
-        assert_eq!(escolhida(publicadas, "0.4.9").as_deref(), Some("0.5.0"));
+    fn the_highest_version_beats_the_last_published() {
+        let published = ["v0.4.10", "v0.5.0", "v0.4.9"].map(complete_release).into();
+        assert_eq!(chosen(published, "0.4.9").as_deref(), Some("0.5.0"));
     }
 
     #[test]
-    fn dez_e_maior_que_nove() {
-        let publicadas = ["v0.4.9", "v0.4.10"].map(completa).into();
-        assert_eq!(escolhida(publicadas, "0.4.9").as_deref(), Some("0.4.10"));
+    fn ten_is_greater_than_nine() {
+        let published = ["v0.4.9", "v0.4.10"].map(complete_release).into();
+        assert_eq!(chosen(published, "0.4.9").as_deref(), Some("0.4.10"));
     }
 
     #[test]
-    fn mesma_versao_com_outro_numero_de_montagem_nao_e_nova() {
-        assert_eq!(escolhida(vec![completa("v1.0.0+2")], "1.0.0+1"), None);
+    fn the_same_version_with_another_build_number_is_not_new() {
+        assert_eq!(chosen(vec![complete_release("v1.0.0+2")], "1.0.0+1"), None);
     }
 
     #[test]
-    fn versao_final_e_oferecida_a_quem_usa_a_de_teste() {
-        let publicadas = vec![completa("v1.0.0")];
-        assert_eq!(
-            escolhida(publicadas, "1.0.0-teste.3").as_deref(),
-            Some("1.0.0")
-        );
+    fn the_final_version_is_offered_to_prerelease_users() {
+        let published = vec![complete_release("v1.0.0")];
+        assert_eq!(chosen(published, "1.0.0-teste.3").as_deref(), Some("1.0.0"));
     }
 
     #[test]
-    fn rascunho_e_versao_de_teste_ficam_de_fora() {
-        let rascunho = Publicacao {
-            rascunho: true,
-            ..completa("v2.0.0")
+    fn drafts_and_prereleases_are_left_out() {
+        let draft = GithubRelease {
+            draft: true,
+            ..complete_release("v2.0.0")
         };
-        let teste = Publicacao {
-            teste: true,
-            ..completa("v2.0.0")
+        let test = GithubRelease {
+            prerelease: true,
+            ..complete_release("v2.0.0")
         };
-        let teste_so_no_numero = completa("v2.0.0-beta.1");
+        let prerelease_by_number_only = complete_release("v2.0.0-beta.1");
         assert_eq!(
-            escolhida(vec![rascunho, teste, teste_so_no_numero], "1.0.0"),
+            chosen(vec![draft, test, prerelease_by_number_only], "1.0.0"),
             None
         );
     }
 
     #[test]
-    fn publicacao_ainda_sem_os_arquivos_nao_esconde_a_anterior() {
-        let incompleta = Publicacao {
-            arquivos: Vec::new(),
-            ..completa("v3.0.0")
+    fn a_release_still_without_its_files_does_not_hide_the_previous_one() {
+        let incomplete = GithubRelease {
+            assets: Vec::new(),
+            ..complete_release("v3.0.0")
         };
-        let publicadas = vec![incompleta, completa("v2.0.0"), completa("semana-boa")];
-        assert_eq!(escolhida(publicadas, "1.0.0").as_deref(), Some("2.0.0"));
+        let published = vec![
+            incomplete,
+            complete_release("v2.0.0"),
+            complete_release("semana-boa"),
+        ];
+        assert_eq!(chosen(published, "1.0.0").as_deref(), Some("2.0.0"));
     }
 }

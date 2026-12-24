@@ -4,98 +4,98 @@ use std::time::Duration;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::Erro;
-use crate::address::Endereco;
+use crate::Error;
+use crate::address::Address;
 
-const ESPERA_DA_CONSULTA: Duration = Duration::from_secs(15);
-const ESPERA_DA_CONEXAO: Duration = Duration::from_secs(15);
-const ESPERA_SEM_RECEBER_NADA: Duration = Duration::from_secs(10);
-const PROGRAMA: &str = concat!("rookery-update/", env!("CARGO_PKG_VERSION"));
+const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+const USER_AGENT: &str = concat!("rookery-update/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Debug)]
-pub(crate) struct Rede {
-    consulta: Agent,
+pub(crate) struct Network {
+    fetch_agent: Agent,
     download: Agent,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Protocolo {
-    SoCifrado,
-    Aberto,
+enum Protocol {
+    HttpsOnly,
+    PlainAllowed,
 }
 
-impl Rede {
-    pub fn nova(endereco: &Endereco) -> Self {
-        let protocolo = match endereco {
-            Endereco::GitHub { .. } => Protocolo::SoCifrado,
-            Endereco::EsteMac { .. } => Protocolo::Aberto,
+impl Network {
+    pub fn new(address: &Address) -> Self {
+        let protocol = match address {
+            Address::GitHub { .. } => Protocol::HttpsOnly,
+            Address::ThisMac { .. } => Protocol::PlainAllowed,
         };
-        Self::com(protocolo, &RootCerts::PlatformVerifier)
+        Self::with(protocol, &RootCerts::PlatformVerifier)
     }
 
-    fn com(protocolo: Protocolo, raizes: &RootCerts) -> Self {
+    fn with(protocol: Protocol, roots: &RootCerts) -> Self {
         Self {
-            consulta: agente(protocolo, raizes, Some(ESPERA_DA_CONSULTA)),
-            download: agente(protocolo, raizes, None),
+            fetch_agent: build_agent(protocol, roots, Some(FETCH_TIMEOUT)),
+            download: build_agent(protocol, roots, None),
         }
     }
 
-    pub fn consultar(&self, url: &str, limite: u64) -> Result<Vec<u8>, Erro> {
-        let mut dados = Vec::new();
-        abrir(&self.consulta, url)?
-            .take(limite + 1)
-            .read_to_end(&mut dados)
-            .map_err(|causa| Erro::SemResposta(causa.to_string()))?;
-        if dados.len() as u64 > limite {
-            Err(Erro::RespostaGrande { limite })
+    pub fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        let mut data = Vec::new();
+        open(&self.fetch_agent, url)?
+            .take(limit + 1)
+            .read_to_end(&mut data)
+            .map_err(|cause| Error::NoResponse(cause.to_string()))?;
+        if data.len() as u64 > limit {
+            Err(Error::ResponseTooLarge { limit })
         } else {
-            Ok(dados)
+            Ok(data)
         }
     }
 
-    pub fn baixar(&self, url: &str) -> Result<impl Read + use<>, Erro> {
-        abrir(&self.download, url)
+    pub fn download(&self, url: &str) -> Result<impl Read + use<>, Error> {
+        open(&self.download, url)
     }
 }
 
-fn agente(protocolo: Protocolo, raizes: &RootCerts, total: Option<Duration>) -> Agent {
-    let cifra = TlsConfig::builder().root_certs(raizes.clone()).build();
-    let ajustes = Agent::config_builder()
-        .user_agent(PROGRAMA)
-        .tls_config(cifra)
+fn build_agent(protocol: Protocol, roots: &RootCerts, total: Option<Duration>) -> Agent {
+    let tls = TlsConfig::builder().root_certs(roots.clone()).build();
+    let config = Agent::config_builder()
+        .user_agent(USER_AGENT)
+        .tls_config(tls)
         .timeout_global(total)
-        .timeout_resolve(Some(ESPERA_DA_CONEXAO))
-        .timeout_connect(Some(ESPERA_DA_CONEXAO))
-        .timeout_per_read(Some(ESPERA_SEM_RECEBER_NADA));
-    match protocolo {
-        Protocolo::SoCifrado => ajustes.https_only(true),
-        Protocolo::Aberto => ajustes.proxy(None),
+        .timeout_resolve(Some(CONNECT_TIMEOUT))
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_per_read(Some(IDLE_TIMEOUT));
+    match protocol {
+        Protocol::HttpsOnly => config.https_only(true),
+        Protocol::PlainAllowed => config.proxy(None),
     }
     .build()
     .into()
 }
 
-fn abrir(agente: &Agent, url: &str) -> Result<impl Read + use<>, Erro> {
-    let resposta = agente.get(url).call().map_err(traduzir)?;
-    Ok(resposta
+fn open(agent: &Agent, url: &str) -> Result<impl Read + use<>, Error> {
+    let response = agent.get(url).call().map_err(translate_error)?;
+    Ok(response
         .into_body()
         .into_with_config()
         .limit(u64::MAX)
         .reader())
 }
 
-fn traduzir(causa: ureq::Error) -> Erro {
-    match causa {
+fn translate_error(cause: ureq::Error) -> Error {
+    match cause {
         ureq::Error::StatusCode(408 | 429 | 403 | 500..=599) => {
-            Erro::SemResposta(causa.to_string())
+            Error::NoResponse(cause.to_string())
         }
-        ureq::Error::StatusCode(codigo) => Erro::Recusado { codigo },
-        _ => Erro::SemResposta(causa.to_string()),
+        ureq::Error::StatusCode(code) => Error::Rejected { code },
+        _ => Error::NoResponse(cause.to_string()),
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::path::Path;
@@ -109,19 +109,19 @@ mod testes {
     use rustls::{ServerConfig, ServerConnection, StreamOwned};
     use ureq::tls::{Certificate, RootCerts};
 
-    use super::{Protocolo, Rede};
-    use crate::Erro;
+    use super::{Network, Protocol};
+    use crate::Error;
 
-    struct Cifrado {
-        certificado: Vec<u8>,
-        endereco: String,
+    struct Encrypted {
+        certificate: Vec<u8>,
+        url: String,
     }
 
-    fn gerar_certificado(pasta: &Path) {
-        let pedido = "[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=localhost\n[e]\nsubjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\n";
-        std::fs::write(pasta.join("pedido"), pedido).expect("o pedido é gravado");
-        let saida = Command::new("/usr/bin/openssl")
-            .current_dir(pasta)
+    fn generate_certificate(folder: &Path) {
+        let request = "[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=localhost\n[e]\nsubjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\n";
+        std::fs::write(folder.join("pedido"), request).expect("o pedido é gravado");
+        let output = Command::new("/usr/bin/openssl")
+            .current_dir(folder)
             .args([
                 "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
             ])
@@ -135,70 +135,70 @@ mod testes {
             ])
             .output()
             .expect("o openssl existe no macOS");
-        assert!(saida.status.success(), "o openssl não gerou o certificado");
+        assert!(output.status.success(), "o openssl não gerou o certificado");
     }
 
-    fn servidor_cifrado(resposta: &'static str) -> Cifrado {
-        let pasta = tempfile::tempdir().expect("a pasta temporária abre");
-        gerar_certificado(pasta.path());
-        let certificado = CertificateDer::from_pem_file(pasta.path().join("certificado"))
+    fn encrypted_server(response: &'static str) -> Encrypted {
+        let folder = tempfile::tempdir().expect("a pasta temporária abre");
+        generate_certificate(folder.path());
+        let certificate = CertificateDer::from_pem_file(folder.path().join("certificado"))
             .expect("o certificado é lido");
-        let chave =
-            PrivateKeyDer::from_pem_file(pasta.path().join("chave")).expect("a chave é lida");
-        let ajustes = ServerConfig::builder_with_provider(Arc::new(default_provider()))
+        let key =
+            PrivateKeyDer::from_pem_file(folder.path().join("chave")).expect("a chave é lida");
+        let config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
             .with_safe_default_protocol_versions()
             .expect("os protocolos padrão servem")
             .with_no_client_auth()
-            .with_single_cert(vec![certificado.clone()], chave)
+            .with_single_cert(vec![certificate.clone()], key)
             .expect("o certificado combina com a chave");
-        let ajustes = Arc::new(ajustes);
-        let escuta = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre");
-        let porta = escuta.local_addr().expect("a porta foi aberta").port();
+        let config = Arc::new(config);
+        let listener = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre");
+        let port = listener.local_addr().expect("a porta foi aberta").port();
         thread::spawn(move || {
-            for conexao in escuta.incoming().flatten() {
-                let sessao =
-                    ServerConnection::new(Arc::clone(&ajustes)).expect("os ajustes servem");
-                let mut cifrada = StreamOwned::new(sessao, conexao);
-                let mut pedido = [0; 4096];
-                if cifrada.read(&mut pedido).is_ok() {
-                    cifrada.write_all(resposta.as_bytes()).ok();
-                    cifrada.conn.send_close_notify();
-                    cifrada.flush().ok();
+            for connection in listener.incoming().flatten() {
+                let session =
+                    ServerConnection::new(Arc::clone(&config)).expect("os ajustes servem");
+                let mut tls_stream = StreamOwned::new(session, connection);
+                let mut request = [0; 4096];
+                if tls_stream.read(&mut request).is_ok() {
+                    tls_stream.write_all(response.as_bytes()).ok();
+                    tls_stream.conn.send_close_notify();
+                    tls_stream.flush().ok();
                 }
             }
         });
-        Cifrado {
-            certificado: certificado.to_vec(),
-            endereco: format!("https://localhost:{porta}/"),
+        Encrypted {
+            certificate: certificate.to_vec(),
+            url: format!("https://localhost:{port}/"),
         }
     }
 
-    fn so_confia_em(servidor: &Cifrado) -> RootCerts {
-        RootCerts::from([Certificate::from_der(&servidor.certificado).to_owned()])
+    fn trusting_only(server: &Encrypted) -> RootCerts {
+        RootCerts::from([Certificate::from_der(&server.certificate).to_owned()])
     }
 
     #[test]
-    fn conexao_cifrada_com_certificado_conhecido_funciona() {
-        let servidor = servidor_cifrado("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
-        let rede = Rede::com(Protocolo::SoCifrado, &so_confia_em(&servidor));
-        assert_eq!(rede.consultar(&servidor.endereco, 10).unwrap(), b"oi");
+    fn an_encrypted_connection_with_a_known_certificate_works() {
+        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
+        let network = Network::with(Protocol::HttpsOnly, &trusting_only(&server));
+        assert_eq!(network.fetch(&server.url, 10).unwrap(), b"oi");
     }
 
     #[test]
-    fn certificado_que_o_mac_nao_conhece_e_recusado() {
-        let servidor = servidor_cifrado("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
-        let rede = Rede::com(Protocolo::SoCifrado, &RootCerts::PlatformVerifier);
-        let erro = rede.consultar(&servidor.endereco, 10).unwrap_err();
-        assert!(matches!(erro, Erro::SemResposta(causa) if causa.contains("certificate")));
+    fn a_certificate_the_mac_does_not_know_is_rejected() {
+        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
+        let network = Network::with(Protocol::HttpsOnly, &RootCerts::PlatformVerifier);
+        let error = network.fetch(&server.url, 10).unwrap_err();
+        assert!(matches!(error, Error::NoResponse(cause) if cause.contains("certificate")));
     }
 
     #[test]
-    fn desvio_para_endereco_sem_criptografia_e_recusado() {
-        let servidor = servidor_cifrado(
+    fn a_redirect_to_an_unencrypted_url_is_rejected() {
+        let server = encrypted_server(
             "HTTP/1.1 302 x\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: 0\r\n\r\n",
         );
-        let rede = Rede::com(Protocolo::SoCifrado, &so_confia_em(&servidor));
-        let erro = rede.consultar(&servidor.endereco, 10).unwrap_err();
-        assert!(matches!(erro, Erro::SemResposta(causa) if causa.contains("https only")));
+        let network = Network::with(Protocol::HttpsOnly, &trusting_only(&server));
+        let error = network.fetch(&server.url, 10).unwrap_err();
+        assert!(matches!(error, Error::NoResponse(cause) if cause.contains("https only")));
     }
 }

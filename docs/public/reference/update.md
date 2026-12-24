@@ -3,124 +3,124 @@ Os nomes e os tipos de `rookery::update`, tirados do código. O guia `update.md`
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
+#[derive(Debug)]
+pub enum Error {
+    InvalidUrl(String),
+    InvalidVersion(String),
+    InvalidKey,
+    NotInsideApp,
+    TempFolder,
+    AppMoved,
+    AlreadyRunning,
+    Canceled,
+    NoResponse(String),
+    Rejected {
+        code: u16,
+    },
+    ResponseTooLarge {
+        limit: u64,
+    },
+    UnreadableManifest(String),
+    InvalidSignature,
+    VersionMismatch {
+        expected: Version,
+        received: Version,
+    },
+    DownloadCutShort {
+        received: u64,
+        expected: u64,
+    },
+    TamperedPackage,
+    InvalidPackage(String),
+    DifferentApp {
+        expected: String,
+        received: String,
+    },
+    DifferentDeveloper(String),
+    BrokenSeal(String),
+    DiskWithoutSwap,
+    DidNotReopen(Box<Error>),
+    Program {
+        name: &'static str,
+        cause: String,
+    },
+    File {
+        path: PathBuf,
+        cause: io::Error,
+    },
+}
+impl Error {
+    pub fn next_step(&self) -> &'static str;
+}
+impl fmt::Display for Error {}
+
+pub const MANIFEST_NAME: &str = "atualizacao.json";
+
+#[derive(Debug)]
+pub struct Ready { .. }
+impl Ready {
+    pub fn swap(self) -> Result<Swapped, Error>;
+}
+
+#[derive(Clone, Debug)]
+pub struct Release { .. }
+impl Release {
+    pub fn version(&self) -> String;
+    pub fn release_notes(&self) -> &str;
+    pub const fn size(&self) -> u64;
+}
+
+pub const SIGNATURE_NAME: &str = "atualizacao.json.minisig";
+
+#[derive(Debug)]
+pub struct Swapped { .. }
+impl Swapped {
+    pub fn reopen(self, text: &str) -> Result<(), Error>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    OnLaunch,
+    Scheduled,
+}
+
+#[derive(Clone, Debug)]
+pub enum UpdateCheck {
+    New(Box<Release>),
+    UpToDate,
+    Postponed,
+    TooSoon,
+    NoResponse,
+}
+
 #[derive(Clone, Copy, Debug)]
-pub struct Ajustes<'a> {
-    pub endereco: &'a str,
-    pub versao: &'a str,
-    pub chave: &'a str,
+pub struct UpdateSettings<'a> {
+    pub url: &'a str,
+    pub version: &'a str,
+    pub key: &'a str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Andamento {
-    Baixando { recebidos: u64, total: u64 },
-    Extraindo,
-    Conferindo,
-    Gravando,
+pub enum UpdateStage {
+    Downloading { received: u64, total: u64 },
+    Extracting,
+    Verifying,
+    Installing,
 }
 
 #[derive(Clone, Debug)]
-pub struct Atualizador { .. }
-impl Atualizador {
-    pub fn novo(ajustes: &Ajustes<'_>, estado: impl Into<PathBuf>) -> Result<Self, Erro>;
-    pub fn do_app(app: &Path, ajustes: &Ajustes<'_>, estado: impl Into<PathBuf>) -> Result<Self, Erro>;
-    pub fn procurar(&self, ocasiao: Ocasiao, agora: SystemTime) -> Result<Procura, Erro>;
-    pub fn adiar(&self, agora: SystemTime) -> Result<(), Erro>;
-    pub fn baixar(&self, novidade: &Novidade, mut acompanhar: impl FnMut(Andamento) -> ControlFlow<()>) -> Result<Pronta, Erro>;
-    pub fn limpar_sobras(&self) -> Result<(), Erro>;
-    pub fn receber_texto(&self) -> Result<Option<String>, Erro>;
+pub struct Updater { .. }
+impl Updater {
+    pub fn new(settings: &UpdateSettings<'_>, state: impl Into<PathBuf>) -> Result<Self, Error>;
+    pub fn for_app(app: &Path, settings: &UpdateSettings<'_>, state: impl Into<PathBuf>) -> Result<Self, Error>;
+    pub fn find(&self, trigger: Trigger, now: SystemTime) -> Result<UpdateCheck, Error>;
+    pub fn postpone(&self, now: SystemTime) -> Result<(), Error>;
+    pub fn download(&self, release: &Release, mut on_progress: impl FnMut(UpdateStage) -> ControlFlow<()>) -> Result<Ready, Error>;
+    pub fn remove_leftovers(&self) -> Result<(), Error>;
+    pub fn take_message(&self) -> Result<Option<String>, Error>;
 }
 
-#[derive(Debug)]
-pub enum Erro {
-    EnderecoInvalido(String),
-    VersaoInvalida(String),
-    ChaveInvalida,
-    ForaDeUmApp,
-    PastaProvisoria,
-    AppMudouDeLugar,
-    EmAndamento,
-    Cancelada,
-    SemResposta(String),
-    Recusado {
-        codigo: u16,
-    },
-    RespostaGrande {
-        limite: u64,
-    },
-    AnuncioIlegivel(String),
-    AssinaturaInvalida,
-    VersaoDiferente {
-        esperada: Version,
-        recebida: Version,
-    },
-    DownloadCortado {
-        recebidos: u64,
-        esperados: u64,
-    },
-    PacoteAdulterado,
-    PacoteInvalido(String),
-    OutroApp {
-        esperado: String,
-        recebido: String,
-    },
-    OutroDesenvolvedor(String),
-    SeloQuebrado(String),
-    DiscoSemTroca,
-    NaoReabriu(Box<Erro>),
-    Programa {
-        nome: &'static str,
-        causa: String,
-    },
-    Arquivo {
-        caminho: PathBuf,
-        causa: io::Error,
-    },
-}
-impl Erro {
-    pub fn o_que_fazer(&self) -> &'static str;
-}
-impl fmt::Display for Erro {}
+pub fn describe(archive: &Path, release_notes: &str) -> Result<String, Error>;
 
-pub const NOME_DA_ASSINATURA: &str = "atualizacao.json.minisig";
-
-pub const NOME_DO_ANUNCIO: &str = "atualizacao.json";
-
-#[derive(Clone, Debug)]
-pub struct Novidade { .. }
-impl Novidade {
-    pub fn versao(&self) -> String;
-    pub fn novidades(&self) -> &str;
-    pub const fn tamanho(&self) -> u64;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ocasiao {
-    AoAbrir,
-    DeRotina,
-}
-
-#[derive(Clone, Debug)]
-pub enum Procura {
-    Nova(Box<Novidade>),
-    EmDia,
-    Adiada,
-    CedoDemais,
-    SemResposta,
-}
-
-#[derive(Debug)]
-pub struct Pronta { .. }
-impl Pronta {
-    pub fn trocar(self) -> Result<Trocada, Erro>;
-}
-
-#[derive(Debug)]
-pub struct Trocada { .. }
-impl Trocada {
-    pub fn reabrir(self, texto: &str) -> Result<(), Erro>;
-}
-
-pub fn descrever(pacote: &Path, novidades: &str) -> Result<String, Erro>;
-
-pub fn empacotar(app: &Path, pacote: &Path) -> Result<(), Erro>;
+pub fn package(app: &Path, archive: &Path) -> Result<(), Error>;
 ```

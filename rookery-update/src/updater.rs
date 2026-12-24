@@ -5,185 +5,184 @@ use std::time::SystemTime;
 use minisign_verify::PublicKey;
 use semver::Version;
 
-use crate::address::Endereco;
-use crate::download::{self, avisar};
-use crate::github_release::{Candidata, Publicacao, mais_nova};
-use crate::identity::{Identidade, Selo, exigir_mesmo_app, identificador};
-use crate::manifest::Anuncio;
-use crate::network::Rede;
-use crate::state::Estado;
-use crate::workshop::{self, Oficina};
-use crate::{Andamento, Erro, Novidade, Pronta, archive, swap};
+use crate::address::Address;
+use crate::download::{self, report_stage};
+use crate::github_release::{Candidate, GithubRelease, newest};
+use crate::identity::{Identity, Seal, identifier, require_same_app};
+use crate::manifest::Manifest;
+use crate::network::Network;
+use crate::state::State;
+use crate::workshop::{self, Workshop};
+use crate::{Error, Ready, Release, UpdateStage, archive, swap};
 
-const MAIOR_LISTA: u64 = 16 * 1024 * 1024;
-const MAIOR_ANUNCIO: u64 = 256 * 1024;
-const MAIOR_ASSINATURA: u64 = 16 * 1024;
+const MAX_LIST_SIZE: u64 = 16 * 1024 * 1024;
+const MAX_MANIFEST_SIZE: u64 = 256 * 1024;
+const MAX_SIGNATURE_SIZE: u64 = 16 * 1024;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Ajustes<'a> {
-    pub endereco: &'a str,
-    pub versao: &'a str,
-    pub chave: &'a str,
+pub struct UpdateSettings<'a> {
+    pub url: &'a str,
+    pub version: &'a str,
+    pub key: &'a str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ocasiao {
-    AoAbrir,
-    DeRotina,
+pub enum Trigger {
+    OnLaunch,
+    Scheduled,
 }
 
 #[derive(Clone, Debug)]
-pub enum Procura {
-    Nova(Box<Novidade>),
-    EmDia,
-    Adiada,
-    CedoDemais,
-    SemResposta,
+pub enum UpdateCheck {
+    New(Box<Release>),
+    UpToDate,
+    Postponed,
+    TooSoon,
+    NoResponse,
 }
 
 #[derive(Clone, Debug)]
-pub struct Atualizador {
+pub struct Updater {
     app: PathBuf,
-    versao: Version,
-    chave: PublicKey,
-    endereco: Endereco,
-    rede: Rede,
-    estado: Estado,
+    version: Version,
+    key: PublicKey,
+    address: Address,
+    network: Network,
+    state: State,
 }
 
-impl Atualizador {
-    pub fn novo(ajustes: &Ajustes<'_>, estado: impl Into<PathBuf>) -> Result<Self, Erro> {
-        let programa = std::env::current_exe().map_err(|_| Erro::ForaDeUmApp)?;
-        let app = programa
+impl Updater {
+    pub fn new(settings: &UpdateSettings<'_>, state: impl Into<PathBuf>) -> Result<Self, Error> {
+        let program = std::env::current_exe().map_err(|_| Error::NotInsideApp)?;
+        let app = program
             .ancestors()
-            .find(|pasta| pasta.extension().is_some_and(|extensao| extensao == "app"))
-            .ok_or(Erro::ForaDeUmApp)?;
-        Self::do_app(app, ajustes, estado)
+            .find(|folder| {
+                folder
+                    .extension()
+                    .is_some_and(|extension| extension == "app")
+            })
+            .ok_or(Error::NotInsideApp)?;
+        Self::for_app(app, settings, state)
     }
 
-    pub fn do_app(
+    pub fn for_app(
         app: &Path,
-        ajustes: &Ajustes<'_>,
-        estado: impl Into<PathBuf>,
-    ) -> Result<Self, Erro> {
-        let endereco = Endereco::ler(ajustes.endereco)?;
+        settings: &UpdateSettings<'_>,
+        state: impl Into<PathBuf>,
+    ) -> Result<Self, Error> {
+        let address = Address::parse(settings.url)?;
         Ok(Self {
-            app: app.canonicalize().map_err(Erro::arquivo(app))?,
-            versao: Version::parse(ajustes.versao)
-                .map_err(|_| Erro::VersaoInvalida(ajustes.versao.to_owned()))?,
-            chave: PublicKey::from_base64(ajustes.chave.trim()).map_err(|_| Erro::ChaveInvalida)?,
-            rede: Rede::nova(&endereco),
-            endereco,
-            estado: Estado::novo(estado.into()),
+            app: app.canonicalize().map_err(Error::file(app))?,
+            version: Version::parse(settings.version)
+                .map_err(|_| Error::InvalidVersion(settings.version.to_owned()))?,
+            key: PublicKey::from_base64(settings.key.trim()).map_err(|_| Error::InvalidKey)?,
+            network: Network::new(&address),
+            address,
+            state: State::new(state.into()),
         })
     }
 
-    pub fn procurar(&self, ocasiao: Ocasiao, agora: SystemTime) -> Result<Procura, Erro> {
-        if self.estado.adiado(agora) {
-            return Ok(Procura::Adiada);
+    pub fn find(&self, trigger: Trigger, now: SystemTime) -> Result<UpdateCheck, Error> {
+        if self.state.is_postponed(now) {
+            return Ok(UpdateCheck::Postponed);
         }
-        if ocasiao == Ocasiao::DeRotina && !self.estado.esta_na_hora(agora) {
-            return Ok(Procura::CedoDemais);
+        if trigger == Trigger::Scheduled && !self.state.is_due(now) {
+            return Ok(UpdateCheck::TooSoon);
         }
-        let encontrada = match self.consultar() {
-            Err(Erro::SemResposta(_)) => return Ok(Procura::SemResposta),
-            encontrada => encontrada?,
+        let found = match self.query_releases() {
+            Err(Error::NoResponse(_)) => return Ok(UpdateCheck::NoResponse),
+            found => found?,
         };
-        self.estado.anotar_procura(agora)?;
-        Ok(encontrada.map_or(Procura::EmDia, |novidade| Procura::Nova(Box::new(novidade))))
+        self.state.record_check(now)?;
+        Ok(found.map_or(UpdateCheck::UpToDate, |release| {
+            UpdateCheck::New(Box::new(release))
+        }))
     }
 
-    pub fn adiar(&self, agora: SystemTime) -> Result<(), Erro> {
-        self.estado.adiar(agora)
+    pub fn postpone(&self, now: SystemTime) -> Result<(), Error> {
+        self.state.postpone(now)
     }
 
-    pub fn baixar(
+    pub fn download(
         &self,
-        novidade: &Novidade,
-        mut acompanhar: impl FnMut(Andamento) -> ControlFlow<()>,
-    ) -> Result<Pronta, Erro> {
-        let oficina = Oficina::montar(&self.app, &self.estado)?;
-        match self.preparar(novidade, &oficina, &mut acompanhar) {
-            Ok(novo) => Ok(Pronta {
+        release: &Release,
+        mut on_progress: impl FnMut(UpdateStage) -> ControlFlow<()>,
+    ) -> Result<Ready, Error> {
+        let workshop = Workshop::set_up(&self.app, &self.state)?;
+        match self.prepare(release, &workshop, &mut on_progress) {
+            Ok(new_app) => Ok(Ready {
                 app: self.app.clone(),
-                novo,
-                estado: self.estado.clone(),
-                oficina,
+                new_app,
+                state: self.state.clone(),
+                workshop,
             }),
-            Err(causa) => {
-                oficina.desmontar().ok();
-                Err(causa)
+            Err(cause) => {
+                workshop.tear_down().ok();
+                Err(cause)
             }
         }
     }
 
-    pub fn limpar_sobras(&self) -> Result<(), Erro> {
-        workshop::limpar(&self.app, &self.estado)
+    pub fn remove_leftovers(&self) -> Result<(), Error> {
+        workshop::clean_up(&self.app, &self.state)
     }
 
-    pub fn receber_texto(&self) -> Result<Option<String>, Erro> {
-        self.estado.receber_texto()
+    pub fn take_message(&self) -> Result<Option<String>, Error> {
+        self.state.take_message()
     }
 
-    fn consultar(&self) -> Result<Option<Novidade>, Erro> {
-        let lista = self
-            .rede
-            .consultar(&self.endereco.publicacoes(), MAIOR_LISTA)?;
-        let publicacoes: Vec<Publicacao> = serde_json::from_slice(&lista)
-            .map_err(|causa| Erro::AnuncioIlegivel(causa.to_string()))?;
-        mais_nova(publicacoes, &self.versao)
-            .map(|candidata| self.conferir(&candidata))
+    fn query_releases(&self) -> Result<Option<Release>, Error> {
+        let list = self
+            .network
+            .fetch(&self.address.releases_url(), MAX_LIST_SIZE)?;
+        let releases: Vec<GithubRelease> = serde_json::from_slice(&list)
+            .map_err(|cause| Error::UnreadableManifest(cause.to_string()))?;
+        newest(releases, &self.version)
+            .map(|candidate| self.verify(&candidate))
             .transpose()
     }
 
-    fn conferir(&self, candidata: &Candidata) -> Result<Novidade, Erro> {
-        let dados = self.arquivo(&candidata.anuncio, MAIOR_ANUNCIO)?;
-        let assinatura = self.arquivo(&candidata.assinatura, MAIOR_ASSINATURA)?;
-        let novidade =
-            Anuncio::conferir(&dados, &assinatura, &self.chave)?.em_novidade(candidata)?;
-        self.recusar_outro_servidor(&novidade.url)?;
-        exigir_mesmo_app(
-            &identificador(&self.app)?,
-            &novidade.identidade.identificador,
-        )?;
-        Ok(novidade)
+    fn verify(&self, candidate: &Candidate) -> Result<Release, Error> {
+        let data = self.fetch_file(&candidate.manifest, MAX_MANIFEST_SIZE)?;
+        let signature = self.fetch_file(&candidate.signature, MAX_SIGNATURE_SIZE)?;
+        let release = Manifest::verify(&data, &signature, &self.key)?.into_release(candidate)?;
+        self.reject_other_server(&release.url)?;
+        require_same_app(&identifier(&self.app)?, &release.identity.identifier)?;
+        Ok(release)
     }
 
-    fn arquivo(&self, url: &str, limite: u64) -> Result<Vec<u8>, Erro> {
-        self.recusar_outro_servidor(url)?;
-        self.rede.consultar(url, limite)
+    fn fetch_file(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        self.reject_other_server(url)?;
+        self.network.fetch(url, limit)
     }
 
-    fn recusar_outro_servidor(&self, url: &str) -> Result<(), Erro> {
-        if self.endereco.aceita(url) {
+    fn reject_other_server(&self, url: &str) -> Result<(), Error> {
+        if self.address.accepts(url) {
             Ok(())
         } else {
-            Err(Erro::AnuncioIlegivel(format!(
+            Err(Error::UnreadableManifest(format!(
                 "{url} fica em outro servidor"
             )))
         }
     }
 
-    fn preparar(
+    fn prepare(
         &self,
-        novidade: &Novidade,
-        oficina: &Oficina,
-        acompanhar: &mut impl FnMut(Andamento) -> ControlFlow<()>,
-    ) -> Result<PathBuf, Erro> {
-        download::baixar(&self.rede, novidade, &oficina.pacote(), acompanhar)?;
-        avisar(acompanhar, Andamento::Extraindo)?;
-        let novo = archive::extrair(&oficina.pacote(), &oficina.extraido())?;
-        avisar(acompanhar, Andamento::Conferindo)?;
-        novidade
-            .identidade
-            .exigir_igual(&Identidade::do_app(&novo)?)?;
-        exigir_mesmo_app(
-            &identificador(&self.app)?,
-            &novidade.identidade.identificador,
-        )?;
-        Selo::do_app(&self.app)?.exigir(&novo)?;
-        avisar(acompanhar, Andamento::Gravando)?;
-        swap::gravar(&novo)?;
-        Ok(novo)
+        release: &Release,
+        workshop: &Workshop,
+        on_progress: &mut impl FnMut(UpdateStage) -> ControlFlow<()>,
+    ) -> Result<PathBuf, Error> {
+        download::download(&self.network, release, &workshop.archive(), on_progress)?;
+        report_stage(on_progress, UpdateStage::Extracting)?;
+        let new_app = archive::extract(&workshop.archive(), &workshop.extracted())?;
+        report_stage(on_progress, UpdateStage::Verifying)?;
+        release
+            .identity
+            .require_match(&Identity::of_app(&new_app)?)?;
+        require_same_app(&identifier(&self.app)?, &release.identity.identifier)?;
+        Seal::of_app(&self.app)?.require(&new_app)?;
+        report_stage(on_progress, UpdateStage::Installing)?;
+        swap::persist(&new_app)?;
+        Ok(new_app)
     }
 }

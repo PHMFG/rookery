@@ -3,75 +3,75 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::Erro;
-use crate::state::{Estado, Trava};
+use crate::Error;
+use crate::state::{LockGuard, State};
 
 #[derive(Debug)]
-pub(crate) struct Oficina {
-    pasta: PathBuf,
-    _trava: Trava,
+pub(crate) struct Workshop {
+    folder: PathBuf,
+    _lock: LockGuard,
 }
 
-impl Oficina {
-    pub fn montar(app: &Path, estado: &Estado) -> Result<Self, Erro> {
-        recusar_pasta_provisoria(app)?;
+impl Workshop {
+    pub fn set_up(app: &Path, state: &State) -> Result<Self, Error> {
+        reject_temp_folder(app)?;
         if !app.join("Contents").is_dir() {
-            return Err(Erro::AppMudouDeLugar);
+            return Err(Error::AppMoved);
         }
-        let trava = estado.travar()?.ok_or(Erro::EmAndamento)?;
-        let oficina = Self {
-            pasta: ao_lado(app),
-            _trava: trava,
+        let lock = state.try_lock()?.ok_or(Error::AlreadyRunning)?;
+        let workshop = Self {
+            folder: beside(app),
+            _lock: lock,
         };
-        apagar(&oficina.pasta)?;
-        let extraido = oficina.extraido();
-        fs::create_dir_all(&extraido).map_err(Erro::arquivo(&extraido))?;
-        Ok(oficina)
+        remove_if_present(&workshop.folder)?;
+        let extracted = workshop.extracted();
+        fs::create_dir_all(&extracted).map_err(Error::file(&extracted))?;
+        Ok(workshop)
     }
 
-    pub fn pacote(&self) -> PathBuf {
-        self.pasta.join("pacote.zip")
+    pub fn archive(&self) -> PathBuf {
+        self.folder.join("pacote.zip")
     }
 
-    pub fn extraido(&self) -> PathBuf {
-        self.pasta.join("app")
+    pub fn extracted(&self) -> PathBuf {
+        self.folder.join("app")
     }
 
-    pub fn desmontar(self) -> Result<(), Erro> {
-        apagar(&self.pasta)
+    pub fn tear_down(self) -> Result<(), Error> {
+        remove_if_present(&self.folder)
     }
 }
 
-pub(crate) fn limpar(app: &Path, estado: &Estado) -> Result<(), Erro> {
-    match estado.travar()? {
-        Some(_trava) => apagar(&ao_lado(app)),
+pub(crate) fn clean_up(app: &Path, state: &State) -> Result<(), Error> {
+    match state.try_lock()? {
+        Some(_lock) => remove_if_present(&beside(app)),
         None => Ok(()),
     }
 }
 
-pub(crate) fn apagar(pasta: &Path) -> Result<(), Erro> {
-    match fs::remove_dir_all(pasta) {
-        Err(causa) if causa.kind() != ErrorKind::NotFound => Err(Erro::Arquivo {
-            caminho: pasta.to_owned(),
-            causa,
+pub(crate) fn remove_if_present(folder: &Path) -> Result<(), Error> {
+    match fs::remove_dir_all(folder) {
+        Err(cause) if cause.kind() != ErrorKind::NotFound => Err(Error::File {
+            path: folder.to_owned(),
+            cause,
         }),
         _ => Ok(()),
     }
 }
 
-fn ao_lado(app: &Path) -> PathBuf {
-    let mut nome = OsString::from(".");
-    nome.push(app.file_stem().unwrap_or(OsStr::new("app")));
-    nome.push(".atualizacao");
-    app.with_file_name(nome)
+fn beside(app: &Path) -> PathBuf {
+    let mut name = OsString::from(".");
+    name.push(app.file_stem().unwrap_or(OsStr::new("app")));
+    name.push(".atualizacao");
+    app.with_file_name(name)
 }
 
-fn recusar_pasta_provisoria(app: &Path) -> Result<(), Erro> {
+fn reject_temp_folder(app: &Path) -> Result<(), Error> {
     if app
         .components()
-        .any(|parte| parte.as_os_str() == "AppTranslocation")
+        .any(|part| part.as_os_str() == "AppTranslocation")
     {
-        Err(Erro::PastaProvisoria)
+        Err(Error::TempFolder)
     } else {
         Ok(())
     }

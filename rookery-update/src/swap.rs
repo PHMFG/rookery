@@ -4,83 +4,83 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{CWD, RenameFlags, fsync, renameat_with};
 use rustix::io::Errno;
 
-use crate::state::Estado;
-use crate::workshop::Oficina;
-use crate::{Erro, reopen};
+use crate::state::State;
+use crate::workshop::Workshop;
+use crate::{Error, reopen};
 
 #[derive(Debug)]
-pub struct Pronta {
+pub struct Ready {
     pub(crate) app: PathBuf,
-    pub(crate) novo: PathBuf,
-    pub(crate) estado: Estado,
-    pub(crate) oficina: Oficina,
+    pub(crate) new_app: PathBuf,
+    pub(crate) state: State,
+    pub(crate) workshop: Workshop,
 }
 
 #[derive(Debug)]
-pub struct Trocada {
+pub struct Swapped {
     app: PathBuf,
-    estado: Estado,
-    _oficina: Oficina,
+    state: State,
+    _workshop: Workshop,
 }
 
-impl Pronta {
-    pub fn trocar(self) -> Result<Trocada, Erro> {
-        trocar_de_lugar(&self.novo, &self.app)?;
-        if let Some(pasta) = self.app.parent() {
-            firmar(pasta).ok();
+impl Ready {
+    pub fn swap(self) -> Result<Swapped, Error> {
+        exchange(&self.new_app, &self.app)?;
+        if let Some(folder) = self.app.parent() {
+            sync_dir(folder).ok();
         }
-        Ok(Trocada {
+        Ok(Swapped {
             app: self.app,
-            estado: self.estado,
-            _oficina: self.oficina,
+            state: self.state,
+            _workshop: self.workshop,
         })
     }
 }
 
-impl Trocada {
-    pub fn reabrir(self, texto: &str) -> Result<(), Erro> {
-        self.estado
-            .guardar_texto(texto)
-            .and_then(|()| reopen::agendar(&self.app))
-            .map_err(|causa| Erro::NaoReabriu(Box::new(causa)))
+impl Swapped {
+    pub fn reopen(self, text: &str) -> Result<(), Error> {
+        self.state
+            .save_message(text)
+            .and_then(|()| reopen::schedule(&self.app))
+            .map_err(|cause| Error::DidNotReopen(Box::new(cause)))
     }
 }
 
-fn trocar_de_lugar(novo: &Path, app: &Path) -> Result<(), Erro> {
-    match renameat_with(CWD, novo, CWD, app, RenameFlags::EXCHANGE) {
+fn exchange(new_app: &Path, app: &Path) -> Result<(), Error> {
+    match renameat_with(CWD, new_app, CWD, app, RenameFlags::EXCHANGE) {
         Ok(()) => Ok(()),
-        Err(Errno::NOTSUP | Errno::INVAL | Errno::XDEV) => Err(Erro::DiscoSemTroca),
-        Err(Errno::NOENT) => Err(Erro::AppMudouDeLugar),
-        Err(causa) => Err(Erro::Arquivo {
-            caminho: app.to_owned(),
-            causa: causa.into(),
+        Err(Errno::NOTSUP | Errno::INVAL | Errno::XDEV) => Err(Error::DiskWithoutSwap),
+        Err(Errno::NOENT) => Err(Error::AppMoved),
+        Err(cause) => Err(Error::File {
+            path: app.to_owned(),
+            cause: cause.into(),
         }),
     }
 }
 
-pub(crate) fn gravar(app: &Path) -> Result<(), Erro> {
-    enviar_ao_disco(app)?;
-    firmar(app)
+pub(crate) fn persist(app: &Path) -> Result<(), Error> {
+    sync_to_disk(app)?;
+    sync_dir(app)
 }
 
-fn enviar_ao_disco(caminho: &Path) -> Result<(), Erro> {
-    let tipo = fs::symlink_metadata(caminho)
-        .map_err(Erro::arquivo(caminho))?
+fn sync_to_disk(path: &Path) -> Result<(), Error> {
+    let file_type = fs::symlink_metadata(path)
+        .map_err(Error::file(path))?
         .file_type();
-    if tipo.is_symlink() {
+    if file_type.is_symlink() {
         return Ok(());
     }
-    if tipo.is_dir() {
-        for entrada in fs::read_dir(caminho).map_err(Erro::arquivo(caminho))? {
-            enviar_ao_disco(&entrada.map_err(Erro::arquivo(caminho))?.path())?;
+    if file_type.is_dir() {
+        for entry in fs::read_dir(path).map_err(Error::file(path))? {
+            sync_to_disk(&entry.map_err(Error::file(path))?.path())?;
         }
     }
-    let aberto = File::open(caminho).map_err(Erro::arquivo(caminho))?;
-    fsync(aberto).map_err(|causa| Erro::arquivo(caminho)(causa.into()))
+    let file = File::open(path).map_err(Error::file(path))?;
+    fsync(file).map_err(|cause| Error::file(path)(cause.into()))
 }
 
-fn firmar(pasta: &Path) -> Result<(), Erro> {
-    File::open(pasta)
-        .and_then(|aberta| aberta.sync_all())
-        .map_err(Erro::arquivo(pasta))
+fn sync_dir(folder: &Path) -> Result<(), Error> {
+    File::open(folder)
+        .and_then(|dir| dir.sync_all())
+        .map_err(Error::file(folder))
 }

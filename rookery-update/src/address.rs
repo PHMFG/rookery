@@ -1,89 +1,89 @@
-use crate::Erro;
+use crate::Error;
 
 const GITHUB: &str = "https://github.com/";
-const ESTE_MAC: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
+const THIS_MAC: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Endereco {
-    GitHub { dono: String, projeto: String },
-    EsteMac { base: String },
+pub(crate) enum Address {
+    GitHub { owner: String, project: String },
+    ThisMac { base: String },
 }
 
-impl Endereco {
-    pub fn ler(texto: &str) -> Result<Self, Erro> {
-        let limpo = texto.trim().trim_end_matches('/');
-        do_github(limpo)
-            .or_else(|| deste_mac(limpo))
-            .ok_or_else(|| Erro::EnderecoInvalido(texto.to_owned()))
+impl Address {
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let trimmed = text.trim().trim_end_matches('/');
+        parse_github(trimmed)
+            .or_else(|| parse_this_mac(trimmed))
+            .ok_or_else(|| Error::InvalidUrl(text.to_owned()))
     }
 
-    pub fn publicacoes(&self) -> String {
+    pub fn releases_url(&self) -> String {
         match self {
-            Self::GitHub { dono, projeto } => {
-                format!("https://api.github.com/repos/{dono}/{projeto}/releases?per_page=100")
+            Self::GitHub { owner, project } => {
+                format!("https://api.github.com/repos/{owner}/{project}/releases?per_page=100")
             }
-            Self::EsteMac { base } => format!("{base}/releases"),
+            Self::ThisMac { base } => format!("{base}/releases"),
         }
     }
 
-    pub fn aceita(&self, url: &str) -> bool {
+    pub fn accepts(&self, url: &str) -> bool {
         match self {
             Self::GitHub { .. } => url.starts_with(GITHUB),
-            Self::EsteMac { base } => url
+            Self::ThisMac { base } => url
                 .strip_prefix(base.as_str())
-                .is_some_and(|resto| resto.starts_with('/')),
+                .is_some_and(|rest| rest.starts_with('/')),
         }
     }
 }
 
-fn do_github(texto: &str) -> Option<Endereco> {
-    let (dono, projeto) = texto.strip_prefix(GITHUB)?.split_once('/')?;
-    let projeto = projeto.strip_suffix(".git").unwrap_or(projeto);
-    (nome_simples(dono) && nome_simples(projeto)).then(|| Endereco::GitHub {
-        dono: dono.to_owned(),
-        projeto: projeto.to_owned(),
+fn parse_github(text: &str) -> Option<Address> {
+    let (owner, project) = text.strip_prefix(GITHUB)?.split_once('/')?;
+    let project = project.strip_suffix(".git").unwrap_or(project);
+    (is_plain_name(owner) && is_plain_name(project)).then(|| Address::GitHub {
+        owner: owner.to_owned(),
+        project: project.to_owned(),
     })
 }
 
-fn nome_simples(nome: &str) -> bool {
-    !nome.is_empty()
-        && !nome.starts_with('.')
-        && nome
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
             .chars()
-            .all(|letra| letra.is_ascii_alphanumeric() || matches!(letra, '-' | '_' | '.'))
+            .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.'))
 }
 
-fn deste_mac(texto: &str) -> Option<Endereco> {
-    let servidor = texto.strip_prefix("http://")?.split('/').next()?;
-    let (maquina, porta) = servidor.rsplit_once(':')?;
-    let porta_valida = porta.parse::<u16>().is_ok();
-    (ESTE_MAC.contains(&maquina) && porta_valida).then(|| Endereco::EsteMac {
-        base: texto.to_owned(),
+fn parse_this_mac(text: &str) -> Option<Address> {
+    let server = text.strip_prefix("http://")?.split('/').next()?;
+    let (host, port) = server.rsplit_once(':')?;
+    let is_valid_port = port.parse::<u16>().is_ok();
+    (THIS_MAC.contains(&host) && is_valid_port).then(|| Address::ThisMac {
+        base: text.to_owned(),
     })
 }
 
 #[cfg(test)]
-mod testes {
-    use super::Endereco;
+mod tests {
+    use super::Address;
 
     #[test]
-    fn repositorio_do_github_vira_o_endereco_das_publicacoes() {
-        for texto in [
+    fn a_github_repository_becomes_the_releases_url() {
+        for text in [
             "https://github.com/dono/projeto",
             "https://github.com/dono/projeto/",
             "https://github.com/dono/projeto.git",
         ] {
             assert_eq!(
-                Endereco::ler(texto).unwrap().publicacoes(),
+                Address::parse(text).unwrap().releases_url(),
                 "https://api.github.com/repos/dono/projeto/releases?per_page=100"
             );
         }
     }
 
     #[test]
-    fn endereco_sem_criptografia_so_serve_para_este_mac() {
-        assert!(Endereco::ler("http://127.0.0.1:8080").is_ok());
-        for texto in [
+    fn an_unencrypted_url_only_works_for_this_mac() {
+        assert!(Address::parse("http://127.0.0.1:8080").is_ok());
+        for text in [
             "",
             "dono/projeto",
             "http://github.com/dono/projeto",
@@ -96,18 +96,18 @@ mod testes {
             "https://github.com/../projeto",
             "https://github.com/dono/projeto?x=1",
         ] {
-            assert!(Endereco::ler(texto).is_err(), "aceitou {texto}");
+            assert!(Address::parse(text).is_err(), "aceitou {text}");
         }
     }
 
     #[test]
-    fn arquivo_publicado_em_outro_lugar_e_recusado() {
-        let github = Endereco::ler("https://github.com/dono/projeto").unwrap();
-        assert!(github.aceita("https://github.com/dono/projeto/releases/download/v1/a.zip"));
-        assert!(!github.aceita("https://github.com.exemplo.com/a.zip"));
-        assert!(!github.aceita("http://github.com/dono/projeto/a.zip"));
-        let local = Endereco::ler("http://127.0.0.1:80").unwrap();
-        assert!(local.aceita("http://127.0.0.1:80/a.zip"));
-        assert!(!local.aceita("http://127.0.0.1:8080/a.zip"));
+    fn a_file_published_somewhere_else_is_rejected() {
+        let github = Address::parse("https://github.com/dono/projeto").unwrap();
+        assert!(github.accepts("https://github.com/dono/projeto/releases/download/v1/a.zip"));
+        assert!(!github.accepts("https://github.com.exemplo.com/a.zip"));
+        assert!(!github.accepts("http://github.com/dono/projeto/a.zip"));
+        let local = Address::parse("http://127.0.0.1:80").unwrap();
+        assert!(local.accepts("http://127.0.0.1:80/a.zip"));
+        assert!(!local.accepts("http://127.0.0.1:8080/a.zip"));
     }
 }

@@ -7,19 +7,19 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
-use crate::Erro;
+use crate::Error;
 
-const INTERVALO: Duration = Duration::from_secs(23 * 60 * 60);
+const INTERVAL: Duration = Duration::from_secs(23 * 60 * 60);
 
 #[derive(Clone, Debug)]
-pub(crate) struct Estado {
-    pasta: PathBuf,
+pub(crate) struct State {
+    folder: PathBuf,
 }
 
 #[derive(Debug)]
-pub(crate) struct Trava(File);
+pub(crate) struct LockGuard(File);
 
-impl Drop for Trava {
+impl Drop for LockGuard {
     fn drop(&mut self) {
         self.0.unlock().ok();
     }
@@ -27,151 +27,149 @@ impl Drop for Trava {
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
-struct Registro {
-    procurado_em: Option<u64>,
-    adiado_no_dia: Option<String>,
+struct Record {
+    #[serde(rename = "procurado_em")]
+    checked_at: Option<u64>,
+    #[serde(rename = "adiado_no_dia")]
+    postponed_on: Option<String>,
 }
 
-impl Estado {
-    pub const fn novo(pasta: PathBuf) -> Self {
-        Self { pasta }
+impl State {
+    pub const fn new(folder: PathBuf) -> Self {
+        Self { folder }
     }
 
-    pub fn esta_na_hora(&self, agora: SystemTime) -> bool {
-        self.registro()
-            .procurado_em
-            .and_then(|segundos| segundos_desde_1970(agora).checked_sub(segundos))
-            .is_none_or(|passados| passados >= INTERVALO.as_secs())
+    pub fn is_due(&self, now: SystemTime) -> bool {
+        self.record()
+            .checked_at
+            .and_then(|seconds| seconds_since_1970(now).checked_sub(seconds))
+            .is_none_or(|elapsed| elapsed >= INTERVAL.as_secs())
     }
 
-    pub fn adiado(&self, agora: SystemTime) -> bool {
-        let hoje = dia(agora, &TimeZone::system());
-        hoje.is_some() && self.registro().adiado_no_dia == hoje
+    pub fn is_postponed(&self, now: SystemTime) -> bool {
+        let today = local_date(now, &TimeZone::system());
+        today.is_some() && self.record().postponed_on == today
     }
 
-    pub fn anotar_procura(&self, agora: SystemTime) -> Result<(), Erro> {
-        self.gravar_registro(&Registro {
-            procurado_em: Some(segundos_desde_1970(agora)),
-            ..self.registro()
+    pub fn record_check(&self, now: SystemTime) -> Result<(), Error> {
+        self.write_record(&Record {
+            checked_at: Some(seconds_since_1970(now)),
+            ..self.record()
         })
     }
 
-    pub fn adiar(&self, agora: SystemTime) -> Result<(), Erro> {
-        self.gravar_registro(&Registro {
-            adiado_no_dia: dia(agora, &TimeZone::system()),
-            ..self.registro()
+    pub fn postpone(&self, now: SystemTime) -> Result<(), Error> {
+        self.write_record(&Record {
+            postponed_on: local_date(now, &TimeZone::system()),
+            ..self.record()
         })
     }
 
-    pub fn guardar_texto(&self, texto: &str) -> Result<(), Erro> {
-        self.gravar(&self.texto(), texto.as_bytes())
+    pub fn save_message(&self, text: &str) -> Result<(), Error> {
+        self.write(&self.message_path(), text.as_bytes())
     }
 
-    pub fn receber_texto(&self) -> Result<Option<String>, Erro> {
-        let caminho = self.texto();
-        let dados = match fs::read(&caminho) {
-            Err(causa) if causa.kind() == ErrorKind::NotFound => return Ok(None),
-            dados => dados.map_err(Erro::arquivo(&caminho))?,
+    pub fn take_message(&self) -> Result<Option<String>, Error> {
+        let path = self.message_path();
+        let data = match fs::read(&path) {
+            Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(None),
+            data => data.map_err(Error::file(&path))?,
         };
-        fs::remove_file(&caminho).map_err(Erro::arquivo(&caminho))?;
-        Ok(String::from_utf8(dados)
-            .ok()
-            .filter(|texto| !texto.is_empty()))
+        fs::remove_file(&path).map_err(Error::file(&path))?;
+        Ok(String::from_utf8(data).ok().filter(|text| !text.is_empty()))
     }
 
-    pub fn travar(&self) -> Result<Option<Trava>, Erro> {
-        self.criar_pasta()?;
-        let caminho = self.pasta.join("atualizacao.lock");
-        let trava = File::create(&caminho).map_err(Erro::arquivo(&caminho))?;
-        match trava.try_lock() {
-            Ok(()) => Ok(Some(Trava(trava))),
+    pub fn try_lock(&self) -> Result<Option<LockGuard>, Error> {
+        self.create_folder()?;
+        let path = self.folder.join("atualizacao.lock");
+        let lock = File::create(&path).map_err(Error::file(&path))?;
+        match lock.try_lock() {
+            Ok(()) => Ok(Some(LockGuard(lock))),
             Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(causa)) => Err(Erro::Arquivo { caminho, causa }),
+            Err(TryLockError::Error(cause)) => Err(Error::File { path, cause }),
         }
     }
 
-    fn registro(&self) -> Registro {
-        fs::read(self.caminho_do_registro())
+    fn record(&self) -> Record {
+        fs::read(self.record_path())
             .ok()
-            .and_then(|dados| serde_json::from_slice(&dados).ok())
+            .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default()
     }
 
-    fn gravar_registro(&self, registro: &Registro) -> Result<(), Erro> {
-        let caminho = self.caminho_do_registro();
-        let dados =
-            serde_json::to_vec(registro).map_err(|causa| Erro::arquivo(&caminho)(causa.into()))?;
-        self.gravar(&caminho, &dados)
+    fn write_record(&self, record: &Record) -> Result<(), Error> {
+        let path = self.record_path();
+        let data = serde_json::to_vec(record).map_err(|cause| Error::file(&path)(cause.into()))?;
+        self.write(&path, &data)
     }
 
-    fn gravar(&self, caminho: &Path, dados: &[u8]) -> Result<(), Erro> {
-        self.criar_pasta()?;
-        let provisorio = caminho.with_extension("novo");
-        fs::write(&provisorio, dados).map_err(Erro::arquivo(&provisorio))?;
-        fs::rename(&provisorio, caminho).map_err(Erro::arquivo(caminho))
+    fn write(&self, path: &Path, data: &[u8]) -> Result<(), Error> {
+        self.create_folder()?;
+        let temp_path = path.with_extension("novo");
+        fs::write(&temp_path, data).map_err(Error::file(&temp_path))?;
+        fs::rename(&temp_path, path).map_err(Error::file(path))
     }
 
-    fn criar_pasta(&self) -> Result<(), Erro> {
-        fs::create_dir_all(&self.pasta).map_err(Erro::arquivo(&self.pasta))
+    fn create_folder(&self) -> Result<(), Error> {
+        fs::create_dir_all(&self.folder).map_err(Error::file(&self.folder))
     }
 
-    fn caminho_do_registro(&self) -> PathBuf {
-        self.pasta.join("atualizacao.json")
+    fn record_path(&self) -> PathBuf {
+        self.folder.join("atualizacao.json")
     }
 
-    fn texto(&self) -> PathBuf {
-        self.pasta.join("reabrir.txt")
+    fn message_path(&self) -> PathBuf {
+        self.folder.join("reabrir.txt")
     }
 }
 
-fn segundos_desde_1970(agora: SystemTime) -> u64 {
-    agora
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |desde| desde.as_secs())
+fn seconds_since_1970(now: SystemTime) -> u64 {
+    now.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
-fn dia(agora: SystemTime, fuso: &TimeZone) -> Option<String> {
-    let instante = Timestamp::try_from(agora).ok()?;
-    Some(instante.to_zoned(fuso.clone()).date().to_string())
+fn local_date(now: SystemTime, time_zone: &TimeZone) -> Option<String> {
+    let timestamp = Timestamp::try_from(now).ok()?;
+    Some(timestamp.to_zoned(time_zone.clone()).date().to_string())
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::time::{Duration, SystemTime};
 
     use jiff::civil::date;
     use jiff::tz::{TimeZone, offset};
 
-    use super::{Estado, dia};
+    use super::{State, local_date};
 
     #[test]
-    fn trava_solta_mesmo_se_um_programa_filho_ainda_tem_uma_copia() {
-        let pasta = tempfile::tempdir().unwrap();
-        let estado = Estado::novo(pasta.path().to_owned());
-        let trava = estado.travar().unwrap().unwrap();
-        let copia_do_filho = trava.0.try_clone().unwrap();
-        assert!(estado.travar().unwrap().is_none());
-        drop(trava);
-        assert!(estado.travar().unwrap().is_some());
-        drop(copia_do_filho);
+    fn the_lock_is_released_even_if_a_child_program_still_holds_a_copy() {
+        let folder = tempfile::tempdir().unwrap();
+        let state = State::new(folder.path().to_owned());
+        let lock = state.try_lock().unwrap().unwrap();
+        let child_copy = lock.0.try_clone().unwrap();
+        assert!(state.try_lock().unwrap().is_none());
+        drop(lock);
+        assert!(state.try_lock().unwrap().is_some());
+        drop(child_copy);
     }
 
     #[test]
-    fn o_dia_vira_a_meia_noite_de_quem_usa() {
-        let tres_horas_a_menos = TimeZone::fixed(offset(-3));
-        let fim_do_dia: SystemTime = date(2026, 12, 22)
+    fn the_day_changes_at_the_users_midnight() {
+        let three_hours_behind = TimeZone::fixed(offset(-3));
+        let end_of_day: SystemTime = date(2026, 12, 22)
             .at(23, 59, 59, 0)
-            .to_zoned(tres_horas_a_menos.clone())
+            .to_zoned(three_hours_behind.clone())
             .unwrap()
             .timestamp()
             .into();
-        let um_segundo_depois = fim_do_dia + Duration::from_secs(1);
+        let one_second_later = end_of_day + Duration::from_secs(1);
         assert_eq!(
-            dia(fim_do_dia, &tres_horas_a_menos).as_deref(),
+            local_date(end_of_day, &three_hours_behind).as_deref(),
             Some("2026-12-22")
         );
         assert_eq!(
-            dia(um_segundo_depois, &tres_horas_a_menos).as_deref(),
+            local_date(one_second_later, &three_hours_behind).as_deref(),
             Some("2026-12-23")
         );
     }

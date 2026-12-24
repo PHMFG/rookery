@@ -9,214 +9,216 @@ use std::time::SystemTime;
 
 use minisign::{KeyAlgorithm, KeyPair};
 use rookery_update::{
-    Ajustes, Atualizador, NOME_DA_ASSINATURA, NOME_DO_ANUNCIO, Novidade, Ocasiao, Procura,
-    descrever, empacotar,
+    MANIFEST_NAME, Release, SIGNATURE_NAME, Trigger, UpdateCheck, UpdateSettings, Updater,
+    describe, package,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-pub use app::{IDENTIFICADOR, Retrato, montar_app, retratar};
-pub use server::{Resposta, Servidor};
+pub use app::{IDENTIFIER, Snapshot, create_app, snapshot};
+pub use server::{Response, Server};
 
-pub const ATUAL: &str = "1.0.0";
-pub const NOVA: &str = "2.0.0";
+pub const CURRENT_VERSION: &str = "1.0.0";
+pub const NEW_VERSION: &str = "2.0.0";
 
-pub struct Bancada {
-    pasta: TempDir,
-    chave: KeyPair,
-    publicacoes: Mutex<Vec<Value>>,
-    pub servidor: Servidor,
+pub struct Workbench {
+    folder: TempDir,
+    key: KeyPair,
+    releases: Mutex<Vec<Value>>,
+    pub server: Server,
 }
 
-pub struct Remessa {
-    pub etiqueta: String,
-    pub arquivo: String,
-    pub pacote: Vec<u8>,
-    pub anuncio: Vec<u8>,
-    pub assinatura: Vec<u8>,
-    pub rascunho: bool,
-    pub teste: bool,
+pub struct ReleaseUpload {
+    pub tag: String,
+    pub file: String,
+    pub package: Vec<u8>,
+    pub manifest: Vec<u8>,
+    pub signature: Vec<u8>,
+    pub draft: bool,
+    pub prerelease: bool,
 }
 
-impl Bancada {
-    pub fn nova() -> Self {
-        let bancada = Self {
-            pasta: tempfile::tempdir().expect("a pasta temporária abre"),
-            chave: par_de_chaves(),
-            publicacoes: Mutex::default(),
-            servidor: Servidor::abrir(),
+impl Workbench {
+    pub fn new() -> Self {
+        let workbench = Self {
+            folder: tempfile::tempdir().expect("a pasta temporária abre"),
+            key: key_pair(),
+            releases: Mutex::default(),
+            server: Server::start(),
         };
-        montar_app(&bancada.app(), IDENTIFICADOR, ATUAL);
-        bancada.anunciar_lista();
-        bancada
+        create_app(&workbench.app(), IDENTIFIER, CURRENT_VERSION);
+        workbench.serve_release_list();
+        workbench
     }
 
-    pub fn caminho(&self) -> PathBuf {
-        self.pasta
+    pub fn path(&self) -> PathBuf {
+        self.folder
             .path()
             .canonicalize()
             .expect("a pasta temporária existe")
     }
 
     pub fn app(&self) -> PathBuf {
-        let pasta = self.pasta.path().join("Aplicativos");
-        fs::create_dir_all(&pasta).expect("a pasta de aplicativos é criada");
-        pasta
+        let folder = self.folder.path().join("Aplicativos");
+        fs::create_dir_all(&folder).expect("a pasta de aplicativos é criada");
+        folder
             .canonicalize()
             .expect("a pasta de aplicativos existe")
             .join("Exemplo.app")
     }
 
-    pub fn estado(&self) -> PathBuf {
-        self.caminho().join("estado")
+    pub fn state_dir(&self) -> PathBuf {
+        self.path().join("estado")
     }
 
-    pub fn chave_publica(&self) -> String {
-        self.chave.pk.to_base64()
+    pub fn public_key(&self) -> String {
+        self.key.pk.to_base64()
     }
 
-    pub fn atualizador(&self) -> Atualizador {
-        self.atualizador_de(&self.app(), ATUAL)
+    pub fn updater(&self) -> Updater {
+        self.updater_for(&self.app(), CURRENT_VERSION)
     }
 
-    pub fn atualizador_de(&self, app: &Path, versao: &str) -> Atualizador {
-        let ajustes = Ajustes {
-            endereco: &self.servidor.endereco(),
-            versao,
-            chave: &self.chave_publica(),
+    pub fn updater_for(&self, app: &Path, version: &str) -> Updater {
+        let settings = UpdateSettings {
+            url: &self.server.url(),
+            version,
+            key: &self.public_key(),
         };
-        Atualizador::do_app(app, &ajustes, self.estado()).expect("os ajustes do teste servem")
+        Updater::for_app(app, &settings, self.state_dir()).expect("os ajustes do teste servem")
     }
 
-    pub fn novidade(&self) -> Novidade {
-        match self
-            .atualizador()
-            .procurar(Ocasiao::AoAbrir, SystemTime::now())
-        {
-            Ok(Procura::Nova(novidade)) => *novidade,
-            outra => unreachable!("o teste publicou uma versão nova, mas veio {outra:?}"),
+    pub fn release(&self) -> Release {
+        match self.updater().find(Trigger::OnLaunch, SystemTime::now()) {
+            Ok(UpdateCheck::New(release)) => *release,
+            other => unreachable!("o teste publicou uma versão nova, mas veio {other:?}"),
         }
     }
 
-    pub fn fabricar(&self, versao: &str) -> PathBuf {
+    pub fn build_app(&self, version: &str) -> PathBuf {
         let app = self
-            .caminho()
+            .path()
             .join("fabrica")
-            .join(versao)
+            .join(version)
             .join("Exemplo.app");
-        montar_app(&app, IDENTIFICADOR, versao);
+        create_app(&app, IDENTIFIER, version);
         app
     }
 
-    pub fn fabricar_de_novo(&self, versao: &str) -> PathBuf {
-        let app = self.caminho().join("conferencia").join(versao);
+    pub fn build_reference_app(&self, version: &str) -> PathBuf {
+        let app = self.path().join("conferencia").join(version);
         if !app.exists() {
-            montar_app(&app, IDENTIFICADOR, versao);
+            create_app(&app, IDENTIFIER, version);
         }
         app
     }
 
-    pub fn remessa(&self, app: &Path, versao: &str) -> Remessa {
-        let arquivo = format!("Exemplo-{versao}.zip");
-        let caminho = self.caminho().join(&arquivo);
-        fs::remove_file(&caminho).ok();
-        empacotar(app, &caminho).expect("o app do teste cabe em um pacote");
-        let anuncio = descrever(&caminho, "Miniaturas em branco corrigidas.")
+    pub fn upload(&self, app: &Path, version: &str) -> ReleaseUpload {
+        let file = format!("Exemplo-{version}.zip");
+        let path = self.path().join(&file);
+        fs::remove_file(&path).ok();
+        package(app, &path).expect("o app do teste cabe em um pacote");
+        let manifest = describe(&path, "Miniaturas em branco corrigidas.")
             .expect("o pacote do teste tem um app inteiro")
             .into_bytes();
-        Remessa {
-            etiqueta: format!("v{versao}"),
-            arquivo,
-            pacote: fs::read(&caminho).expect("o pacote foi criado"),
-            assinatura: self.assinar(&anuncio),
-            anuncio,
-            rascunho: false,
-            teste: false,
+        ReleaseUpload {
+            tag: format!("v{version}"),
+            file,
+            package: fs::read(&path).expect("o pacote foi criado"),
+            signature: self.sign(&manifest),
+            manifest,
+            draft: false,
+            prerelease: false,
         }
     }
 
-    pub fn remessa_a_mao(&self, identificador: &str, versao: &str, pacote: Vec<u8>) -> Remessa {
-        let arquivo = "Exemplo.zip".to_owned();
-        let anuncio = json!({
-            "identificador": identificador,
-            "versao": versao,
-            "arquivo": arquivo,
-            "tamanho": pacote.len(),
-            "impressao": blake3::hash(&pacote).to_string(),
+    pub fn handmade_upload(
+        &self,
+        identifier: &str,
+        version: &str,
+        package: Vec<u8>,
+    ) -> ReleaseUpload {
+        let file = "Exemplo.zip".to_owned();
+        let manifest = json!({
+            "identificador": identifier,
+            "versao": version,
+            "arquivo": file,
+            "tamanho": package.len(),
+            "impressao": blake3::hash(&package).to_string(),
             "novidades": "",
         })
         .to_string()
         .into_bytes();
-        Remessa {
-            etiqueta: format!("v{versao}"),
-            arquivo,
-            pacote,
-            assinatura: self.assinar(&anuncio),
-            anuncio,
-            rascunho: false,
-            teste: false,
+        ReleaseUpload {
+            tag: format!("v{version}"),
+            file,
+            package,
+            signature: self.sign(&manifest),
+            manifest,
+            draft: false,
+            prerelease: false,
         }
     }
 
-    pub fn assinar(&self, dados: &[u8]) -> Vec<u8> {
-        assinar_com(&self.chave, dados)
+    pub fn sign(&self, data: &[u8]) -> Vec<u8> {
+        sign_with(&self.key, data)
     }
 
-    pub fn publicar(&self, remessa: Remessa) -> String {
-        let pasta = format!("/baixar/{}", remessa.etiqueta);
-        let arquivos = [
-            (NOME_DO_ANUNCIO, remessa.anuncio),
-            (NOME_DA_ASSINATURA, remessa.assinatura),
-            (&remessa.arquivo, remessa.pacote),
+    pub fn publish(&self, upload: ReleaseUpload) -> String {
+        let folder = format!("/baixar/{}", upload.tag);
+        let files = [
+            (MANIFEST_NAME, upload.manifest),
+            (SIGNATURE_NAME, upload.signature),
+            (&upload.file, upload.package),
         ];
-        let mut publicados = Vec::new();
-        for (nome, dados) in arquivos {
-            let caminho = format!("{pasta}/{nome}");
-            let url = format!("{}{caminho}", self.servidor.endereco());
-            publicados.push(json!({ "name": nome, "browser_download_url": url }));
-            self.servidor.responder(&caminho, Resposta::Corpo(dados));
+        let mut published = Vec::new();
+        for (name, data) in files {
+            let path = format!("{folder}/{name}");
+            let url = format!("{}{path}", self.server.url());
+            published.push(json!({ "name": name, "browser_download_url": url }));
+            self.server.set_response(&path, Response::Body(data));
         }
-        self.publicacoes
+        self.releases
             .lock()
             .expect("nenhum teste caiu")
             .push(json!({
-                "tag_name": remessa.etiqueta,
-                "draft": remessa.rascunho,
-                "prerelease": remessa.teste,
-                "assets": publicados,
+                "tag_name": upload.tag,
+                "draft": upload.draft,
+                "prerelease": upload.prerelease,
+                "assets": published,
                 "body": "texto que não foi assinado",
             }));
-        self.anunciar_lista();
-        format!("{pasta}/{}", remessa.arquivo)
+        self.serve_release_list();
+        format!("{folder}/{}", upload.file)
     }
 
-    pub fn publicar_versao(&self, versao: &str) -> String {
-        let app = self.fabricar(versao);
-        self.publicar(self.remessa(&app, versao))
+    pub fn publish_version(&self, version: &str) -> String {
+        let app = self.build_app(version);
+        self.publish(self.upload(&app, version))
     }
 
-    fn anunciar_lista(&self) {
-        let lista = Value::from(self.publicacoes.lock().expect("nenhum teste caiu").clone());
-        let corpo = Resposta::Corpo(lista.to_string().into_bytes());
-        self.servidor.responder("/releases", corpo);
+    fn serve_release_list(&self) {
+        let list = Value::from(self.releases.lock().expect("nenhum teste caiu").clone());
+        let body = Response::Body(list.to_string().into_bytes());
+        self.server.set_response("/releases", body);
     }
 }
 
-pub fn par_de_chaves() -> KeyPair {
+pub fn key_pair() -> KeyPair {
     KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("o par de chaves é gerado")
 }
 
-pub fn assinar_com(chave: &KeyPair, dados: &[u8]) -> Vec<u8> {
-    minisign::sign(Some(&chave.pk), &chave.sk, dados, None, None)
+pub fn sign_with(key: &KeyPair, data: &[u8]) -> Vec<u8> {
+    minisign::sign(Some(&key.pk), &key.sk, data, None, None)
         .expect("a chave do teste assina")
         .into_string()
         .into_bytes()
 }
 
-pub fn escrever(caminho: &Path, dados: &[u8]) {
-    let pasta = caminho.parent().expect("o caminho tem uma pasta");
-    fs::create_dir_all(pasta).expect("a pasta do teste é criada");
-    fs::File::create(caminho)
-        .and_then(|mut arquivo| arquivo.write_all(dados))
+pub fn write_file(path: &Path, data: &[u8]) {
+    let folder = path.parent().expect("o caminho tem uma pasta");
+    fs::create_dir_all(folder).expect("a pasta do teste é criada");
+    fs::File::create(path)
+        .and_then(|mut file| file.write_all(data))
         .expect("o arquivo do teste é gravado");
 }

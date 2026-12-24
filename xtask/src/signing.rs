@@ -4,7 +4,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use minisign::{KeyAlgorithm, KeyPair, PublicKey, SecretKey, SecretKeyBox};
-use rookery_update::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO, descrever, empacotar};
+use rookery_update::{MANIFEST_NAME, SIGNATURE_NAME, describe, package};
 
 use crate::Resultado;
 
@@ -68,13 +68,13 @@ fn preparar_publicacao(
 ) -> Resultado<[PathBuf; 3]> {
     fs::create_dir(saida)?;
     let pacote = saida.join(nome_do_pacote(app)?);
-    empacotar(app, &pacote)?;
-    let anuncio = descrever(&pacote, novidades)?;
+    package(app, &pacote)?;
+    let anuncio = describe(&pacote, novidades)?;
     println!("{anuncio}");
     let publica = PublicKey::from_secret_key(chave)?;
     let assinatura = minisign::sign(Some(&publica), chave, anuncio.as_bytes(), None, None)?;
-    let caminho_do_anuncio = saida.join(NOME_DO_ANUNCIO);
-    let caminho_da_assinatura = saida.join(NOME_DA_ASSINATURA);
+    let caminho_do_anuncio = saida.join(MANIFEST_NAME);
+    let caminho_da_assinatura = saida.join(SIGNATURE_NAME);
     fs::write(&caminho_do_anuncio, anuncio)?;
     fs::write(&caminho_da_assinatura, assinatura.into_string())?;
     Ok([pacote, caminho_do_anuncio, caminho_da_assinatura])
