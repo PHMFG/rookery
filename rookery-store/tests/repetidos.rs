@@ -2,11 +2,12 @@ mod comum;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use comum::{abrir, abrir_como, guardar_texto, pasta, texto};
 use image::codecs::jpeg::JpegEncoder;
-use image::{Rgb, RgbImage};
+use image::{ImageEncoder, Rgb, RgbImage};
 use rookery_store::{
     Autor, Avaliacao, Biblioteca, Consulta, Efeito, Erro, Ficha, Gesto, Guardado, ItemId, Leitor,
     Problema, Progresso, Quais, Repeticao, Rigor, consertar, examinar,
@@ -14,6 +15,7 @@ use rookery_store::{
 use rusqlite::Connection;
 
 const NADA: Progresso<'static> = &|_, _| {};
+const DISPLAY_P3_DO_MACOS: &str = "/System/Library/ColorSync/Profiles/Display P3.icc";
 
 struct Camera {
     largura: u32,
@@ -30,15 +32,33 @@ const GRANDE: Camera = Camera {
 };
 
 impl Camera {
-    fn fotografar(&self, caminho: &Path) -> PathBuf {
-        let foto = RgbImage::from_fn(self.largura, self.altura, |x, y| {
+    fn enquadrar(&self) -> RgbImage {
+        RgbImage::from_fn(self.largura, self.altura, |x, y| {
             let x = (x as f32 + 0.5) / self.largura as f32 + self.para_o_lado;
             let y = (y as f32 + 0.5) / self.altura as f32;
             let ondas = (x * 11.0).sin() + (y * 7.0 + x * 5.0).cos() + (x * 31.0 + y * 23.0).sin();
             Rgb(self.filme.map(|peso| (110.0 + 45.0 * ondas * peso) as u8))
-        });
+        })
+    }
+
+    fn fotografar(&self, caminho: &Path) -> PathBuf {
         let mut dados = Vec::new();
-        foto.write_with_encoder(JpegEncoder::new_with_quality(&mut dados, 70))
+        self.enquadrar()
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut dados, 70))
+            .expect("a foto de teste é escrita");
+        fs::write(caminho, dados).expect("a pasta temporária aceita escrita");
+        caminho.to_path_buf()
+    }
+
+    fn fotografar_em_display_p3(&self, caminho: &Path) -> PathBuf {
+        let perfil = fs::read(DISPLAY_P3_DO_MACOS).expect("o macOS traz o perfil");
+        let mut dados = Vec::new();
+        let mut gravador = JpegEncoder::new_with_quality(&mut dados, 90);
+        gravador
+            .set_icc_profile(perfil)
+            .expect("o JPEG aceita perfil");
+        self.enquadrar()
+            .write_with_encoder(gravador)
             .expect("a foto de teste é escrita");
         fs::write(caminho, dados).expect("a pasta temporária aceita escrita");
         caminho.to_path_buf()
@@ -49,6 +69,19 @@ impl Camera {
         let foto = self.fotografar(&fora.path().join(nome));
         biblioteca.guardar(&foto).expect("a foto entra").item()
     }
+}
+
+fn em_heic(foto: &Path) -> PathBuf {
+    let destino = foto.with_extension("heic");
+    let saida = Command::new("/usr/bin/sips")
+        .args(["-s", "format", "heic"])
+        .arg(foto)
+        .arg("--out")
+        .arg(&destino)
+        .output()
+        .expect("o macOS traz o sips");
+    assert!(saida.status.success(), "{saida:?}");
+    destino
 }
 
 fn grupos(leitor: &Leitor) -> Vec<(Repeticao, Vec<ItemId>)> {
@@ -88,6 +121,28 @@ fn a_mesma_foto_em_dois_tamanhos_fica_no_mesmo_grupo() {
     assert_eq!(
         grupos(&leitor),
         [(Repeticao::Parecidos, vec![grande, pequena])]
+    );
+}
+
+#[test]
+fn a_foto_do_iphone_em_heic_e_em_jpeg_fica_no_mesmo_grupo() {
+    let (dentro, fora) = (pasta(), pasta());
+    let mut biblioteca = abrir(dentro.path());
+    let colorida = Camera {
+        filme: [1.0, 0.1, -0.9],
+        ..GRANDE
+    };
+    let heic = em_heic(&colorida.fotografar_em_display_p3(&fora.path().join("original.jpg")));
+    let menor = Camera {
+        largura: 400,
+        altura: 300,
+        ..colorida
+    }
+    .fotografar_em_display_p3(&fora.path().join("enviada.jpg"));
+    let itens = [heic, menor].map(|foto| biblioteca.guardar(&foto).expect("a foto entra").item());
+    assert_eq!(
+        grupos(&biblioteca.leitor().unwrap()),
+        [(Repeticao::Parecidos, itens.to_vec())]
     );
 }
 
