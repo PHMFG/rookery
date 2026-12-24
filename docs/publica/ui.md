@@ -550,6 +550,7 @@ impl Render for Album {
 ```
 
 - Clicar em uma ação não escolhe nem abre o item. Se ela abrir um menu, diga ao menu qual é o item, como faz "Mais ações". A seleção pode ser outra.
+- O segundo clique de um clique duplo só vale para o item do primeiro. Quem clica duas vezes em "Apagar" não apaga o item que tomou o lugar.
 - Ao trocar a lista, troque também os números. Um clique que começou na lista antiga não faz nada na nova.
 - Tab leva do item às ações dele, e shift Tab volta. Ao fechar o menu ou o diálogo que a ação abriu, o teclado volta para ela. Se o item saiu, volta para o mosaico.
 - As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.

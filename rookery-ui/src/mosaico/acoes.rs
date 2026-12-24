@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    MouseMoveEvent, ParentElement, Pixels, Role, StatefulInteractiveElement, Styled, Text, Window,
-    canvas, div,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, InteractiveElement,
+    IntoElement, MouseMoveEvent, ParentElement, Pixels, Role, StatefulInteractiveElement, Styled,
+    Text, Window, canvas, div,
 };
 
 use super::Mosaico;
@@ -15,9 +15,14 @@ use crate::movimento::compasso::agora;
 
 pub(super) type Acoes = Rc<dyn Fn(usize, &mut App) -> Vec<BotaoDeIcone>>;
 
-struct Destaque {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DonoDaAcao {
     lista: usize,
     indice: usize,
+}
+
+struct Destaque {
+    dono: DonoDaAcao,
     foto: Bounds<Pixels>,
     nome: String,
     selo: Option<String>,
@@ -61,10 +66,17 @@ impl Mosaico {
         self.acoes.is_some() && self.vista != Vista::Lista
     }
 
-    fn comecar_acao(&mut self, lista: usize, janela: &Window, cx: &App) -> bool {
-        let desta_lista = lista == self.lista;
-        self.em_acao = desta_lista && self.foco_das_acoes.contains_focused(janela, cx);
-        desta_lista
+    fn comecar_acao(
+        &mut self,
+        dono: DonoDaAcao,
+        clique: &ClickEvent,
+        janela: &Window,
+        cx: &App,
+    ) -> bool {
+        let desde_o_primeiro = clique.click_count() < 2 || self.primeiro_clique == Some(dono);
+        let pode = dono.lista == self.lista && desde_o_primeiro;
+        self.em_acao = pode && self.foco_das_acoes.contains_focused(janela, cx);
+        pode
     }
 
     pub(super) fn destacar(
@@ -113,8 +125,10 @@ impl Mosaico {
         let indice = self.em_destaque?;
         let visto = self.vistos.iter().find(|visto| visto.indice == indice)?;
         Some(Destaque {
-            lista: self.lista,
-            indice,
+            dono: DonoDaAcao {
+                lista: self.lista,
+                indice,
+            },
             foto: visto.foto,
             nome: self.acervo.nome(indice),
             selo: self.acervo.selo(indice),
@@ -157,13 +171,16 @@ pub(super) fn camada_de_acoes(mosaico: Entity<Mosaico>) -> impl IntoElement {
 }
 
 fn canto_com_acoes(mosaico: &Entity<Mosaico>, destaque: Destaque, cx: &mut App) -> AnyElement {
-    let lista = destaque.lista;
-    let botoes: Vec<_> = (destaque.acoes)(destaque.indice, cx)
+    let dono = destaque.dono;
+    let apertado = mosaico.clone();
+    let botoes: Vec<_> = (destaque.acoes)(dono.indice, cx)
         .into_iter()
         .map(|botao| {
             let mosaico = mosaico.clone();
-            botao.so_se(move |janela, cx| {
-                mosaico.update(cx, |mosaico, cx| mosaico.comecar_acao(lista, janela, cx))
+            botao.so_se(move |clique, janela, cx| {
+                mosaico.update(cx, |mosaico, cx| {
+                    mosaico.comecar_acao(dono, clique, janela, cx)
+                })
             })
         })
         .collect();
@@ -172,16 +189,21 @@ fn canto_com_acoes(mosaico: &Entity<Mosaico>, destaque: Destaque, cx: &mut App) 
         .map(|dizer| selo_mudo(dizer, cx).into_any_element());
     let acoes = (!botoes.is_empty()).then(|| {
         barra_de_acoes(cx)
-            .id(("acoes", destaque.indice))
+            .id(("acoes", dono.indice))
             .role(Role::Group)
             .aria_label(format!("Ações de {}", destaque.nome))
             .track_focus(&destaque.foco)
-            .capture_any_mouse_down(|_, janela, _| janela.prevent_default())
+            .capture_any_mouse_down(move |evento, janela, cx| {
+                janela.prevent_default();
+                if evento.click_count < 2 {
+                    apertado.update(cx, |mosaico, _| mosaico.primeiro_clique = Some(dono));
+                }
+            })
             .children(botoes)
             .into_any_element()
     });
     div()
-        .id(("canto", lista))
+        .id(("canto", dono.lista))
         .relative()
         .size_full()
         .child(canto_de_cima(selo, acoes))
