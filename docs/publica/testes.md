@@ -21,7 +21,29 @@ Toda peça do Rookery tem papel e nome para o leitor de tela. O teste acha as pe
 - **Tempo:** a janela de teste não desenha sozinha. `advance_clock` anda o relógio, e `refresh` pede o quadro seguinte.
 - **Disco:** `allow_parking` deixa o teste esperar pelo trabalho das outras linhas.
 
-O papel vem em inglês: o item do mosaico é `ListBoxOption`, e o botão, `Button`. O mosaico inteiro se chama "Itens", e o campo da `Busca`, "Buscar". Clicar com o mouse na `Placa` derruba o teste, porque a GPUI não imita o arrasto da janela.
+O papel vem em inglês:
+
+| Peça | Papel |
+| :- | :- |
+| `Botao`, `BotaoDeIcone`, `ItemDeNavegacao` | `Button` |
+| `Campo`, `AreaDeTexto`, `CampoNumerico` | `TextInput`, `MultilineTextInput`, `NumberInput` |
+| `Busca` | `SearchInput`, com o nome "Buscar" |
+| `Segmentado` | `RadioGroup`, com um `RadioButton` por opção |
+| `Interruptor`, `MarcaDeSelecao` | `Switch`, `CheckBox` |
+| `Deslizante` | `Slider` |
+| `Mosaico` | `ListBox`, com o nome "Itens", e um `ListBoxOption` por item à vista |
+| `Menu` | `Menu`, com um `MenuItem` por entrada |
+| `Dialogo`, `Previa` | `Dialog`. O diálogo de apagar é `AlertDialog` |
+| `Aviso` | `Status`. O de erro é `Alert` |
+| `Visor` | `Image` |
+| `Placa` | `Banner` |
+| `Moldura` | `Navigation` na barra, `Toolbar` nas ferramentas, `Main` no painel, `Complementary` no inspetor |
+
+Um texto solto, como os do `Vazio`, é `Label`, e o que está escrito vem em `value`, não em `label`.
+
+A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `Segmentado` e nas `Abas`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
+
+Clicar com o mouse na `Placa` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `trocar_aspecto` ou `trocar_modo`, e veja a troca do macOS com o app aberto.
 
 Este é `rookery/tests/tela.rs`, que testa o app do guia `exemplo.md`:
 
@@ -64,12 +86,16 @@ impl Prova {
     }
 
     fn nomes(&mut self, papel: &str) -> Vec<String> {
-        self.arvore()["nodes"]
-            .as_object()
-            .into_iter()
+        let arvore = self.arvore();
+        let nos = arvore["nodes"].as_object().into_iter();
+        let mut achados: Vec<&Value> = nos
             .flat_map(|nos| nos.values())
             .map(|no| &no["aria"])
             .filter(|aria| aria["role"] == papel)
+            .collect();
+        achados.sort_by_key(|aria| aria["position_in_set"].as_u64());
+        achados
+            .into_iter()
             .filter_map(|aria| aria["label"].as_str().map(str::to_owned))
             .collect()
     }
@@ -208,6 +234,97 @@ fn a_tela_mostra_o_que_outro_programa_gravou(cx: &mut TestAppContext) {
     prova.ir_ate("Buscar");
     prova.cx.simulate_input("png");
     prova.esperar_fotos(1);
+}
+```
+
+# Clicar em uma foto
+
+O item do mosaico não é um botão: para clicar nele, pergunte ao mosaico onde está a foto. `Mosaico::foto` responde só para as que estão na tela. Este é `rookery/tests/botao_direito.rs`:
+
+```rust,ignore
+use std::sync::Arc;
+
+use gpui::{
+    AppContext, Context, Entity, IntoElement, Modifiers, MouseButton, ParentElement, Render,
+    Styled, TestAppContext, VisualTestContext, Window, div,
+};
+use rookery::tokens::{Marca, Modo, neutro};
+use rookery::ui::{Acervo, EventoDoMosaico, Mosaico, Quadro, iniciar};
+
+struct Fotos;
+
+impl Acervo for Fotos {
+    fn total(&self) -> usize {
+        3
+    }
+
+    fn quadro(&self, _: usize) -> Quadro {
+        Quadro {
+            largura: 4.0,
+            altura: 3.0,
+            cor: neutro::N300,
+        }
+    }
+
+    fn miniatura(&self, _: usize) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+struct Tela {
+    mosaico: Entity<Mosaico>,
+    do_menu: Vec<usize>,
+}
+
+impl Tela {
+    fn nova(cx: &mut Context<Self>) -> Self {
+        let mosaico = cx.new(|cx| Mosaico::novo(Arc::new(Fotos), cx));
+        cx.subscribe(&mosaico, |tela, mosaico, evento, cx| {
+            if let EventoDoMosaico::PediuMenu(_) = evento {
+                tela.do_menu = mosaico.read(cx).selecao().indices().collect();
+            }
+        })
+        .detach();
+        Self {
+            mosaico,
+            do_menu: Vec::new(),
+        }
+    }
+}
+
+impl Render for Tela {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.mosaico.clone())
+    }
+}
+
+fn clicar(
+    tela: &Entity<Tela>,
+    botao: MouseButton,
+    teclas: Modifiers,
+    foto: usize,
+    cx: &mut VisualTestContext,
+) {
+    let foto = cx.update(|_, cx| tela.read(cx).mosaico.read(cx).foto(foto));
+    let meio = foto.expect("a foto está na tela").origem().center();
+    cx.simulate_mouse_down(meio, botao, teclas);
+    cx.simulate_mouse_up(meio, botao, teclas);
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn o_menu_vale_para_a_foto_embaixo_do_mouse_ou_para_todas_as_escolhidas(cx: &mut TestAppContext) {
+    cx.update(|cx| iniciar(cx, Marca::NEUTRA, Modo::Claro))
+        .expect("as fontes vêm no pacote");
+    let (tela, cx) = cx.add_window_view(|_, cx| Tela::nova(cx));
+    cx.run_until_parked();
+    let comum = Modifiers::default();
+    clicar(&tela, MouseButton::Left, comum, 0, cx);
+    clicar(&tela, MouseButton::Left, Modifiers::command(), 1, cx);
+    for (foto, do_menu) in [(1, vec![0, 1]), (2, vec![2])] {
+        clicar(&tela, MouseButton::Right, comum, foto, cx);
+        assert_eq!(cx.update(|_, cx| tela.read(cx).do_menu.clone()), do_menu);
+    }
 }
 ```
 
