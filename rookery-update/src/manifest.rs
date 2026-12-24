@@ -3,98 +3,103 @@ use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::Erro;
-use crate::github_release::Candidata;
-use crate::identity::Identidade;
+use crate::Error;
+use crate::github_release::Candidate;
+use crate::identity::Identity;
 
-pub const NOME_DO_ANUNCIO: &str = "atualizacao.json";
-pub const NOME_DA_ASSINATURA: &str = "atualizacao.json.minisig";
+pub const MANIFEST_NAME: &str = "atualizacao.json";
+pub const SIGNATURE_NAME: &str = "atualizacao.json.minisig";
 
-pub(crate) const MAIOR_PACOTE: u64 = 1024 * 1024 * 1024;
+pub(crate) const MAX_PACKAGE_SIZE: u64 = 1024 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
-pub(crate) struct Anuncio {
-    pub identificador: String,
-    pub versao: Version,
-    pub arquivo: String,
-    pub tamanho: u64,
-    pub impressao: String,
-    pub novidades: String,
+pub(crate) struct Manifest {
+    #[serde(rename = "identificador")]
+    pub identifier: String,
+    #[serde(rename = "versao")]
+    pub version: Version,
+    #[serde(rename = "arquivo")]
+    pub file: String,
+    #[serde(rename = "tamanho")]
+    pub size: u64,
+    #[serde(rename = "impressao")]
+    pub fingerprint: String,
+    #[serde(rename = "novidades")]
+    pub release_notes: String,
 }
 
 #[derive(Clone, Debug)]
-pub struct Novidade {
-    pub(crate) identidade: Identidade,
+pub struct Release {
+    pub(crate) identity: Identity,
     pub(crate) url: String,
-    pub(crate) tamanho: u64,
-    pub(crate) impressao: Hash,
-    novidades: String,
+    pub(crate) size: u64,
+    pub(crate) fingerprint: Hash,
+    release_notes: String,
 }
 
-impl Novidade {
-    pub fn versao(&self) -> String {
-        self.identidade.versao.to_string()
+impl Release {
+    pub fn version(&self) -> String {
+        self.identity.version.to_string()
     }
 
-    pub fn novidades(&self) -> &str {
-        &self.novidades
+    pub fn release_notes(&self) -> &str {
+        &self.release_notes
     }
 
-    pub const fn tamanho(&self) -> u64 {
-        self.tamanho
+    pub const fn size(&self) -> u64 {
+        self.size
     }
 }
 
-impl Anuncio {
-    pub fn conferir(dados: &[u8], assinatura: &[u8], chave: &PublicKey) -> Result<Self, Erro> {
-        let assinatura = std::str::from_utf8(assinatura)
+impl Manifest {
+    pub fn verify(data: &[u8], signature: &[u8], key: &PublicKey) -> Result<Self, Error> {
+        let signature = std::str::from_utf8(signature)
             .ok()
-            .and_then(|texto| Signature::decode(texto).ok())
-            .ok_or(Erro::AssinaturaInvalida)?;
-        chave
-            .verify(dados, &assinatura, false)
-            .map_err(|_| Erro::AssinaturaInvalida)?;
-        serde_json::from_slice(dados).map_err(|causa| Erro::AnuncioIlegivel(causa.to_string()))
+            .and_then(|text| Signature::decode(text).ok())
+            .ok_or(Error::InvalidSignature)?;
+        key.verify(data, &signature, false)
+            .map_err(|_| Error::InvalidSignature)?;
+        serde_json::from_slice(data).map_err(|cause| Error::UnreadableManifest(cause.to_string()))
     }
 
-    pub fn em_novidade(self, candidata: &Candidata) -> Result<Novidade, Erro> {
-        if self.versao != candidata.versao {
-            return Err(Erro::VersaoDiferente {
-                esperada: candidata.versao.clone(),
-                recebida: self.versao,
+    pub fn into_release(self, candidate: &Candidate) -> Result<Release, Error> {
+        if self.version != candidate.version {
+            return Err(Error::VersionMismatch {
+                expected: candidate.version.clone(),
+                received: self.version,
             });
         }
-        if self.tamanho > MAIOR_PACOTE {
-            return Err(Erro::RespostaGrande {
-                limite: MAIOR_PACOTE,
+        if self.size > MAX_PACKAGE_SIZE {
+            return Err(Error::ResponseTooLarge {
+                limit: MAX_PACKAGE_SIZE,
             });
         }
-        let impressao = Hash::from_hex(&self.impressao)
-            .map_err(|causa| Erro::AnuncioIlegivel(causa.to_string()))?;
-        let url = candidata
-            .url(&self.arquivo)
-            .ok_or_else(|| Erro::AnuncioIlegivel(format!("falta o arquivo {}", self.arquivo)))?;
-        Ok(Novidade {
+        let fingerprint = Hash::from_hex(&self.fingerprint)
+            .map_err(|cause| Error::UnreadableManifest(cause.to_string()))?;
+        let url = candidate
+            .url(&self.file)
+            .ok_or_else(|| Error::UnreadableManifest(format!("falta o arquivo {}", self.file)))?;
+        Ok(Release {
             url: url.to_owned(),
-            identidade: Identidade {
-                identificador: self.identificador,
-                versao: self.versao,
+            identity: Identity {
+                identifier: self.identifier,
+                version: self.version,
             },
-            tamanho: self.tamanho,
-            impressao,
-            novidades: self.novidades,
+            size: self.size,
+            fingerprint,
+            release_notes: self.release_notes,
         })
     }
 }
 
 #[cfg(test)]
-mod testes {
-    use super::Anuncio;
+mod tests {
+    use super::Manifest;
 
     #[test]
-    fn campo_que_ainda_nao_existe_nao_impede_a_leitura() {
-        let futuro = r#"{"identificador":"com.exemplo.app","versao":"9.0.0","arquivo":"a.zip",
+    fn a_field_that_does_not_exist_yet_does_not_stop_reading() {
+        let future = r#"{"identificador":"com.exemplo.app","versao":"9.0.0","arquivo":"a.zip",
             "tamanho":1,"impressao":"","novidades":"","campo_do_futuro":{"a":[1]}}"#;
-        assert!(serde_json::from_str::<Anuncio>(futuro).is_ok());
+        assert!(serde_json::from_str::<Manifest>(future).is_ok());
     }
 }

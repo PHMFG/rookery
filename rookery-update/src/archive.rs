@@ -6,88 +6,87 @@ use zip::ZipArchive;
 use zip::read::ExtractOptions;
 use zip::result::ZipError;
 
-use crate::Erro;
+use crate::Error;
 
-const MAIOR_APP: u64 = 4 * 1024 * 1024 * 1024;
-const MAIS_ARQUIVOS: usize = 100_000;
+const MAX_APP_SIZE: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_FILES: usize = 100_000;
 
-pub(crate) fn extrair(pacote: &Path, destino: &Path) -> Result<PathBuf, Erro> {
-    let arquivo = File::open(pacote).map_err(Erro::arquivo(pacote))?;
-    let mut zip = ZipArchive::new(BufReader::new(arquivo)).map_err(traduzir)?;
-    let app = destino.join(nome_do_app(&zip)?);
-    let ajustes = ExtractOptions::default()
-        .with_size_limit(MAIOR_APP)
+pub(crate) fn extract(archive: &Path, destination: &Path) -> Result<PathBuf, Error> {
+    let file = File::open(archive).map_err(Error::file(archive))?;
+    let mut zip = ZipArchive::new(BufReader::new(file)).map_err(translate_error)?;
+    let app = destination.join(app_name(&zip)?);
+    let options = ExtractOptions::default()
+        .with_size_limit(MAX_APP_SIZE)
         .enforce_header_consistency(true);
-    zip.extract_with_options(destino, ajustes)
-        .map_err(traduzir)?;
-    recusar_atalho_para_fora(&app, &app.canonicalize().map_err(Erro::arquivo(&app))?)?;
+    zip.extract_with_options(destination, options)
+        .map_err(translate_error)?;
+    reject_outside_symlinks(&app, &app.canonicalize().map_err(Error::file(&app))?)?;
     Ok(app)
 }
 
-fn recusar_atalho_para_fora(pasta: &Path, app: &Path) -> Result<(), Erro> {
-    for entrada in fs::read_dir(pasta).map_err(Erro::arquivo(pasta))? {
-        let entrada = entrada.map_err(Erro::arquivo(pasta))?;
-        let caminho = entrada.path();
-        let tipo = entrada.file_type().map_err(Erro::arquivo(&caminho))?;
-        if tipo.is_dir() {
-            recusar_atalho_para_fora(&caminho, app)?;
-        } else if tipo.is_symlink() && !fica_dentro(&caminho, app) {
-            return Err(invalido("atalho que sai do app"));
+fn reject_outside_symlinks(folder: &Path, app: &Path) -> Result<(), Error> {
+    for entry in fs::read_dir(folder).map_err(Error::file(folder))? {
+        let entry = entry.map_err(Error::file(folder))?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(Error::file(&path))?;
+        if file_type.is_dir() {
+            reject_outside_symlinks(&path, app)?;
+        } else if file_type.is_symlink() && !is_inside(&path, app) {
+            return Err(invalid_package("atalho que sai do app"));
         }
     }
     Ok(())
 }
 
-fn fica_dentro(atalho: &Path, app: &Path) -> bool {
-    atalho
-        .canonicalize()
-        .is_ok_and(|alvo| alvo.starts_with(app))
+fn is_inside(link: &Path, app: &Path) -> bool {
+    link.canonicalize()
+        .is_ok_and(|target| target.starts_with(app))
 }
 
-fn nome_do_app<R: Read + Seek>(zip: &ZipArchive<R>) -> Result<String, Erro> {
-    if zip.len() > MAIS_ARQUIVOS {
-        return Err(invalido("arquivos demais"));
+fn app_name<R: Read + Seek>(zip: &ZipArchive<R>) -> Result<String, Error> {
+    if zip.len() > MAX_FILES {
+        return Err(invalid_package("arquivos demais"));
     }
     if zip.has_duplicate_names() {
-        return Err(invalido("dois arquivos com o mesmo nome"));
+        return Err(invalid_package("dois arquivos com o mesmo nome"));
     }
     let mut app = None;
-    for nome in zip.file_names() {
-        let nome = nome.map_err(traduzir)?;
-        let raiz = raiz(&nome)?;
+    for name in zip.file_names() {
+        let name = name.map_err(translate_error)?;
+        let root = root(&name)?;
         match &app {
-            None => app = Some(raiz),
-            Some(primeira) if *primeira == raiz => {}
-            Some(_) => return Err(invalido("mais de uma pasta na raiz")),
+            None => app = Some(root),
+            Some(first) if *first == root => {}
+            Some(_) => return Err(invalid_package("mais de uma pasta na raiz")),
         }
     }
-    app.filter(|nome| nome.ends_with(".app"))
-        .ok_or_else(|| invalido("nenhum .app na raiz"))
+    app.filter(|name| name.ends_with(".app"))
+        .ok_or_else(|| invalid_package("nenhum .app na raiz"))
 }
 
-fn raiz(nome: &str) -> Result<String, Erro> {
-    let mut partes = Path::new(nome).components();
-    let primeira = match partes.next() {
-        Some(Component::Normal(parte)) => parte.to_string_lossy().into_owned(),
-        _ => return Err(invalido("caminho que sai da pasta")),
+fn root(name: &str) -> Result<String, Error> {
+    let mut parts = Path::new(name).components();
+    let first = match parts.next() {
+        Some(Component::Normal(part)) => part.to_string_lossy().into_owned(),
+        _ => return Err(invalid_package("caminho que sai da pasta")),
     };
-    if partes.all(|parte| matches!(parte, Component::Normal(_))) {
-        Ok(primeira)
+    if parts.all(|part| matches!(part, Component::Normal(_))) {
+        Ok(first)
     } else {
-        Err(invalido("caminho que sai da pasta"))
+        Err(invalid_package("caminho que sai da pasta"))
     }
 }
 
-fn traduzir(causa: ZipError) -> Erro {
-    match causa {
-        ZipError::Io(causa) if causa.raw_os_error().is_some() => Erro::Arquivo {
-            caminho: PathBuf::from("a pasta da versão nova"),
-            causa,
+fn translate_error(cause: ZipError) -> Error {
+    match cause {
+        ZipError::Io(cause) if cause.raw_os_error().is_some() => Error::File {
+            path: PathBuf::from("a pasta da versão nova"),
+            cause,
         },
-        _ => invalido(&causa.to_string()),
+        _ => invalid_package(&cause.to_string()),
     }
 }
 
-fn invalido(causa: &str) -> Erro {
-    Erro::PacoteInvalido(causa.to_owned())
+fn invalid_package(cause: &str) -> Error {
+    Error::InvalidPackage(cause.to_owned())
 }

@@ -6,97 +6,104 @@ use std::thread;
 use std::time::Duration;
 
 #[derive(Clone)]
-pub enum Resposta {
-    Corpo(Vec<u8>),
-    Codigo(u16),
-    Cortada { inteiro: usize, enviado: Vec<u8> },
-    SemFim,
+pub enum Response {
+    Body(Vec<u8>),
+    Status(u16),
+    CutShort { full_length: usize, sent: Vec<u8> },
+    Endless,
 }
 
 #[derive(Default)]
-struct Balcao {
-    respostas: HashMap<String, Resposta>,
-    pedidos: usize,
+struct Desk {
+    responses: HashMap<String, Response>,
+    request_count: usize,
 }
 
-pub struct Servidor {
-    porta: u16,
-    balcao: Arc<Mutex<Balcao>>,
+pub struct Server {
+    port: u16,
+    desk: Arc<Mutex<Desk>>,
 }
 
-impl Servidor {
-    pub fn abrir() -> Self {
-        let escuta = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre neste Mac");
-        let porta = escuta.local_addr().expect("a porta foi aberta").port();
-        let balcao = Arc::new(Mutex::new(Balcao::default()));
-        let atendente = Arc::clone(&balcao);
+impl Server {
+    pub fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre neste Mac");
+        let port = listener.local_addr().expect("a porta foi aberta").port();
+        let desk = Arc::new(Mutex::new(Desk::default()));
+        let shared_desk = Arc::clone(&desk);
         thread::spawn(move || {
-            for conexao in escuta.incoming().flatten() {
-                let balcao = Arc::clone(&atendente);
-                thread::spawn(move || atender(&conexao, &balcao));
+            for connection in listener.incoming().flatten() {
+                let desk = Arc::clone(&shared_desk);
+                thread::spawn(move || serve(&connection, &desk));
             }
         });
-        Self { porta, balcao }
+        Self { port, desk }
     }
 
-    pub fn endereco(&self) -> String {
-        format!("http://127.0.0.1:{}", self.porta)
+    pub fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
     }
 
-    pub fn responder(&self, caminho: &str, resposta: Resposta) {
-        self.balcao
+    pub fn set_response(&self, path: &str, response: Response) {
+        self.desk
             .lock()
             .expect("nenhum atendente caiu")
-            .respostas
-            .insert(caminho.to_owned(), resposta);
+            .responses
+            .insert(path.to_owned(), response);
     }
 
-    pub fn pedidos(&self) -> usize {
-        self.balcao.lock().expect("nenhum atendente caiu").pedidos
+    pub fn request_count(&self) -> usize {
+        self.desk
+            .lock()
+            .expect("nenhum atendente caiu")
+            .request_count
     }
 }
 
-fn atender(conexao: &TcpStream, balcao: &Mutex<Balcao>) -> Option<()> {
-    let mut leitura = BufReader::new(conexao);
-    let mut pedido = String::new();
-    leitura.read_line(&mut pedido).ok()?;
-    let mut cabecalho = String::from("x");
-    while !cabecalho.trim().is_empty() {
-        cabecalho.clear();
-        leitura.read_line(&mut cabecalho).ok()?;
+fn serve(connection: &TcpStream, desk: &Mutex<Desk>) -> Option<()> {
+    let mut reader = BufReader::new(connection);
+    let mut request = String::new();
+    reader.read_line(&mut request).ok()?;
+    let mut header = String::from("x");
+    while !header.trim().is_empty() {
+        header.clear();
+        reader.read_line(&mut header).ok()?;
     }
-    let caminho = pedido.split(' ').nth(1)?;
-    let resposta = {
-        let mut balcao = balcao.lock().ok()?;
-        balcao.pedidos += 1;
-        balcao.respostas.get(caminho).cloned()
+    let path = request.split(' ').nth(1)?;
+    let response = {
+        let mut desk = desk.lock().ok()?;
+        desk.request_count += 1;
+        desk.responses.get(path).cloned()
     };
-    escrever(conexao, resposta.unwrap_or(Resposta::Codigo(404)))
+    send(connection, response.unwrap_or(Response::Status(404)))
 }
 
-fn escrever(mut conexao: &TcpStream, resposta: Resposta) -> Option<()> {
-    let topo = |codigo: u16, tamanho: usize| {
-        format!("HTTP/1.1 {codigo} x\r\nContent-Length: {tamanho}\r\nConnection: close\r\n\r\n")
+fn send(mut connection: &TcpStream, response: Response) -> Option<()> {
+    let head = |code: u16, size: usize| {
+        format!("HTTP/1.1 {code} x\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n")
     };
-    match resposta {
-        Resposta::Corpo(corpo) => {
-            conexao.write_all(topo(200, corpo.len()).as_bytes()).ok()?;
-            conexao.write_all(&corpo).ok()
+    match response {
+        Response::Body(body) => {
+            connection
+                .write_all(head(200, body.len()).as_bytes())
+                .ok()?;
+            connection.write_all(&body).ok()
         }
-        Resposta::Codigo(codigo) => conexao.write_all(topo(codigo, 0).as_bytes()).ok(),
-        Resposta::Cortada { inteiro, enviado } => {
-            conexao.write_all(topo(200, inteiro).as_bytes()).ok()?;
-            conexao.write_all(&enviado).ok()?;
+        Response::Status(code) => connection.write_all(head(code, 0).as_bytes()).ok(),
+        Response::CutShort { full_length, sent } => {
+            connection
+                .write_all(head(200, full_length).as_bytes())
+                .ok()?;
+            connection.write_all(&sent).ok()?;
             thread::sleep(Duration::from_millis(50));
             Some(())
         }
-        Resposta::SemFim => {
-            conexao
+        Response::Endless => {
+            connection
                 .write_all(b"HTTP/1.1 200 x\r\nConnection: close\r\n\r\n")
                 .ok()?;
-            let bloco = vec![b' '; 1024 * 1024];
+            let chunk = vec![b' '; 1024 * 1024];
             loop {
-                conexao.write_all(&bloco).ok()?;
+                connection.write_all(&chunk).ok()?;
             }
         }
     }

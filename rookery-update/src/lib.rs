@@ -15,9 +15,9 @@ mod swap;
 mod updater;
 mod workshop;
 
-pub use download::Andamento;
-pub use error::Erro;
-pub use manifest::{NOME_DA_ASSINATURA, NOME_DO_ANUNCIO, Novidade};
-pub use packaging::{descrever, empacotar};
-pub use swap::{Pronta, Trocada};
-pub use updater::{Ajustes, Atualizador, Ocasiao, Procura};
+pub use download::UpdateStage;
+pub use error::Error;
+pub use manifest::{MANIFEST_NAME, Release, SIGNATURE_NAME};
+pub use packaging::{describe, package};
+pub use swap::{Ready, Swapped};
+pub use updater::{Trigger, UpdateCheck, UpdateSettings, Updater};

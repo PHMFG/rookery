@@ -6,27 +6,27 @@ Cada app informa o endereço, a própria versão e a chave pública, mais a past
 use std::ops::ControlFlow;
 use std::time::SystemTime;
 
-use rookery_update::{Ajustes, Andamento, Atualizador, Erro, Ocasiao, Procura};
+use rookery_update::{UpdateSettings, UpdateStage, Updater, Error, Trigger, UpdateCheck};
 
-fn ao_abrir() -> Result<(), Erro> {
-    let ajustes = Ajustes {
-        endereco: "https://github.com/dono/projeto",
-        versao: env!("CARGO_PKG_VERSION"),
-        chave: option_env!("CHAVE_DE_ATUALIZACAO").unwrap_or_default(),
+fn ao_abrir() -> Result<(), Error> {
+    let ajustes = UpdateSettings {
+        url: "https://github.com/dono/projeto",
+        version: env!("CARGO_PKG_VERSION"),
+        key: option_env!("CHAVE_DE_ATUALIZACAO").unwrap_or_default(),
     };
-    let atualizador = Atualizador::novo(&ajustes, "/pasta/do/app/atualizacao")?;
-    let _pagina_que_estava_aberta = atualizador.receber_texto()?;
-    atualizador.limpar_sobras()?;
+    let atualizador = Updater::new(&ajustes, "/pasta/do/app/atualizacao")?;
+    let _pagina_que_estava_aberta = atualizador.take_message()?;
+    atualizador.remove_leftovers()?;
 
-    if let Procura::Nova(novidade) = atualizador.procurar(Ocasiao::AoAbrir, SystemTime::now())? {
-        println!("{}: {}", novidade.versao(), novidade.novidades());
-        let pronta = atualizador.baixar(&novidade, |andamento| {
-            if let Andamento::Baixando { recebidos, total } = andamento {
+    if let UpdateCheck::New(novidade) = atualizador.find(Trigger::OnLaunch, SystemTime::now())? {
+        println!("{}: {}", novidade.version(), novidade.release_notes());
+        let pronta = atualizador.download(&novidade, |andamento| {
+            if let UpdateStage::Downloading { received: recebidos, total } = andamento {
                 println!("{recebidos} de {total}");
             }
             ControlFlow::Continue(())
         })?;
-        pronta.trocar()?.reabrir("pagina:42")?;
+        pronta.swap()?.reopen("pagina:42")?;
     }
     Ok(())
 }
@@ -38,14 +38,14 @@ Todas as funções esperam o disco ou a internet. Chame em segundo plano, nunca 
 
 | Quando | O que chamar |
 | :- | :- |
-| Ao abrir | `receber_texto`, para voltar à página de antes. Depois `limpar_sobras` e `procurar(Ocasiao::AoAbrir, …)` |
-| A cada meia hora, com o app aberto | `procurar(Ocasiao::DeRotina, …)`. O pacote só usa a internet se a última procura tiver 23 horas |
-| Clique em "Depois" | `adiar`. O aviso não volta até o dia virar no relógio da pessoa |
-| Clique em "Atualizar e reabrir" | `baixar`, gravar o que a pessoa estava escrevendo, `trocar`, `reabrir` e fechar o app |
+| Ao abrir | `take_message`, para voltar à página de antes. Depois `remove_leftovers` e `find(Trigger::OnLaunch, …)` |
+| A cada meia hora, com o app aberto | `find(Trigger::Scheduled, …)`. O pacote só usa a internet se a última procura tiver 23 horas |
+| Clique em "Depois" | `postpone`. O aviso não volta até o dia virar no relógio da pessoa |
+| Clique em "Atualizar e reabrir" | `download`, gravar o que a pessoa estava escrevendo, `swap`, `reopen` e fechar o app |
 
-`reabrir` só agenda. A versão nova abre quando o app atual fechar, de qualquer jeito que ele feche.
+`reopen` só agenda. A versão nova abre quando o app atual fechar, de qualquer jeito que ele feche.
 
-`procurar` responde `SemResposta` quando não há internet, e isso não é um erro. Se ela devolver `Err`, registre no diagnóstico e não mostre à pessoa. Um `Err` de `baixar`, `trocar` ou `reabrir` aparece na tela: o texto do erro diz o que aconteceu, e `o_que_fazer` diz o próximo passo.
+`find` responde `NoResponse` quando não há internet, e isso não é um erro. Se ela devolver `Err`, registre no diagnóstico e não mostre à pessoa. Um `Err` de `download`, `swap` ou `reopen` aparece na tela: o texto do erro diz o que aconteceu, e `next_step` diz o próximo passo.
 
 Para cancelar, devolva `ControlFlow::Break(())` no acompanhamento. Se a internet tiver parado, o cancelamento leva até 10 segundos.
 
@@ -62,7 +62,7 @@ Rascunhos e versões de teste são ignorados, tanto pela marca do GitHub quanto 
 
 ## A troca
 
-A versão nova é montada em uma pasta escondida ao lado do app e gravada no disco. Então as duas trocam de lugar em uma operação só do macOS. Se o Mac desligar no meio, no lugar do app está a versão antiga ou a nova, inteira. A antiga só é apagada por `limpar_sobras`, na abertura seguinte.
+A versão nova é montada em uma pasta escondida ao lado do app e gravada no disco. Então as duas trocam de lugar em uma operação só do macOS. Se o Mac desligar no meio, no lugar do app está a versão antiga ou a nova, inteira. A antiga só é apagada por `remove_leftovers`, na abertura seguinte.
 
 Isso só existe em discos APFS, o padrão do Mac. Em outro formato, o pacote recusa a troca e não muda nada.
 
@@ -85,6 +85,6 @@ cargo xtask assinar Exemplo.app PASTA/atualizacao.key novidades.md PASTA_NOVA
 
 O comando cria o `.zip`, o anúncio `atualizacao.json` e a assinatura `atualizacao.json.minisig`. Antes de assinar, ele abre o `.zip` com as mesmas regras do app.
 
-O comando usa duas funções deste pacote, que também servem para outra ferramenta de publicação: `empacotar` faz o `.zip`, e `descrever` escreve o anúncio que vai ser assinado. `Atualizador::do_app` aponta para um `.app` que não é o que está rodando, para testar a troca.
+O comando usa duas funções deste pacote, que também servem para outra ferramenta de publicação: `package` faz o `.zip`, e `describe` escreve o anúncio que vai ser assinado. `Updater::for_app` aponta para um `.app` que não é o que está rodando, para testar a troca.
 
 Ponha os três arquivos na publicação do GitHub, com a etiqueta `v` mais a versão, como `v0.4.1`. Enquanto faltar o anúncio ou a assinatura, os apps continuam vendo a versão anterior. Um arquivo publicado nunca é trocado: se algo deu errado, publique a versão seguinte.

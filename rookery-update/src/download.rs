@@ -5,75 +5,68 @@ use std::path::Path;
 
 use blake3::Hasher;
 
-use crate::network::Rede;
-use crate::{Erro, Novidade};
+use crate::network::Network;
+use crate::{Error, Release};
 
-const BLOCO: usize = 256 * 1024;
+const CHUNK_SIZE: usize = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Andamento {
-    Baixando { recebidos: u64, total: u64 },
-    Extraindo,
-    Conferindo,
-    Gravando,
+pub enum UpdateStage {
+    Downloading { received: u64, total: u64 },
+    Extracting,
+    Verifying,
+    Installing,
 }
 
-pub(crate) fn avisar(
-    acompanhar: &mut impl FnMut(Andamento) -> ControlFlow<()>,
-    andamento: Andamento,
-) -> Result<(), Erro> {
-    match acompanhar(andamento) {
+pub(crate) fn report_stage(
+    on_progress: &mut impl FnMut(UpdateStage) -> ControlFlow<()>,
+    stage: UpdateStage,
+) -> Result<(), Error> {
+    match on_progress(stage) {
         ControlFlow::Continue(()) => Ok(()),
-        ControlFlow::Break(()) => Err(Erro::Cancelada),
+        ControlFlow::Break(()) => Err(Error::Canceled),
     }
 }
 
-pub(crate) fn baixar(
-    rede: &Rede,
-    novidade: &Novidade,
-    destino: &Path,
-    acompanhar: &mut impl FnMut(Andamento) -> ControlFlow<()>,
-) -> Result<(), Erro> {
-    let esperados = novidade.tamanho;
-    let mut recebidos = 0;
-    let mut progresso = |recebidos| {
-        let total = esperados;
-        avisar(acompanhar, Andamento::Baixando { recebidos, total })
+pub(crate) fn download(
+    network: &Network,
+    release: &Release,
+    destination: &Path,
+    on_progress: &mut impl FnMut(UpdateStage) -> ControlFlow<()>,
+) -> Result<(), Error> {
+    let expected = release.size;
+    let mut received = 0;
+    let mut report_progress = |received| {
+        let total = expected;
+        report_stage(on_progress, UpdateStage::Downloading { received, total })
     };
-    progresso(recebidos)?;
-    let mut entrada = rede.baixar(&novidade.url)?;
-    let mut saida = File::create_new(destino).map_err(Erro::arquivo(destino))?;
-    let mut calculo = Hasher::new();
-    let mut bloco = vec![0; BLOCO];
+    report_progress(received)?;
+    let mut reader = network.download(&release.url)?;
+    let mut file = File::create_new(destination).map_err(Error::file(destination))?;
+    let mut hasher = Hasher::new();
+    let mut chunk = vec![0; CHUNK_SIZE];
     loop {
-        let lidos = match entrada.read(&mut bloco) {
+        let count = match reader.read(&mut chunk) {
             Ok(0) => break,
-            Ok(lidos) => lidos,
+            Ok(count) => count,
             Err(_) => {
-                return Err(Erro::DownloadCortado {
-                    recebidos,
-                    esperados,
-                });
+                return Err(Error::DownloadCutShort { received, expected });
             }
         };
-        recebidos += lidos as u64;
-        if recebidos > esperados {
-            return Err(Erro::RespostaGrande { limite: esperados });
+        received += count as u64;
+        if received > expected {
+            return Err(Error::ResponseTooLarge { limit: expected });
         }
-        calculo.update(&bloco[..lidos]);
-        saida
-            .write_all(&bloco[..lidos])
-            .map_err(Erro::arquivo(destino))?;
-        progresso(recebidos)?;
+        hasher.update(&chunk[..count]);
+        file.write_all(&chunk[..count])
+            .map_err(Error::file(destination))?;
+        report_progress(received)?;
     }
-    if recebidos < esperados {
-        Err(Erro::DownloadCortado {
-            recebidos,
-            esperados,
-        })
-    } else if calculo.finalize() == novidade.impressao {
+    if received < expected {
+        Err(Error::DownloadCutShort { received, expected })
+    } else if hasher.finalize() == release.fingerprint {
         Ok(())
     } else {
-        Err(Erro::PacoteAdulterado)
+        Err(Error::TamperedPackage)
     }
 }

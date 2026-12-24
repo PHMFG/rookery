@@ -2,13 +2,13 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::Erro;
+use crate::Error;
 
-const ESPERAR_O_FIM_DA_ENTRADA: &str = "read -r _; exec \"$@\"";
+const WAIT_FOR_STDIN_TO_CLOSE: &str = "read -r _; exec \"$@\"";
 
-pub(crate) fn agendar(app: &Path) -> Result<(), Erro> {
-    let ajudante = Command::new("/bin/sh")
-        .args(["-c", ESPERAR_O_FIM_DA_ENTRADA, "sh", "/usr/bin/open", "-n"])
+pub(crate) fn schedule(app: &Path) -> Result<(), Error> {
+    let helper = Command::new("/bin/sh")
+        .args(["-c", WAIT_FOR_STDIN_TO_CLOSE, "sh", "/usr/bin/open", "-n"])
         .arg(app)
         .current_dir("/")
         .process_group(0)
@@ -16,14 +16,14 @@ pub(crate) fn agendar(app: &Path) -> Result<(), Erro> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|causa| Erro::Programa {
-            nome: "sh",
-            causa: causa.to_string(),
+        .map_err(|cause| Error::Program {
+            name: "sh",
+            cause: cause.to_string(),
         })?;
-    deixar_entrada_aberta_ate_este_programa_fechar(ajudante.stdin);
+    keep_stdin_open_until_this_program_exits(helper.stdin);
     Ok(())
 }
 
-fn deixar_entrada_aberta_ate_este_programa_fechar<T>(entrada: T) {
-    std::mem::forget(entrada);
+fn keep_stdin_open_until_this_program_exits<T>(stdin: T) {
+    std::mem::forget(stdin);
 }
