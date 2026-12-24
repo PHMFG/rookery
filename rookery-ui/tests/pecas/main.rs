@@ -8,5 +8,6 @@ mod mosaico;
 mod movimentos;
 mod novas;
 mod pintor;
+mod saida;
 mod texto;
 mod vistas;
