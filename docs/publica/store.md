@@ -127,7 +127,7 @@ assert_eq!(biblioteca.leitor()?.pastas()?.len(), 1);
 # Ok::<(), Erro>(())
 ```
 
-Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga.
+Não compare o nome do disco com o de `pastas`: `criar_pasta` junta os espaços repetidos e grava cada acento em uma letra só, e o Finder pode separar os dois. `achar_pasta` usa a mesma regra. Acento e maiúscula contam: "Avó" não acha "Avô", nem "avó". O segundo valor diz dentro de qual pasta procurar, e `None` é fora de todas. Uma pasta apagada não aparece. Se houver duas iguais, vem a mais antiga. Procurar e criar são duas chamadas: se dois apps trouxerem a mesma pasta no mesmo instante, ainda podem nascer duas.
 
 `apagar_pasta` leva junto as pastas de dentro, e nunca os itens: eles continuam na biblioteca e nas outras pastas em que estavam. `trazer_pasta` traz de volta a pasta, as que foram com ela e os itens de cada uma:
 
