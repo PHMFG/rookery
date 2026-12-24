@@ -4,188 +4,192 @@ use gpui::{
     AppContext, ClipboardItem, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
     ParentElement, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
-use rookery_ui::{Busca, Campo, CampoNumerico, EventoDoCampo, ModoDeBusca, Procurou, TrocouNumero};
+use rookery_ui::{
+    NumberChanged, NumberField, SearchBox, SearchBoxMode, Searched, TextField, TextFieldEvent,
+};
 
-use crate::support::{Diario, arvore, clicar_vezes, lugar, montar, teclar};
+use crate::support::{EventLog, build, click_times, place, press_key, tree};
 
-const LARGURA_DA_LETRA: f32 = 13.0 * 0.6;
+const LETTER_WIDTH: f32 = 13.0 * 0.6;
 
-fn com_campo<'a>(
+fn with_text_field<'a>(
     cx: &'a mut TestAppContext,
-    texto: &'static str,
-) -> (Entity<Campo>, Diario, &'a mut VisualTestContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let mut guardado = None;
-    let cx = montar(cx, |janela, cx| {
-        let campo = cx.new(|cx| Campo::novo("Nome", cx).com_texto(texto, cx));
-        cx.subscribe(&campo, move |_, evento, _| {
-            if *evento == EventoDoCampo::Confirmou {
-                diario.anotar("confirmou");
+    text: &'static str,
+) -> (Entity<TextField>, EventLog, &'a mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let mut kept = None;
+    let cx = build(cx, |window, cx| {
+        let field = cx.new(|cx| TextField::new("Nome", cx).with_text(text, cx));
+        cx.subscribe(&field, move |_, event, _| {
+            if *event == TextFieldEvent::Confirmed {
+                log.annotate("confirmou");
             }
         })
         .detach();
-        campo.focus_handle(cx).focus(janela, cx);
-        guardado = Some(campo.clone());
+        field.focus_handle(cx).focus(window, cx);
+        kept = Some(field.clone());
         Box::new(move |_, _| {
             div()
                 .w(px(200.0))
                 .debug_selector(|| "campo".into())
-                .child(campo.clone())
+                .child(field.clone())
         })
     });
-    let campo = guardado.expect("o campo foi montado");
-    (campo, fatos, cx)
+    let field = kept.expect("o campo foi montado");
+    (field, events, cx)
 }
 
-fn texto(campo: &Entity<Campo>, cx: &mut VisualTestContext) -> String {
-    cx.update(|_, cx| campo.read(cx).texto(cx).to_owned())
+fn text(field: &Entity<TextField>, cx: &mut VisualTestContext) -> String {
+    cx.update(|_, cx| field.read(cx).text(cx).to_owned())
 }
 
 #[gpui::test]
-fn escreve_apaga_e_anda_por_letra_e_palavra(cx: &mut TestAppContext) {
-    let (campo, _, cx) = com_campo(cx, "");
+fn types_deletes_and_moves_by_letter_and_word(cx: &mut TestAppContext) {
+    let (field, _, cx) = with_text_field(cx, "");
     cx.simulate_input("fotos de aves");
-    teclar(cx, "alt-backspace");
-    assert_eq!(texto(&campo, cx), "fotos de ");
-    teclar(cx, "cmd-left alt-right");
+    press_key(cx, "alt-backspace");
+    assert_eq!(text(&field, cx), "fotos de ");
+    press_key(cx, "cmd-left alt-right");
     cx.simulate_input("!");
-    assert_eq!(texto(&campo, cx), "fotos! de ");
-    teclar(cx, "delete backspace");
-    assert_eq!(texto(&campo, cx), "fotosde ");
+    assert_eq!(text(&field, cx), "fotos! de ");
+    press_key(cx, "delete backspace");
+    assert_eq!(text(&field, cx), "fotosde ");
 }
 
 #[gpui::test]
-fn copia_recorta_cola_e_junta_as_linhas(cx: &mut TestAppContext) {
-    let (campo, _, cx) = com_campo(cx, "gralha");
-    teclar(cx, "cmd-a cmd-c right cmd-v");
-    assert_eq!(texto(&campo, cx), "gralhagralha");
-    teclar(cx, "alt-shift-left cmd-x");
-    assert_eq!(texto(&campo, cx), "");
+fn copying_cuts_pastes_and_joins_the_lines(cx: &mut TestAppContext) {
+    let (field, _, cx) = with_text_field(cx, "gralha");
+    press_key(cx, "cmd-a cmd-c right cmd-v");
+    assert_eq!(text(&field, cx), "gralhagralha");
+    press_key(cx, "alt-shift-left cmd-x");
+    assert_eq!(text(&field, cx), "");
     cx.write_to_clipboard(ClipboardItem::new_string("uma\nduas".into()));
-    teclar(cx, "cmd-v");
-    assert_eq!(texto(&campo, cx), "uma duas");
+    press_key(cx, "cmd-v");
+    assert_eq!(text(&field, cx), "uma duas");
 }
 
 #[gpui::test]
-fn desfaz_por_palavra_e_refaz(cx: &mut TestAppContext) {
-    let (campo, _, cx) = com_campo(cx, "");
+fn undoes_by_word_and_redoes(cx: &mut TestAppContext) {
+    let (field, _, cx) = with_text_field(cx, "");
     cx.simulate_input("azul claro");
-    teclar(cx, "cmd-z");
-    let depois_de_um = texto(&campo, cx);
-    assert!("azul claro".starts_with(&depois_de_um) && depois_de_um.len() < 10);
-    teclar(cx, "cmd-z cmd-z");
-    assert_eq!(texto(&campo, cx), "");
-    teclar(cx, "cmd-shift-z cmd-shift-z cmd-shift-z");
-    assert_eq!(texto(&campo, cx), "azul claro");
+    press_key(cx, "cmd-z");
+    let after_one = text(&field, cx);
+    assert!("azul claro".starts_with(&after_one) && after_one.len() < 10);
+    press_key(cx, "cmd-z cmd-z");
+    assert_eq!(text(&field, cx), "");
+    press_key(cx, "cmd-shift-z cmd-shift-z cmd-shift-z");
+    assert_eq!(text(&field, cx), "azul claro");
 }
 
 #[gpui::test]
-fn mouse_escolhe_arrastando_e_dois_cliques_pegam_a_palavra(cx: &mut TestAppContext) {
-    let (campo, _, cx) = com_campo(cx, "azul claro");
-    let area = lugar(cx, "campo");
-    let na_letra = |letra: f32| {
-        let x = area.left() + px(8.0 + LARGURA_DA_LETRA * letra);
+fn mouse_selects_by_dragging_and_two_clicks_take_the_word(cx: &mut TestAppContext) {
+    let (field, _, cx) = with_text_field(cx, "azul claro");
+    let area = place(cx, "campo");
+    let at_letter = |letter: f32| {
+        let x = area.left() + px(8.0 + LETTER_WIDTH * letter);
         point(x, area.center().y)
     };
-    cx.simulate_mouse_down(na_letra(0.1), MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_move(na_letra(4.0), MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_up(na_letra(4.0), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_down(at_letter(0.1), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(at_letter(4.0), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at_letter(4.0), MouseButton::Left, Modifiers::default());
     cx.simulate_input("verde");
-    assert_eq!(texto(&campo, cx), "verde claro");
-    clicar_vezes(cx, "campo", 3);
+    assert_eq!(text(&field, cx), "verde claro");
+    click_times(cx, "campo", 3);
     cx.simulate_input("x");
-    assert_eq!(texto(&campo, cx), "x");
+    assert_eq!(text(&field, cx), "x");
 }
 
 #[gpui::test]
-fn enter_confirma_e_a_arvore_mostra_texto_e_erro(cx: &mut TestAppContext) {
-    let (campo, fatos, cx) = com_campo(cx, "capa");
-    teclar(cx, "enter");
-    assert_eq!(fatos.fatos(), ["confirmou"]);
+fn enter_confirms_and_the_tree_shows_text_and_error(cx: &mut TestAppContext) {
+    let (field, events, cx) = with_text_field(cx, "capa");
+    press_key(cx, "enter");
+    assert_eq!(events.events(), ["confirmou"]);
     cx.update(|_, cx| {
-        campo.update(cx, |campo, cx| {
-            campo.mostrar_erro(Some("Já existe uma pasta com esse nome".into()), cx);
+        field.update(cx, |field, cx| {
+            field.show_error(Some("Já existe uma pasta com esse nome".into()), cx);
         });
     });
-    let no = arvore(cx).no("TextInput", "Nome");
-    assert_eq!(no.valor(), "capa");
-    assert_eq!(no.descricao(), "Já existe uma pasta com esse nome");
-    assert!(no.aceita("SetValue"));
+    let node = tree(cx).node("TextInput", "Nome");
+    assert_eq!(node.value(), "capa");
+    assert_eq!(node.description(), "Já existe uma pasta com esse nome");
+    assert!(node.accepts("SetValue"));
 }
 
 #[gpui::test]
-fn campo_desativado_sai_do_tab_e_nao_aceita_texto(cx: &mut TestAppContext) {
-    let (campo, _, cx) = com_campo(cx, "fixo");
+fn a_disabled_field_leaves_the_tab_order_and_takes_no_text(cx: &mut TestAppContext) {
+    let (field, _, cx) = with_text_field(cx, "fixo");
     cx.update(|_, cx| {
-        campo.update(cx, |campo, cx| campo.desativar("Pasta do sistema", cx));
+        field.update(cx, |field, cx| field.disable("Pasta do sistema", cx));
     });
     cx.simulate_input("abc");
-    teclar(cx, "backspace");
-    assert_eq!(texto(&campo, cx), "fixo");
-    assert!(!arvore(cx).no("TextInput", "Nome").interativo());
+    press_key(cx, "backspace");
+    assert_eq!(text(&field, cx), "fixo");
+    assert!(!tree(cx).node("TextInput", "Nome").is_interactive());
 }
 
-fn com_busca(cx: &mut TestAppContext) -> (Entity<Busca>, Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let mut guardada = None;
-    let cx = montar(cx, |janela, cx| {
-        let busca = cx.new(|cx| Busca::nova("Buscar na biblioteca", cx));
-        cx.subscribe(&busca, move |_, Procurou { texto, modo }, _| {
-            diario.anotar(format!("{modo:?} {texto}"));
+fn with_search_box(
+    cx: &mut TestAppContext,
+) -> (Entity<SearchBox>, EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let mut kept = None;
+    let cx = build(cx, |window, cx| {
+        let search = cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx));
+        cx.subscribe(&search, move |_, Searched { text, mode }, _| {
+            log.annotate(format!("{mode:?} {text}"));
         })
         .detach();
-        busca.update(cx, |busca, cx| busca.chamar(janela, cx));
-        guardada = Some(busca.clone());
-        Box::new(move |_, _| busca.clone())
+        search.update(cx, |search, cx| search.focus(window, cx));
+        kept = Some(search.clone());
+        Box::new(move |_, _| search.clone())
     });
-    (guardada.expect("a busca foi montada"), fatos, cx)
+    (kept.expect("a busca foi montada"), events, cx)
 }
 
 #[gpui::test]
-fn busca_de_texto_responde_a_cada_letra_e_esc_limpa(cx: &mut TestAppContext) {
-    let (_, fatos, cx) = com_busca(cx);
+fn text_search_replies_to_each_letter_and_esc_clears(cx: &mut TestAppContext) {
+    let (_, events, cx) = with_search_box(cx);
     cx.simulate_input("av");
-    teclar(cx, "escape");
-    assert_eq!(fatos.fatos(), ["Texto a", "Texto av", "Texto "]);
+    press_key(cx, "escape");
+    assert_eq!(events.events(), ["Text a", "Text av", "Text "]);
 }
 
 #[gpui::test]
-fn busca_inteligente_espera_a_pessoa_parar(cx: &mut TestAppContext) {
-    let (busca, fatos, cx) = com_busca(cx);
-    cx.update(|janela, cx| busca.update(cx, |busca, cx| busca.chamar(janela, cx)));
-    cx.update(|_, cx| assert_eq!(busca.read(cx).modo(), ModoDeBusca::Inteligente));
+fn smart_search_waits_for_the_person_to_stop(cx: &mut TestAppContext) {
+    let (search, events, cx) = with_search_box(cx);
+    cx.update(|window, cx| search.update(cx, |search, cx| search.focus(window, cx)));
+    cx.update(|_, cx| assert_eq!(search.read(cx).mode(), SearchBoxMode::Smart));
     cx.simulate_input("praia");
     cx.executor().advance_clock(Duration::from_millis(299));
     cx.run_until_parked();
-    assert!(fatos.fatos().is_empty());
+    assert!(events.events().is_empty());
     cx.executor().advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
-    assert_eq!(fatos.fatos(), ["Inteligente praia"]);
+    assert_eq!(events.events(), ["Smart praia"]);
     assert_eq!(
-        arvore(cx).no("Button", "Busca inteligente").ligado(),
+        tree(cx).node("Button", "Busca inteligente").toggled(),
         Some("True")
     );
 }
 
 #[gpui::test]
-fn numero_sobe_com_a_seta_e_respeita_os_limites(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = montar(cx, |janela, cx| {
-        let numero = cx.new(|cx| CampoNumerico::novo("Colunas", 4, 1..=20, janela, cx));
-        cx.subscribe(&numero, move |_, TrocouNumero(numero), _| {
-            diario.anotar(numero.to_string());
+fn number_goes_up_with_the_arrow_and_respects_the_limits(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = build(cx, |window, cx| {
+        let number = cx.new(|cx| NumberField::new("Colunas", 4, 1..=20, window, cx));
+        cx.subscribe(&number, move |_, NumberChanged(number), _| {
+            log.annotate(number.to_string());
         })
         .detach();
-        numero.focus_handle(cx).focus(janela, cx);
-        Box::new(move |_, _| div().w(px(80.0)).child(numero.clone()))
+        number.focus_handle(cx).focus(window, cx);
+        Box::new(move |_, _| div().w(px(80.0)).child(number.clone()))
     });
-    teclar(cx, "up shift-up shift-up down");
-    assert_eq!(fatos.fatos(), ["5", "15", "20", "19"]);
-    teclar(cx, "cmd-a");
+    press_key(cx, "up shift-up shift-up down");
+    assert_eq!(events.events(), ["5", "15", "20", "19"]);
+    press_key(cx, "cmd-a");
     cx.simulate_input("abc");
-    teclar(cx, "enter");
-    assert_eq!(arvore(cx).no("NumberInput", "Colunas").valor(), "19");
+    press_key(cx, "enter");
+    assert_eq!(tree(cx).node("NumberInput", "Colunas").value(), "19");
 }

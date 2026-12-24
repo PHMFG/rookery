@@ -7,119 +7,120 @@ use gpui::{
 };
 use rookery_tokens::{Color, radius};
 
-use super::Visor;
-use super::gestures::ouvir_arrasto;
-use crate::appearance::{ComTema, tinta};
-use crate::preview::Foto;
+use super::ImageViewer;
+use super::gestures::listen_for_drag;
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::preview::Photo;
 
-pub(super) struct Bloco {
-    pub miolo: Bounds<Pixels>,
-    pub placa: Bounds<Pixels>,
-    pub imagem: Arc<RenderImage>,
+pub(super) struct Block {
+    pub core: Bounds<Pixels>,
+    pub plate: Bounds<Pixels>,
+    pub image: Arc<RenderImage>,
 }
 
-pub(super) struct Cena {
-    pub foto: Foto,
+pub(super) struct Scene {
+    pub photo: Photo,
     pub base: Option<Arc<RenderImage>>,
-    pub base_em: Vec<Bounds<Pixels>>,
-    pub lugar: Bounds<Pixels>,
-    pub cabe: bool,
-    pub blocos: Vec<Bloco>,
-    pub presos: Vec<AnyElement>,
+    pub base_regions: Vec<Bounds<Pixels>>,
+    pub place: Bounds<Pixels>,
+    pub fits: bool,
+    pub blocks: Vec<Block>,
+    pub attached: Vec<AnyElement>,
 }
 
-fn por_presos(
-    visor: &Entity<Visor>,
+fn place_attached(
+    viewer: &Entity<ImageViewer>,
     area: Bounds<Pixels>,
-    janela: &mut Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
-    let Some((prender, enquadre)) = visor.read_with(cx, |visor, _| {
-        Some((visor.prender.clone()?, visor.enquadre?))
+    let Some((attach, framing)) = viewer.read_with(cx, |viewer, _| {
+        Some((viewer.attach.clone()?, viewer.framing?))
     }) else {
         return Vec::new();
     };
-    prender(cx)
+    attach(cx)
         .into_iter()
-        .map(|preso| (enquadre.na_tela(preso.ponto), preso.peca))
-        .filter(|(ponto, _)| area.contains(ponto))
-        .map(|(ponto, peca)| {
-            let mut peca = div()
+        .map(|attached| (framing.on_screen(attached.point), attached.element))
+        .filter(|(point, _)| area.contains(point))
+        .map(|(point, element)| {
+            let mut element = div()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(peca)
+                .child(element)
                 .into_any_element();
-            let medida = peca.layout_as_root(AvailableSpace::min_size(), janela, cx);
-            let canto = Bounds::centered_at(ponto, medida).origin;
-            peca.prepaint_at(canto, janela, cx);
-            peca
+            let size = element.layout_as_root(AvailableSpace::min_size(), window, cx);
+            let corner = Bounds::centered_at(point, size).origin;
+            element.prepaint_at(corner, window, cx);
+            element
         })
         .collect()
 }
 
-fn pintar(cena: Cena, area: Bounds<Pixels>, fundo: Color, janela: &mut Window, cx: &mut App) {
-    let mascara = Some(ContentMask { bounds: area });
-    janela.with_content_mask(mascara, |janela| {
-        let raio_da_foto = if cena.cabe { radius::CONTROL } else { 0.0 };
-        match cena.base {
+fn paint(scene: Scene, area: Bounds<Pixels>, background: Color, window: &mut Window, cx: &mut App) {
+    let mask = Some(ContentMask { bounds: area });
+    window.with_content_mask(mask, |window| {
+        let photo_radius = if scene.fits { radius::CONTROL } else { 0.0 };
+        match scene.base {
             Some(base) => {
-                for parte in cena.base_em {
-                    let _sem_espaco_na_gpu = janela.paint_image(
-                        parte,
-                        cena.lugar,
-                        px(raio_da_foto).into(),
+                for part in scene.base_regions {
+                    let _no_gpu_space = window.paint_image(
+                        part,
+                        scene.place,
+                        px(photo_radius).into(),
                         Arc::clone(&base),
                         0,
                         false,
                     );
                 }
             }
-            None => cena.foto.pintar(cena.lugar, raio_da_foto, janela),
+            None => scene.photo.paint(scene.place, photo_radius, window),
         }
-        for bloco in cena.blocos {
-            let _sem_espaco_na_gpu = janela.paint_image(
-                bloco.miolo,
-                bloco.placa,
+        for block in scene.blocks {
+            let _no_gpu_space = window.paint_image(
+                block.core,
+                block.plate,
                 px(0.0).into(),
-                bloco.imagem,
+                block.image,
                 0,
                 false,
             );
         }
-        arredondar(area, fundo, janela);
-        for mut preso in cena.presos {
-            preso.paint(janela, cx);
+        round_corners(area, background, window);
+        for mut attached in scene.attached {
+            attached.paint(window, cx);
         }
     });
 }
 
-fn arredondar(area: Bounds<Pixels>, fundo: Color, janela: &mut Window) {
-    let canto = px(radius::CONTROL);
-    janela.paint_quad(quad(
-        area.dilate(canto),
-        canto * 2.0,
+fn round_corners(area: Bounds<Pixels>, background: Color, window: &mut Window) {
+    let corner = px(radius::CONTROL);
+    window.paint_quad(quad(
+        area.dilate(corner),
+        corner * 2.0,
         transparent_black(),
-        canto,
-        tinta(fundo),
+        corner,
+        to_hsla(background),
         BorderStyle::Solid,
     ));
 }
 
-pub(super) fn tela(visor: Entity<Visor>) -> impl IntoElement {
-    let a_pintar = visor.clone();
+pub(super) fn screen(viewer: Entity<ImageViewer>) -> impl IntoElement {
+    let to_paint = viewer.clone();
     canvas(
-        move |area, janela, cx| {
-            let mut cena = visor.update(cx, |visor, cx| visor.arrumar(area, janela, cx))?;
-            let mascara = Some(ContentMask { bounds: area });
-            cena.presos =
-                janela.with_content_mask(mascara, |janela| por_presos(&visor, area, janela, cx));
-            Some(cena)
+        move |area, window, cx| {
+            let mut scene =
+                viewer.update(cx, |viewer, cx| viewer.prepare_frame(area, window, cx))?;
+            let mask = Some(ContentMask { bounds: area });
+            scene.attached =
+                window.with_content_mask(mask, |window| place_attached(&viewer, area, window, cx));
+            Some(scene)
         },
-        move |area, cena, janela, cx| {
-            if let Some(cena) = cena {
-                let fundo = (a_pintar.read(cx).tom)(&cx.tema());
-                pintar(cena, area, fundo, janela, cx);
+        move |area, scene, window, cx| {
+            if let Some(scene) = scene {
+                let background = (to_paint.read(cx).tone)(&cx.theme());
+                paint(scene, area, background, window, cx);
             }
-            ouvir_arrasto(&a_pintar, janela);
+            listen_for_drag(&to_paint, window);
         },
     )
     .size_full()

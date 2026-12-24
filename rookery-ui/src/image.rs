@@ -5,168 +5,168 @@ use std::sync::Arc;
 use gpui::{Bounds, Pixels, RenderImage, point, px, size};
 use image::{ColorType, DynamicImage, Frame, ImageDecoder, ImageReader, RgbaImage};
 
-const LADO: usize = 256;
-const BORDA: usize = 1;
-const BYTES_NA_PLACA: usize = 4;
-const LINHA_DA_PLACA: usize = LADO * BYTES_NA_PLACA;
-const MENOR_CORTE: Pixels = px(1.0);
+const SIDE: usize = 256;
+const BORDER: usize = 1;
+const BYTES_PER_PLATE_PIXEL: usize = 4;
+const PLATE_ROW_BYTES: usize = SIDE * BYTES_PER_PLATE_PIXEL;
+const MIN_CROP: Pixels = px(1.0);
 
 #[derive(Clone)]
-pub(crate) struct Miniatura {
-    pub placa: Arc<RenderImage>,
-    largura: Eixo,
-    altura: Eixo,
+pub(crate) struct Thumbnail {
+    pub plate: Arc<RenderImage>,
+    width: Span,
+    height: Span,
 }
 
-impl Miniatura {
-    pub fn placa_cobrindo(&self, lugar: Bounds<Pixels>) -> Bounds<Pixels> {
-        let proporcao = self.altura.pontos as f32 / self.largura.pontos as f32;
-        self.placa_em(cobrir(lugar, proporcao))
+impl Thumbnail {
+    pub fn plate_covering(&self, place: Bounds<Pixels>) -> Bounds<Pixels> {
+        let ratio = self.height.points as f32 / self.width.points as f32;
+        self.plate_at(cover(place, ratio))
     }
 
-    fn placa_em(&self, lugar: Bounds<Pixels>) -> Bounds<Pixels> {
-        let coluna = lugar.size.width / self.largura.a_mostra as f32;
-        let linha = lugar.size.height / self.altura.a_mostra as f32;
+    fn plate_at(&self, place: Bounds<Pixels>) -> Bounds<Pixels> {
+        let column = place.size.width / self.width.visible_count as f32;
+        let row = place.size.height / self.height.visible_count as f32;
         Bounds::new(
-            lugar.origin - point(coluna, linha) * BORDA as f32,
-            size(coluna * LADO as f32, linha * LADO as f32),
+            place.origin - point(column, row) * BORDER as f32,
+            size(column * SIDE as f32, row * SIDE as f32),
         )
     }
 }
 
-pub(crate) fn cobrir(lugar: Bounds<Pixels>, altura_por_largura: f32) -> Bounds<Pixels> {
-    let medida = lugar.size;
-    let largura = medida.width.max(medida.height / altura_por_largura);
-    let inteira = size(largura, largura * altura_por_largura);
-    let sobra = (inteira.width - medida.width).max(inteira.height - medida.height);
-    if sobra < MENOR_CORTE {
-        return lugar;
+pub(crate) fn cover(place: Bounds<Pixels>, height_per_width: f32) -> Bounds<Pixels> {
+    let room = place.size;
+    let width = room.width.max(room.height / height_per_width);
+    let whole = size(width, width * height_per_width);
+    let excess = (whole.width - room.width).max(whole.height - room.height);
+    if excess < MIN_CROP {
+        return place;
     }
-    Bounds::centered_at(lugar.center(), inteira)
+    Bounds::centered_at(place.center(), whole)
 }
 
 #[derive(Clone, Copy)]
-struct Eixo {
-    comeco: usize,
-    pontos: usize,
-    a_mostra: usize,
+struct Span {
+    start: usize,
+    points: usize,
+    visible_count: usize,
 }
 
-impl Eixo {
-    fn novo(pontos: u32) -> Option<Self> {
-        let pontos = pontos as usize;
-        match pontos {
+impl Span {
+    fn new(points: u32) -> Option<Self> {
+        let points = points as usize;
+        match points {
             0 => None,
-            _ if pontos + 2 * BORDA <= LADO => Some(Self {
-                comeco: BORDA,
-                pontos,
-                a_mostra: pontos,
+            _ if points + 2 * BORDER <= SIDE => Some(Self {
+                start: BORDER,
+                points,
+                visible_count: points,
             }),
-            _ if pontos <= LADO => Some(Self {
-                comeco: 0,
-                pontos,
-                a_mostra: pontos - 2 * BORDA,
+            _ if points <= SIDE => Some(Self {
+                start: 0,
+                points,
+                visible_count: points - 2 * BORDER,
             }),
             _ => None,
         }
     }
 
-    fn origem(self, lugar: usize) -> usize {
-        lugar.saturating_sub(self.comeco).min(self.pontos - 1)
+    fn source(self, place: usize) -> usize {
+        place.saturating_sub(self.start).min(self.points - 1)
     }
 }
 
-pub(crate) fn abrir(dados: &[u8]) -> Option<Miniatura> {
-    catch_unwind(AssertUnwindSafe(|| decodificar(dados)))
+pub(crate) fn open(data: &[u8]) -> Option<Thumbnail> {
+    catch_unwind(AssertUnwindSafe(|| decode(data)))
         .ok()
         .flatten()
 }
 
-fn decodificar(dados: &[u8]) -> Option<Miniatura> {
-    let decodificador = ImageReader::new(Cursor::new(dados))
+fn decode(data: &[u8]) -> Option<Thumbnail> {
+    let decoder = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .ok()?
         .into_decoder()
         .ok()?;
-    let (largura, altura) = decodificador.dimensions();
-    let bytes_por_ponto = match decodificador.color_type() {
-        ColorType::Rgb8 if largura.max(altura) as usize <= LADO => 3,
-        ColorType::Rgba8 if largura.max(altura) as usize <= LADO => 4,
-        _ => return reduzir(decodificador),
+    let (width, height) = decoder.dimensions();
+    let bytes_per_pixel = match decoder.color_type() {
+        ColorType::Rgb8 if width.max(height) as usize <= SIDE => 3,
+        ColorType::Rgba8 if width.max(height) as usize <= SIDE => 4,
+        _ => return scale_down(decoder),
     };
-    em_placa((largura, altura), bytes_por_ponto, |pontos| {
-        decodificador.read_image(pontos).ok()
+    to_plate((width, height), bytes_per_pixel, |points| {
+        decoder.read_image(points).ok()
     })
 }
 
-fn reduzir(decodificador: impl ImageDecoder) -> Option<Miniatura> {
-    let pontos = DynamicImage::from_decoder(decodificador)
+fn scale_down(decoder: impl ImageDecoder) -> Option<Thumbnail> {
+    let points = DynamicImage::from_decoder(decoder)
         .ok()?
-        .thumbnail(LADO as u32, LADO as u32)
+        .thumbnail(SIDE as u32, SIDE as u32)
         .into_rgba8();
-    em_placa(pontos.dimensions(), BYTES_NA_PLACA, |lugar| {
-        lugar.copy_from_slice(pontos.as_raw());
+    to_plate(points.dimensions(), BYTES_PER_PLATE_PIXEL, |place| {
+        place.copy_from_slice(points.as_raw());
         Some(())
     })
 }
 
-fn em_placa(
-    (largura, altura): (u32, u32),
-    bytes_por_ponto: usize,
-    ler: impl FnOnce(&mut [u8]) -> Option<()>,
-) -> Option<Miniatura> {
-    let (largura, altura) = (Eixo::novo(largura)?, Eixo::novo(altura)?);
-    let mut placa = RgbaImage::new(LADO as u32, LADO as u32);
-    let pontos = placa.as_mut();
-    let bytes_da_linha = largura.pontos * bytes_por_ponto;
-    let lidos = pontos.len() - bytes_da_linha * altura.pontos;
-    ler(&mut pontos[lidos..])?;
-    let mut linha = [0; LINHA_DA_PLACA];
-    for numero in 0..altura.pontos {
-        let origem = lidos + numero * bytes_da_linha;
-        linha[..bytes_da_linha].copy_from_slice(&pontos[origem..origem + bytes_da_linha]);
-        let destino = (altura.comeco + numero) * LINHA_DA_PLACA;
-        espalhar(
-            &linha[..bytes_da_linha],
-            bytes_por_ponto,
-            largura,
-            &mut pontos[destino..destino + LINHA_DA_PLACA],
+fn to_plate(
+    (width, height): (u32, u32),
+    bytes_per_pixel: usize,
+    read: impl FnOnce(&mut [u8]) -> Option<()>,
+) -> Option<Thumbnail> {
+    let (width, height) = (Span::new(width)?, Span::new(height)?);
+    let mut plate = RgbaImage::new(SIDE as u32, SIDE as u32);
+    let points = plate.as_mut();
+    let bytes_per_row = width.points * bytes_per_pixel;
+    let write_start = points.len() - bytes_per_row * height.points;
+    read(&mut points[write_start..])?;
+    let mut row = [0; PLATE_ROW_BYTES];
+    for number in 0..height.points {
+        let source = write_start + number * bytes_per_row;
+        row[..bytes_per_row].copy_from_slice(&points[source..source + bytes_per_row]);
+        let destination = (height.start + number) * PLATE_ROW_BYTES;
+        spread(
+            &row[..bytes_per_row],
+            bytes_per_pixel,
+            width,
+            &mut points[destination..destination + PLATE_ROW_BYTES],
         );
     }
-    let preenchidas = altura.comeco..altura.comeco + altura.pontos;
-    for numero in (0..LADO).filter(|numero| !preenchidas.contains(numero)) {
-        let origem = (altura.comeco + altura.origem(numero)) * LINHA_DA_PLACA;
-        pontos.copy_within(origem..origem + LINHA_DA_PLACA, numero * LINHA_DA_PLACA);
+    let filled = height.start..height.start + height.points;
+    for number in (0..SIDE).filter(|number| !filled.contains(number)) {
+        let source = (height.start + height.source(number)) * PLATE_ROW_BYTES;
+        points.copy_within(source..source + PLATE_ROW_BYTES, number * PLATE_ROW_BYTES);
     }
-    Some(Miniatura {
-        placa: Arc::new(RenderImage::new(vec![Frame::new(placa)])),
-        largura,
-        altura,
+    Some(Thumbnail {
+        plate: Arc::new(RenderImage::new(vec![Frame::new(plate)])),
+        width,
+        height,
     })
 }
 
-fn espalhar(origem: &[u8], bytes_por_ponto: usize, largura: Eixo, destino: &mut [u8]) {
-    let (lugares, _) = destino.as_chunks_mut::<BYTES_NA_PLACA>();
-    for (coluna, lugar) in lugares.iter_mut().enumerate() {
-        let ponto = &origem[largura.origem(coluna) * bytes_por_ponto..][..bytes_por_ponto];
-        let opacidade = ponto.get(3).copied().unwrap_or(u8::MAX);
-        *lugar = [ponto[2], ponto[1], ponto[0], opacidade];
+fn spread(source: &[u8], bytes_per_pixel: usize, width: Span, destination: &mut [u8]) {
+    let (places, _) = destination.as_chunks_mut::<BYTES_PER_PLATE_PIXEL>();
+    for (column, place) in places.iter_mut().enumerate() {
+        let point = &source[width.source(column) * bytes_per_pixel..][..bytes_per_pixel];
+        let opacity = point.get(3).copied().unwrap_or(u8::MAX);
+        *place = [point[2], point[1], point[0], opacity];
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use image::{ImageFormat, Rgba};
 
     use super::*;
 
-    impl Eixo {
-        fn meio(self) -> f32 {
-            BORDA as f32 + self.a_mostra as f32 / 2.0
+    impl Span {
+        fn middle(self) -> f32 {
+            BORDER as f32 + self.visible_count as f32 / 2.0
         }
     }
 
-    const MEDIDAS: [(u32, u32); 8] = [
+    const SIZES: [(u32, u32); 8] = [
         (1, 1),
         (16, 16),
         (73, 51),
@@ -177,119 +177,119 @@ mod testes {
         (256, 256),
     ];
 
-    fn png(largura: u32, altura: u32) -> Vec<u8> {
-        gravar(
-            &DynamicImage::ImageRgba8(variada(largura, altura))
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        encode(
+            &DynamicImage::ImageRgba8(varied_image(width, height))
                 .into_rgb8()
                 .into(),
         )
     }
 
-    fn variada(largura: u32, altura: u32) -> RgbaImage {
-        RgbaImage::from_fn(largura, altura, |x, y| {
+    fn varied_image(width: u32, height: u32) -> RgbaImage {
+        RgbaImage::from_fn(width, height, |x, y| {
             Rgba([x as u8, y as u8, (x + y) as u8, (x ^ y) as u8])
         })
     }
 
-    fn gravar(imagem: &DynamicImage) -> Vec<u8> {
-        let mut dados = Cursor::new(Vec::new());
-        imagem.write_to(&mut dados, ImageFormat::Png).unwrap();
-        dados.into_inner()
+    fn encode(image: &DynamicImage) -> Vec<u8> {
+        let mut data = Cursor::new(Vec::new());
+        image.write_to(&mut data, ImageFormat::Png).unwrap();
+        data.into_inner()
     }
 
     #[test]
-    fn dados_danificados_nao_derrubam_o_app() {
-        assert!(abrir(b"isto nao e uma imagem").is_none());
+    fn damaged_data_does_not_crash_the_app() {
+        assert!(open(b"isto nao e uma imagem").is_none());
     }
 
     #[test]
-    fn toda_miniatura_ocupa_a_mesma_placa() {
-        for (largura, altura) in [(256, 100), (30, 256), (1000, 400)] {
-            let miniatura = abrir(&png(largura, altura)).unwrap();
-            let medida = miniatura.placa.size(0);
-            assert_eq!((medida.width.0, medida.height.0), (256, 256));
+    fn every_thumbnail_takes_the_same_plate() {
+        for (width, height) in [(256, 100), (30, 256), (1000, 400)] {
+            let thumbnail = open(&png(width, height)).unwrap();
+            let size = thumbnail.plate.size(0);
+            assert_eq!((size.width.0, size.height.0), (256, 256));
         }
     }
 
     #[test]
-    fn cada_ponto_da_foto_chega_na_cor_certa_e_a_borda_repete_o_mais_perto() {
-        for (largura, altura) in MEDIDAS {
-            for com_opacidade in [false, true] {
-                let foto = variada(largura, altura);
-                let dados = if com_opacidade {
-                    gravar(&foto.clone().into())
+    fn each_photo_pixel_lands_in_the_right_color_and_the_border_repeats_the_nearest() {
+        for (width, height) in SIZES {
+            for with_alpha in [false, true] {
+                let photo = varied_image(width, height);
+                let data = if with_alpha {
+                    encode(&photo.clone().into())
                 } else {
-                    png(largura, altura)
+                    png(width, height)
                 };
-                let miniatura = abrir(&dados).unwrap();
-                let pontos = miniatura.placa.as_bytes(0).unwrap();
-                let perto = |lugar: usize, comeco: usize, total: u32| {
-                    (lugar.saturating_sub(comeco) as u32).min(total - 1)
+                let thumbnail = open(&data).unwrap();
+                let points = thumbnail.plate.as_bytes(0).unwrap();
+                let near = |place: usize, start: usize, total: u32| {
+                    (place.saturating_sub(start) as u32).min(total - 1)
                 };
-                for (numero, ponto) in pontos.as_chunks::<4>().0.iter().enumerate() {
-                    let x = perto(numero % LADO, miniatura.largura.comeco, largura);
-                    let y = perto(numero / LADO, miniatura.altura.comeco, altura);
-                    let Rgba([vermelho, verde, azul, opacidade]) = *foto.get_pixel(x, y);
-                    let opacidade = if com_opacidade { opacidade } else { 255 };
-                    assert_eq!(*ponto, [azul, verde, vermelho, opacidade]);
+                for (number, point) in points.as_chunks::<4>().0.iter().enumerate() {
+                    let x = near(number % SIDE, thumbnail.width.start, width);
+                    let y = near(number / SIDE, thumbnail.height.start, height);
+                    let Rgba([red, green, blue, opacity]) = *photo.get_pixel(x, y);
+                    let opacity = if with_alpha { opacity } else { 255 };
+                    assert_eq!(*point, [blue, green, red, opacity]);
                 }
             }
         }
     }
 
     #[test]
-    fn foto_nunca_encosta_na_vizinha_da_memoria_de_video() {
-        for (largura, altura) in MEDIDAS {
-            let miniatura = abrir(&png(largura, altura)).unwrap();
-            for eixo in [miniatura.largura, miniatura.altura] {
-                assert!(BORDA + eixo.a_mostra < LADO);
-                assert!(eixo.pontos - eixo.a_mostra <= 2 * BORDA);
+    fn a_photo_never_touches_its_neighbor_in_video_memory() {
+        for (width, height) in SIZES {
+            let thumbnail = open(&png(width, height)).unwrap();
+            for axis in [thumbnail.width, thumbnail.height] {
+                assert!(BORDER + axis.visible_count < SIDE);
+                assert!(axis.points - axis.visible_count <= 2 * BORDER);
             }
         }
     }
 
     #[test]
-    fn foto_pequena_aparece_inteira() {
-        let miniatura = abrir(&png(16, 16)).unwrap();
-        assert_eq!(miniatura.largura.a_mostra, 16);
-        assert_eq!(miniatura.altura.a_mostra, 16);
+    fn a_small_photo_appears_whole() {
+        let thumbnail = open(&png(16, 16)).unwrap();
+        assert_eq!(thumbnail.width.visible_count, 16);
+        assert_eq!(thumbnail.height.visible_count, 16);
     }
 
     #[test]
-    fn placa_cresce_para_a_foto_caber_no_lugar_e_a_borda_ficar_de_fora() {
-        let miniatura = abrir(&png(128, 64)).unwrap();
-        let lugar = Bounds::new(point(px(5.0), px(7.0)), size(px(256.0), px(64.0)));
-        let placa = miniatura.placa_em(lugar);
-        assert_eq!(placa.origin, point(px(3.0), px(6.0)));
-        assert_eq!(placa.size, size(px(512.0), px(256.0)));
+    fn plate_grows_so_the_photo_fits_the_place_and_the_border_stays_outside() {
+        let thumbnail = open(&png(128, 64)).unwrap();
+        let place = Bounds::new(point(px(5.0), px(7.0)), size(px(256.0), px(64.0)));
+        let plate = thumbnail.plate_at(place);
+        assert_eq!(plate.origin, point(px(3.0), px(6.0)));
+        assert_eq!(plate.size, size(px(512.0), px(256.0)));
     }
 
     #[test]
-    fn em_um_quadro_de_outra_forma_a_foto_e_cortada_e_nao_deformada() {
-        for (largura, altura) in [(256, 100), (30, 200), (128, 128)] {
-            let miniatura = abrir(&png(largura, altura)).unwrap();
-            let quadro = Bounds::new(point(px(5.0), px(7.0)), size(px(180.0), px(180.0)));
-            let placa = miniatura.placa_cobrindo(quadro);
-            let deformada = (placa.size.width / placa.size.height - 1.0).abs();
-            assert!(deformada <= 2.0 * BORDA as f32 / (LADO - 2 * BORDA) as f32);
-            assert!(placa.contains(&quadro.origin) && placa.contains(&quadro.bottom_right()));
-            let meio_da_foto = placa.origin
+    fn in_a_differently_shaped_tile_the_photo_is_cropped_not_distorted() {
+        for (width, height) in [(256, 100), (30, 200), (128, 128)] {
+            let thumbnail = open(&png(width, height)).unwrap();
+            let tile = Bounds::new(point(px(5.0), px(7.0)), size(px(180.0), px(180.0)));
+            let plate = thumbnail.plate_covering(tile);
+            let distorted = (plate.size.width / plate.size.height - 1.0).abs();
+            assert!(distorted <= 2.0 * BORDER as f32 / (SIDE - 2 * BORDER) as f32);
+            assert!(plate.contains(&tile.origin) && plate.contains(&tile.bottom_right()));
+            let photo_start = plate.origin
                 + point(
-                    placa.size.width * (miniatura.largura.meio() / LADO as f32),
-                    placa.size.height * (miniatura.altura.meio() / LADO as f32),
+                    plate.size.width * (thumbnail.width.middle() / SIDE as f32),
+                    plate.size.height * (thumbnail.height.middle() / SIDE as f32),
                 );
-            let desvio = meio_da_foto - quadro.center();
-            assert!(desvio.x.abs() < px(0.01) && desvio.y.abs() < px(0.01));
+            let offset = photo_start - tile.center();
+            assert!(offset.x.abs() < px(0.01) && offset.y.abs() < px(0.01));
         }
     }
 
     #[test]
-    fn no_quadro_da_propria_forma_a_foto_aparece_inteira() {
-        let miniatura = abrir(&png(256, 171)).unwrap();
-        for largura in [120.0, 183.3, 320.0] {
-            let altura = f32::round(largura * 2.0 / 3.0);
-            let lugar = Bounds::new(point(px(5.0), px(7.0)), size(px(largura), px(altura)));
-            assert_eq!(miniatura.placa_cobrindo(lugar), miniatura.placa_em(lugar));
+    fn in_a_frame_of_its_own_shape_the_photo_shows_whole() {
+        let thumbnail = open(&png(256, 171)).unwrap();
+        for width in [120.0, 183.3, 320.0] {
+            let height = f32::round(width * 2.0 / 3.0);
+            let place = Bounds::new(point(px(5.0), px(7.0)), size(px(width), px(height)));
+            assert_eq!(thumbnail.plate_covering(place), thumbnail.plate_at(place));
         }
     }
 }

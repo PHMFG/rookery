@@ -4,913 +4,898 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 
 ```rust,ignore
 #[derive(IntoElement)]
-pub struct Abas { .. }
-impl Abas {
-    pub fn novas(id: impl Into<ElementId>, nome: impl Into<SharedString>, escolhida: usize) -> Self;
-    pub fn aba(mut self, nome: impl Into<SharedString>) -> Self;
-    pub fn ao_escolher(mut self, acao: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Abertura { .. }
-impl Abertura {
-    pub fn nova(id: impl Into<ElementId>, desenho: impl IntoElement, frase: impl Into<SharedString>) -> Self;
-    pub fn cabeca(mut self, lado: Lado) -> Self;
-}
-
-pub trait Acervo: Send + Sync + 'static {
-    fn total(&self) -> usize;
-    fn quadro(&self, indice: usize) -> Quadro;
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>>;
-    fn nome(&self, indice: usize) -> String { .. }
-    fn formato(&self, _indice: usize) -> String { .. }
-    fn selo(&self, _indice: usize) -> Option<String> { .. }
-    fn dado(&self, _indice: usize, _coluna: usize) -> String { .. }
-}
-
-#[derive(IntoElement)]
-pub struct AmostraDeCor { .. }
-impl AmostraDeCor {
-    pub fn nova(id: impl Into<ElementId>, cor: Color) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Arco { .. }
-impl Arco {
-    pub fn novo(id: impl Into<ElementId>, faixas: [Color; FAIXAS]) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct AreaDeSoltar { .. }
-impl AreaDeSoltar {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>) -> Self;
-    pub fn aceitar(mut self, aceita: impl Fn(&[PathBuf]) -> bool + 'static) -> Self;
-    pub fn ao_soltar(mut self, acao: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self;
-}
-
-pub struct AreaDeTexto { .. }
-impl EventEmitter<EventoDoCampo> for AreaDeTexto {}
-impl Focusable for AreaDeTexto {}
-impl AreaDeTexto {
-    pub fn nova(nome: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn linhas(mut self, minimo: usize, maximo: usize) -> Self;
-    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn com_texto(self, texto: &str, cx: &mut Context<Self>) -> Self;
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str;
-    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>);
-    pub fn escolher_tudo(&mut self, janela: &Window, cx: &mut Context<Self>);
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>);
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>);
-    pub fn ativar(&mut self, cx: &mut Context<Self>);
+pub struct AnimatedList { .. }
+impl AnimatedList {
+    pub fn new(id: impl Into<ElementId>, axis: Axis) -> Self;
+    pub fn gap(mut self, gap: f32) -> Self;
+    pub fn radius(mut self, radius: f32) -> Self;
+    pub fn child(mut self, key: impl Into<ElementId>, color: Color, child: impl IntoElement) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Aspecto {
+pub enum Appearance {
     #[default]
-    DoSistema,
-    Claro,
-    Escuro,
-}
-
-#[derive(Clone)]
-pub struct Aviso { .. }
-impl Aviso {
-    pub fn novo(frase: impl Into<SharedString>) -> Self;
-    pub fn erro(frase: impl Into<SharedString>) -> Self;
-    pub fn andamento(frase: impl Into<SharedString>, fracao: f32) -> Self;
-    pub fn oferecer(mut self, rotulo: impl Into<SharedString>, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
-}
-
-pub struct Avisos { .. }
-impl Avisos {
-    pub fn novos(cx: &mut Context<Self>) -> Self;
-    pub fn aberto(&self) -> bool;
-    pub fn mostrar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>);
+    System,
+    Light,
+    Dark,
 }
 
 #[derive(IntoElement)]
-pub struct BarraDeRolagem { .. }
-impl BarraDeRolagem {
-    pub fn nova(id: impl Into<ElementId>, rolagem: Rolagem) -> Self;
-    pub fn da_alca(id: impl Into<ElementId>, alca: &ScrollHandle) -> Self;
-    pub fn ao_rolar(mut self, acao: impl Fn(f64, &mut Window, &mut App) + 'static) -> Self;
+pub struct Arc { .. }
+impl Arc {
+    pub fn new(id: impl Into<ElementId>, bands: [Color; BANDS]) -> Self;
 }
 
-#[derive(IntoElement)]
-pub struct Botao { .. }
-impl Botao {
-    pub fn novo(id: impl Into<ElementId>, rotulo: impl Into<SharedString>) -> Self;
-    pub fn destaque(mut self, destaque: Destaque) -> Self;
-    pub fn tamanho(mut self, tamanho: Tamanho) -> Self;
-    pub fn icone(mut self, icone: Icone) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn foco(mut self, foco: &FocusHandle) -> Self;
-    pub fn ao_clicar(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct BotaoDeIcone { .. }
-impl BotaoDeIcone {
-    pub fn novo(id: impl Into<ElementId>, icone: Icone, nome: impl Into<SharedString>) -> Self;
-    pub fn onde(mut self, onde: Onde) -> Self;
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self;
-    pub fn estado(mut self, estado: Estado) -> Self;
-    pub fn brilhar(mut self) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_clicar(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
-}
-
-pub struct Busca { .. }
-impl EventEmitter<Procurou> for Busca {}
-impl Focusable for Busca {}
-impl Busca {
-    pub fn nova(exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str;
-    pub fn modo(&self) -> ModoDeBusca;
-    pub fn chamar(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-}
-
-pub struct Campo { .. }
-impl EventEmitter<EventoDoCampo> for Campo {}
-impl Focusable for Campo {}
-impl Campo {
-    pub fn novo(nome: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn com_texto(self, texto: &str, cx: &mut Context<Self>) -> Self;
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str;
-    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>);
-    pub fn escolher_tudo(&mut self, janela: &Window, cx: &mut Context<Self>);
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>);
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>);
-    pub fn ativar(&mut self, cx: &mut Context<Self>);
-}
-
-pub struct CampoComSugestoes<C> { .. }
-impl<C: Clone + PartialEq + 'static> EventEmitter<EventoDasSugestoes<C>> for CampoComSugestoes<C> {}
-impl<C: 'static> Focusable for CampoComSugestoes<C> {}
-impl<C: Clone + PartialEq + 'static> CampoComSugestoes<C> {
-    pub fn novo(nome: impl Into<SharedString>, janela: &mut Window, cx: &mut Context<Self>) -> Self;
-    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn com_texto(mut self, texto: &str, cx: &mut Context<Self>) -> Self;
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str;
-    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>);
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>);
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>);
-    pub fn ativar(&mut self, cx: &mut Context<Self>);
-    pub fn sugerir(&mut self, pedido: &Pedido, opcoes: impl IntoIterator<Item = Sugestao<C>>, cx: &mut Context<Self>);
-}
-
-pub struct CampoNumerico { .. }
-impl EventEmitter<TrocouNumero> for CampoNumerico {}
-impl Focusable for CampoNumerico {}
-impl CampoNumerico {
-    pub fn novo(nome: impl Into<SharedString>, numero: i64, limites: RangeInclusive<i64>, janela: &mut Window, cx: &mut Context<Self>) -> Self;
-    pub fn numero(&self) -> i64;
-    pub fn trocar_numero(&mut self, numero: i64, cx: &mut Context<Self>);
-}
-
-#[derive(IntoElement)]
-pub struct Canto { .. }
-impl Canto {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, som: Som, volumes: impl IntoIterator<Item = f32>) -> Self;
-    pub fn tempo(mut self, tempo: impl Into<SharedString>) -> Self;
+pub struct Attached { .. }
+impl Attached {
+    pub fn new(point: ImagePoint, element: impl IntoElement) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Carga {
-    Esperando,
-    Pronta,
+pub enum Axis {
+    Horizontal,
+    Vertical,
 }
 
 #[derive(IntoElement)]
-pub struct CartaoDeItem { .. }
-impl CartaoDeItem {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, formato: impl Into<SharedString>, foto: impl IntoElement) -> Self;
-    pub fn selo(mut self, selo: impl Into<SharedString>) -> Self;
-    pub fn estado(mut self, estado: Estado) -> Self;
-    pub fn acao(mut self, botao: impl IntoElement) -> Self;
-    pub fn ao_escolher(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
-    pub fn ao_abrir(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+pub struct Backdrop { .. }
+impl Backdrop {
+    pub fn new(tone: fn(&Theme) -> Color) -> Self;
+    pub fn radius(mut self, radius: f32) -> Self;
 }
 
 #[derive(IntoElement)]
-pub struct CartaoEmEspera { .. }
-impl CartaoEmEspera {
-    pub fn novo(id: impl Into<ElementId>, altura: f32) -> Self;
-    pub fn dizer(mut self, frase: impl Into<SharedString>) -> Self;
+pub struct Branch { .. }
+impl Branch {
+    pub fn new(id: impl Into<ElementId>, fold: Fold) -> Self;
 }
 
 #[derive(IntoElement)]
-pub struct Chao { .. }
-impl Chao {
-    pub fn novo(tom: fn(&Theme) -> Color) -> Self;
-    pub fn raio(mut self, raio: f32) -> Self;
+pub struct Breadcrumbs { .. }
+impl Breadcrumbs {
+    pub fn new(id: impl Into<ElementId>, current: impl Into<SharedString>) -> Self;
+    pub fn ancestor(mut self, name: impl Into<SharedString>, go: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Breakpoint {
+    Compact,
+    Narrow,
+    Medium,
+    Wide,
+}
+impl Breakpoint {
+    pub fn from_width(width: Pixels) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct Brood { .. }
+impl Brood {
+    pub fn new(id: impl Into<ElementId>, columns: usize) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct Button { .. }
+impl Button {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self;
+    pub fn emphasis(mut self, emphasis: Emphasis) -> Self;
+    pub fn size(mut self, size: ButtonSize) -> Self;
+    pub fn icon(mut self, icon: Icon) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn focus(mut self, focus: &FocusHandle) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Chave {
-    Desligada,
-    Ligada,
-}
-impl Chave {
-    pub fn outra(self) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Chegada { .. }
-impl Chegada {
-    pub fn nova(id: impl Into<ElementId>, cor: Color, carga: Carga, foto: impl IntoElement) -> Self;
-    pub fn ordem(mut self, ordem: usize) -> Self;
-    pub fn raio(mut self, raio: f32) -> Self;
+pub enum ButtonSize {
+    Medium,
+    Large,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Coluna {
+pub enum Captions {
     #[default]
-    Aberta,
-    Recolhida,
-}
-impl Coluna {
-    pub fn outra(self) -> Self;
+    Hidden,
+    Visible,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct ColunaDaLista { .. }
-impl ColunaDaLista {
-    pub fn nova(nome: impl Into<SharedString>, largura: f32) -> Self;
-    pub fn numero(mut self) -> Self;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckState {
+    Empty,
+    Partial,
+    Checked,
+}
+impl CheckState {
+    pub fn next(self) -> Self;
 }
 
 #[derive(IntoElement)]
-pub struct ComMenu { .. }
-impl ComMenu {
-    pub fn novo(gatilho: impl IntoElement, menu: &Entity<Menu>) -> Self;
+pub struct Checkbox { .. }
+impl Checkbox {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, check_state: CheckState) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_toggle(mut self, action: impl Fn(CheckState, &mut Window, &mut App) + 'static) -> Self;
 }
 
-pub trait ComTema {
-    fn tema(&self) -> Theme;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chosen(pub usize);
+
+#[derive(IntoElement)]
+pub struct ColorSwatch { .. }
+impl ColorSwatch {
+    pub fn new(id: impl Into<ElementId>, color: Color) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Contagem {
-    pub visiveis: usize,
-    pub visiveis_prontas: usize,
-    pub na_memoria: usize,
-}
-
-#[derive(IntoElement)]
-pub struct Deslizante { .. }
-impl Deslizante {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, valor: f32, faixa: RangeInclusive<f32>) -> Self;
-    pub fn passo(mut self, passo: f32) -> Self;
-    pub fn dizer(mut self, dizer: impl Fn(f32) -> String + 'static) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_mudar(mut self, acao: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Destaque {
-    Primario,
-    Secundario,
-    Fantasma,
-}
-
-pub struct Dialogo { .. }
-impl EventEmitter<Resposta> for Dialogo {}
-impl Focusable for Dialogo {}
-impl Dialogo {
-    pub fn novo(pergunta: impl Into<SharedString>, frase: impl Into<SharedString>, confirmar: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
-    pub fn natureza(mut self, natureza: Natureza) -> Self;
-    pub fn conteudo(mut self, conteudo: impl Into<AnyView>, primeiro_campo: Option<FocusHandle>) -> Self;
-    pub fn aberto(&self) -> bool;
-    pub fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Dica { .. }
-impl Dica {
-    pub fn nova(nome: impl Into<SharedString>) -> Self;
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self;
-    pub fn ao_passar(self) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static;
-    pub fn espera(cx: &App) -> Duration;
-}
-
-#[derive(Debug)]
-pub struct Disposicao { .. }
-impl Disposicao {
-    pub fn calcular(alturas_por_largura: impl ExactSizeIterator<Item = f32>, largura: f32, coluna_minima: f32, vao: f32) -> Self;
-    pub fn altura(&self) -> f64;
-    pub fn na_faixa(&self, faixa: Range<f64>) -> impl Iterator<Item = Lugar> + '_;
-}
-
-#[derive(IntoElement)]
-pub struct Divisor;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dobra {
-    Aberta,
-    Fechada,
-}
-impl Dobra {
-    pub fn outra(self) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Eixo {
-    Deitado,
-    EmPe,
-}
-
-#[derive(Clone)]
-pub enum Entrada {
-    Item(ItemDeMenu),
-    Grupo(SharedString),
-    Divisor,
-}
-impl From<ItemDeMenu> for Entrada {}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Escolheu(pub usize);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Estado {
+pub enum ColumnState {
     #[default]
-    Comum,
-    Ativo,
+    Open,
+    Collapsed,
 }
-impl From<bool> for Estado {}
+impl ColumnState {
+    pub fn toggled(self) -> Self;
+}
 
 #[derive(IntoElement)]
-pub struct Etiqueta { .. }
-impl Etiqueta {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>) -> Self;
-    pub fn estado(mut self, estado: Estado) -> Self;
-    pub fn ao_clicar(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
-    pub fn ao_remover(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+pub struct Connector { .. }
+impl Connector {
+    pub fn new(id: impl Into<ElementId>, exit: Point<Pixels>, arrival: Point<Pixels>) -> Self;
+    pub fn color(mut self, color: Color) -> Self;
+    pub fn on_touch(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
+
+pub struct Dialog { .. }
+impl EventEmitter<DialogAnswer> for Dialog {}
+impl Focusable for Dialog {}
+impl Dialog {
+    pub fn new(question: impl Into<SharedString>, phrase: impl Into<SharedString>, confirm: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn intent(mut self, intent: Intent) -> Self;
+    pub fn content(mut self, content: impl Into<AnyView>, first_field: Option<FocusHandle>) -> Self;
+    pub fn is_open(&self) -> bool;
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogAnswer {
+    Confirmed,
+    Canceled,
+}
+
+#[derive(IntoElement)]
+pub struct Divider;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EventoDasSugestoes<C> {
-    Mudou(Pedido),
-    Escolheu(C),
-    Confirmou(SharedString),
+pub struct DraggedItems(pub Selection);
+
+#[derive(IntoElement)]
+pub struct DropArea { .. }
+impl DropArea {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self;
+    pub fn accept(mut self, accepts: impl Fn(&[PathBuf]) -> bool + 'static) -> Self;
+    pub fn on_drop(mut self, action: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EventoDoCampo {
-    Mudou,
-    Confirmou,
+pub enum Emphasis {
+    Primary,
+    Secondary,
+    Ghost,
+}
+
+#[derive(IntoElement)]
+pub struct EmptyState { .. }
+impl EmptyState {
+    pub fn new(icon: Icon, title: impl Into<SharedString>, phrase: impl Into<SharedString>) -> Self;
+    pub fn action(mut self, action: impl IntoElement) -> Self;
+}
+
+#[derive(IntoElement, Default)]
+pub struct FloatingSurface { .. }
+impl FloatingSurface {
+    pub fn new() -> Self;
+    pub fn unfold(mut self, id: impl Into<ElementId>) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fold {
+    Open,
+    Closed,
+}
+impl Fold {
+    pub fn toggled(self) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Glyph { .. }
+impl Glyph {
+    pub const TOWER: Self = Self::new([0b10101, 0b11111, 0b01110, 0b01110, 0b11111]);
+    pub const fn new(rows: [u8; SIDE]) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct GroupTitle { .. }
+impl GroupTitle {
+    pub fn new(name: impl Into<SharedString>) -> Self;
+    pub fn on(mut self, on: Host) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Host {
+    #[default]
+    Panel,
+    Chrome,
+    Plate,
+}
+
+impl Icon {
+    pub fn filled(self) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct IconButton { .. }
+impl IconButton {
+    pub fn new(id: impl Into<ElementId>, icon: Icon, name: impl Into<SharedString>) -> Self;
+    pub fn on(mut self, on: Host) -> Self;
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn sparkle(mut self) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EventoDoMosaico {
-    MudouSelecao,
-    Abriu(usize),
-    PediuPrevia(usize),
-    PediuMenu(Point<Pixels>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EventoDoVisor {
-    Clicou(PontoDaImagem),
-    NaoAbriu,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FechouPrevia;
-
-#[derive(IntoElement)]
-pub struct Fila { .. }
-impl Fila {
-    pub fn nova(id: impl Into<ElementId>, eixo: Eixo) -> Self;
-    pub fn vao(mut self, vao: f32) -> Self;
-    pub fn raio(mut self, raio: f32) -> Self;
-    pub fn peca(mut self, chave: impl Into<ElementId>, cor: Color, peca: impl IntoElement) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Fio { .. }
-impl Fio {
-    pub fn novo(id: impl Into<ElementId>, saida: Point<Pixels>, chegada: Point<Pixels>) -> Self;
-    pub fn cor(mut self, cor: Color) -> Self;
-    pub fn ao_encostar(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone)]
-pub struct Foto { .. }
-impl Foto {
-    pub fn nova(nome: impl Into<SharedString>, cor: Color, origem: Bounds<Pixels>, altura_por_largura: f32) -> Self;
-    pub fn com_imagem(mut self, imagem: Arc<RenderImage>) -> Self;
-    pub fn origem(&self) -> Bounds<Pixels>;
-    pub fn cor(&self) -> Color;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Glifo { .. }
-impl Glifo {
-    pub const TORRE: Self = Self::novo([0b10101, 0b11111, 0b01110, 0b01110, 0b11111]);
-    pub const fn novo(linhas: [u8; LADO]) -> Self;
-}
-
-pub enum Icone {
-    AbrirFora, Acao, Agenda, Ajuda, Ajustes, Ampliar, Arrastar, Atualizar,
-    Audio, Aviso, Baixo, Barra, Biblioteca, BibliotecaCheio, Blocos, Bloquear,
-    Buscar, Certo, Cima, Citacao, Codigo, Conectar, Configuracoes, Conversa,
-    ConversaCheio, Copiar, Cor, Desfazer, Direita, Duplicado, Editar, Entrada,
-    EntradaCheio, Enviar, Esquerda, Estrela, EstrelaCheio, Etiqueta, EtiquetaCheio, Exportar,
-    Fechar, FecharPequeno, Filtro, Fixar, FixarCheio, Fonte, Grade, Imagem,
-    Importar, Info, Inicio, InicioCheio, Linha, Link, Lista, Lixeira,
-    LixeiraCheio, Mais, Menos, Microfone, Modelo, Modelo3d, Mosaico, Navegador,
-    Nota, NotaCheio, Ocultar, Opcoes, Ordem, Parar, Pasta, PastaCheio,
-    PastaInteligente, Pausar, Pessoa, Recente, RecenteCheio, Recortar, Refazer, Semente,
-    Significado, Sino, SinoCheio, Tabela, Tarefa, Titulo, Tocar, Ver,
-    Video,
-    Proprio(&'static [u8]),
-}
-impl Icone {
-    pub fn cheio(self) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Interruptor { .. }
-impl Interruptor {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, chave: Chave) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_trocar(mut self, acao: impl Fn(Chave, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone)]
-pub struct ItemDeMenu { .. }
-impl ItemDeMenu {
-    pub fn novo(rotulo: impl Into<SharedString>) -> Self;
-    pub fn icone(mut self, icone: Icone) -> Self;
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self;
-    pub fn natureza(mut self, natureza: Natureza) -> Self;
-    pub fn marcado(mut self, estado: Estado) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_escolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
-    pub fn submenu(mut self, entradas: impl IntoIterator<Item = Entrada>) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct ItemDeNavegacao { .. }
-impl ItemDeNavegacao {
-    pub fn novo(id: impl Into<ElementId>, icone: Icone, nome: impl Into<SharedString>) -> Self;
-    pub fn contagem(mut self, contagem: impl Into<SharedString>) -> Self;
-    pub fn nivel(mut self, nivel: NivelDaBarra) -> Self;
-    pub fn estado(mut self, estado: Estado) -> Self;
-    pub fn ao_clicar(mut self, acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
-    pub fn ao_soltar(mut self, acao: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self;
-    pub fn ao_receber(mut self, acao: impl Fn(&ItensArrastados, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ItensArrastados(pub Selecao);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lado {
-    Esquerda,
-    Direita,
-    Cima,
-    Baixo,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Legenda {
-    #[default]
-    Oculta,
-    Visivel,
-}
-
-#[derive(IntoElement)]
-pub struct LinhaDeAjuste { .. }
-impl LinhaDeAjuste {
-    pub fn nova(id: impl Into<ElementId>, rotulo: impl Into<SharedString>, chave: Chave) -> Self;
-    pub fn ajuda(mut self, ajuda: impl Into<SharedString>) -> Self;
-    pub fn desativada(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_trocar(mut self, acao: impl Fn(Chave, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Lugar {
-    pub indice: usize,
-    pub x: f32,
-    pub topo: f64,
-    pub largura: f32,
-    pub altura: f32,
-}
-
-#[derive(IntoElement)]
-pub struct MarcaDeSelecao { .. }
-impl MarcaDeSelecao {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>, marcacao: Marcacao) -> Self;
-    pub fn desativada(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_marcar(mut self, acao: impl Fn(Marcacao, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Marcacao {
-    Vazia,
-    Parcial,
-    Marcada,
-}
-impl Marcacao {
-    pub fn seguinte(self) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Medidor { .. }
-impl Medidor {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, cheias: u8) -> Self;
-    pub fn ao_mudar(mut self, acao: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self;
-}
-
-pub struct Menu { .. }
-impl Focusable for Menu {}
-impl Menu {
-    pub fn novo(nome: impl Into<SharedString>, entradas: impl IntoIterator<Item = Entrada>, cx: &mut Context<Self>) -> Self;
-    pub fn trocar_entradas(&mut self, entradas: impl IntoIterator<Item = Entrada>, cx: &mut Context<Self>);
-    pub fn aberto(&self) -> bool;
-    pub fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn abrir_em(&mut self, ponto: Point<Pixels>, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn alternador(menu: &Entity<Self>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModoDeBusca {
-    Texto,
-    Inteligente,
-}
-
-#[derive(IntoElement)]
-pub struct Moldura { .. }
-impl Moldura {
-    pub fn nova(placa: Placa, painel: impl IntoElement) -> Self;
-    pub fn na_barra(mut self, item: impl IntoElement) -> Self;
-    pub fn ferramenta(mut self, ferramenta: impl IntoElement) -> Self;
-    pub fn inspetor(mut self, inspetor: impl IntoElement) -> Self;
-    pub fn por_cima(mut self, por_cima: PorCima) -> Self;
-    pub fn coluna_lateral(mut self, coluna: Coluna) -> Self;
-    pub fn coluna_do_inspetor(mut self, coluna: Coluna) -> Self;
-    pub fn ao_recolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self;
-}
-
-impl Mosaico {
-    pub fn com_acoes(mut self, acoes: impl Fn(usize, &mut App) -> Vec<BotaoDeIcone> + 'static) -> Self;
-}
-impl Mosaico {
-    pub fn mostrar_colunas(&mut self, colunas: impl IntoIterator<Item = ColunaDaLista>, cx: &mut Context<Self>);
-}
-pub struct Mosaico { .. }
-impl EventEmitter<EventoDoMosaico> for Mosaico {}
-impl Focusable for Mosaico {}
-impl Mosaico {
-    pub fn novo(acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) -> Self;
-    pub fn arrastar_arquivos(mut self, caminhos: impl Fn(&Selecao, &mut App) -> Vec<PathBuf> + 'static) -> Self;
-    pub fn trocar_coluna(&mut self, minima: f32, cx: &mut Context<Self>);
-    pub fn coluna(&self) -> f32;
-    pub fn vista(&self) -> Vista;
-    pub fn trocar_vista(&mut self, vista: Vista, cx: &mut Context<Self>);
-    pub fn mostrar_legendas(&mut self, legenda: Legenda, cx: &mut Context<Self>);
-    pub fn esperar(&mut self, frase: impl Into<SharedString>, cx: &mut Context<Self>);
-    pub fn selecao(&self) -> &Selecao;
-    pub fn trocar_selecao(&mut self, selecao: Selecao, cx: &mut Context<Self>);
-    pub fn revelar(&mut self, indice: usize, cx: &mut Context<Self>);
-    pub fn foto(&self, indice: usize) -> Option<Foto>;
-    pub fn contagem(&self) -> Contagem;
-    pub fn rolagem(&self) -> f64;
-    pub fn rolagem_maxima(&self) -> f64;
-    pub fn rolar_ate(&mut self, posicao: f64, cx: &mut Context<Self>);
-}
-impl Mosaico {
-    pub fn trocar_acervo(&mut self, acervo: Arc<dyn Acervo>, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn rearrumar(&mut self, acervo: Arc<dyn Acervo>, onde_estava: impl Fn(usize) -> Option<usize> + 'static, cx: &mut Context<Self>);
-    pub fn excluir(&mut self, excluidos: &Selecao, acervo: Arc<dyn Acervo>, cx: &mut Context<Self>);
-    pub fn farejar(&mut self, acervo: Arc<dyn Acervo>, onde_estava: impl Fn(usize) -> Option<usize>, cx: &mut Context<Self>);
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Movimento {
-    #[default]
-    DoSistema,
-    Completo,
-    Reduzido,
-}
-
-#[derive(IntoElement)]
-pub struct Murmurio { .. }
-impl Murmurio {
-    pub fn novo(id: impl Into<ElementId>, carga: Carga, passo: impl Into<SharedString>, imagem: impl IntoElement) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Natureza {
-    #[default]
-    Comum,
-    Apagar,
-}
-
-#[derive(IntoElement)]
-pub struct Ninhada { .. }
-impl Ninhada {
-    pub fn nova(id: impl Into<ElementId>, colunas: usize) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NivelDaBarra {
-    #[default]
-    Primeiro,
-    Segundo,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Onde {
-    #[default]
-    Painel,
-    Chassi,
-    Placa,
-}
-
-pub struct Palco { .. }
-impl Palco {
-    pub fn novo(conteudo: impl Into<AnyView>, janela: &Window, cx: &mut Context<Self>) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Paleta { .. }
-impl Paleta {
-    pub fn nova(id: impl Into<ElementId>, cores: impl IntoIterator<Item = Color>) -> Self;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pedido { .. }
-impl Pedido {
-    pub fn texto(&self) -> &str;
-}
-
-#[derive(IntoElement)]
-pub struct Placa { .. }
-impl Placa {
-    pub fn nova(nome: impl Into<SharedString>) -> Self;
-    pub fn no_canto(mut self, botao: impl IntoElement) -> Self;
-    pub fn acao(mut self, botao: impl IntoElement) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PontoDaImagem {
+pub struct ImagePoint {
     pub x: f32,
     pub y: f32,
 }
 
+pub struct ImageViewer { .. }
+impl EventEmitter<ViewerEvent> for ImageViewer {}
+impl Focusable for ImageViewer {}
+impl ImageViewer {
+    pub fn new(cx: &mut Context<Self>) -> Self;
+    pub fn with_background(mut self, tone: fn(&Theme) -> Color) -> Self;
+    pub fn attach(mut self, attached: impl Fn(&mut App) -> Vec<Attached> + 'static) -> Self;
+    pub fn show(&mut self, photo: Photo, open: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static, cx: &mut Context<Self>);
+    pub fn clear(&mut self, cx: &mut Context<Self>);
+    pub fn zoom(&self) -> Option<f32>;
+    pub fn set_zoom(&mut self, zoom: f32, cx: &mut Context<Self>);
+    pub fn fit(&mut self, cx: &mut Context<Self>);
+    pub fn on_screen(&self, point: ImagePoint) -> Option<Point<Pixels>>;
+    pub fn on_image(&self, point: Point<Pixels>) -> Option<ImagePoint>;
+    pub fn zoom_slider(viewer: &Entity<Self>, cx: &App) -> Slider;
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PorCima {
+pub enum Intent {
     #[default]
-    Nada,
-    Barra,
-    Inspetor,
-}
-
-pub struct Preso { .. }
-impl Preso {
-    pub fn novo(ponto: PontoDaImagem, peca: impl IntoElement) -> Self;
-}
-
-pub struct Previa { .. }
-impl EventEmitter<FechouPrevia> for Previa {}
-impl Focusable for Previa {}
-impl Previa {
-    pub fn nova(cx: &mut Context<Self>) -> Self;
-    pub fn aberta(&self) -> bool;
-    pub fn abrir(&mut self, foto: Foto, janela: &mut Window, cx: &mut Context<Self>);
-    pub fn trocar_imagem(&mut self, imagem: Arc<RenderImage>, cx: &mut Context<Self>);
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>);
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Procurou {
-    pub texto: SharedString,
-    pub modo: ModoDeBusca,
+    Normal,
+    Destructive,
 }
 
 #[derive(IntoElement)]
-pub struct Progresso { .. }
-impl Progresso {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, fracao: f32) -> Self;
+pub struct ItemCard { .. }
+impl ItemCard {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, format: impl Into<SharedString>, photo: impl IntoElement) -> Self;
+    pub fn badge(mut self, badge: impl Into<SharedString>) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn action(mut self, button: impl IntoElement) -> Self;
+    pub fn on_choose(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
+    pub fn on_open(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(IntoElement)]
-pub struct Propriedade { .. }
-impl Propriedade {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>, valor: impl Into<SharedString>) -> Self;
+pub struct Label { .. }
+impl Label {
+    pub fn new(content: impl Into<SharedString>, style: TypeStyle) -> Self;
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self;
+    pub fn silent(mut self) -> Self;
+    pub fn color(mut self, color: Color) -> Self;
+    pub fn truncated(mut self) -> Self;
+    pub fn truncated_middle(mut self) -> Self;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Quadro {
-    pub largura: f32,
-    pub altura: f32,
-    pub cor: Color,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Quebra {
-    Compacta,
-    Estreita,
-    Media,
-    Larga,
-}
-impl Quebra {
-    pub fn da_largura(largura: Pixels) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Ramo { .. }
-impl Ramo {
-    pub fn novo(id: impl Into<ElementId>, dobra: Dobra) -> Self;
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListColumn { .. }
+impl ListColumn {
+    pub fn new(name: impl Into<SharedString>, width: f32) -> Self;
+    pub fn number(mut self) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Resposta {
-    Confirmou,
-    Cancelou,
+pub enum LoadState {
+    Loading,
+    Ready,
+}
+
+#[derive(IntoElement)]
+pub struct MenuAnchor { .. }
+impl MenuAnchor {
+    pub fn new(trigger: impl IntoElement, menu: &Entity<PopupMenu>) -> Self;
+}
+
+#[derive(Clone)]
+pub struct MenuCommand { .. }
+impl MenuCommand {
+    pub fn new(label: impl Into<SharedString>) -> Self;
+    pub fn icon(mut self, icon: Icon) -> Self;
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self;
+    pub fn intent(mut self, intent: Intent) -> Self;
+    pub fn checked(mut self, state: State) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_choose(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+    pub fn submenu(mut self, entries: impl IntoIterator<Item = MenuEntry>) -> Self;
+}
+
+#[derive(Clone)]
+pub enum MenuEntry {
+    Command(MenuCommand),
+    Group(SharedString),
+    Divider,
+}
+impl From<MenuCommand> for MenuEntry {}
+
+#[derive(IntoElement)]
+pub struct Meter { .. }
+impl Meter {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, filled: u8) -> Self;
+    pub fn on_change(mut self, action: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self;
+}
+
+impl Mosaic {
+    pub fn with_actions(mut self, actions: impl Fn(usize, &mut App) -> Vec<IconButton> + 'static) -> Self;
+}
+impl Mosaic {
+    pub fn show_columns(&mut self, columns: impl IntoIterator<Item = ListColumn>, cx: &mut Context<Self>);
+}
+pub struct Mosaic { .. }
+impl EventEmitter<MosaicEvent> for Mosaic {}
+impl Focusable for Mosaic {}
+impl Mosaic {
+    pub fn new(source: Arc<dyn TileSource>, cx: &mut Context<Self>) -> Self;
+    pub fn drag_files(mut self, paths: impl Fn(&Selection, &mut App) -> Vec<PathBuf> + 'static) -> Self;
+    pub fn set_column_width(&mut self, min_width: f32, cx: &mut Context<Self>);
+    pub fn column_width(&self) -> f32;
+    pub fn view(&self) -> ViewMode;
+    pub fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>);
+    pub fn show_captions(&mut self, caption: Captions, cx: &mut Context<Self>);
+    pub fn show_waiting(&mut self, phrase: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn selection(&self) -> &Selection;
+    pub fn set_selection(&mut self, selection: Selection, cx: &mut Context<Self>);
+    pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>);
+    pub fn photo(&self, index: usize) -> Option<Photo>;
+    pub fn count(&self) -> TileCount;
+    pub fn scroll_offset(&self) -> f64;
+    pub fn max_scroll(&self) -> f64;
+    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>);
+}
+impl Mosaic {
+    pub fn set_source(&mut self, source: Arc<dyn TileSource>, window: &mut Window, cx: &mut Context<Self>);
+    pub fn rearrange(&mut self, source: Arc<dyn TileSource>, where_it_was: impl Fn(usize) -> Option<usize> + 'static, cx: &mut Context<Self>);
+    pub fn remove(&mut self, removed: &Selection, source: Arc<dyn TileSource>, cx: &mut Context<Self>);
+    pub fn highlight_matches(&mut self, source: Arc<dyn TileSource>, where_it_was: impl Fn(usize) -> Option<usize>, cx: &mut Context<Self>);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rolagem {
-    pub posicao: f64,
-    pub visivel: f64,
+pub enum MosaicEvent {
+    SelectionChanged,
+    Opened(usize),
+    PreviewRequested(usize),
+    MenuRequested(Point<Pixels>),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Motion {
+    #[default]
+    System,
+    Full,
+    Reduced,
+}
+
+#[derive(IntoElement)]
+pub struct Murmuration { .. }
+impl Murmuration {
+    pub fn new(id: impl Into<ElementId>, load: LoadState, step: impl Into<SharedString>, image: impl IntoElement) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct NavItem { .. }
+impl NavItem {
+    pub fn new(id: impl Into<ElementId>, icon: Icon, name: impl Into<SharedString>) -> Self;
+    pub fn count(mut self, count: impl Into<SharedString>) -> Self;
+    pub fn level(mut self, level: SidebarLevel) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
+    pub fn on_drop(mut self, action: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self;
+    pub fn on_receive(mut self, action: impl Fn(&DraggedItems, &mut Window, &mut App) + 'static) -> Self;
+}
+
+#[derive(Clone)]
+pub struct Notice { .. }
+impl Notice {
+    pub fn new(phrase: impl Into<SharedString>) -> Self;
+    pub fn error(phrase: impl Into<SharedString>) -> Self;
+    pub fn progress(phrase: impl Into<SharedString>, fraction: f32) -> Self;
+    pub fn offer(mut self, label: impl Into<SharedString>, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+}
+
+pub struct Notices { .. }
+impl Notices {
+    pub fn new(cx: &mut Context<Self>) -> Self;
+    pub fn is_open(&self) -> bool;
+    pub fn show(&mut self, notice: Notice, window: &mut Window, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NumberChanged(pub i64);
+
+pub struct NumberField { .. }
+impl EventEmitter<NumberChanged> for NumberField {}
+impl Focusable for NumberField {}
+impl NumberField {
+    pub fn new(name: impl Into<SharedString>, number: i64, limits: RangeInclusive<i64>, window: &mut Window, cx: &mut Context<Self>) -> Self;
+    pub fn number(&self) -> i64;
+    pub fn set_number(&mut self, number: i64, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overlay {
+    #[default]
+    Nothing,
+    Sidebar,
+    Inspector,
+}
+
+#[derive(IntoElement)]
+pub struct Palette { .. }
+impl Palette {
+    pub fn new(id: impl Into<ElementId>, colors: impl IntoIterator<Item = Color>) -> Self;
+}
+
+#[derive(Clone)]
+pub struct Photo { .. }
+impl Photo {
+    pub fn new(name: impl Into<SharedString>, color: Color, origin: Bounds<Pixels>, height_per_width: f32) -> Self;
+    pub fn with_image(mut self, image: Arc<RenderImage>) -> Self;
+    pub fn origin(&self) -> Bounds<Pixels>;
+    pub fn color(&self) -> Color;
+}
+
+#[derive(IntoElement)]
+pub struct PhotoReveal { .. }
+impl PhotoReveal {
+    pub fn new(id: impl Into<ElementId>, color: Color, load: LoadState, photo: impl IntoElement) -> Self;
+    pub fn order(mut self, order: usize) -> Self;
+    pub fn radius(mut self, radius: f32) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct PlaceholderCard { .. }
+impl PlaceholderCard {
+    pub fn new(id: impl Into<ElementId>, height: f32) -> Self;
+    pub fn describe(mut self, phrase: impl Into<SharedString>) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct Plate { .. }
+impl Plate {
+    pub fn new(name: impl Into<SharedString>) -> Self;
+    pub fn in_corner(mut self, button: impl IntoElement) -> Self;
+    pub fn action(mut self, button: impl IntoElement) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Playback {
+    Playing,
+    Paused,
+}
+
+pub struct PopupMenu { .. }
+impl Focusable for PopupMenu {}
+impl PopupMenu {
+    pub fn new(name: impl Into<SharedString>, entries: impl IntoIterator<Item = MenuEntry>, cx: &mut Context<Self>) -> Self;
+    pub fn set_entries(&mut self, entries: impl IntoIterator<Item = MenuEntry>, cx: &mut Context<Self>);
+    pub fn is_open(&self) -> bool;
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    pub fn open_at(&mut self, point: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    pub fn toggler(menu: &Entity<Self>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static;
+}
+
+pub struct Preview { .. }
+impl EventEmitter<PreviewClosed> for Preview {}
+impl Focusable for Preview {}
+impl Preview {
+    pub fn new(cx: &mut Context<Self>) -> Self;
+    pub fn is_open(&self) -> bool;
+    pub fn open(&mut self, photo: Photo, window: &mut Window, cx: &mut Context<Self>);
+    pub fn set_image(&mut self, image: Arc<RenderImage>, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreviewClosed;
+
+#[derive(IntoElement)]
+pub struct ProgressBar { .. }
+impl ProgressBar {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, fraction: f32) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct PropertyRow { .. }
+impl PropertyRow {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct Reveal { .. }
+impl Reveal {
+    pub fn new(id: impl Into<ElementId>, drawing: impl IntoElement, phrase: impl Into<SharedString>) -> Self;
+    pub fn head(mut self, side: Side) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct ScrollBar { .. }
+impl ScrollBar {
+    pub fn new(id: impl Into<ElementId>, scroll: ScrollMetrics) -> Self;
+    pub fn from_handle(id: impl Into<ElementId>, handle: &ScrollHandle) -> Self;
+    pub fn on_scroll(mut self, action: impl Fn(f64, &mut Window, &mut App) + 'static) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollMetrics {
+    pub position: f64,
+    pub visible: f64,
     pub total: f64,
 }
 
-#[derive(IntoElement)]
-pub struct Segmentado { .. }
-impl Segmentado {
-    pub fn novo(id: impl Into<ElementId>, nome: impl Into<SharedString>, escolhida: usize) -> Self;
-    pub fn opcao(mut self, nome: impl Into<SharedString>) -> Self;
-    pub fn opcao_com_icone(mut self, icone: Icone, nome: impl Into<SharedString>) -> Self;
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self;
-    pub fn ao_escolher(mut self, acao: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Selecao { .. }
-impl Selecao {
-    pub fn nenhuma() -> Self;
-    pub fn so(indice: usize) -> Self;
-    pub fn da_faixa(faixa: Range<usize>) -> Self;
-    pub fn vazia(&self) -> bool;
-    pub fn quantos(&self) -> usize;
-    pub fn contem(&self, indice: usize) -> bool;
-    pub fn indices(&self) -> impl Iterator<Item = usize> + '_;
-    pub fn faixas(&self) -> &[Range<usize>];
-    pub fn juntar(&mut self, nova: Range<usize>);
-    pub fn tirar(&mut self, indice: usize);
-}
-
-pub struct Seletor { .. }
-impl EventEmitter<Escolheu> for Seletor {}
-impl Focusable for Seletor {}
-impl Seletor {
-    pub fn novo(nome: impl Into<SharedString>, opcoes: impl IntoIterator<Item = impl Into<SharedString>>, cx: &mut Context<Self>) -> Self;
-    pub fn exemplo(mut self, exemplo: impl Into<SharedString>) -> Self;
-    pub fn escolhida(&self) -> Option<usize>;
-    pub fn escolher(&mut self, indice: Option<usize>, cx: &mut Context<Self>);
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>);
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>);
-    pub fn ativar(&mut self, cx: &mut Context<Self>);
+pub struct SearchBox { .. }
+impl EventEmitter<Searched> for SearchBox {}
+impl Focusable for SearchBox {}
+impl SearchBox {
+    pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str;
+    pub fn mode(&self) -> SearchBoxMode;
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Som {
-    Tocando,
-    Parado,
+pub enum SearchBoxMode {
+    Text,
+    Smart,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Sugestao<C> { .. }
-impl<C> Sugestao<C> {
-    pub fn nova(chave: C, nome: impl Into<SharedString>) -> Self;
-    pub fn numero(mut self, numero: u64) -> Self;
+pub struct Searched {
+    pub text: SharedString,
+    pub mode: SearchBoxMode,
 }
 
-#[derive(IntoElement, Default)]
-pub struct SuperficieFlutuante { .. }
-impl SuperficieFlutuante {
-    pub fn nova() -> Self;
-    pub fn desdobrar(mut self, id: impl Into<ElementId>) -> Self;
+#[derive(IntoElement)]
+pub struct SegmentedControl { .. }
+impl SegmentedControl {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, selected: usize) -> Self;
+    pub fn option(mut self, name: impl Into<SharedString>) -> Self;
+    pub fn option_with_icon(mut self, icon: Icon, name: impl Into<SharedString>) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_choose(mut self, action: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self;
+}
+
+pub struct Select { .. }
+impl EventEmitter<Chosen> for Select {}
+impl Focusable for Select {}
+impl Select {
+    pub fn new(name: impl Into<SharedString>, options: impl IntoIterator<Item = impl Into<SharedString>>, cx: &mut Context<Self>) -> Self;
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self;
+    pub fn chosen(&self) -> Option<usize>;
+    pub fn choose(&mut self, index: Option<usize>, cx: &mut Context<Self>);
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>);
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn enable(&mut self, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selection { .. }
+impl Selection {
+    pub fn none() -> Self;
+    pub fn only(index: usize) -> Self;
+    pub fn from_range(range: Range<usize>) -> Self;
+    pub fn is_empty(&self) -> bool;
+    pub fn len(&self) -> usize;
+    pub fn contains(&self, index: usize) -> bool;
+    pub fn indices(&self) -> impl Iterator<Item = usize> + '_;
+    pub fn ranges(&self) -> &[Range<usize>];
+    pub fn add_range(&mut self, new: Range<usize>);
+    pub fn remove(&mut self, index: usize);
+}
+
+#[derive(IntoElement)]
+pub struct SettingRow { .. }
+impl SettingRow {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, state: SwitchState) -> Self;
+    pub fn help(mut self, help: impl Into<SharedString>) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_toggle(mut self, action: impl Fn(SwitchState, &mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tamanho {
-    Medio,
-    Grande,
-}
-
-#[derive(IntoElement)]
-pub struct Tecer { .. }
-impl Tecer {
-    pub fn novo(id: impl Into<ElementId>, conteudo: impl IntoElement) -> Self;
-    pub fn raio(mut self, raio: f32) -> Self;
-    pub fn fundo(mut self, fundo: Color) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Texto { .. }
-impl Texto {
-    pub fn novo(conteudo: impl Into<SharedString>, estilo: TypeStyle) -> Self;
-    pub fn id(mut self, id: impl Into<ElementId>) -> Self;
-    pub fn mudo(mut self) -> Self;
-    pub fn cor(mut self, cor: Color) -> Self;
-    pub fn cortado(mut self) -> Self;
-    pub fn cortado_no_meio(mut self) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct TituloDeGrupo { .. }
-impl TituloDeGrupo {
-    pub fn novo(nome: impl Into<SharedString>) -> Self;
-    pub fn onde(mut self, onde: Onde) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Trilha { .. }
-impl Trilha {
-    pub fn nova(id: impl Into<ElementId>, atual: impl Into<SharedString>) -> Self;
-    pub fn anterior(mut self, nome: impl Into<SharedString>, ir: impl Fn(&mut Window, &mut App) + 'static) -> Self;
-}
-
-#[derive(IntoElement)]
-pub struct Trinado { .. }
-impl Trinado {
-    pub fn novo(id: impl Into<ElementId>, frase: impl Into<SharedString>, cores: [Color; PECAS]) -> Self;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrocouNumero(pub i64);
-
-#[derive(IntoElement)]
-pub struct Vazio { .. }
-impl Vazio {
-    pub fn novo(icone: Icone, titulo: impl Into<SharedString>, frase: impl Into<SharedString>) -> Self;
-    pub fn acao(mut self, acao: impl IntoElement) -> Self;
-}
-
-pub struct Visor { .. }
-impl EventEmitter<EventoDoVisor> for Visor {}
-impl Focusable for Visor {}
-impl Visor {
-    pub fn novo(cx: &mut Context<Self>) -> Self;
-    pub fn com_fundo(mut self, tom: fn(&Theme) -> Color) -> Self;
-    pub fn prender(mut self, presos: impl Fn(&mut App) -> Vec<Preso> + 'static) -> Self;
-    pub fn mostrar(&mut self, foto: Foto, abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static, cx: &mut Context<Self>);
-    pub fn tirar(&mut self, cx: &mut Context<Self>);
-    pub fn zoom(&self) -> Option<f32>;
-    pub fn trocar_zoom(&mut self, zoom: f32, cx: &mut Context<Self>);
-    pub fn mostrar_inteira(&mut self, cx: &mut Context<Self>);
-    pub fn na_tela(&self, ponto: PontoDaImagem) -> Option<Point<Pixels>>;
-    pub fn na_imagem(&self, ponto: Point<Pixels>) -> Option<PontoDaImagem>;
-    pub fn deslizante(visor: &Entity<Self>, cx: &App) -> Deslizante;
+pub enum Side {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Vista {
+pub enum SidebarLevel {
     #[default]
-    Mosaico,
-    Grade,
-    Lista,
+    First,
+    Second,
 }
 
-pub mod acoes {
-    pub struct Colar;
-    pub struct Copiar;
-    pub struct Desfazer;
-    pub struct EscolherTudo;
-    pub struct Recortar;
-    pub struct Refazer;
-    pub struct Avancar;
-    pub struct Confirmar;
-    pub struct Fechar;
-    pub struct Voltar;
-    pub struct Procurar;
+#[derive(IntoElement)]
+pub struct Slider { .. }
+impl Slider {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, value: f32, range: RangeInclusive<f32>) -> Self;
+    pub fn step(mut self, step: f32) -> Self;
+    pub fn describe(mut self, describe: impl Fn(f32) -> String + 'static) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_change(mut self, action: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self;
 }
 
-pub fn acompanhar_sistema(janela: &Window, cx: &mut App);
+#[derive(IntoElement)]
+pub struct SoundBars { .. }
+impl SoundBars {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, playback: Playback, volumes: impl IntoIterator<Item = f32>) -> Self;
+    pub fn time(mut self, time: impl Into<SharedString>) -> Self;
+}
 
-pub fn iniciar(cx: &mut App, marca: Brand, modo: ColorMode) -> Result<()>;
+pub struct Stage { .. }
+impl Stage {
+    pub fn new(content: impl Into<AnyView>, window: &Window, cx: &mut Context<Self>) -> Self;
+}
 
-pub fn migrar(partida: Bounds<Pixels>, pasta: impl Into<ElementId>, cores: [Color; 3], janela: &mut Window, cx: &mut App);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    #[default]
+    Normal,
+    Active,
+}
+impl From<bool> for State {}
 
-pub fn tinta(cor: Color) -> Hsla;
+pub struct SuggestField<C> { .. }
+impl<C: Clone + PartialEq + 'static> EventEmitter<SuggestFieldEvent<C>> for SuggestField<C> {}
+impl<C: 'static> Focusable for SuggestField<C> {}
+impl<C: Clone + PartialEq + 'static> SuggestField<C> {
+    pub fn new(name: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self;
+    pub fn placeholder(self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn with_text(mut self, text: &str, cx: &mut Context<Self>) -> Self;
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str;
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>);
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>);
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn enable(&mut self, cx: &mut Context<Self>);
+    pub fn suggest(&mut self, request: &SuggestionQuery, options: impl IntoIterator<Item = Suggestion<C>>, cx: &mut Context<Self>);
+}
 
-pub fn trocar_aspecto(cx: &mut App, aspecto: Aspecto);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SuggestFieldEvent<C> {
+    Changed(SuggestionQuery),
+    Chosen(C),
+    Confirmed(SharedString),
+}
 
-pub fn trocar_glifo(cx: &mut App, glifo: Glifo);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Suggestion<C> { .. }
+impl<C> Suggestion<C> {
+    pub fn new(key: C, name: impl Into<SharedString>) -> Self;
+    pub fn number(mut self, number: u64) -> Self;
+}
 
-pub fn trocar_marca(cx: &mut App, marca: Brand, glifo: Glifo);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SuggestionQuery { .. }
+impl SuggestionQuery {
+    pub fn text(&self) -> &str;
+}
 
-pub fn trocar_modo(cx: &mut App, modo: ColorMode);
+#[derive(IntoElement)]
+pub struct Switch { .. }
+impl Switch {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, state: SwitchState) -> Self;
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self;
+    pub fn on_toggle(mut self, action: impl Fn(SwitchState, &mut Window, &mut App) + 'static) -> Self;
+}
 
-pub fn trocar_movimento(cx: &mut App, movimento: Movimento);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwitchState {
+    Off,
+    On,
+}
+impl SwitchState {
+    pub fn toggled(self) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct Tabs { .. }
+impl Tabs {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, selected: usize) -> Self;
+    pub fn tab(mut self, name: impl Into<SharedString>) -> Self;
+    pub fn on_choose(mut self, action: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct TagChip { .. }
+impl TagChip {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
+    pub fn on_remove(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+}
+
+pub struct TextArea { .. }
+impl EventEmitter<TextFieldEvent> for TextArea {}
+impl Focusable for TextArea {}
+impl TextArea {
+    pub fn new(name: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn rows(mut self, min: usize, max: usize) -> Self;
+    pub fn placeholder(self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn with_text(self, text: &str, cx: &mut Context<Self>) -> Self;
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str;
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>);
+    pub fn select_all(&mut self, window: &Window, cx: &mut Context<Self>);
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>);
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn enable(&mut self, cx: &mut Context<Self>);
+}
+
+pub struct TextField { .. }
+impl EventEmitter<TextFieldEvent> for TextField {}
+impl Focusable for TextField {}
+impl TextField {
+    pub fn new(name: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn placeholder(self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self;
+    pub fn with_text(self, text: &str, cx: &mut Context<Self>) -> Self;
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str;
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>);
+    pub fn select_all(&mut self, window: &Window, cx: &mut Context<Self>);
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>);
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>);
+    pub fn enable(&mut self, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextFieldEvent {
+    Changed,
+    Confirmed,
+}
+
+pub trait ThemeExt {
+    fn theme(&self) -> Theme;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tile {
+    pub width: f32,
+    pub height: f32,
+    pub color: Color,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TileCount {
+    pub visible: usize,
+    pub visible_ready: usize,
+    pub in_memory: usize,
+}
+
+#[derive(Debug)]
+pub struct TileLayout { .. }
+impl TileLayout {
+    pub fn compute(heights_per_width: impl ExactSizeIterator<Item = f32>, width: f32, min_column: f32, gap: f32) -> Self;
+    pub fn height(&self) -> f64;
+    pub fn in_range(&self, range: Range<f64>) -> impl Iterator<Item = TileRect> + '_;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileRect {
+    pub index: usize,
+    pub x: f32,
+    pub top: f64,
+    pub width: f32,
+    pub height: f32,
+}
+
+pub trait TileSource: Send + Sync + 'static {
+    fn total(&self) -> usize;
+    fn tile(&self, index: usize) -> Tile;
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>>;
+    fn name(&self, index: usize) -> String { .. }
+    fn format(&self, _index: usize) -> String { .. }
+    fn badge(&self, _index: usize) -> Option<String> { .. }
+    fn data(&self, _index: usize, _column: usize) -> String { .. }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tooltip { .. }
+impl Tooltip {
+    pub fn new(name: impl Into<SharedString>) -> Self;
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self;
+    pub fn on_hover(self) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static;
+    pub fn delay(cx: &App) -> Duration;
+}
+
+#[derive(IntoElement)]
+pub struct TypingDots { .. }
+impl TypingDots {
+    pub fn new(id: impl Into<ElementId>, phrase: impl Into<SharedString>, colors: [Color; DOTS]) -> Self;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewMode {
+    #[default]
+    Mosaic,
+    Grid,
+    List,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ViewerEvent {
+    Clicked(ImagePoint),
+    FailedToOpen,
+}
+
+#[derive(IntoElement)]
+pub struct Weave { .. }
+impl Weave {
+    pub fn new(id: impl Into<ElementId>, content: impl IntoElement) -> Self;
+    pub fn radius(mut self, radius: f32) -> Self;
+    pub fn background(mut self, background: Color) -> Self;
+}
+
+#[derive(IntoElement)]
+pub struct WindowFrame { .. }
+impl WindowFrame {
+    pub fn new(plate: Plate, panel: impl IntoElement) -> Self;
+    pub fn in_sidebar(mut self, item: impl IntoElement) -> Self;
+    pub fn tool(mut self, tool: impl IntoElement) -> Self;
+    pub fn inspector(mut self, inspector: impl IntoElement) -> Self;
+    pub fn overlay(mut self, overlay: Overlay) -> Self;
+    pub fn sidebar_column(mut self, column: ColumnState) -> Self;
+    pub fn inspector_column(mut self, column: ColumnState) -> Self;
+    pub fn on_collapse(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
+}
+
+pub mod actions {
+    pub struct CopyText;
+    pub struct CutText;
+    pub struct PasteText;
+    pub struct Redo;
+    pub struct SelectAll;
+    pub struct Undo;
+    pub struct Close;
+    pub struct Confirm;
+    pub struct FocusNext;
+    pub struct FocusPrevious;
+    pub struct Find;
+}
+
+pub fn fly_to(departure: Bounds<Pixels>, folder: impl Into<ElementId>, colors: [Color; 3], window: &mut Window, cx: &mut App);
+
+pub fn follow_system(window: &Window, cx: &mut App);
+
+pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
+
+pub fn set_appearance(cx: &mut App, appearance: Appearance);
+
+pub fn set_brand(cx: &mut App, brand: Brand, glyph: Glyph);
+
+pub fn set_color_mode(cx: &mut App, mode: ColorMode);
+
+pub fn set_glyph(cx: &mut App, glyph: Glyph);
+
+pub fn set_motion(cx: &mut App, motion: Motion);
+
+pub fn to_hsla(color: Color) -> Hsla;
 ```

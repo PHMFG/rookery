@@ -7,198 +7,198 @@ use gpui::{
 };
 use rookery_tokens::{height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::button::AoClicar;
-use crate::control::{Estado, Onde, Peca, Uso, parte};
-use crate::icon::Icone;
-use crate::mosaic::ItensArrastados;
-use crate::motion::background::Tons;
-use crate::motion::clock::agora;
-use crate::nest::{Borda, Ninho, borda_do_ninho, ouvir_arquivos, ouvir_itens, sair};
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::button::OnClick;
+use crate::control::{Availability, ControlParts, Host, State, part};
+use crate::icon::Icon;
+use crate::mosaic::DraggedItems;
+use crate::motion::background::Tones;
+use crate::motion::clock::now;
+use crate::nest::{Edge, Nest, leave, listen_for_files, listen_for_items, nest_border};
 use crate::size;
-use crate::stage::{Pouso, acender, marcar_lugar, pouso_em};
+use crate::stage::{Landing, landing_of, light_up, mark_place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NivelDaBarra {
+pub enum SidebarLevel {
     #[default]
-    Primeiro,
-    Segundo,
+    First,
+    Second,
 }
 
-type AoReceber = Box<dyn Fn(&ItensArrastados, &mut Window, &mut App)>;
-pub(crate) type AoSoltar = Box<dyn Fn(&[PathBuf], &mut Window, &mut App)>;
+type OnReceive = Box<dyn Fn(&DraggedItems, &mut Window, &mut App)>;
+pub(crate) type OnDrop = Box<dyn Fn(&[PathBuf], &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct ItemDeNavegacao {
+pub struct NavItem {
     id: ElementId,
-    nome: SharedString,
-    icone: Icone,
-    contagem: Option<SharedString>,
-    nivel: NivelDaBarra,
-    estado: Estado,
-    ao_clicar: Option<AoClicar>,
-    ao_soltar: Option<AoSoltar>,
-    ao_receber: Option<AoReceber>,
+    name: SharedString,
+    icon: Icon,
+    count: Option<SharedString>,
+    level: SidebarLevel,
+    state: State,
+    on_click: Option<OnClick>,
+    on_drop: Option<OnDrop>,
+    on_receive: Option<OnReceive>,
 }
 
-impl ItemDeNavegacao {
-    pub fn novo(id: impl Into<ElementId>, icone: Icone, nome: impl Into<SharedString>) -> Self {
+impl NavItem {
+    pub fn new(id: impl Into<ElementId>, icon: Icon, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            icone,
-            contagem: None,
-            nivel: NivelDaBarra::Primeiro,
-            estado: Estado::Comum,
-            ao_clicar: None,
-            ao_soltar: None,
-            ao_receber: None,
+            name: name.into(),
+            icon,
+            count: None,
+            level: SidebarLevel::First,
+            state: State::Normal,
+            on_click: None,
+            on_drop: None,
+            on_receive: None,
         }
     }
 
-    pub fn contagem(mut self, contagem: impl Into<SharedString>) -> Self {
-        self.contagem = Some(contagem.into());
+    pub fn count(mut self, count: impl Into<SharedString>) -> Self {
+        self.count = Some(count.into());
         self
     }
 
-    pub fn nivel(mut self, nivel: NivelDaBarra) -> Self {
-        self.nivel = nivel;
+    pub fn level(mut self, level: SidebarLevel) -> Self {
+        self.level = level;
         self
     }
 
-    pub fn estado(mut self, estado: Estado) -> Self {
-        self.estado = estado;
+    pub fn state(mut self, state: State) -> Self {
+        self.state = state;
         self
     }
 
-    pub fn ao_clicar(
+    pub fn on_click(
         mut self,
-        acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_clicar = Some(Box::new(acao));
+        self.on_click = Some(Box::new(action));
         self
     }
 
-    pub fn ao_soltar(mut self, acao: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self {
-        self.ao_soltar = Some(Box::new(acao));
+    pub fn on_drop(mut self, action: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self {
+        self.on_drop = Some(Box::new(action));
         self
     }
 
-    pub fn ao_receber(
+    pub fn on_receive(
         mut self,
-        acao: impl Fn(&ItensArrastados, &mut Window, &mut App) + 'static,
+        action: impl Fn(&DraggedItems, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_receber = Some(Box::new(acao));
+        self.on_receive = Some(Box::new(action));
         self
     }
 }
 
-fn contagem_a_mostra(
+fn shown_count(
     id: &ElementId,
-    nova: Option<SharedString>,
-    pouso: Pouso,
-    janela: &mut Window,
+    new: Option<SharedString>,
+    landing: Landing,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<SharedString> {
-    let guardada = janela.use_keyed_state(parte(id, "contagem"), cx, |_, _| nova.clone());
-    if pouso != Pouso::AindaNoAr && *guardada.read(cx) != nova {
-        guardada.update(cx, |guardada, _| *guardada = nova);
+    let kept = window.use_keyed_state(part(id, "contagem"), cx, |_, _| new.clone());
+    if landing != Landing::StillInFlight && *kept.read(cx) != new {
+        kept.update(cx, |kept, _| *kept = new);
     }
-    guardada.read(cx).clone()
+    kept.read(cx).clone()
 }
 
-impl RenderOnce for ItemDeNavegacao {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let ativo = self.estado == Estado::Ativo;
-        let (estilo, cor, cor_do_icone, cor_da_contagem, icone) = if ativo {
+impl RenderOnce for NavItem {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let active = self.state == State::Active;
+        let (style, color, icon_color, count_color, icon) = if active {
             (
                 text::LABEL_MEDIUM,
-                tema.text.strong,
-                tema.accent_text,
-                tema.chrome.active_count,
-                self.icone.cheio(),
+                theme.text.strong,
+                theme.accent_text,
+                theme.chrome.active_count,
+                self.icon.filled(),
             )
         } else {
             (
                 text::BODY_MEDIUM,
-                tema.chrome.text,
-                tema.chrome.text,
-                tema.chrome.text_medium,
-                self.icone,
+                theme.chrome.text,
+                theme.chrome.text,
+                theme.chrome.text_medium,
+                self.icon,
             )
         };
-        let recuo = match self.nivel {
-            NivelDaBarra::Primeiro => space::S4,
-            NivelDaBarra::Segundo => size::RECUO_DO_SEGUNDO_NIVEL,
+        let indent = match self.level {
+            SidebarLevel::First => space::S4,
+            SidebarLevel::Second => size::SECOND_LEVEL_INDENT,
         };
-        let tons = if ativo {
-            Tons {
-                repouso: Some(tema.chrome.active),
+        let tones = if active {
+            Tones {
+                rest: Some(theme.chrome.active),
                 hover: None,
-                bicada: Some(tema.background.control_hover),
+                peck: Some(theme.background.control_hover),
             }
         } else {
-            Tons {
-                repouso: None,
-                hover: Some(tema.chrome.hover),
-                bicada: Some(tema.chrome.background),
+            Tones {
+                rest: None,
+                hover: Some(theme.chrome.hover),
+                peck: Some(theme.chrome.background),
             }
         };
-        let ninho = Ninho::da(parte(&self.id, "ninho"), janela, cx);
-        let pouso = pouso_em(&self.id, janela, cx);
-        let contagem = contagem_a_mostra(&self.id, self.contagem, pouso, janela, cx);
-        let (lugar, pasta) = (marcar_lugar(self.id.clone()), self.id.clone());
-        let borda = Borda {
-            raio: radius::CONTROL,
-            tracejada: None,
-            fundura: 1,
-            cor: if ativo {
-                tema.accent_text
+        let nest = Nest::of(part(&self.id, "ninho"), window, cx);
+        let landing = landing_of(&self.id, window, cx);
+        let count = shown_count(&self.id, self.count, landing, window, cx);
+        let (place, folder) = (mark_place(self.id.clone()), self.id.clone());
+        let border = Edge {
+            radius: radius::CONTROL,
+            dashed: None,
+            depth: 1,
+            color: if active {
+                theme.accent_text
             } else {
-                tema.chrome.text
+                theme.chrome.text
             },
         };
-        Peca::nova(self.id, Role::Button, self.nome.clone(), radius::CONTROL)
-            .onde(if ativo { Onde::Painel } else { Onde::Chassi })
-            .tons(tons)
-            .montar(com_estilo(div(), estilo), &Uso::Livre, janela, cx)
-            .aria_selected(ativo)
-            .when_some(contagem.clone(), |peca, contagem| peca.aria_value(contagem))
+        ControlParts::new(self.id, Role::Button, self.name.clone(), radius::CONTROL)
+            .on(if active { Host::Panel } else { Host::Chrome })
+            .tones(tones)
+            .build(with_style(div(), style), &Availability::Enabled, window, cx)
+            .aria_selected(active)
+            .when_some(count.clone(), |element, count| element.aria_value(count))
             .flex()
             .flex_none()
             .items_center()
             .gap(px(space::S4))
             .w_full()
             .h(px(height::CONTROL))
-            .pl(px(recuo))
+            .pl(px(indent))
             .pr(px(space::S8))
             .rounded(px(radius::CONTROL))
-            .text_color(tinta(cor))
-            .child(lugar)
-            .child(borda_do_ninho(&ninho, borda, pouso == Pouso::Aceso))
-            .child(icone.desenhar(cor_do_icone))
-            .child(div().flex_1().min_w_0().truncate().child(self.nome))
-            .children(contagem.map(|contagem| {
-                com_estilo(div(), text::LABEL_SMALL)
+            .text_color(to_hsla(color))
+            .child(place)
+            .child(nest_border(&nest, border, landing == Landing::Lit))
+            .child(icon.draw(icon_color))
+            .child(div().flex_1().min_w_0().truncate().child(self.name))
+            .children(count.map(|count| {
+                with_style(div(), text::LABEL_SMALL)
                     .flex_none()
-                    .text_color(tinta(cor_da_contagem))
-                    .child(contagem)
+                    .text_color(to_hsla(count_color))
+                    .child(count)
             }))
-            .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
-            .when_some(self.ao_receber, |peca, acao| {
-                let ao_largar = ninho.clone();
-                ouvir_itens(peca, &ninho).on_drop(move |itens: &ItensArrastados, janela, cx| {
-                    sair(&ao_largar, cx);
-                    acender(pasta.clone(), agora(cx), janela, cx);
-                    acao(itens, janela, cx);
+            .when_some(self.on_click, |element, action| element.on_click(action))
+            .when_some(self.on_receive, |element, action| {
+                let on_release_nest = nest.clone();
+                listen_for_items(element, &nest).on_drop(move |items: &DraggedItems, window, cx| {
+                    leave(&on_release_nest, cx);
+                    light_up(folder.clone(), now(cx), window, cx);
+                    action(items, window, cx);
                 })
             })
-            .when_some(self.ao_soltar, |peca, acao| {
-                ouvir_arquivos(peca, &ninho, None).on_drop(
-                    move |caminhos: &ExternalPaths, janela, cx| {
-                        sair(&ninho, cx);
-                        acao(caminhos.paths(), janela, cx);
+            .when_some(self.on_drop, |element, action| {
+                listen_for_files(element, &nest, None).on_drop(
+                    move |paths: &ExternalPaths, window, cx| {
+                        leave(&nest, cx);
+                        action(paths.paths(), window, cx);
                     },
                 )
             })

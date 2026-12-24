@@ -6,213 +6,217 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, front, height, radius, space};
 
-use crate::appearance::{ComTema, tinta};
-use crate::control::{Peca, Uso, com_alvo_minimo};
-use crate::editor::{Editor, EventoDoEditor};
-use crate::icon::Icone;
-use crate::keyboard::Fechar;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::front::na_faixa;
-use crate::motion::painting::{grade_de, pintar_celulas};
-use crate::motion::playback::Marcha;
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::control::{Availability, ControlParts, with_min_target};
+use crate::editor::{Editor, EditorEvent};
+use crate::icon::Icon;
+use crate::keyboard::Close;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::front::in_band;
+use crate::motion::painting::{grid_of, paint_cells};
+use crate::motion::playback::Timeline;
 use crate::size;
-use crate::text_field::caixa;
-use crate::tooltip::Dica;
+use crate::text_field::frame;
+use crate::tooltip::Tooltip;
 
-const NOME_DO_MODO: &str = "Busca inteligente";
+const MODE_NAME: &str = "Busca inteligente";
 
-actions!(busca, [Procurar]);
+actions!(search, [Find]);
 
-pub(crate) fn ligar(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("cmd-f", Procurar, None)]);
+pub(crate) fn register(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("cmd-f", Find, None)]);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModoDeBusca {
-    Texto,
-    Inteligente,
+pub enum SearchBoxMode {
+    Text,
+    Smart,
 }
 
-impl ModoDeBusca {
-    fn outro(self) -> Self {
+impl SearchBoxMode {
+    fn other(self) -> Self {
         match self {
-            Self::Texto => Self::Inteligente,
-            Self::Inteligente => Self::Texto,
+            Self::Text => Self::Smart,
+            Self::Smart => Self::Text,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Procurou {
-    pub texto: SharedString,
-    pub modo: ModoDeBusca,
+pub struct Searched {
+    pub text: SharedString,
+    pub mode: SearchBoxMode,
 }
 
-pub struct Busca {
+pub struct SearchBox {
     editor: Entity<Editor>,
-    modo: ModoDeBusca,
-    farejo: Option<Marcha>,
-    espera: Option<Task<()>>,
-    _escuta: Subscription,
+    mode: SearchBoxMode,
+    sniff: Option<Timeline>,
+    wait: Option<Task<()>>,
+    _subscription: Subscription,
 }
 
-impl EventEmitter<Procurou> for Busca {}
+impl EventEmitter<Searched> for SearchBox {}
 
-impl Focusable for Busca {
+impl Focusable for SearchBox {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.editor.focus_handle(cx)
     }
 }
 
-impl Busca {
-    pub fn nova(exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        let exemplo = exemplo.into();
+impl SearchBox {
+    pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let placeholder = placeholder.into();
         let editor = cx.new(|cx| {
-            let mut editor = Editor::novo("Buscar".into(), Role::SearchInput, cx);
-            editor.trocar_exemplo(exemplo, cx);
+            let mut editor = Editor::new("Buscar".into(), Role::SearchInput, cx);
+            editor.set_placeholder(placeholder, cx);
             editor
         });
-        let escuta = cx.subscribe(&editor, |busca, _, evento, cx| match evento {
-            EventoDoEditor::Mudou => busca.mudou(cx),
-            EventoDoEditor::Confirmou => busca.procurar(cx),
+        let subscription = cx.subscribe(&editor, |search, _, event, cx| match event {
+            EditorEvent::Changed => search.changed(cx),
+            EditorEvent::Confirmed => search.search(cx),
         });
         Self {
             editor,
-            modo: ModoDeBusca::Texto,
-            farejo: None,
-            espera: None,
-            _escuta: escuta,
+            mode: SearchBoxMode::Text,
+            sniff: None,
+            wait: None,
+            _subscription: subscription,
         }
     }
 
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str {
-        self.editor.read(cx).texto()
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str {
+        self.editor.read(cx).text()
     }
 
-    pub fn modo(&self) -> ModoDeBusca {
-        self.modo
+    pub fn mode(&self) -> SearchBoxMode {
+        self.mode
     }
 
-    pub fn chamar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let foco = self.focus_handle(cx);
-        if foco.is_focused(janela) {
-            self.trocar_modo(cx);
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.focus_handle(cx);
+        if focus.is_focused(window) {
+            self.set_color_mode(cx);
         } else {
-            foco.focus(janela, cx);
+            focus.focus(window, cx);
             self.editor
-                .update(cx, |editor, cx| editor.escolher_tudo(janela, cx));
+                .update(cx, |editor, cx| editor.select_all(window, cx));
         }
     }
 
-    fn trocar_modo(&mut self, cx: &mut Context<Self>) {
-        self.modo = self.modo.outro();
+    fn set_color_mode(&mut self, cx: &mut Context<Self>) {
+        self.mode = self.mode.other();
         cx.notify();
-        if !self.texto(cx).is_empty() {
-            self.procurar(cx);
+        if !self.text(cx).is_empty() {
+            self.search(cx);
         }
     }
 
-    fn mudou(&mut self, cx: &mut Context<Self>) {
+    fn changed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        if self.modo == ModoDeBusca::Texto || self.texto(cx).is_empty() {
-            self.procurar(cx);
+        if self.mode == SearchBoxMode::Text || self.text(cx).is_empty() {
+            self.search(cx);
             return;
         }
-        self.espera = Some(cx.spawn(async move |busca, cx| {
-            cx.background_executor().timer(size::ESPERA_DA_BUSCA).await;
-            let _busca_saiu = busca.update(cx, Self::procurar);
+        self.wait = Some(cx.spawn(async move |search, cx| {
+            cx.background_executor().timer(size::SEARCH_DELAY).await;
+            let _search_left = search.update(cx, Self::search);
         }));
     }
 
-    fn procurar(&mut self, cx: &mut Context<Self>) {
-        self.espera = None;
-        let fareja = self.modo == ModoDeBusca::Inteligente && !self.texto(cx).is_empty();
-        self.farejo = (fareja && !parado(cx)).then(|| Marcha::nova(duration::CONTENT, agora(cx)));
-        cx.emit(Procurou {
-            texto: self.texto(cx).to_owned().into(),
-            modo: self.modo,
+    fn search(&mut self, cx: &mut Context<Self>) {
+        self.wait = None;
+        let sniffs = self.mode == SearchBoxMode::Smart && !self.text(cx).is_empty();
+        self.sniff = (sniffs && !still(cx)).then(|| Timeline::new(duration::CONTENT, now(cx)));
+        cx.emit(Searched {
+            text: self.text(cx).to_owned().into(),
+            mode: self.mode,
         });
     }
 
-    fn ao_fechar(&mut self, _: &Fechar, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.texto(cx).is_empty() {
+    fn on_close(&mut self, _: &Close, window: &mut Window, cx: &mut Context<Self>) {
+        if self.text(cx).is_empty() {
             cx.propagate();
         } else {
             self.editor
-                .update(cx, |editor, cx| editor.limpar(janela, cx));
+                .update(cx, |editor, cx| editor.clear(window, cx));
         }
     }
 
-    fn faixa(&self, cx: &App) -> Option<impl IntoElement + use<>> {
-        let marcha = self.farejo.filter(|marcha| !marcha.acabou(agora(cx)))?;
-        let faixa = canvas(
+    fn band(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let timeline = self.sniff.filter(|timeline| !timeline.finished(now(cx)))?;
+        let band = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let agora = agora(cx);
-                let percurso = grade_de(area).0 as f32 + 2.0 * front::MEDIUM;
-                let meio = marcha.andado(curve::S, agora) * percurso - front::MEDIUM;
-                let cor = cx.tema().background.control_hover;
-                let acesa = |celula: Celula| {
-                    na_faixa(celula.coluna as f32 + 0.5 - meio, celula, front::MEDIUM)
+            move |area, (), window, cx| {
+                let now = now(cx);
+                let route = grid_of(area).0 as f32 + 2.0 * front::MEDIUM;
+                let middle = timeline.progress(curve::S, now) * route - front::MEDIUM;
+                let color = cx.theme().background.control_hover;
+                let lit = |cell: GridCell| {
+                    in_band(cell.column as f32 + 0.5 - middle, cell, front::MEDIUM)
                 };
-                pintar_celulas(area, radius::CONTROL, cor, acesa, janela);
-                na_batida(marcha.proxima(agora), janela, cx);
+                paint_cells(area, radius::CONTROL, color, lit, window);
+                on_beat(timeline.next_tick(now), window, cx);
             },
         );
-        Some(faixa.absolute().inset(px(0.0)))
+        Some(band.absolute().inset(px(0.0)))
     }
 
-    fn botao_do_modo(&self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
-        let ativo = self.modo == ModoDeBusca::Inteligente;
-        let botao = Peca::nova("modo", Role::Button, NOME_DO_MODO, radius::CELL)
-            .recuar_anel((size::ALVO_MINIMO - height::CHIP) / 2.0)
-            .montar(div(), &Uso::Livre, janela, cx)
-            .aria_toggled(if ativo { Toggled::True } else { Toggled::False })
+    fn mode_button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let active = self.mode == SearchBoxMode::Smart;
+        let button = ControlParts::new("modo", Role::Button, MODE_NAME, radius::CELL)
+            .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
+            .build(div(), &Availability::Enabled, window, cx)
+            .aria_toggled(if active {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
             .flex_none()
-            .tooltip_show_delay(Dica::espera(cx))
-            .tooltip(Dica::nova(NOME_DO_MODO).atalho("⌘F").ao_passar())
-            .on_click(cx.listener(|busca, _, _, cx| busca.trocar_modo(cx)))
+            .tooltip_show_delay(Tooltip::delay(cx))
+            .tooltip(Tooltip::new(MODE_NAME).shortcut("⌘F").on_hover())
+            .on_click(cx.listener(|search, _, _, cx| search.set_color_mode(cx)))
             .child(
                 div()
                     .size(px(height::CHIP))
                     .rounded(px(radius::CELL))
-                    .map(|botao| {
-                        if ativo {
-                            botao
-                                .bg(tinta(tema.accent))
-                                .child(Icone::Significado.cheio().desenhar(tema.on_accent))
+                    .map(|button| {
+                        if active {
+                            button
+                                .bg(to_hsla(theme.accent))
+                                .child(Icon::Meaning.filled().draw(theme.on_accent))
                         } else {
-                            botao
-                                .hover(|botao| botao.bg(tinta(tema.background.control_hover)))
-                                .child(Icone::Significado.desenhar(tema.text.medium))
+                            button
+                                .hover(|button| button.bg(to_hsla(theme.background.control_hover)))
+                                .child(Icon::Meaning.draw(theme.text.medium))
                         }
                     }),
             );
-        com_alvo_minimo(botao, height::CHIP)
+        with_min_target(button, height::CHIP)
     }
 }
 
-impl Render for Busca {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
-        let foco = self.focus_handle(cx);
-        let inteligente = self.modo == ModoDeBusca::Inteligente;
-        let (icone, cor) = if inteligente {
-            (Icone::Significado, tema.accent_text)
+impl Render for SearchBox {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let focus = self.focus_handle(cx);
+        let smart = self.mode == SearchBoxMode::Smart;
+        let (icon, color) = if smart {
+            (Icon::Meaning, theme.accent_text)
         } else {
-            (Icone::Buscar, tema.text.medium)
+            (Icon::Search, theme.text.medium)
         };
-        caixa(&foco, &Uso::Livre, janela, cx)
-            .when(inteligente, |caixa| caixa.bg(tinta(tema.soft)))
-            .min_w(px(size::BUSCA_MINIMA))
-            .max_w(px(size::BUSCA_MAXIMA))
+        frame(&focus, &Availability::Enabled, window, cx)
+            .when(smart, |frame| frame.bg(to_hsla(theme.soft)))
+            .min_w(px(size::SEARCH_BOX_MIN))
+            .max_w(px(size::SEARCH_BOX_MAX))
             .px(px(space::S4))
-            .on_action(cx.listener(Self::ao_fechar))
-            .children(self.faixa(cx))
-            .child(icone.desenhar(cor))
+            .on_action(cx.listener(Self::on_close))
+            .children(self.band(cx))
+            .child(icon.draw(color))
             .child(self.editor.clone())
-            .child(self.botao_do_modo(janela, cx))
+            .child(self.mode_button(window, cx))
     }
 }

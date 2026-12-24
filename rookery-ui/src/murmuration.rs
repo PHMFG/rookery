@@ -7,141 +7,138 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
 
-use crate::appearance::ComTema;
-use crate::control::parte;
-use crate::label::Texto;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, esperando, na_batida, parado};
-use crate::motion::curve::trecho;
-use crate::motion::flock::{AVES, ave, sorte};
-use crate::motion::front::Avanco;
-use crate::motion::painting::{grade_de, pintar_celula, pintar_celulas, pintar_liso};
-use crate::motion::playback::{Marcha, batidas, volta};
-use crate::photo_reveal::Carga;
-use crate::placeholder_card::{Demora, Paciencia};
+use crate::appearance::ThemeExt;
+use crate::control::part;
+use crate::label::Label;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, still, waiting};
+use crate::motion::curve::span;
+use crate::motion::flock::{BIRDS, bird, jitter};
+use crate::motion::front::Advance;
+use crate::motion::painting::{grid_of, paint_cell, paint_cells, paint_plain};
+use crate::motion::playback::{Timeline, beats, lap};
+use crate::photo_reveal::LoadState;
+use crate::placeholder_card::{Delay, Patience};
 
-const COMECAM_A_SUMIR: f32 = 0.3;
+const START_VANISHING: f32 = 0.3;
 
-struct Revoar {
-    carga: Carga,
-    marcha: Option<Marcha>,
-    ultima_volta: f32,
+struct FlyAgain {
+    load: LoadState,
+    timeline: Option<Timeline>,
+    last_lap: f32,
 }
 
-impl Revoar {
-    fn mudar(&mut self, carga: Carga, agora: Instant, parado: bool) {
-        if carga != self.carga {
-            let abriu = carga == Carga::Pronta && !parado;
-            self.marcha = abriu.then(|| Marcha::nova(duration::CONTENT, agora));
-            self.carga = carga;
+impl FlyAgain {
+    fn change(&mut self, load: LoadState, now: Instant, still: bool) {
+        if load != self.load {
+            let opened = load == LoadState::Ready && !still;
+            self.timeline = opened.then(|| Timeline::new(duration::CONTENT, now));
+            self.load = load;
         }
-        self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
+        self.timeline = self.timeline.filter(|timeline| !timeline.finished(now));
     }
 }
 
-fn na_volta(decorrido: Duration) -> f32 {
-    volta(decorrido, duration::WAIT) as f32 / batidas(duration::WAIT) as f32
+fn lap_position(elapsed: Duration) -> f32 {
+    lap(elapsed, duration::WAIT) as f32 / beats(duration::WAIT) as f32
 }
 
-fn pintar_bando(area: Bounds<Pixels>, volta: f32, abertura: f32, cor: Color, janela: &mut Window) {
-    let em_celulas = |tamanho: Pixels, parte: f32| {
-        let metade = f32::from(tamanho) / 2.0;
-        px(((metade + metade * parte) / cell::MOTION).floor() * cell::MOTION)
+fn paint_flock(area: Bounds<Pixels>, lap: f32, opening: f32, color: Color, window: &mut Window) {
+    let to_cells = |size: Pixels, part: f32| {
+        let half = f32::from(size) / 2.0;
+        px(((half + half * part) / cell::MOTION).floor() * cell::MOTION)
     };
-    let foram = trecho(abertura, COMECAM_A_SUMIR, 1.0);
-    for numero in (0..AVES).filter(|numero| sorte(*numero) >= foram) {
-        let (x, y) = ave(numero, volta, abertura);
-        let lugar = area.origin
-            + point(
-                em_celulas(area.size.width, x),
-                em_celulas(area.size.height, y),
-            );
-        if area.contains(&lugar) {
-            pintar_celula(lugar, cor, janela);
+    let gone = span(opening, START_VANISHING, 1.0);
+    for number in (0..BIRDS).filter(|number| jitter(*number) >= gone) {
+        let (x, y) = bird(number, lap, opening);
+        let place =
+            area.origin + point(to_cells(area.size.width, x), to_cells(area.size.height, y));
+        if area.contains(&place) {
+            paint_cell(place, color, window);
         }
     }
 }
 
 #[derive(IntoElement)]
-pub struct Murmurio {
+pub struct Murmuration {
     id: ElementId,
-    carga: Carga,
-    passo: SharedString,
-    imagem: AnyElement,
+    load: LoadState,
+    step: SharedString,
+    image: AnyElement,
 }
 
-impl Murmurio {
-    pub fn novo(
+impl Murmuration {
+    pub fn new(
         id: impl Into<ElementId>,
-        carga: Carga,
-        passo: impl Into<SharedString>,
-        imagem: impl IntoElement,
+        load: LoadState,
+        step: impl Into<SharedString>,
+        image: impl IntoElement,
     ) -> Self {
         Self {
             id: id.into(),
-            carga,
-            passo: passo.into(),
-            imagem: imagem.into_any_element(),
+            load,
+            step: step.into(),
+            image: image.into_any_element(),
         }
     }
 }
 
-impl RenderOnce for Murmurio {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let carga = self.carga;
-        let paciencia = Demora::da(parte(&self.id, "demora"), janela, cx);
-        let revoar = janela.use_keyed_state(self.id, cx, |_, _| Revoar {
-            carga,
-            marcha: None,
-            ultima_volta: 0.0,
+impl RenderOnce for Murmuration {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let load = self.load;
+        let patience = Delay::of(part(&self.id, "demora"), window, cx);
+        let fly_again = window.use_keyed_state(self.id, cx, |_, _| FlyAgain {
+            load,
+            timeline: None,
+            last_lap: 0.0,
         });
-        let tema = cx.tema();
-        let (fundo, aves) = (tema.background.control, tema.accent_text);
-        let bando = canvas(
+        let theme = cx.theme();
+        let (background, birds) = (theme.background.control, theme.accent_text);
+        let flock = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (marcha, ultima) = revoar.update(cx, |revoar, _| {
-                    revoar.mudar(carga, agora, parado);
-                    (revoar.marcha, revoar.ultima_volta)
+            move |area, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (timeline, last) = fly_again.update(cx, |fly_again, _| {
+                    fly_again.change(load, now, still);
+                    (fly_again.timeline, fly_again.last_lap)
                 });
-                if let Some(marcha) = marcha {
-                    let grade = grade_de(area);
-                    let meio = (grade.0 as f32 / 2.0, grade.1 as f32 / 2.0);
-                    let andado = marcha.andado(curve::EASE_OUT, agora);
-                    let abriu = Avanco::do_ponto(meio, front::MEDIUM, andado).na(grade);
-                    let coberta = |celula: Celula| !abriu(celula);
-                    pintar_celulas(area, radius::CONTROL, fundo, coberta, janela);
-                    pintar_bando(area, ultima, andado, aves, janela);
-                    na_batida(marcha.proxima(agora), janela, cx);
-                } else if carga == Carga::Esperando {
-                    pintar_liso(area, radius::CONTROL, fundo, janela);
-                    if let Some(decorrido) = esperando(janela, cx) {
-                        let volta = na_volta(decorrido);
-                        revoar.update(cx, |revoar, _| revoar.ultima_volta = volta);
-                        pintar_bando(area, volta, 0.0, aves, janela);
+                if let Some(timeline) = timeline {
+                    let grid = grid_of(area);
+                    let middle = (grid.0 as f32 / 2.0, grid.1 as f32 / 2.0);
+                    let progress = timeline.progress(curve::EASE_OUT, now);
+                    let opened = Advance::from_point(middle, front::MEDIUM, progress).on_grid(grid);
+                    let covered = |cell: GridCell| !opened(cell);
+                    paint_cells(area, radius::CONTROL, background, covered, window);
+                    paint_flock(area, last, progress, birds, window);
+                    on_beat(timeline.next_tick(now), window, cx);
+                } else if load == LoadState::Loading {
+                    paint_plain(area, radius::CONTROL, background, window);
+                    if let Some(elapsed) = waiting(window, cx) {
+                        let lap = lap_position(elapsed);
+                        fly_again.update(cx, |fly_again, _| fly_again.last_lap = lap);
+                        paint_flock(area, lap, 0.0, birds, window);
                     }
                 }
             },
         );
-        let explica = carga == Carga::Esperando && paciencia == Paciencia::Explicar;
-        let desenho = div().id("murmurio").relative().size_full();
-        let desenho = match carga {
-            Carga::Esperando => desenho.role(Role::Status).aria_label(self.passo.clone()),
-            Carga::Pronta => desenho,
+        let explains = load == LoadState::Loading && patience == Patience::Explain;
+        let drawing = div().id("murmurio").relative().size_full();
+        let drawing = match load {
+            LoadState::Loading => drawing.role(Role::Status).aria_label(self.step.clone()),
+            LoadState::Ready => drawing,
         };
-        desenho
-            .child(self.imagem)
-            .child(bando.absolute().inset(px(0.0)))
-            .children(explica.then(|| {
+        drawing
+            .child(self.image)
+            .child(flock.absolute().inset(px(0.0)))
+            .children(explains.then(|| {
                 div()
                     .absolute()
                     .left(px(space::S12))
                     .bottom(px(space::S12))
                     .child(
-                        Texto::novo(self.passo, text::LABEL_SMALL)
-                            .mudo()
-                            .cor(tema.text.medium),
+                        Label::new(self.step, text::LABEL_SMALL)
+                            .silent()
+                            .color(theme.text.medium),
                     )
             }))
     }

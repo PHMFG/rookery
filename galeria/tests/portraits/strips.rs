@@ -7,7 +7,7 @@ use gpui::{
 };
 use image::{Rgba, RgbaImage, imageops};
 use rookery_tokens::{Brand, ColorMode, duration, height, space};
-use rookery_ui::{Chao, Movimento, Palco, iniciar, trocar_movimento};
+use rookery_ui::{Backdrop, Motion, Stage, init, set_motion};
 
 use crate::files::{em_gif, em_imagem};
 use crate::motions::{ALTURA, CENAS, Cena, Demonstracao, LARGURA};
@@ -167,7 +167,7 @@ fn preparar(
             let demonstracao = cx.new(|cx| Demonstracao::nova(cena, janela, cx));
             ator = Some(demonstracao.clone());
             let folha = cx.new(|_| Folha { demonstracao });
-            cx.new(|cx| Palco::novo(folha, janela, cx))
+            cx.new(|cx| Stage::new(folha, janela, cx))
         })
         .expect("a janela sem tela abre");
     cx.run_until_parked();
@@ -184,7 +184,7 @@ impl Render for Folha {
             .relative()
             .size_full()
             .p(px(MARGEM))
-            .child(Chao::novo(|tema| tema.background.panel))
+            .child(Backdrop::new(|tema| tema.background.panel))
             .child(self.demonstracao.clone())
     }
 }
@@ -200,8 +200,8 @@ fn filmar(
         .find(|cena| cena.nome == filme.cena)
         .expect("a cena está na galeria");
     cx.update(|cx| {
-        iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
-        trocar_movimento(cx, Movimento::Completo);
+        init(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
+        set_motion(cx, Motion::Full);
     });
     let (janela, ator) = preparar(cx, cena);
     let mut camera = Camera { cx, janela, ator };

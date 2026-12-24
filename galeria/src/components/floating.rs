@@ -4,55 +4,56 @@ use gpui::{
 };
 use rookery_tokens::text;
 use rookery_ui::{
-    Aviso, Avisos, Botao, Campo, ComMenu, Dialogo, Dica, Entrada, Estado, Icone, ItemDeMenu, Menu,
-    Natureza, SuperficieFlutuante, Texto,
+    Button, Dialog, FloatingSurface, Icon, Intent, Label, MenuAnchor, MenuCommand, MenuEntry,
+    Notice, Notices, PopupMenu, State, TextField, Tooltip,
 };
 
 use super::{grupo, linha};
 
 pub(super) struct Flutuantes {
-    menu: Entity<Menu>,
-    dica: Entity<Dica>,
-    criar: Entity<Dialogo>,
-    apagar: Entity<Dialogo>,
-    avisos: Entity<Avisos>,
+    menu: Entity<PopupMenu>,
+    dica: Entity<Tooltip>,
+    criar: Entity<Dialog>,
+    apagar: Entity<Dialog>,
+    avisos: Entity<Notices>,
 }
 
 impl Flutuantes {
-    pub fn novos(avisos: Entity<Avisos>, cx: &mut Context<Self>) -> Self {
-        let nome = cx.new(|cx| Campo::novo("Nome da pasta", cx).exemplo("Nome da pasta", cx));
+    pub fn novos(avisos: Entity<Notices>, cx: &mut Context<Self>) -> Self {
+        let nome =
+            cx.new(|cx| TextField::new("Nome da pasta", cx).placeholder("Nome da pasta", cx));
         let primeiro = nome.focus_handle(cx);
         Self {
-            menu: cx.new(|cx| Menu::novo("Ações", entradas(), cx)),
-            dica: cx.new(|_| Dica::nova("Buscar").atalho("⌘F")),
+            menu: cx.new(|cx| PopupMenu::new("Ações", entradas(), cx)),
+            dica: cx.new(|_| Tooltip::new("Buscar").shortcut("⌘F")),
             criar: cx.new(|cx| {
-                Dialogo::novo(
+                Dialog::new(
                     "Criar uma pasta?",
                     "Ela aparece na barra lateral.",
                     "Criar",
                     cx,
                 )
-                .conteudo(nome, Some(primeiro))
+                .content(nome, Some(primeiro))
             }),
             apagar: cx.new(|cx| {
-                Dialogo::novo(
+                Dialog::new(
                     "Apagar 3 itens para sempre?",
                     "Não dá para desfazer.",
                     "Apagar",
                     cx,
                 )
-                .natureza(Natureza::Apagar)
+                .intent(Intent::Destructive)
             }),
             avisos,
         }
     }
 
     fn dialogos(&self) -> Vec<AnyElement> {
-        let abrir = |id: &'static str, rotulo: &'static str, dialogo: &Entity<Dialogo>| {
+        let abrir = |id: &'static str, rotulo: &'static str, dialogo: &Entity<Dialog>| {
             let aberto = dialogo.clone();
             div()
-                .child(Botao::novo(id, rotulo).ao_clicar(move |_, janela, cx| {
-                    aberto.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+                .child(Button::new(id, rotulo).on_click(move |_, janela, cx| {
+                    aberto.update(cx, |dialogo, cx| dialogo.open(janela, cx));
                 }))
                 .child(dialogo.clone())
                 .into_any_element()
@@ -64,11 +65,11 @@ impl Flutuantes {
     }
 
     fn botoes_de_aviso(&self) -> Vec<AnyElement> {
-        let mostrar = |id: &'static str, rotulo: &'static str, aviso: Aviso| {
+        let mostrar = |id: &'static str, rotulo: &'static str, aviso: Notice| {
             let avisos = self.avisos.clone();
-            Botao::novo(id, rotulo)
-                .ao_clicar(move |_, janela, cx| {
-                    avisos.update(cx, |avisos, cx| avisos.mostrar(aviso.clone(), janela, cx));
+            Button::new(id, rotulo)
+                .on_click(move |_, janela, cx| {
+                    avisos.update(cx, |avisos, cx| avisos.show(aviso.clone(), janela, cx));
                 })
                 .into_any_element()
         };
@@ -76,69 +77,69 @@ impl Flutuantes {
             mostrar(
                 "desfazer",
                 "Com desfazer",
-                Aviso::novo("3 itens na lixeira.").oferecer("Desfazer", |_, _| {}),
+                Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {}),
             ),
             mostrar(
                 "andamento",
                 "Em andamento",
-                Aviso::andamento("Importando 120 de 300.", 0.4),
+                Notice::progress("Importando 120 de 300.", 0.4),
             ),
             mostrar(
                 "erro",
                 "De erro",
-                Aviso::erro("O disco está cheio. Libere espaço e tente de novo."),
+                Notice::error("O disco está cheio. Libere espaço e tente de novo."),
             ),
         ]
     }
 }
 
-fn entradas() -> Vec<Entrada> {
+fn entradas() -> Vec<MenuEntry> {
     let agir = |_: &mut Window, _: &mut App| {};
     vec![
-        ItemDeMenu::novo("Abrir")
-            .atalho("↩")
-            .ao_escolher(agir)
+        MenuCommand::new("Abrir")
+            .shortcut("↩")
+            .on_choose(agir)
             .into(),
-        ItemDeMenu::novo("Favorito")
-            .marcado(Estado::Ativo)
-            .ao_escolher(agir)
+        MenuCommand::new("Favorito")
+            .checked(State::Active)
+            .on_choose(agir)
             .into(),
-        ItemDeMenu::novo("Mover para")
-            .icone(Icone::Pasta)
+        MenuCommand::new("Mover para")
+            .icon(Icon::Folder)
             .submenu([
-                Entrada::Grupo("Recentes".into()),
-                ItemDeMenu::novo("Viagens").ao_escolher(agir).into(),
-                ItemDeMenu::novo("Pantanal").ao_escolher(agir).into(),
+                MenuEntry::Group("Recentes".into()),
+                MenuCommand::new("Viagens").on_choose(agir).into(),
+                MenuCommand::new("Pantanal").on_choose(agir).into(),
             ])
             .into(),
-        ItemDeMenu::novo("Exportar")
-            .icone(Icone::Exportar)
-            .desativado("O arquivo ainda está chegando")
+        MenuCommand::new("Exportar")
+            .icon(Icon::Export)
+            .disabled("O arquivo ainda está chegando")
             .into(),
-        Entrada::Divisor,
-        ItemDeMenu::novo("Apagar")
-            .icone(Icone::Lixeira)
-            .atalho("⌫")
-            .natureza(Natureza::Apagar)
-            .ao_escolher(agir)
+        MenuEntry::Divider,
+        MenuCommand::new("Apagar")
+            .icon(Icon::Trash)
+            .shortcut("⌫")
+            .intent(Intent::Destructive)
+            .on_choose(agir)
             .into(),
     ]
 }
 
 impl Render for Flutuantes {
     fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let gatilho = Botao::novo("menu", "Abrir menu").ao_clicar(Menu::alternador(&self.menu));
+        let gatilho = Button::new("menu", "Abrir menu").on_click(PopupMenu::toggler(&self.menu));
         grupo(vec![
             linha(
                 "Menu",
-                vec![ComMenu::novo(gatilho, &self.menu).into_any_element()],
+                vec![MenuAnchor::new(gatilho, &self.menu).into_any_element()],
             ),
             linha("Dica", vec![self.dica.clone().into_any_element()]),
             linha(
                 "Superfície flutuante",
                 vec![
-                    SuperficieFlutuante::nova()
-                        .child(Texto::novo("Qualquer conteúdo", text::BODY_MEDIUM))
+                    FloatingSurface::new()
+                        .child(Label::new("Qualquer conteúdo", text::BODY_MEDIUM))
                         .into_any_element(),
                 ],
             ),

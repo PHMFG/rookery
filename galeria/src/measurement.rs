@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{AsyncWindowContext, Context, Entity, WeakEntity, Window};
 use rookery_tokens::ColorMode;
-use rookery_ui::{ComTema, Mosaico, Movimento, trocar_modo, trocar_movimento};
+use rookery_ui::{Mosaic, Motion, ThemeExt, set_color_mode, set_motion};
 
 use crate::window::Galeria;
 
@@ -52,11 +52,11 @@ const ENSAIOS: [Ensaio; 3] = [
         vezes: 4,
         cada: Duration::from_millis(1_300),
         agir: |_, _, cx| {
-            let outro = match cx.tema().mode {
+            let outro = match cx.theme().mode {
                 ColorMode::Light => ColorMode::Dark,
                 ColorMode::Dark => ColorMode::Light,
             };
-            trocar_modo(cx, outro);
+            set_color_mode(cx, outro);
         },
     },
     Ensaio {
@@ -89,7 +89,7 @@ struct Memoria {
 }
 
 pub(crate) fn iniciar(
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
     abertura: Instant,
     janela: &mut Window,
     cx: &mut Context<Galeria>,
@@ -109,7 +109,7 @@ pub(crate) fn iniciar(
 }
 
 async fn medir(
-    mosaico: &Entity<Mosaico>,
+    mosaico: &Entity<Mosaic>,
     abertura: Instant,
     primeira: &RefCell<Option<Duration>>,
     cx: &mut AsyncWindowContext,
@@ -127,18 +127,18 @@ async fn medir(
         contar(rolagem.nome, mosaico, cx).await;
     }
     let _janela_fechou = cx.update(|_, cx| {
-        mosaico.update(cx, |mosaico, cx| mosaico.rolar_ate(0.0, cx));
+        mosaico.update(cx, |mosaico, cx| mosaico.scroll_to(0.0, cx));
     });
     esperar_imagens(mosaico, cx).await;
     cx.background_executor().timer(DESCANSO).await;
     contar("de volta ao começo", mosaico, cx).await;
 }
 
-async fn esperar_imagens(mosaico: &Entity<Mosaico>, cx: &mut AsyncWindowContext) {
+async fn esperar_imagens(mosaico: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
     let inicio = Instant::now();
     while inicio.elapsed() < LIMITE_DA_ESPERA {
-        let contagem = cx.update(|_, cx| mosaico.read(cx).contagem());
-        if contagem.is_ok_and(|c| c.visiveis > 0 && c.visiveis == c.visiveis_prontas) {
+        let contagem = cx.update(|_, cx| mosaico.read(cx).count());
+        if contagem.is_ok_and(|c| c.visible > 0 && c.visible == c.visible_ready) {
             return;
         }
         cx.background_executor().timer(PASSO_DA_ESPERA).await;
@@ -146,7 +146,7 @@ async fn esperar_imagens(mosaico: &Entity<Mosaico>, cx: &mut AsyncWindowContext)
     println!("as miniaturas não chegaram em {LIMITE_DA_ESPERA:?}");
 }
 
-async fn rolar(rolagem: &Rolagem, mosaico: &Entity<Mosaico>, cx: &mut AsyncWindowContext) {
+async fn rolar(rolagem: &Rolagem, mosaico: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
     let quadros = Rc::new(RefCell::new(Quadros::default()));
     let _janela_fechou = cx.update(|janela, _| {
         avancar(
@@ -162,7 +162,7 @@ async fn rolar(rolagem: &Rolagem, mosaico: &Entity<Mosaico>, cx: &mut AsyncWindo
 }
 
 fn avancar(
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
     quadros: Rc<RefCell<Quadros>>,
     velocidade: f64,
     fim: Instant,
@@ -178,16 +178,16 @@ fn avancar(
                 quadros.borrow_mut().fora_de_foco += 1;
             }
             mosaico.update(cx, |mosaico, cx| {
-                let contagem = mosaico.contagem();
-                quadros.borrow_mut().visiveis += contagem.visiveis;
-                quadros.borrow_mut().prontas += contagem.visiveis_prontas;
-                let posicao = mosaico.rolagem() + velocidade * passou.as_secs_f64();
-                let volta = if posicao >= mosaico.rolagem_maxima() {
+                let contagem = mosaico.count();
+                quadros.borrow_mut().visiveis += contagem.visible;
+                quadros.borrow_mut().prontas += contagem.visible_ready;
+                let posicao = mosaico.scroll_offset() + velocidade * passou.as_secs_f64();
+                let volta = if posicao >= mosaico.max_scroll() {
                     0.0
                 } else {
                     posicao
                 };
-                mosaico.rolar_ate(volta, cx);
+                mosaico.scroll_to(volta, cx);
             });
         }
         if agora < fim {
@@ -199,13 +199,13 @@ fn avancar(
 async fn ensaiar(
     ensaio: &Ensaio,
     galeria: &WeakEntity<Galeria>,
-    mosaico: &Entity<Mosaico>,
+    mosaico: &Entity<Mosaic>,
     cx: &mut AsyncWindowContext,
 ) {
     let quadros = Rc::new(RefCell::new(Quadros::default()));
     let duracao = ensaio.cada * ensaio.vezes as u32;
     let _janela_fechou = cx.update(|janela, cx| {
-        trocar_movimento(cx, Movimento::Completo);
+        set_motion(cx, Motion::Full);
         assistir(
             mosaico.clone(),
             Rc::clone(&quadros),
@@ -221,20 +221,20 @@ async fn ensaiar(
 }
 
 fn assistir(
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
     quadros: Rc<RefCell<Quadros>>,
     fim: Instant,
     janela: &mut Window,
 ) {
     janela.on_next_frame(move |janela, cx| {
         let agora = Instant::now();
-        let contagem = mosaico.read(cx).contagem();
+        let contagem = mosaico.read(cx).count();
         let anterior = quadros.borrow_mut().ultimo.replace(agora);
         if let Some(anterior) = anterior {
             let mut quadros = quadros.borrow_mut();
             quadros.intervalos.push(milissegundos(agora - anterior));
-            quadros.visiveis += contagem.visiveis;
-            quadros.prontas += contagem.visiveis_prontas;
+            quadros.visiveis += contagem.visible;
+            quadros.prontas += contagem.visible_ready;
             quadros.fora_de_foco += usize::from(!janela.is_window_active());
         }
         if agora < fim {
@@ -269,10 +269,10 @@ fn relatar(nome: &str, quadros: &mut Quadros) {
     }
 }
 
-async fn contar(nome: &str, mosaico: &Entity<Mosaico>, cx: &mut AsyncWindowContext) {
+async fn contar(nome: &str, mosaico: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
     let memoria = cx.background_executor().spawn(async { memoria() }).await;
     let imagens = cx
-        .update(|_, cx| mosaico.read(cx).contagem().na_memoria)
+        .update(|_, cx| mosaico.read(cx).count().in_memory)
         .unwrap_or_default();
     let Some(memoria) = memoria else {
         return println!("{nome}: o comando footprint não respondeu");

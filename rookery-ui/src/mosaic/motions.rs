@@ -5,262 +5,259 @@ use std::time::{Duration, Instant};
 use gpui::{Bounds, Pixels, Window, px};
 use rookery_tokens::{Color, curve, duration, front, radius};
 
-use super::arrangement::{Arranjo, Olhar, Posto, a_caminho};
-use crate::brood::ENTRE_CARTOES;
-use crate::image::Miniatura;
-use crate::motion::front::{Avanco, Lado};
-use crate::motion::painting::{grade_de, pintar_celulas, recortar};
-use crate::motion::playback::{Deslize, Marcha};
-use crate::motion::unravel::Desfiado;
+use super::arrangement::{Arrangement, Slot, Viewport, on_the_way};
+use crate::brood::BETWEEN_CARDS;
+use crate::image::Thumbnail;
+use crate::motion::front::{Advance, Side};
+use crate::motion::painting::{clip, grid_of, paint_cells};
+use crate::motion::playback::{Slide, Timeline};
+use crate::motion::unravel::Unravel;
 
-const CARTOES_EM_FILA: usize = 7;
-const BATIDAS_ENTRE_FOTOS: u32 = 3;
-const FOTOS_EM_FILA: u32 = 5;
-const DEPOIS_DE_ROLAR: Duration = Duration::from_millis(300);
+const CARDS_IN_QUEUE: usize = 7;
+const BEATS_BETWEEN_PHOTOS: u32 = 3;
+const PHOTOS_IN_QUEUE: u32 = 5;
+const AFTER_SCROLL: Duration = Duration::from_millis(300);
 
-pub(super) type OndeEstava = Rc<dyn Fn(usize) -> Option<usize>>;
+pub(super) type WhereItWas = Rc<dyn Fn(usize) -> Option<usize>>;
 
-pub(super) struct Mudanca {
-    pub antes: Arranjo,
-    pub olhar: Olhar,
-    pub onde_estava: OndeEstava,
-    pub desde: Instant,
+pub(super) struct Transition {
+    pub before: Arrangement,
+    pub viewport: Viewport,
+    pub where_it_was: WhereItWas,
+    pub since: Instant,
 }
 
-impl Mudanca {
-    fn deslize(&self, vez: usize) -> Deslize {
-        let espera = ENTRE_CARTOES * vez.min(CARTOES_EM_FILA) as u32;
-        Deslize::novo(duration::SLIDE, self.desde + espera)
+impl Transition {
+    fn slide(&self, turn: usize) -> Slide {
+        let wait = BETWEEN_CARDS * turn.min(CARDS_IN_QUEUE) as u32;
+        Slide::new(duration::SLIDE, self.since + wait)
     }
 
-    pub fn acabou(&self, agora: Instant) -> bool {
-        let ultimo = self.desde + ENTRE_CARTOES * CARTOES_EM_FILA as u32;
-        agora >= ultimo + duration::SLIDE + duration::TEXT
+    pub fn finished(&self, now: Instant) -> bool {
+        let last = self.since + BETWEEN_CARDS * CARDS_IN_QUEUE as u32;
+        now >= last + duration::SLIDE + duration::TEXT
     }
 
-    pub fn posto(
-        &self,
-        indice: usize,
-        vez: usize,
-        novo: Posto,
-        proporcao: f32,
-        agora: Instant,
-    ) -> Posto {
-        let antigo = (self.onde_estava)(indice)
-            .and_then(|indice| self.antes.disposicao.lugar_do(indice))
-            .map(|lugar| self.antes.posto(&lugar, proporcao, self.olhar));
-        let Some(antigo) = antigo else {
-            return novo;
+    pub fn slot(&self, index: usize, turn: usize, new: Slot, ratio: f32, now: Instant) -> Slot {
+        let old = (self.where_it_was)(index)
+            .and_then(|index| self.before.layout.rect_of(index))
+            .map(|place| self.before.slot(&place, ratio, self.viewport));
+        let Some(old) = old else {
+            return new;
         };
-        let andado = self.deslize(vez).andado(curve::SPRING, agora);
-        Posto {
-            foto: a_caminho(antigo.foto, novo.foto, andado),
-            item: a_caminho(antigo.item, novo.item, andado),
-            raio: novo.raio + (antigo.raio - novo.raio) * (1.0 - andado).clamp(0.0, 1.0),
+        let progress = self.slide(turn).progress(curve::SPRING, now);
+        Slot {
+            photo: on_the_way(old.photo, new.photo, progress),
+            item: on_the_way(old.item, new.item, progress),
+            radius: new.radius + (old.radius - new.radius) * (1.0 - progress).clamp(0.0, 1.0),
         }
     }
 
-    pub fn a_mostra(&self, indice: usize, vez: usize, agora: Instant) -> bool {
-        (self.onde_estava)(indice).is_some() || self.deslize(vez).acabou(agora)
+    pub fn visible_count(&self, index: usize, turn: usize, now: Instant) -> bool {
+        (self.where_it_was)(index).is_some() || self.slide(turn).finished(now)
     }
 
-    pub fn texto(&self, vez: usize, agora: Instant) -> f32 {
-        let chegou = self.desde + duration::SLIDE + ENTRE_CARTOES * vez.min(CARTOES_EM_FILA) as u32;
-        if agora < self.desde {
+    pub fn text(&self, turn: usize, now: Instant) -> f32 {
+        let arrived =
+            self.since + duration::SLIDE + BETWEEN_CARDS * turn.min(CARDS_IN_QUEUE) as u32;
+        if now < self.since {
             return 0.0;
         }
-        Deslize::novo(duration::TEXT, chegou).andado(curve::EASE_OUT, agora)
+        Slide::new(duration::TEXT, arrived).progress(curve::EASE_OUT, now)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Adeus {
-    Desfiar,
-    Cobrir,
-    Ficar,
+pub(super) enum Farewell {
+    Unravel,
+    Cover,
+    Stay,
 }
 
-pub(super) struct Fantasma {
-    pub foto: Bounds<Pixels>,
+pub(super) struct Ghost {
+    pub photo: Bounds<Pixels>,
     pub item: Bounds<Pixels>,
-    pub cor: Color,
-    pub imagem: Option<Miniatura>,
-    pub adeus: Adeus,
-    pub novo: Option<usize>,
+    pub color: Color,
+    pub image: Option<Thumbnail>,
+    pub farewell: Farewell,
+    pub new_index: Option<usize>,
 }
 
-pub(super) struct Despedida {
-    pub fantasmas: Vec<Fantasma>,
-    pub marcha: Marcha,
-    pub rolagem: f64,
-    pub esconde_os_novos: bool,
+pub(super) struct Leaving {
+    pub ghosts: Vec<Ghost>,
+    pub timeline: Timeline,
+    pub scroll: f64,
+    pub hides_new: bool,
 }
 
-pub(super) fn pintar_foto(
-    foto: Bounds<Pixels>,
-    raio: f32,
-    cor: Color,
-    imagem: Option<&Miniatura>,
-    janela: &mut Window,
+pub(super) fn paint_photo(
+    photo: Bounds<Pixels>,
+    radius: f32,
+    color: Color,
+    image: Option<&Thumbnail>,
+    window: &mut Window,
 ) {
-    match imagem {
-        Some(imagem) => {
-            let _sem_espaco_na_gpu = janela.paint_image(
-                foto,
-                imagem.placa_cobrindo(foto),
-                px(raio).into(),
-                imagem.placa.clone(),
+    match image {
+        Some(image) => {
+            let _no_gpu_space = window.paint_image(
+                photo,
+                image.plate_covering(photo),
+                px(radius).into(),
+                image.plate.clone(),
                 0,
                 false,
             );
         }
-        None => crate::motion::painting::pintar_liso(foto, raio, cor, janela),
+        None => crate::motion::painting::paint_plain(photo, radius, color, window),
     }
 }
 
-impl Despedida {
-    pub fn pintar(&self, rolagem: f64, cinza: Color, agora: Instant, janela: &mut Window) {
-        let subiu = px((self.rolagem - rolagem) as f32);
-        for fantasma in &self.fantasmas {
-            let mut foto = fantasma.foto;
-            foto.origin.y += subiu;
-            match fantasma.adeus {
-                Adeus::Desfiar => fantasma.desfiar(foto, self.marcha.batida(agora), janela),
-                Adeus::Cobrir => {
-                    fantasma.mostrar(foto, janela);
-                    let andado = self.marcha.andado(curve::EASE_OUT, agora);
-                    let cobriu =
-                        Avanco::do_lado(Lado::Esquerda, front::MEDIUM, andado).na(grade_de(foto));
-                    pintar_celulas(foto, radius::CONTROL, cinza, cobriu, janela);
+impl Leaving {
+    pub fn paint(&self, scroll: f64, gray: Color, now: Instant, window: &mut Window) {
+        let shifted_up = px((self.scroll - scroll) as f32);
+        for ghost in &self.ghosts {
+            let mut photo = ghost.photo;
+            photo.origin.y += shifted_up;
+            match ghost.farewell {
+                Farewell::Unravel => ghost.unravel(photo, self.timeline.beat(now), window),
+                Farewell::Cover => {
+                    ghost.show(photo, window);
+                    let progress = self.timeline.progress(curve::EASE_OUT, now);
+                    let covered = Advance::from_side(Side::Left, front::MEDIUM, progress)
+                        .on_grid(grid_of(photo));
+                    paint_cells(photo, radius::CONTROL, gray, covered, window);
                 }
-                Adeus::Ficar => fantasma.mostrar(foto, janela),
+                Farewell::Stay => ghost.show(photo, window),
             }
         }
     }
 }
 
-impl Fantasma {
-    fn mostrar(&self, foto: Bounds<Pixels>, janela: &mut Window) {
-        pintar_foto(
-            foto,
+impl Ghost {
+    fn show(&self, photo: Bounds<Pixels>, window: &mut Window) {
+        paint_photo(
+            photo,
             radius::CONTROL,
-            self.cor,
-            self.imagem.as_ref(),
-            janela,
+            self.color,
+            self.image.as_ref(),
+            window,
         );
     }
 
-    fn desfiar(&self, foto: Bounds<Pixels>, batida: u32, janela: &mut Window) {
-        let desfiado = Desfiado::novo(foto, batida);
-        recortar(
-            foto,
-            |celula| desfiado.resta(celula),
-            janela,
-            |janela| self.mostrar(foto, janela),
+    fn unravel(&self, photo: Bounds<Pixels>, beat: u32, window: &mut Window) {
+        let unravel = Unravel::new(photo, beat);
+        clip(
+            photo,
+            |cell| unravel.remains(cell),
+            window,
+            |window| self.show(photo, window),
         );
-        desfiado.pintar_queda(foto, self.cor, janela);
+        unravel.paint_falling(photo, self.color, window);
     }
 }
 
 #[derive(Default)]
-pub(super) struct Chegadas {
-    marchas: HashMap<usize, Marcha>,
-    onda: Option<(Instant, u32)>,
-    rolou: Option<Instant>,
+pub(super) struct Arrivals {
+    timelines: HashMap<usize, Timeline>,
+    wave: Option<(Instant, u32)>,
+    scrolled: Option<Instant>,
 }
 
-impl Chegadas {
-    pub fn rolou(&mut self, agora: Instant) {
-        self.rolou = Some(agora);
-        self.marchas.clear();
+impl Arrivals {
+    pub fn scrolled(&mut self, now: Instant) {
+        self.scrolled = Some(now);
+        self.timelines.clear();
     }
 
-    pub fn esquecer(&mut self) {
+    pub fn forget(&mut self) {
         *self = Self::default();
     }
 
-    pub fn chegar(&mut self, indice: usize, agora: Instant) {
-        let rolando = self
-            .rolou
-            .is_some_and(|rolou| agora.saturating_duration_since(rolou) < DEPOIS_DE_ROLAR);
-        if rolando {
+    pub fn arrive(&mut self, index: usize, now: Instant) {
+        let is_scrolling = self
+            .scrolled
+            .is_some_and(|scrolled| now.saturating_duration_since(scrolled) < AFTER_SCROLL);
+        if is_scrolling {
             return;
         }
-        let dura = duration::CONTENT;
-        let (inicio, ordem) = match self.onda {
-            Some((inicio, ordem)) if agora < inicio + dura => (inicio, ordem + 1),
-            Some(_) | None => (agora, 0),
+        let lasts = duration::CONTENT;
+        let (start, order) = match self.wave {
+            Some((start, order)) if now < start + lasts => (start, order + 1),
+            Some(_) | None => (now, 0),
         };
-        self.onda = Some((inicio, ordem));
-        let vez = duration::BEAT * (BATIDAS_ENTRE_FOTOS * ordem.min(FOTOS_EM_FILA));
-        self.marchas
-            .insert(indice, Marcha::nova(dura, (inicio + vez).max(agora)));
+        self.wave = Some((start, order));
+        let turn = duration::BEAT * (BEATS_BETWEEN_PHOTOS * order.min(PHOTOS_IN_QUEUE));
+        self.timelines
+            .insert(index, Timeline::new(lasts, (start + turn).max(now)));
     }
 
-    pub fn andado(&mut self, indice: usize, agora: Instant) -> f32 {
-        let Some(marcha) = self.marchas.get(&indice) else {
+    pub fn progress(&mut self, index: usize, now: Instant) -> f32 {
+        let Some(timeline) = self.timelines.get(&index) else {
             return 1.0;
         };
-        if marcha.acabou(agora) {
-            self.marchas.remove(&indice);
+        if timeline.finished(now) {
+            self.timelines.remove(&index);
             return 1.0;
         }
-        marcha.andado(curve::EASE_OUT, agora)
+        timeline.progress(curve::EASE_OUT, now)
     }
 
-    pub fn proxima(&self, agora: Instant) -> Option<Instant> {
-        self.marchas
+    pub fn next_tick(&self, now: Instant) -> Option<Instant> {
+        self.timelines
             .values()
-            .filter_map(|marcha| marcha.proxima(agora))
+            .filter_map(|timeline| timeline.next_tick(now))
             .min()
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn comeca_em(chegadas: &Chegadas, indice: usize, inicio: Instant) -> Option<u32> {
-        let marcha = chegadas.marchas.get(&indice)?;
-        (0..60).find(|batida| marcha.batida(inicio + duration::BEAT * *batida) == 1)
+    fn starts_at(arrivals: &Arrivals, index: usize, start: Instant) -> Option<u32> {
+        let timeline = arrivals.timelines.get(&index)?;
+        (0..60).find(|beat| timeline.beat(start + duration::BEAT * *beat) == 1)
     }
 
     #[test]
-    fn as_fotos_abrem_em_fila_ate_a_sexta() {
-        let inicio = Instant::now();
-        let mut chegadas = Chegadas::default();
-        for indice in 0..8 {
-            chegadas.chegar(indice, inicio);
+    fn the_photos_open_in_a_queue_up_to_the_sixth() {
+        let start = Instant::now();
+        let mut arrivals = Arrivals::default();
+        for index in 0..8 {
+            arrivals.arrive(index, start);
         }
-        let comecos: Vec<_> = (0..8)
-            .map(|indice| comeca_em(&chegadas, indice, inicio))
+        let starts: Vec<_> = (0..8)
+            .map(|index| starts_at(&arrivals, index, start))
             .collect();
         assert_eq!(
-            comecos,
+            starts,
             [0, 3, 6, 9, 12, 15, 15, 15].map(Some),
             "cada uma três batidas depois"
         );
     }
 
     #[test]
-    fn foto_que_chega_na_rolagem_nao_anima() {
-        let inicio = Instant::now();
-        let mut chegadas = Chegadas::default();
-        chegadas.rolou(inicio);
-        chegadas.chegar(1, inicio + Duration::from_millis(100));
-        assert_eq!(chegadas.andado(1, inicio + Duration::from_millis(100)), 1.0);
-        chegadas.chegar(2, inicio + Duration::from_millis(400));
-        assert!(chegadas.andado(2, inicio + Duration::from_millis(400)) < 1.0);
+    fn a_photo_arriving_during_scroll_does_not_animate() {
+        let start = Instant::now();
+        let mut arrivals = Arrivals::default();
+        arrivals.scrolled(start);
+        arrivals.arrive(1, start + Duration::from_millis(100));
+        assert_eq!(
+            arrivals.progress(1, start + Duration::from_millis(100)),
+            1.0
+        );
+        arrivals.arrive(2, start + Duration::from_millis(400));
+        assert!(arrivals.progress(2, start + Duration::from_millis(400)) < 1.0);
     }
 
     #[test]
-    fn onda_nova_comeca_do_zero_quando_a_anterior_acabou() {
-        let inicio = Instant::now();
-        let mut chegadas = Chegadas::default();
-        chegadas.chegar(0, inicio);
-        chegadas.chegar(1, inicio);
-        let depois = inicio + duration::CONTENT * 2;
-        chegadas.chegar(9, depois);
-        assert_eq!(comeca_em(&chegadas, 9, depois), Some(0));
+    fn new_wave_starts_from_zero_when_the_previous_one_has_finished() {
+        let start = Instant::now();
+        let mut arrivals = Arrivals::default();
+        arrivals.arrive(0, start);
+        arrivals.arrive(1, start);
+        let after = start + duration::CONTENT * 2;
+        arrivals.arrive(9, after);
+        assert_eq!(starts_at(&arrivals, 9, after), Some(0));
     }
 }

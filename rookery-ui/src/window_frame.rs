@@ -9,416 +9,417 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, height, radius, space};
 
-use crate::appearance::{ComTema, tinta};
-use crate::backdrop::Chao;
-use crate::glyph_flight::{GlifoDaPlaca, NomeDaPlaca};
-use crate::keyboard::Fechar;
-use crate::layer::Camada;
-use crate::motion::clock::{agora, no_proximo_quadro, parado};
-use crate::motion::playback::Deslize;
-use crate::popup_menu::cortina;
-use crate::scroll_bar::{BarraDeRolagem, alca_de_rolagem};
+use crate::appearance::{ThemeExt, to_hsla};
+use crate::backdrop::Backdrop;
+use crate::glyph_flight::{PlateGlyph, PlateName};
+use crate::keyboard::Close;
+use crate::layer::Layer;
+use crate::motion::clock::{now, on_next_frame, still};
+use crate::motion::playback::Slide;
+use crate::popup_menu::scrim;
+use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
 
-const LARGURA_DO_INSPETOR: f32 = 1120.0;
-const LARGURA_DA_BARRA: f32 = 800.0;
-const LARGURA_COMPACTA: f32 = 560.0;
-const LUGAR_DOS_BOTOES_DA_JANELA: f32 = 68.0;
+const INSPECTOR_WIDTH: f32 = 1120.0;
+const SIDEBAR_WIDTH: f32 = 800.0;
+const COMPACT_WIDTH: f32 = 560.0;
+const WINDOW_BUTTONS_WIDTH: f32 = 68.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Quebra {
-    Compacta,
-    Estreita,
-    Media,
-    Larga,
+pub enum Breakpoint {
+    Compact,
+    Narrow,
+    Medium,
+    Wide,
 }
 
-impl Quebra {
-    pub fn da_largura(largura: Pixels) -> Self {
-        if largura >= px(LARGURA_DO_INSPETOR) {
-            Self::Larga
-        } else if largura >= px(LARGURA_DA_BARRA) {
-            Self::Media
-        } else if largura >= px(LARGURA_COMPACTA) {
-            Self::Estreita
+impl Breakpoint {
+    pub fn from_width(width: Pixels) -> Self {
+        if width >= px(INSPECTOR_WIDTH) {
+            Self::Wide
+        } else if width >= px(SIDEBAR_WIDTH) {
+            Self::Medium
+        } else if width >= px(COMPACT_WIDTH) {
+            Self::Narrow
         } else {
-            Self::Compacta
+            Self::Compact
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PorCima {
+pub enum Overlay {
     #[default]
-    Nada,
-    Barra,
-    Inspetor,
+    Nothing,
+    Sidebar,
+    Inspector,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Coluna {
+pub enum ColumnState {
     #[default]
-    Aberta,
-    Recolhida,
+    Open,
+    Collapsed,
 }
 
-impl Coluna {
-    pub fn outra(self) -> Self {
+impl ColumnState {
+    pub fn toggled(self) -> Self {
         match self {
-            Self::Aberta => Self::Recolhida,
-            Self::Recolhida => Self::Aberta,
+            Self::Open => Self::Collapsed,
+            Self::Collapsed => Self::Open,
         }
     }
 
-    fn fim(self) -> f32 {
+    fn end(self) -> f32 {
         match self {
-            Self::Aberta => 1.0,
-            Self::Recolhida => 0.0,
+            Self::Open => 1.0,
+            Self::Collapsed => 0.0,
         }
     }
 }
 
 #[derive(IntoElement)]
-pub struct Placa {
-    nome: SharedString,
-    canto: Option<AnyElement>,
-    acoes: Vec<AnyElement>,
+pub struct Plate {
+    name: SharedString,
+    corner: Option<AnyElement>,
+    actions: Vec<AnyElement>,
 }
 
-impl Placa {
-    pub fn nova(nome: impl Into<SharedString>) -> Self {
+impl Plate {
+    pub fn new(name: impl Into<SharedString>) -> Self {
         Self {
-            nome: nome.into(),
-            canto: None,
-            acoes: Vec::new(),
+            name: name.into(),
+            corner: None,
+            actions: Vec::new(),
         }
     }
 
-    pub fn no_canto(mut self, botao: impl IntoElement) -> Self {
-        self.canto = Some(botao.into_any_element());
+    pub fn in_corner(mut self, button: impl IntoElement) -> Self {
+        self.corner = Some(button.into_any_element());
         self
     }
 
-    pub fn acao(mut self, botao: impl IntoElement) -> Self {
-        self.acoes.push(botao.into_any_element());
+    pub fn action(mut self, button: impl IntoElement) -> Self {
+        self.actions.push(button.into_any_element());
         self
     }
 }
 
-impl RenderOnce for Placa {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let assinatura = div()
+impl RenderOnce for Plate {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let signature = div()
             .flex()
             .items_center()
             .h(px(height::CONTROL))
             .gap(px(space::S8))
-            .child(GlifoDaPlaca::novo(tema.on_accent))
-            .child(NomeDaPlaca::novo("nome-da-placa".into(), self.nome.clone()));
-        let placa = div()
+            .child(PlateGlyph::new(theme.on_accent))
+            .child(PlateName::new("nome-da-placa".into(), self.name.clone()));
+        let plate = div()
             .id("placa")
             .role(Role::Banner)
-            .aria_label(self.nome)
+            .aria_label(self.name)
             .flex()
             .flex_none()
             .w_full()
             .justify_between()
             .relative()
             .child(
-                Chao::novo(|tema| tema.accent)
-                    .raio(radius::PANEL)
-                    .da_placa(),
+                Backdrop::new(|theme| theme.accent)
+                    .radius(radius::PANEL)
+                    .on_plate(),
             )
-            .on_mouse_down(MouseButton::Left, mover_janela);
-        let acoes = div().flex().gap(px(space::S2)).children(self.acoes);
-        match quebra {
-            Quebra::Compacta => placa
+            .on_mouse_down(MouseButton::Left, drag_window);
+        let actions = div().flex().gap(px(space::S2)).children(self.actions);
+        match breakpoint {
+            Breakpoint::Compact => plate
                 .items_center()
-                .h(px(size::FAIXA))
-                .pl(px(LUGAR_DOS_BOTOES_DA_JANELA))
+                .h(px(size::STRIP_HEIGHT))
+                .pl(px(WINDOW_BUTTONS_WIDTH))
                 .pr(px(space::S8))
-                .child(assinatura)
-                .child(acoes.children(self.canto)),
-            Quebra::Estreita | Quebra::Media | Quebra::Larga => placa
+                .child(signature)
+                .child(actions.children(self.corner)),
+            Breakpoint::Narrow | Breakpoint::Medium | Breakpoint::Wide => plate
                 .items_end()
-                .h(px(size::ALTURA_DA_PLACA))
+                .h(px(size::PLATE_HEIGHT))
                 .p(px(space::S12))
-                .children(self.canto.map(no_canto_de_cima))
-                .child(assinatura)
-                .child(acoes),
+                .children(self.corner.map(in_top_corner))
+                .child(signature)
+                .child(actions),
         }
     }
 }
 
-fn no_canto_de_cima(botao: AnyElement) -> Div {
+fn in_top_corner(button: AnyElement) -> Div {
     div()
         .absolute()
         .top(px(space::S4))
         .right(px(space::S4))
-        .child(botao)
+        .child(button)
 }
 
-fn mover_janela(evento: &MouseDownEvent, janela: &mut Window, _cx: &mut App) {
-    if janela.default_prevented() {
+fn drag_window(event: &MouseDownEvent, window: &mut Window, _cx: &mut App) {
+    if window.default_prevented() {
         return;
     }
-    janela.prevent_default();
-    if evento.click_count == 2 {
-        janela.titlebar_double_click();
+    window.prevent_default();
+    if event.click_count == 2 {
+        window.titlebar_double_click();
     } else {
-        janela.start_window_move();
+        window.start_window_move();
     }
 }
 
-type AoRecolher = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnCollapse = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct Moldura {
-    placa: Placa,
-    barra: Vec<AnyElement>,
-    ferramentas: Vec<AnyElement>,
-    painel: AnyElement,
-    inspetor: Option<AnyElement>,
-    por_cima: PorCima,
-    lateral: Coluna,
-    detalhes: Coluna,
-    ao_recolher: Option<AoRecolher>,
+pub struct WindowFrame {
+    plate: Plate,
+    sidebar_panel: Vec<AnyElement>,
+    tools: Vec<AnyElement>,
+    panel: AnyElement,
+    inspector: Option<AnyElement>,
+    overlay: Overlay,
+    sidebar: ColumnState,
+    details: ColumnState,
+    on_collapse: Option<OnCollapse>,
 }
 
-impl Moldura {
-    pub fn nova(placa: Placa, painel: impl IntoElement) -> Self {
+impl WindowFrame {
+    pub fn new(plate: Plate, panel: impl IntoElement) -> Self {
         Self {
-            placa,
-            barra: Vec::new(),
-            ferramentas: Vec::new(),
-            painel: painel.into_any_element(),
-            inspetor: None,
-            por_cima: PorCima::Nada,
-            lateral: Coluna::Aberta,
-            detalhes: Coluna::Aberta,
-            ao_recolher: None,
+            plate,
+            sidebar_panel: Vec::new(),
+            tools: Vec::new(),
+            panel: panel.into_any_element(),
+            inspector: None,
+            overlay: Overlay::Nothing,
+            sidebar: ColumnState::Open,
+            details: ColumnState::Open,
+            on_collapse: None,
         }
     }
 
-    pub fn na_barra(mut self, item: impl IntoElement) -> Self {
-        self.barra.push(item.into_any_element());
+    pub fn in_sidebar(mut self, item: impl IntoElement) -> Self {
+        self.sidebar_panel.push(item.into_any_element());
         self
     }
 
-    pub fn ferramenta(mut self, ferramenta: impl IntoElement) -> Self {
-        self.ferramentas.push(ferramenta.into_any_element());
+    pub fn tool(mut self, tool: impl IntoElement) -> Self {
+        self.tools.push(tool.into_any_element());
         self
     }
 
-    pub fn inspetor(mut self, inspetor: impl IntoElement) -> Self {
-        self.inspetor = Some(inspetor.into_any_element());
+    pub fn inspector(mut self, inspector: impl IntoElement) -> Self {
+        self.inspector = Some(inspector.into_any_element());
         self
     }
 
-    pub fn por_cima(mut self, por_cima: PorCima) -> Self {
-        self.por_cima = por_cima;
+    pub fn overlay(mut self, overlay: Overlay) -> Self {
+        self.overlay = overlay;
         self
     }
 
-    pub fn coluna_lateral(mut self, coluna: Coluna) -> Self {
-        self.lateral = coluna;
+    pub fn sidebar_column(mut self, column: ColumnState) -> Self {
+        self.sidebar = column;
         self
     }
 
-    pub fn coluna_do_inspetor(mut self, coluna: Coluna) -> Self {
-        self.detalhes = coluna;
+    pub fn inspector_column(mut self, column: ColumnState) -> Self {
+        self.details = column;
         self
     }
 
-    pub fn ao_recolher(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.ao_recolher = Some(Rc::new(acao));
+    pub fn on_collapse(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_collapse = Some(Rc::new(action));
         self
     }
 }
 
-impl RenderOnce for Moldura {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let quebra = Quebra::da_largura(janela.viewport_size().width);
-        let lateral = (quebra >= Quebra::Media)
-            .then(|| Asa::da("lateral", self.lateral, size::BARRA, janela, cx));
-        let detalhes = (quebra == Quebra::Larga && self.inspetor.is_some())
-            .then(|| Asa::da("detalhes", self.detalhes, size::INSPETOR, janela, cx));
-        let recuo_das_ferramentas = match quebra {
-            Quebra::Estreita => LUGAR_DOS_BOTOES_DA_JANELA,
-            Quebra::Compacta => space::S8,
-            Quebra::Media | Quebra::Larga => {
-                let fechada = lateral.map_or(0.0, |asa| 1.0 - asa.aberta.clamp(0.0, 1.0));
-                space::S8 + (LUGAR_DOS_BOTOES_DA_JANELA - space::S8) * fechada
+impl RenderOnce for WindowFrame {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let sidebar = (breakpoint >= Breakpoint::Medium)
+            .then(|| Wing::of("lateral", self.sidebar, size::SIDEBAR_WIDTH, window, cx));
+        let details = (breakpoint == Breakpoint::Wide && self.inspector.is_some())
+            .then(|| Wing::of("detalhes", self.details, size::INSPECTOR, window, cx));
+        let tools_inset = match breakpoint {
+            Breakpoint::Narrow => WINDOW_BUTTONS_WIDTH,
+            Breakpoint::Compact => space::S8,
+            Breakpoint::Medium | Breakpoint::Wide => {
+                let closed = sidebar.map_or(0.0, |wing| 1.0 - wing.openness.clamp(0.0, 1.0));
+                space::S8 + (WINDOW_BUTTONS_WIDTH - space::S8) * closed
             }
         };
-        let painel = painel(self.ferramentas, self.painel, recuo_das_ferramentas);
-        let inspetor = self.inspetor.map(|conteudo| {
-            let rolagem = alca_de_rolagem("rolagem-do-inspetor".into(), janela, cx);
-            inspetor(conteudo, &rolagem)
+        let panel = panel(self.tools, self.panel, tools_inset);
+        let inspector = self.inspector.map(|content| {
+            let scroll = scroll_handle("rolagem-do-inspetor".into(), window, cx);
+            inspector(content, &scroll)
         });
-        let (no_topo, na_lateral) = match quebra {
-            Quebra::Compacta => (Some(self.placa), None),
-            Quebra::Estreita | Quebra::Media | Quebra::Larga => (None, Some(self.placa)),
+        let (at_top, at_side) = match breakpoint {
+            Breakpoint::Compact => (Some(self.plate), None),
+            Breakpoint::Narrow | Breakpoint::Medium | Breakpoint::Wide => (None, Some(self.plate)),
         };
-        let rolagem = alca_de_rolagem("rolagem-da-barra".into(), janela, cx);
-        let barra = barra(na_lateral, self.barra, &rolagem);
-        let (barra_fixa, barra_solta) = if quebra >= Quebra::Media {
-            (lateral.and_then(|asa| asa.vestir(barra, 0.0)), None)
+        let scroll = scroll_handle("rolagem-da-barra".into(), window, cx);
+        let sidebar_panel = sidebar_panel(at_side, self.sidebar_panel, &scroll);
+        let (fixed_sidebar, floating_sidebar) = if breakpoint >= Breakpoint::Medium {
+            (sidebar.and_then(|wing| wing.wrap(sidebar_panel, 0.0)), None)
         } else {
-            let mostrada = (self.por_cima == PorCima::Barra).then(|| {
-                barra
+            let shown = (self.overlay == Overlay::Sidebar).then(|| {
+                sidebar_panel
                     .p(px(space::S8))
-                    .bg(tinta(cx.tema().chrome.background))
+                    .bg(to_hsla(cx.theme().chrome.background))
             });
-            (None, mostrada)
+            (None, shown)
         };
-        let (inspetor_fixo, inspetor_solto) = if quebra == Quebra::Larga {
-            let vestido = inspetor
-                .zip(detalhes)
-                .and_then(|(inspetor, asa)| asa.vestir(inspetor, space::S8));
-            (vestido, None)
+        let (pinned_inspector, floating_inspector) = if breakpoint == Breakpoint::Wide {
+            let wrapped = inspector
+                .zip(details)
+                .and_then(|(inspector, wing)| wing.wrap(inspector, space::S8));
+            (wrapped, None)
         } else {
             (
                 None,
-                inspetor.filter(|_| self.por_cima == PorCima::Inspetor),
+                inspector.filter(|_| self.overlay == Overlay::Inspector),
             )
         };
-        let soltos = [
-            barra_solta.map(|barra| barra.left_0()),
-            inspetor_solto.map(|inspetor| inspetor.right_0()),
+        let floating = [
+            floating_sidebar.map(|sidebar_panel| sidebar_panel.left_0()),
+            floating_inspector.map(|inspector| inspector.right_0()),
         ]
         .into_iter()
         .flatten()
-        .map(por_cima);
-        let fechar = self
-            .ao_recolher
-            .filter(|_| self.por_cima != PorCima::Nada && quebra != Quebra::Larga);
-        let meio =
+        .map(overlay);
+        let close = self
+            .on_collapse
+            .filter(|_| self.overlay != Overlay::Nothing && breakpoint != Breakpoint::Wide);
+        let middle =
             div()
                 .relative()
                 .flex()
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
-                .ml(px(lateral.map_or(0.0, Asa::invasao)))
-                .mr(px(detalhes.map_or(0.0, Asa::invasao)))
-                .child(painel)
-                .children(fechar.clone().map(|recolher| {
-                    cortina(Camada::Recolhido, move |janela, cx| recolher(janela, cx))
+                .ml(px(sidebar.map_or(0.0, Wing::overlap)))
+                .mr(px(details.map_or(0.0, Wing::overlap)))
+                .child(panel)
+                .children(close.clone().map(|collapse| {
+                    scrim(Layer::Collapsed, move |window, cx| collapse(window, cx))
                 }))
-                .children(soltos);
+                .children(floating);
         div()
             .id("moldura")
             .size_full()
             .relative()
             .flex()
             .p(px(space::S8))
-            .child(Chao::novo(|tema| tema.chrome.background))
-            .on_mouse_down(MouseButton::Left, mover_janela)
-            .when(quebra == Quebra::Compacta, |moldura| {
-                moldura.flex_col().gap(px(space::S8))
+            .child(Backdrop::new(|theme| theme.chrome.background))
+            .on_mouse_down(MouseButton::Left, drag_window)
+            .when(breakpoint == Breakpoint::Compact, |frame| {
+                frame.flex_col().gap(px(space::S8))
             })
-            .when_some(fechar, |moldura, recolher| {
-                moldura.on_action(move |_: &Fechar, janela, cx| recolher(janela, cx))
+            .when_some(close, |frame, collapse| {
+                frame.on_action(move |_: &Close, window, cx| collapse(window, cx))
             })
-            .children(no_topo)
-            .children(barra_fixa)
-            .child(meio)
-            .children(inspetor_fixo)
+            .children(at_top)
+            .children(fixed_sidebar)
+            .child(middle)
+            .children(pinned_inspector)
     }
 }
 
-fn regiao(id: &'static str, papel: Role, nome: &'static str) -> Stateful<Div> {
-    div().id(id).role(papel).aria_label(nome).flex().flex_col()
+fn region(id: &'static str, role: Role, name: &'static str) -> Stateful<Div> {
+    div().id(id).role(role).aria_label(name).flex().flex_col()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Batida {
-    de: f32,
-    deslize: Deslize,
+struct Beat {
+    from: f32,
+    slide: Slide,
 }
 
-struct Recolhimento {
-    coluna: Coluna,
-    batida: Option<Batida>,
+struct Collapse {
+    column: ColumnState,
+    beat: Option<Beat>,
 }
 
-impl Recolhimento {
-    fn aberta(&self, agora: Instant) -> f32 {
-        let fim = self.coluna.fim();
-        self.batida.map_or(fim, |batida| {
-            let andado = batida.deslize.andado(curve::SPRING_SHORT, agora);
-            batida.de + (fim - batida.de) * andado
+impl Collapse {
+    fn openness(&self, now: Instant) -> f32 {
+        let end = self.column.end();
+        self.beat.map_or(end, |beat| {
+            let progress = beat.slide.progress(curve::SPRING_SHORT, now);
+            beat.from + (end - beat.from) * progress
         })
     }
 
-    fn mudar(&mut self, coluna: Coluna, agora: Instant, parado: bool) {
-        if coluna != self.coluna {
-            let de = self.aberta(agora);
-            self.batida = (!parado).then_some(Batida {
-                de,
-                deslize: Deslize::novo(duration::RESPONSE, agora),
+    fn change(&mut self, column: ColumnState, now: Instant, still: bool) {
+        if column != self.column {
+            let from = self.openness(now);
+            self.beat = (!still).then_some(Beat {
+                from,
+                slide: Slide::new(duration::RESPONSE, now),
             });
-            self.coluna = coluna;
+            self.column = column;
         }
-        self.batida = self.batida.filter(|batida| !batida.deslize.acabou(agora));
+        self.beat = self.beat.filter(|beat| !beat.slide.finished(now));
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Asa {
-    aberta: f32,
-    largura: f32,
+struct Wing {
+    openness: f32,
+    width: f32,
 }
 
-impl Asa {
-    fn da(
+impl Wing {
+    fn of(
         id: &'static str,
-        coluna: Coluna,
-        largura: f32,
-        janela: &mut Window,
+        column: ColumnState,
+        width: f32,
+        window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let recolhimento = janela.use_keyed_state(id, cx, |_, _| Recolhimento {
-            coluna,
-            batida: None,
+        let collapse = window.use_keyed_state(id, cx, |_, _| Collapse { column, beat: None });
+        let (now, still) = (now(cx), still(cx));
+        let (openness, moving) = collapse.update(cx, |collapse, _| {
+            collapse.change(column, now, still);
+            (collapse.openness(now), collapse.beat.is_some())
         });
-        let (agora, parado) = (agora(cx), parado(cx));
-        let (aberta, andando) = recolhimento.update(cx, |recolhimento, _| {
-            recolhimento.mudar(coluna, agora, parado);
-            (recolhimento.aberta(agora), recolhimento.batida.is_some())
-        });
-        if andando {
-            no_proximo_quadro(janela);
+        if moving {
+            on_next_frame(window);
         }
-        Self { aberta, largura }
+        Self { openness, width }
     }
 
-    fn lugar(self) -> f32 {
-        self.aberta * (self.largura + space::S8)
+    fn footprint(self) -> f32 {
+        self.openness * (self.width + space::S8)
     }
 
-    fn invasao(self) -> f32 {
-        self.lugar().min(0.0)
+    fn overlap(self) -> f32 {
+        self.footprint().min(0.0)
     }
 
-    fn vestir(self, coluna: Stateful<Div>, recuo: f32) -> Option<Div> {
-        (self.aberta != 0.0).then(|| {
+    fn wrap(self, column: Stateful<Div>, indent: f32) -> Option<Div> {
+        (self.openness != 0.0).then(|| {
             div()
                 .flex_none()
                 .h_full()
-                .w(px(self.lugar().max(0.0)))
-                .child(coluna.h_full().ml(px(recuo)).w(px(self.largura)))
+                .w(px(self.footprint().max(0.0)))
+                .child(column.h_full().ml(px(indent)).w(px(self.width)))
         })
     }
 }
 
-fn barra(placa: Option<Placa>, itens: Vec<AnyElement>, rolagem: &ScrollHandle) -> Stateful<Div> {
-    regiao("barra", Role::Navigation, "Barra lateral")
+fn sidebar_panel(
+    plate: Option<Plate>,
+    items: Vec<AnyElement>,
+    scroll: &ScrollHandle,
+) -> Stateful<Div> {
+    region("barra", Role::Navigation, "Barra lateral")
         .flex_none()
         .rounded(px(radius::PANEL))
-        .children(placa)
+        .children(plate)
         .child(
             div()
                 .relative()
@@ -429,114 +430,114 @@ fn barra(placa: Option<Placa>, itens: Vec<AnyElement>, rolagem: &ScrollHandle) -
                 .child(
                     div()
                         .id("itens")
-                        .track_scroll(rolagem)
+                        .track_scroll(scroll)
                         .flex()
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        .w(px(size::BARRA))
+                        .w(px(size::SIDEBAR_WIDTH))
                         .gap(px(space::S2))
                         .py(px(space::S8))
                         .overflow_y_scroll()
-                        .children(itens),
+                        .children(items),
                 )
-                .child(BarraDeRolagem::da_alca("rolagem", rolagem)),
+                .child(ScrollBar::from_handle("rolagem", scroll)),
         )
 }
 
-fn painel(ferramentas: Vec<AnyElement>, conteudo: AnyElement, recuo: f32) -> Stateful<Div> {
-    let ferramentas = regiao("ferramentas", Role::Toolbar, "Ferramentas")
+fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<Div> {
+    let tools = region("ferramentas", Role::Toolbar, "Ferramentas")
         .flex_none()
         .flex_row()
         .items_center()
         .gap(px(space::S8))
-        .h(px(size::FAIXA))
-        .pl(px(recuo))
+        .h(px(size::STRIP_HEIGHT))
+        .pl(px(indent))
         .pr(px(space::S8))
-        .on_mouse_down(MouseButton::Left, mover_janela)
-        .children(ferramentas);
-    regiao("painel", Role::Main, "Conteúdo")
+        .on_mouse_down(MouseButton::Left, drag_window)
+        .children(tools);
+    region("painel", Role::Main, "Conteúdo")
         .occlude()
         .flex_1()
         .min_w_0()
         .min_h_0()
         .relative()
-        .child(Chao::novo(|tema| tema.background.panel).raio(radius::PANEL))
-        .child(ferramentas)
-        .child(div().relative().flex_1().min_h_0().child(conteudo))
+        .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+        .child(tools)
+        .child(div().relative().flex_1().min_h_0().child(content))
 }
 
-fn inspetor(conteudo: AnyElement, rolagem: &ScrollHandle) -> Stateful<Div> {
-    regiao("inspetor", Role::Complementary, "Inspetor")
+fn inspector(content: AnyElement, scroll: &ScrollHandle) -> Stateful<Div> {
+    region("inspetor", Role::Complementary, "Inspetor")
         .flex_none()
-        .w(px(size::INSPETOR))
+        .w(px(size::INSPECTOR))
         .p(px(space::S16))
         .relative()
-        .child(Chao::novo(|tema| tema.background.panel).raio(radius::PANEL))
+        .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
         .child(
             div()
                 .id("detalhes")
-                .track_scroll(rolagem)
+                .track_scroll(scroll)
                 .relative()
                 .size_full()
                 .overflow_y_scroll()
-                .child(conteudo),
+                .child(content),
         )
-        .child(BarraDeRolagem::da_alca("rolagem", rolagem))
+        .child(ScrollBar::from_handle("rolagem", scroll))
 }
 
-fn por_cima(coluna: Stateful<Div>) -> impl IntoElement {
+fn overlay(column: Stateful<Div>) -> impl IntoElement {
     deferred(
-        coluna
+        column
             .absolute()
             .top_0()
             .bottom_0()
             .occlude()
-            .shadow(size::flutua()),
+            .shadow(size::float_shadows()),
     )
-    .with_priority(Camada::Recolhido as usize)
+    .with_priority(Layer::Collapsed as usize)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn a_borda_passa_um_pouco_do_ponto_e_volta() {
-        let inicio = Instant::now();
-        let mut lateral = Recolhimento {
-            coluna: Coluna::Aberta,
-            batida: None,
+    fn the_border_overshoots_a_little_and_comes_back() {
+        let start = Instant::now();
+        let mut sidebar = Collapse {
+            column: ColumnState::Open,
+            beat: None,
         };
-        lateral.mudar(Coluna::Recolhida, inicio, false);
-        let em = |ms| {
-            let aberta = lateral.aberta(inicio + std::time::Duration::from_millis(ms));
-            Asa {
-                aberta,
-                largura: size::BARRA,
+        sidebar.change(ColumnState::Collapsed, start, false);
+        let at = |ms| {
+            let openness = sidebar.openness(start + std::time::Duration::from_millis(ms));
+            Wing {
+                openness,
+                width: size::SIDEBAR_WIDTH,
             }
-            .lugar()
+            .footprint()
         };
-        assert_eq!((em(0), em(333)), (192.0, 0.0));
-        let menor = (0..=33).map(|passo| em(passo * 10)).fold(0.0, f32::min);
-        assert!(menor < -1.0 && menor > -space::S8, "{menor}");
+        assert_eq!((at(0), at(333)), (192.0, 0.0));
+        let smallest = (0..=33).map(|step| at(step * 10)).fold(0.0, f32::min);
+        assert!(smallest < -1.0 && smallest > -space::S8, "{smallest}");
     }
 
     #[test]
-    fn cada_faixa_de_largura_tem_a_sua_quebra() {
-        let quebras = [344.0, 559.0, 560.0, 799.0, 800.0, 1119.0, 1120.0, 1440.0]
-            .map(|largura| Quebra::da_largura(px(largura)));
+    fn each_width_range_has_its_breakpoint() {
+        let boundary_widths = [344.0, 559.0, 560.0, 799.0, 800.0, 1119.0, 1120.0, 1440.0]
+            .map(|width| Breakpoint::from_width(px(width)));
         assert_eq!(
-            quebras,
+            boundary_widths,
             [
-                Quebra::Compacta,
-                Quebra::Compacta,
-                Quebra::Estreita,
-                Quebra::Estreita,
-                Quebra::Media,
-                Quebra::Media,
-                Quebra::Larga,
-                Quebra::Larga,
+                Breakpoint::Compact,
+                Breakpoint::Compact,
+                Breakpoint::Narrow,
+                Breakpoint::Narrow,
+                Breakpoint::Medium,
+                Breakpoint::Medium,
+                Breakpoint::Wide,
+                Breakpoint::Wide,
             ]
         );
     }

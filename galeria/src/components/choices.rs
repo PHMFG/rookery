@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, IntoElement, Render, SharedString, Window};
 use rookery_ui::{
-    Botao, BotaoDeIcone, Chave, Deslizante, Destaque, Estado, Icone, Interruptor, LinhaDeAjuste,
-    MarcaDeSelecao, Marcacao, Medidor, Segmentado, Tamanho,
+    Button, ButtonSize, CheckState, Checkbox, Emphasis, Icon, IconButton, Meter, SegmentedControl,
+    SettingRow, Slider, State, Switch, SwitchState,
 };
 
 use super::{MOTIVO, com_largura, grupo, linha};
@@ -10,9 +10,9 @@ pub(super) struct Escolhas {
     vista: usize,
     tamanho: f32,
     nota: u8,
-    chave: Chave,
-    marcacao: Marcacao,
-    favorito: Estado,
+    chave: SwitchState,
+    marcacao: CheckState,
+    favorito: State,
 }
 
 impl Escolhas {
@@ -21,34 +21,34 @@ impl Escolhas {
             vista: 0,
             tamanho: 180.0,
             nota: 3,
-            chave: Chave::Ligada,
-            marcacao: Marcacao::Parcial,
-            favorito: Estado::Ativo,
+            chave: SwitchState::On,
+            marcacao: CheckState::Partial,
+            favorito: State::Active,
         }
     }
 
     fn botoes() -> Vec<AnyElement> {
         let destaques = [
-            ("primario", "Importar", Destaque::Primario),
-            ("secundario", "Exportar", Destaque::Secundario),
-            ("fantasma", "Cancelar", Destaque::Fantasma),
+            ("primario", "Importar", Emphasis::Primary),
+            ("secundario", "Exportar", Emphasis::Secondary),
+            ("fantasma", "Cancelar", Emphasis::Ghost),
         ];
         let mut botoes: Vec<AnyElement> = destaques
             .into_iter()
-            .map(|(id, rotulo, destaque)| Botao::novo(id, rotulo).destaque(destaque))
+            .map(|(id, rotulo, destaque)| Button::new(id, rotulo).emphasis(destaque))
             .map(IntoElement::into_any_element)
             .collect();
         botoes.push(
-            Botao::novo("grande", "Nova pasta")
-                .destaque(Destaque::Primario)
-                .tamanho(Tamanho::Grande)
-                .icone(Icone::Mais)
+            Button::new("grande", "Nova pasta")
+                .emphasis(Emphasis::Primary)
+                .size(ButtonSize::Large)
+                .icon(Icon::Plus)
                 .into_any_element(),
         );
         botoes.push(
-            Botao::novo("parado", "Apagar")
-                .icone(Icone::Lixeira)
-                .desativado(MOTIVO)
+            Button::new("parado", "Apagar")
+                .icon(Icon::Trash)
+                .disabled(MOTIVO)
                 .into_any_element(),
         );
         botoes
@@ -57,55 +57,56 @@ impl Escolhas {
     fn botoes_de_icone(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let favorito = self.favorito;
         vec![
-            BotaoDeIcone::novo("ajustes", Icone::Ajustes, "Ajustes")
-                .atalho("⌘,")
+            IconButton::new("ajustes", Icon::Sliders, "Ajustes")
+                .shortcut("⌘,")
                 .into_any_element(),
-            BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
-                .estado(favorito)
-                .ao_clicar(cx.listener(|escolhas, _, _, cx| {
-                    escolhas.favorito = Estado::from(escolhas.favorito == Estado::Comum);
+            IconButton::new("favorito", Icon::Star, "Favorito")
+                .state(favorito)
+                .on_click(cx.listener(|escolhas, _, _, cx| {
+                    escolhas.favorito = State::from(escolhas.favorito == State::Normal);
                     cx.notify();
                 }))
                 .into_any_element(),
-            BotaoDeIcone::novo("lixeira", Icone::Lixeira, "Apagar")
-                .desativado(MOTIVO)
+            IconButton::new("lixeira", Icon::Trash, "Apagar")
+                .disabled(MOTIVO)
                 .into_any_element(),
         ]
     }
 
     fn chaves(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
-            Interruptor::novo("interruptor", "Som", self.chave)
-                .ao_trocar(cx.processor(Self::trocar_chave))
+            Switch::new("interruptor", "Som", self.chave)
+                .on_toggle(cx.processor(Self::trocar_chave))
                 .into_any_element(),
-            Interruptor::novo("outro", "Avisos", self.chave.outra())
-                .ao_trocar(cx.processor(|escolhas, nova: Chave, janela, cx| {
-                    escolhas.trocar_chave(nova.outra(), janela, cx);
+            Switch::new("outro", "Avisos", self.chave.toggled())
+                .on_toggle(cx.processor(|escolhas, nova: SwitchState, janela, cx| {
+                    escolhas.trocar_chave(nova.toggled(), janela, cx);
                 }))
                 .into_any_element(),
-            Interruptor::novo("parado", "Rede", Chave::Desligada)
-                .desativado(MOTIVO)
+            Switch::new("parado", "Rede", SwitchState::Off)
+                .disabled(MOTIVO)
                 .into_any_element(),
         ]
     }
 
-    fn trocar_chave(&mut self, nova: Chave, _janela: &mut Window, cx: &mut Context<Self>) {
+    fn trocar_chave(&mut self, nova: SwitchState, _janela: &mut Window, cx: &mut Context<Self>) {
         self.chave = nova;
         cx.notify();
     }
 
     fn marcas(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut marcas: Vec<AnyElement> = [Marcacao::Vazia, Marcacao::Parcial, Marcacao::Marcada]
-            .into_iter()
-            .enumerate()
-            .map(|(indice, marcacao)| {
-                let nome = SharedString::from(format!("{marcacao:?}"));
-                MarcaDeSelecao::nova(("marca", indice), nome, marcacao).into_any_element()
-            })
-            .collect();
+        let mut marcas: Vec<AnyElement> =
+            [CheckState::Empty, CheckState::Partial, CheckState::Checked]
+                .into_iter()
+                .enumerate()
+                .map(|(indice, marcacao)| {
+                    let nome = SharedString::from(format!("{marcacao:?}"));
+                    Checkbox::new(("marca", indice), nome, marcacao).into_any_element()
+                })
+                .collect();
         marcas.push(
-            MarcaDeSelecao::nova("viva", "Clique para mudar", self.marcacao)
-                .ao_marcar(cx.processor(|escolhas, nova, _, cx| {
+            Checkbox::new("viva", "Clique para mudar", self.marcacao)
+                .on_toggle(cx.processor(|escolhas, nova, _, cx| {
                     escolhas.marcacao = nova;
                     cx.notify();
                 }))
@@ -114,16 +115,16 @@ impl Escolhas {
         marcas
     }
 
-    fn deslizante(&self, cx: &mut Context<Self>) -> Deslizante {
-        Deslizante::novo(
+    fn deslizante(&self, cx: &mut Context<Self>) -> Slider {
+        Slider::new(
             "tamanho",
             "Tamanho das miniaturas",
             self.tamanho,
             120.0..=320.0,
         )
-        .passo(10.0)
-        .dizer(|pontos| format!("{pontos:.0} pontos"))
-        .ao_mudar(cx.processor(|escolhas, novo, _, cx| {
+        .step(10.0)
+        .describe(|pontos| format!("{pontos:.0} pontos"))
+        .on_change(cx.processor(|escolhas, novo, _, cx| {
             escolhas.tamanho = novo;
             cx.notify();
         }))
@@ -131,22 +132,22 @@ impl Escolhas {
 
     fn medidores(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
-            Medidor::novo("nota", "Nota", self.nota)
-                .ao_mudar(cx.processor(|escolhas, nova, _, cx| {
+            Meter::new("nota", "Nota", self.nota)
+                .on_change(cx.processor(|escolhas, nova, _, cx| {
                     escolhas.nota = nova;
                     cx.notify();
                 }))
                 .into_any_element(),
-            Medidor::novo("semelhanca", "Semelhança", 4).into_any_element(),
+            Meter::new("semelhanca", "Semelhança", 4).into_any_element(),
         ]
     }
 
     fn segmentado(&self, cx: &mut Context<Self>) -> AnyElement {
-        Segmentado::novo("vista", "Vista", self.vista)
-            .opcao_com_icone(Icone::Mosaico, "Mosaico")
-            .opcao_com_icone(Icone::Grade, "Grade")
-            .opcao_com_icone(Icone::Lista, "Lista")
-            .ao_escolher(cx.processor(|escolhas, nova, _, cx| {
+        SegmentedControl::new("vista", "Vista", self.vista)
+            .option_with_icon(Icon::Mosaic, "Mosaico")
+            .option_with_icon(Icon::Grid, "Grade")
+            .option_with_icon(Icon::List, "Lista")
+            .on_choose(cx.processor(|escolhas, nova, _, cx| {
                 escolhas.vista = nova;
                 cx.notify();
             }))
@@ -156,9 +157,9 @@ impl Escolhas {
 
 impl Render for Escolhas {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ajuste = LinhaDeAjuste::nova("ajuste", "Som ao importar", self.chave)
-            .ajuda("Toca quando termina.")
-            .ao_trocar(cx.processor(Self::trocar_chave));
+        let ajuste = SettingRow::new("ajuste", "Som ao importar", self.chave)
+            .help("Toca quando termina.")
+            .on_toggle(cx.processor(Self::trocar_chave));
         grupo(vec![
             linha("Botão", Self::botoes()),
             linha("Botão de ícone", self.botoes_de_icone(cx)),

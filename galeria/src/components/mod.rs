@@ -10,7 +10,7 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use rookery_tokens::{space, text};
-use rookery_ui::{Avisos, Texto};
+use rookery_ui::{Label, Notices};
 
 pub(crate) use window_frame::Exemplo;
 
@@ -50,7 +50,7 @@ pub(crate) struct Pecas {
     escrita: Entity<Escrita>,
     navegacao: Entity<Navegacao>,
     flutuantes: Entity<Flutuantes>,
-    avisos: Entity<Avisos>,
+    avisos: Entity<Notices>,
 }
 
 impl Pecas {
@@ -59,7 +59,7 @@ impl Pecas {
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let avisos = cx.new(Avisos::novos);
+        let avisos = cx.new(Notices::new);
         Self {
             assuntos,
             escolhas: cx.new(|_| Escolhas::novas()),
@@ -115,7 +115,7 @@ fn linha(nome: impl Into<SharedString>, exemplos: Vec<AnyElement>) -> AnyElement
             div()
                 .flex_none()
                 .w(px(LARGURA_DO_NOME))
-                .child(Texto::novo(nome.clone(), text::LABEL_MEDIUM).id(nome)),
+                .child(Label::new(nome.clone(), text::LABEL_MEDIUM).id(nome)),
         )
         .child(
             div()

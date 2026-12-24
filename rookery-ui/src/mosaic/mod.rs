@@ -23,782 +23,788 @@ use gpui::{
 };
 use rookery_tokens::{Color, curve, space};
 
-pub use arrangement::{Legenda, Vista};
-pub use columns::ColunaDaLista;
+pub use arrangement::{Captions, ViewMode};
+pub use columns::ListColumn;
 
-use crate::appearance::ComTema;
-use crate::control::foco_visivel;
-use crate::editor::EscolherTudo;
-use crate::image::{self, Miniatura};
-use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
-use crate::motion::playback::Marcha;
-use crate::placeholder_card::GradeEmEspera;
-use crate::preview::Foto;
-use crate::scroll_bar::{BarraDeRolagem, Rolagem};
-use crate::selection::{Escolha, Selecao};
-use crate::tile_layout::Lugar;
+use crate::appearance::ThemeExt;
+use crate::control::focus_visible;
+use crate::editor::SelectAll;
+use crate::image::{self, Thumbnail};
+use crate::motion::clock::{now, on_beat, on_next_frame, still};
+use crate::motion::playback::Timeline;
+use crate::placeholder_card::PlaceholderGrid;
+use crate::preview::Photo;
+use crate::scroll_bar::{ScrollBar, ScrollMetrics};
+use crate::selection::{Choice, Selection};
+use crate::tile_layout::TileRect;
 
-use actions::{Acoes, DonoDaAcao, camada_de_acoes, so_o_selo};
-use announcements::{Falados, falar, ouvir_cliques};
-use arrangement::{Arranjo, MARGEM, Olhar, Posto};
-use columns::cabecalho;
-use gestures::{Apertado, ouvir_laco};
-use marquee::Laco;
-use motions::{Chegadas, Despedida, Mudanca};
+use actions::{ActionOwner, Actions, actions_layer, badge_only};
+use announcements::{AnnouncedList, announce, listen_for_clicks};
+use arrangement::{Arrangement, MARGIN, Slot, Viewport};
+use columns::header;
+use gestures::{Pressed, listen_for_marquee};
+use marquee::Marquee;
+use motions::{Arrivals, Leaving, Transition};
 use painting::{
-    Dizeres, Marca, Pintura, escrever, formato, pintar_item, pintar_laco, riscar_embaixo,
+    ItemPainting, SelectionMark, Wording, format, paint_item, paint_marquee, underline_row, write,
 };
-use preload::Preparo;
-use transitions::Sobras;
+use preload::Preload;
+use transitions::Leftovers;
 
-const CONTEXTO: &str = "Mosaico";
-const COLUNA_INICIAL: f32 = 180.0;
-const COLUNA_MINIMA: f32 = 120.0;
-const COLUNA_MAXIMA: f32 = 320.0;
-const ABERTURAS_POR_VEZ: usize = 3;
+const CONTEXT: &str = "Mosaic";
+const INITIAL_COLUMN: f32 = 180.0;
+const MIN_COLUMN: f32 = 120.0;
+const MAX_COLUMN: f32 = 320.0;
+const OPENS_PER_BATCH: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Quadro {
-    pub largura: f32,
-    pub altura: f32,
-    pub cor: Color,
+pub struct Tile {
+    pub width: f32,
+    pub height: f32,
+    pub color: Color,
 }
 
-pub trait Acervo: Send + Sync + 'static {
+pub trait TileSource: Send + Sync + 'static {
     fn total(&self) -> usize;
-    fn quadro(&self, indice: usize) -> Quadro;
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>>;
+    fn tile(&self, index: usize) -> Tile;
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>>;
 
-    fn nome(&self, indice: usize) -> String {
-        format!("Item {}", indice + 1)
+    fn name(&self, index: usize) -> String {
+        format!("Item {}", index + 1)
     }
 
-    fn formato(&self, _indice: usize) -> String {
+    fn format(&self, _index: usize) -> String {
         String::new()
     }
 
-    fn selo(&self, _indice: usize) -> Option<String> {
+    fn badge(&self, _index: usize) -> Option<String> {
         None
     }
 
-    fn dado(&self, _indice: usize, _coluna: usize) -> String {
+    fn data(&self, _index: usize, _column: usize) -> String {
         String::new()
     }
 }
 
-pub(crate) fn ligar(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("cmd-a", EscolherTudo, Some(CONTEXTO))]);
+pub(crate) fn register(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT))]);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EventoDoMosaico {
-    MudouSelecao,
-    Abriu(usize),
-    PediuPrevia(usize),
-    PediuMenu(Point<Pixels>),
+pub enum MosaicEvent {
+    SelectionChanged,
+    Opened(usize),
+    PreviewRequested(usize),
+    MenuRequested(Point<Pixels>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ItensArrastados(pub Selecao);
+pub struct DraggedItems(pub Selection);
 
-type Caminhos = Rc<dyn Fn(&Selecao, &mut App) -> Vec<PathBuf>>;
+type Paths = Rc<dyn Fn(&Selection, &mut App) -> Vec<PathBuf>>;
 
-enum Imagem {
-    Abrindo { _tarefa: Task<()> },
-    Pronta(Miniatura),
-    Ausente,
+enum ImageState {
+    Opening { _task: Task<()> },
+    Ready(Thumbnail),
+    Missing,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Contagem {
-    pub visiveis: usize,
-    pub visiveis_prontas: usize,
-    pub na_memoria: usize,
+pub struct TileCount {
+    pub visible: usize,
+    pub visible_ready: usize,
+    pub in_memory: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Visto {
-    indice: usize,
-    foto: Bounds<Pixels>,
+struct Seen {
+    index: usize,
+    photo: Bounds<Pixels>,
     item: Bounds<Pixels>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Ancora {
-    indice: usize,
-    andado: f64,
+struct Anchor {
+    index: usize,
+    progress: f64,
 }
 
-struct Tela {
-    pinturas: Vec<Pintura>,
-    laco: Option<Bounds<Pixels>>,
+struct PaintFrame {
+    paintings: Vec<ItemPainting>,
+    marquee: Option<Bounds<Pixels>>,
 }
 
-pub struct Mosaico {
-    acervo: Arc<dyn Acervo>,
-    lista: usize,
-    arranjo: Option<Arranjo>,
-    vista: Vista,
-    legenda: Legenda,
-    colunas: Vec<ColunaDaLista>,
-    ancora: Option<Ancora>,
-    imagens: HashMap<usize, Imagem>,
-    sobras: Option<Sobras>,
-    a_soltar: Vec<Miniatura>,
-    vistos: Vec<Visto>,
-    chegadas: Chegadas,
-    preparo: Preparo,
-    repouso: Task<()>,
-    pousos: HashMap<usize, Marcha>,
-    mudanca: Option<Mudanca>,
-    despedida: Option<Despedida>,
-    laco: Option<Laco>,
-    espera: Option<SharedString>,
-    fila: VecDeque<usize>,
-    coluna_minima: f32,
-    canto: Point<Pixels>,
+pub struct Mosaic {
+    source: Arc<dyn TileSource>,
+    generation: usize,
+    arrangement: Option<Arrangement>,
+    view: ViewMode,
+    caption: Captions,
+    columns: Vec<ListColumn>,
+    anchor: Option<Anchor>,
+    images: HashMap<usize, ImageState>,
+    leftovers: Option<Leftovers>,
+    to_release: Vec<Thumbnail>,
+    seen: Vec<Seen>,
+    arrivals: Arrivals,
+    preload: Preload,
+    rest: Task<()>,
+    landings: HashMap<usize, Timeline>,
+    transition: Option<Transition>,
+    leaving: Option<Leaving>,
+    marquee: Option<Marquee>,
+    wait: Option<SharedString>,
+    queue: VecDeque<usize>,
+    min_column: f32,
+    corner: Point<Pixels>,
     area: Bounds<Pixels>,
-    altura_da_janela: f64,
-    rolagem: f64,
-    contagem: Contagem,
-    primeiro_visivel: Option<usize>,
-    escolha: Escolha,
-    apertado: Option<Apertado>,
-    caminhos: Option<Caminhos>,
-    acoes: Option<Acoes>,
+    window_height: f64,
+    scroll_offset: f64,
+    count: TileCount,
+    first_visible: Option<usize>,
+    choice: Choice,
+    pressed: Option<Pressed>,
+    paths: Option<Paths>,
+    actions: Option<Actions>,
     mouse: Option<Point<Pixels>>,
-    em_destaque: Option<usize>,
-    foco: FocusHandle,
-    foco_das_acoes: FocusHandle,
-    foco_da_acao: Option<FocusHandle>,
-    em_acao: bool,
-    primeiro_clique: Option<DonoDaAcao>,
+    highlighted: Option<usize>,
+    focus: FocusHandle,
+    action_bar_focus: FocusHandle,
+    action_focus: Option<FocusHandle>,
+    acting: bool,
+    first_click: Option<ActionOwner>,
 }
 
-impl EventEmitter<EventoDoMosaico> for Mosaico {}
+impl EventEmitter<MosaicEvent> for Mosaic {}
 
-impl Focusable for Mosaico {
+impl Focusable for Mosaic {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl Mosaico {
-    pub fn novo(acervo: Arc<dyn Acervo>, cx: &mut Context<Self>) -> Self {
+impl Mosaic {
+    pub fn new(source: Arc<dyn TileSource>, cx: &mut Context<Self>) -> Self {
         Self {
-            acervo,
-            lista: 0,
-            arranjo: None,
-            vista: Vista::default(),
-            legenda: Legenda::default(),
-            colunas: Vec::new(),
-            ancora: None,
-            imagens: HashMap::new(),
-            sobras: None,
-            a_soltar: Vec::new(),
-            vistos: Vec::new(),
-            chegadas: Chegadas::default(),
-            preparo: Preparo::default(),
-            repouso: Task::ready(()),
-            pousos: HashMap::new(),
-            mudanca: None,
-            despedida: None,
-            laco: None,
-            espera: None,
-            fila: VecDeque::new(),
-            coluna_minima: COLUNA_INICIAL,
-            canto: Point::default(),
+            source,
+            generation: 0,
+            arrangement: None,
+            view: ViewMode::default(),
+            caption: Captions::default(),
+            columns: Vec::new(),
+            anchor: None,
+            images: HashMap::new(),
+            leftovers: None,
+            to_release: Vec::new(),
+            seen: Vec::new(),
+            arrivals: Arrivals::default(),
+            preload: Preload::default(),
+            rest: Task::ready(()),
+            landings: HashMap::new(),
+            transition: None,
+            leaving: None,
+            marquee: None,
+            wait: None,
+            queue: VecDeque::new(),
+            min_column: INITIAL_COLUMN,
+            corner: Point::default(),
             area: Bounds::default(),
-            altura_da_janela: 0.0,
-            rolagem: 0.0,
-            contagem: Contagem::default(),
-            primeiro_visivel: None,
-            escolha: Escolha::default(),
-            apertado: None,
-            caminhos: None,
-            acoes: None,
+            window_height: 0.0,
+            scroll_offset: 0.0,
+            count: TileCount::default(),
+            first_visible: None,
+            choice: Choice::default(),
+            pressed: None,
+            paths: None,
+            actions: None,
             mouse: None,
-            em_destaque: None,
-            foco: cx.focus_handle().tab_stop(true),
-            foco_das_acoes: cx.focus_handle(),
-            foco_da_acao: None,
-            em_acao: false,
-            primeiro_clique: None,
+            highlighted: None,
+            focus: cx.focus_handle().tab_stop(true),
+            action_bar_focus: cx.focus_handle(),
+            action_focus: None,
+            acting: false,
+            first_click: None,
         }
     }
 
-    pub fn arrastar_arquivos(
+    pub fn drag_files(
         mut self,
-        caminhos: impl Fn(&Selecao, &mut App) -> Vec<PathBuf> + 'static,
+        paths: impl Fn(&Selection, &mut App) -> Vec<PathBuf> + 'static,
     ) -> Self {
-        self.caminhos = Some(Rc::new(caminhos));
+        self.paths = Some(Rc::new(paths));
         self
     }
 
-    pub fn trocar_coluna(&mut self, minima: f32, cx: &mut Context<Self>) {
-        self.coluna_minima = minima.clamp(COLUNA_MINIMA, COLUNA_MAXIMA);
-        self.refazer(cx);
+    pub fn set_column_width(&mut self, min_width: f32, cx: &mut Context<Self>) {
+        self.min_column = min_width.clamp(MIN_COLUMN, MAX_COLUMN);
+        self.redo(cx);
     }
 
-    pub fn coluna(&self) -> f32 {
-        self.coluna_minima
+    pub fn column_width(&self) -> f32 {
+        self.min_column
     }
 
-    fn refazer(&mut self, cx: &mut Context<Self>) {
-        self.ancorar();
-        self.arranjo = None;
+    fn redo(&mut self, cx: &mut Context<Self>) {
+        self.set_anchor();
+        self.arrangement = None;
         cx.notify();
     }
 
-    fn ancorar(&mut self) {
-        if self.ancora.is_some() || self.rolagem <= 0.0 {
+    fn set_anchor(&mut self) {
+        if self.anchor.is_some() || self.scroll_offset <= 0.0 {
             return;
         }
-        let lugar = self
-            .primeiro_visivel
-            .zip(self.arranjo.as_ref())
-            .and_then(|(indice, arranjo)| arranjo.disposicao.lugar_do(indice));
-        self.ancora = lugar.map(|lugar| Ancora {
-            indice: lugar.indice,
-            andado: (self.rolagem - lugar.topo) / f64::from(lugar.altura),
+        let place = self
+            .first_visible
+            .zip(self.arrangement.as_ref())
+            .and_then(|(index, arrangement)| arrangement.layout.rect_of(index));
+        self.anchor = place.map(|place| Anchor {
+            index: place.index,
+            progress: (self.scroll_offset - place.top) / f64::from(place.height),
         });
     }
 
-    pub fn vista(&self) -> Vista {
-        self.vista
+    pub fn view(&self) -> ViewMode {
+        self.view
     }
 
-    pub fn trocar_vista(&mut self, vista: Vista, cx: &mut Context<Self>) {
-        if vista != self.vista {
-            self.vista = vista;
-            self.ancorar();
-            self.formar(Rc::new(Some), Duration::ZERO, cx);
-            self.refazer(cx);
+    pub fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
+        if view != self.view {
+            self.view = view;
+            self.set_anchor();
+            self.form(Rc::new(Some), Duration::ZERO, cx);
+            self.redo(cx);
         }
     }
 
-    pub fn mostrar_legendas(&mut self, legenda: Legenda, cx: &mut Context<Self>) {
-        if legenda != self.legenda {
-            self.legenda = legenda;
-            self.refazer(cx);
+    pub fn show_captions(&mut self, caption: Captions, cx: &mut Context<Self>) {
+        if caption != self.caption {
+            self.caption = caption;
+            self.redo(cx);
         }
     }
 
-    pub fn esperar(&mut self, frase: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.espera = Some(frase.into());
+    pub fn show_waiting(&mut self, phrase: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.wait = Some(phrase.into());
         cx.notify();
     }
 
-    pub fn selecao(&self) -> &Selecao {
-        self.escolha.selecao()
+    pub fn selection(&self) -> &Selection {
+        self.choice.selection()
     }
 
-    pub fn trocar_selecao(&mut self, selecao: Selecao, cx: &mut Context<Self>) {
-        self.escolher(cx, |escolha| escolha.trocar(selecao));
+    pub fn set_selection(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        self.select(cx, |choice| choice.replace(selection));
     }
 
-    pub fn revelar(&mut self, indice: usize, cx: &mut Context<Self>) {
-        let Some(arranjo) = &self.arranjo else {
+    pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(arrangement) = &self.arrangement else {
             return;
         };
-        if let Some(lugar) = arranjo.disposicao.lugar_do(indice) {
-            let fim = lugar.topo + f64::from(lugar.altura) + 2.0 * MARGEM;
-            let nova = self
-                .rolagem
-                .max(fim - self.altura_da_janela)
-                .min(lugar.topo);
-            self.rolar_ate(nova, cx);
+        if let Some(place) = arrangement.layout.rect_of(index) {
+            let end = place.top + f64::from(place.height) + 2.0 * MARGIN;
+            let new = self
+                .scroll_offset
+                .max(end - self.window_height)
+                .min(place.top);
+            self.scroll_to(new, cx);
         }
     }
 
-    fn escolher(&mut self, cx: &mut Context<Self>, mudar: impl FnOnce(&mut Escolha)) {
-        let antes = self.escolha.selecao().clone();
-        mudar(&mut self.escolha);
-        if *self.escolha.selecao() != antes {
-            let escolha = &self.escolha;
-            self.pousos
-                .retain(|indice, _| escolha.selecao().contem(*indice));
-            cx.emit(EventoDoMosaico::MudouSelecao);
+    fn select(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Choice)) {
+        let before = self.choice.selection().clone();
+        change(&mut self.choice);
+        if *self.choice.selection() != before {
+            let choice = &self.choice;
+            self.landings
+                .retain(|index, _| choice.selection().contains(*index));
+            cx.emit(MosaicEvent::SelectionChanged);
         }
         cx.notify();
     }
 
-    fn em_foco(&self) -> Option<usize> {
-        self.escolha.em_foco().or(self.primeiro_visivel)
+    fn focused(&self) -> Option<usize> {
+        self.choice.focused().or(self.first_visible)
     }
 
-    fn pronta(&self, indice: usize) -> Option<Miniatura> {
-        match self.imagens.get(&indice) {
-            Some(Imagem::Pronta(imagem)) => Some(imagem.clone()),
-            Some(Imagem::Abrindo { .. } | Imagem::Ausente) | None => None,
+    fn ready(&self, index: usize) -> Option<Thumbnail> {
+        match self.images.get(&index) {
+            Some(ImageState::Ready(image)) => Some(image.clone()),
+            Some(ImageState::Opening { .. } | ImageState::Missing) | None => None,
         }
     }
 
-    pub fn foto(&self, indice: usize) -> Option<Foto> {
-        let visto = self.vistos.iter().find(|visto| visto.indice == indice)?;
-        let quadro = self.acervo.quadro(indice);
-        let foto = Foto::nova(
-            self.acervo.nome(indice),
-            quadro.cor,
-            visto.foto,
-            quadro.altura / quadro.largura,
+    pub fn photo(&self, index: usize) -> Option<Photo> {
+        let seen_item = self
+            .seen
+            .iter()
+            .find(|seen_item| seen_item.index == index)?;
+        let tile = self.source.tile(index);
+        let photo = Photo::new(
+            self.source.name(index),
+            tile.color,
+            seen_item.photo,
+            tile.height / tile.width,
         );
-        Some(match self.pronta(indice) {
-            Some(imagem) => foto.com_miniatura(imagem),
-            None => foto,
+        Some(match self.ready(index) {
+            Some(image) => photo.with_thumbnail(image),
+            None => photo,
         })
     }
 
-    pub fn contagem(&self) -> Contagem {
-        self.contagem
+    pub fn count(&self) -> TileCount {
+        self.count
     }
 
-    pub fn rolagem(&self) -> f64 {
-        self.rolagem
+    pub fn scroll_offset(&self) -> f64 {
+        self.scroll_offset
     }
 
-    pub fn rolagem_maxima(&self) -> f64 {
-        let altura = self
-            .arranjo
+    pub fn max_scroll(&self) -> f64 {
+        let height = self
+            .arrangement
             .as_ref()
-            .map_or(0.0, |arranjo| arranjo.disposicao.altura());
-        (altura + 2.0 * MARGEM - self.altura_da_janela).max(0.0)
+            .map_or(0.0, |arrangement| arrangement.layout.height());
+        (height + 2.0 * MARGIN - self.window_height).max(0.0)
     }
 
-    pub fn rolar_ate(&mut self, posicao: f64, cx: &mut Context<Self>) {
-        let nova = posicao.clamp(0.0, self.rolagem_maxima());
-        if nova != self.rolagem {
-            self.preparo.rolou(self.rolagem, nova, agora(cx));
-            self.rolagem = nova;
-            if self.arranjo.is_some() {
-                self.ancora = None;
+    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>) {
+        let new = position.clamp(0.0, self.max_scroll());
+        if new != self.scroll_offset {
+            self.preload.scrolled(self.scroll_offset, new, now(cx));
+            self.scroll_offset = new;
+            if self.arrangement.is_some() {
+                self.anchor = None;
             }
-            self.chegadas.rolou(agora(cx));
-            self.soltar_quando_parar(cx);
+            self.arrivals.scrolled(now(cx));
+            self.release_when_still(cx);
             cx.notify();
         }
     }
 
-    fn soltar_quando_parar(&mut self, cx: &mut Context<Self>) {
-        self.repouso = cx.spawn(async move |mosaico, cx| {
-            cx.background_executor().timer(preload::REPOUSO).await;
-            let _janela_fechou = mosaico.update(cx, |_, cx| cx.notify());
+    fn release_when_still(&mut self, cx: &mut Context<Self>) {
+        self.rest = cx.spawn(async move |mosaic, cx| {
+            cx.background_executor().timer(preload::REST_DELAY).await;
+            let _window_closed = mosaic.update(cx, |_, cx| cx.notify());
         });
     }
 
-    fn arrumar(
+    fn prepare_frame(
         &mut self,
         area: Bounds<Pixels>,
-        janela: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Tela {
-        self.medir(area.size);
-        self.canto = area.origin;
+    ) -> PaintFrame {
+        self.measure(area.size);
+        self.corner = area.origin;
         self.area = area;
-        self.seguir_laco(janela, cx);
-        self.encerrar_movimentos(cx);
-        let Some(arranjo) = &self.arranjo else {
-            return Tela {
-                pinturas: Vec::new(),
-                laco: None,
+        self.follow_marquee(window, cx);
+        self.finish_motions(cx);
+        let Some(arrangement) = &self.arrangement else {
+            return PaintFrame {
+                paintings: Vec::new(),
+                marquee: None,
             };
         };
-        let inicio = self.rolagem - MARGEM;
-        let fim = inicio + self.altura_da_janela;
-        let faixa = self.preparo.faixa(inicio..fim, agora(cx));
-        let mut visiveis: Vec<Lugar> = arranjo.disposicao.na_faixa(inicio..fim).collect();
-        visiveis.sort_unstable_by_key(|lugar| lugar.indice);
-        let proximos: Vec<usize> = arranjo
-            .disposicao
-            .na_faixa(faixa)
-            .map(|lugar| lugar.indice)
+        let start = self.scroll_offset - MARGIN;
+        let end = start + self.window_height;
+        let range = self.preload.range(start..end, now(cx));
+        let mut visible: Vec<TileRect> = arrangement.layout.in_range(start..end).collect();
+        visible.sort_unstable_by_key(|place| place.index);
+        let nearby: Vec<usize> = arrangement
+            .layout
+            .in_range(range)
+            .map(|place| place.index)
             .collect();
-        self.aproveitar_sobras(&proximos);
-        self.soltar_sobras(janela);
-        self.soltar_distantes(&proximos, janela);
-        self.fila = visiveis
+        self.reuse_leftovers(&nearby);
+        self.release_leftovers(window);
+        self.release_distant(&nearby, window);
+        self.queue = visible
             .iter()
-            .map(|lugar| lugar.indice)
-            .chain(proximos)
+            .map(|place| place.index)
+            .chain(nearby)
             .collect();
-        self.abrir_da_fila(cx);
-        self.primeiro_visivel = visiveis.first().map(|lugar| lugar.indice);
-        self.destacar(&visiveis, janela, cx);
-        let em_foco = self.em_foco().filter(|_| foco_visivel(&self.foco, janela));
-        let pinturas = self.pintar_visiveis(&visiveis, em_foco, janela, cx);
-        self.contagem = Contagem {
-            visiveis: pinturas.len(),
-            visiveis_prontas: pinturas.iter().filter(|p| p.imagem.is_some()).count(),
-            na_memoria: self.imagens.len(),
+        self.open_from_queue(cx);
+        self.first_visible = visible.first().map(|place| place.index);
+        self.set_highlight(&visible, window, cx);
+        let focused = self
+            .focused()
+            .filter(|_| focus_visible(&self.focus, window));
+        let paintings = self.paint_visible(&visible, focused, window, cx);
+        self.count = TileCount {
+            visible: paintings.len(),
+            visible_ready: paintings.iter().filter(|p| p.image.is_some()).count(),
+            in_memory: self.images.len(),
         };
-        self.anotar_vistos(&pinturas);
-        Tela {
-            pinturas,
-            laco: self
-                .laco
+        self.note_seen(&paintings);
+        PaintFrame {
+            paintings,
+            marquee: self
+                .marquee
                 .as_ref()
-                .map(|laco| laco.moldura(self.canto, self.rolagem)),
+                .map(|marquee| marquee.frame(self.corner, self.scroll_offset)),
         }
     }
 
-    fn medir(&mut self, area: Size<Pixels>) {
-        self.altura_da_janela = f64::from(f32::from(area.height));
-        let pronto = self
-            .arranjo
+    fn measure(&mut self, area: Size<Pixels>) {
+        self.window_height = f64::from(f32::from(area.height));
+        let ready = self
+            .arrangement
             .as_ref()
-            .is_some_and(|arranjo| arranjo.largura == area.width);
-        if !pronto {
-            self.arranjar(area.width);
+            .is_some_and(|arrangement| arrangement.width == area.width);
+        if !ready {
+            self.arrange(area.width);
         }
-        self.rolagem = self.rolagem.min(self.rolagem_maxima());
+        self.scroll_offset = self.scroll_offset.min(self.max_scroll());
     }
 
-    fn arranjar(&mut self, largura: Pixels) {
-        let arranjo = Arranjo::novo(
-            self.acervo.as_ref(),
-            largura,
-            self.coluna_minima,
-            self.vista,
-            self.legenda,
+    fn arrange(&mut self, width: Pixels) {
+        let arrangement = Arrangement::new(
+            self.source.as_ref(),
+            width,
+            self.min_column,
+            self.view,
+            self.caption,
         );
-        if let Some((ancora, lugar)) = self.ancora.and_then(|ancora| {
-            let lugar = arranjo.disposicao.lugar_do(ancora.indice)?;
-            Some((ancora, lugar))
+        if let Some((anchor, place)) = self.anchor.and_then(|anchor| {
+            let place = arrangement.layout.rect_of(anchor.index)?;
+            Some((anchor, place))
         }) {
-            self.rolagem = lugar.topo + ancora.andado * f64::from(lugar.altura);
+            self.scroll_offset = place.top + anchor.progress * f64::from(place.height);
         }
-        self.arranjo = Some(arranjo);
+        self.arrangement = Some(arrangement);
     }
 
-    fn anotar_vistos(&mut self, pinturas: &[Pintura]) {
-        self.vistos = match &self.despedida {
-            Some(despedida) if despedida.esconde_os_novos => despedida
-                .fantasmas
+    fn note_seen(&mut self, paintings: &[ItemPainting]) {
+        self.seen = match &self.leaving {
+            Some(leaving) if leaving.hides_new => leaving
+                .ghosts
                 .iter()
-                .filter_map(|fantasma| {
-                    Some(Visto {
-                        indice: fantasma.novo?,
-                        foto: fantasma.foto,
-                        item: fantasma.item,
+                .filter_map(|ghost| {
+                    Some(Seen {
+                        index: ghost.new_index?,
+                        photo: ghost.photo,
+                        item: ghost.item,
                     })
                 })
                 .collect(),
-            _ => pinturas
+            _ => paintings
                 .iter()
-                .map(|pintura| Visto {
-                    indice: pintura.indice,
-                    foto: pintura.posto.foto,
-                    item: pintura.posto.item,
+                .map(|painting| Seen {
+                    index: painting.index,
+                    photo: painting.slot.photo,
+                    item: painting.slot.item,
                 })
                 .collect(),
         };
     }
 
-    fn soltar_distantes(&mut self, proximos: &[usize], janela: &mut Window) {
-        let distantes = self
-            .imagens
-            .extract_if(|indice, _| !proximos.contains(indice));
-        for (_, imagem) in distantes {
-            if let Imagem::Pronta(imagem) = imagem {
-                let _ja_saiu = janela.drop_image(imagem.placa);
+    fn release_distant(&mut self, nearby: &[usize], window: &mut Window) {
+        let distant = self.images.extract_if(|index, _| !nearby.contains(index));
+        for (_, image) in distant {
+            if let ImageState::Ready(image) = image {
+                let _already_gone = window.drop_image(image.plate);
             }
         }
     }
 
-    fn abrir_da_fila(&mut self, cx: &mut Context<Self>) {
-        let mut abrindo = self
-            .imagens
+    fn open_from_queue(&mut self, cx: &mut Context<Self>) {
+        let mut opening = self
+            .images
             .values()
-            .filter(|imagem| matches!(imagem, Imagem::Abrindo { .. }))
+            .filter(|image| matches!(image, ImageState::Opening { .. }))
             .count();
-        while abrindo < ABERTURAS_POR_VEZ
-            && let Some(indice) = self.fila.pop_front()
+        while opening < OPENS_PER_BATCH
+            && let Some(index) = self.queue.pop_front()
         {
-            if !self.imagens.contains_key(&indice) {
-                let tarefa = self.abrir(indice, cx);
-                self.imagens
-                    .insert(indice, Imagem::Abrindo { _tarefa: tarefa });
-                abrindo += 1;
+            if !self.images.contains_key(&index) {
+                let task = self.open(index, cx);
+                self.images
+                    .insert(index, ImageState::Opening { _task: task });
+                opening += 1;
             }
         }
     }
 
-    fn abrir(&self, indice: usize, cx: &mut Context<Self>) -> Task<()> {
-        let acervo = Arc::clone(&self.acervo);
-        let leitura = cx
+    fn open(&self, index: usize, cx: &mut Context<Self>) -> Task<()> {
+        let source = Arc::clone(&self.source);
+        let read = cx
             .background_executor()
-            .spawn(async move { image::abrir(&acervo.miniatura(indice)?) });
-        cx.spawn(async move |mosaico, cx| {
-            let imagem = leitura.await.map_or(Imagem::Ausente, Imagem::Pronta);
-            let _janela_fechou = mosaico.update(cx, |mosaico, cx| {
-                let chegou = matches!(imagem, Imagem::Pronta(_));
-                mosaico.imagens.insert(indice, imagem);
-                let a_vista = mosaico.vistos.iter().any(|visto| visto.indice == indice);
-                if chegou && a_vista && !parado(cx) {
-                    mosaico.chegadas.chegar(indice, agora(cx));
+            .spawn(async move { image::open(&source.thumbnail(index)?) });
+        cx.spawn(async move |mosaic, cx| {
+            let image = read.await.map_or(ImageState::Missing, ImageState::Ready);
+            let _window_closed = mosaic.update(cx, |mosaic, cx| {
+                let arrived = matches!(image, ImageState::Ready(_));
+                mosaic.images.insert(index, image);
+                let in_view = mosaic.seen.iter().any(|seen_item| seen_item.index == index);
+                if arrived && in_view && !still(cx) {
+                    mosaic.arrivals.arrive(index, now(cx));
                 }
-                mosaico.abrir_da_fila(cx);
+                mosaic.open_from_queue(cx);
                 cx.notify();
             });
         })
     }
 
-    fn pintar_visiveis(
+    fn paint_visible(
         &mut self,
-        visiveis: &[Lugar],
-        em_foco: Option<usize>,
-        janela: &mut Window,
+        visible: &[TileRect],
+        focused: Option<usize>,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<Pintura> {
-        let agora = agora(cx);
-        visiveis
+    ) -> Vec<ItemPainting> {
+        let now = now(cx);
+        visible
             .iter()
             .enumerate()
-            .filter_map(|(vez, lugar)| self.pintura(vez, lugar, em_foco, agora, janela, cx))
+            .filter_map(|(turn, place)| self.painting(turn, place, focused, now, window, cx))
             .collect()
     }
 
-    fn pintura(
+    fn painting(
         &mut self,
-        vez: usize,
-        lugar: &Lugar,
-        em_foco: Option<usize>,
-        agora: Instant,
-        janela: &mut Window,
+        turn: usize,
+        place: &TileRect,
+        focused: Option<usize>,
+        now: Instant,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Pintura> {
-        let indice = lugar.indice;
-        let quadro = self.acervo.quadro(indice);
-        let arranjo = self.arranjo.as_ref()?;
-        let olhar = Olhar {
+    ) -> Option<ItemPainting> {
+        let index = place.index;
+        let tile = self.source.tile(index);
+        let arrangement = self.arrangement.as_ref()?;
+        let viewport = Viewport {
             area: self.area,
-            rolagem: self.rolagem,
+            scroll: self.scroll_offset,
         };
-        let proporcao = quadro.altura / quadro.largura;
-        let novo = arranjo.posto(lugar, proporcao, olhar);
-        let posto = match &self.mudanca {
-            Some(mudanca) if !mudanca.a_mostra(indice, vez, agora) => return None,
-            Some(mudanca) => mudanca.posto(indice, vez, novo, proporcao, agora),
-            None => novo,
+        let ratio = tile.height / tile.width;
+        let new = arrangement.slot(place, ratio, viewport);
+        let slot = match &self.transition {
+            Some(transition) if !transition.visible_count(index, turn, now) => return None,
+            Some(transition) => transition.slot(index, turn, new, ratio, now),
+            None => new,
         };
-        let marca = if self.selecao().contem(indice) {
-            Marca::Escolhido
-        } else if em_foco == Some(indice) {
-            Marca::EmFoco
+        let mark = if self.selection().contains(index) {
+            SelectionMark::Selected
+        } else if focused == Some(index) {
+            SelectionMark::Focused
         } else {
-            Marca::Nenhuma
+            SelectionMark::NoneYet
         };
-        let pouso = self
-            .pousos
-            .get(&indice)
-            .map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora));
-        let chegada = self
-            .mudanca
+        let landing = self
+            .landings
+            .get(&index)
+            .map_or(1.0, |timeline| timeline.progress(curve::EASE_OUT, now));
+        let arrival = self
+            .transition
             .as_ref()
-            .map_or(1.0, |mudanca| mudanca.texto(vez, agora));
-        let largura = arranjo.largura_da_linha();
-        let dados = self.dados(indice, largura, janela.is_a11y_active());
-        let texto = (arranjo.tem_texto() && chegada > 0.0).then(|| {
-            let dizeres = self.dizeres(indice, &dados, largura, cx);
-            let lugar = arranjo.lugar_do_texto(&Posto { ..posto });
-            let mut texto = escrever(dizeres, arranjo.vista, marca, chegada, cx);
-            texto.prepaint_as_root(lugar.origin, lugar.size.map(Into::into), janela, cx);
-            texto
+            .map_or(1.0, |transition| transition.text(turn, now));
+        let width = arrangement.row_width();
+        let data = self.data(index, width, window.is_a11y_active());
+        let text = (arrangement.has_text() && arrival > 0.0).then(|| {
+            let wording = self.wording(index, &data, width, cx);
+            let place = arrangement.text_bounds(&Slot { ..slot });
+            let mut text = write(wording, arrangement.view, mark, arrival, cx);
+            text.prepaint_as_root(place.origin, place.size.map(Into::into), window, cx);
+            text
         });
-        let selo = (arranjo.mostra_selo() && chegada > 0.0 && self.em_destaque != Some(indice))
-            .then(|| self.acervo.selo(indice))
+        let badge = (arrangement.shows_badge() && arrival > 0.0 && self.highlighted != Some(index))
+            .then(|| self.source.badge(index))
             .flatten()
-            .map(|dizer| {
-                let mut selo = so_o_selo(dizer, chegada, cx);
-                let foto = posto.foto;
-                selo.prepaint_as_root(foto.origin, foto.size.map(Into::into), janela, cx);
-                selo
+            .map(|describe| {
+                let mut badge = badge_only(describe, arrival, cx);
+                let photo = slot.photo;
+                badge.prepaint_as_root(photo.origin, photo.size.map(Into::into), window, cx);
+                badge
             });
-        Some(Pintura {
-            indice,
-            posto,
-            cor: quadro.cor,
-            imagem: self.pronta(indice),
-            marca,
-            abertura: self.chegadas.andado(indice, agora),
-            pouso,
-            dados,
-            texto,
-            selo,
+        Some(ItemPainting {
+            index,
+            slot,
+            color: tile.color,
+            image: self.ready(index),
+            mark,
+            opening: self.arrivals.progress(index, now),
+            landing,
+            data,
+            text,
+            badge,
         })
     }
 
-    fn dizeres(&self, indice: usize, dados: &[SharedString], largura: Pixels, cx: &App) -> Dizeres {
-        let nome = self.acervo.nome(indice).into();
-        if self.em_colunas() {
-            Dizeres {
-                nome,
-                ao_lado: self.celulas(dados, largura, cx),
-                vao: columns::VAO,
+    fn wording(&self, index: usize, data: &[SharedString], width: Pixels, cx: &App) -> Wording {
+        let name = self.source.name(index).into();
+        if self.in_columns() {
+            Wording {
+                name,
+                beside: self.cells(data, width, cx),
+                gap: columns::GAP,
             }
         } else {
-            Dizeres {
-                nome,
-                ao_lado: vec![formato(self.acervo.formato(indice), cx)],
-                vao: space::S8,
+            Wording {
+                name,
+                beside: vec![format(self.source.format(index), cx)],
+                gap: space::S8,
             }
         }
     }
 
-    fn proxima_batida(&self, agora: Instant) -> Option<Instant> {
-        let dos_pousos = self
-            .pousos
+    fn next_beat(&self, now: Instant) -> Option<Instant> {
+        let from_landings = self
+            .landings
             .values()
-            .filter_map(|marcha| marcha.proxima(agora));
-        let da_despedida = self
-            .despedida
+            .filter_map(|timeline| timeline.next_tick(now));
+        let from_leaving = self
+            .leaving
             .iter()
-            .map(|despedida| despedida.marcha.proxima(agora).unwrap_or(agora));
-        let da_mudanca = self.mudanca.iter().map(|mudanca| mudanca.desde.max(agora));
-        dos_pousos
-            .chain(da_despedida)
-            .chain(da_mudanca)
-            .chain(self.chegadas.proxima(agora))
+            .map(|leaving| leaving.timeline.next_tick(now).unwrap_or(now));
+        let from_change = self
+            .transition
+            .iter()
+            .map(|transition| transition.since.max(now));
+        from_landings
+            .chain(from_leaving)
+            .chain(from_change)
+            .chain(self.arrivals.next_tick(now))
             .min()
     }
 }
 
-impl Render for Mosaico {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let moldura = div().relative().size_full().overflow_hidden();
-        let falados = Falados::default();
-        let a_dizer = Rc::clone(&falados);
+impl Render for Mosaic {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame = div().relative().size_full().overflow_hidden();
+        let announced = AnnouncedList::default();
+        let to_announce = Rc::clone(&announced);
         let area = div()
             .id("mosaico")
-            .key_context(CONTEXTO)
+            .key_context(CONTEXT)
             .role(Role::ListBox)
             .aria_label("Itens")
-            .a11y_synthetic_children(move |arvore| {
-                arvore.parent_node().set_multiselectable();
-                for falado in falados.borrow_mut().iter_mut() {
-                    let chave = arvore.synthetic_node_id(falado.indice);
-                    if arvore.push_child(chave, falado.no.clone()) {
-                        falado.chave = Some(chave);
+            .a11y_synthetic_children(move |tree| {
+                tree.parent_node().set_multiselectable();
+                for announced_item in announced.borrow_mut().iter_mut() {
+                    let key = tree.synthetic_node_id(announced_item.index);
+                    if tree.push_child(key, announced_item.node.clone()) {
+                        announced_item.key = Some(key);
                     }
                 }
             })
-            .track_focus(&self.foco)
+            .track_focus(&self.focus)
             .relative()
             .size_full()
             .overflow_hidden()
-            .on_scroll(cx.listener(Self::rodar))
-            .on_mouse_move(cx.listener(Self::passar_o_mouse))
-            .on_hover(cx.listener(Self::ao_entrar_ou_sair))
-            .on_pinch(cx.listener(Self::beliscar))
-            .on_key_down(cx.listener(Self::teclar))
-            .on_action(cx.listener(Self::escolher_tudo))
-            .on_action(cx.listener(Self::ao_fechar))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::apertar))
-            .on_mouse_down(MouseButton::Right, cx.listener(Self::pedir_menu))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::soltar))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::soltar));
-        if let Some(frase) = self.espera.clone() {
-            let espera = GradeEmEspera::nova("espera", self.coluna_minima, frase);
-            let espera = match self.vista {
-                Vista::Grade => espera.em_quadrados(),
-                Vista::Mosaico | Vista::Lista => espera,
+            .on_scroll(cx.listener(Self::on_wheel))
+            .on_mouse_move(cx.listener(Self::mouse_over))
+            .on_hover(cx.listener(Self::on_enter_or_leave))
+            .on_pinch(cx.listener(Self::pinch))
+            .on_key_down(cx.listener(Self::press_key))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::on_close))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::request_menu))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release));
+        if let Some(phrase) = self.wait.clone() {
+            let wait = PlaceholderGrid::new("espera", self.min_column, phrase);
+            let wait = match self.view {
+                ViewMode::Grid => wait.in_squares(),
+                ViewMode::Mosaic | ViewMode::List => wait,
             };
-            return moldura.child(area.child(espera));
+            return frame.child(area.child(wait));
         }
-        let mosaico = cx.entity();
-        let rolagem = Rolagem {
-            posicao: self.rolagem,
-            visivel: self.altura_da_janela,
-            total: self.altura_da_janela + self.rolagem_maxima(),
+        let mosaic = cx.entity();
+        let scroll = ScrollMetrics {
+            position: self.scroll_offset,
+            visible: self.window_height,
+            total: self.window_height + self.max_scroll(),
         };
-        let barra = BarraDeRolagem::nova("rolagem", rolagem)
-            .ao_rolar(cx.processor(|mosaico, posicao: f64, _, cx| mosaico.rolar_ate(posicao, cx)));
-        let em_colunas = self.em_colunas();
-        let encostada = if em_colunas { -space::S12 } else { 0.0 };
-        let itens = div()
+        let bar = ScrollBar::new("rolagem", scroll)
+            .on_scroll(cx.processor(|mosaic, position: f64, _, cx| mosaic.scroll_to(position, cx)));
+        let in_columns = self.in_columns();
+        let tucked = if in_columns { -space::S12 } else { 0.0 };
+        let items = div()
             .absolute()
             .inset_0()
-            .top(px(encostada))
-            .child(tela(mosaico.clone(), a_dizer));
+            .top(px(tucked))
+            .child(screen(mosaic.clone(), to_announce));
         let area = self
-            .com_arrasto(area, cx)
+            .with_drag(area, cx)
             .flex()
             .flex_col()
-            .children(em_colunas.then(|| cabecalho(mosaico.clone())))
+            .children(in_columns.then(|| header(mosaic.clone())))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
-                    .child(itens)
-                    .child(barra),
+                    .child(items)
+                    .child(bar),
             );
-        moldura
+        frame
             .child(area)
-            .children(self.acoes.is_some().then(|| camada_de_acoes(mosaico)))
+            .children(self.actions.is_some().then(|| actions_layer(mosaic)))
     }
 }
 
-fn tela(mosaico: Entity<Mosaico>, falados: Falados) -> impl IntoElement {
-    let (a_pintar, a_dizer) = (mosaico.clone(), Rc::clone(&falados));
+fn screen(mosaic: Entity<Mosaic>, announced: AnnouncedList) -> impl IntoElement {
+    let (to_paint, to_announce) = (mosaic.clone(), Rc::clone(&announced));
     canvas(
-        move |area, janela, cx| {
-            let tela = mosaico.update(cx, |mosaico, cx| mosaico.arrumar(area, janela, cx));
-            let atual = falar(&mosaico, &tela.pinturas, &a_dizer, janela, cx);
-            (tela, atual)
+        move |area, window, cx| {
+            let screen = mosaic.update(cx, |mosaic, cx| mosaic.prepare_frame(area, window, cx));
+            let current = announce(&mosaic, &screen.paintings, &to_announce, window, cx);
+            (screen, current)
         },
-        move |_, (tela, atual), janela, cx| {
-            pintar(&a_pintar, tela, janela, cx);
-            if let Some(mut atual) = atual {
-                atual.paint(janela, cx);
+        move |_, (screen, current), window, cx| {
+            paint(&to_paint, screen, window, cx);
+            if let Some(mut current) = current {
+                current.paint(window, cx);
             }
-            ouvir_cliques(&a_pintar, &falados.borrow(), janela);
-            ouvir_laco(&a_pintar, janela, cx);
-            pedir_quadros(&a_pintar, janela, cx);
+            listen_for_clicks(&to_paint, &announced.borrow(), window);
+            listen_for_marquee(&to_paint, window, cx);
+            request_frames(&to_paint, window, cx);
         },
     )
     .size_full()
 }
 
-fn pedir_quadros(mosaico: &Entity<Mosaico>, janela: &mut Window, cx: &App) {
-    let (deslizando, proxima) = {
-        let (mosaico, agora) = (mosaico.read(cx), agora(cx));
-        let deslizando = mosaico
-            .mudanca
+fn request_frames(mosaic: &Entity<Mosaic>, window: &mut Window, cx: &App) {
+    let (sliding, next_tick) = {
+        let (mosaic, now) = (mosaic.read(cx), now(cx));
+        let sliding = mosaic
+            .transition
             .as_ref()
-            .is_some_and(|mudanca| agora >= mudanca.desde);
-        (deslizando, mosaico.proxima_batida(agora))
+            .is_some_and(|transition| now >= transition.since);
+        (sliding, mosaic.next_beat(now))
     };
-    na_batida(proxima, janela, cx);
-    if deslizando {
-        no_proximo_quadro(janela);
+    on_beat(next_tick, window, cx);
+    if sliding {
+        on_next_frame(window);
     }
 }
 
-fn pintar(mosaico: &Entity<Mosaico>, tela: Tela, janela: &mut Window, cx: &mut App) {
-    let (agora, cinza) = (agora(cx), cx.tema().background.control);
-    let mosaico = mosaico.read(cx);
-    let (vista, em_colunas) = (mosaico.vista, mosaico.em_colunas());
-    if let Some(despedida) = &mosaico.despedida {
-        despedida.pintar(mosaico.rolagem, cinza, agora, janela);
-        if despedida.esconde_os_novos {
+fn paint(mosaic: &Entity<Mosaic>, screen: PaintFrame, window: &mut Window, cx: &mut App) {
+    let (now, gray) = (now(cx), cx.theme().background.control);
+    let mosaic = mosaic.read(cx);
+    let (view, in_columns) = (mosaic.view, mosaic.in_columns());
+    if let Some(leaving) = &mosaic.leaving {
+        leaving.paint(mosaic.scroll_offset, gray, now, window);
+        if leaving.hides_new {
             return;
         }
     }
-    for mut pintura in tela.pinturas {
-        if em_colunas && pintura.texto.is_some() {
-            riscar_embaixo(pintura.posto.item, janela, cx);
+    for mut painting in screen.paintings {
+        if in_columns && painting.text.is_some() {
+            underline_row(painting.slot.item, window, cx);
         }
-        pintar_item(&pintura, vista, janela, cx);
-        for por_cima in [&mut pintura.texto, &mut pintura.selo]
+        paint_item(&painting, view, window, cx);
+        for overlay in [&mut painting.text, &mut painting.badge]
             .into_iter()
             .flatten()
         {
-            por_cima.paint(janela, cx);
+            overlay.paint(window, cx);
         }
     }
-    if let Some(moldura) = tela.laco {
-        pintar_laco(moldura, janela, cx);
+    if let Some(frame) = screen.marquee {
+        paint_marquee(frame, window, cx);
     }
 }

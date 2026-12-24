@@ -1,211 +1,214 @@
 use gpui::{Bounds, Pixels, point, px, size};
 use rookery_tokens::{height, radius, space};
 
-use super::Acervo;
-use crate::motion::curve::entre;
+use super::TileSource;
+use crate::motion::curve::between;
 use crate::size;
-use crate::tile_layout::{Disposicao, Lugar};
+use crate::tile_layout::{TileLayout, TileRect};
 
-pub(super) const MARGEM: f64 = space::S12 as f64;
-const LINHA: f32 = height::CONTROL_LARGE;
-const FOTO_NA_LINHA: (f32, f32) = (40.0, 28.0);
-pub(super) const RECUO_DO_NOME: f32 = FOTO_NA_LINHA.0 + space::S4 + space::S8;
-const QUADRADO: f32 = 1.0;
+pub(super) const MARGIN: f64 = space::S12 as f64;
+const ROW_HEIGHT: f32 = height::CONTROL_LARGE;
+const ROW_PHOTO: (f32, f32) = (40.0, 28.0);
+pub(super) const NAME_INDENT: f32 = ROW_PHOTO.0 + space::S4 + space::S8;
+const SQUARE: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Vista {
+pub enum ViewMode {
     #[default]
-    Mosaico,
-    Grade,
-    Lista,
+    Mosaic,
+    Grid,
+    List,
 }
 
-impl Vista {
-    fn altura_por_largura(self, acervo: &dyn Acervo, indice: usize) -> f32 {
+impl ViewMode {
+    fn height_per_width(self, source: &dyn TileSource, index: usize) -> f32 {
         match self {
-            Self::Grade => QUADRADO,
-            Self::Mosaico | Self::Lista => {
-                let quadro = acervo.quadro(indice);
-                quadro.altura / quadro.largura
+            Self::Grid => SQUARE,
+            Self::Mosaic | Self::List => {
+                let tile = source.tile(index);
+                tile.height / tile.width
             }
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Legenda {
+pub enum Captions {
     #[default]
-    Oculta,
-    Visivel,
+    Hidden,
+    Visible,
 }
 
-impl Legenda {
-    fn altura(self) -> f32 {
+impl Captions {
+    fn height(self) -> f32 {
         match self {
-            Self::Oculta => 0.0,
-            Self::Visivel => space::S4 + size::ALTURA_DA_LEGENDA,
+            Self::Hidden => 0.0,
+            Self::Visible => space::S4 + size::CAPTION_HEIGHT,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Posto {
-    pub foto: Bounds<Pixels>,
+pub(super) struct Slot {
+    pub photo: Bounds<Pixels>,
     pub item: Bounds<Pixels>,
-    pub raio: f32,
+    pub radius: f32,
 }
 
-pub(super) struct Arranjo {
-    pub disposicao: Disposicao,
-    pub largura: Pixels,
-    pub vista: Vista,
-    legenda: Legenda,
+pub(super) struct Arrangement {
+    pub layout: TileLayout,
+    pub width: Pixels,
+    pub view: ViewMode,
+    caption: Captions,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Olhar {
+pub(super) struct Viewport {
     pub area: Bounds<Pixels>,
-    pub rolagem: f64,
+    pub scroll: f64,
 }
 
-impl Arranjo {
-    pub fn novo(
-        acervo: &dyn Acervo,
-        largura: Pixels,
-        coluna_minima: f32,
-        vista: Vista,
-        legenda: Legenda,
+impl Arrangement {
+    pub fn new(
+        source: &dyn TileSource,
+        width: Pixels,
+        min_column: f32,
+        view: ViewMode,
+        caption: Captions,
     ) -> Self {
-        let util = f32::from(largura) - 2.0 * space::S12;
-        let disposicao = match vista {
-            Vista::Lista => Disposicao::em_lista(acervo.total(), util, LINHA),
-            Vista::Mosaico | Vista::Grade => {
-                let proporcoes =
-                    (0..acervo.total()).map(|indice| vista.altura_por_largura(acervo, indice));
-                Disposicao::com_legenda(
-                    proporcoes,
-                    util,
-                    coluna_minima,
+        let usable_width = f32::from(width) - 2.0 * space::S12;
+        let layout = match view {
+            ViewMode::List => TileLayout::as_list(source.total(), usable_width, ROW_HEIGHT),
+            ViewMode::Mosaic | ViewMode::Grid => {
+                let ratios = (0..source.total()).map(|index| view.height_per_width(source, index));
+                TileLayout::with_captions(
+                    ratios,
+                    usable_width,
+                    min_column,
                     space::S12,
-                    legenda.altura(),
+                    caption.height(),
                 )
             }
         };
         Self {
-            disposicao,
-            largura,
-            vista,
-            legenda,
+            layout,
+            width,
+            view,
+            caption,
         }
     }
 
-    pub fn largura_da_linha(&self) -> Pixels {
-        self.largura - px(2.0 * space::S12)
+    pub fn row_width(&self) -> Pixels {
+        self.width - px(2.0 * space::S12)
     }
 
-    pub fn mostra_selo(&self) -> bool {
-        self.vista != Vista::Lista
+    pub fn shows_badge(&self) -> bool {
+        self.view != ViewMode::List
     }
 
-    pub fn tem_texto(&self) -> bool {
-        self.vista == Vista::Lista || self.legenda == Legenda::Visivel
+    pub fn has_text(&self) -> bool {
+        self.view == ViewMode::List || self.caption == Captions::Visible
     }
 
-    pub fn posto(&self, lugar: &Lugar, proporcao: f32, olhar: Olhar) -> Posto {
-        let topo = (lugar.topo - olhar.rolagem) as f32 + space::S12;
-        let origem = olhar.area.origin + point(px(lugar.x + space::S12), px(topo));
-        let inteiro = Bounds::new(origem, size(px(lugar.largura), px(lugar.altura)));
-        match self.vista {
-            Vista::Mosaico | Vista::Grade => {
-                let com_texto = size(
-                    inteiro.size.width,
-                    inteiro.size.height + px(self.legenda.altura()),
+    pub fn slot(&self, place: &TileRect, ratio: f32, viewport: Viewport) -> Slot {
+        let top = (place.top - viewport.scroll) as f32 + space::S12;
+        let origin = viewport.area.origin + point(px(place.x + space::S12), px(top));
+        let whole = Bounds::new(origin, size(px(place.width), px(place.height)));
+        match self.view {
+            ViewMode::Mosaic | ViewMode::Grid => {
+                let with_text = size(
+                    whole.size.width,
+                    whole.size.height + px(self.caption.height()),
                 );
-                Posto {
-                    foto: inteiro,
-                    item: Bounds::new(origem, com_texto),
-                    raio: radius::CONTROL,
+                Slot {
+                    photo: whole,
+                    item: Bounds::new(origin, with_text),
+                    radius: radius::CONTROL,
                 }
             }
-            Vista::Lista => Posto {
-                foto: na_linha(inteiro, proporcao),
-                item: inteiro,
-                raio: radius::CELL,
+            ViewMode::List => Slot {
+                photo: in_row(whole, ratio),
+                item: whole,
+                radius: radius::CELL,
             },
         }
     }
 
-    pub fn lugar_do_texto(&self, posto: &Posto) -> Bounds<Pixels> {
-        match self.vista {
-            Vista::Mosaico | Vista::Grade => Bounds::new(
-                point(posto.foto.left(), posto.foto.bottom() + px(space::S4)),
-                size(posto.foto.size.width, px(size::ALTURA_DA_LEGENDA)),
+    pub fn text_bounds(&self, slot: &Slot) -> Bounds<Pixels> {
+        match self.view {
+            ViewMode::Mosaic | ViewMode::Grid => Bounds::new(
+                point(slot.photo.left(), slot.photo.bottom() + px(space::S4)),
+                size(slot.photo.size.width, px(size::CAPTION_HEIGHT)),
             ),
-            Vista::Lista => Bounds::from_corners(
-                point(posto.item.left() + px(RECUO_DO_NOME), posto.item.top()),
-                point(posto.item.right() - px(space::S8), posto.item.bottom()),
+            ViewMode::List => Bounds::from_corners(
+                point(slot.item.left() + px(NAME_INDENT), slot.item.top()),
+                point(slot.item.right() - px(space::S8), slot.item.bottom()),
             ),
         }
     }
 }
 
-fn na_linha(linha: Bounds<Pixels>, proporcao: f32) -> Bounds<Pixels> {
-    let (cabe, alta) = FOTO_NA_LINHA;
-    let largura = (alta / proporcao).min(cabe);
-    let altura = largura * proporcao;
-    let origem = point(
-        linha.left() + px(space::S4 + (cabe - largura) / 2.0),
-        linha.center().y - px(altura / 2.0),
+fn in_row(row: Bounds<Pixels>, ratio: f32) -> Bounds<Pixels> {
+    let (max_width, max_height) = ROW_PHOTO;
+    let width = (max_height / ratio).min(max_width);
+    let height = width * ratio;
+    let origin = point(
+        row.left() + px(space::S4 + (max_width - width) / 2.0),
+        row.center().y - px(height / 2.0),
     );
-    Bounds::new(origem, size(px(largura), px(altura)))
+    Bounds::new(origin, size(px(width), px(height)))
 }
 
-pub(super) fn a_caminho(de: Bounds<Pixels>, para: Bounds<Pixels>, andado: f32) -> Bounds<Pixels> {
-    let eixo = |de: Pixels, para: Pixels| px(entre(f32::from(de), f32::from(para), andado));
-    let lado = |de: Pixels, para: Pixels| {
-        let encolheu = para < de && andado > 1.0;
-        if encolheu { para } else { eixo(de, para) }
+pub(super) fn on_the_way(
+    from: Bounds<Pixels>,
+    to: Bounds<Pixels>,
+    progress: f32,
+) -> Bounds<Pixels> {
+    let axis = |from: Pixels, to: Pixels| px(between(f32::from(from), f32::from(to), progress));
+    let side = |from: Pixels, to: Pixels| {
+        let shrank = to < from && progress > 1.0;
+        if shrank { to } else { axis(from, to) }
     };
     Bounds::new(
-        point(eixo(de.left(), para.left()), eixo(de.top(), para.top())),
+        point(axis(from.left(), to.left()), axis(from.top(), to.top())),
         size(
-            lado(de.size.width, para.size.width),
-            lado(de.size.height, para.size.height),
+            side(from.size.width, to.size.width),
+            side(from.size.height, to.size.height),
         ),
     )
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn a_foto_da_linha_cabe_e_guarda_a_proporcao() {
-        let linha = Bounds::new(point(px(0.0), px(100.0)), size(px(500.0), px(36.0)));
-        let deitada = na_linha(linha, 0.5);
-        assert_eq!(deitada.size, size(px(40.0), px(20.0)));
-        let em_pe = na_linha(linha, 2.0);
-        assert_eq!(em_pe.size, size(px(14.0), px(28.0)));
-        assert_eq!(em_pe.center().y, px(118.0));
+    fn the_row_photo_fits_and_keeps_its_ratio() {
+        let row = Bounds::new(point(px(0.0), px(100.0)), size(px(500.0), px(36.0)));
+        let landscape = in_row(row, 0.5);
+        assert_eq!(landscape.size, size(px(40.0), px(20.0)));
+        let upright = in_row(row, 2.0);
+        assert_eq!(upright.size, size(px(14.0), px(28.0)));
+        assert_eq!(upright.center().y, px(118.0));
     }
 
     #[test]
-    fn no_caminho_a_foto_muda_de_lugar_e_de_tamanho_juntos() {
-        let de = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(100.0)));
-        let para = Bounds::new(point(px(100.0), px(50.0)), size(px(40.0), px(20.0)));
-        let meio = a_caminho(de, para, 0.5);
-        assert_eq!(meio.origin, point(px(50.0), px(25.0)));
-        assert_eq!(meio.size, size(px(120.0), px(60.0)));
-        assert_eq!(a_caminho(de, para, 1.0), para);
+    fn on_the_way_the_photo_changes_place_and_size_together() {
+        let from = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(100.0)));
+        let to = Bounds::new(point(px(100.0), px(50.0)), size(px(40.0), px(20.0)));
+        let middle = on_the_way(from, to, 0.5);
+        assert_eq!(middle.origin, point(px(50.0), px(25.0)));
+        assert_eq!(middle.size, size(px(120.0), px(60.0)));
+        assert_eq!(on_the_way(from, to, 1.0), to);
     }
 
     #[test]
-    fn quem_encolhe_passa_do_lugar_mas_nao_do_tamanho() {
-        let grande = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(100.0)));
-        let pequena = Bounds::new(point(px(100.0), px(50.0)), size(px(14.0), px(28.0)));
-        let indo = a_caminho(grande, pequena, 1.08);
-        assert_eq!(indo.size, pequena.size);
-        assert!(indo.left() > pequena.left());
-        assert!(a_caminho(pequena, grande, 1.08).size.width > grande.size.width);
+    fn what_shrinks_overshoots_the_place_but_not_the_size() {
+        let large = Bounds::new(point(px(0.0), px(0.0)), size(px(200.0), px(100.0)));
+        let small = Bounds::new(point(px(100.0), px(50.0)), size(px(14.0), px(28.0)));
+        let midway = on_the_way(large, small, 1.08);
+        assert_eq!(midway.size, small.size);
+        assert!(midway.left() > small.left());
+        assert!(on_the_way(small, large, 1.08).size.width > large.size.width);
     }
 }

@@ -6,182 +6,190 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, front};
 
-use crate::appearance::tinta;
-use crate::motion::bands::{Celula, Faixa, juntar_na_janela};
-use crate::motion::clip::Recorte;
-use crate::motion::outline::{Contorno, Partida};
+use crate::appearance::to_hsla;
+use crate::motion::bands::{Band, GridCell, merge_into_window};
+use crate::motion::clip::Clip;
+use crate::motion::outline::{Departure, Outline};
 
-pub(crate) fn grade_de(area: Bounds<Pixels>) -> (usize, usize) {
-    let quantas = |tamanho: Pixels| (f32::from(tamanho) / cell::MOTION).ceil().max(0.0) as usize;
-    (quantas(area.size.width), quantas(area.size.height))
+pub(crate) fn grid_of(area: Bounds<Pixels>) -> (usize, usize) {
+    let count = |size: Pixels| (f32::from(size) / cell::MOTION).ceil().max(0.0) as usize;
+    (count(area.size.width), count(area.size.height))
 }
 
-pub(crate) fn em_celulas(area: Bounds<Pixels>, ponto: Point<Pixels>) -> (f32, f32) {
-    let dentro = ponto - area.origin;
+pub(crate) fn to_cells(area: Bounds<Pixels>, point: Point<Pixels>) -> (f32, f32) {
+    let inside = point - area.origin;
     (
-        f32::from(dentro.x) / cell::MOTION,
-        f32::from(dentro.y) / cell::MOTION,
+        f32::from(inside.x) / cell::MOTION,
+        f32::from(inside.y) / cell::MOTION,
     )
 }
 
-fn lugar_da(faixa: Faixa, area: Bounds<Pixels>) -> Bounds<Pixels> {
-    let lado = px(cell::MOTION);
-    let origem = area.origin + point(lado * faixa.coluna as f32, lado * faixa.linha as f32);
-    let tamanho = size(lado * faixa.colunas as f32, lado * faixa.linhas as f32);
-    Bounds::new(origem, tamanho).intersect(&area)
+fn band_bounds(band: Band, area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let side = px(cell::MOTION);
+    let origin = area.origin + point(side * band.column as f32, side * band.row as f32);
+    let extent = size(side * band.columns as f32, side * band.rows as f32);
+    Bounds::new(origin, extent).intersect(&area)
 }
 
-fn faixa_visivel(
+fn visible_range(
     area: Bounds<Pixels>,
-    (colunas, linhas): (usize, usize),
-    janela: &Window,
+    (columns, rows): (usize, usize),
+    window: &Window,
 ) -> (Range<usize>, Range<usize>) {
-    let visivel = area.intersect(&janela.content_mask().bounds);
-    if visivel.size.width <= px(0.0) || visivel.size.height <= px(0.0) {
+    let visible = area.intersect(&window.content_mask().bounds);
+    if visible.size.width <= px(0.0) || visible.size.height <= px(0.0) {
         return (0..0, 0..0);
     }
-    let inicio = |pos: Pixels, base: Pixels, limite: usize| {
-        ((f32::from(pos - base) / cell::MOTION).floor().max(0.0) as usize).min(limite)
+    let start = |position_along: Pixels, base: Pixels, limit: usize| {
+        ((f32::from(position_along - base) / cell::MOTION)
+            .floor()
+            .max(0.0) as usize)
+            .min(limit)
     };
-    let fim = |pos: Pixels, base: Pixels, limite: usize| {
-        ((f32::from(pos - base) / cell::MOTION).ceil().max(0.0) as usize).min(limite)
+    let end = |position_along: Pixels, base: Pixels, limit: usize| {
+        ((f32::from(position_along - base) / cell::MOTION)
+            .ceil()
+            .max(0.0) as usize)
+            .min(limit)
     };
     (
-        inicio(visivel.left(), area.left(), colunas)..fim(visivel.right(), area.left(), colunas),
-        inicio(visivel.top(), area.top(), linhas)..fim(visivel.bottom(), area.top(), linhas),
+        start(visible.left(), area.left(), columns)..end(visible.right(), area.left(), columns),
+        start(visible.top(), area.top(), rows)..end(visible.bottom(), area.top(), rows),
     )
 }
 
-pub(crate) fn recortar(
+pub(crate) fn clip(
     area: Bounds<Pixels>,
-    acesa: impl Fn(Celula) -> bool,
-    janela: &mut Window,
-    mut pintar: impl FnMut(&mut Window),
+    lit: impl Fn(GridCell) -> bool,
+    window: &mut Window,
+    mut paint: impl FnMut(&mut Window),
 ) {
-    let (colunas, linhas) = faixa_visivel(area, grade_de(area), janela);
-    for faixa in juntar_na_janela(colunas, linhas, acesa) {
-        let mascara = ContentMask {
-            bounds: lugar_da(faixa, area),
+    let (columns, rows) = visible_range(area, grid_of(area), window);
+    for band in merge_into_window(columns, rows, lit) {
+        let mask = ContentMask {
+            bounds: band_bounds(band, area),
         };
-        janela.with_content_mask(Some(mascara), &mut pintar);
+        window.with_content_mask(Some(mask), &mut paint);
     }
 }
 
-pub(crate) fn so_as_celulas(area: Bounds<Pixels>, acesa: impl Fn(Celula) -> bool) -> Recorte {
-    let (colunas, linhas) = grade_de(area);
-    let faixas = juntar_na_janela(0..colunas, 0..linhas, acesa);
-    Recorte::em_partes(faixas.into_iter().map(|faixa| lugar_da(faixa, area)))
+pub(crate) fn cells_only(area: Bounds<Pixels>, lit: impl Fn(GridCell) -> bool) -> Clip {
+    let (columns, rows) = grid_of(area);
+    let bands = merge_into_window(0..columns, 0..rows, lit);
+    Clip::from_parts(bands.into_iter().map(|band| band_bounds(band, area)))
 }
 
-pub(crate) fn pintar_celulas(
+pub(crate) fn paint_cells(
     area: Bounds<Pixels>,
-    raio: f32,
-    cor: Color,
-    acesa: impl Fn(Celula) -> bool,
-    janela: &mut Window,
+    radius: f32,
+    color: Color,
+    lit: impl Fn(GridCell) -> bool,
+    window: &mut Window,
 ) {
-    let (colunas, linhas) = faixa_visivel(area, grade_de(area), janela);
-    let cheia = fill(area, tinta(cor)).corner_radii(px(raio));
-    for faixa in juntar_na_janela(colunas, linhas, acesa) {
-        let lugar = lugar_da(faixa, area);
-        if toca_o_canto(lugar, area, px(raio)) {
-            let mascara = ContentMask { bounds: lugar };
-            janela.with_content_mask(Some(mascara), |janela| janela.paint_quad(cheia.clone()));
+    let (columns, rows) = visible_range(area, grid_of(area), window);
+    let full = fill(area, to_hsla(color)).corner_radii(px(radius));
+    for band in merge_into_window(columns, rows, lit) {
+        let place = band_bounds(band, area);
+        if touches_corner(place, area, px(radius)) {
+            let mask = ContentMask { bounds: place };
+            window.with_content_mask(Some(mask), |window| window.paint_quad(full.clone()));
         } else {
-            janela.paint_quad(fill(lugar, tinta(cor)));
+            window.paint_quad(fill(place, to_hsla(color)));
         }
     }
 }
 
-fn toca_o_canto(lugar: Bounds<Pixels>, area: Bounds<Pixels>, raio: Pixels) -> bool {
-    let perto_na_largura = lugar.left() < area.left() + raio || lugar.right() > area.right() - raio;
-    let perto_na_altura = lugar.top() < area.top() + raio || lugar.bottom() > area.bottom() - raio;
-    perto_na_largura && perto_na_altura
+fn touches_corner(place: Bounds<Pixels>, area: Bounds<Pixels>, radius: Pixels) -> bool {
+    let near_horizontal_edge =
+        place.left() < area.left() + radius || place.right() > area.right() - radius;
+    let near_vertical_edge =
+        place.top() < area.top() + radius || place.bottom() > area.bottom() - radius;
+    near_horizontal_edge && near_vertical_edge
 }
 
-pub(crate) fn pintar_liso(area: Bounds<Pixels>, raio: f32, cor: Color, janela: &mut Window) {
-    janela.paint_quad(fill(area, tinta(cor)).corner_radii(px(raio)));
+pub(crate) fn paint_plain(area: Bounds<Pixels>, radius: f32, color: Color, window: &mut Window) {
+    window.paint_quad(fill(area, to_hsla(color)).corner_radii(px(radius)));
 }
 
-pub(crate) fn pintar_celula(origem: Point<Pixels>, cor: Color, janela: &mut Window) {
-    let lado = px(cell::MOTION);
-    janela.paint_quad(fill(Bounds::new(origem, size(lado, lado)), tinta(cor)));
+pub(crate) fn paint_cell(origin: Point<Pixels>, color: Color, window: &mut Window) {
+    let side = px(cell::MOTION);
+    window.paint_quad(fill(Bounds::new(origin, size(side, side)), to_hsla(color)));
 }
 
-pub(crate) struct Traco {
-    pub raio: f32,
-    pub espessura: f32,
-    pub cor: Color,
+pub(crate) struct Stroke {
+    pub radius: f32,
+    pub thickness: f32,
+    pub color: Color,
 }
 
-pub(crate) fn pintar_traco(area: Bounds<Pixels>, traco: &Traco, janela: &mut Window) {
-    janela.paint_quad(quad(
+pub(crate) fn paint_stroke(area: Bounds<Pixels>, stroke: &Stroke, window: &mut Window) {
+    window.paint_quad(quad(
         area,
-        px(traco.raio),
+        px(stroke.radius),
         transparent_black(),
-        px(traco.espessura),
-        tinta(traco.cor),
+        px(stroke.thickness),
+        to_hsla(stroke.color),
         BorderStyle::Solid,
     ));
 }
 
-pub(crate) fn correr_traco(
+pub(crate) fn run_stroke(
     area: Bounds<Pixels>,
-    traco: &Traco,
-    partida: Partida,
-    andado: f32,
-    janela: &mut Window,
+    stroke: &Stroke,
+    departure: Departure,
+    progress: f32,
+    window: &mut Window,
 ) {
-    if andado >= 1.0 {
-        return pintar_traco(area, traco, janela);
+    if progress >= 1.0 {
+        return paint_stroke(area, stroke, window);
     }
-    let contorno = Contorno {
-        grade: grade_de(area),
-        canto: (traco.raio / cell::MOTION).ceil() as usize,
-        partida,
+    let outline = Outline {
+        grid: grid_of(area),
+        corner: (stroke.radius / cell::MOTION).ceil() as usize,
+        departure,
     };
-    recortar(
+    clip(
         area,
-        contorno.passou(front::MEDIUM, andado),
-        janela,
-        |janela| pintar_traco(area, traco, janela),
+        outline.has_passed(front::MEDIUM, progress),
+        window,
+        |window| paint_stroke(area, stroke, window),
     );
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn area(largura: f32, altura: f32) -> Bounds<Pixels> {
-        Bounds::new(point(px(10.0), px(20.0)), size(px(largura), px(altura)))
+    fn area(width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(10.0), px(20.0)), size(px(width), px(height)))
     }
 
     #[test]
-    fn a_grade_cobre_a_peca_inteira() {
-        assert_eq!(grade_de(area(28.0, 28.0)), (7, 7));
-        assert_eq!(grade_de(area(29.0, 1.0)), (8, 1));
-        assert_eq!(grade_de(area(0.0, 0.0)), (0, 0));
+    fn the_grid_covers_the_whole_component() {
+        assert_eq!(grid_of(area(28.0, 28.0)), (7, 7));
+        assert_eq!(grid_of(area(29.0, 1.0)), (8, 1));
+        assert_eq!(grid_of(area(0.0, 0.0)), (0, 0));
     }
 
     #[test]
-    fn a_ultima_celula_nao_sai_da_peca() {
-        let faixa = Faixa {
-            coluna: 6,
-            linha: 0,
-            colunas: 2,
-            linhas: 1,
+    fn the_last_cell_stays_inside_the_component() {
+        let band = Band {
+            column: 6,
+            row: 0,
+            columns: 2,
+            rows: 1,
         };
-        let lugar = lugar_da(faixa, area(29.0, 28.0));
-        assert_eq!(lugar.right(), px(39.0));
+        let place = band_bounds(band, area(29.0, 28.0));
+        assert_eq!(place.right(), px(39.0));
     }
 
     #[test]
-    fn so_o_canto_precisa_da_curva() {
-        let peca = area(100.0, 40.0);
-        let em = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), size(px(4.0), px(4.0)));
-        assert!(toca_o_canto(em(10.0, 20.0), peca, px(8.0)));
-        assert!(toca_o_canto(em(106.0, 56.0), peca, px(8.0)));
-        assert!(!toca_o_canto(em(50.0, 20.0), peca, px(8.0)));
-        assert!(!toca_o_canto(em(10.0, 40.0), peca, px(8.0)));
+    fn only_the_corner_needs_the_curve() {
+        let element = area(100.0, 40.0);
+        let at = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), size(px(4.0), px(4.0)));
+        assert!(touches_corner(at(10.0, 20.0), element, px(8.0)));
+        assert!(touches_corner(at(106.0, 56.0), element, px(8.0)));
+        assert!(!touches_corner(at(50.0, 20.0), element, px(8.0)));
+        assert!(!touches_corner(at(10.0, 40.0), element, px(8.0)));
     }
 }

@@ -6,210 +6,207 @@ use gpui::{
 };
 use rookery_tokens::{curve, duration, space};
 
-use crate::motion::clock::{agora, no_proximo_quadro, parado};
-use crate::motion::curve::{andado, entre};
-use crate::motion::playback::fracao;
+use crate::motion::clock::{now, on_next_frame, still};
+use crate::motion::curve::{between, progress};
+use crate::motion::playback::fraction;
 
-const MAIOR_ANIMADO: usize = 12;
+const MAX_ANIMATED: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dobra {
-    Aberta,
-    Fechada,
+pub enum Fold {
+    Open,
+    Closed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Passeio {
-    de: f32,
-    desde: Instant,
+struct Travel {
+    from: f32,
+    since: Instant,
 }
 
-struct Galho {
-    dobra: Dobra,
-    passeio: Option<Passeio>,
-    altura: Option<Pixels>,
+struct Twig {
+    fold: Fold,
+    travel: Option<Travel>,
+    height: Option<Pixels>,
 }
 
-impl Dobra {
-    pub fn outra(self) -> Self {
+impl Fold {
+    pub fn toggled(self) -> Self {
         match self {
-            Self::Aberta => Self::Fechada,
-            Self::Fechada => Self::Aberta,
+            Self::Open => Self::Closed,
+            Self::Closed => Self::Open,
         }
     }
 
-    fn fim(self) -> f32 {
+    fn end(self) -> f32 {
         match self {
-            Self::Aberta => 1.0,
-            Self::Fechada => 0.0,
+            Self::Open => 1.0,
+            Self::Closed => 0.0,
         }
     }
 }
 
-impl Galho {
-    fn tempo(&self, agora: Instant) -> f32 {
-        let fim = self.dobra.fim();
-        let Some(passeio) = self.passeio else {
-            return fim;
+impl Twig {
+    fn time(&self, now: Instant) -> f32 {
+        let end = self.fold.end();
+        let Some(travel) = self.travel else {
+            return end;
         };
-        let passou = fracao(
-            agora.saturating_duration_since(passeio.desde),
-            duration::SWAP,
-        );
-        match self.dobra {
-            Dobra::Aberta => (passeio.de + passou).min(fim),
-            Dobra::Fechada => (passeio.de - passou).max(fim),
+        let elapsed = fraction(now.saturating_duration_since(travel.since), duration::SWAP);
+        match self.fold {
+            Fold::Open => (travel.from + elapsed).min(end),
+            Fold::Closed => (travel.from - elapsed).max(end),
         }
     }
 
-    fn dobrar(&mut self, dobra: Dobra, agora: Instant, parado: bool) {
-        if dobra != self.dobra {
-            let de = self.tempo(agora);
-            self.dobra = dobra;
-            self.passeio = (!parado).then_some(Passeio { de, desde: agora });
+    fn set_fold(&mut self, fold: Fold, now: Instant, still: bool) {
+        if fold != self.fold {
+            let from = self.time(now);
+            self.fold = fold;
+            self.travel = (!still).then_some(Travel { from, since: now });
         }
-        if self.altura.is_some() && self.tempo(agora) == self.dobra.fim() {
-            self.passeio = None;
+        if self.height.is_some() && self.time(now) == self.fold.end() {
+            self.travel = None;
         }
     }
 
-    fn medida(&mut self, altura: Pixels, agora: Instant) {
-        if self.altura.is_none()
-            && let Some(passeio) = &mut self.passeio
+    fn size(&mut self, height: Pixels, now: Instant) {
+        if self.height.is_none()
+            && let Some(travel) = &mut self.travel
         {
-            passeio.desde = agora;
+            travel.since = now;
         }
-        self.altura = Some(altura);
+        self.height = Some(height);
     }
 
-    fn altura(&self, agora: Instant) -> f32 {
-        let natural = self.altura.map_or(0.0, f32::from);
-        entre(0.0, natural, andado(curve::SPRING, self.tempo(agora)))
+    fn height(&self, now: Instant) -> f32 {
+        let natural = self.height.map_or(0.0, f32::from);
+        between(0.0, natural, progress(curve::SPRING, self.time(now)))
     }
 }
 
-fn chegada_do_filho(indice: usize, total: usize, aberto: f32) -> f32 {
-    (aberto * total as f32 - indice as f32).clamp(0.0, 1.0)
+fn child_arrival(index: usize, total: usize, openness: f32) -> f32 {
+    (openness * total as f32 - index as f32).clamp(0.0, 1.0)
 }
 
 #[derive(IntoElement)]
-pub struct Ramo {
+pub struct Branch {
     id: ElementId,
-    dobra: Dobra,
-    filhos: Vec<AnyElement>,
+    fold: Fold,
+    children: Vec<AnyElement>,
 }
 
-impl Ramo {
-    pub fn novo(id: impl Into<ElementId>, dobra: Dobra) -> Self {
+impl Branch {
+    pub fn new(id: impl Into<ElementId>, fold: Fold) -> Self {
         Self {
             id: id.into(),
-            dobra,
-            filhos: Vec::new(),
+            fold,
+            children: Vec::new(),
         }
     }
 }
 
-impl ParentElement for Ramo {
-    fn extend(&mut self, elementos: impl IntoIterator<Item = AnyElement>) {
-        self.filhos.extend(elementos);
+impl ParentElement for Branch {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
     }
 }
 
-impl RenderOnce for Ramo {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (dobra, total) = (self.dobra, self.filhos.len());
-        let galho = janela.use_keyed_state(self.id.clone(), cx, |_, _| Galho {
-            dobra,
-            passeio: None,
-            altura: None,
+impl RenderOnce for Branch {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (fold, total) = (self.fold, self.children.len());
+        let twig = window.use_keyed_state(self.id.clone(), cx, |_, _| Twig {
+            fold,
+            travel: None,
+            height: None,
         });
-        let agora = agora(cx);
-        let parado = parado(cx) || total > MAIOR_ANIMADO;
-        let (altura, natural) = galho.update(cx, |galho, _| {
-            galho.dobrar(dobra, agora, parado);
-            let andando = galho.passeio.is_some();
+        let now = now(cx);
+        let still = still(cx) || total > MAX_ANIMATED;
+        let (height, natural) = twig.update(cx, |twig, _| {
+            twig.set_fold(fold, now, still);
+            let moving = twig.travel.is_some();
             (
-                andando.then(|| galho.altura(agora)),
-                galho.altura.map_or(0.0, f32::from),
+                moving.then(|| twig.height(now)),
+                twig.height.map_or(0.0, f32::from),
             )
         });
-        let raiz = div().id(self.id).w_full();
-        if altura.is_none() && dobra == Dobra::Fechada {
-            return raiz;
+        let root = div().id(self.id).w_full();
+        if height.is_none() && fold == Fold::Closed {
+            return root;
         }
-        let medir = canvas(
+        let measure = canvas(
             move |area, _, cx| {
-                galho.update(cx, |galho, _| galho.medida(area.size.height, agora));
+                twig.update(cx, |twig, _| twig.size(area.size.height, now));
             },
             |_, (), _, _| {},
         );
-        let coluna = div()
+        let column = div()
             .relative()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(space::S2))
-            .child(medir.absolute().inset(px(0.0)));
-        let Some(altura) = altura else {
-            return raiz.child(coluna.children(self.filhos));
+            .child(measure.absolute().inset(px(0.0)));
+        let Some(height) = height else {
+            return root.child(column.children(self.children));
         };
-        no_proximo_quadro(janela);
-        let aberto = if natural > 0.0 { altura / natural } else { 0.0 };
-        let filhos = self.filhos.into_iter().enumerate().map(|(indice, filho)| {
+        on_next_frame(window);
+        let is_open = if natural > 0.0 { height / natural } else { 0.0 };
+        let children = self.children.into_iter().enumerate().map(|(index, child)| {
             div()
-                .opacity(chegada_do_filho(indice, total, aberto))
-                .child(filho)
+                .opacity(child_arrival(index, total, is_open))
+                .child(child)
         });
-        raiz.relative()
+        root.relative()
             .overflow_hidden()
-            .h(px(altura.max(0.0)))
-            .child(coluna.absolute().top_0().left_0().children(filhos))
+            .h(px(height.max(0.0)))
+            .child(column.absolute().top_0().left_0().children(children))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::time::Duration;
 
     use super::*;
 
-    fn aberto_com(altura: f32, inicio: Instant) -> Galho {
-        let mut galho = Galho {
-            dobra: Dobra::Fechada,
-            passeio: None,
-            altura: None,
+    fn open_with(height: f32, start: Instant) -> Twig {
+        let mut twig = Twig {
+            fold: Fold::Closed,
+            travel: None,
+            height: None,
         };
-        galho.dobrar(Dobra::Aberta, inicio, false);
-        galho.medida(px(altura), inicio);
-        galho
+        twig.set_fold(Fold::Open, start, false);
+        twig.size(px(height), start);
+        twig
     }
 
     #[test]
-    fn as_linhas_de_baixo_passam_um_pouco_do_ponto_e_voltam() {
-        let inicio = Instant::now();
-        let galho = aberto_com(90.0, inicio);
-        let em = |ms| galho.altura(inicio + Duration::from_millis(ms));
-        assert_eq!(em(0), 0.0);
-        assert!((0..47).any(|passo| em(passo * 10) > 92.0));
-        assert_eq!(em(467), 90.0);
+    fn the_rows_below_overshoot_a_little_and_come_back() {
+        let start = Instant::now();
+        let twig = open_with(90.0, start);
+        let at = |ms| twig.height(start + Duration::from_millis(ms));
+        assert_eq!(at(0), 0.0);
+        assert!((0..47).any(|step| at(step * 10) > 92.0));
+        assert_eq!(at(467), 90.0);
     }
 
     #[test]
-    fn fechar_no_meio_volta_de_onde_estava() {
-        let inicio = Instant::now();
-        let mut galho = aberto_com(90.0, inicio);
-        let meio = inicio + Duration::from_millis(120);
-        let antes = galho.altura(meio);
-        galho.dobrar(Dobra::Fechada, meio, false);
-        assert!((galho.altura(meio) - antes).abs() < 0.01);
-        assert_eq!(galho.altura(meio + Duration::from_millis(121)), 0.0);
+    fn closing_midway_returns_from_where_it_was() {
+        let start = Instant::now();
+        let mut twig = open_with(90.0, start);
+        let middle = start + Duration::from_millis(120);
+        let before = twig.height(middle);
+        twig.set_fold(Fold::Closed, middle, false);
+        assert!((twig.height(middle) - before).abs() < 0.01);
+        assert_eq!(twig.height(middle + Duration::from_millis(121)), 0.0);
     }
 
     #[test]
-    fn o_filho_entra_quando_ha_espaco_para_ele() {
-        assert_eq!(chegada_do_filho(0, 3, 0.0), 0.0);
-        assert_eq!(chegada_do_filho(0, 3, 0.34), 1.0);
-        assert_eq!(chegada_do_filho(2, 3, 0.6), 0.0);
-        assert_eq!(chegada_do_filho(2, 3, 1.05), 1.0);
+    fn child_enters_when_there_is_room_for_it() {
+        assert_eq!(child_arrival(0, 3, 0.0), 0.0);
+        assert_eq!(child_arrival(0, 3, 0.34), 1.0);
+        assert_eq!(child_arrival(2, 3, 0.6), 0.0);
+        assert_eq!(child_arrival(2, 3, 1.05), 1.0);
     }
 }

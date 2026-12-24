@@ -2,181 +2,181 @@ use std::time::{Duration, Instant};
 
 use rookery_tokens::{Curve, duration};
 
-use crate::motion::curve::andado;
+use crate::motion::curve::progress;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sentido {
-    Ida,
-    Volta,
+pub(crate) enum Direction {
+    Forward,
+    Backward,
 }
 
-impl Sentido {
-    fn outro(self) -> Self {
+impl Direction {
+    fn other(self) -> Self {
         match self {
-            Self::Ida => Self::Volta,
-            Self::Volta => Self::Ida,
+            Self::Forward => Self::Backward,
+            Self::Backward => Self::Forward,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Marcha {
+pub(crate) struct Timeline {
     total: u32,
-    partida: u32,
-    sentido: Sentido,
-    desde: Instant,
+    start_beat: u32,
+    direction: Direction,
+    since: Instant,
 }
 
-pub(crate) fn batidas(duracao: Duration) -> u32 {
-    (duracao.as_secs_f64() / duration::BEAT.as_secs_f64()).round() as u32
+pub(crate) fn beats(duration: Duration) -> u32 {
+    (duration.as_secs_f64() / duration::BEAT.as_secs_f64()).round() as u32
 }
 
-impl Marcha {
-    pub fn nova(duracao: Duration, desde: Instant) -> Self {
-        Self::de_batidas(batidas(duracao), desde)
+impl Timeline {
+    pub fn new(duration: Duration, since: Instant) -> Self {
+        Self::from_beats(beats(duration), since)
     }
 
-    pub fn de_batidas(total: u32, desde: Instant) -> Self {
+    pub fn from_beats(total: u32, since: Instant) -> Self {
         Self {
             total,
-            partida: 0,
-            sentido: Sentido::Ida,
-            desde,
+            start_beat: 0,
+            direction: Direction::Forward,
+            since,
         }
     }
 
-    pub fn no_fim(duracao: Duration, desde: Instant) -> Self {
-        let marcha = Self::nova(duracao, desde);
+    pub fn at_end(duration: Duration, since: Instant) -> Self {
+        let timeline = Self::new(duration, since);
         Self {
-            partida: marcha.total,
-            ..marcha
+            start_beat: timeline.total,
+            ..timeline
         }
     }
 
-    pub fn batida(&self, agora: Instant) -> u32 {
-        let andadas = match agora.checked_duration_since(self.desde) {
-            Some(passou) => (passou.as_nanos() / duration::BEAT.as_nanos()) as u32 + 1,
+    pub fn beat(&self, now: Instant) -> u32 {
+        let advanced = match now.checked_duration_since(self.since) {
+            Some(elapsed) => (elapsed.as_nanos() / duration::BEAT.as_nanos()) as u32 + 1,
             None => 0,
         };
-        match self.sentido {
-            Sentido::Ida => self.partida.saturating_add(andadas).min(self.total),
-            Sentido::Volta => self.partida.saturating_sub(andadas),
+        match self.direction {
+            Direction::Forward => self.start_beat.saturating_add(advanced).min(self.total),
+            Direction::Backward => self.start_beat.saturating_sub(advanced),
         }
     }
 
-    pub fn tempo(&self, agora: Instant) -> f32 {
-        self.batida(agora) as f32 / self.total.max(1) as f32
+    pub fn fraction(&self, now: Instant) -> f32 {
+        self.beat(now) as f32 / self.total.max(1) as f32
     }
 
-    pub fn andado(&self, curva: Curve, agora: Instant) -> f32 {
-        andado(curva, self.tempo(agora))
+    pub fn progress(&self, curve: Curve, now: Instant) -> f32 {
+        progress(curve, self.fraction(now))
     }
 
-    pub fn acabou(&self, agora: Instant) -> bool {
-        self.batida(agora)
-            == match self.sentido {
-                Sentido::Ida => self.total,
-                Sentido::Volta => 0,
+    pub fn finished(&self, now: Instant) -> bool {
+        self.beat(now)
+            == match self.direction {
+                Direction::Forward => self.total,
+                Direction::Backward => 0,
             }
     }
 
-    pub fn fim(&self) -> Instant {
-        self.desde + duration::BEAT * self.total.saturating_sub(self.partida)
+    pub fn end(&self) -> Instant {
+        self.since + duration::BEAT * self.total.saturating_sub(self.start_beat)
     }
 
-    pub fn inverter(&mut self, agora: Instant) {
-        self.partida = self.batida(agora);
-        self.sentido = self.sentido.outro();
-        self.desde = agora;
+    pub fn reverse(&mut self, now: Instant) {
+        self.start_beat = self.beat(now);
+        self.direction = self.direction.other();
+        self.since = now;
     }
 
-    pub fn proxima(&self, agora: Instant) -> Option<Instant> {
-        if self.acabou(agora) {
+    pub fn next_tick(&self, now: Instant) -> Option<Instant> {
+        if self.finished(now) {
             return None;
         }
-        let Some(passou) = agora.checked_duration_since(self.desde) else {
-            return Some(self.desde);
+        let Some(elapsed) = now.checked_duration_since(self.since) else {
+            return Some(self.since);
         };
-        let dadas = (passou.as_nanos() / duration::BEAT.as_nanos()) as u32 + 1;
-        Some(self.desde + duration::BEAT * dadas)
+        let ticks = (elapsed.as_nanos() / duration::BEAT.as_nanos()) as u32 + 1;
+        Some(self.since + duration::BEAT * ticks)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Deslize {
-    desde: Instant,
-    duracao: Duration,
+pub(crate) struct Slide {
+    since: Instant,
+    duration: Duration,
 }
 
-pub(crate) fn fracao(passou: Duration, duracao: Duration) -> f32 {
-    (passou.as_secs_f32() / duracao.as_secs_f32()).min(1.0)
+pub(crate) fn fraction(elapsed: Duration, duration: Duration) -> f32 {
+    (elapsed.as_secs_f32() / duration.as_secs_f32()).min(1.0)
 }
 
-impl Deslize {
-    pub fn novo(duracao: Duration, desde: Instant) -> Self {
-        Self { desde, duracao }
+impl Slide {
+    pub fn new(duration: Duration, since: Instant) -> Self {
+        Self { since, duration }
     }
 
-    pub fn tempo(&self, agora: Instant) -> f32 {
-        fracao(agora.saturating_duration_since(self.desde), self.duracao)
+    pub fn time(&self, now: Instant) -> f32 {
+        fraction(now.saturating_duration_since(self.since), self.duration)
     }
 
-    pub fn andado(&self, curva: Curve, agora: Instant) -> f32 {
-        andado(curva, self.tempo(agora))
+    pub fn progress(&self, curve: Curve, now: Instant) -> f32 {
+        progress(curve, self.time(now))
     }
 
-    pub fn acabou(&self, agora: Instant) -> bool {
-        agora.saturating_duration_since(self.desde) >= self.duracao
+    pub fn finished(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.since) >= self.duration
     }
 }
 
-pub(crate) fn volta(decorrido: Duration, duracao: Duration) -> u32 {
-    let dadas = decorrido.as_nanos() / duration::BEAT.as_nanos();
-    (dadas % u128::from(batidas(duracao).max(1))) as u32
+pub(crate) fn lap(elapsed: Duration, duration: Duration) -> u32 {
+    let ticks = elapsed.as_nanos() / duration::BEAT.as_nanos();
+    (ticks % u128::from(beats(duration).max(1))) as u32
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Repeticao {
-    guardado: Duration,
-    desde: Option<Instant>,
+pub(crate) struct Cycle {
+    kept: Duration,
+    since: Option<Instant>,
 }
 
-impl Repeticao {
-    pub fn seguir(&mut self, agora: Instant) {
-        self.desde.get_or_insert(agora);
+impl Cycle {
+    pub fn resume(&mut self, now: Instant) {
+        self.since.get_or_insert(now);
     }
 
-    pub fn parar(&mut self, agora: Instant) {
-        self.guardado = self.decorrido(agora);
-        self.desde = None;
+    pub fn stop(&mut self, now: Instant) {
+        self.kept = self.elapsed(now);
+        self.since = None;
     }
 
-    pub fn decorrido(&self, agora: Instant) -> Duration {
-        let andando = self.desde.map_or(Duration::ZERO, |desde| {
-            agora.saturating_duration_since(desde)
-        });
-        self.guardado + andando
+    pub fn elapsed(&self, now: Instant) -> Duration {
+        let moving = self
+            .since
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
+        self.kept + moving
     }
 
-    pub fn proxima(&self, agora: Instant) -> Option<Instant> {
-        self.desde?;
-        let dentro = self.decorrido(agora).as_nanos() % duration::BEAT.as_nanos();
-        let falta = duration::BEAT.as_nanos() - dentro;
-        Some(agora + Duration::from_nanos(u64::try_from(falta).unwrap_or(u64::MAX)))
+    pub fn next_tick(&self, now: Instant) -> Option<Instant> {
+        self.since?;
+        let inside = self.elapsed(now).as_nanos() % duration::BEAT.as_nanos();
+        let missing = duration::BEAT.as_nanos() - inside;
+        Some(now + Duration::from_nanos(u64::try_from(missing).unwrap_or(u64::MAX)))
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    fn depois(inicio: Instant, batidas: u32) -> Instant {
-        inicio + duration::BEAT * batidas
+    fn after(start: Instant, beats: u32) -> Instant {
+        start + duration::BEAT * beats
     }
 
     #[test]
-    fn cada_tempo_do_livro_tem_as_batidas_do_livro() {
-        let contadas = [
+    fn each_duration_in_the_book_has_its_beats_from_the_book() {
+        let counted = [
             duration::TEXT,
             duration::RESPONSE,
             duration::SWAP,
@@ -186,70 +186,73 @@ mod testes {
             duration::BRAND,
             duration::WAIT,
         ]
-        .map(batidas);
-        assert_eq!(contadas, [6, 10, 14, 12, 25, 36, 64, 84]);
+        .map(beats);
+        assert_eq!(counted, [6, 10, 14, 12, 25, 36, 64, 84]);
     }
 
     #[test]
-    fn a_primeira_batida_vale_no_primeiro_quadro() {
-        let inicio = Instant::now();
-        let marcha = Marcha::nova(duration::RESPONSE, inicio);
-        assert_eq!(marcha.batida(inicio), 1);
-        assert_eq!(marcha.batida(depois(inicio, 1)), 2);
-        assert_eq!(marcha.batida(depois(inicio, 40)), 10);
-        assert_eq!(marcha.proxima(inicio), Some(depois(inicio, 1)));
-        assert_eq!(marcha.proxima(depois(inicio, 9)), None);
+    fn the_first_beat_counts_on_the_first_frame() {
+        let start = Instant::now();
+        let timeline = Timeline::new(duration::RESPONSE, start);
+        assert_eq!(timeline.beat(start), 1);
+        assert_eq!(timeline.beat(after(start, 1)), 2);
+        assert_eq!(timeline.beat(after(start, 40)), 10);
+        assert_eq!(timeline.next_tick(start), Some(after(start, 1)));
+        assert_eq!(timeline.next_tick(after(start, 9)), None);
     }
 
     #[test]
-    fn marcha_marcada_para_depois_espera_a_vez() {
-        let inicio = Instant::now();
-        let marcha = Marcha::nova(duration::RESPONSE, depois(inicio, 3));
-        assert_eq!(marcha.batida(inicio), 0);
-        assert_eq!(marcha.proxima(inicio), Some(depois(inicio, 3)));
-        assert!(!marcha.acabou(inicio));
+    fn timeline_scheduled_for_later_waits_its_turn() {
+        let start = Instant::now();
+        let timeline = Timeline::new(duration::RESPONSE, after(start, 3));
+        assert_eq!(timeline.beat(start), 0);
+        assert_eq!(timeline.next_tick(start), Some(after(start, 3)));
+        assert!(!timeline.finished(start));
     }
 
     #[test]
-    fn inverter_no_meio_volta_da_batida_em_que_estava() {
-        let inicio = Instant::now();
-        let mut marcha = Marcha::nova(duration::SWAP, inicio);
-        let meio = depois(inicio, 5);
-        assert_eq!(marcha.batida(meio), 6);
-        marcha.inverter(meio);
-        assert_eq!(marcha.sentido, Sentido::Volta);
-        assert_eq!(marcha.batida(meio), 5);
-        assert!(marcha.acabou(depois(meio, 5)));
-        marcha.inverter(depois(meio, 1));
-        assert_eq!(marcha.batida(depois(meio, 1)), 5);
-        assert!(marcha.acabou(depois(meio, 12)));
-        assert_eq!(marcha.tempo(depois(meio, 12)), 1.0);
+    fn reversing_midway_goes_back_from_the_beat_it_was_on() {
+        let start = Instant::now();
+        let mut timeline = Timeline::new(duration::SWAP, start);
+        let middle = after(start, 5);
+        assert_eq!(timeline.beat(middle), 6);
+        timeline.reverse(middle);
+        assert_eq!(timeline.direction, Direction::Backward);
+        assert_eq!(timeline.beat(middle), 5);
+        assert!(timeline.finished(after(middle, 5)));
+        timeline.reverse(after(middle, 1));
+        assert_eq!(timeline.beat(after(middle, 1)), 5);
+        assert!(timeline.finished(after(middle, 12)));
+        assert_eq!(timeline.fraction(after(middle, 12)), 1.0);
     }
 
     #[test]
-    fn deslize_anda_sem_batida() {
-        let inicio = Instant::now();
-        let deslize = Deslize::novo(Duration::from_millis(400), inicio);
-        let quarto = inicio + Duration::from_millis(100);
-        assert!((deslize.tempo(quarto) - 0.25).abs() < 0.001);
-        assert!(!deslize.acabou(quarto));
-        assert!(deslize.acabou(inicio + Duration::from_millis(400)));
+    fn the_slide_moves_without_beat() {
+        let start = Instant::now();
+        let slide = Slide::new(Duration::from_millis(400), start);
+        let quarter = start + Duration::from_millis(100);
+        assert!((slide.time(quarter) - 0.25).abs() < 0.001);
+        assert!(!slide.finished(quarter));
+        assert!(slide.finished(start + Duration::from_millis(400)));
     }
 
     #[test]
-    fn espera_para_e_continua_de_onde_estava() {
-        let inicio = Instant::now();
-        let mut espera = Repeticao::default();
-        let batida = |espera: &Repeticao, agora| volta(espera.decorrido(agora), duration::WAIT);
-        espera.seguir(inicio);
-        let parou = depois(inicio, 10);
-        assert_eq!(batida(&espera, parou), 10);
-        espera.parar(parou);
-        assert_eq!(espera.proxima(parou), None);
-        assert_eq!(batida(&espera, depois(parou, 50)), 10);
-        espera.seguir(depois(parou, 50));
-        assert_eq!(batida(&espera, depois(parou, 52)), 12);
-        assert_eq!(batida(&espera, depois(parou, 124)), 0);
-        assert_eq!(espera.proxima(depois(parou, 52)), Some(depois(parou, 53)));
+    fn the_wait_pauses_and_resumes_where_it_was() {
+        let start = Instant::now();
+        let mut wait = Cycle::default();
+        let beat = |wait: &Cycle, now| lap(wait.elapsed(now), duration::WAIT);
+        wait.resume(start);
+        let stopped_at = after(start, 10);
+        assert_eq!(beat(&wait, stopped_at), 10);
+        wait.stop(stopped_at);
+        assert_eq!(wait.next_tick(stopped_at), None);
+        assert_eq!(beat(&wait, after(stopped_at, 50)), 10);
+        wait.resume(after(stopped_at, 50));
+        assert_eq!(beat(&wait, after(stopped_at, 52)), 12);
+        assert_eq!(beat(&wait, after(stopped_at, 124)), 0);
+        assert_eq!(
+            wait.next_tick(after(stopped_at, 52)),
+            Some(after(stopped_at, 53))
+        );
     }
 }

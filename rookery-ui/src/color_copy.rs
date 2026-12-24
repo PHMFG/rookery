@@ -6,167 +6,166 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration};
 
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, no_proximo_quadro, parado};
-use crate::motion::curve::{andado, trecho};
-use crate::motion::entrance::surgir;
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{now, on_beat, on_next_frame, still};
+use crate::motion::curve::{progress, span};
+use crate::motion::entrance::fade_in;
 use crate::motion::front::bayer;
-use crate::motion::painting::{grade_de, pintar_celulas};
-use crate::motion::playback::{Deslize, Marcha};
+use crate::motion::painting::{grid_of, paint_cells};
+use crate::motion::playback::{Slide, Timeline};
 use crate::size;
-use crate::tooltip::balao;
-use crate::unfold::Desdobra;
+use crate::tooltip::bubble;
+use crate::unfold::Unfold;
 
-const ALCANCE: usize = 6;
-const ENTRE_CONTORNOS: f32 = 0.2;
-const COMECA_A_PERDER: f32 = 0.35;
-const FOLGA: f32 = ALCANCE as f32 * cell::MOTION;
+const REACH: usize = 6;
+const BETWEEN_OUTLINES: f32 = 0.2;
+const STARTS_FADING: f32 = 0.35;
+const SLACK: f32 = REACH as f32 * cell::MOTION;
 
 #[derive(Default)]
-pub(crate) struct Copia {
-    feita: Option<Instant>,
-    com_eco: bool,
+pub(crate) struct CopyFeedback {
+    done: Option<Instant>,
+    with_echo: bool,
     _some: Option<Task<()>>,
 }
 
-impl Copia {
-    pub fn feita(&self) -> bool {
-        self.feita.is_some()
+impl CopyFeedback {
+    pub fn done(&self) -> bool {
+        self.done.is_some()
     }
 
-    pub fn da(id: ElementId, janela: &mut Window, cx: &mut App) -> Entity<Self> {
-        janela.use_keyed_state(id, cx, |_, _| Self::default())
+    pub fn of(id: ElementId, window: &mut Window, cx: &mut App) -> Entity<Self> {
+        window.use_keyed_state(id, cx, |_, _| Self::default())
     }
 }
 
-pub(crate) fn copiar(copia: &Entity<Copia>, valor: &SharedString, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(valor.to_string()));
-    let (agora, com_eco) = (agora(cx), !parado(cx));
-    copia.update(cx, |copia, cx| {
-        let some = cx.spawn(async move |copia, cx| {
-            cx.background_executor().timer(size::COPIADO).await;
-            let _peca_saiu = copia.update(cx, |copia, cx| {
-                *copia = Copia::default();
+pub(crate) fn copy_value(copy: &Entity<CopyFeedback>, value: &SharedString, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
+    let (now, with_echo) = (now(cx), !still(cx));
+    copy.update(cx, |copy, cx| {
+        let expiry = cx.spawn(async move |copy, cx| {
+            cx.background_executor().timer(size::COPIED_DURATION).await;
+            let _control_gone = copy.update(cx, |copy, cx| {
+                *copy = CopyFeedback::default();
                 cx.notify();
             });
         });
-        *copia = Copia {
-            feita: Some(agora),
-            com_eco,
-            _some: Some(some),
+        *copy = CopyFeedback {
+            done: Some(now),
+            with_echo,
+            _some: Some(expiry),
         };
         cx.notify();
     });
 }
 
-fn no_contorno(celula: Celula, grade: (usize, usize), tempo: f32) -> bool {
-    let borda = |posicao: usize, total: usize| posicao.min(total.saturating_sub(1 + posicao));
-    let da_beira = borda(celula.coluna, grade.0).min(borda(celula.linha, grade.1));
-    if da_beira >= ALCANCE {
+fn on_outline(cell: GridCell, grid: (usize, usize), time: f32) -> bool {
+    let border = |position: usize, total: usize| position.min(total.saturating_sub(1 + position));
+    let from_edge = border(cell.column, grid.0).min(border(cell.row, grid.1));
+    if from_edge >= REACH {
         return false;
     }
-    let distancia = ALCANCE - da_beira;
-    [0.0, ENTRE_CONTORNOS].into_iter().any(|atraso| {
-        let parte = trecho(tempo, atraso, 1.0 - ENTRE_CONTORNOS + atraso);
-        let onde = (andado(curve::EASE_OUT, parte) * ALCANCE as f32).ceil() as usize;
-        let perdidas = trecho(parte, COMECA_A_PERDER, 1.0);
-        parte > 0.0 && distancia == onde && bayer(celula.coluna, celula.linha) >= perdidas
+    let distance = REACH - from_edge;
+    [0.0, BETWEEN_OUTLINES].into_iter().any(|delay| {
+        let part = span(time, delay, 1.0 - BETWEEN_OUTLINES + delay);
+        let ring = (progress(curve::EASE_OUT, part) * REACH as f32).ceil() as usize;
+        let lost = span(part, STARTS_FADING, 1.0);
+        part > 0.0 && distance == ring && bayer(cell.column, cell.row) >= lost
     })
 }
 
-fn pintar(area: Bounds<Pixels>, marcha: Marcha, cor: Color, janela: &mut Window, cx: &App) {
-    let agora = agora(cx);
-    if marcha.acabou(agora) {
+fn paint(area: Bounds<Pixels>, timeline: Timeline, color: Color, window: &mut Window, cx: &App) {
+    let now = now(cx);
+    if timeline.finished(now) {
         return;
     }
-    let (grade, tempo) = (grade_de(area), marcha.tempo(agora));
-    pintar_celulas(
+    let (grid, time) = (grid_of(area), timeline.fraction(now));
+    paint_cells(
         area,
         0.0,
-        cor,
-        |celula| no_contorno(celula, grade, tempo),
-        janela,
+        color,
+        |cell| on_outline(cell, grid, time),
+        window,
     );
-    na_batida(marcha.proxima(agora), janela, cx);
+    on_beat(timeline.next_tick(now), window, cx);
 }
 
-pub(crate) fn resposta(
-    copia: &Entity<Copia>,
-    cor: Color,
-    janela: &Window,
+pub(crate) fn feedback(
+    copy: &Entity<CopyFeedback>,
+    color: Color,
+    window: &Window,
     cx: &App,
 ) -> Vec<impl IntoElement + use<>> {
-    let copia = copia.read(cx);
-    let Some(feita) = copia.feita else {
+    let copy = copy.read(cx);
+    let Some(done) = copy.done else {
         return Vec::new();
     };
-    let chegada = if copia.com_eco {
-        Deslize::novo(duration::TEXT, feita).andado(curve::EASE_OUT, agora(cx))
+    let arrival = if copy.with_echo {
+        Slide::new(duration::TEXT, done).progress(curve::EASE_OUT, now(cx))
     } else {
         1.0
     };
-    if chegada < 1.0 {
-        no_proximo_quadro(janela);
+    if arrival < 1.0 {
+        on_next_frame(window);
     }
-    let dica = suspender(
-        surgir(
-            balao("Copiado".into(), None, Desdobra::pronta(), cx),
-            chegada,
-        ),
-        Posicao::Abaixo,
-        Camada::Aviso,
+    let tooltip = suspend(
+        fade_in(bubble("Copiado".into(), None, Unfold::ready(), cx), arrival),
+        Placement::Below,
+        Layer::Notice,
     );
-    let eco = copia.com_eco.then(|| {
-        let marcha = Marcha::nova(duration::CONTENT, feita);
-        let contornos = canvas(
+    let echo = copy.with_echo.then(|| {
+        let timeline = Timeline::new(duration::CONTENT, done);
+        let outlines = canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| pintar(area, marcha, cor, janela, cx),
+            move |area, (), window, cx| paint(area, timeline, color, window, cx),
         );
-        suspender(
-            contornos.size_full(),
-            Posicao::EmVolta(FOLGA),
-            Camada::Aviso,
+        suspend(
+            outlines.size_full(),
+            Placement::Around(SLACK),
+            Layer::Notice,
         )
     });
-    eco.into_iter().chain([dica]).collect()
+    echo.into_iter().chain([tooltip]).collect()
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const GRADE: (usize, usize) = (17, 17);
+    const GRID: (usize, usize) = (17, 17);
 
-    fn acesas(tempo: f32) -> Vec<Celula> {
-        (0..GRADE.1)
-            .flat_map(|linha| (0..GRADE.0).map(move |coluna| Celula { coluna, linha }))
-            .filter(|celula| no_contorno(*celula, GRADE, tempo))
+    fn lit_cells(time: f32) -> Vec<GridCell> {
+        (0..GRID.1)
+            .flat_map(|row| (0..GRID.0).map(move |column| GridCell { column, row }))
+            .filter(|cell| on_outline(*cell, GRID, time))
             .collect()
     }
 
     #[test]
-    fn os_contornos_saem_da_amostra_e_somem_antes_do_fim() {
-        assert!(acesas(0.0).is_empty());
-        assert!(!acesas(0.1).is_empty());
-        assert!(acesas(1.0).is_empty());
-        for parte in 0..=20 {
-            assert!(acesas(parte as f32 / 20.0).iter().all(|celula| {
-                !(6..11).contains(&celula.coluna) || !(6..11).contains(&celula.linha)
-            }));
+    fn outlines_leave_the_swatch_and_vanish_before_the_end() {
+        assert!(lit_cells(0.0).is_empty());
+        assert!(!lit_cells(0.1).is_empty());
+        assert!(lit_cells(1.0).is_empty());
+        for part in 0..=20 {
+            assert!(
+                lit_cells(part as f32 / 20.0).iter().all(|cell| {
+                    !(6..11).contains(&cell.column) || !(6..11).contains(&cell.row)
+                })
+            );
         }
     }
 
     #[test]
-    fn no_meio_ha_dois_contornos() {
-        let meio = acesas(0.35);
-        let distancias: std::collections::BTreeSet<usize> = meio
+    fn midway_there_are_two_outlines() {
+        let middle = lit_cells(0.35);
+        let distances: std::collections::BTreeSet<usize> = middle
             .iter()
-            .map(|celula| {
-                let borda = |posicao: usize| posicao.min(16 - posicao);
-                borda(celula.coluna).min(borda(celula.linha))
+            .map(|cell| {
+                let border = |position: usize| position.min(16 - position);
+                border(cell.column).min(border(cell.row))
             })
             .collect();
-        assert_eq!(distancias.len(), 2);
+        assert_eq!(distances.len(), 2);
     }
 }

@@ -5,230 +5,230 @@ use gpui::{
     Styled, TestAppContext, VisualTestContext, div, point, px, size,
 };
 use rookery_ui::{
-    AreaDeSoltar, Botao, BotaoDeIcone, CartaoDeItem, Icone, ItemDeNavegacao, Moldura, Onde, Placa,
-    PorCima, Propriedade,
+    Button, DropArea, Host, Icon, IconButton, ItemCard, NavItem, Overlay, Plate, PropertyRow,
+    WindowFrame,
 };
 
-use crate::support::{
-    Diario, arvore, clicar, clicar_vezes, desenhar, guardar, lugar, montar, teclar,
-};
+use crate::support::{EventLog, build, click, click_times, draw, place, press_key, remember, tree};
 
-const ALTURA: f32 = 600.0;
-const LARGURA_ESTREITA: f32 = 700.0;
-const MARGEM: f32 = 8.0;
-const LARGURA_DA_PLACA: f32 = 184.0;
-const RECUO: f32 = 4.0;
+const HEIGHT: f32 = 600.0;
+const NARROW_WIDTH: f32 = 700.0;
+const MARGIN: f32 = 8.0;
+const PLATE_WIDTH: f32 = 184.0;
+const INSET: f32 = 4.0;
 
-fn com_moldura(cx: &mut TestAppContext) -> (Entity<PorCima>, &mut VisualTestContext) {
-    let por_cima = cx.new(|_| PorCima::Nada);
-    let guardada = por_cima.clone();
-    let cx = montar(cx, move |_, _| {
+fn with_window_frame(cx: &mut TestAppContext) -> (Entity<Overlay>, &mut VisualTestContext) {
+    let overlay = cx.new(|_| Overlay::Nothing);
+    let kept = overlay.clone();
+    let cx = build(cx, move |_, _| {
         Box::new(move |_, cx| {
-            let (abrir, recolher) = (guardada.clone(), guardada.clone());
-            let botao = Botao::novo("abrir", "Barra").ao_clicar(move |_, _, cx| {
-                let nova = match abrir.read(cx) {
-                    PorCima::Barra => PorCima::Nada,
-                    PorCima::Nada | PorCima::Inspetor => PorCima::Barra,
+            let (open, collapse) = (kept.clone(), kept.clone());
+            let button = Button::new("abrir", "Barra").on_click(move |_, _, cx| {
+                let new = match open.read(cx) {
+                    Overlay::Sidebar => Overlay::Nothing,
+                    Overlay::Nothing | Overlay::Inspector => Overlay::Sidebar,
                 };
-                guardar(&abrir, nova, cx);
+                remember(&open, new, cx);
             });
-            let moldura = Moldura::nova(Placa::nova("galeria"), div())
-                .na_barra(ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo"))
-                .ferramenta(div().debug_selector(|| "abrir".into()).child(botao))
-                .inspetor(Propriedade::nova("formato", "Formato", "PNG"))
-                .por_cima(*guardada.read(cx))
-                .ao_recolher(move |_, cx| guardar(&recolher, PorCima::Nada, cx));
-            div().absolute().inset_0().child(moldura)
+            let frame = WindowFrame::new(Plate::new("galeria"), div())
+                .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo"))
+                .tool(div().debug_selector(|| "abrir".into()).child(button))
+                .inspector(PropertyRow::new("formato", "Formato", "PNG"))
+                .overlay(*kept.read(cx))
+                .on_collapse(move |_, cx| remember(&collapse, Overlay::Nothing, cx));
+            div().absolute().inset_0().child(frame)
         })
     });
-    (por_cima, cx)
+    (overlay, cx)
 }
 
-fn alargar(largura: f32, cx: &mut VisualTestContext) {
-    cx.simulate_resize(size(px(largura), px(ALTURA)));
+fn widen(width: f32, cx: &mut VisualTestContext) {
+    cx.simulate_resize(size(px(width), px(HEIGHT)));
     cx.run_until_parked();
 }
 
-fn regioes(cx: &mut VisualTestContext) -> [bool; 2] {
-    let arvore = arvore(cx);
+fn regions(cx: &mut VisualTestContext) -> [bool; 2] {
+    let tree = tree(cx);
     [
         ("Navigation", "Barra lateral"),
         ("Complementary", "Inspetor"),
     ]
-    .map(|(papel, nome)| arvore.achar(papel, nome).is_some())
+    .map(|(role, name)| tree.find(role, name).is_some())
 }
 
 #[gpui::test]
-fn moldura_recolhe_o_inspetor_e_depois_a_barra(cx: &mut TestAppContext) {
-    let (_, cx) = com_moldura(cx);
-    for (largura, esperadas) in [
+fn window_frame_collapses_the_inspector_and_then_the_sidebar(cx: &mut TestAppContext) {
+    let (_, cx) = with_window_frame(cx);
+    for (width, expected) in [
         (1200.0, [true, true]),
         (900.0, [true, false]),
-        (LARGURA_ESTREITA, [false, false]),
+        (NARROW_WIDTH, [false, false]),
         (400.0, [false, false]),
     ] {
-        alargar(largura, cx);
-        assert_eq!(regioes(cx), esperadas, "com {largura} de largura");
-        arvore(cx).no("Main", "Conteúdo");
-        arvore(cx).no("Toolbar", "Ferramentas");
+        widen(width, cx);
+        assert_eq!(regions(cx), expected, "com {width} de largura");
+        tree(cx).node("Main", "Conteúdo");
+        tree(cx).node("Toolbar", "Ferramentas");
     }
 }
 
 #[gpui::test]
-fn barra_por_cima_fecha_com_esc_e_com_clique_fora(cx: &mut TestAppContext) {
-    let (por_cima, cx) = com_moldura(cx);
-    alargar(LARGURA_ESTREITA, cx);
-    let aberta = |cx: &mut VisualTestContext| cx.update(|_, cx| *por_cima.read(cx));
-    clicar(cx, "abrir");
-    assert_eq!(regioes(cx), [true, false]);
-    teclar(cx, "escape");
-    assert_eq!(aberta(cx), PorCima::Nada);
-    let botao = lugar(cx, "abrir").center();
-    cx.simulate_click(botao, Modifiers::default());
-    assert_eq!(aberta(cx), PorCima::Barra);
+fn the_overlay_sidebar_closes_with_esc_and_with_a_click_outside(cx: &mut TestAppContext) {
+    let (overlay, cx) = with_window_frame(cx);
+    widen(NARROW_WIDTH, cx);
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| *overlay.read(cx));
+    click(cx, "abrir");
+    assert_eq!(regions(cx), [true, false]);
+    press_key(cx, "escape");
+    assert_eq!(is_open(cx), Overlay::Nothing);
+    let button = place(cx, "abrir").center();
+    cx.simulate_click(button, Modifiers::default());
+    assert_eq!(is_open(cx), Overlay::Sidebar);
     cx.simulate_click(
-        point(px(LARGURA_ESTREITA - 40.0), px(ALTURA / 2.0)),
+        point(px(NARROW_WIDTH - 40.0), px(HEIGHT / 2.0)),
         Modifiers::default(),
     );
-    assert_eq!(aberta(cx), PorCima::Nada);
+    assert_eq!(is_open(cx), Overlay::Nothing);
 }
 
 #[gpui::test]
-fn placa_compacta_ocupa_o_topo(cx: &mut TestAppContext) {
-    let (_, cx) = com_moldura(cx);
-    alargar(400.0, cx);
-    arvore(cx).no("Banner", "galeria");
-    alargar(1200.0, cx);
-    arvore(cx).no("Banner", "galeria");
+fn compact_plate_takes_the_top(cx: &mut TestAppContext) {
+    let (_, cx) = with_window_frame(cx);
+    widen(400.0, cx);
+    tree(cx).node("Banner", "galeria");
+    widen(1200.0, cx);
+    tree(cx).node("Banner", "galeria");
 }
 
-fn com_botao_no_canto(cx: &mut TestAppContext) -> (Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let botao = |nome: &'static str, icone| {
-            let botao = BotaoDeIcone::novo(nome, icone, nome)
-                .onde(Onde::Placa)
-                .ao_clicar(fatos.ao_clicar(nome));
-            div().debug_selector(|| nome.into()).child(botao)
+fn with_corner_button(cx: &mut TestAppContext) -> (EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let button = |name: &'static str, icon| {
+            let button = IconButton::new(name, icon, name)
+                .on(Host::Plate)
+                .on_click(events.on_click(name));
+            div().debug_selector(|| name.into()).child(button)
         };
-        let placa = Placa::nova("galeria")
-            .no_canto(botao("recolher", Icone::Barra))
-            .acao(botao("nova", Icone::Mais));
+        let plate = Plate::new("galeria")
+            .in_corner(button("recolher", Icon::Sidebar))
+            .action(button("nova", Icon::Plus));
         div()
             .absolute()
             .inset_0()
-            .child(Moldura::nova(placa, div()))
+            .child(WindowFrame::new(plate, div()))
     });
-    (diario, cx)
+    (log, cx)
 }
 
 #[gpui::test]
-fn o_botao_do_canto_fica_acima_dos_outros_na_linha_dos_botoes_da_janela(cx: &mut TestAppContext) {
-    let (diario, cx) = com_botao_no_canto(cx);
-    alargar(1200.0, cx);
-    let (canto, outro) = (lugar(cx, "recolher"), lugar(cx, "nova"));
-    let na_placa = point(px(MARGEM + LARGURA_DA_PLACA - RECUO), px(MARGEM + RECUO));
-    assert_eq!(canto.top_right(), na_placa);
-    assert!(canto.bottom() <= outro.top());
-    clicar(cx, "recolher");
-    clicar(cx, "nova");
-    assert_eq!(diario.fatos(), ["recolher", "nova"]);
+fn corner_button_sits_above_the_others_in_line_with_the_window_buttons(cx: &mut TestAppContext) {
+    let (log, cx) = with_corner_button(cx);
+    widen(1200.0, cx);
+    let (corner, other) = (place(cx, "recolher"), place(cx, "nova"));
+    let on_plate = point(px(MARGIN + PLATE_WIDTH - INSET), px(MARGIN + INSET));
+    assert_eq!(corner.top_right(), on_plate);
+    assert!(corner.bottom() <= other.top());
+    click(cx, "recolher");
+    click(cx, "nova");
+    assert_eq!(log.events(), ["recolher", "nova"]);
 }
 
 #[gpui::test]
-fn na_placa_de_uma_linha_so_o_botao_do_canto_e_o_ultimo(cx: &mut TestAppContext) {
-    let (diario, cx) = com_botao_no_canto(cx);
-    alargar(400.0, cx);
-    let (canto, outro) = (lugar(cx, "recolher"), lugar(cx, "nova"));
-    assert_eq!(canto.center().y, outro.center().y);
-    assert!(outro.right() <= canto.left());
-    clicar(cx, "recolher");
-    assert_eq!(diario.fatos(), ["recolher"]);
+fn on_a_one_row_plate_the_corner_button_is_the_last(cx: &mut TestAppContext) {
+    let (log, cx) = with_corner_button(cx);
+    widen(400.0, cx);
+    let (corner, other) = (place(cx, "recolher"), place(cx, "nova"));
+    assert_eq!(corner.center().y, other.center().y);
+    assert!(other.right() <= corner.left());
+    click(cx, "recolher");
+    assert_eq!(log.events(), ["recolher"]);
 }
 
-fn com_cartao(cx: &mut TestAppContext) -> (Diario, &mut VisualTestContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let mais = BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações")
-            .ao_clicar(fatos.ao_clicar("mais"));
-        let cartao = CartaoDeItem::novo("cartao", "gralha", "PNG", div().h(px(100.0)))
-            .acao(div().debug_selector(|| "mais".into()).child(mais))
-            .ao_escolher(fatos.ao_clicar("escolheu"))
-            .ao_abrir(fatos.ao_agir("abriu"));
+fn with_card(cx: &mut TestAppContext) -> (EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let more =
+            IconButton::new("mais", Icon::Options, "Mais ações").on_click(events.on_click("mais"));
+        let card = ItemCard::new("cartao", "gralha", "PNG", div().h(px(100.0)))
+            .action(div().debug_selector(|| "mais".into()).child(more))
+            .on_choose(events.on_click("escolheu"))
+            .on_open(events.on_action("abriu"));
         div()
             .w(px(200.0))
             .debug_selector(|| "cartao".into())
-            .child(cartao)
+            .child(card)
     });
-    (diario, cx)
+    (log, cx)
 }
 
 #[gpui::test]
-fn acao_do_cartao_aparece_com_o_mouse_e_nao_escolhe_o_item(cx: &mut TestAppContext) {
-    let (diario, cx) = com_cartao(cx);
-    let meio = lugar(cx, "cartao").center();
-    cx.simulate_mouse_move(meio, None, Modifiers::default());
-    clicar(cx, "mais");
-    assert_eq!(diario.fatos(), ["mais"]);
+fn a_card_action_appears_with_the_mouse_and_does_not_select_the_item(cx: &mut TestAppContext) {
+    let (log, cx) = with_card(cx);
+    let middle = place(cx, "cartao").center();
+    cx.simulate_mouse_move(middle, None, Modifiers::default());
+    click(cx, "mais");
+    assert_eq!(log.events(), ["mais"]);
 }
 
 #[gpui::test]
-fn cartao_escolhe_com_um_clique_e_abre_com_dois(cx: &mut TestAppContext) {
-    let (diario, cx) = com_cartao(cx);
-    clicar_vezes(cx, "cartao", 2);
-    assert_eq!(diario.fatos(), ["escolheu", "abriu"]);
+fn a_card_selects_with_one_click_and_opens_with_two(cx: &mut TestAppContext) {
+    let (log, cx) = with_card(cx);
+    click_times(cx, "cartao", 2);
+    assert_eq!(log.events(), ["escolheu", "abriu"]);
 }
 
 #[gpui::test]
-fn cartao_escolhe_com_espaco_abre_com_enter_e_mostra_as_acoes_no_foco(cx: &mut TestAppContext) {
-    let (diario, cx) = com_cartao(cx);
-    teclar(cx, "tab space enter");
-    assert_eq!(diario.fatos(), ["escolheu", "abriu"]);
-    teclar(cx, "tab");
-    assert_eq!(arvore(cx).nome_em_foco(), "Mais ações");
-    teclar(cx, "enter");
-    assert_eq!(diario.fatos(), ["escolheu", "abriu", "mais"]);
+fn a_card_selects_with_space_opens_with_enter_and_shows_actions_on_focus(cx: &mut TestAppContext) {
+    let (log, cx) = with_card(cx);
+    press_key(cx, "tab space enter");
+    assert_eq!(log.events(), ["escolheu", "abriu"]);
+    press_key(cx, "tab");
+    assert_eq!(tree(cx).focused_name(), "Mais ações");
+    press_key(cx, "enter");
+    assert_eq!(log.events(), ["escolheu", "abriu", "mais"]);
 }
 
-fn arrastar_arquivo(cx: &mut VisualTestContext, marca: &'static str) {
-    let position = lugar(cx, marca).center();
+fn drag_file(cx: &mut VisualTestContext, mark: &'static str) {
+    let position = place(cx, mark).center();
     let paths = ExternalPaths([PathBuf::from("gralha.png")].into_iter().collect());
     cx.simulate_event(FileDropEvent::Entered { position, paths });
     cx.simulate_event(FileDropEvent::Pending { position });
 }
 
-fn soltar_arquivo(cx: &mut VisualTestContext, marca: &'static str) {
-    arrastar_arquivo(cx, marca);
-    let position = lugar(cx, marca).center();
+fn drop_file(cx: &mut VisualTestContext, mark: &'static str) {
+    drag_file(cx, mark);
+    let position = place(cx, mark).center();
     cx.simulate_event(FileDropEvent::Submit { position });
 }
 
 #[gpui::test]
-fn area_e_item_da_barra_recebem_arquivos(cx: &mut TestAppContext) {
-    let diario = Diario::default();
-    let fatos = diario.clone();
-    let cx = desenhar(cx, move |_, _| {
-        let anotar = |onde: &'static str| {
-            let fatos = fatos.clone();
-            move |arquivos: &[PathBuf], _: &mut _, _: &mut _| {
-                fatos.anotar(format!("{onde}: {}", arquivos[0].display()));
+fn the_area_and_the_sidebar_item_accept_files(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let cx = draw(cx, move |_, _| {
+        let annotate = |on: &'static str| {
+            let events = events.clone();
+            move |files: &[PathBuf], _: &mut _, _: &mut _| {
+                events.annotate(format!("{on}: {}", files[0].display()));
             }
         };
         div()
             .w(px(300.0))
-            .child(div().debug_selector(|| "pasta".into()).child(
-                ItemDeNavegacao::novo("pasta", Icone::Pasta, "Fotos").ao_soltar(anotar("pasta")),
-            ))
+            .child(
+                div()
+                    .debug_selector(|| "pasta".into())
+                    .child(NavItem::new("pasta", Icon::Folder, "Fotos").on_drop(annotate("pasta"))),
+            )
             .child(
                 div()
                     .h(px(200.0))
                     .debug_selector(|| "area".into())
-                    .child(AreaDeSoltar::nova("area", "Soltar arquivos").ao_soltar(anotar("área"))),
+                    .child(DropArea::new("area", "Soltar arquivos").on_drop(annotate("área"))),
             )
     });
-    soltar_arquivo(cx, "pasta");
-    soltar_arquivo(cx, "area");
-    assert_eq!(diario.fatos(), ["pasta: gralha.png", "área: gralha.png"]);
+    drop_file(cx, "pasta");
+    drop_file(cx, "area");
+    assert_eq!(log.events(), ["pasta: gralha.png", "área: gralha.png"]);
 }

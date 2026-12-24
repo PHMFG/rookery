@@ -3,130 +3,134 @@ use std::time::Instant;
 use gpui::{Bounds, Pixels, Point, Window, point, px};
 use rookery_tokens::{Color, cell, curve, duration};
 
-use crate::motion::curve::{andado, trecho};
-use crate::motion::painting::pintar_celula;
-use crate::motion::playback::Marcha;
+use crate::motion::curve::{progress, span};
+use crate::motion::painting::paint_cell;
+use crate::motion::playback::Timeline;
 
-const CELULAS: usize = 60;
-const ANGULO_DE_OURO: f32 = 0.618_034;
-const TEMPO_NO_AR: f32 = 0.72;
-const ARCO: f32 = 0.22;
-const NINHO: f32 = 2.0;
+const CELLS: usize = 60;
+const GOLDEN_ANGLE: f32 = 0.618_034;
+const TIME_IN_AIR: f32 = 0.72;
+const ARC: f32 = 0.22;
+const NEST: f32 = 2.0;
 
 #[derive(Clone, Debug)]
-pub(crate) struct Voo {
-    partida: Bounds<Pixels>,
-    chegada: Point<Pixels>,
-    cores: [Color; 3],
-    marcha: Marcha,
+pub(crate) struct Flight {
+    origin: Bounds<Pixels>,
+    arrival: Point<Pixels>,
+    colors: [Color; 3],
+    timeline: Timeline,
 }
 
-fn sorte(numero: usize) -> f32 {
-    (numero as f32 * ANGULO_DE_OURO).fract()
+fn jitter(number: usize) -> f32 {
+    (number as f32 * GOLDEN_ANGLE).fract()
 }
 
-impl Voo {
-    pub fn novo(
-        partida: Bounds<Pixels>,
-        chegada: Point<Pixels>,
-        cores: [Color; 3],
-        agora: Instant,
+impl Flight {
+    pub fn new(
+        departure: Bounds<Pixels>,
+        arrival: Point<Pixels>,
+        colors: [Color; 3],
+        now: Instant,
     ) -> Self {
         Self {
-            partida,
-            chegada,
-            cores,
-            marcha: Marcha::nova(duration::CROSSING, agora),
+            origin: departure,
+            arrival,
+            colors,
+            timeline: Timeline::new(duration::CROSSING, now),
         }
     }
 
-    pub fn proxima(&self, agora: Instant) -> Option<Instant> {
-        self.marcha.proxima(agora)
+    pub fn next_tick(&self, now: Instant) -> Option<Instant> {
+        self.timeline.next_tick(now)
     }
 
-    pub fn acabou(&self, agora: Instant) -> bool {
-        self.marcha.acabou(agora)
+    pub fn finished(&self, now: Instant) -> bool {
+        self.timeline.finished(now)
     }
 
-    fn lugar(&self, numero: usize, tempo: f32) -> Option<Point<f32>> {
-        let saida = (1.0 - TEMPO_NO_AR) * numero as f32 / CELULAS as f32;
-        let parte = trecho(tempo, saida, saida + TEMPO_NO_AR);
-        if parte >= 1.0 {
+    fn place(&self, number: usize, time: f32) -> Option<Point<f32>> {
+        let exit = (1.0 - TIME_IN_AIR) * number as f32 / CELLS as f32;
+        let part = span(time, exit, exit + TIME_IN_AIR);
+        if part >= 1.0 {
             return None;
         }
-        let andado = andado(curve::S, parte);
-        let medida = |tamanho: Pixels| f32::from(tamanho);
+        let progress = progress(curve::S, part);
+        let to_f32 = |size: Pixels| f32::from(size);
         let (x0, y0) = (
-            medida(self.partida.left()) + medida(self.partida.size.width) * sorte(numero * 3 + 1),
-            medida(self.partida.top()) + medida(self.partida.size.height) * sorte(numero * 5 + 2),
+            to_f32(self.origin.left()) + to_f32(self.origin.size.width) * jitter(number * 3 + 1),
+            to_f32(self.origin.top()) + to_f32(self.origin.size.height) * jitter(number * 5 + 2),
         );
-        let espalha = |numero| (sorte(numero) - 0.5) * 2.0 * NINHO * cell::MOTION;
+        let scatter = |number| (jitter(number) - 0.5) * 2.0 * NEST * cell::MOTION;
         let (x1, y1) = (
-            medida(self.chegada.x) + espalha(numero * 7 + 3),
-            medida(self.chegada.y) + espalha(numero * 11 + 4),
+            to_f32(self.arrival.x) + scatter(number * 7 + 3),
+            to_f32(self.arrival.y) + scatter(number * 11 + 4),
         );
-        let distancia = (x1 - x0).hypot(y1 - y0);
-        let altura = ARCO * distancia * (0.6 + 0.8 * sorte(numero * 13 + 5));
-        let subida = altura * 4.0 * andado * (1.0 - andado);
+        let distance = (x1 - x0).hypot(y1 - y0);
+        let height = ARC * distance * (0.6 + 0.8 * jitter(number * 13 + 5));
+        let rise = height * 4.0 * progress * (1.0 - progress);
         Some(Point {
-            x: x0 + (x1 - x0) * andado,
-            y: y0 + (y1 - y0) * andado - subida,
+            x: x0 + (x1 - x0) * progress,
+            y: y0 + (y1 - y0) * progress - rise,
         })
     }
 
-    pub fn pintar(&self, agora: Instant, janela: &mut Window) {
-        let tempo = self.marcha.tempo(agora);
-        for numero in 0..CELULAS {
-            let Some(lugar) = self.lugar(numero, tempo) else {
+    pub fn paint(&self, now: Instant, window: &mut Window) {
+        let time = self.timeline.fraction(now);
+        for number in 0..CELLS {
+            let Some(place) = self.place(number, time) else {
                 continue;
             };
-            let na_grade = |lado: f32| px((lado / cell::MOTION).round() * cell::MOTION);
-            let cor = self.cores[numero % self.cores.len()];
-            pintar_celula(point(na_grade(lugar.x), na_grade(lugar.y)), cor, janela);
+            let snap_to_grid = |side: f32| px((side / cell::MOTION).round() * cell::MOTION);
+            let color = self.colors[number % self.colors.len()];
+            paint_cell(
+                point(snap_to_grid(place.x), snap_to_grid(place.y)),
+                color,
+                window,
+            );
         }
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::size;
     use rookery_tokens::neutral;
 
     use super::*;
 
-    fn voo(agora: Instant) -> Voo {
-        let partida = Bounds::new(point(px(400.0), px(200.0)), size(px(160.0), px(120.0)));
-        Voo::novo(
-            partida,
+    fn flight(now: Instant) -> Flight {
+        let departure = Bounds::new(point(px(400.0), px(200.0)), size(px(160.0), px(120.0)));
+        Flight::new(
+            departure,
             point(px(20.0), px(300.0)),
             [neutral::N300, neutral::N500, neutral::N700],
-            agora,
+            now,
         )
     }
 
     #[test]
-    fn todas_saem_do_cartao_e_pousam_perto_da_pasta() {
-        let voo = voo(Instant::now());
-        for numero in 0..CELULAS {
-            let saida = voo.lugar(numero, 0.0).expect("ainda não chegou");
-            let ponto = point(px(saida.x), px(saida.y));
-            assert!(voo.partida.contains(&ponto), "{numero}");
-            assert!(voo.lugar(numero, 1.0).is_none());
+    fn all_leave_the_card_and_land_near_the_folder() {
+        let flight = flight(Instant::now());
+        for number in 0..CELLS {
+            let exit = flight.place(number, 0.0).expect("ainda não chegou");
+            let landing_point = point(px(exit.x), px(exit.y));
+            assert!(flight.origin.contains(&landing_point), "{number}");
+            assert!(flight.place(number, 1.0).is_none());
         }
     }
 
     #[test]
-    fn o_caminho_e_um_arco_por_cima_da_reta() {
-        let voo = voo(Instant::now());
-        let meio = voo.lugar(0, TEMPO_NO_AR * 0.45).expect("está no ar");
-        assert!(meio.y < 200.0);
+    fn path_is_an_arc_above_the_straight_line() {
+        let flight = flight(Instant::now());
+        let middle = flight.place(0, TIME_IN_AIR * 0.45).expect("está no ar");
+        assert!(middle.y < 200.0);
     }
 
     #[test]
-    fn levantam_devagar_e_cruzam_rapido() {
-        let voo = voo(Instant::now());
-        let em = |tempo| voo.lugar(0, tempo).map_or(0.0, |lugar| lugar.x);
-        let (comeco, meio) = (em(0.0) - em(0.05), em(0.30) - em(0.35));
-        assert!(meio > 3.0 * comeco);
+    fn they_take_off_slowly_and_cross_fast() {
+        let flight = flight(Instant::now());
+        let at = |time| flight.place(0, time).map_or(0.0, |place| place.x);
+        let (start, middle) = (at(0.0) - at(0.05), at(0.30) - at(0.35));
+        assert!(middle > 3.0 * start);
     }
 }

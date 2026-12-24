@@ -6,330 +6,336 @@ use gpui::{
 };
 use rookery_tokens::{duration, space};
 
-use super::arrangement::MARGEM;
-use super::marquee::Laco;
-use super::stack::{CARTOES_NA_PILHA, CartaoArrastado, Pilha};
-use super::{COLUNA_MAXIMA, COLUNA_MINIMA, EventoDoMosaico, ItensArrastados, Mosaico, Visto};
-use crate::editor::EscolherTudo;
-use crate::keyboard::Fechar;
-use crate::motion::clock::{agora, no_proximo_quadro, parado};
-use crate::motion::playback::Marcha;
-use crate::selection::{Escolha, Selecao};
-use crate::tile_layout::Direcao;
+use super::arrangement::MARGIN;
+use super::marquee::Marquee;
+use super::stack::{CARDS_IN_STACK, DraggedCard, Stack};
+use super::{DraggedItems, MAX_COLUMN, MIN_COLUMN, Mosaic, MosaicEvent, Seen};
+use crate::editor::SelectAll;
+use crate::keyboard::Close;
+use crate::motion::clock::{now, on_next_frame, still};
+use crate::motion::playback::Timeline;
+use crate::selection::{Choice, Selection};
+use crate::tile_layout::ArrowDirection;
 
-const LINHA_DA_RODA: f32 = 40.0;
-const CONTEUDO_DA_PAGINA: f64 = 0.9;
+const WHEEL_LINE: f32 = 40.0;
+const PAGE_CONTENT: f64 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum AoSoltar {
-    Nada,
-    EscolherSo(usize),
-    Tirar(usize),
+pub(super) enum OnDrop {
+    Nothing,
+    SelectOnly(usize),
+    Remove(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Apertado {
-    indice: usize,
-    ao_soltar: AoSoltar,
+pub(super) struct Pressed {
+    index: usize,
+    on_drop: OnDrop,
 }
 
-impl Mosaico {
-    pub(super) fn pousar_em(
+impl Mosaic {
+    pub(super) fn land_on(
         &mut self,
-        indice: usize,
+        index: usize,
         cx: &mut Context<Self>,
-        mudar: impl FnOnce(&mut Escolha),
+        change: impl FnOnce(&mut Choice),
     ) {
-        let ja_estava = self.selecao().contem(indice);
-        self.escolher(cx, mudar);
-        if !ja_estava && !parado(cx) {
-            self.pousos
-                .insert(indice, Marcha::nova(duration::SWAP, agora(cx)));
+        let was_selected = self.selection().contains(index);
+        self.select(cx, change);
+        if !was_selected && !still(cx) {
+            self.landings
+                .insert(index, Timeline::new(duration::SWAP, now(cx)));
         }
     }
 
-    pub(super) fn item_em(&self, ponto: Point<Pixels>) -> Option<usize> {
-        if self.mudanca.is_some() || self.despedida.is_some() {
+    pub(super) fn item_at(&self, point: Point<Pixels>) -> Option<usize> {
+        if self.transition.is_some() || self.leaving.is_some() {
             return self
-                .vistos
+                .seen
                 .iter()
-                .find(|visto| visto.item.contains(&ponto))
-                .map(|visto| visto.indice);
+                .find(|seen_item| seen_item.item.contains(&point))
+                .map(|seen_item| seen_item.index);
         }
-        let disposicao = &self.arranjo.as_ref()?.disposicao;
-        let dentro = ponto - self.canto;
-        let x = f32::from(dentro.x) - space::S12;
-        let y = f64::from(f32::from(dentro.y)) - MARGEM + self.rolagem;
-        disposicao.no_ponto(x, y).map(|lugar| lugar.indice)
+        let layout = &self.arrangement.as_ref()?.layout;
+        let inside = point - self.corner;
+        let x = f32::from(inside.x) - space::S12;
+        let y = f64::from(f32::from(inside.y)) - MARGIN + self.scroll_offset;
+        layout.at_point(x, y).map(|place| place.index)
     }
 
-    pub(super) fn apertar(
+    pub(super) fn press(
         &mut self,
-        evento: &MouseDownEvent,
-        _janela: &mut Window,
+        event: &MouseDownEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let teclas = evento.modifiers;
-        let Some(indice) = self.item_em(evento.position) else {
-            if !teclas.platform && !teclas.shift {
-                self.trocar_selecao(Selecao::nenhuma(), cx);
+        let keys = event.modifiers;
+        let Some(index) = self.item_at(event.position) else {
+            if !keys.platform && !keys.shift {
+                self.set_selection(Selection::none(), cx);
             }
-            let antes = self.selecao().clone();
-            self.laco = Some(Laco::novo(evento.position, self.canto, self.rolagem, antes));
+            let before = self.selection().clone();
+            self.marquee = Some(Marquee::new(
+                event.position,
+                self.corner,
+                self.scroll_offset,
+                before,
+            ));
             return;
         };
-        if evento.click_count == 2 {
-            if self.primeiro_clique.is_none() {
-                cx.emit(EventoDoMosaico::Abriu(indice));
+        if event.click_count == 2 {
+            if self.first_click.is_none() {
+                cx.emit(MosaicEvent::Opened(index));
             }
             return;
         }
-        self.primeiro_clique = None;
-        let escolhido = self.selecao().contem(indice);
-        let ao_soltar = match (teclas.shift, teclas.platform, escolhido) {
+        self.first_click = None;
+        let selected = self.selection().contains(index);
+        let on_drop = match (keys.shift, keys.platform, selected) {
             (true, _, _) => {
-                self.escolher(cx, |escolha| escolha.estender_ate(indice));
-                AoSoltar::Nada
+                self.select(cx, |choice| choice.extend_to(index));
+                OnDrop::Nothing
             }
-            (false, true, true) => AoSoltar::Tirar(indice),
+            (false, true, true) => OnDrop::Remove(index),
             (false, true, false) => {
-                self.pousar_em(indice, cx, |escolha| escolha.somar(indice));
-                AoSoltar::Nada
+                self.land_on(index, cx, |choice| choice.add(index));
+                OnDrop::Nothing
             }
-            (false, false, true) => AoSoltar::EscolherSo(indice),
+            (false, false, true) => OnDrop::SelectOnly(index),
             (false, false, false) => {
-                self.pousar_em(indice, cx, |escolha| escolha.so(indice));
-                AoSoltar::Nada
+                self.land_on(index, cx, |choice| choice.only(index));
+                OnDrop::Nothing
             }
         };
-        self.apertado = Some(Apertado { indice, ao_soltar });
+        self.pressed = Some(Pressed { index, on_drop });
         cx.notify();
     }
 
-    pub(super) fn soltar(
+    pub(super) fn release(
         &mut self,
         _: &MouseUpEvent,
-        _janela: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.laco.take().is_some() {
+        if self.marquee.take().is_some() {
             cx.notify();
         }
-        match self.apertado.take().map(|apertado| apertado.ao_soltar) {
-            Some(AoSoltar::EscolherSo(indice)) => {
-                self.escolher(cx, |escolha| escolha.so(indice));
+        match self.pressed.take().map(|pressed| pressed.on_drop) {
+            Some(OnDrop::SelectOnly(index)) => {
+                self.select(cx, |choice| choice.only(index));
             }
-            Some(AoSoltar::Tirar(indice)) => self.escolher(cx, |escolha| escolha.tirar(indice)),
-            Some(AoSoltar::Nada) => cx.notify(),
+            Some(OnDrop::Remove(index)) => self.select(cx, |choice| choice.remove(index)),
+            Some(OnDrop::Nothing) => cx.notify(),
             None => {}
         }
     }
 
-    pub(super) fn pedir_menu(
+    pub(super) fn request_menu(
         &mut self,
-        evento: &MouseDownEvent,
-        _janela: &mut Window,
+        event: &MouseDownEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(indice) = self.item_em(evento.position) else {
+        let Some(index) = self.item_at(event.position) else {
             return;
         };
-        if !self.selecao().contem(indice) {
-            self.escolher(cx, |escolha| escolha.so(indice));
+        if !self.selection().contains(index) {
+            self.select(cx, |choice| choice.only(index));
         }
-        cx.emit(EventoDoMosaico::PediuMenu(evento.position));
+        cx.emit(MosaicEvent::MenuRequested(event.position));
     }
 
-    pub(super) fn teclar(
+    pub(super) fn press_key(
         &mut self,
-        evento: &KeyDownEvent,
-        _janela: &mut Window,
+        event: &KeyDownEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let teclas = &evento.keystroke;
-        if teclas.modifiers.platform || teclas.modifiers.control || teclas.modifiers.alt {
+        let keys = &event.keystroke;
+        if keys.modifiers.platform || keys.modifiers.control || keys.modifiers.alt {
             return;
         }
-        let ultimo = self.acervo.total().checked_sub(1);
-        let destino = match teclas.key.as_str() {
-            "up" => self.ao_lado(Direcao::Acima),
-            "down" => self.ao_lado(Direcao::Abaixo),
-            "left" => self.ao_lado(Direcao::Esquerda),
-            "right" => self.ao_lado(Direcao::Direita),
-            "home" => ultimo.map(|_| 0),
-            "end" => ultimo,
-            "pagedown" => return self.virar_pagina(1.0, cx),
-            "pageup" => return self.virar_pagina(-1.0, cx),
-            "enter" => return self.emitir_do_foco(EventoDoMosaico::Abriu, cx),
-            "space" => return self.emitir_do_foco(EventoDoMosaico::PediuPrevia, cx),
+        let last = self.source.total().checked_sub(1);
+        let destination = match keys.key.as_str() {
+            "up" => self.beside(ArrowDirection::Above),
+            "down" => self.beside(ArrowDirection::Below),
+            "left" => self.beside(ArrowDirection::Left),
+            "right" => self.beside(ArrowDirection::Right),
+            "home" => last.map(|_| 0),
+            "end" => last,
+            "pagedown" => return self.turn_page(1.0, cx),
+            "pageup" => return self.turn_page(-1.0, cx),
+            "enter" => return self.emit_from_focus(MosaicEvent::Opened, cx),
+            "space" => return self.emit_from_focus(MosaicEvent::PreviewRequested, cx),
             _ => return,
         };
         cx.stop_propagation();
-        let Some(destino) = destino else {
+        let Some(destination) = destination else {
             return;
         };
-        if teclas.modifiers.shift {
-            self.escolher(cx, |escolha| escolha.estender_ate(destino));
+        if keys.modifiers.shift {
+            self.select(cx, |choice| choice.extend_to(destination));
         } else {
-            self.pousar_em(destino, cx, |escolha| escolha.so(destino));
+            self.land_on(destination, cx, |choice| choice.only(destination));
         }
-        self.revelar(destino, cx);
+        self.reveal(destination, cx);
     }
 
-    fn ao_lado(&self, direcao: Direcao) -> Option<usize> {
-        let Some(atual) = self.escolha.em_foco() else {
-            return self.primeiro_visivel;
+    fn beside(&self, direction: ArrowDirection) -> Option<usize> {
+        let Some(current) = self.choice.focused() else {
+            return self.first_visible;
         };
-        self.arranjo.as_ref()?.disposicao.vizinho(atual, direcao)
+        self.arrangement
+            .as_ref()?
+            .layout
+            .neighbor(current, direction)
     }
 
-    fn virar_pagina(&mut self, sentido: f64, cx: &mut Context<Self>) {
+    fn turn_page(&mut self, direction: f64, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        let passo = self.altura_da_janela * CONTEUDO_DA_PAGINA * sentido;
-        self.rolar_ate(self.rolagem + passo, cx);
+        let step = self.window_height * PAGE_CONTENT * direction;
+        self.scroll_to(self.scroll_offset + step, cx);
     }
 
-    pub(super) fn beliscar(
+    pub(super) fn pinch(
         &mut self,
-        evento: &PinchEvent,
-        _janela: &mut Window,
+        event: &PinchEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let nova = self.coluna_minima * (1.0 + evento.delta);
-        if nova.clamp(COLUNA_MINIMA, COLUNA_MAXIMA) != self.coluna_minima {
-            self.trocar_coluna(nova, cx);
+        let new = self.min_column * (1.0 + event.delta);
+        if new.clamp(MIN_COLUMN, MAX_COLUMN) != self.min_column {
+            self.set_column_width(new, cx);
         }
     }
 
-    fn emitir_do_foco(&mut self, evento: fn(usize) -> EventoDoMosaico, cx: &mut Context<Self>) {
+    fn emit_from_focus(&mut self, event: fn(usize) -> MosaicEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        if let Some(indice) = self.em_foco() {
-            if !self.selecao().contem(indice) {
-                self.escolher(cx, |escolha| escolha.so(indice));
+        if let Some(index) = self.focused() {
+            if !self.selection().contains(index) {
+                self.select(cx, |choice| choice.only(index));
             }
-            cx.emit(evento(indice));
+            cx.emit(event(index));
         }
     }
 
-    pub(super) fn escolher_tudo(
+    pub(super) fn select_all(
         &mut self,
-        _: &EscolherTudo,
-        _janela: &mut Window,
+        _: &SelectAll,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.trocar_selecao(Selecao::da_faixa(0..self.acervo.total()), cx);
+        self.set_selection(Selection::from_range(0..self.source.total()), cx);
     }
 
-    pub(super) fn ao_fechar(&mut self, _: &Fechar, _janela: &mut Window, cx: &mut Context<Self>) {
-        if self.selecao().vazia() {
+    pub(super) fn on_close(&mut self, _: &Close, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.selection().is_empty() {
             cx.propagate();
         } else {
-            self.trocar_selecao(Selecao::nenhuma(), cx);
+            self.set_selection(Selection::none(), cx);
         }
     }
 
-    pub(super) fn rodar(
+    pub(super) fn on_wheel(
         &mut self,
-        evento: &ScrollEvent,
-        _janela: &mut Window,
+        event: &ScrollEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let passo = evento.delta.pixel_delta(px(LINHA_DA_RODA)).y;
-        self.rolar_ate(self.rolagem - f64::from(f32::from(passo)), cx);
+        let step = event.delta.pixel_delta(px(WHEEL_LINE)).y;
+        self.scroll_to(self.scroll_offset - f64::from(f32::from(step)), cx);
     }
 
-    pub(super) fn seguir_laco(&mut self, janela: &Window, cx: &mut Context<Self>) {
-        let Some(laco) = &self.laco else {
+    pub(super) fn follow_marquee(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(marquee) = &self.marquee else {
             return;
         };
-        let passo = laco.passo_na_borda(self.area);
-        if passo != 0.0 {
-            self.rolar_ate(self.rolagem + passo, cx);
-            self.escolher_no_laco(cx);
-            no_proximo_quadro(janela);
+        let step = marquee.edge_step(self.area);
+        if step != 0.0 {
+            self.scroll_to(self.scroll_offset + step, cx);
+            self.select_in_marquee(cx);
+            on_next_frame(window);
         }
     }
 
-    fn arrastar_laco(&mut self, ponto: Point<Pixels>, cx: &mut Context<Self>) {
-        if let Some(laco) = &mut self.laco {
-            laco.ponto = ponto;
-            self.escolher_no_laco(cx);
+    fn drag_marquee(&mut self, point: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(marquee) = &mut self.marquee {
+            marquee.point = point;
+            self.select_in_marquee(cx);
         }
     }
 
-    fn escolher_no_laco(&mut self, cx: &mut Context<Self>) {
-        let (Some(laco), Some(arranjo)) = (&self.laco, &self.arranjo) else {
+    fn select_in_marquee(&mut self, cx: &mut Context<Self>) {
+        let (Some(marquee), Some(arrangement)) = (&self.marquee, &self.arrangement) else {
             return;
         };
-        let escolhidos = laco.escolhidos(&arranjo.disposicao, self.canto, self.rolagem);
-        self.trocar_selecao(escolhidos, cx);
+        let selected = marquee.selected(&arrangement.layout, self.corner, self.scroll_offset);
+        self.set_selection(selected, cx);
     }
 
-    pub(super) fn com_arrasto(&self, area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let area = lembrar_onde_apertou(area);
-        if self.apertado.is_none() || self.selecao().vazia() {
+    pub(super) fn with_drag(&self, area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let area = remember_press_point(area);
+        if self.pressed.is_none() || self.selection().is_empty() {
             return area;
         }
-        let mosaico = cx.entity();
+        let mosaic = cx.entity();
         area.on_drag(
-            ItensArrastados(self.selecao().clone()),
-            move |itens, _, _, cx| {
-                let quantos = itens.0.quantos();
-                let pilha = mosaico.update(cx, |mosaico, cx| {
-                    let pilha = mosaico.empilhar(quantos, cx);
-                    mosaico.apertado = None;
-                    pilha
+            DraggedItems(self.selection().clone()),
+            move |items, _, _, cx| {
+                let count = items.0.len();
+                let stack = mosaic.update(cx, |mosaic, cx| {
+                    let stack = mosaic.stack_up(count, cx);
+                    mosaic.pressed = None;
+                    stack
                 });
-                cx.new(|_| pilha)
+                cx.new(|_| stack)
             },
         )
-        .when_some(self.caminhos.clone(), |area, caminhos| {
-            area.external_drag_payload(move |itens: &ItensArrastados, _, cx| {
-                let arquivos = caminhos(&itens.0, cx)
-                    .into_iter()
-                    .map(|caminho| (caminho, false));
-                Some(ExternalDragPayload::Files(FileDragPaths::new(arquivos)))
+        .when_some(self.paths.clone(), |area, paths| {
+            area.external_drag_payload(move |items: &DraggedItems, _, cx| {
+                let files = paths(&items.0, cx).into_iter().map(|path| (path, false));
+                Some(ExternalDragPayload::Files(FileDragPaths::new(files)))
             })
         })
     }
 
-    fn empilhar(&self, quantos: usize, cx: &mut App) -> Pilha {
-        let apertado = self.apertado.map(|apertado| apertado.indice);
-        let escolhidos = self
-            .vistos
+    fn stack_up(&self, count: usize, cx: &mut App) -> Stack {
+        let pressed = self.pressed.map(|pressed| pressed.index);
+        let selected = self
+            .seen
             .iter()
-            .filter(|visto| self.selecao().contem(visto.indice));
-        let mut vistos: Vec<&Visto> = escolhidos.collect();
-        vistos.sort_by_key(|visto| Some(visto.indice) != apertado);
-        let cartoes = vistos
+            .filter(|seen_item| self.selection().contains(seen_item.index));
+        let mut seen: Vec<&Seen> = selected.collect();
+        seen.sort_by_key(|seen_item| Some(seen_item.index) != pressed);
+        let cards = seen
             .into_iter()
-            .take(CARTOES_NA_PILHA)
-            .map(|visto| CartaoArrastado {
-                foto: visto.foto,
-                cor: self.acervo.quadro(visto.indice).cor,
-                imagem: self.pronta(visto.indice),
+            .take(CARDS_IN_STACK)
+            .map(|seen_item| DraggedCard {
+                photo: seen_item.photo,
+                color: self.source.tile(seen_item.index).color,
+                image: self.ready(seen_item.index),
             })
             .collect();
-        Pilha {
-            cartoes,
-            quantos: format!("{quantos} itens").into(),
-            desde: (quantos > 1 && !parado(cx)).then(|| agora(cx)),
+        Stack {
+            cards,
+            count: format!("{count} itens").into(),
+            since: (count > 1 && !still(cx)).then(|| now(cx)),
         }
     }
 }
 
-fn lembrar_onde_apertou(area: Stateful<Div>) -> Stateful<Div> {
+fn remember_press_point(area: Stateful<Div>) -> Stateful<Div> {
     area.on_aux_click(|_, _, _| {})
 }
 
-pub(super) fn ouvir_laco(mosaico: &Entity<Mosaico>, janela: &mut Window, cx: &App) {
-    if mosaico.read(cx).laco.is_none() {
+pub(super) fn listen_for_marquee(mosaic: &Entity<Mosaic>, window: &mut Window, cx: &App) {
+    if mosaic.read(cx).marquee.is_none() {
         return;
     }
-    let mosaico = mosaico.clone();
-    janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, _, cx| {
-        if fase.bubble() && evento.pressed_button == Some(MouseButton::Left) {
-            mosaico.update(cx, |mosaico, cx| mosaico.arrastar_laco(evento.position, cx));
+    let mosaic = mosaic.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
+            mosaic.update(cx, |mosaic, cx| mosaic.drag_marquee(event.position, cx));
         }
     });
 }

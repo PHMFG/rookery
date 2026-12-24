@@ -5,133 +5,133 @@ use gpui::{
 };
 use rookery_tokens::space;
 
-use crate::appearance::{Papel, papel};
+use crate::appearance::{StagePart, stage_part};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Camada {
-    Recolhido = 1,
-    Dialogo = 2,
-    Menu = 3,
-    Aviso = 4,
+pub(crate) enum Layer {
+    Collapsed = 1,
+    Dialog = 2,
+    PopupMenu = 3,
+    Notice = 4,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Posicao {
-    Abaixo,
-    AbaixoComAMesmaLargura,
-    AoLado,
-    Ponto(Point<Pixels>),
-    EmVolta(f32),
-    NaBase { descida: f32 },
-    JanelaInteira,
+pub(crate) enum Placement {
+    Below,
+    BelowSameWidth,
+    Beside,
+    Point(Point<Pixels>),
+    Around(f32),
+    AtBottom { descent: f32 },
+    WholeWindow,
 }
 
-pub(crate) struct Suspenso {
-    conteudo: Option<AnyElement>,
-    posicao: Posicao,
-    camada: Option<Camada>,
+pub(crate) struct Suspended {
+    content: Option<AnyElement>,
+    position: Placement,
+    layer: Option<Layer>,
 }
 
-pub(crate) fn suspender(conteudo: impl IntoElement, posicao: Posicao, camada: Camada) -> Suspenso {
-    Suspenso {
-        conteudo: Some(conteudo.into_any_element()),
-        posicao,
-        camada: Some(camada),
+pub(crate) fn suspend(content: impl IntoElement, position: Placement, layer: Layer) -> Suspended {
+    Suspended {
+        content: Some(content.into_any_element()),
+        position,
+        layer: Some(layer),
     }
 }
 
-pub(crate) fn pousar(conteudo: impl IntoElement, posicao: Posicao) -> Suspenso {
-    Suspenso {
-        conteudo: Some(conteudo.into_any_element()),
-        posicao,
-        camada: None,
+pub(crate) fn land(content: impl IntoElement, position: Placement) -> Suspended {
+    Suspended {
+        content: Some(content.into_any_element()),
+        position,
+        layer: None,
     }
 }
 
-impl Posicao {
-    fn espaco(self, alvo: Bounds<Pixels>, tela: Size<Pixels>) -> Size<AvailableSpace> {
+impl Placement {
+    fn space(self, target: Bounds<Pixels>, screen: Size<Pixels>) -> Size<AvailableSpace> {
         match self {
-            Self::JanelaInteira => tela.map(AvailableSpace::Definite),
-            Self::EmVolta(folga) => alvo.dilate(px(folga)).size.map(AvailableSpace::Definite),
-            Self::NaBase { .. } => size(
-                AvailableSpace::Definite(alvo.size.width - px(2.0 * space::S16)),
+            Self::WholeWindow => screen.map(AvailableSpace::Definite),
+            Self::Around(outset) => target.dilate(px(outset)).size.map(AvailableSpace::Definite),
+            Self::AtBottom { .. } => size(
+                AvailableSpace::Definite(target.size.width - px(2.0 * space::S16)),
                 AvailableSpace::MaxContent,
             ),
-            Self::AbaixoComAMesmaLargura => size(
-                AvailableSpace::Definite(alvo.size.width),
+            Self::BelowSameWidth => size(
+                AvailableSpace::Definite(target.size.width),
                 AvailableSpace::MaxContent,
             ),
-            Self::Abaixo | Self::AoLado | Self::Ponto(_) => {
+            Self::Below | Self::Beside | Self::Point(_) => {
                 size(AvailableSpace::MaxContent, AvailableSpace::MaxContent)
             }
         }
     }
 
-    fn origem(
+    fn origin(
         self,
-        alvo: Bounds<Pixels>,
-        tamanho: Size<Pixels>,
-        tela: Size<Pixels>,
+        target: Bounds<Pixels>,
+        size: Size<Pixels>,
+        screen: Size<Pixels>,
     ) -> Point<Pixels> {
-        let vao = px(space::S4);
-        let origem = match self {
-            Self::JanelaInteira => return Point::default(),
-            Self::EmVolta(folga) => return alvo.dilate(px(folga)).origin,
-            Self::NaBase { descida } => {
+        let gap = px(space::S4);
+        let origin = match self {
+            Self::WholeWindow => return Point::default(),
+            Self::Around(outset) => return target.dilate(px(outset)).origin,
+            Self::AtBottom { descent } => {
                 return point(
-                    (alvo.center().x - tamanho.width / 2.0).round(),
-                    alvo.bottom() - px(space::S16) - tamanho.height + px(descida),
+                    (target.center().x - size.width / 2.0).round(),
+                    target.bottom() - px(space::S16) - size.height + px(descent),
                 );
             }
-            Self::Abaixo | Self::AbaixoComAMesmaLargura => point(
-                alvo.left(),
-                do_lado_que_cabe(
-                    alvo.bottom() + vao,
-                    alvo.top() - vao - tamanho.height,
-                    tamanho.height,
-                    tela.height,
+            Self::Below | Self::BelowSameWidth => point(
+                target.left(),
+                side_that_fits(
+                    target.bottom() + gap,
+                    target.top() - gap - size.height,
+                    size.height,
+                    screen.height,
                 ),
             ),
-            Self::AoLado => point(
-                do_lado_que_cabe(
-                    alvo.right() + vao,
-                    alvo.left() - vao - tamanho.width,
-                    tamanho.width,
-                    tela.width,
+            Self::Beside => point(
+                side_that_fits(
+                    target.right() + gap,
+                    target.left() - gap - size.width,
+                    size.width,
+                    screen.width,
                 ),
-                alvo.top() - vao,
+                target.top() - gap,
             ),
-            Self::Ponto(ponto) => ponto,
+            Self::Point(anchor_point) => anchor_point,
         };
         point(
-            dentro(origem.x, tamanho.width, tela.width),
-            dentro(origem.y, tamanho.height, tela.height),
+            inside(origin.x, size.width, screen.width),
+            inside(origin.y, size.height, screen.height),
         )
     }
 
-    fn mascara(self, alvo: Bounds<Pixels>) -> Option<ContentMask<Pixels>> {
+    fn mask(self, target: Bounds<Pixels>) -> Option<ContentMask<Pixels>> {
         match self {
-            Self::NaBase { descida } if descida != 0.0 => Some(ContentMask { bounds: alvo }),
+            Self::AtBottom { descent } if descent != 0.0 => Some(ContentMask { bounds: target }),
             _ => None,
         }
     }
 }
 
-fn do_lado_que_cabe(primeiro: Pixels, oposto: Pixels, tamanho: Pixels, limite: Pixels) -> Pixels {
-    let margem = px(space::S8);
-    if primeiro + tamanho > limite - margem && oposto >= margem {
-        oposto
+fn side_that_fits(first: Pixels, opposite: Pixels, size: Pixels, limit: Pixels) -> Pixels {
+    let margin = px(space::S8);
+    if first + size > limit - margin && opposite >= margin {
+        opposite
     } else {
-        primeiro
+        first
     }
 }
 
-fn dentro(inicio: Pixels, tamanho: Pixels, limite: Pixels) -> Pixels {
-    let margem = px(space::S8);
-    inicio.min(limite - margem - tamanho).max(margem).round()
+fn inside(start: Pixels, size: Pixels, limit: Pixels) -> Pixels {
+    let margin = px(space::S8);
+    start.min(limit - margin - size).max(margin).round()
 }
 
-impl Element for Suspenso {
+impl Element for Suspended {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -146,72 +146,72 @@ impl Element for Suspenso {
     fn request_layout(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let estilo = Style {
+        let style = Style {
             position: Position::Absolute,
             inset: Edges::all(px(0.0).into()),
             ..Style::default()
         };
-        (janela.request_layout(estilo, [], cx), ())
+        (window.request_layout(style, [], cx), ())
     }
 
     fn prepaint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        alvo: Bounds<Pixels>,
-        _pedido: &mut (),
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        target: Bounds<Pixels>,
+        _request: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        let Some(mut conteudo) = self
-            .conteudo
+        let Some(mut content) = self
+            .content
             .take()
-            .filter(|_| papel(cx) != Some(Papel::Fantasma))
+            .filter(|_| stage_part(cx) != Some(StagePart::Ghost))
         else {
             return;
         };
-        let tela = janela.viewport_size();
-        let tamanho = conteudo.layout_as_root(self.posicao.espaco(alvo, tela), janela, cx);
-        let origem = self.posicao.origem(alvo, tamanho, tela);
-        let Some(camada) = self.camada else {
-            conteudo.prepaint_at(origem, janela, cx);
-            self.conteudo = Some(conteudo);
+        let screen = window.viewport_size();
+        let size = content.layout_as_root(self.position.space(target, screen), window, cx);
+        let origin = self.position.origin(target, size, screen);
+        let Some(layer) = self.layer else {
+            content.prepaint_at(origin, window, cx);
+            self.content = Some(content);
             return;
         };
-        let mascara = self.posicao.mascara(alvo);
-        janela.defer_draw(conteudo, origem, camada as usize, mascara);
+        let mask = self.position.mask(target);
+        window.defer_draw(content, origin, layer as usize, mask);
     }
 
     fn paint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        _alvo: Bounds<Pixels>,
-        _pedido: &mut (),
-        _preparo: &mut (),
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        _target: Bounds<Pixels>,
+        _request: &mut (),
+        _preload: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(conteudo) = &mut self.conteudo {
-            conteudo.paint(janela, cx);
+        if let Some(content) = &mut self.content {
+            content.paint(window, cx);
         }
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const TELA: Size<Pixels> = Size {
+    const SCREEN: Size<Pixels> = Size {
         width: px(400.0),
         height: px(300.0),
     };
 
-    fn botao(x: f32, y: f32) -> Bounds<Pixels> {
+    fn button(x: f32, y: f32) -> Bounds<Pixels> {
         Bounds::new(point(px(x), px(y)), size(px(28.0), px(28.0)))
     }
 
@@ -220,37 +220,37 @@ mod testes {
     }
 
     #[test]
-    fn abre_quatro_abaixo_do_botao() {
-        let origem = Posicao::Abaixo.origem(botao(20.0, 20.0), menu(), TELA);
-        assert_eq!(origem, point(px(20.0), px(52.0)));
+    fn opens_four_below_the_button() {
+        let origin = Placement::Below.origin(button(20.0, 20.0), menu(), SCREEN);
+        assert_eq!(origin, point(px(20.0), px(52.0)));
     }
 
     #[test]
-    fn vira_para_cima_quando_nao_cabe_embaixo() {
-        let origem = Posicao::Abaixo.origem(botao(20.0, 250.0), menu(), TELA);
-        assert_eq!(origem, point(px(20.0), px(146.0)));
+    fn flips_upward_when_it_does_not_fit_below() {
+        let origin = Placement::Below.origin(button(20.0, 250.0), menu(), SCREEN);
+        assert_eq!(origin, point(px(20.0), px(146.0)));
     }
 
     #[test]
-    fn submenu_vira_para_a_esquerda_na_borda() {
-        let origem = Posicao::AoLado.origem(botao(360.0, 20.0), menu(), TELA);
-        assert_eq!(origem.x, px(176.0));
+    fn submenu_flips_to_the_left_at_the_edge() {
+        let origin = Placement::Beside.origin(button(360.0, 20.0), menu(), SCREEN);
+        assert_eq!(origin.x, px(176.0));
     }
 
     #[test]
-    fn na_base_fica_no_meio_a_dezesseis_da_borda() {
-        let painel = Bounds::new(point(px(100.0), px(0.0)), size(px(300.0), px(200.0)));
-        let em = |descida| Posicao::NaBase { descida }.origem(painel, menu(), TELA);
-        assert_eq!(em(0.0), point(px(160.0), px(84.0)));
-        assert_eq!(em(60.0), point(px(160.0), px(144.0)));
-        assert!(Posicao::NaBase { descida: 0.0 }.mascara(painel).is_none());
-        assert!(Posicao::NaBase { descida: 9.0 }.mascara(painel).is_some());
+    fn at_the_bottom_it_sits_centered_sixteen_from_the_edge() {
+        let panel = Bounds::new(point(px(100.0), px(0.0)), size(px(300.0), px(200.0)));
+        let at = |descent| Placement::AtBottom { descent }.origin(panel, menu(), SCREEN);
+        assert_eq!(at(0.0), point(px(160.0), px(84.0)));
+        assert_eq!(at(60.0), point(px(160.0), px(144.0)));
+        assert!(Placement::AtBottom { descent: 0.0 }.mask(panel).is_none());
+        assert!(Placement::AtBottom { descent: 9.0 }.mask(panel).is_some());
     }
 
     #[test]
-    fn nunca_sai_da_janela() {
-        let ponto = Posicao::Ponto(point(px(390.0), px(290.0)));
-        let origem = ponto.origem(botao(0.0, 0.0), menu(), TELA);
-        assert_eq!(origem, point(px(212.0), px(192.0)));
+    fn never_leaves_the_window() {
+        let anchor_point = Placement::Point(point(px(390.0), px(290.0)));
+        let origin = anchor_point.origin(button(0.0, 0.0), menu(), SCREEN);
+        assert_eq!(origin, point(px(212.0), px(192.0)));
     }
 }

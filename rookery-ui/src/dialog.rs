@@ -6,263 +6,264 @@ use gpui::{
 };
 use rookery_tokens::{radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::button::{Botao, Destaque, Tamanho};
-use crate::keyboard::{Avancar, Confirmar, Fechar, Voltar};
-use crate::layer::{Camada, Posicao, suspender};
-use crate::motion::clock::agora;
-use crate::motion::entrance::{Tardio, surgir};
-use crate::popup_menu::Natureza;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::button::{Button, ButtonSize, Emphasis};
+use crate::keyboard::{Close, Confirm, FocusNext, FocusPrevious};
+use crate::layer::{Layer, Placement, suspend};
+use crate::motion::clock::now;
+use crate::motion::entrance::{Delayed, fade_in};
+use crate::popup_menu::Intent;
 use crate::size;
-use crate::unfold::{Desdobra, Folha};
+use crate::unfold::{Sheet, Unfold};
 
-const MAXIMO_DE_PASSOS: usize = 10_000;
-const PARTES: usize = 3;
+const MAX_STEPS: usize = 10_000;
+const PARTS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Resposta {
-    Confirmou,
-    Cancelou,
+pub enum DialogAnswer {
+    Confirmed,
+    Canceled,
 }
 
-struct Aberto {
-    antes: Option<FocusHandle>,
-    desdobra: Desdobra,
+struct OpenState {
+    before: Option<FocusHandle>,
+    unfold: Unfold,
 }
 
-pub struct Dialogo {
-    pergunta: SharedString,
-    frase: SharedString,
-    confirmar: SharedString,
-    natureza: Natureza,
-    conteudo: Option<AnyView>,
-    primeiro_campo: Option<FocusHandle>,
-    foco: FocusHandle,
-    foco_do_confirmar: FocusHandle,
-    foco_do_cancelar: FocusHandle,
-    aberto: Option<Aberto>,
+pub struct Dialog {
+    question: SharedString,
+    phrase: SharedString,
+    confirm: SharedString,
+    intent: Intent,
+    content: Option<AnyView>,
+    first_field: Option<FocusHandle>,
+    focus: FocusHandle,
+    confirm_focus: FocusHandle,
+    cancel_focus: FocusHandle,
+    is_open: Option<OpenState>,
 }
 
-impl EventEmitter<Resposta> for Dialogo {}
+impl EventEmitter<DialogAnswer> for Dialog {}
 
-impl Focusable for Dialogo {
+impl Focusable for Dialog {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl Dialogo {
-    pub fn novo(
-        pergunta: impl Into<SharedString>,
-        frase: impl Into<SharedString>,
-        confirmar: impl Into<SharedString>,
+impl Dialog {
+    pub fn new(
+        question: impl Into<SharedString>,
+        phrase: impl Into<SharedString>,
+        confirm: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
-            pergunta: pergunta.into(),
-            frase: frase.into(),
-            confirmar: confirmar.into(),
-            natureza: Natureza::Comum,
-            conteudo: None,
-            primeiro_campo: None,
-            foco: cx.focus_handle(),
-            foco_do_confirmar: cx.focus_handle().tab_stop(true),
-            foco_do_cancelar: cx.focus_handle().tab_stop(true),
-            aberto: None,
+            question: question.into(),
+            phrase: phrase.into(),
+            confirm: confirm.into(),
+            intent: Intent::Normal,
+            content: None,
+            first_field: None,
+            focus: cx.focus_handle(),
+            confirm_focus: cx.focus_handle().tab_stop(true),
+            cancel_focus: cx.focus_handle().tab_stop(true),
+            is_open: None,
         }
     }
 
-    pub fn natureza(mut self, natureza: Natureza) -> Self {
-        self.natureza = natureza;
+    pub fn intent(mut self, intent: Intent) -> Self {
+        self.intent = intent;
         self
     }
 
-    pub fn conteudo(
+    pub fn content(
         mut self,
-        conteudo: impl Into<AnyView>,
-        primeiro_campo: Option<FocusHandle>,
+        content: impl Into<AnyView>,
+        first_field: Option<FocusHandle>,
     ) -> Self {
-        self.conteudo = Some(conteudo.into());
-        self.primeiro_campo = primeiro_campo;
+        self.content = Some(content.into());
+        self.first_field = first_field;
         self
     }
 
-    pub fn aberto(&self) -> bool {
-        self.aberto.is_some()
+    pub fn is_open(&self) -> bool {
+        self.is_open.is_some()
     }
 
-    pub fn abrir(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.aberto.is_none() {
-            self.aberto = Some(Aberto {
-                antes: janela.focused(cx),
-                desdobra: Desdobra::da_mao(janela, cx),
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_open.is_none() {
+            self.is_open = Some(OpenState {
+                before: window.focused(cx),
+                unfold: Unfold::from_pointer(window, cx),
             });
         }
-        self.foco_inicial().focus(janela, cx);
+        self.initial_focus().focus(window, cx);
         cx.notify();
     }
 
-    pub fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(aberto) = self.aberto.take() else {
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(is_open) = self.is_open.take() else {
             return;
         };
-        match aberto.antes {
-            Some(antes) => antes.focus(janela, cx),
-            None => janela.blur(cx),
+        match is_open.before {
+            Some(before) => before.focus(window, cx),
+            None => window.blur(cx),
         }
         cx.notify();
     }
 
-    fn foco_inicial(&self) -> FocusHandle {
-        match (self.natureza, &self.primeiro_campo) {
-            (Natureza::Apagar, _) => self.foco_do_cancelar.clone(),
-            (Natureza::Comum, Some(campo)) => campo.clone(),
-            (Natureza::Comum, None) => self.foco_do_confirmar.clone(),
+    fn initial_focus(&self) -> FocusHandle {
+        match (self.intent, &self.first_field) {
+            (Intent::Destructive, _) => self.cancel_focus.clone(),
+            (Intent::Normal, Some(field)) => field.clone(),
+            (Intent::Normal, None) => self.confirm_focus.clone(),
         }
     }
 
-    fn responder(&mut self, resposta: Resposta, janela: &mut Window, cx: &mut Context<Self>) {
-        self.fechar(janela, cx);
-        cx.emit(resposta);
+    fn respond(&mut self, answer: DialogAnswer, window: &mut Window, cx: &mut Context<Self>) {
+        self.close(window, cx);
+        cx.emit(answer);
     }
 
-    fn confirmar_pelo_teclado(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        if self.natureza == Natureza::Comum {
-            self.responder(Resposta::Confirmou, janela, cx);
+    fn confirm_by_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.intent == Intent::Normal {
+            self.respond(DialogAnswer::Confirmed, window, cx);
         }
     }
 
-    fn teclar(&mut self, evento: &KeyDownEvent, janela: &mut Window, cx: &mut Context<Self>) {
-        if evento.keystroke.key == "enter" && self.foco.is_focused(janela) {
-            self.confirmar_pelo_teclado(janela, cx);
+    fn press_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "enter" && self.focus.is_focused(window) {
+            self.confirm_by_keyboard(window, cx);
             cx.stop_propagation();
         }
     }
 
-    fn girar(&self, passo: fn(&mut Window, &mut App), janela: &mut Window, cx: &mut Context<Self>) {
-        for _ in 0..MAXIMO_DE_PASSOS {
-            passo(janela, cx);
-            let dentro = janela
-                .focused(cx)
-                .is_some_and(|focado| focado != self.foco && self.foco.contains(&focado, janela));
-            if dentro {
+    fn cycle_focus(
+        &self,
+        step: fn(&mut Window, &mut App),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for _ in 0..MAX_STEPS {
+            step(window, cx);
+            let inside = window.focused(cx).is_some_and(|focused| {
+                focused != self.focus && self.focus.contains(&focused, window)
+            });
+            if inside {
                 return;
             }
         }
-        self.foco.focus(janela, cx);
+        self.focus.focus(window, cx);
     }
 
-    fn botoes(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .justify_end()
             .gap(px(space::S8))
             .child(
-                Botao::novo("cancelar", "Cancelar")
-                    .tamanho(Tamanho::Grande)
-                    .foco(&self.foco_do_cancelar)
-                    .ao_clicar(cx.listener(|dialogo, _, janela, cx| {
-                        dialogo.responder(Resposta::Cancelou, janela, cx);
+                Button::new("cancelar", "Cancelar")
+                    .size(ButtonSize::Large)
+                    .focus(&self.cancel_focus)
+                    .on_click(cx.listener(|dialog, _, window, cx| {
+                        dialog.respond(DialogAnswer::Canceled, window, cx);
                     })),
             )
             .child(
-                Botao::novo("confirmar", self.confirmar.clone())
-                    .tamanho(Tamanho::Grande)
-                    .destaque(Destaque::Primario)
-                    .foco(&self.foco_do_confirmar)
-                    .ao_clicar(cx.listener(|dialogo, _, janela, cx| {
-                        dialogo.responder(Resposta::Confirmou, janela, cx);
+                Button::new("confirmar", self.confirm.clone())
+                    .size(ButtonSize::Large)
+                    .emphasis(Emphasis::Primary)
+                    .focus(&self.confirm_focus)
+                    .on_click(cx.listener(|dialog, _, window, cx| {
+                        dialog.respond(DialogAnswer::Confirmed, window, cx);
                     })),
             )
     }
 
-    fn painel(&self, janela: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tema = cx.tema();
-        let desdobra = self
-            .aberto
+    fn panel(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let unfold = self
+            .is_open
             .as_ref()
-            .map_or(Desdobra::pronta(), |aberto| aberto.desdobra);
-        desdobra.acompanhar(PARTES, janela, cx);
-        let agora = agora(cx);
-        let chegou = |parte| desdobra.chegada_da_linha(parte, agora);
-        let botoes = Tardio::novo(self.botoes(cx), chegou(2) > 0.0);
-        let papel = match self.natureza {
-            Natureza::Comum => Role::Dialog,
-            Natureza::Apagar => Role::AlertDialog,
+            .map_or(Unfold::ready(), |is_open| is_open.unfold);
+        unfold.follow(PARTS, window, cx);
+        let now = now(cx);
+        let arrived = |part| unfold.row_arrival(part, now);
+        let buttons = Delayed::new(self.buttons(cx), arrived(2) > 0.0);
+        let role = match self.intent {
+            Intent::Normal => Role::Dialog,
+            Intent::Destructive => Role::AlertDialog,
         };
-        desdobra
-            .abrir(Folha::flutuante(radius::PANEL, cx), cx)
+        unfold
+            .open(Sheet::floating(radius::PANEL, cx), cx)
             .id("dialogo")
-            .role(papel)
-            .aria_label(self.pergunta.clone())
-            .aria_description(self.frase.clone())
-            .a11y_synthetic_children(|arvore| arvore.parent_node().set_modal())
-            .track_focus(&self.foco)
+            .role(role)
+            .aria_label(self.question.clone())
+            .aria_description(self.phrase.clone())
+            .a11y_synthetic_children(|tree| tree.parent_node().set_modal())
+            .track_focus(&self.focus)
             .flex()
             .flex_col()
             .gap(px(space::S16))
-            .w(px(size::DIALOGO))
+            .w(px(size::DIALOG_WIDTH))
             .max_w_full()
             .p(px(space::S16))
-            .child(surgir(
+            .child(fade_in(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(space::S8))
                     .child(
-                        com_estilo(div(), text::TITLE_MEDIUM)
-                            .text_color(tinta(tema.text.strong))
-                            .child(self.pergunta.clone()),
+                        with_style(div(), text::TITLE_MEDIUM)
+                            .text_color(to_hsla(theme.text.strong))
+                            .child(self.question.clone()),
                     )
                     .child(
-                        com_estilo(div(), text::BODY_MEDIUM)
-                            .text_color(tinta(tema.text.medium))
-                            .child(self.frase.clone()),
+                        with_style(div(), text::BODY_MEDIUM)
+                            .text_color(to_hsla(theme.text.medium))
+                            .child(self.phrase.clone()),
                     ),
-                chegou(0),
+                arrived(0),
             ))
             .children(
-                self.conteudo
+                self.content
                     .clone()
-                    .map(|conteudo| Tardio::novo(conteudo, chegou(1) > 0.0)),
+                    .map(|content| Delayed::new(content, arrived(1) > 0.0)),
             )
-            .child(botoes)
+            .child(buttons)
     }
 }
 
-impl Render for Dialogo {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let raiz = div().absolute();
-        let veu = cx.tema().background.veil;
-        raiz.when(self.aberto(), |raiz| {
-            let cobertura = div()
+impl Render for Dialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = div().absolute();
+        let veil_color = cx.theme().background.veil;
+        root.when(self.is_open(), |root| {
+            let veil = div()
                 .occlude()
                 .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .p(px(space::S16))
-                .bg(tinta(veu))
-                .on_any_mouse_down(|_, janela, _| janela.prevent_default())
-                .on_action(cx.listener(|dialogo, _: &Avancar, janela, cx| {
-                    dialogo.girar(Window::focus_next, janela, cx);
+                .bg(to_hsla(veil_color))
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
+                .on_action(cx.listener(|dialog, _: &FocusNext, window, cx| {
+                    dialog.cycle_focus(Window::focus_next, window, cx);
                 }))
-                .on_action(cx.listener(|dialogo, _: &Voltar, janela, cx| {
-                    dialogo.girar(Window::focus_prev, janela, cx);
+                .on_action(cx.listener(|dialog, _: &FocusPrevious, window, cx| {
+                    dialog.cycle_focus(Window::focus_prev, window, cx);
                 }))
-                .on_action(cx.listener(|dialogo, _: &Fechar, janela, cx| {
-                    dialogo.responder(Resposta::Cancelou, janela, cx);
+                .on_action(cx.listener(|dialog, _: &Close, window, cx| {
+                    dialog.respond(DialogAnswer::Canceled, window, cx);
                 }))
-                .on_action(cx.listener(|dialogo, _: &Confirmar, janela, cx| {
-                    dialogo.confirmar_pelo_teclado(janela, cx);
+                .on_action(cx.listener(|dialog, _: &Confirm, window, cx| {
+                    dialog.confirm_by_keyboard(window, cx);
                 }))
-                .on_key_down(cx.listener(Self::teclar))
-                .child(self.painel(janela, cx));
-            raiz.child(suspender(
-                cobertura,
-                Posicao::JanelaInteira,
-                Camada::Dialogo,
-            ))
+                .on_key_down(cx.listener(Self::press_key))
+                .child(self.panel(window, cx));
+            root.child(suspend(veil, Placement::WholeWindow, Layer::Dialog))
         })
     }
 }

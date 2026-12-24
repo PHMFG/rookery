@@ -7,196 +7,205 @@ use gpui::{
 };
 use rookery_tokens::Color;
 
-use crate::appearance::{ComTema, Papel, papel, tinta};
-use crate::motion::background::{Fundo, Tons};
+use crate::appearance::{StagePart, ThemeExt, stage_part, to_hsla};
+use crate::motion::background::{Background, Tones};
 use crate::size;
-use crate::tooltip::Dica;
+use crate::tooltip::Tooltip;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Onde {
+pub enum Host {
     #[default]
-    Painel,
-    Chassi,
-    Placa,
+    Panel,
+    Chrome,
+    Plate,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Estado {
+pub enum State {
     #[default]
-    Comum,
-    Ativo,
+    Normal,
+    Active,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Uso {
+pub(crate) enum Availability {
     #[default]
-    Livre,
-    Desativado(SharedString),
+    Enabled,
+    Disabled(SharedString),
 }
 
-impl From<bool> for Estado {
-    fn from(ativo: bool) -> Self {
-        if ativo { Self::Ativo } else { Self::Comum }
+impl From<bool> for State {
+    fn from(active: bool) -> Self {
+        if active { Self::Active } else { Self::Normal }
     }
 }
 
-impl Uso {
-    pub fn livre(&self) -> bool {
-        matches!(self, Self::Livre)
+impl Availability {
+    pub fn is_enabled(&self) -> bool {
+        matches!(self, Self::Enabled)
     }
 }
 
-pub(crate) struct Peca {
+pub(crate) struct ControlParts {
     pub id: ElementId,
-    pub papel: Role,
-    pub nome: SharedString,
-    pub raio: f32,
-    pub onde: Onde,
-    pub recuo_do_anel: f32,
-    pub tons: Option<Tons>,
+    pub role: Role,
+    pub name: SharedString,
+    pub radius: f32,
+    pub on: Host,
+    pub ring_inset: f32,
+    pub tones: Option<Tones>,
 }
 
-impl Peca {
-    pub fn nova(
+impl ControlParts {
+    pub fn new(
         id: impl Into<ElementId>,
-        papel: Role,
-        nome: impl Into<SharedString>,
-        raio: f32,
+        role: Role,
+        name: impl Into<SharedString>,
+        radius: f32,
     ) -> Self {
         Self {
             id: id.into(),
-            papel,
-            nome: nome.into(),
-            raio,
-            onde: Onde::Painel,
-            recuo_do_anel: 0.0,
-            tons: None,
+            role,
+            name: name.into(),
+            radius,
+            on: Host::Panel,
+            ring_inset: 0.0,
+            tones: None,
         }
     }
 
-    pub fn tons(mut self, tons: Tons) -> Self {
-        self.tons = Some(tons);
+    pub fn tones(mut self, tones: Tones) -> Self {
+        self.tones = Some(tones);
         self
     }
 
-    pub fn recuar_anel(mut self, recuo: f32) -> Self {
-        self.recuo_do_anel = recuo;
+    pub fn inset_ring(mut self, indent: f32) -> Self {
+        self.ring_inset = indent;
         self
     }
 
-    pub fn onde(mut self, onde: Onde) -> Self {
-        self.onde = onde;
+    pub fn on(mut self, on: Host) -> Self {
+        self.on = on;
         self
     }
 
-    pub fn montar(self, base: Div, uso: &Uso, janela: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let foco = alca(&self.id, janela, cx);
-        self.montar_com_foco(base, uso, &foco, janela, cx)
-    }
-
-    pub fn montar_com_foco(
+    pub fn build(
         self,
         base: Div,
-        uso: &Uso,
-        foco: &FocusHandle,
-        janela: &Window,
+        availability: &Availability,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let focus = handle(&self.id, window, cx);
+        self.build_with_focus(base, availability, &focus, window, cx)
+    }
+
+    pub fn build_with_focus(
+        self,
+        base: Div,
+        availability: &Availability,
+        focus: &FocusHandle,
+        window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
-        let fundo = self.tons.map(|tons| {
-            let tons = match uso {
-                Uso::Livre => tons,
-                Uso::Desativado(_) => Tons {
-                    repouso: tons.repouso,
-                    ..Tons::default()
+        let background = self.tones.map(|tones| {
+            let tones = match availability {
+                Availability::Enabled => tones,
+                Availability::Disabled(_) => Tones {
+                    rest: tones.rest,
+                    ..Tones::default()
                 },
             };
-            Fundo::novo(parte(&self.id, "fundo"), self.raio, tons)
+            Background::new(part(&self.id, "fundo"), self.radius, tones)
         });
-        let peca = base
+        let element = base
             .relative()
-            .children(fundo)
+            .children(background)
             .id(self.id)
-            .role(self.papel)
-            .aria_label(self.nome);
-        match uso {
-            Uso::Livre if papel(cx) == Some(Papel::Fantasma) => peca,
-            Uso::Livre => peca
-                .track_focus(foco)
-                .when(foco_visivel(foco, janela), |peca| {
-                    peca.child(
-                        div()
-                            .absolute()
-                            .inset(px(self.recuo_do_anel))
-                            .child(contorno(self.raio, self.onde, janela, cx)),
-                    )
-                }),
-            Uso::Desativado(motivo) => desativar(peca, motivo.clone()),
+            .role(self.role)
+            .aria_label(self.name);
+        match availability {
+            Availability::Enabled if stage_part(cx) == Some(StagePart::Ghost) => element,
+            Availability::Enabled => {
+                element
+                    .track_focus(focus)
+                    .when(focus_visible(focus, window), |element| {
+                        element.child(div().absolute().inset(px(self.ring_inset)).child(outline(
+                            self.radius,
+                            self.on,
+                            window,
+                            cx,
+                        )))
+                    })
+            }
+            Availability::Disabled(reason) => disable(element, reason.clone()),
         }
     }
 }
 
-pub(crate) fn desativar(peca: Stateful<Div>, motivo: SharedString) -> Stateful<Div> {
-    peca.opacity(size::DESATIVADO)
-        .aria_description(motivo.clone())
-        .a11y_synthetic_children(|arvore| arvore.parent_node().set_disabled())
-        .tooltip(Dica::nova(motivo).ao_passar())
+pub(crate) fn disable(element: Stateful<Div>, reason: SharedString) -> Stateful<Div> {
+    element
+        .opacity(size::DISABLED_OPACITY)
+        .aria_description(reason.clone())
+        .a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+        .tooltip(Tooltip::new(reason).on_hover())
 }
 
-pub(crate) fn com_alvo_minimo(peca: Stateful<Div>, altura: f32) -> Stateful<Div> {
-    let sobra = (size::ALVO_MINIMO - altura) / 2.0;
-    peca.p(px(sobra)).m(px(-sobra))
+pub(crate) fn with_min_target(element: Stateful<Div>, height: f32) -> Stateful<Div> {
+    let leftover = (size::MIN_TARGET - height) / 2.0;
+    element.p(px(leftover)).m(px(-leftover))
 }
 
-pub(crate) fn alca(id: &ElementId, janela: &mut Window, cx: &mut App) -> FocusHandle {
-    janela
-        .use_keyed_state(parte(id, "foco"), cx, |_, cx| {
+pub(crate) fn handle(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
+    window
+        .use_keyed_state(part(id, "foco"), cx, |_, cx| {
             cx.focus_handle().tab_stop(true)
         })
         .read(cx)
         .clone()
 }
 
-pub(crate) fn parte(id: &ElementId, nome: &'static str) -> ElementId {
-    ElementId::NamedChild(Arc::new(id.clone()), nome.into())
+pub(crate) fn part(id: &ElementId, name: &'static str) -> ElementId {
+    ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
-pub(crate) fn foco_visivel(foco: &FocusHandle, janela: &Window) -> bool {
-    foco.is_focused(janela) && janela.last_input_was_keyboard()
+pub(crate) fn focus_visible(focus: &FocusHandle, window: &Window) -> bool {
+    focus.is_focused(window) && window.last_input_was_keyboard()
 }
 
-pub(crate) fn contorno(raio: f32, onde: Onde, janela: &Window, cx: &App) -> Div {
-    let tema = cx.tema();
-    match onde {
-        Onde::Painel => anel(raio, cor_do_anel(janela, cx)),
-        Onde::Chassi => contorno_interno(raio, tema.chrome.text),
-        Onde::Placa => contorno_interno(raio, tema.on_accent),
+pub(crate) fn outline(radius: f32, on: Host, window: &Window, cx: &App) -> Div {
+    let theme = cx.theme();
+    match on {
+        Host::Panel => ring(radius, ring_color(window, cx)),
+        Host::Chrome => inner_outline(radius, theme.chrome.text),
+        Host::Plate => inner_outline(radius, theme.on_accent),
     }
 }
 
-pub(crate) fn cor_do_anel(janela: &Window, cx: &App) -> Color {
-    let tema = cx.tema();
-    if janela.is_window_active() {
-        tema.accent_text
+pub(crate) fn ring_color(window: &Window, cx: &App) -> Color {
+    let theme = cx.theme();
+    if window.is_window_active() {
+        theme.accent_text
     } else {
-        tema.border.strong
+        theme.border.strong
     }
 }
 
-pub(crate) fn anel(raio: f32, cor: Color) -> Div {
-    let fora = size::ANEL + size::FOLGA_DO_ANEL;
+pub(crate) fn ring(radius: f32, color: Color) -> Div {
+    let outside = size::RING + size::RING_GAP;
     div()
         .absolute()
-        .inset(px(-fora))
-        .rounded(px(raio + fora))
-        .border(px(size::ANEL))
-        .border_color(tinta(cor))
+        .inset(px(-outside))
+        .rounded(px(radius + outside))
+        .border(px(size::RING))
+        .border_color(to_hsla(color))
 }
 
-pub(crate) fn contorno_interno(raio: f32, cor: Color) -> Div {
+pub(crate) fn inner_outline(radius: f32, color: Color) -> Div {
     div()
         .absolute()
         .inset_0()
-        .rounded(px(raio))
-        .border(px(size::ANEL))
-        .border_color(tinta(cor))
+        .rounded(px(radius))
+        .border(px(size::RING))
+        .border_color(to_hsla(color))
 }

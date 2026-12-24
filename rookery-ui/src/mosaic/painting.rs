@@ -4,74 +4,74 @@ use gpui::{
 };
 use rookery_tokens::{Color, height, radius, stroke, text};
 
-use super::arrangement::{Posto, Vista};
-use super::motions::pintar_foto;
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::card_frame::{pintar_anel, pintar_caixa, pintar_escolha};
-use crate::control::cor_do_anel;
-use crate::image::Miniatura;
-use crate::motion::entrance::surgir;
-use crate::motion::outline::Partida;
-use crate::motion::painting::{Traco, correr_traco, pintar_liso};
-use crate::photo_reveal::pintar_cobertura;
+use super::arrangement::{Slot, ViewMode};
+use super::motions::paint_photo;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::card_frame::{paint_box, paint_choice, paint_ring};
+use crate::control::ring_color;
+use crate::image::Thumbnail;
+use crate::motion::entrance::fade_in;
+use crate::motion::outline::Departure;
+use crate::motion::painting::{Stroke, paint_plain, run_stroke};
+use crate::photo_reveal::paint_cover;
 use crate::size;
-use crate::switch::Marcacao;
+use crate::switch::CheckState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Marca {
-    Nenhuma,
-    EmFoco,
-    Escolhido,
+pub(super) enum SelectionMark {
+    NoneYet,
+    Focused,
+    Selected,
 }
 
-pub(super) struct Pintura {
-    pub indice: usize,
-    pub posto: Posto,
-    pub cor: Color,
-    pub imagem: Option<Miniatura>,
-    pub marca: Marca,
-    pub abertura: f32,
-    pub pouso: f32,
-    pub dados: Vec<SharedString>,
-    pub texto: Option<AnyElement>,
-    pub selo: Option<AnyElement>,
+pub(super) struct ItemPainting {
+    pub index: usize,
+    pub slot: Slot,
+    pub color: Color,
+    pub image: Option<Thumbnail>,
+    pub mark: SelectionMark,
+    pub opening: f32,
+    pub landing: f32,
+    pub data: Vec<SharedString>,
+    pub text: Option<AnyElement>,
+    pub badge: Option<AnyElement>,
 }
 
-pub(super) struct Dizeres {
-    pub nome: SharedString,
-    pub ao_lado: Vec<AnyElement>,
-    pub vao: f32,
+pub(super) struct Wording {
+    pub name: SharedString,
+    pub beside: Vec<AnyElement>,
+    pub gap: f32,
 }
 
-pub(super) fn formato(dizer: String, cx: &App) -> AnyElement {
-    com_estilo(div(), text::LABEL_SMALL)
+pub(super) fn format(describe: String, cx: &App) -> AnyElement {
+    with_style(div(), text::LABEL_SMALL)
         .flex_none()
-        .text_color(tinta(cx.tema().text.weak))
-        .child(gpui::Text::new_inaccessible(dizer.into()))
+        .text_color(to_hsla(cx.theme().text.weak))
+        .child(gpui::Text::new_inaccessible(describe.into()))
         .into_any_element()
 }
 
-pub(super) fn escrever(
-    dizeres: Dizeres,
-    vista: Vista,
-    marca: Marca,
-    chegada: f32,
+pub(super) fn write(
+    wording: Wording,
+    view: ViewMode,
+    mark: SelectionMark,
+    arrival: f32,
     cx: &App,
 ) -> AnyElement {
-    let tema = cx.tema();
-    let cor_do_nome = match marca {
-        Marca::Escolhido => tema.accent_text,
-        Marca::Nenhuma | Marca::EmFoco => tema.text.strong,
+    let theme = cx.theme();
+    let name_color = match mark {
+        SelectionMark::Selected => theme.accent_text,
+        SelectionMark::NoneYet | SelectionMark::Focused => theme.text.strong,
     };
-    let estilo = match vista {
-        Vista::Mosaico | Vista::Grade => text::LABEL_SMALL,
-        Vista::Lista => text::BODY_MEDIUM,
+    let style = match view {
+        ViewMode::Mosaic | ViewMode::Grid => text::LABEL_SMALL,
+        ViewMode::List => text::BODY_MEDIUM,
     };
-    let linha = com_estilo(div(), estilo)
+    let row = with_style(div(), style)
         .size_full()
         .flex()
         .items_center()
-        .gap(px(dizeres.vao))
+        .gap(px(wording.gap))
         .child(
             div()
                 .flex_1()
@@ -79,60 +79,72 @@ pub(super) fn escrever(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis_middle()
-                .text_color(tinta(cor_do_nome))
-                .child(gpui::Text::new_inaccessible(dizeres.nome)),
+                .text_color(to_hsla(name_color))
+                .child(gpui::Text::new_inaccessible(wording.name)),
         )
-        .children(dizeres.ao_lado);
-    surgir(linha, chegada).into_any_element()
+        .children(wording.beside);
+    fade_in(row, arrival).into_any_element()
 }
 
-pub(super) fn pintar_item(pintura: &Pintura, vista: Vista, janela: &mut Window, cx: &App) {
-    let Posto { foto, item, raio } = pintura.posto;
-    pintar_foto(foto, raio, pintura.cor, pintura.imagem.as_ref(), janela);
-    if pintura.abertura < 1.0 && pintura.imagem.is_some() {
-        pintar_cobertura(foto, raio, pintura.cor, pintura.abertura, janela);
-    }
-    match (vista, pintura.marca) {
-        (_, Marca::Nenhuma) => {}
-        (Vista::Mosaico | Vista::Grade, Marca::EmFoco) => pintar_anel(foto, raio, 1.0, janela, cx),
-        (Vista::Mosaico | Vista::Grade, Marca::Escolhido) => {
-            pintar_escolha(foto, pintura.pouso, janela, cx)
-        }
-        (Vista::Lista, Marca::EmFoco) => contornar_linha(item, 1.0, janela, cx),
-        (Vista::Lista, Marca::Escolhido) => {
-            contornar_linha(item, pintura.pouso, janela, cx);
-            let caixa =
-                Bounds::centered_at(foto.center(), size(px(height::CHIP), px(height::CHIP)));
-            pintar_caixa(caixa, Marcacao::Marcada, pintura.pouso, janela, cx);
-        }
-    }
-}
-
-pub(super) fn riscar_embaixo(linha: Bounds<Pixels>, janela: &mut Window, cx: &App) {
-    let espessura = px(stroke::THIN);
-    let risco = Bounds::new(
-        point(linha.left(), linha.bottom() - espessura),
-        size(linha.size.width, espessura),
+pub(super) fn paint_item(painting: &ItemPainting, view: ViewMode, window: &mut Window, cx: &App) {
+    let Slot {
+        photo,
+        item,
+        radius,
+    } = painting.slot;
+    paint_photo(
+        photo,
+        radius,
+        painting.color,
+        painting.image.as_ref(),
+        window,
     );
-    pintar_liso(risco, 0.0, cx.tema().border.subtle, janela);
+    if painting.opening < 1.0 && painting.image.is_some() {
+        paint_cover(photo, radius, painting.color, painting.opening, window);
+    }
+    match (view, painting.mark) {
+        (_, SelectionMark::NoneYet) => {}
+        (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Focused) => {
+            paint_ring(photo, radius, 1.0, window, cx)
+        }
+        (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Selected) => {
+            paint_choice(photo, painting.landing, window, cx)
+        }
+        (ViewMode::List, SelectionMark::Focused) => outline_row(item, 1.0, window, cx),
+        (ViewMode::List, SelectionMark::Selected) => {
+            outline_row(item, painting.landing, window, cx);
+            let frame =
+                Bounds::centered_at(photo.center(), size(px(height::CHIP), px(height::CHIP)));
+            paint_box(frame, CheckState::Checked, painting.landing, window, cx);
+        }
+    }
 }
 
-fn contornar_linha(linha: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {
-    let traco = Traco {
-        raio: radius::CONTROL,
-        espessura: size::ANEL,
-        cor: cor_do_anel(janela, cx),
+pub(super) fn underline_row(row: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    let thickness = px(stroke::THIN);
+    let underline = Bounds::new(
+        point(row.left(), row.bottom() - thickness),
+        size(row.size.width, thickness),
+    );
+    paint_plain(underline, 0.0, cx.theme().border.subtle, window);
+}
+
+fn outline_row(row: Bounds<Pixels>, progress: f32, window: &mut Window, cx: &App) {
+    let stroke = Stroke {
+        radius: radius::CONTROL,
+        thickness: size::RING,
+        color: ring_color(window, cx),
     };
-    correr_traco(linha, &traco, Partida::CantoDeCima, andado, janela);
+    run_stroke(row, &stroke, Departure::TopCorner, progress, window);
 }
 
-pub(super) fn pintar_laco(moldura: Bounds<Pixels>, janela: &mut Window, cx: &App) {
-    janela.paint_quad(quad(
-        moldura,
+pub(super) fn paint_marquee(frame: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    window.paint_quad(quad(
+        frame,
         px(0.0),
         transparent_black(),
-        px(size::ANEL),
-        tinta(cx.tema().accent_text),
+        px(size::RING),
+        to_hsla(cx.theme().accent_text),
         BorderStyle::Solid,
     ));
 }

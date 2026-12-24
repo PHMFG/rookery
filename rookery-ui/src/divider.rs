@@ -2,10 +2,10 @@ use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Styled, Window, div,
 use gpui::{InteractiveElement, ParentElement, Role, StatefulInteractiveElement};
 use rookery_tokens::{Color, height, space, stroke, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::Onde;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::Host;
 
-pub(crate) fn lugar_do_divisor() -> Div {
+pub(crate) fn divider_slot() -> Div {
     div()
         .relative()
         .flex_none()
@@ -13,58 +13,58 @@ pub(crate) fn lugar_do_divisor() -> Div {
         .my(px(space::S4))
 }
 
-pub(crate) fn lugar_do_titulo(cor: Color) -> Div {
-    com_estilo(div(), text::LABEL_SMALL)
+pub(crate) fn title_slot(color: Color) -> Div {
+    with_style(div(), text::LABEL_SMALL)
         .flex()
         .flex_none()
         .items_center()
         .h(px(height::CONTROL))
         .px(px(space::S8))
-        .text_color(tinta(cor))
+        .text_color(to_hsla(color))
         .whitespace_nowrap()
 }
 
 #[derive(IntoElement)]
-pub struct Divisor;
+pub struct Divider;
 
-impl RenderOnce for Divisor {
-    fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        lugar_do_divisor().bg(tinta(cx.tema().border.subtle))
+impl RenderOnce for Divider {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        divider_slot().bg(to_hsla(cx.theme().border.subtle))
     }
 }
 
 #[derive(IntoElement)]
-pub struct TituloDeGrupo {
-    nome: SharedString,
-    onde: Onde,
+pub struct GroupTitle {
+    name: SharedString,
+    on: Host,
 }
 
-impl TituloDeGrupo {
-    pub fn novo(nome: impl Into<SharedString>) -> Self {
+impl GroupTitle {
+    pub fn new(name: impl Into<SharedString>) -> Self {
         Self {
-            nome: nome.into(),
-            onde: Onde::Painel,
+            name: name.into(),
+            on: Host::Panel,
         }
     }
 
-    pub fn onde(mut self, onde: Onde) -> Self {
-        self.onde = onde;
+    pub fn on(mut self, on: Host) -> Self {
+        self.on = on;
         self
     }
 }
 
-impl RenderOnce for TituloDeGrupo {
-    fn render(self, _janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let cor = match self.onde {
-            Onde::Painel => tema.text.weak,
-            Onde::Chassi => tema.chrome.text_medium,
-            Onde::Placa => tema.on_accent,
+impl RenderOnce for GroupTitle {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let color = match self.on {
+            Host::Panel => theme.text.weak,
+            Host::Chrome => theme.chrome.text_medium,
+            Host::Plate => theme.on_accent,
         };
-        lugar_do_titulo(cor)
-            .id(self.nome.clone())
+        title_slot(color)
+            .id(self.name.clone())
             .role(Role::Heading)
-            .aria_label(self.nome.clone())
-            .child(self.nome)
+            .aria_label(self.name.clone())
+            .child(self.name)
     }
 }

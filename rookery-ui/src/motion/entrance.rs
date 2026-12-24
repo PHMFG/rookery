@@ -3,33 +3,34 @@ use gpui::{
     IntoElement, LayoutId, Pixels, Styled, Window, px, size,
 };
 
-const SUBIDA: f32 = 4.0;
+const RISE: f32 = 4.0;
 
-pub(crate) fn surgir<E: Styled>(peca: E, andado: f32) -> E {
-    if andado >= 1.0 {
-        peca
+pub(crate) fn fade_in<E: Styled>(element: E, progress: f32) -> E {
+    if progress >= 1.0 {
+        element
     } else {
-        peca.relative()
-            .top(px(SUBIDA * (1.0 - andado)))
-            .opacity(andado)
+        element
+            .relative()
+            .top(px(RISE * (1.0 - progress)))
+            .opacity(progress)
     }
 }
 
-pub(crate) struct Tardio {
-    conteudo: AnyElement,
-    chegou: bool,
+pub(crate) struct Delayed {
+    content: AnyElement,
+    arrived: bool,
 }
 
-impl Tardio {
-    pub fn novo(conteudo: impl IntoElement, chegou: bool) -> Self {
+impl Delayed {
+    pub fn new(content: impl IntoElement, arrived: bool) -> Self {
         Self {
-            conteudo: conteudo.into_any_element(),
-            chegou,
+            content: content.into_any_element(),
+            arrived,
         }
     }
 }
 
-impl Element for Tardio {
+impl Element for Delayed {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -44,39 +45,39 @@ impl Element for Tardio {
     fn request_layout(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
-        janela: &mut Window,
+        _inspector: Option<&InspectorElementId>,
+        window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.conteudo.request_layout(janela, cx), ())
+        (self.content.request_layout(window, cx), ())
     }
 
     fn prepaint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         _area: Bounds<Pixels>,
-        _pedido: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        self.conteudo.prepaint(janela, cx);
+        self.content.prepaint(window, cx);
     }
 
     fn paint(
         &mut self,
         _id: Option<&GlobalElementId>,
-        _inspetor: Option<&InspectorElementId>,
+        _inspector: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
-        _pedido: &mut (),
-        _preparo: &mut (),
-        janela: &mut Window,
+        _request: &mut (),
+        _preload: &mut (),
+        window: &mut Window,
         cx: &mut App,
     ) {
-        let nada = ContentMask {
+        let nothing = ContentMask {
             bounds: Bounds::new(area.origin, size(px(0.0), px(0.0))),
         };
-        let mascara = (!self.chegou).then_some(nada);
-        janela.with_content_mask(mascara, |janela| self.conteudo.paint(janela, cx));
+        let mask = (!self.arrived).then_some(nothing);
+        window.with_content_mask(mask, |window| self.content.paint(window, cx));
     }
 }

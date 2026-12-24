@@ -1,64 +1,64 @@
 use gpui::{Bounds, Pixels, Window, point, px};
 use rookery_tokens::{Color, cell, curve, duration, front};
 
-use crate::motion::bands::Celula;
-use crate::motion::curve::andado;
-use crate::motion::front::{Lado, Origem, bayer};
-use crate::motion::painting::{grade_de, pintar_celula};
-use crate::motion::playback::batidas;
+use crate::motion::bands::GridCell;
+use crate::motion::curve::progress;
+use crate::motion::front::{Origin, Side, bayer};
+use crate::motion::painting::{grid_of, paint_cell};
+use crate::motion::playback::beats;
 
-const CAI_UMA_EM_CADA: usize = 3;
-const GRAVIDADE: f32 = 0.35;
-const MAIOR_QUEDA: f32 = 14.0;
+const ONE_FALLS_IN: usize = 3;
+const GRAVITY: f32 = 0.35;
+const MAX_FALL: f32 = 14.0;
 
-pub(crate) struct Desfiado {
-    grade: (usize, usize),
-    batida: u32,
-    caminho: Vec<f32>,
+pub(crate) struct Unravel {
+    grid: (usize, usize),
+    beat: u32,
+    path: Vec<f32>,
 }
 
-impl Desfiado {
-    pub fn novo(area: Bounds<Pixels>, batida: u32) -> Self {
-        let total = batidas(duration::CONTENT);
+impl Unravel {
+    pub fn new(area: Bounds<Pixels>, beat: u32) -> Self {
+        let total = beats(duration::CONTENT);
         Self {
-            grade: grade_de(area),
-            batida: batida.min(total),
-            caminho: (0..=total)
-                .map(|batida| andado(curve::EASE_IN, batida as f32 / total as f32))
+            grid: grid_of(area),
+            beat: beat.min(total),
+            path: (0..=total)
+                .map(|beat| progress(curve::EASE_IN, beat as f32 / total as f32))
                 .collect(),
         }
     }
 
-    fn ordem(&self, celula: Celula) -> f32 {
-        let origem = Origem::Lado(Lado::Baixo);
-        let distancia = origem.distancia(celula, self.grade);
-        (distancia + front::SMALL * bayer(celula.coluna, celula.linha))
-            / (origem.maior(self.grade) + front::SMALL)
+    fn order(&self, cell: GridCell) -> f32 {
+        let origin = Origin::Side(Side::Down);
+        let distance = origin.distance(cell, self.grid);
+        (distance + front::SMALL * bayer(cell.column, cell.row))
+            / (origin.max_distance(self.grid) + front::SMALL)
     }
 
-    pub fn resta(&self, celula: Celula) -> bool {
-        self.ordem(celula) >= self.caminho[self.batida as usize]
+    pub fn remains(&self, cell: GridCell) -> bool {
+        self.order(cell) >= self.path[self.beat as usize]
     }
 
-    fn queda(&self, celula: Celula) -> Option<f32> {
-        if !(celula.coluna * 2 + celula.linha).is_multiple_of(CAI_UMA_EM_CADA) {
+    fn fall(&self, cell: GridCell) -> Option<f32> {
+        if !(cell.column * 2 + cell.row).is_multiple_of(ONE_FALLS_IN) {
             return None;
         }
-        let ordem = self.ordem(celula);
-        let soltou = self.caminho.partition_point(|andado| *andado <= ordem);
-        let caindo = (self.batida as usize).checked_sub(soltou)? as f32;
-        let distancia = (GRAVIDADE * caindo * caindo).round();
-        (distancia <= MAIOR_QUEDA).then_some(distancia)
+        let order = self.order(cell);
+        let detached_at = self.path.partition_point(|progress| *progress <= order);
+        let falling = (self.beat as usize).checked_sub(detached_at)? as f32;
+        let distance = (GRAVITY * falling * falling).round();
+        (distance <= MAX_FALL).then_some(distance)
     }
 
-    pub fn pintar_queda(&self, area: Bounds<Pixels>, cor: Color, janela: &mut Window) {
-        let lado = px(cell::MOTION);
-        for linha in 0..self.grade.1 {
-            for coluna in 0..self.grade.0 {
-                let celula = Celula { coluna, linha };
-                if let Some(queda) = self.queda(celula) {
-                    let lugar = point(lado * coluna as f32, lado * (linha as f32 + queda));
-                    pintar_celula(area.origin + lugar, cor, janela);
+    pub fn paint_falling(&self, area: Bounds<Pixels>, color: Color, window: &mut Window) {
+        let side = px(cell::MOTION);
+        for row in 0..self.grid.1 {
+            for column in 0..self.grid.0 {
+                let cell = GridCell { column, row };
+                if let Some(fall) = self.fall(cell) {
+                    let place = point(side * column as f32, side * (row as f32 + fall));
+                    paint_cell(area.origin + place, color, window);
                 }
             }
         }
@@ -66,53 +66,47 @@ impl Desfiado {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::size;
 
     use super::*;
 
-    fn desfiado(batida: u32) -> Desfiado {
+    fn unravel(beat: u32) -> Unravel {
         let area = Bounds::new(point(px(0.0), px(0.0)), size(px(120.0), px(80.0)));
-        Desfiado::novo(area, batida)
+        Unravel::new(area, beat)
     }
 
-    fn restam(batida: u32) -> usize {
-        let desfiado = desfiado(batida);
+    fn remaining(beat: u32) -> usize {
+        let unravel = unravel(beat);
         (0..20)
-            .flat_map(|linha| (0..30).map(move |coluna| Celula { coluna, linha }))
-            .filter(|celula| desfiado.resta(*celula))
+            .flat_map(|row| (0..30).map(move |column| GridCell { column, row }))
+            .filter(|cell| unravel.remains(*cell))
             .count()
     }
 
     #[test]
-    fn some_devagar_no_comeco_e_de_uma_vez_no_fim() {
-        assert_eq!((restam(0), restam(25)), (600, 0));
-        assert!(restam(12) > 480, "{}", restam(12));
-        assert!(restam(22) > 120, "{}", restam(22));
+    fn vanishes_slowly_at_the_start_and_all_at_once_at_the_end() {
+        assert_eq!((remaining(0), remaining(25)), (600, 0));
+        assert!(remaining(12) > 480, "{}", remaining(12));
+        assert!(remaining(22) > 120, "{}", remaining(22));
     }
 
     #[test]
-    fn a_de_baixo_solta_antes_da_de_cima() {
-        let meio = desfiado(18);
-        let em = |linha| meio.resta(Celula { coluna: 3, linha });
-        assert!(em(0) && !em(19));
+    fn the_lower_one_lets_go_before_the_upper_one() {
+        let middle = unravel(18);
+        let at = |row| middle.remains(GridCell { column: 3, row });
+        assert!(at(0) && !at(19));
     }
 
     #[test]
-    fn uma_em_cada_tres_cai_ganhando_velocidade() {
-        let solta = Celula {
-            coluna: 0,
-            linha: 18,
-        };
-        let quedas: Vec<f32> = (0..=25)
-            .filter_map(|batida| desfiado(batida).queda(solta))
+    fn one_in_three_falls_gaining_speed() {
+        let detached = GridCell { column: 0, row: 18 };
+        let falls: Vec<f32> = (0..=25)
+            .filter_map(|beat| unravel(beat).fall(detached))
             .collect();
-        assert!(quedas.is_sorted() && quedas.len() > 3);
-        assert!(quedas.windows(3).any(|q| q[2] - q[1] > q[1] - q[0]));
-        let presa = Celula {
-            coluna: 1,
-            linha: 18,
-        };
-        assert_eq!(desfiado(24).queda(presa), None);
+        assert!(falls.is_sorted() && falls.len() > 3);
+        assert!(falls.windows(3).any(|q| q[2] - q[1] > q[1] - q[0]));
+        let stuck = GridCell { column: 1, row: 18 };
+        assert_eq!(unravel(24).fall(stuck), None);
     }
 }

@@ -10,7 +10,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 
 | Parte | O que mostra |
 | :- | :- |
-| `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
+| `Lista` | Como os itens da biblioteca viram o `TileSource` que o mosaico pede |
 | `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `in_parallel`, do guia `store.md` |
 | `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
@@ -20,7 +20,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | `Tela::conteudo` | O que aparece quando nada foi achado ou algo deu errado |
 | `Tela::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
 | `abrir` | Como começar no tema do macOS e trocar junto com ele |
-| `opcoes_da_janela` | A barra de título que combina com a `Moldura` |
+| `opcoes_da_janela` | A barra de título que combina com a `WindowFrame` |
 | `ligar_o_menu` | O menu do app e ⌘Q, que `iniciar` não liga |
 
 # Ler fora da linha que desenha a tela
@@ -96,7 +96,7 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 
 # Três conversões
 
-- **Da `ItemEntry` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
+- **Da `ItemEntry` para o `Tile`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
 - **Do item para a legenda:** a `ItemEntry` não traz o nome, para ser pequena. `find_with_names` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `ItemDetails` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
 - **Da `Sequence` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Sequence` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
 - **Do `Drawing` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
@@ -120,9 +120,9 @@ use image::Frame;
 use rookery::store::{Author, Error, ItemEntry, ItemId, Library, Names, Query, Reader, Sequence};
 use rookery::tokens::{Brand, Color, ColorMode, neutral};
 use rookery::ui::{
-    Acervo, Aspecto, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico,
-    Icone, ItemDeNavegacao, Legenda, Moldura, Mosaico, Palco, Placa, Previa, Procurou, Quadro,
-    Selecao, Vazio, acoes, acompanhar_sistema, iniciar, trocar_aspecto, trocar_modo,
+    Appearance, Button, Captions, EmptyState, Icon, IconButton, Mosaic, MosaicEvent, NavItem,
+    Notice, Notices, Plate, Preview, SearchBox, Searched, Selection, Stage, State, ThemeExt, Tile,
+    TileSource, WindowFrame, actions, follow_system, init, set_appearance, set_color_mode,
 };
 use rookery::{preview, search};
 
@@ -151,55 +151,55 @@ impl Lista {
         })
     }
 
-    fn ordens(&self, selecao: &Selecao) -> Vec<Sequence> {
+    fn ordens(&self, selecao: &Selection) -> Vec<Sequence> {
         let escolhidos = selecao.indices();
         escolhidos.map(|onde| self.fotos[onde].sequence).collect()
     }
 
-    fn onde_estao(&self, ordens: &[Sequence]) -> Selecao {
+    fn onde_estao(&self, ordens: &[Sequence]) -> Selection {
         let ordens: HashSet<&Sequence> = ordens.iter().collect();
-        let mut selecao = Selecao::nenhuma();
+        let mut selecao = Selection::none();
         for (onde, foto) in self.fotos.iter().enumerate() {
             if ordens.contains(&foto.sequence) {
-                selecao.juntar(onde..onde + 1);
+                selecao.add_range(onde..onde + 1);
             }
         }
         selecao
     }
 }
 
-impl Acervo for Lista {
+impl TileSource for Lista {
     fn total(&self) -> usize {
         self.fotos.len()
     }
 
-    fn quadro(&self, indice: usize) -> Quadro {
+    fn tile(&self, indice: usize) -> Tile {
         let entrada = &self.fotos[indice];
         if entrada.width == 0 || entrada.height == 0 {
-            return Quadro {
-                largura: 1.0,
-                altura: 1.0,
-                cor: neutral::N300,
+            return Tile {
+                width: 1.0,
+                height: 1.0,
+                color: neutral::N300,
             };
         }
         let [vermelho, verde, azul] = entrada.color;
-        Quadro {
-            largura: f32::from(entrada.width),
-            altura: f32::from(entrada.height),
-            cor: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
+        Tile {
+            width: f32::from(entrada.width),
+            height: f32::from(entrada.height),
+            color: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
         }
     }
 
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, indice: usize) -> Option<Vec<u8>> {
         let ordem = self.fotos.get(indice)?.sequence;
         self.leitor.lock().ok()?.thumbnail(ordem).ok()?
     }
 
-    fn nome(&self, indice: usize) -> String {
+    fn name(&self, indice: usize) -> String {
         self.nomes.name(indice).to_owned()
     }
 
-    fn formato(&self, indice: usize) -> String {
+    fn format(&self, indice: usize) -> String {
         self.nomes.format(indice).to_owned()
     }
 }
@@ -241,10 +241,10 @@ struct Tela {
     lista: Option<Arc<Lista>>,
     falha: Option<Error>,
     foco: FocusHandle,
-    busca: Entity<Busca>,
-    mosaico: Entity<Mosaico>,
-    previa: Entity<Previa>,
-    avisos: Entity<Avisos>,
+    busca: Entity<SearchBox>,
+    mosaico: Entity<Mosaic>,
+    previa: Entity<Preview>,
+    avisos: Entity<Notices>,
     leitura: Task<()>,
     gravacao: Task<()>,
     ampliacao: Task<()>,
@@ -252,30 +252,30 @@ struct Tela {
 
 impl Tela {
     fn nova(pasta: PathBuf, fotos: PathBuf, janela: &mut Window, cx: &mut Context<Self>) -> Self {
-        let busca = cx.new(|cx| Busca::nova("Buscar nas fotos", cx));
+        let busca = cx.new(|cx| SearchBox::new("Buscar nas fotos", cx));
         cx.subscribe_in(
             &busca,
             janela,
-            |tela, _, procurou: &Procurou, janela, cx| {
-                tela.procurar(procurou.texto.to_string(), janela, cx);
+            |tela, _, procurou: &Searched, janela, cx| {
+                tela.procurar(procurou.text.to_string(), janela, cx);
             },
         )
         .detach();
         let mosaico = cx.new(|cx| {
-            let mut mosaico = Mosaico::novo(Arc::new(Nenhuma), cx);
-            mosaico.mostrar_legendas(Legenda::Visivel, cx);
-            mosaico.esperar("Abrindo a biblioteca", cx);
+            let mut mosaico = Mosaic::new(Arc::new(Nenhuma), cx);
+            mosaico.show_captions(Captions::Visible, cx);
+            mosaico.show_waiting("Abrindo a biblioteca", cx);
             mosaico
         });
         cx.subscribe_in(
             &mosaico,
             janela,
             |tela, _, evento, janela, cx| match evento {
-                EventoDoMosaico::Abriu(indice) | EventoDoMosaico::PediuPrevia(indice) => {
+                MosaicEvent::Opened(indice) | MosaicEvent::PreviewRequested(indice) => {
                     tela.abrir_foto(*indice, janela, cx);
                 }
-                EventoDoMosaico::MudouSelecao => cx.notify(),
-                EventoDoMosaico::PediuMenu(_) => {}
+                MosaicEvent::SelectionChanged => cx.notify(),
+                MosaicEvent::MenuRequested(_) => {}
             },
         )
         .detach();
@@ -291,8 +291,8 @@ impl Tela {
             foco,
             busca,
             mosaico,
-            previa: cx.new(Previa::nova),
-            avisos: cx.new(Avisos::novos),
+            previa: cx.new(Preview::new),
+            avisos: cx.new(Notices::new),
             leitura: Task::ready(()),
             gravacao: Task::ready(()),
             ampliacao: Task::ready(()),
@@ -339,20 +339,20 @@ impl Tela {
             let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
                 match gravou {
                     Ok(()) => depois(tela, janela, cx),
-                    Err(erro) => tela.avisar(Aviso::erro(erro.to_string()), janela, cx),
+                    Err(erro) => tela.avisar(Notice::error(erro.to_string()), janela, cx),
                 }
                 tela.reler(janela, cx);
             });
         });
     }
 
-    fn avisar(&mut self, aviso: Aviso, janela: &mut Window, cx: &mut Context<Self>) {
+    fn avisar(&mut self, aviso: Notice, janela: &mut Window, cx: &mut Context<Self>) {
         self.avisos
-            .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
+            .update(cx, |avisos, cx| avisos.show(aviso, janela, cx));
     }
 
     fn escolhidas(&self, cx: &App) -> Vec<Sequence> {
-        let selecao = self.mosaico.read(cx).selecao();
+        let selecao = self.mosaico.read(cx).selection();
         self.lista
             .as_ref()
             .map_or_else(Vec::new, |lista| lista.ordens(selecao))
@@ -383,7 +383,7 @@ impl Tela {
             muitas => format!("{muitas} fotos na lixeira."),
         };
         let tela = cx.weak_entity();
-        let aviso = Aviso::novo(frase).oferecer("Desfazer", move |janela, cx| {
+        let aviso = Notice::new(frase).offer("Desfazer", move |janela, cx| {
             let fotos = fotos.clone();
             let _a_tela_fechou = tela.update(cx, |tela, cx| {
                 tela.gravar(
@@ -420,8 +420,8 @@ impl Tela {
                 let lista = Arc::new(lista);
                 let escolhidas = lista.onde_estao(&self.escolhidas(cx));
                 self.mosaico.update(cx, |mosaico, cx| {
-                    mosaico.trocar_acervo(lista.clone(), janela, cx);
-                    mosaico.trocar_selecao(escolhidas, cx);
+                    mosaico.set_source(lista.clone(), janela, cx);
+                    mosaico.set_selection(escolhidas, cx);
                 });
                 let primeira = self.lista.replace(lista).is_none();
                 self.falha = None;
@@ -435,7 +435,7 @@ impl Tela {
     }
 
     fn abrir_foto(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(foto) = self.mosaico.read(cx).foto(indice) else {
+        let Some(foto) = self.mosaico.read(cx).photo(indice) else {
             return;
         };
         let Some(ordem) = self
@@ -446,14 +446,14 @@ impl Tela {
             return;
         };
         self.previa
-            .update(cx, |previa, cx| previa.abrir(foto, janela, cx));
+            .update(cx, |previa, cx| previa.open(foto, janela, cx));
         let pasta = self.pasta.clone();
         let ampliando = cx.background_spawn(async move { ampliar(&pasta, ordem) });
         self.ampliacao = cx.spawn(async move |tela, cx| {
             if let Some(grande) = ampliando.await {
                 let _a_janela_fechou = tela.update(cx, |tela, cx| {
                     tela.previa
-                        .update(cx, |previa, cx| previa.trocar_imagem(grande, cx));
+                        .update(cx, |previa, cx| previa.set_image(grande, cx));
                 });
             }
         });
@@ -461,12 +461,12 @@ impl Tela {
 
     fn conteudo(&self) -> AnyElement {
         if let Some(erro) = &self.falha {
-            return Vazio::novo(Icone::Aviso, erro.what_happened(), erro.next_step())
+            return EmptyState::new(Icon::Alert, erro.what_happened(), erro.next_step())
                 .into_any_element();
         }
         match &self.lista {
             Some(lista) if lista.fotos.is_empty() => {
-                Vazio::novo(Icone::Buscar, "Nenhuma foto", "Escreva outra palavra.")
+                EmptyState::new(Icon::Search, "Nenhuma foto", "Escreva outra palavra.")
                     .into_any_element()
             }
             _ => self.mosaico.clone().into_any_element(),
@@ -477,34 +477,32 @@ impl Tela {
 impl Render for Tela {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let guardadas = self.lista.as_ref().map_or(0, |lista| lista.guardadas);
-        let (rotulo, outro) = match cx.tema().mode {
+        let (rotulo, outro) = match cx.theme().mode {
             ColorMode::Light => ("Tema escuro", ColorMode::Dark),
             ColorMode::Dark => ("Tema claro", ColorMode::Light),
         };
-        let lixeira = BotaoDeIcone::novo("lixeira", Icone::Lixeira, "Mandar para a lixeira");
-        let lixeira = if self.mosaico.read(cx).selecao().vazia() {
-            lixeira.desativado("Escolha uma foto antes.")
+        let lixeira = IconButton::new("lixeira", Icon::Trash, "Mandar para a lixeira");
+        let lixeira = if self.mosaico.read(cx).selection().is_empty() {
+            lixeira.disabled("Escolha uma foto antes.")
         } else {
             lixeira
-                .ao_clicar(cx.listener(|tela, _, janela, cx| tela.mandar_para_lixeira(janela, cx)))
+                .on_click(cx.listener(|tela, _, janela, cx| tela.mandar_para_lixeira(janela, cx)))
         };
-        let moldura = Moldura::nova(Placa::nova("album"), self.conteudo())
-            .na_barra(
-                ItemDeNavegacao::novo("tudo", Icone::Biblioteca, "Tudo")
-                    .contagem(guardadas.to_string())
-                    .estado(Estado::Ativo),
+        let moldura = WindowFrame::new(Plate::new("album"), self.conteudo())
+            .in_sidebar(
+                NavItem::new("tudo", Icon::Library, "Tudo")
+                    .count(guardadas.to_string())
+                    .state(State::Active),
             )
-            .ferramenta(self.busca.clone())
-            .ferramenta(lixeira)
-            .ferramenta(
-                Botao::novo("tema", rotulo).ao_clicar(move |_, _, cx| trocar_modo(cx, outro)),
-            );
+            .tool(self.busca.clone())
+            .tool(lixeira)
+            .tool(Button::new("tema", rotulo).on_click(move |_, _, cx| set_color_mode(cx, outro)));
         div()
             .relative()
             .size_full()
             .track_focus(&self.foco)
-            .on_action(cx.listener(|tela, _: &acoes::Procurar, janela, cx| {
-                tela.busca.update(cx, |busca, cx| busca.chamar(janela, cx));
+            .on_action(cx.listener(|tela, _: &actions::Find, janela, cx| {
+                tela.busca.update(cx, |busca, cx| busca.focus(janela, cx));
             }))
             .child(moldura)
             .child(self.previa.clone())
@@ -514,20 +512,20 @@ impl Render for Tela {
 
 struct Nenhuma;
 
-impl Acervo for Nenhuma {
+impl TileSource for Nenhuma {
     fn total(&self) -> usize {
         0
     }
 
-    fn quadro(&self, _: usize) -> Quadro {
-        Quadro {
-            largura: 1.0,
-            altura: 1.0,
-            cor: neutral::N300,
+    fn tile(&self, _: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: neutral::N300,
         }
     }
 
-    fn miniatura(&self, _: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _: usize) -> Option<Vec<u8>> {
         None
     }
 }
@@ -537,9 +535,9 @@ pub fn raiz(
     fotos: PathBuf,
     janela: &mut Window,
     cx: &mut App,
-) -> Entity<Palco> {
+) -> Entity<Stage> {
     let tela = cx.new(|cx| Tela::nova(biblioteca, fotos, janela, cx));
-    cx.new(|cx| Palco::novo(tela, janela, cx))
+    cx.new(|cx| Stage::new(tela, janela, cx))
 }
 
 fn opcoes_da_janela() -> WindowOptions {
@@ -561,11 +559,11 @@ fn ligar_o_menu(cx: &mut App) {
 }
 
 pub fn abrir(biblioteca: PathBuf, fotos: PathBuf, cx: &mut App) {
-    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-    trocar_aspecto(cx, Aspecto::DoSistema);
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    set_appearance(cx, Appearance::System);
     ligar_o_menu(cx);
     let abertura = cx.open_window(opcoes_da_janela(), |janela, cx| {
-        acompanhar_sistema(janela, cx);
+        follow_system(janela, cx);
         raiz(biblioteca, fotos, janela, cx)
     });
     cx.spawn(async move |cx| {

@@ -4,132 +4,134 @@ use gpui::{
 };
 use rookery_tokens::{radius, space, text};
 
-use crate::control::Uso;
-use crate::editing::Linhas;
-use crate::editor::{Editor, EventoDoEditor};
-use crate::scroll_bar::BarraDeRolagem;
-use crate::text_field::{EventoDoCampo, caixa};
-use crate::warning::Alerta;
+use crate::control::Availability;
+use crate::editing::Rows;
+use crate::editor::{Editor, EditorEvent};
+use crate::scroll_bar::ScrollBar;
+use crate::text_field::{TextFieldEvent, frame};
+use crate::warning::Warning;
 
-const LINHAS_NO_COMECO: usize = 3;
-const LINHAS_NO_FIM: usize = 12;
+const DEFAULT_MIN_ROWS: usize = 3;
+const DEFAULT_MAX_ROWS: usize = 12;
 
-pub struct AreaDeTexto {
+pub struct TextArea {
     editor: Entity<Editor>,
-    alerta: Alerta,
-    uso: Uso,
-    altura: (usize, usize),
-    _escuta: Subscription,
+    warning: Warning,
+    availability: Availability,
+    height: (usize, usize),
+    _subscription: Subscription,
 }
 
-impl EventEmitter<EventoDoCampo> for AreaDeTexto {}
+impl EventEmitter<TextFieldEvent> for TextArea {}
 
-impl Focusable for AreaDeTexto {
+impl Focusable for TextArea {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.editor.focus_handle(cx)
     }
 }
 
-impl AreaDeTexto {
-    pub fn nova(nome: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        let nome = nome.into();
+impl TextArea {
+    pub fn new(name: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let name = name.into();
         let editor =
-            cx.new(|cx| Editor::com_linhas(nome, Role::MultilineTextInput, Linhas::Varias, cx));
-        let escuta = cx.subscribe(&editor, |_, _, evento, cx| {
-            cx.emit(match evento {
-                EventoDoEditor::Mudou => EventoDoCampo::Mudou,
-                EventoDoEditor::Confirmou => EventoDoCampo::Confirmou,
+            cx.new(|cx| Editor::with_rows(name, Role::MultilineTextInput, Rows::Multiple, cx));
+        let subscription = cx.subscribe(&editor, |_, _, event, cx| {
+            cx.emit(match event {
+                EditorEvent::Changed => TextFieldEvent::Changed,
+                EditorEvent::Confirmed => TextFieldEvent::Confirmed,
             });
         });
         Self {
             editor,
-            alerta: Alerta::default(),
-            uso: Uso::Livre,
-            altura: (LINHAS_NO_COMECO, LINHAS_NO_FIM),
-            _escuta: escuta,
+            warning: Warning::default(),
+            availability: Availability::Enabled,
+            height: (DEFAULT_MIN_ROWS, DEFAULT_MAX_ROWS),
+            _subscription: subscription,
         }
     }
 
-    pub fn linhas(mut self, minimo: usize, maximo: usize) -> Self {
-        self.altura = (minimo.max(1), maximo.max(minimo).max(1));
+    pub fn rows(mut self, min: usize, max: usize) -> Self {
+        self.height = (min.max(1), max.max(min).max(1));
         self
     }
 
-    pub fn exemplo(self, exemplo: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        self.editor
-            .update(cx, |editor, cx| editor.trocar_exemplo(exemplo.into(), cx));
-        self
-    }
-
-    pub fn com_texto(self, texto: &str, cx: &mut Context<Self>) -> Self {
-        self.editor
-            .update(cx, |editor, cx| editor.trocar_texto(texto, cx));
-        self
-    }
-
-    pub fn texto<'a>(&self, cx: &'a App) -> &'a str {
-        self.editor.read(cx).texto()
-    }
-
-    pub fn trocar_texto(&mut self, texto: &str, cx: &mut Context<Self>) {
-        self.editor
-            .update(cx, |editor, cx| editor.trocar_texto(texto, cx));
-        cx.notify();
-    }
-
-    pub fn escolher_tudo(&mut self, janela: &Window, cx: &mut Context<Self>) {
-        self.editor
-            .update(cx, |editor, cx| editor.escolher_tudo(janela, cx));
-    }
-
-    pub fn mostrar_erro(&mut self, erro: Option<SharedString>, cx: &mut Context<Self>) {
+    pub fn placeholder(self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         self.editor.update(cx, |editor, cx| {
-            editor.trocar_descricao(erro.clone(), cx);
+            editor.set_placeholder(placeholder.into(), cx)
         });
-        self.alerta.trocar(erro, cx);
-        cx.notify();
+        self
     }
 
-    pub fn desativar(&mut self, motivo: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.trocar_uso(Uso::Desativado(motivo.into()), cx);
-    }
-
-    pub fn ativar(&mut self, cx: &mut Context<Self>) {
-        self.trocar_uso(Uso::Livre, cx);
-    }
-
-    fn trocar_uso(&mut self, uso: Uso, cx: &mut Context<Self>) {
+    pub fn with_text(self, text: &str, cx: &mut Context<Self>) -> Self {
         self.editor
-            .update(cx, |editor, cx| editor.trocar_uso(uso.clone(), cx));
-        self.uso = uso;
+            .update(cx, |editor, cx| editor.set_text(text, cx));
+        self
+    }
+
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str {
+        self.editor.read(cx).text()
+    }
+
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.set_text(text, cx));
+        cx.notify();
+    }
+
+    pub fn select_all(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.select_all(window, cx));
+    }
+
+    pub fn show_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            editor.set_description(error.clone(), cx);
+        });
+        self.warning.set(error, cx);
+        cx.notify();
+    }
+
+    pub fn disable(&mut self, reason: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.set_availability(Availability::Disabled(reason.into()), cx);
+    }
+
+    pub fn enable(&mut self, cx: &mut Context<Self>) {
+        self.set_availability(Availability::Enabled, cx);
+    }
+
+    fn set_availability(&mut self, availability: Availability, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            editor.set_availability(availability.clone(), cx)
+        });
+        self.availability = availability;
         cx.notify();
     }
 }
 
-fn altura_de(linhas: usize) -> f32 {
-    let estilo = text::BODY_MEDIUM;
-    (estilo.size * estilo.line_height).round() * linhas as f32 + 2.0 * space::S4
+fn text_area_height(rows: usize) -> f32 {
+    let style = text::BODY_MEDIUM;
+    (style.size * style.line_height).round() * rows as f32 + 2.0 * space::S4
 }
 
-impl Render for AreaDeTexto {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for TextArea {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let editor = self.editor.read(cx);
-        let (foco, rolagem) = (editor.foco().clone(), editor.rolagem().clone());
-        let (minimo, maximo) = self.altura;
+        let (focus, scroll) = (editor.focus().clone(), editor.scroll().clone());
+        let (min, max) = self.height;
         div()
             .flex()
             .flex_col()
             .gap(px(space::S4))
             .child(
-                caixa(&foco, &self.uso, janela, cx)
+                frame(&focus, &self.availability, window, cx)
                     .h_auto()
                     .items_stretch()
-                    .min_h(px(altura_de(minimo)))
-                    .max_h(px(altura_de(maximo)))
+                    .min_h(px(text_area_height(min)))
+                    .max_h(px(text_area_height(max)))
                     .child(self.editor.clone())
-                    .child(BarraDeRolagem::da_alca("rolagem", &rolagem))
-                    .children(self.alerta.contorno(radius::CONTROL)),
+                    .child(ScrollBar::from_handle("rolagem", &scroll))
+                    .children(self.warning.outline(radius::CONTROL)),
             )
-            .children(self.alerta.legenda(janela, cx))
+            .children(self.warning.caption(window, cx))
     }
 }

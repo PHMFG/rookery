@@ -7,7 +7,7 @@ use gpui::{
 };
 use rookery_tokens::{Brand, ColorMode, duration};
 use rookery_ui::{
-    Botao, Chao, Mosaico, Movimento, Palco, Vista, iniciar, trocar_modo, trocar_movimento,
+    Backdrop, Button, Mosaic, Motion, Stage, ViewMode, init, set_color_mode, set_motion,
 };
 
 use crate::badges::{ComSelos, colunas};
@@ -21,25 +21,25 @@ const QUADROS_ROLANDO: usize = 240;
 const TROCAS: usize = 21;
 const PASSO_DA_ROLAGEM: f64 = 100.0;
 const MEGA: f64 = 1024.0 * 1024.0;
-const VISTAS: [(Vista, &str); 3] = [
-    (Vista::Mosaico, "mosaico"),
-    (Vista::Grade, "grade"),
-    (Vista::Lista, "lista"),
+const VISTAS: [(ViewMode, &str); 3] = [
+    (ViewMode::Mosaic, "mosaico"),
+    (ViewMode::Grid, "grade"),
+    (ViewMode::List, "lista"),
 ];
 
 struct Tela {
-    mosaico: Entity<Mosaico>,
+    mosaico: Entity<Mosaic>,
 }
 
 impl Render for Tela {
     fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let barra = (0..12_usize).map(|botao| Botao::novo(("botao", botao), "Exportar"));
+        let barra = (0..12_usize).map(|botao| Button::new(("botao", botao), "Exportar"));
         div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .child(Chao::novo(|tema| tema.background.panel))
+            .child(Backdrop::new(|tema| tema.background.panel))
             .child(div().flex().flex_none().children(barra))
             .child(div().flex_1().min_h_0().child(self.mosaico.clone()))
     }
@@ -67,12 +67,12 @@ impl Prova<'_> {
         self.medir_mudando(nome, batidas, |_| {});
     }
 
-    fn rolar(&mut self, nome: &str, mosaico: &Entity<Mosaico>) {
+    fn rolar(&mut self, nome: &str, mosaico: &Entity<Mosaic>) {
         let mosaico = mosaico.clone();
         self.medir_mudando(&format!("{nome}: rolando"), QUADROS_ROLANDO, move |cx| {
             cx.update(|cx| {
                 mosaico.update(cx, |mosaico, cx| {
-                    mosaico.rolar_ate(mosaico.rolagem() + PASSO_DA_ROLAGEM, cx);
+                    mosaico.scroll_to(mosaico.scroll_offset() + PASSO_DA_ROLAGEM, cx);
                 });
             });
         });
@@ -110,9 +110,9 @@ fn ler_o_ajuste(cx: &mut HeadlessAppContext) {
     let inicio = Instant::now();
     cx.update(|cx| {
         for _ in 0..vezes {
-            trocar_movimento(cx, Movimento::DoSistema);
+            set_motion(cx, Motion::System);
         }
-        trocar_movimento(cx, Movimento::Completo);
+        set_motion(cx, Motion::Full);
     });
     let micros = inicio.elapsed().as_secs_f64() * 1e6 / f64::from(vezes);
     println!("ler o ajuste do sistema: {micros:.2} µs por vez");
@@ -129,14 +129,14 @@ pub(crate) fn memoria() -> Option<f64> {
     Some(bytes / MEGA)
 }
 
-fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
+fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
     prova
         .cx
         .update_window(prova.janela, |_, janela, cx| {
             mosaico.update(cx, |mosaico, cx| {
-                mosaico.trocar_vista(Vista::Mosaico, cx);
-                mosaico.trocar_acervo(ComSelos::novas(ITENS), janela, cx);
-                mosaico.rolar_ate(0.0, cx);
+                mosaico.set_view(ViewMode::Mosaic, cx);
+                mosaico.set_source(ComSelos::novas(ITENS), janela, cx);
+                mosaico.scroll_to(0.0, cx);
             });
         })
         .expect("a janela sem tela está aberta");
@@ -144,11 +144,11 @@ fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
     prova.rolar("mosaico com selos", mosaico);
 }
 
-fn rolar_em_colunas(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
+fn rolar_em_colunas(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
     prova.cx.update(|cx| {
         mosaico.update(cx, |mosaico, cx| {
-            mosaico.mostrar_colunas(colunas(), cx);
-            mosaico.trocar_vista(Vista::Lista, cx);
+            mosaico.show_columns(colunas(), cx);
+            mosaico.set_view(ViewMode::List, cx);
         });
     });
     prova.cx.run_until_parked();
@@ -159,31 +159,29 @@ fn rolar_em_colunas(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
     );
 }
 
-fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
-    prova
-        .cx
-        .update(|cx| trocar_movimento(cx, Movimento::Reduzido));
+fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
+    prova.cx.update(|cx| set_motion(cx, Motion::Reduced));
     for (vista, nome) in VISTAS {
         prova.cx.update(|cx| {
-            mosaico.update(cx, |mosaico, cx| mosaico.rolar_ate(0.0, cx));
+            mosaico.update(cx, |mosaico, cx| mosaico.scroll_to(0.0, cx));
         });
         let outra = match vista {
-            Vista::Lista => Vista::Mosaico,
-            _ => Vista::Lista,
+            ViewMode::List => ViewMode::Mosaic,
+            _ => ViewMode::List,
         };
         let (trocado, mut esta) = (mosaico.clone(), false);
         prova.medir_mudando(&format!("{nome}: troca de vista"), TROCAS, move |cx| {
             esta = !esta;
             let nova = if esta { vista } else { outra };
-            cx.update(|cx| trocado.update(cx, |mosaico, cx| mosaico.trocar_vista(nova, cx)));
+            cx.update(|cx| trocado.update(cx, |mosaico, cx| mosaico.set_view(nova, cx)));
         });
         prova.rolar(nome, mosaico);
-        let contagem = prova.cx.update(|cx| mosaico.read(cx).contagem());
+        let contagem = prova.cx.update(|cx| mosaico.read(cx).count());
         println!(
             "{nome}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
             memoria().unwrap_or_default(),
-            contagem.visiveis,
-            contagem.na_memoria
+            contagem.visible,
+            contagem.in_memory
         );
     }
 }
@@ -191,17 +189,17 @@ fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaico>) {
 pub(crate) fn cronometrar() {
     let mut cx = sem_janela();
     cx.update(|cx| {
-        iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-        trocar_movimento(cx, Movimento::Completo);
+        init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+        set_motion(cx, Motion::Full);
     });
     let mut guardado = None;
     let janela = cx
         .open_window(size(px(LARGURA), px(ALTURA)), |janela, cx| {
             janela.activate_window();
-            let mosaico = cx.new(|cx| Mosaico::novo(Aves::novas(0..ITENS), cx));
+            let mosaico = cx.new(|cx| Mosaic::new(Aves::novas(0..ITENS), cx));
             guardado = Some(mosaico.clone());
             let tela = cx.new(|_| Tela { mosaico });
-            cx.new(|cx| Palco::novo(tela, janela, cx))
+            cx.new(|cx| Stage::new(tela, janela, cx))
         })
         .expect("a janela sem tela abre");
     let mosaico = guardado.expect("o mosaico foi montado");
@@ -213,10 +211,10 @@ pub(crate) fn cronometrar() {
     ler_o_ajuste(prova.cx);
     prova.medir("chegada das fotos", 40);
     prova.medir("parada, redesenhando", 60);
-    prova.cx.update(|cx| trocar_modo(cx, ColorMode::Dark));
+    prova.cx.update(|cx| set_color_mode(cx, ColorMode::Dark));
     prova.medir("anoitecer na janela inteira", 36);
     prova.cx.update(|cx| {
-        mosaico.update(cx, |mosaico, cx| mosaico.trocar_vista(Vista::Lista, cx));
+        mosaico.update(cx, |mosaico, cx| mosaico.set_view(ViewMode::List, cx));
     });
     prova.medir("formação, com o cálculo de 100 mil itens", 30);
     rolar_cada_vista(&mut prova, &mosaico);

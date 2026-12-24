@@ -5,165 +5,165 @@ use gpui::{
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
-use crate::appearance::{ComTema, com_estilo, tinta};
-use crate::control::{Peca, Uso, alca};
-use crate::icon::Icone;
-use crate::motion::background::Tons;
+use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::control::{Availability, ControlParts, handle};
+use crate::icon::Icon;
+use crate::motion::background::Tones;
 
-pub(crate) type AoClicar = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+pub(crate) type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Destaque {
-    Primario,
-    Secundario,
-    Fantasma,
+pub enum Emphasis {
+    Primary,
+    Secondary,
+    Ghost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tamanho {
-    Medio,
-    Grande,
+pub enum ButtonSize {
+    Medium,
+    Large,
 }
 
-impl Tamanho {
-    fn altura(self) -> f32 {
+impl ButtonSize {
+    fn height(self) -> f32 {
         match self {
-            Self::Medio => height::CONTROL,
-            Self::Grande => height::CONTROL_LARGE,
+            Self::Medium => height::CONTROL,
+            Self::Large => height::CONTROL_LARGE,
         }
     }
 }
 
 #[derive(IntoElement)]
-pub struct Botao {
+pub struct Button {
     id: ElementId,
-    rotulo: SharedString,
-    destaque: Destaque,
-    tamanho: Tamanho,
-    icone: Option<Icone>,
-    uso: Uso,
-    foco: Option<FocusHandle>,
-    ao_clicar: Option<AoClicar>,
+    label: SharedString,
+    emphasis: Emphasis,
+    size: ButtonSize,
+    icon: Option<Icon>,
+    availability: Availability,
+    focus: Option<FocusHandle>,
+    on_click: Option<OnClick>,
 }
 
-struct Cores {
-    fundo: Option<Color>,
+struct Colors {
+    background: Option<Color>,
     hover: Color,
-    bicada: Color,
-    texto: Color,
+    peck: Color,
+    text: Color,
 }
 
-impl Botao {
-    pub fn novo(id: impl Into<ElementId>, rotulo: impl Into<SharedString>) -> Self {
+impl Button {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            rotulo: rotulo.into(),
-            destaque: Destaque::Secundario,
-            tamanho: Tamanho::Medio,
-            icone: None,
-            uso: Uso::Livre,
-            foco: None,
-            ao_clicar: None,
+            label: label.into(),
+            emphasis: Emphasis::Secondary,
+            size: ButtonSize::Medium,
+            icon: None,
+            availability: Availability::Enabled,
+            focus: None,
+            on_click: None,
         }
     }
 
-    pub fn destaque(mut self, destaque: Destaque) -> Self {
-        self.destaque = destaque;
+    pub fn emphasis(mut self, emphasis: Emphasis) -> Self {
+        self.emphasis = emphasis;
         self
     }
 
-    pub fn tamanho(mut self, tamanho: Tamanho) -> Self {
-        self.tamanho = tamanho;
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
         self
     }
 
-    pub fn icone(mut self, icone: Icone) -> Self {
-        self.icone = Some(icone);
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
 
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
-        self.uso = Uso::Desativado(motivo.into());
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.availability = Availability::Disabled(reason.into());
         self
     }
 
-    pub fn foco(mut self, foco: &FocusHandle) -> Self {
-        self.foco = Some(foco.clone());
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
-    pub fn ao_clicar(
+    pub fn on_click(
         mut self,
-        acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_clicar = Some(Box::new(acao));
+        self.on_click = Some(Box::new(action));
         self
     }
 
-    fn cores(&self, cx: &App) -> Cores {
-        let tema = cx.tema();
-        match self.destaque {
-            Destaque::Primario => Cores {
-                fundo: Some(tema.accent),
-                hover: tema.accent_hover,
-                bicada: tema.accent,
-                texto: tema.on_accent,
+    fn colors(&self, cx: &App) -> Colors {
+        let theme = cx.theme();
+        match self.emphasis {
+            Emphasis::Primary => Colors {
+                background: Some(theme.accent),
+                hover: theme.accent_hover,
+                peck: theme.accent,
+                text: theme.on_accent,
             },
-            Destaque::Secundario => Cores {
-                fundo: Some(tema.background.control),
-                hover: tema.background.control_hover,
-                bicada: tema.background.control,
-                texto: tema.text.strong,
+            Emphasis::Secondary => Colors {
+                background: Some(theme.background.control),
+                hover: theme.background.control_hover,
+                peck: theme.background.control,
+                text: theme.text.strong,
             },
-            Destaque::Fantasma => Cores {
-                fundo: None,
-                hover: tema.background.control,
-                bicada: tema.background.control_hover,
-                texto: tema.text.strong,
+            Emphasis::Ghost => Colors {
+                background: None,
+                hover: theme.background.control,
+                peck: theme.background.control_hover,
+                text: theme.text.strong,
             },
         }
     }
 }
 
-impl RenderOnce for Botao {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cores = self.cores(cx);
-        let foco = match self.foco {
-            Some(foco) => foco,
-            None => alca(&self.id, janela, cx),
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = self.colors(cx);
+        let focus = match self.focus {
+            Some(focus) => focus,
+            None => handle(&self.id, window, cx),
         };
-        let respiro_da_esquerda = match self.icone {
+        let left_padding = match self.icon {
             Some(_) => space::S8,
             None => space::S12,
         };
-        let livre = self.uso.livre();
-        Peca::nova(self.id, Role::Button, self.rotulo.clone(), radius::CONTROL)
-            .tons(Tons {
-                repouso: cores.fundo,
-                hover: Some(cores.hover),
-                bicada: Some(cores.bicada),
+        let enabled = self.availability.is_enabled();
+        ControlParts::new(self.id, Role::Button, self.label.clone(), radius::CONTROL)
+            .tones(Tones {
+                rest: colors.background,
+                hover: Some(colors.hover),
+                peck: Some(colors.peck),
             })
-            .montar_com_foco(
-                com_estilo(div(), text::LABEL_MEDIUM),
-                &self.uso,
-                &foco,
-                janela,
+            .build_with_focus(
+                with_style(div(), text::LABEL_MEDIUM),
+                &self.availability,
+                &focus,
+                window,
                 cx,
             )
             .flex()
             .flex_none()
             .items_center()
             .gap(px(space::S4))
-            .h(px(self.tamanho.altura()))
-            .pl(px(respiro_da_esquerda))
+            .h(px(self.size.height()))
+            .pl(px(left_padding))
             .pr(px(space::S12))
             .rounded(px(radius::CONTROL))
             .whitespace_nowrap()
-            .text_color(tinta(cores.texto))
-            .children(self.icone.map(|icone| icone.desenhar(cores.texto)))
-            .child(self.rotulo)
-            .when_some(self.ao_clicar.filter(|_| livre), |peca, acao| {
-                peca.on_click(acao)
+            .text_color(to_hsla(colors.text))
+            .children(self.icon.map(|icon| icon.draw(colors.text)))
+            .child(self.label)
+            .when_some(self.on_click.filter(|_| enabled), |element, action| {
+                element.on_click(action)
             })
     }
 }

@@ -4,74 +4,74 @@ use gpui::{
 };
 use rookery_tokens::space;
 
-use super::framing::{TAMANHO_REAL, Zoom, degrau};
-use super::{EventoDoVisor, Visor};
+use super::framing::{ACTUAL_SIZE, Zoom, level};
+use super::{ImageViewer, ViewerEvent};
 
-const LINHA_DA_RODA: f32 = 40.0;
-const RODA_POR_DOBRO: f32 = 120.0;
-const PASSO_DO_ZOOM: f32 = 1.25;
-const PASSO_DA_SETA: f32 = 2.0 * space::S32;
-const PASSOS_LARGOS: f32 = 4.0;
-const TREMOR: f32 = space::S4;
+const WHEEL_LINE: f32 = 40.0;
+const WHEEL_PER_DOUBLING: f32 = 120.0;
+const ZOOM_STEP: f32 = 1.25;
+const ARROW_STEP: f32 = 2.0 * space::S32;
+const LARGE_STEPS: f32 = 4.0;
+const SLOP: f32 = space::S4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Mao {
-    Solta,
-    Apertada(Point<Pixels>),
-    Arrastando(Point<Pixels>),
+pub(super) enum Hand {
+    Released,
+    Pressed(Point<Pixels>),
+    Dragging(Point<Pixels>),
 }
 
-impl Visor {
-    pub(super) fn rolar(
+impl ImageViewer {
+    pub(super) fn scroll(
         &mut self,
-        evento: &ScrollEvent,
-        _janela: &mut Window,
+        event: &ScrollEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let passo = evento.delta.pixel_delta(px(LINHA_DA_RODA));
-        if evento.modifiers.platform {
-            let vezes = (f32::from(passo.y) / RODA_POR_DOBRO).exp2();
-            self.multiplicar(vezes, evento.position, cx);
+        let step = event.delta.pixel_delta(px(WHEEL_LINE));
+        if event.modifiers.platform {
+            let times = (f32::from(step.y) / WHEEL_PER_DOUBLING).exp2();
+            self.multiply_zoom(times, event.position, cx);
         } else {
-            self.mover(passo, cx);
+            self.pan(step, cx);
         }
     }
 
-    pub(super) fn beliscar(
+    pub(super) fn pinch(
         &mut self,
-        evento: &PinchEvent,
-        _janela: &mut Window,
+        event: &PinchEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.multiplicar(1.0 + evento.delta, evento.position, cx);
+        self.multiply_zoom(1.0 + event.delta, event.position, cx);
     }
 
-    fn multiplicar(&mut self, vezes: f32, fixo: Point<Pixels>, cx: &mut Context<Self>) {
+    fn multiply_zoom(&mut self, times: f32, fixed: Point<Pixels>, cx: &mut Context<Self>) {
         if let Some(zoom) = self.zoom() {
-            self.aproximar(zoom * vezes, fixo, cx);
+            self.zoom_at(zoom * times, fixed, cx);
         }
     }
 
-    pub(super) fn teclar(
+    pub(super) fn press_key(
         &mut self,
-        evento: &KeyDownEvent,
-        _janela: &mut Window,
+        event: &KeyDownEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let teclas = &evento.keystroke;
-        if teclas.modifiers.control || teclas.modifiers.alt {
+        let keys = &event.keystroke;
+        if keys.modifiers.control || keys.modifiers.alt {
             return;
         }
         let Some(zoom) = self.zoom() else {
             return;
         };
-        match teclas.key.as_str() {
-            "=" | "+" => self.trocar_zoom(degrau(zoom, PASSO_DO_ZOOM), cx),
-            "-" | "_" => self.trocar_zoom(degrau(zoom, PASSO_DO_ZOOM.recip()), cx),
-            "0" => self.trocar_zoom(TAMANHO_REAL, cx),
-            "9" => self.mostrar_inteira(cx),
-            seta if !teclas.modifiers.platform => {
-                if !self.andar_com_a_seta(seta, teclas.modifiers.shift, cx) {
+        match keys.key.as_str() {
+            "=" | "+" => self.set_zoom(level(zoom, ZOOM_STEP), cx),
+            "-" | "_" => self.set_zoom(level(zoom, ZOOM_STEP.recip()), cx),
+            "0" => self.set_zoom(ACTUAL_SIZE, cx),
+            "9" => self.fit(cx),
+            arrow if !keys.modifiers.platform => {
+                if !self.move_with_arrow(arrow, keys.modifiers.shift, cx) {
                     return;
                 }
             }
@@ -80,93 +80,93 @@ impl Visor {
         cx.stop_propagation();
     }
 
-    fn andar_com_a_seta(&mut self, seta: &str, com_shift: bool, cx: &mut Context<Self>) -> bool {
-        let (na_largura, na_altura) = self
-            .enquadre
-            .map_or((false, false), |enquadre| enquadre.passa_da_area());
-        let largos = if com_shift { PASSOS_LARGOS } else { 1.0 };
-        let passo = px(PASSO_DA_SETA * largos);
-        let (anda, passo) = match seta {
-            "left" => (na_largura, point(passo, Pixels::ZERO)),
-            "right" => (na_largura, point(-passo, Pixels::ZERO)),
-            "up" => (na_altura, point(Pixels::ZERO, passo)),
-            "down" => (na_altura, point(Pixels::ZERO, -passo)),
+    fn move_with_arrow(&mut self, arrow: &str, with_shift: bool, cx: &mut Context<Self>) -> bool {
+        let (overflows_width, overflows_height) = self
+            .framing
+            .map_or((false, false), |framing| framing.overflows_area());
+        let stride = if with_shift { LARGE_STEPS } else { 1.0 };
+        let step = px(ARROW_STEP * stride);
+        let (moves, step) = match arrow {
+            "left" => (overflows_width, point(step, Pixels::ZERO)),
+            "right" => (overflows_width, point(-step, Pixels::ZERO)),
+            "up" => (overflows_height, point(Pixels::ZERO, step)),
+            "down" => (overflows_height, point(Pixels::ZERO, -step)),
             _ => (false, Point::default()),
         };
-        if anda {
-            self.mover(passo, cx);
+        if moves {
+            self.pan(step, cx);
         }
-        anda
+        moves
     }
 
-    pub(super) fn apertar(
+    pub(super) fn press(
         &mut self,
-        evento: &MouseDownEvent,
-        _janela: &mut Window,
+        event: &MouseDownEvent,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.mao = Mao::Apertada(evento.position);
+        self.hand = Hand::Pressed(event.position);
         cx.notify();
     }
 
-    fn mexer(&mut self, evento: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let ponto = evento.position;
-        let de = match self.mao {
-            Mao::Solta => return,
-            _ if evento.pressed_button != Some(MouseButton::Left) => return self.largar(cx),
-            Mao::Apertada(de) => {
-                let passo = ponto - de;
-                if passo.x.abs().max(passo.y.abs()) < px(TREMOR) {
+    fn pointer_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let point = event.position;
+        let from = match self.hand {
+            Hand::Released => return,
+            _ if event.pressed_button != Some(MouseButton::Left) => return self.end_drag(cx),
+            Hand::Pressed(from) => {
+                let step = point - from;
+                if step.x.abs().max(step.y.abs()) < px(SLOP) {
                     return;
                 }
-                de
+                from
             }
-            Mao::Arrastando(de) => de,
+            Hand::Dragging(from) => from,
         };
-        self.mao = Mao::Arrastando(ponto);
-        self.mover(ponto - de, cx);
+        self.hand = Hand::Dragging(point);
+        self.pan(point - from, cx);
         cx.notify();
     }
 
-    fn largar(&mut self, cx: &mut Context<Self>) {
-        self.mao = Mao::Solta;
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
+        self.hand = Hand::Released;
         cx.notify();
     }
 
-    fn soltar(&mut self, evento: &MouseUpEvent, cx: &mut Context<Self>) {
-        let mao = self.mao;
-        if mao == Mao::Solta {
+    fn release(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
+        let hand = self.hand;
+        if hand == Hand::Released {
             return;
         }
-        self.largar(cx);
-        if matches!(mao, Mao::Arrastando(_)) {
+        self.end_drag(cx);
+        if matches!(hand, Hand::Dragging(_)) {
             return;
         }
-        if evento.click_count == 2 {
-            self.alternar(evento.position, cx);
-        } else if let Some(ponto) = self.na_imagem(evento.position) {
-            cx.emit(EventoDoVisor::Clicou(ponto));
+        if event.click_count == 2 {
+            self.toggle(event.position, cx);
+        } else if let Some(point) = self.on_image(event.position) {
+            cx.emit(ViewerEvent::Clicked(point));
         }
     }
 
-    fn alternar(&mut self, ponto: Point<Pixels>, cx: &mut Context<Self>) {
+    fn toggle(&mut self, point: Point<Pixels>, cx: &mut Context<Self>) {
         match self.zoom {
-            Zoom::Inteira => self.aproximar(TAMANHO_REAL, ponto, cx),
-            Zoom::Em(_) => self.mostrar_inteira(cx),
+            Zoom::Whole => self.zoom_at(ACTUAL_SIZE, point, cx),
+            Zoom::At(_) => self.fit(cx),
         }
     }
 }
 
-pub(super) fn ouvir_arrasto(visor: &Entity<Visor>, janela: &mut Window) {
-    let (arrastado, solto) = (visor.clone(), visor.clone());
-    janela.on_mouse_event(move |evento: &MouseMoveEvent, fase, _, cx| {
-        if fase.bubble() {
-            arrastado.update(cx, |visor, cx| visor.mexer(evento, cx));
+pub(super) fn listen_for_drag(viewer: &Entity<ImageViewer>, window: &mut Window) {
+    let (dragged, released) = (viewer.clone(), viewer.clone());
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase.bubble() {
+            dragged.update(cx, |viewer, cx| viewer.pointer_moved(event, cx));
         }
     });
-    janela.on_mouse_event(move |evento: &MouseUpEvent, fase, _, cx| {
-        if fase.bubble() && evento.button == MouseButton::Left {
-            solto.update(cx, |visor, cx| visor.soltar(evento, cx));
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        if phase.bubble() && event.button == MouseButton::Left {
+            released.update(cx, |viewer, cx| viewer.release(event, cx));
         }
     });
 }

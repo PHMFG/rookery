@@ -5,7 +5,7 @@ description: Monta apps em Rust para macOS com o Rookery, a base com janela, pe�
 
 # Montar um app com o Rookery
 
-O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Botao`, `Campo`, `ao_clicar`.
+O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Button`, `TextField`, `ao_clicar`.
 
 Esta skill é da versão 0.2.0 do Rookery. Se o app usa outra, valem os guias que vêm com a dependência dele.
 
@@ -44,7 +44,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 | `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
 | `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
 
-Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Library` vira `rookery::store::Library`.
+Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Button` vira `rookery::ui::Button`, e `rookery_store::Library` vira `rookery::store::Library`.
 
 Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
 
@@ -102,7 +102,7 @@ codegen-units = 1
 strip = "debuginfo"
 ```
 
-E o `main.rs` liga as peças, abre a janela e põe o `Palco` na raiz:
+E o `main.rs` liga as peças, abre a janela e põe o `Stage` na raiz:
 
 ```rust
 use gpui::{
@@ -111,7 +111,7 @@ use gpui::{
 };
 use rookery::tokens::{Brand, ColorMode};
 use rookery::ui::{
-    Aspecto, Chao, Icone, Palco, Vazio, acompanhar_sistema, iniciar, trocar_aspecto,
+    Appearance, Backdrop, EmptyState, Icon, Stage, follow_system, init, set_appearance,
 };
 
 struct Tela;
@@ -123,9 +123,9 @@ impl Render for Tela {
             .size_full()
             .flex()
             .justify_center()
-            .child(Chao::novo(|tema| tema.background.panel))
-            .child(Vazio::novo(
-                Icone::Importar,
+            .child(Backdrop::new(|tema| tema.background.panel))
+            .child(EmptyState::new(
+                Icon::Import,
                 "Nada aqui ainda",
                 "Solte um arquivo.",
             ))
@@ -133,12 +133,12 @@ impl Render for Tela {
 }
 
 pub fn abrir(cx: &mut App) {
-    iniciar(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-    trocar_aspecto(cx, Aspecto::DoSistema);
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    set_appearance(cx, Appearance::System);
     let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
-        acompanhar_sistema(janela, cx);
+        follow_system(janela, cx);
         let tela = cx.new(|_| Tela);
-        cx.new(|cx| Palco::novo(tela, janela, cx))
+        cx.new(|cx| Stage::new(tela, janela, cx))
     });
     cx.spawn(async move |cx| {
         let aberta = abertura.await;

@@ -6,146 +6,146 @@ use gpui::{
 };
 use rookery_tokens::{cell, curve, duration, front, height, radius, stroke};
 
-use crate::appearance::{ComTema, glifo};
-use crate::motion::clock::{agora, na_batida, parado};
-use crate::motion::front::Avanco;
-use crate::motion::outline::Partida;
+use crate::appearance::{ThemeExt, glyph};
+use crate::motion::clock::{now, on_beat, still};
+use crate::motion::front::Advance;
+use crate::motion::outline::Departure;
 use crate::motion::painting::{
-    Traco, correr_traco, grade_de, pintar_celulas, pintar_liso, pintar_traco, recortar,
+    Stroke, clip, grid_of, paint_cells, paint_plain, paint_stroke, run_stroke,
 };
-use crate::motion::playback::Marcha;
+use crate::motion::playback::Timeline;
 use crate::size;
-use crate::switch::Marcacao;
+use crate::switch::CheckState;
 
-const LADO_DO_GLIFO: f32 = 10.0;
+const GLYPH_SIDE: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Pouso {
-    marcacao: Marcacao,
-    marcha: Option<Marcha>,
+pub(crate) struct Landing {
+    check_state: CheckState,
+    timeline: Option<Timeline>,
 }
 
-impl Pouso {
-    pub fn em_repouso(marcacao: Marcacao) -> Self {
+impl Landing {
+    pub fn at_rest(check_state: CheckState) -> Self {
         Self {
-            marcacao,
-            marcha: None,
+            check_state,
+            timeline: None,
         }
     }
 
-    pub fn marcar(&mut self, marcacao: Marcacao, agora: Instant, parado: bool) {
-        if marcacao != self.marcacao {
-            let anima = marcacao != Marcacao::Vazia && !parado;
-            self.marcha = anima.then(|| Marcha::nova(duration::SWAP, agora));
-            self.marcacao = marcacao;
+    pub fn mark(&mut self, check_state: CheckState, now: Instant, still: bool) {
+        if check_state != self.check_state {
+            let animates = check_state != CheckState::Empty && !still;
+            self.timeline = animates.then(|| Timeline::new(duration::SWAP, now));
+            self.check_state = check_state;
         }
-        self.marcha = self.marcha.filter(|marcha| !marcha.acabou(agora));
+        self.timeline = self.timeline.filter(|timeline| !timeline.finished(now));
     }
 
-    pub fn andado(&self, agora: Instant) -> f32 {
-        self.marcha
-            .map_or(1.0, |marcha| marcha.andado(curve::EASE_OUT, agora))
+    pub fn progress(&self, now: Instant) -> f32 {
+        self.timeline
+            .map_or(1.0, |timeline| timeline.progress(curve::EASE_OUT, now))
     }
 
-    pub fn proxima(&self, agora: Instant) -> Option<Instant> {
-        self.marcha.and_then(|marcha| marcha.proxima(agora))
+    pub fn next_tick(&self, now: Instant) -> Option<Instant> {
+        self.timeline.and_then(|timeline| timeline.next_tick(now))
     }
 }
 
-pub(crate) fn pintar_caixa(
+pub(crate) fn paint_box(
     area: Bounds<Pixels>,
-    marcacao: Marcacao,
-    andado: f32,
-    janela: &mut Window,
+    check_state: CheckState,
+    progress: f32,
+    window: &mut Window,
     cx: &App,
 ) {
-    let tema = cx.tema();
-    let vazia = Traco {
-        raio: radius::CELL,
-        espessura: stroke::THIN,
-        cor: tema.border.strong,
+    let theme = cx.theme();
+    let is_empty = Stroke {
+        radius: radius::CELL,
+        thickness: stroke::THIN,
+        color: theme.border.strong,
     };
-    if marcacao == Marcacao::Vazia {
-        return pintar_traco(area, &vazia, janela);
+    if check_state == CheckState::Empty {
+        return paint_stroke(area, &is_empty, window);
     }
-    let grade = grade_de(area);
-    let meio = (grade.0 as f32 / 2.0, grade.1 as f32 / 2.0);
-    let passou = Avanco::do_ponto(meio, front::SMALL, andado).na(grade);
-    if andado < 1.0 {
-        pintar_traco(area, &vazia, janela);
+    let grid = grid_of(area);
+    let middle = (grid.0 as f32 / 2.0, grid.1 as f32 / 2.0);
+    let elapsed = Advance::from_point(middle, front::SMALL, progress).on_grid(grid);
+    if progress < 1.0 {
+        paint_stroke(area, &is_empty, window);
     }
-    pintar_celulas(area, radius::CELL, tema.accent, passou, janela);
-    let desenho = area.dilate(px((LADO_DO_GLIFO - height::CHIP) / 2.0));
-    let tracinho = Bounds::new(
-        point(desenho.left(), area.center().y - px(cell::ICON / 2.0)),
-        size(px(LADO_DO_GLIFO), px(cell::ICON)),
+    paint_cells(area, radius::CELL, theme.accent, elapsed, window);
+    let drawing = area.dilate(px((GLYPH_SIDE - height::CHIP) / 2.0));
+    let dash = Bounds::new(
+        point(drawing.left(), area.center().y - px(cell::ICON / 2.0)),
+        size(px(GLYPH_SIDE), px(cell::ICON)),
     );
-    let (glifo, cor) = (glifo(cx), tema.on_accent);
-    recortar(area, passou, janela, |janela| match marcacao {
-        Marcacao::Vazia => {}
-        Marcacao::Parcial => pintar_liso(tracinho, 0.0, cor, janela),
-        Marcacao::Marcada => glifo.pintar(desenho, cor, janela),
+    let (glyph, color) = (glyph(cx), theme.on_accent);
+    clip(area, elapsed, window, |window| match check_state {
+        CheckState::Empty => {}
+        CheckState::Partial => paint_plain(dash, 0.0, color, window),
+        CheckState::Checked => glyph.paint(drawing, color, window),
     });
 }
 
-pub(crate) fn pintar_anel(
-    peca: Bounds<Pixels>,
-    raio_da_peca: f32,
-    andado: f32,
-    janela: &mut Window,
+pub(crate) fn paint_ring(
+    element: Bounds<Pixels>,
+    element_radius: f32,
+    progress: f32,
+    window: &mut Window,
     cx: &App,
 ) {
-    let fora = size::ANEL + size::FOLGA_DO_ANEL;
-    let anel = Traco {
-        raio: raio_da_peca + fora,
-        espessura: size::ANEL,
-        cor: crate::control::cor_do_anel(janela, cx),
+    let outside = size::RING + size::RING_GAP;
+    let ring = Stroke {
+        radius: element_radius + outside,
+        thickness: size::RING,
+        color: crate::control::ring_color(window, cx),
     };
-    let area = peca.dilate(px(fora));
-    correr_traco(area, &anel, Partida::CantoDeCima, andado, janela);
+    let area = element.dilate(px(outside));
+    run_stroke(area, &ring, Departure::TopCorner, progress, window);
 }
 
 #[derive(IntoElement)]
-pub(crate) struct EscolhaDoCartao {
+pub(crate) struct CardChoice {
     id: ElementId,
-    marcacao: Marcacao,
+    check_state: CheckState,
 }
 
-impl EscolhaDoCartao {
-    pub fn nova(id: ElementId, escolhido: bool) -> Self {
-        let marcacao = if escolhido {
-            Marcacao::Marcada
+impl CardChoice {
+    pub fn new(id: ElementId, selected: bool) -> Self {
+        let check_state = if selected {
+            CheckState::Checked
         } else {
-            Marcacao::Vazia
+            CheckState::Empty
         };
-        Self { id, marcacao }
+        Self { id, check_state }
     }
 }
 
-pub(crate) fn pintar_escolha(foto: Bounds<Pixels>, andado: f32, janela: &mut Window, cx: &App) {
-    let recuo = px(size::RECUO_DO_CANTO);
-    let lado = px(height::CHIP);
-    let caixa = Bounds::new(foto.origin + point(recuo, recuo), size(lado, lado));
-    pintar_anel(foto, radius::CONTROL, andado, janela, cx);
-    pintar_caixa(caixa, Marcacao::Marcada, andado, janela, cx);
+pub(crate) fn paint_choice(photo: Bounds<Pixels>, progress: f32, window: &mut Window, cx: &App) {
+    let indent = px(size::CORNER_INSET);
+    let side = px(height::CHIP);
+    let frame = Bounds::new(photo.origin + point(indent, indent), size(side, side));
+    paint_ring(photo, radius::CONTROL, progress, window, cx);
+    paint_box(frame, CheckState::Checked, progress, window, cx);
 }
 
-impl RenderOnce for EscolhaDoCartao {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let marcacao = self.marcacao;
-        let pouso = janela.use_keyed_state(self.id, cx, |_, _| Pouso::em_repouso(marcacao));
+impl RenderOnce for CardChoice {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let check_state = self.check_state;
+        let landing = window.use_keyed_state(self.id, cx, |_, _| Landing::at_rest(check_state));
         canvas(
             |_, _, _| (),
-            move |foto, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (andado, proxima) = pouso.update(cx, |pouso, _| {
-                    pouso.marcar(marcacao, agora, parado);
-                    (pouso.andado(agora), pouso.proxima(agora))
+            move |photo, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (progress, next_tick) = landing.update(cx, |landing, _| {
+                    landing.mark(check_state, now, still);
+                    (landing.progress(now), landing.next_tick(now))
                 });
-                if marcacao == Marcacao::Marcada {
-                    pintar_escolha(foto, andado, janela, cx);
+                if check_state == CheckState::Checked {
+                    paint_choice(photo, progress, window, cx);
                 }
-                na_batida(proxima, janela, cx);
+                on_beat(next_tick, window, cx);
             },
         )
         .absolute()
@@ -154,31 +154,31 @@ impl RenderOnce for EscolhaDoCartao {
 }
 
 #[derive(IntoElement)]
-pub(crate) struct Caixa {
+pub(crate) struct Frame {
     id: ElementId,
-    marcacao: Marcacao,
+    check_state: CheckState,
 }
 
-impl Caixa {
-    pub fn nova(id: ElementId, marcacao: Marcacao) -> Self {
-        Self { id, marcacao }
+impl Frame {
+    pub fn new(id: ElementId, check_state: CheckState) -> Self {
+        Self { id, check_state }
     }
 }
 
-impl RenderOnce for Caixa {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let marcacao = self.marcacao;
-        let pouso = janela.use_keyed_state(self.id, cx, |_, _| Pouso::em_repouso(marcacao));
+impl RenderOnce for Frame {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let check_state = self.check_state;
+        let landing = window.use_keyed_state(self.id, cx, |_, _| Landing::at_rest(check_state));
         canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let (agora, parado) = (agora(cx), parado(cx));
-                let (andado, proxima) = pouso.update(cx, |pouso, _| {
-                    pouso.marcar(marcacao, agora, parado);
-                    (pouso.andado(agora), pouso.proxima(agora))
+            move |area, (), window, cx| {
+                let (now, still) = (now(cx), still(cx));
+                let (progress, next_tick) = landing.update(cx, |landing, _| {
+                    landing.mark(check_state, now, still);
+                    (landing.progress(now), landing.next_tick(now))
                 });
-                pintar_caixa(area, marcacao, andado, janela, cx);
-                na_batida(proxima, janela, cx);
+                paint_box(area, check_state, progress, window, cx);
+                on_beat(next_tick, window, cx);
             },
         )
         .flex_none()
@@ -187,34 +187,40 @@ impl RenderOnce for Caixa {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
-    use crate::motion::bands::Celula;
+    use crate::motion::bands::GridCell;
 
     #[test]
-    fn marcar_anda_e_desmarcar_some_de_uma_vez() {
-        let inicio = Instant::now();
-        let mut pouso = Pouso::em_repouso(Marcacao::Vazia);
-        pouso.marcar(Marcacao::Marcada, inicio, false);
-        assert!(pouso.andado(inicio) < 1.0);
-        assert!(pouso.proxima(inicio).is_some());
-        pouso.marcar(Marcacao::Vazia, inicio, false);
-        assert_eq!((pouso.andado(inicio), pouso.proxima(inicio)), (1.0, None));
+    fn checking_animates_and_unchecking_vanishes_at_once() {
+        let start = Instant::now();
+        let mut landing = Landing::at_rest(CheckState::Empty);
+        landing.mark(CheckState::Checked, start, false);
+        assert!(landing.progress(start) < 1.0);
+        assert!(landing.next_tick(start).is_some());
+        landing.mark(CheckState::Empty, start, false);
+        assert_eq!(
+            (landing.progress(start), landing.next_tick(start)),
+            (1.0, None)
+        );
     }
 
     #[test]
-    fn com_movimento_reduzido_a_marca_aparece_pronta() {
-        let inicio = Instant::now();
-        let mut pouso = Pouso::em_repouso(Marcacao::Vazia);
-        pouso.marcar(Marcacao::Marcada, inicio, true);
-        assert_eq!((pouso.andado(inicio), pouso.proxima(inicio)), (1.0, None));
+    fn with_reduced_motion_the_mark_appears_ready() {
+        let start = Instant::now();
+        let mut landing = Landing::at_rest(CheckState::Empty);
+        landing.mark(CheckState::Checked, start, true);
+        assert_eq!(
+            (landing.progress(start), landing.next_tick(start)),
+            (1.0, None)
+        );
     }
 
     #[test]
-    fn a_celula_do_meio_acende_antes_do_canto() {
-        let passou = Avanco::do_ponto((2.5, 2.5), front::SMALL, 0.35).na((5, 5));
-        let em = |coluna, linha| passou(Celula { coluna, linha });
-        assert!(em(2, 2));
-        assert!(!em(0, 0) && !em(4, 4));
+    fn the_middle_cell_lights_before_the_corner() {
+        let elapsed = Advance::from_point((2.5, 2.5), front::SMALL, 0.35).on_grid((5, 5));
+        let at = |column, row| elapsed(GridCell { column, row });
+        assert!(at(2, 2));
+        assert!(!at(0, 0) && !at(4, 4));
     }
 }

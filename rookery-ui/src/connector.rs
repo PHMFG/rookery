@@ -6,120 +6,124 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration};
 
-use crate::appearance::ComTema;
-use crate::control::parte;
-use crate::motion::bands::Celula;
-use crate::motion::clock::{agora, na_batida, nascimento};
-use crate::motion::curve::andado;
-use crate::motion::painting::pintar_celulas;
-use crate::motion::playback::Marcha;
+use crate::appearance::ThemeExt;
+use crate::control::part;
+use crate::motion::bands::GridCell;
+use crate::motion::clock::{birth, now, on_beat};
+use crate::motion::curve::progress;
+use crate::motion::painting::paint_cells;
+use crate::motion::playback::Timeline;
 
-type AoEncostar = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnTouch = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(IntoElement)]
-pub struct Fio {
+pub struct Connector {
     id: ElementId,
-    saida: Point<Pixels>,
-    chegada: Point<Pixels>,
-    cor: Option<Color>,
-    ao_encostar: Option<AoEncostar>,
+    exit: Point<Pixels>,
+    arrival: Point<Pixels>,
+    color: Option<Color>,
+    on_touch: Option<OnTouch>,
 }
 
-impl Fio {
-    pub fn novo(id: impl Into<ElementId>, saida: Point<Pixels>, chegada: Point<Pixels>) -> Self {
+impl Connector {
+    pub fn new(id: impl Into<ElementId>, exit: Point<Pixels>, arrival: Point<Pixels>) -> Self {
         Self {
             id: id.into(),
-            saida,
-            chegada,
-            cor: None,
-            ao_encostar: None,
+            exit,
+            arrival,
+            color: None,
+            on_touch: None,
         }
     }
 
-    pub fn cor(mut self, cor: Color) -> Self {
-        self.cor = Some(cor);
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
 
-    pub fn ao_encostar(mut self, acao: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.ao_encostar = Some(Rc::new(acao));
+    pub fn on_touch(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_touch = Some(Rc::new(action));
         self
     }
 }
 
-fn em_celulas(ponto: Point<Pixels>) -> (i32, i32) {
-    let para = |tamanho: Pixels| (f32::from(tamanho) / cell::MOTION).floor() as i32;
-    (para(ponto.x), para(ponto.y))
+fn to_cells(point: Point<Pixels>) -> (i32, i32) {
+    let to = |size: Pixels| (f32::from(size) / cell::MOTION).floor() as i32;
+    (to(point.x), to(point.y))
 }
 
-fn caminho(saida: (i32, i32), chegada: (i32, i32)) -> Vec<(i32, i32)> {
-    let passos = (chegada.0 - saida.0).abs().max(1);
-    let sentido = (chegada.0 - saida.0).signum();
-    let descida = (chegada.1 - saida.1) as f32;
-    let mut celulas = Vec::new();
-    let mut antes = saida.1;
-    for passo in 0..=passos {
-        let parte = andado(curve::S, passo as f32 / passos as f32);
-        let linha = saida.1 + (descida * parte).round() as i32;
-        let coluna = saida.0 + sentido * passo;
-        let mut atual = antes;
-        while atual != linha {
-            celulas.push((coluna, atual));
-            atual += (linha - antes).signum();
+fn route(exit: (i32, i32), arrival: (i32, i32)) -> Vec<(i32, i32)> {
+    let steps = (arrival.0 - exit.0).abs().max(1);
+    let direction = (arrival.0 - exit.0).signum();
+    let descent = (arrival.1 - exit.1) as f32;
+    let mut cells = Vec::new();
+    let mut before = exit.1;
+    for step in 0..=steps {
+        let part = progress(curve::S, step as f32 / steps as f32);
+        let row = exit.1 + (descent * part).round() as i32;
+        let column = exit.0 + direction * step;
+        let mut current = before;
+        while current != row {
+            cells.push((column, current));
+            current += (row - before).signum();
         }
-        celulas.push((coluna, linha));
-        antes = linha;
+        cells.push((column, row));
+        before = row;
     }
-    celulas.dedup();
-    celulas
+    cells.dedup();
+    cells
 }
 
-fn pintar(origem: Point<Pixels>, celulas: &[(i32, i32)], cor: Color, janela: &mut Window) {
-    let (Some(esquerda), Some(topo)) = (
-        celulas.iter().map(|celula| celula.0).min(),
-        celulas.iter().map(|celula| celula.1).min(),
+fn paint(origin: Point<Pixels>, cells: &[(i32, i32)], color: Color, window: &mut Window) {
+    let (Some(left), Some(top)) = (
+        cells.iter().map(|cell| cell.0).min(),
+        cells.iter().map(|cell| cell.1).min(),
     ) else {
         return;
     };
-    let maior = |lado: fn(&(i32, i32)) -> i32| celulas.iter().map(lado).max().unwrap_or_default();
-    let quantas = |maior: i32, menor: i32| (maior - menor + 1) as usize;
-    let grade = (
-        quantas(maior(|celula| celula.0), esquerda),
-        quantas(maior(|celula| celula.1), topo),
+    let largest = |side: fn(&(i32, i32)) -> i32| cells.iter().map(side).max().unwrap_or_default();
+    let count = |largest: i32, smallest: i32| (largest - smallest + 1) as usize;
+    let grid = (
+        count(largest(|cell| cell.0), left),
+        count(largest(|cell| cell.1), top),
     );
-    let mut acesas = vec![false; grade.0 * grade.1];
-    for (coluna, linha) in celulas {
-        acesas[(linha - topo) as usize * grade.0 + (coluna - esquerda) as usize] = true;
+    let mut lit_cells = vec![false; grid.0 * grid.1];
+    for (column, row) in cells {
+        lit_cells[(row - top) as usize * grid.0 + (column - left) as usize] = true;
     }
-    let lado = |quantas: f32| px(cell::MOTION * quantas);
+    let side = |count: f32| px(cell::MOTION * count);
     let area = Bounds::new(
-        origem + point(lado(esquerda as f32), lado(topo as f32)),
-        size(lado(grade.0 as f32), lado(grade.1 as f32)),
+        origin + point(side(left as f32), side(top as f32)),
+        size(side(grid.0 as f32), side(grid.1 as f32)),
     );
-    let acesa = |celula: Celula| acesas[celula.linha * grade.0 + celula.coluna];
-    pintar_celulas(area, 0.0, cor, acesa, janela);
+    let lit = |cell: GridCell| lit_cells[cell.row * grid.0 + cell.column];
+    paint_cells(area, 0.0, color, lit, window);
 }
 
-impl RenderOnce for Fio {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cor = self.cor.unwrap_or(cx.tema().accent_text);
-        let avisado = janela.use_keyed_state(parte(&self.id, "avisado"), cx, |_, _| false);
-        let nasceu = nascimento(self.id, janela, cx);
-        let marcha = nasceu.map(|nasceu| Marcha::nova(duration::CONTENT, nasceu));
-        let celulas = caminho(em_celulas(self.saida), em_celulas(self.chegada));
-        let ao_encostar = self.ao_encostar;
+impl RenderOnce for Connector {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let color = self.color.unwrap_or(cx.theme().accent_text);
+        let notified = window.use_keyed_state(part(&self.id, "avisado"), cx, |_, _| false);
+        let born_at = birth(self.id, window, cx);
+        let timeline = born_at.map(|born_at| Timeline::new(duration::CONTENT, born_at));
+        let cells = route(to_cells(self.exit), to_cells(self.arrival));
+        let on_touch = self.on_touch;
         canvas(
             |_, _, _| (),
-            move |area, (), janela, cx| {
-                let agora = agora(cx);
-                let andado = marcha.map_or(1.0, |marcha| marcha.andado(curve::S, agora));
-                let prontas = (andado * celulas.len() as f32).round() as usize;
-                pintar(area.origin, &celulas[..prontas], cor, janela);
-                na_batida(marcha.and_then(|marcha| marcha.proxima(agora)), janela, cx);
-                if andado >= 1.0 && !*avisado.read(cx) {
-                    avisado.update(cx, |avisado, _| *avisado = true);
-                    if let Some(acao) = ao_encostar {
-                        janela.defer(cx, move |janela, cx| acao(janela, cx));
+            move |area, (), window, cx| {
+                let now = now(cx);
+                let progress = timeline.map_or(1.0, |timeline| timeline.progress(curve::S, now));
+                let ready = (progress * cells.len() as f32).round() as usize;
+                paint(area.origin, &cells[..ready], color, window);
+                on_beat(
+                    timeline.and_then(|timeline| timeline.next_tick(now)),
+                    window,
+                    cx,
+                );
+                if progress >= 1.0 && !*notified.read(cx) {
+                    notified.update(cx, |notified, _| *notified = true);
+                    if let Some(action) = on_touch {
+                        window.defer(cx, move |window, cx| action(window, cx));
                     }
                 }
             },
@@ -130,24 +134,26 @@ impl RenderOnce for Fio {
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn o_caminho_sai_reto_cruza_e_entra_reto() {
-        let celulas = caminho((0, 0), (30, 12));
-        assert_eq!(celulas.first(), Some(&(0, 0)));
-        assert_eq!(celulas.last(), Some(&(30, 12)));
-        assert!(celulas.contains(&(3, 0)) && celulas.contains(&(28, 12)));
+    fn path_leaves_straight_crosses_and_arrives_straight() {
+        let cells = route((0, 0), (30, 12));
+        assert_eq!(cells.first(), Some(&(0, 0)));
+        assert_eq!(cells.last(), Some(&(30, 12)));
+        assert!(cells.contains(&(3, 0)) && cells.contains(&(28, 12)));
     }
 
     #[test]
-    fn o_caminho_nao_tem_buraco() {
-        for chegada in [(30, 12), (-20, 7), (4, -30), (0, 9), (5, 0)] {
-            let celulas = caminho((0, 0), chegada);
-            for par in celulas.windows(2) {
-                let passo = (par[1].0 - par[0].0).abs().max((par[1].1 - par[0].1).abs());
-                assert_eq!(passo, 1, "{chegada:?}: {par:?}");
+    fn path_has_no_holes() {
+        for arrival in [(30, 12), (-20, 7), (4, -30), (0, 9), (5, 0)] {
+            let cells = route((0, 0), arrival);
+            for pair in cells.windows(2) {
+                let step = (pair[1].0 - pair[0].0)
+                    .abs()
+                    .max((pair[1].1 - pair[0].1).abs());
+                assert_eq!(step, 1, "{arrival:?}: {pair:?}");
             }
         }
     }

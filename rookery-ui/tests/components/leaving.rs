@@ -6,246 +6,245 @@ use gpui::{
     ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 use rookery_tokens::duration;
-use rookery_ui::{Botao, Entrada, Estado, Icone, ItemDeMenu, Menu, Movimento, trocar_movimento};
+use rookery_ui::{Button, Icon, MenuCommand, MenuEntry, Motion, PopupMenu, State, set_motion};
 
 use crate::support::{
-    Diario, arvore, clicar, com_movimento, lugar, montar, passar, quadros_pedidos, teclar,
+    EventLog, advance, build, click, place, press_key, requested_frames, tree, with_motion,
 };
 
-const PONTO: Point<Pixels> = Point {
+const POINT: Point<Pixels> = Point {
     x: px(300.0),
     y: px(100.0),
 };
-const NO_PRIMEIRO: Point<Pixels> = Point {
+const ON_FIRST: Point<Pixels> = Point {
     x: px(320.0),
     y: px(119.0),
 };
 
-type Riscos = BTreeSet<[i32; 4]>;
+type Stripes = BTreeSet<[i32; 4]>;
 
-struct Cena<'a> {
-    menu: Entity<Menu>,
-    diario: Diario,
+struct Scene<'a> {
+    menu: Entity<PopupMenu>,
+    log: EventLog,
     cx: &'a mut VisualTestContext,
 }
 
-fn com_icone(nome: &'static str, diario: &Diario) -> ItemDeMenu {
-    ItemDeMenu::novo(nome)
-        .icone(Icone::Pasta)
-        .ao_escolher(diario.ao_agir(nome))
+fn with_icon(name: &'static str, log: &EventLog) -> MenuCommand {
+    MenuCommand::new(name)
+        .icon(Icon::Folder)
+        .on_choose(log.on_action(name))
 }
 
-fn cena(cx: &mut TestAppContext, entradas: impl FnOnce(&Diario) -> Vec<Entrada>) -> Cena<'_> {
-    let diario = Diario::default();
-    let itens = entradas(&diario);
-    let ao_clicar = Rc::new(diario.ao_clicar("clicou embaixo"));
-    let mut guardado = None;
-    let cx = montar(cx, |_, cx| {
-        let menu = cx.new(|cx| Menu::novo("Ações", itens, cx));
-        guardado = Some(menu.clone());
+fn scene(cx: &mut TestAppContext, entries: impl FnOnce(&EventLog) -> Vec<MenuEntry>) -> Scene<'_> {
+    let log = EventLog::default();
+    let items = entries(&log);
+    let on_click = Rc::new(log.on_click("clicou embaixo"));
+    let mut kept = None;
+    let cx = build(cx, |_, cx| {
+        let menu = cx.new(|cx| PopupMenu::new("Ações", items, cx));
+        kept = Some(menu.clone());
         Box::new(move |_, _| {
-            let ao_clicar = Rc::clone(&ao_clicar);
+            let on_click = Rc::clone(&on_click);
             div()
                 .size_full()
                 .child(
                     div()
                         .debug_selector(|| "embaixo".into())
                         .absolute()
-                        .left(PONTO.x)
-                        .top(PONTO.y)
+                        .left(POINT.x)
+                        .top(POINT.y)
                         .child(
-                            Botao::novo("embaixo", "Embaixo")
-                                .ao_clicar(move |clique, janela, cx| ao_clicar(clique, janela, cx)),
+                            Button::new("embaixo", "Embaixo")
+                                .on_click(move |click, window, cx| on_click(click, window, cx)),
                         ),
                 )
                 .child(menu.clone())
         })
     });
-    com_movimento(cx);
-    teclar(cx, "tab");
-    Cena {
-        menu: guardado.expect("o menu foi montado"),
-        diario,
+    with_motion(cx);
+    press_key(cx, "tab");
+    Scene {
+        menu: kept.expect("o menu foi montado"),
+        log,
         cx,
     }
 }
 
-fn curta(diario: &Diario) -> Vec<Entrada> {
+fn short(log: &EventLog) -> Vec<MenuEntry> {
     vec![
-        com_icone("Abrir", diario).into(),
-        com_icone("Mover para", diario)
+        with_icon("Abrir", log).into(),
+        with_icon("Mover para", log)
             .submenu([
-                com_icone("Entrada", diario).into(),
-                Entrada::Divisor,
-                com_icone("Arquivo", diario).into(),
+                with_icon("Entrada", log).into(),
+                MenuEntry::Divider,
+                with_icon("Arquivo", log).into(),
             ])
             .into(),
-        Entrada::Divisor,
-        com_icone("Favorito", diario).marcado(Estado::Ativo).into(),
+        MenuEntry::Divider,
+        with_icon("Favorito", log).checked(State::Active).into(),
     ]
 }
 
-fn comprida(diario: &Diario) -> Vec<Entrada> {
+fn long(log: &EventLog) -> Vec<MenuEntry> {
     (0..80)
-        .flat_map(|_| [com_icone("Pasta", diario).into(), Entrada::Divisor])
+        .flat_map(|_| [with_icon("Pasta", log).into(), MenuEntry::Divider])
         .collect()
 }
 
-impl Cena<'_> {
-    fn abrir(&mut self) {
+impl Scene<'_> {
+    fn open(&mut self) {
         let menu = self.menu.clone();
-        self.cx.update(|janela, cx| {
-            menu.update(cx, |menu, cx| menu.abrir_em(PONTO, janela, cx));
+        self.cx.update(|window, cx| {
+            menu.update(cx, |menu, cx| menu.open_at(POINT, window, cx));
         });
         self.cx.run_until_parked();
     }
 
-    fn fechar(&mut self) {
+    fn close(&mut self) {
         let menu = self.menu.clone();
-        self.cx.update(|janela, cx| {
-            menu.update(cx, |menu, cx| menu.fechar(janela, cx));
+        self.cx.update(|window, cx| {
+            menu.update(cx, |menu, cx| menu.close(window, cx));
         });
         self.cx.run_until_parked();
     }
 
-    fn abrir_por_inteiro(&mut self) {
-        self.abrir();
-        passar(self.cx, duration::SWAP * 2);
+    fn open_fully(&mut self) {
+        self.open();
+        advance(self.cx, duration::SWAP * 2);
     }
 
-    fn aberto(&mut self) -> bool {
+    fn is_open(&mut self) -> bool {
         let menu = self.menu.clone();
-        self.cx.update(|_, cx| menu.read(cx).aberto())
+        self.cx.update(|_, cx| menu.read(cx).is_open())
     }
 
-    fn riscos(&mut self) -> Riscos {
-        self.cx.update(|janela, _| {
-            let escala = janela.scale_factor();
-            janela
+    fn stripes(&mut self) -> Stripes {
+        self.cx.update(|window, _| {
+            let scale = window.scale_factor();
+            window
                 .painted_quads()
                 .into_iter()
-                .map(|peca| {
-                    let (lugar, tamanho) = (peca.bounds.origin, peca.bounds.size);
-                    [lugar.x, lugar.y, tamanho.width, tamanho.height]
-                        .map(|medida| (f64::from(medida) / f64::from(escala)).round() as i32)
+                .map(|element| {
+                    let (place, size) = (element.bounds.origin, element.bounds.size);
+                    [place.x, place.y, size.width, size.height]
+                        .map(|to_points| (f64::from(to_points) / f64::from(scale)).round() as i32)
                 })
-                .filter(|[_, _, largura, altura]| *altura == 1 && *largura > 100)
+                .filter(|[_, _, width, height]| *height == 1 && *width > 100)
                 .collect()
         })
     }
 
-    fn terminar(&mut self) {
-        passar(self.cx, duration::RESPONSE + duration::BEAT);
+    fn finish(&mut self) {
+        advance(self.cx, duration::RESPONSE + duration::BEAT);
     }
 }
 
 #[gpui::test]
-fn o_menu_fecha_no_instante_e_so_a_imagem_demora(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, curta);
-    cena.abrir_por_inteiro();
-    cena.cx.simulate_click(NO_PRIMEIRO, Modifiers::default());
-    assert!(!cena.aberto());
-    assert_eq!(cena.diario.fatos(), ["Abrir"]);
-    assert_eq!(arvore(cena.cx).nome_em_foco(), "Embaixo");
-    assert!(!cena.riscos().is_empty(), "a imagem ainda está saindo");
-    assert!(quadros_pedidos(cena.cx) > 0);
-    cena.terminar();
-    assert!(cena.riscos().is_empty());
-    assert_eq!(quadros_pedidos(cena.cx), 0);
+fn menu_closes_instantly_and_only_the_image_lingers(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, short);
+    scene.open_fully();
+    scene.cx.simulate_click(ON_FIRST, Modifiers::default());
+    assert!(!scene.is_open());
+    assert_eq!(scene.log.events(), ["Abrir"]);
+    assert_eq!(tree(scene.cx).focused_name(), "Embaixo");
+    assert!(!scene.stripes().is_empty(), "a imagem ainda está saindo");
+    assert!(requested_frames(scene.cx) > 0);
+    scene.finish();
+    assert!(scene.stripes().is_empty());
+    assert_eq!(requested_frames(scene.cx), 0);
 }
 
 #[gpui::test]
-fn o_que_esta_saindo_nao_recebe_clique_tecla_nem_leitor_de_tela(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, curta);
-    cena.abrir_por_inteiro();
-    teclar(cena.cx, "down");
-    cena.fechar();
-    let saindo = arvore(cena.cx);
-    for (papel, nome) in [("Menu", "Ações"), ("MenuItem", "Abrir")] {
-        assert!(saindo.achar(papel, nome).is_none(), "{papel} {nome}");
+fn what_is_leaving_gets_no_click_key_or_screen_reader(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, short);
+    scene.open_fully();
+    press_key(scene.cx, "down");
+    scene.close();
+    let leaving = tree(scene.cx);
+    for (role, name) in [("Menu", "Ações"), ("MenuItem", "Abrir")] {
+        assert!(leaving.find(role, name).is_none(), "{role} {name}");
     }
-    clicar(cena.cx, "embaixo");
-    assert_eq!(cena.diario.fatos(), ["clicou embaixo"]);
-    teclar(cena.cx, "enter");
-    assert_eq!(cena.diario.fatos(), ["clicou embaixo", "clicou embaixo"]);
-    assert!(!cena.riscos().is_empty(), "a imagem ainda está saindo");
+    click(scene.cx, "embaixo");
+    assert_eq!(scene.log.events(), ["clicou embaixo"]);
+    press_key(scene.cx, "enter");
+    assert_eq!(scene.log.events(), ["clicou embaixo", "clicou embaixo"]);
+    assert!(!scene.stripes().is_empty(), "a imagem ainda está saindo");
 }
 
 #[gpui::test]
-fn abrir_durante_a_saida_mostra_um_menu_so_e_ele_fica(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, curta);
-    cena.abrir_por_inteiro();
-    let inteiro = cena.riscos();
-    cena.fechar();
-    passar(cena.cx, duration::BEAT);
-    cena.abrir();
-    assert!(cena.aberto());
-    let menus = arvore(cena.cx)
-        .nos()
+fn opening_during_the_exit_shows_a_single_menu_and_it_stays(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, short);
+    scene.open_fully();
+    let whole = scene.stripes();
+    scene.close();
+    advance(scene.cx, duration::BEAT);
+    scene.open();
+    assert!(scene.is_open());
+    let menus = tree(scene.cx)
+        .nodes()
         .into_iter()
-        .filter(|no| no.papel() == "Menu")
+        .filter(|node| node.role() == "Menu")
         .count();
     assert_eq!(menus, 1);
-    assert!(cena.riscos().is_empty(), "a abertura começa sem linhas");
-    passar(cena.cx, duration::SWAP * 2);
-    assert!(cena.aberto());
-    assert_eq!(cena.riscos(), inteiro);
-    teclar(cena.cx, "escape");
-    assert_eq!(arvore(cena.cx).nome_em_foco(), "Embaixo");
+    assert!(scene.stripes().is_empty(), "a abertura começa sem linhas");
+    advance(scene.cx, duration::SWAP * 2);
+    assert!(scene.is_open());
+    assert_eq!(scene.stripes(), whole);
+    press_key(scene.cx, "escape");
+    assert_eq!(tree(scene.cx).focused_name(), "Embaixo");
 }
 
 #[gpui::test]
-fn o_submenu_sai_junto_e_nada_troca_de_lugar(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, curta);
-    cena.abrir_por_inteiro();
-    let sem_submenu = cena.riscos();
-    teclar(cena.cx, "down down right");
-    passar(cena.cx, duration::RESPONSE);
-    let abertos = cena.riscos();
-    assert!(abertos.len() > sem_submenu.len());
-    cena.fechar();
-    let saindo = cena.riscos();
-    assert!(saindo.is_subset(&abertos));
-    assert!(!saindo.is_subset(&sem_submenu), "o submenu também sai");
-    assert!(!saindo.is_disjoint(&sem_submenu));
-    assert!(arvore(cena.cx).achar("Menu", "Mover para").is_none());
-    cena.terminar();
-    assert!(cena.riscos().is_empty());
+fn submenu_leaves_together_and_nothing_changes_place(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, short);
+    scene.open_fully();
+    let without_submenu = scene.stripes();
+    press_key(scene.cx, "down down right");
+    advance(scene.cx, duration::RESPONSE);
+    let opened = scene.stripes();
+    assert!(opened.len() > without_submenu.len());
+    scene.close();
+    let leaving = scene.stripes();
+    assert!(leaving.is_subset(&opened));
+    assert!(!leaving.is_subset(&without_submenu), "o submenu também sai");
+    assert!(!leaving.is_disjoint(&without_submenu));
+    assert!(tree(scene.cx).find("Menu", "Mover para").is_none());
+    scene.finish();
+    assert!(scene.stripes().is_empty());
 }
 
 #[gpui::test]
-fn o_menu_rolado_sai_na_mesma_altura_mesmo_se_as_entradas_mudarem(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, comprida);
-    cena.abrir_por_inteiro();
-    let no_topo = cena.riscos();
-    cena.cx.simulate_event(ScrollEvent {
-        position: NO_PRIMEIRO,
+fn scrolled_menu_leaves_at_the_same_offset_even_if_the_entries_change(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, long);
+    scene.open_fully();
+    let at_top = scene.stripes();
+    scene.cx.simulate_event(ScrollEvent {
+        position: ON_FIRST,
         delta: ScrollDelta::Pixels(point(px(0.0), px(-100.0))),
         ..ScrollEvent::default()
     });
-    let rolado = cena.riscos();
-    assert_ne!(rolado, no_topo);
-    let menu = cena.menu.clone();
-    cena.fechar();
-    cena.cx.update(|_, cx| {
+    let scrolled = scene.stripes();
+    assert_ne!(scrolled, at_top);
+    let menu = scene.menu.clone();
+    scene.close();
+    scene.cx.update(|_, cx| {
         menu.update(cx, |menu, cx| {
-            menu.trocar_entradas([ItemDeMenu::novo("Outra").into()], cx);
+            menu.set_entries([MenuCommand::new("Outra").into()], cx);
         });
     });
-    cena.cx.run_until_parked();
-    let saindo = cena.riscos();
-    assert!(!saindo.is_empty());
-    assert!(saindo.is_subset(&rolado));
+    scene.cx.run_until_parked();
+    let leaving = scene.stripes();
+    assert!(!leaving.is_empty());
+    assert!(leaving.is_subset(&scrolled));
 }
 
 #[gpui::test]
-fn com_movimento_reduzido_o_menu_some_de_uma_vez(cx: &mut TestAppContext) {
-    let mut cena = cena(cx, curta);
-    cena.abrir_por_inteiro();
-    cena.cx
-        .update(|_, cx| trocar_movimento(cx, Movimento::Reduzido));
-    cena.fechar();
-    assert!(cena.riscos().is_empty());
-    assert_eq!(quadros_pedidos(cena.cx), 0);
-    lugar(cena.cx, "embaixo");
+fn with_reduced_motion_the_menu_vanishes_at_once(cx: &mut TestAppContext) {
+    let mut scene = scene(cx, short);
+    scene.open_fully();
+    scene.cx.update(|_, cx| set_motion(cx, Motion::Reduced));
+    scene.close();
+    assert!(scene.stripes().is_empty());
+    assert_eq!(requested_frames(scene.cx), 0);
+    place(scene.cx, "embaixo");
 }

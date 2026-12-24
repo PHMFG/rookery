@@ -8,81 +8,81 @@ use gpui::{
 };
 use rookery_tokens::{cell, radius};
 
-use crate::appearance::ComTema;
-use crate::control::parte;
-use crate::nav_item::AoSoltar;
-use crate::nest::{Aceita, Borda, FUNDURA, Ninho, borda_do_ninho, ouvir_arquivos, sair};
+use crate::appearance::ThemeExt;
+use crate::control::part;
+use crate::nav_item::OnDrop;
+use crate::nest::{Accepts, DEPTH, Edge, Nest, leave, listen_for_files, nest_border};
 
 #[derive(IntoElement)]
-pub struct AreaDeSoltar {
+pub struct DropArea {
     id: ElementId,
-    nome: SharedString,
-    conteudo: Vec<AnyElement>,
-    aceita: Option<Aceita>,
-    ao_soltar: Option<AoSoltar>,
+    name: SharedString,
+    content: Vec<AnyElement>,
+    accepts: Option<Accepts>,
+    on_drop: Option<OnDrop>,
 }
 
-impl AreaDeSoltar {
-    pub fn nova(id: impl Into<ElementId>, nome: impl Into<SharedString>) -> Self {
+impl DropArea {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            nome: nome.into(),
-            conteudo: Vec::new(),
-            aceita: None,
-            ao_soltar: None,
+            name: name.into(),
+            content: Vec::new(),
+            accepts: None,
+            on_drop: None,
         }
     }
 
-    pub fn aceitar(mut self, aceita: impl Fn(&[PathBuf]) -> bool + 'static) -> Self {
-        self.aceita = Some(Rc::new(aceita));
+    pub fn accept(mut self, accepts: impl Fn(&[PathBuf]) -> bool + 'static) -> Self {
+        self.accepts = Some(Rc::new(accepts));
         self
     }
 
-    pub fn ao_soltar(mut self, acao: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self {
-        self.ao_soltar = Some(Box::new(acao));
+    pub fn on_drop(mut self, action: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static) -> Self {
+        self.on_drop = Some(Box::new(action));
         self
     }
 }
 
-impl ParentElement for AreaDeSoltar {
-    fn extend(&mut self, elementos: impl IntoIterator<Item = AnyElement>) {
-        self.conteudo.extend(elementos);
+impl ParentElement for DropArea {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.content.extend(elements);
     }
 }
 
-impl RenderOnce for AreaDeSoltar {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tema = cx.tema();
-        let ninho = Ninho::da(parte(&self.id, "ninho"), janela, cx);
-        let borda = Borda {
-            raio: radius::PANEL,
-            tracejada: Some(tema.border.strong),
-            fundura: FUNDURA,
-            cor: tema.accent_text,
+impl RenderOnce for DropArea {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let nest = Nest::of(part(&self.id, "ninho"), window, cx);
+        let border = Edge {
+            radius: radius::PANEL,
+            dashed: Some(theme.border.strong),
+            depth: DEPTH,
+            color: theme.accent_text,
         };
-        let aceita = self.aceita;
+        let accepts = self.accepts;
         div()
             .id(self.id)
             .role(Role::Group)
-            .aria_label(self.nome)
+            .aria_label(self.name)
             .relative()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .size_full()
-            .p(px(FUNDURA as f32 * cell::MOTION))
-            .child(borda_do_ninho(&ninho, borda, false))
-            .children(self.conteudo)
-            .when_some(self.ao_soltar, |area, acao| {
-                ouvir_arquivos(area, &ninho, aceita.clone()).on_drop(
-                    move |caminhos: &ExternalPaths, janela, cx| {
-                        sair(&ninho, cx);
-                        let serve = aceita
+            .p(px(DEPTH as f32 * cell::MOTION))
+            .child(nest_border(&nest, border, false))
+            .children(self.content)
+            .when_some(self.on_drop, |area, action| {
+                listen_for_files(area, &nest, accepts.clone()).on_drop(
+                    move |paths: &ExternalPaths, window, cx| {
+                        leave(&nest, cx);
+                        let accepted = accepts
                             .as_ref()
-                            .is_none_or(|aceita| aceita(caminhos.paths()));
-                        if serve {
-                            acao(caminhos.paths(), janela, cx);
+                            .is_none_or(|accepts| accepts(paths.paths()));
+                        if accepted {
+                            action(paths.paths(), window, cx);
                         }
                     },
                 )

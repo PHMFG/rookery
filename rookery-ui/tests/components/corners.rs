@@ -10,358 +10,366 @@ use gpui::{
 };
 use rookery_tokens::neutral;
 use rookery_ui::{
-    Acervo, BotaoDeIcone, Dialogo, EventoDoMosaico, Icone, ItemDeMenu, Menu, Mosaico, Quadro,
-    Selecao, Vista,
+    Dialog, Icon, IconButton, MenuCommand, Mosaic, MosaicEvent, PopupMenu, Selection, Tile,
+    TileSource, ViewMode,
 };
 
-use crate::support::{Diario, arvore, clicar_em, montar, quadros_pedidos, so_o_clique, teclar};
+use crate::support::{EventLog, build, click_at, click_once, press_key, requested_frames, tree};
 
-const DEPOIS_DE_ROLAR: Duration = Duration::from_secs(1);
+const AFTER_SCROLL: Duration = Duration::from_secs(1);
 
-struct ComSelo(usize);
+struct BadgedTiles(usize);
 
-impl Acervo for ComSelo {
+impl TileSource for BadgedTiles {
     fn total(&self) -> usize {
         self.0
     }
 
-    fn quadro(&self, _indice: usize) -> Quadro {
-        Quadro {
-            largura: 1.0,
-            altura: 1.0,
-            cor: neutral::N300,
+    fn tile(&self, _index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: neutral::N300,
         }
     }
 
-    fn miniatura(&self, _indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
         None
     }
 
-    fn selo(&self, indice: usize) -> Option<String> {
-        (indice == 1).then(|| "0:12".to_owned())
+    fn badge(&self, index: usize) -> Option<String> {
+        (index == 1).then(|| "0:12".to_owned())
     }
 }
 
-struct Prova<'a> {
-    mosaico: Entity<Mosaico>,
-    fatos: Diario,
-    avisos: Rc<Cell<usize>>,
+struct Probe<'a> {
+    mosaic: Entity<Mosaic>,
+    events: EventLog,
+    notices: Rc<Cell<usize>>,
     cx: &'a mut VisualTestContext,
 }
 
-impl Prova<'_> {
-    fn mudar(&mut self, mudanca: impl FnOnce(&mut Mosaico, &mut Context<Mosaico>)) {
-        self.cx.update(|_, cx| self.mosaico.update(cx, mudanca));
+impl Probe<'_> {
+    fn change(&mut self, transition: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>)) {
+        self.cx.update(|_, cx| self.mosaic.update(cx, transition));
         self.cx.run_until_parked();
     }
 
-    fn foto(&mut self, indice: usize) -> Bounds<Pixels> {
-        let foto = self.cx.update(|_, cx| self.mosaico.read(cx).foto(indice));
-        foto.expect("o item está na tela").origem()
+    fn photo(&mut self, index: usize) -> Bounds<Pixels> {
+        let photo = self.cx.update(|_, cx| self.mosaic.read(cx).photo(index));
+        photo.expect("o item está na tela").origin()
     }
 
-    fn passar_em(&mut self, indice: usize) {
-        let meio = self.foto(indice).center();
-        self.passar_no_ponto(meio);
+    fn hover_item(&mut self, index: usize) {
+        let middle = self.photo(index).center();
+        self.hover_at(middle);
     }
 
-    fn passar_no_ponto(&mut self, ponto: Point<Pixels>) {
+    fn hover_at(&mut self, point: Point<Pixels>) {
         self.cx
-            .simulate_mouse_move(ponto, None, Modifiers::default());
+            .simulate_mouse_move(point, None, Modifiers::default());
         self.cx.run_until_parked();
     }
 
-    fn com_acoes(&mut self) -> Option<String> {
-        arvore(self.cx)
-            .nos()
+    fn with_actions(&mut self) -> Option<String> {
+        tree(self.cx)
+            .nodes()
             .iter()
-            .find_map(|no| no.nome().strip_prefix("Ações de ").map(str::to_owned))
+            .find_map(|node| node.name().strip_prefix("Ações de ").map(str::to_owned))
     }
 
-    fn escolhidos(&mut self) -> Vec<usize> {
+    fn selected(&mut self) -> Vec<usize> {
         self.cx
-            .update(|_, cx| self.mosaico.read(cx).selecao().indices().collect())
+            .update(|_, cx| self.mosaic.read(cx).selection().indices().collect())
     }
 }
 
-fn provar(cx: &mut TestAppContext, total: usize) -> Prova<'_> {
-    let (fatos, avisos) = (Diario::default(), Rc::<Cell<usize>>::default());
-    let (cliques, eventos, contados) = (fatos.clone(), fatos.clone(), Rc::clone(&avisos));
-    let mut guardado = None;
-    let cx = montar(cx, |janela, cx| {
-        let dialogo = cx.new(|cx| Dialogo::novo("Apagar?", "Não volta.", "Apagar", cx));
-        let perguntar = dialogo.clone();
-        let apagar = ItemDeMenu::novo("Tirar da pasta").ao_escolher(move |janela, cx| {
-            perguntar.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+fn start_probe(cx: &mut TestAppContext, total: usize) -> Probe<'_> {
+    let (events, notices) = (EventLog::default(), Rc::<Cell<usize>>::default());
+    let (clicks, event_log, counted) = (events.clone(), events.clone(), Rc::clone(&notices));
+    let mut kept = None;
+    let cx = build(cx, |window, cx| {
+        let dialog = cx.new(|cx| Dialog::new("Apagar?", "Não volta.", "Apagar", cx));
+        let ask = dialog.clone();
+        let delete = MenuCommand::new("Tirar da pasta").on_choose(move |window, cx| {
+            ask.update(cx, |dialog, cx| dialog.open(window, cx));
         });
-        let menu = cx.new(|cx| Menu::novo("Ações do item", [apagar.into()], cx));
-        let opcoes = menu.clone();
-        let mosaico = cx.new(|cx| {
-            Mosaico::novo(Arc::new(ComSelo(total)), cx).com_acoes(move |indice, _| {
-                let cliques = cliques.clone();
+        let menu = cx.new(|cx| PopupMenu::new("Ações do item", [delete.into()], cx));
+        let options = menu.clone();
+        let mosaic = cx.new(|cx| {
+            Mosaic::new(Arc::new(BadgedTiles(total)), cx).with_actions(move |index, _| {
+                let clicks = clicks.clone();
                 vec![
-                    BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito")
-                        .ao_clicar(move |_, _, _| cliques.anotar(format!("favorito {indice}"))),
-                    BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações")
-                        .ao_clicar(Menu::alternador(&opcoes)),
+                    IconButton::new("favorito", Icon::Star, "Favorito")
+                        .on_click(move |_, _, _| clicks.annotate(format!("favorito {index}"))),
+                    IconButton::new("mais", Icon::Options, "Mais ações")
+                        .on_click(PopupMenu::toggler(&options)),
                 ]
             })
         });
-        cx.subscribe(&mosaico, move |_, evento, _| {
-            if let EventoDoMosaico::Abriu(indice) = evento {
-                eventos.anotar(format!("abriu {indice}"));
+        cx.subscribe(&mosaic, move |_, event, _| {
+            if let MosaicEvent::Opened(index) = event {
+                event_log.annotate(format!("abriu {index}"));
             }
         })
         .detach();
-        cx.observe(&mosaico, move |_, _| contados.set(contados.get() + 1))
+        cx.observe(&mosaic, move |_, _| counted.set(counted.get() + 1))
             .detach();
-        mosaico.focus_handle(cx).focus(janela, cx);
-        guardado = Some(mosaico.clone());
+        mosaic.focus_handle(cx).focus(window, cx);
+        kept = Some(mosaic.clone());
         Box::new(move |_, _| {
             div()
                 .w(px(600.0))
-                .child(div().h(px(400.0)).child(mosaico.clone()))
+                .child(div().h(px(400.0)).child(mosaic.clone()))
                 .child(menu.clone())
-                .child(dialogo.clone())
+                .child(dialog.clone())
         })
     });
-    Prova {
-        mosaico: guardado.expect("o mosaico foi montado"),
-        fatos,
-        avisos,
+    Probe {
+        mosaic: kept.expect("o mosaico foi montado"),
+        events,
+        notices,
         cx,
     }
 }
 
-fn na_estrela(foto: Bounds<Pixels>) -> Point<Pixels> {
+fn on_star(photo: Bounds<Pixels>) -> Point<Pixels> {
     point(
-        foto.right() - px(4.0 + 2.0 + 28.0 + 2.0 + 14.0),
-        foto.top() + px(4.0 + 2.0 + 14.0),
+        photo.right() - px(4.0 + 2.0 + 28.0 + 2.0 + 14.0),
+        photo.top() + px(4.0 + 2.0 + 14.0),
     )
 }
 
-const TROCAS: [fn(&mut Prova<'_>); 2] = [
-    |prova| {
-        prova.cx.update(|janela, cx| {
-            prova.mosaico.update(cx, |mosaico, cx| {
-                mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
+const CHANGES: [fn(&mut Probe<'_>); 2] = [
+    |probe| {
+        probe.cx.update(|window, cx| {
+            probe.mosaic.update(cx, |mosaic, cx| {
+                mosaic.set_source(Arc::new(BadgedTiles(301)), window, cx);
             });
         });
     },
-    |prova| {
-        prova.mudar(|mosaico, cx| {
-            mosaico.excluir(&Selecao::so(0), Arc::new(ComSelo(299)), cx);
+    |probe| {
+        probe.change(|mosaic, cx| {
+            mosaic.remove(&Selection::only(0), Arc::new(BadgedTiles(299)), cx);
         });
     },
 ];
 
 #[gpui::test]
-fn as_acoes_acompanham_o_mouse_e_somem_quando_ele_sai(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    assert_eq!(prova.com_acoes(), None);
-    prova.passar_em(2);
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 3"));
-    prova.passar_em(4);
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 5"));
-    let no_vao = prova.foto(0).origin - point(px(6.0), px(6.0));
-    prova.passar_no_ponto(no_vao);
-    assert_eq!(prova.com_acoes(), None);
-    prova.passar_em(4);
-    prova.passar_no_ponto(point(px(2.0), px(2.0)));
-    assert_eq!(prova.com_acoes(), None);
+fn the_actions_follow_the_mouse_and_vanish_when_it_leaves(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    assert_eq!(probe.with_actions(), None);
+    probe.hover_item(2);
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 3"));
+    probe.hover_item(4);
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 5"));
+    let in_gap = probe.photo(0).origin - point(px(6.0), px(6.0));
+    probe.hover_at(in_gap);
+    assert_eq!(probe.with_actions(), None);
+    probe.hover_item(4);
+    probe.hover_at(point(px(2.0), px(2.0)));
+    assert_eq!(probe.with_actions(), None);
 }
 
 #[gpui::test]
-fn clicar_na_acao_nao_escolhe_nem_abre_e_o_teclado_continua_no_mosaico(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    prova.mudar(|mosaico, cx| mosaico.trocar_selecao(Selecao::so(3), cx));
-    prova.passar_em(2);
-    let estrela = na_estrela(prova.foto(2));
-    prova.passar_no_ponto(estrela);
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 3"));
-    clicar_em(prova.cx, estrela, 2);
-    assert_eq!(prova.fatos.fatos(), ["favorito 2", "favorito 2"]);
-    assert_eq!(prova.escolhidos(), [3]);
-    teclar(prova.cx, "right");
-    assert_eq!(prova.escolhidos(), [4]);
+fn clicking_the_action_neither_selects_nor_opens_and_the_keyboard_stays_on_the_mosaic(
+    cx: &mut TestAppContext,
+) {
+    let mut probe = start_probe(cx, 300);
+    probe.change(|mosaic, cx| mosaic.set_selection(Selection::only(3), cx));
+    probe.hover_item(2);
+    let star = on_star(probe.photo(2));
+    probe.hover_at(star);
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 3"));
+    click_at(probe.cx, star, 2);
+    assert_eq!(probe.events.events(), ["favorito 2", "favorito 2"]);
+    assert_eq!(probe.selected(), [3]);
+    press_key(probe.cx, "right");
+    assert_eq!(probe.selected(), [4]);
 }
 
 #[gpui::test]
-fn tab_chega_as_acoes_do_item_em_foco(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    teclar(prova.cx, "right right");
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 2"));
-    teclar(prova.cx, "tab");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Favorito");
-    teclar(prova.cx, "enter");
-    assert_eq!(prova.fatos.fatos(), ["favorito 1"]);
-    teclar(prova.cx, "tab");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Mais ações");
-    teclar(prova.cx, "shift-tab shift-tab right");
-    assert_eq!(prova.escolhidos(), [2]);
+fn tab_reaches_the_focused_items_actions(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    press_key(probe.cx, "right right");
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 2"));
+    press_key(probe.cx, "tab");
+    assert_eq!(tree(probe.cx).focused_name(), "Favorito");
+    press_key(probe.cx, "enter");
+    assert_eq!(probe.events.events(), ["favorito 1"]);
+    press_key(probe.cx, "tab");
+    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    press_key(probe.cx, "shift-tab shift-tab right");
+    assert_eq!(probe.selected(), [2]);
 }
 
 #[gpui::test]
-fn quando_o_item_com_a_acao_em_foco_sai_o_foco_volta_ao_mosaico(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    teclar(prova.cx, "right tab");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Favorito");
-    prova.mudar(|mosaico, cx| {
-        mosaico.excluir(&Selecao::so(0), Arc::new(ComSelo(299)), cx);
+fn when_the_item_with_the_focused_action_leaves_focus_returns_to_the_mosaic(
+    cx: &mut TestAppContext,
+) {
+    let mut probe = start_probe(cx, 300);
+    press_key(probe.cx, "right tab");
+    assert_eq!(tree(probe.cx).focused_name(), "Favorito");
+    probe.change(|mosaic, cx| {
+        mosaic.remove(&Selection::only(0), Arc::new(BadgedTiles(299)), cx);
     });
-    teclar(prova.cx, "right");
-    assert_eq!(prova.escolhidos().len(), 1);
+    press_key(probe.cx, "right");
+    assert_eq!(probe.selected().len(), 1);
 }
 
 #[gpui::test]
-fn rolar_esconde_as_acoes_ate_a_tela_parar(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    prova.passar_em(1);
-    let position = prova.foto(1).center();
-    prova.cx.simulate_event(ScrollEvent {
+fn scrolling_hides_the_actions_until_the_screen_settles(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    probe.hover_item(1);
+    let position = probe.photo(1).center();
+    probe.cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(0.0), px(-196.0))),
         ..ScrollEvent::default()
     });
-    assert_eq!(prova.com_acoes(), None);
-    prova.cx.executor().advance_clock(DEPOIS_DE_ROLAR);
-    prova.cx.run_until_parked();
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 5"));
+    assert_eq!(probe.with_actions(), None);
+    probe.cx.executor().advance_clock(AFTER_SCROLL);
+    probe.cx.run_until_parked();
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 5"));
 }
 
 #[gpui::test]
-fn na_lista_nao_ha_acoes_por_cima_da_linha(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    prova.mudar(|mosaico, cx| mosaico.trocar_vista(Vista::Lista, cx));
-    prova.passar_em(2);
-    assert_eq!(prova.com_acoes(), None);
+fn in_list_there_are_no_actions_over_the_row(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    probe.change(|mosaic, cx| mosaic.set_view(ViewMode::List, cx));
+    probe.hover_item(2);
+    assert_eq!(probe.with_actions(), None);
 }
 
 #[gpui::test]
-fn o_leitor_de_tela_diz_o_selo_e_a_tela_parada_nao_pede_quadros(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 3);
-    prova.passar_em(1);
-    let arvore = arvore(prova.cx);
-    assert_eq!(arvore.no("ListBoxOption", "Item 2").descricao(), "0:12");
-    assert_eq!(arvore.no("ListBoxOption", "Item 1").descricao(), "");
-    assert_eq!(quadros_pedidos(prova.cx), 0);
+fn screen_reader_says_the_badge_and_an_idle_screen_requests_no_frames(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 3);
+    probe.hover_item(1);
+    let tree = tree(probe.cx);
+    assert_eq!(tree.node("ListBoxOption", "Item 2").description(), "0:12");
+    assert_eq!(tree.node("ListBoxOption", "Item 1").description(), "");
+    assert_eq!(requested_frames(probe.cx), 0);
 }
 
 #[gpui::test]
-fn trocar_a_lista_com_a_acao_apertada_nao_age_em_outro_item(cx: &mut TestAppContext) {
-    for trocar in TROCAS {
-        let mut prova = provar(cx, 300);
-        prova.passar_em(2);
-        let estrela = na_estrela(prova.foto(2));
-        prova.passar_no_ponto(estrela);
-        let sem_teclas = Modifiers::default();
-        prova
+fn replacing_the_list_with_the_action_pressed_does_not_act_on_another_item(
+    cx: &mut TestAppContext,
+) {
+    for replace in CHANGES {
+        let mut probe = start_probe(cx, 300);
+        probe.hover_item(2);
+        let star = on_star(probe.photo(2));
+        probe.hover_at(star);
+        let no_modifiers = Modifiers::default();
+        probe
             .cx
-            .simulate_mouse_down(estrela, MouseButton::Left, sem_teclas);
-        trocar(&mut prova);
-        prova.cx.run_until_parked();
-        prova
+            .simulate_mouse_down(star, MouseButton::Left, no_modifiers);
+        replace(&mut probe);
+        probe.cx.run_until_parked();
+        probe
             .cx
-            .simulate_mouse_up(estrela, MouseButton::Left, sem_teclas);
-        assert_eq!(prova.fatos.fatos(), Vec::<String>::new());
-        clicar_em(prova.cx, estrela, 1);
-        assert_eq!(prova.fatos.fatos(), ["favorito 2"]);
+            .simulate_mouse_up(star, MouseButton::Left, no_modifiers);
+        assert_eq!(probe.events.events(), Vec::<String>::new());
+        click_at(probe.cx, star, 1);
+        assert_eq!(probe.events.events(), ["favorito 2"]);
     }
 }
 
 #[gpui::test]
-fn soltar_antes_de_a_lista_nova_aparecer_nao_age_no_item_da_antiga(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    prova.passar_em(2);
-    let position = na_estrela(prova.foto(2));
-    prova.passar_no_ponto(position);
-    prova
+fn releasing_before_the_new_list_shows_does_not_act_on_the_old_ones_item(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    probe.hover_item(2);
+    let position = on_star(probe.photo(2));
+    probe.hover_at(position);
+    probe
         .cx
         .simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
-    prova.cx.update(|janela, cx| {
-        prova.mosaico.update(cx, |mosaico, cx| {
-            mosaico.trocar_acervo(Arc::new(ComSelo(301)), janela, cx);
+    probe.cx.update(|window, cx| {
+        probe.mosaic.update(cx, |mosaic, cx| {
+            mosaic.set_source(Arc::new(BadgedTiles(301)), window, cx);
         });
-        let soltou = MouseUpEvent {
+        let mouse_up = MouseUpEvent {
             position,
             button: MouseButton::Left,
             click_count: 1,
             ..MouseUpEvent::default()
         };
-        janela.dispatch_event(soltou.to_platform_input(), cx);
+        window.dispatch_event(mouse_up.to_platform_input(), cx);
     });
-    assert_eq!(prova.fatos.fatos(), Vec::<String>::new());
+    assert_eq!(probe.events.events(), Vec::<String>::new());
 }
 
 #[gpui::test]
-fn fechar_o_menu_da_acao_devolve_o_teclado_ao_botao(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    teclar(prova.cx, "right right tab tab enter");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Tirar da pasta");
-    assert_eq!(prova.com_acoes().as_deref(), Some("Item 2"));
-    teclar(prova.cx, "escape");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Mais ações");
-    teclar(prova.cx, "enter enter");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Apagar");
-    teclar(prova.cx, "escape");
-    assert_eq!(arvore(prova.cx).nome_em_foco(), "Mais ações");
-    teclar(prova.cx, "shift-tab shift-tab right");
-    assert_eq!(prova.escolhidos(), [2]);
+fn closing_the_action_menu_returns_the_keyboard_to_the_button(cx: &mut TestAppContext) {
+    let mut probe = start_probe(cx, 300);
+    press_key(probe.cx, "right right tab tab enter");
+    assert_eq!(tree(probe.cx).focused_name(), "Tirar da pasta");
+    assert_eq!(probe.with_actions().as_deref(), Some("Item 2"));
+    press_key(probe.cx, "escape");
+    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    press_key(probe.cx, "enter enter");
+    assert_eq!(tree(probe.cx).focused_name(), "Apagar");
+    press_key(probe.cx, "escape");
+    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    press_key(probe.cx, "shift-tab shift-tab right");
+    assert_eq!(probe.selected(), [2]);
 }
 
 #[gpui::test]
-fn se_o_item_sai_com_o_menu_aberto_o_teclado_volta_ao_mosaico(cx: &mut TestAppContext) {
-    let mut prova = provar(cx, 300);
-    teclar(prova.cx, "right right tab tab enter");
-    prova.mudar(|mosaico, cx| {
-        mosaico.excluir(&Selecao::so(1), Arc::new(ComSelo(299)), cx);
+fn if_the_item_leaves_with_the_menu_open_the_keyboard_returns_to_the_mosaic(
+    cx: &mut TestAppContext,
+) {
+    let mut probe = start_probe(cx, 300);
+    press_key(probe.cx, "right right tab tab enter");
+    probe.change(|mosaic, cx| {
+        mosaic.remove(&Selection::only(1), Arc::new(BadgedTiles(299)), cx);
     });
-    teclar(prova.cx, "escape right");
-    assert_eq!(prova.escolhidos().len(), 1);
+    press_key(probe.cx, "escape right");
+    assert_eq!(probe.selected().len(), 1);
 }
 
 #[gpui::test]
-fn o_mouse_so_pede_desenho_quando_as_acoes_mudam_de_item(cx: &mut TestAppContext) {
-    for vista in [Vista::Mosaico, Vista::Lista] {
-        let mut prova = provar(cx, 300);
-        prova.mudar(|mosaico, cx| mosaico.trocar_vista(vista, cx));
-        prova.passar_em(2);
-        let (antes, meio) = (prova.avisos.get(), prova.foto(2).center());
-        for passo in 0..10 {
-            prova.passar_no_ponto(meio + point(px(passo as f32), px(0.0)));
+fn mouse_requests_a_redraw_only_when_the_actions_move_to_another_item(cx: &mut TestAppContext) {
+    for view in [ViewMode::Mosaic, ViewMode::List] {
+        let mut probe = start_probe(cx, 300);
+        probe.change(|mosaic, cx| mosaic.set_view(view, cx));
+        probe.hover_item(2);
+        let (before, middle) = (probe.notices.get(), probe.photo(2).center());
+        for step in 0..10 {
+            probe.hover_at(middle + point(px(step as f32), px(0.0)));
         }
-        assert_eq!(prova.avisos.get(), antes, "{vista:?}");
+        assert_eq!(probe.notices.get(), before, "{view:?}");
     }
 }
 
 #[gpui::test]
-fn o_segundo_clique_nao_age_no_item_que_tomou_o_lugar_do_primeiro(cx: &mut TestAppContext) {
-    for trocar in TROCAS {
-        let mut prova = provar(cx, 300);
-        prova.passar_em(2);
-        let foto = prova.foto(2);
-        so_o_clique(prova.cx, na_estrela(foto), 1);
-        trocar(&mut prova);
-        prova.cx.run_until_parked();
-        so_o_clique(prova.cx, na_estrela(foto), 2);
-        so_o_clique(prova.cx, foto.center(), 2);
-        assert_eq!(prova.fatos.fatos(), ["favorito 2"]);
-        clicar_em(prova.cx, na_estrela(foto), 2);
-        assert_eq!(prova.fatos.fatos().len(), 3);
-        clicar_em(prova.cx, foto.center(), 2);
-        assert_eq!(prova.fatos.fatos()[3], "abriu 2");
+fn second_click_does_not_act_on_the_item_that_took_the_first_ones_place(cx: &mut TestAppContext) {
+    for replace in CHANGES {
+        let mut probe = start_probe(cx, 300);
+        probe.hover_item(2);
+        let photo = probe.photo(2);
+        click_once(probe.cx, on_star(photo), 1);
+        replace(&mut probe);
+        probe.cx.run_until_parked();
+        click_once(probe.cx, on_star(photo), 2);
+        click_once(probe.cx, photo.center(), 2);
+        assert_eq!(probe.events.events(), ["favorito 2"]);
+        click_at(probe.cx, on_star(photo), 2);
+        assert_eq!(probe.events.events().len(), 3);
+        click_at(probe.cx, photo.center(), 2);
+        assert_eq!(probe.events.events()[3], "abriu 2");
     }
 }
 
 #[gpui::test]
-fn enter_repetido_na_acao_age_uma_vez_so(cx: &mut TestAppContext) {
-    for trocar in TROCAS {
-        let mut prova = provar(cx, 300);
-        teclar(prova.cx, "right right tab enter");
-        trocar(&mut prova);
-        teclar(prova.cx, "enter enter");
-        let fatos = prova.fatos.fatos();
-        let da_acao = fatos.iter().filter(|fato| fato.starts_with("favorito"));
-        assert_eq!(da_acao.collect::<Vec<_>>(), ["favorito 1"]);
+fn a_repeated_enter_on_the_action_acts_only_once(cx: &mut TestAppContext) {
+    for replace in CHANGES {
+        let mut probe = start_probe(cx, 300);
+        press_key(probe.cx, "right right tab enter");
+        replace(&mut probe);
+        press_key(probe.cx, "enter enter");
+        let events = probe.events.events();
+        let from_action = events.iter().filter(|event| event.starts_with("favorito"));
+        assert_eq!(from_action.collect::<Vec<_>>(), ["favorito 1"]);
     }
 }

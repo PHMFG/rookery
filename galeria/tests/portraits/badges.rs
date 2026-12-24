@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rookery_ui::{Acervo, ColunaDaLista, Quadro};
+use rookery_ui::{ListColumn, Tile, TileSource};
 
 use crate::motions::photos::Aves;
 
@@ -60,12 +60,12 @@ const FICHAS: [Ficha; 6] = [
     },
 ];
 
-pub(crate) fn colunas() -> [ColunaDaLista; 4] {
+pub(crate) fn colunas() -> [ListColumn; 4] {
     [
-        ColunaDaLista::nova("Formato", 56.0),
-        ColunaDaLista::nova("Medidas", 88.0).numero(),
-        ColunaDaLista::nova("Tamanho", 64.0).numero(),
-        ColunaDaLista::nova("Mudou em", 88.0),
+        ListColumn::new("Formato", 56.0),
+        ListColumn::new("Medidas", 88.0).number(),
+        ListColumn::new("Tamanho", 64.0).number(),
+        ListColumn::new("Mudou em", 88.0),
     ]
 }
 
@@ -89,41 +89,41 @@ fn selada(indice: usize) -> Option<Selada> {
     }
 }
 
-impl Acervo for ComSelos {
+impl TileSource for ComSelos {
     fn total(&self) -> usize {
         self.aves.total()
     }
 
-    fn quadro(&self, indice: usize) -> Quadro {
-        self.aves.quadro(indice)
+    fn tile(&self, indice: usize) -> Tile {
+        self.aves.tile(indice)
     }
 
-    fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        self.aves.miniatura(indice)
+    fn thumbnail(&self, indice: usize) -> Option<Vec<u8>> {
+        self.aves.thumbnail(indice)
     }
 
-    fn nome(&self, indice: usize) -> String {
+    fn name(&self, indice: usize) -> String {
         selada(indice).map_or_else(
-            || self.aves.nome(indice),
+            || self.aves.name(indice),
             |selada| selada.arquivo.to_owned(),
         )
     }
 
-    fn formato(&self, indice: usize) -> String {
+    fn format(&self, indice: usize) -> String {
         selada(indice).map_or_else(
-            || self.aves.formato(indice),
+            || self.aves.format(indice),
             |selada| selada.formato.to_owned(),
         )
     }
 
-    fn selo(&self, indice: usize) -> Option<String> {
+    fn badge(&self, indice: usize) -> Option<String> {
         Some(selada(indice)?.selo.to_owned())
     }
 
-    fn dado(&self, indice: usize, coluna: usize) -> String {
+    fn data(&self, indice: usize, coluna: usize) -> String {
         let ficha = &FICHAS[indice % FICHAS.len()];
         match coluna {
-            0 => self.formato(indice),
+            0 => self.format(indice),
             1 => ficha.medidas.to_owned(),
             2 => ficha.tamanho.to_owned(),
             _ => ficha.mudou.to_owned(),

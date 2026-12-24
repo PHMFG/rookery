@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div, px};
 use rookery_tokens::{radius, space};
 use rookery_ui::{
-    Abas, ComTema, Estado, Icone, ItemDeNavegacao, NivelDaBarra, TituloDeGrupo, Trilha, tinta,
+    Breadcrumbs, GroupTitle, Icon, NavItem, SidebarLevel, State, Tabs, ThemeExt, to_hsla,
 };
 
 use super::{com_largura, grupo, linha};
@@ -12,29 +12,24 @@ pub(super) struct Navegacao {
     item: usize,
 }
 
-const ITENS: [(&str, Icone, &str, NivelDaBarra); 4] = [
-    (
-        "Biblioteca",
-        Icone::Biblioteca,
-        "12.480",
-        NivelDaBarra::Primeiro,
-    ),
-    ("Entrada", Icone::Entrada, "8", NivelDaBarra::Primeiro),
-    ("Viagens", Icone::Pasta, "312", NivelDaBarra::Primeiro),
-    ("Pantanal", Icone::Pasta, "96", NivelDaBarra::Segundo),
+const ITENS: [(&str, Icon, &str, SidebarLevel); 4] = [
+    ("Biblioteca", Icon::Library, "12.480", SidebarLevel::First),
+    ("Entrada", Icon::Inbox, "8", SidebarLevel::First),
+    ("Viagens", Icon::Folder, "312", SidebarLevel::First),
+    ("Pantanal", Icon::Folder, "96", SidebarLevel::Second),
 ];
 
 impl Navegacao {
     fn barra(&self, cx: &mut Context<Self>) -> AnyElement {
-        let itens: Vec<ItemDeNavegacao> = ITENS
+        let itens: Vec<NavItem> = ITENS
             .into_iter()
             .enumerate()
             .map(|(indice, (nome, icone, contagem, nivel))| {
-                ItemDeNavegacao::novo(("item", indice), icone, nome)
-                    .contagem(contagem)
-                    .nivel(nivel)
-                    .estado(Estado::from(self.item == indice))
-                    .ao_clicar(cx.listener(move |navegacao, _, _, cx| {
+                NavItem::new(("item", indice), icone, nome)
+                    .count(contagem)
+                    .level(nivel)
+                    .state(State::from(self.item == indice))
+                    .on_click(cx.listener(move |navegacao, _, _, cx| {
                         navegacao.item = indice;
                         cx.notify();
                     }))
@@ -43,21 +38,21 @@ impl Navegacao {
         let chassi = div()
             .p(px(space::S8))
             .rounded(px(radius::PANEL))
-            .bg(tinta(cx.tema().chrome.background))
+            .bg(to_hsla(cx.theme().chrome.background))
             .flex()
             .flex_col()
             .gap(px(space::S2))
-            .child(TituloDeGrupo::novo("Pastas").onde(rookery_ui::Onde::Chassi))
+            .child(GroupTitle::new("Pastas").on(rookery_ui::Host::Chrome))
             .children(itens);
         com_largura(chassi)
     }
 
     fn abas(&self, cx: &mut Context<Self>) -> AnyElement {
-        Abas::novas("abas", "Partes do item", self.aba)
-            .aba("Geral")
-            .aba("Notas")
-            .aba("Histórico")
-            .ao_escolher(cx.processor(|navegacao, nova, _, cx| {
+        Tabs::new("abas", "Partes do item", self.aba)
+            .tab("Geral")
+            .tab("Notas")
+            .tab("Histórico")
+            .on_choose(cx.processor(|navegacao, nova, _, cx| {
                 navegacao.aba = nova;
                 cx.notify();
             }))
@@ -67,13 +62,13 @@ impl Navegacao {
 
 fn trilhas() -> Vec<AnyElement> {
     vec![
-        Trilha::nova("curta", "Pantanal")
-            .anterior("Viagens", |_, _| {})
+        Breadcrumbs::new("curta", "Pantanal")
+            .ancestor("Viagens", |_, _| {})
             .into_any_element(),
-        Trilha::nova("longa", "Aves")
-            .anterior("Biblioteca", |_, _| {})
-            .anterior("Viagens", |_, _| {})
-            .anterior("Pantanal", |_, _| {})
+        Breadcrumbs::new("longa", "Aves")
+            .ancestor("Biblioteca", |_, _| {})
+            .ancestor("Viagens", |_, _| {})
+            .ancestor("Pantanal", |_, _| {})
             .into_any_element(),
     ]
 }

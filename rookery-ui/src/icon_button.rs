@@ -5,165 +5,165 @@ use gpui::{
 };
 use rookery_tokens::{Color, height, radius};
 
-use crate::appearance::ComTema;
-use crate::button::AoClicar;
-use crate::control::{Estado, Onde, Peca, Uso, parte};
-use crate::icon::Icone;
-use crate::motion::background::Tons;
-use crate::sparkle::Brilho;
-use crate::tooltip::Dica;
+use crate::appearance::ThemeExt;
+use crate::button::OnClick;
+use crate::control::{Availability, ControlParts, Host, State, part};
+use crate::icon::Icon;
+use crate::motion::background::Tones;
+use crate::sparkle::Sparkle;
+use crate::tooltip::Tooltip;
 
 #[derive(IntoElement)]
-pub struct BotaoDeIcone {
+pub struct IconButton {
     id: ElementId,
-    icone: Icone,
-    dica: Dica,
-    nome: SharedString,
-    onde: Onde,
-    estado: Option<Estado>,
-    ao_ativar: AoAtivar,
-    uso: Uso,
-    ao_clicar: Option<AoClicar>,
+    icon: Icon,
+    tooltip: Tooltip,
+    name: SharedString,
+    on: Host,
+    state: Option<State>,
+    on_activate: OnActivate,
+    availability: Availability,
+    on_click: Option<OnClick>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AoAtivar {
-    Trocar,
-    Brilhar,
+enum OnActivate {
+    Swap,
+    Sparkle,
 }
 
-struct Cores {
-    icone: Color,
+struct Colors {
+    icon: Color,
     hover: Color,
-    ativo: Color,
-    icone_ativo: Color,
+    active: Color,
+    active_icon: Color,
 }
 
-impl BotaoDeIcone {
-    pub fn novo(id: impl Into<ElementId>, icone: Icone, nome: impl Into<SharedString>) -> Self {
-        let nome = nome.into();
+impl IconButton {
+    pub fn new(id: impl Into<ElementId>, icon: Icon, name: impl Into<SharedString>) -> Self {
+        let name = name.into();
         Self {
             id: id.into(),
-            icone,
-            dica: Dica::nova(nome.clone()),
-            nome,
-            onde: Onde::Painel,
-            estado: None,
-            ao_ativar: AoAtivar::Trocar,
-            uso: Uso::Livre,
-            ao_clicar: None,
+            icon,
+            tooltip: Tooltip::new(name.clone()),
+            name,
+            on: Host::Panel,
+            state: None,
+            on_activate: OnActivate::Swap,
+            availability: Availability::Enabled,
+            on_click: None,
         }
     }
 
-    pub fn onde(mut self, onde: Onde) -> Self {
-        self.onde = onde;
+    pub fn on(mut self, on: Host) -> Self {
+        self.on = on;
         self
     }
 
-    pub fn atalho(mut self, atalho: impl Into<SharedString>) -> Self {
-        self.dica = self.dica.atalho(atalho);
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.tooltip = self.tooltip.shortcut(shortcut);
         self
     }
 
-    pub fn estado(mut self, estado: Estado) -> Self {
-        self.estado = Some(estado);
+    pub fn state(mut self, state: State) -> Self {
+        self.state = Some(state);
         self
     }
 
-    pub fn brilhar(mut self) -> Self {
-        self.ao_ativar = AoAtivar::Brilhar;
+    pub fn sparkle(mut self) -> Self {
+        self.on_activate = OnActivate::Sparkle;
         self
     }
 
-    pub fn desativado(mut self, motivo: impl Into<SharedString>) -> Self {
-        self.uso = Uso::Desativado(motivo.into());
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.availability = Availability::Disabled(reason.into());
         self
     }
 
-    pub fn ao_clicar(
+    pub fn on_click(
         mut self,
-        acao: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.ao_clicar = Some(Box::new(acao));
+        self.on_click = Some(Box::new(action));
         self
     }
 
-    pub(crate) fn so_se(
+    pub(crate) fn only_if(
         mut self,
-        pode: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
+        can: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
-        self.ao_clicar = self.ao_clicar.take().map(|acao| -> AoClicar {
-            Box::new(move |clique, janela, cx| {
-                if pode(clique, janela, cx) {
-                    acao(clique, janela, cx);
+        self.on_click = self.on_click.take().map(|action| -> OnClick {
+            Box::new(move |click, window, cx| {
+                if can(click, window, cx) {
+                    action(click, window, cx);
                 }
             })
         });
         self
     }
 
-    fn cores(&self, cx: &App) -> Cores {
-        let tema = cx.tema();
-        match self.onde {
-            Onde::Painel => Cores {
-                icone: tema.text.strong,
-                hover: tema.background.control,
-                ativo: tema.soft,
-                icone_ativo: tema.accent_text,
+    fn colors(&self, cx: &App) -> Colors {
+        let theme = cx.theme();
+        match self.on {
+            Host::Panel => Colors {
+                icon: theme.text.strong,
+                hover: theme.background.control,
+                active: theme.soft,
+                active_icon: theme.accent_text,
             },
-            Onde::Chassi => Cores {
-                icone: tema.chrome.text,
-                hover: tema.chrome.hover,
-                ativo: tema.chrome.active,
-                icone_ativo: tema.accent_text,
+            Host::Chrome => Colors {
+                icon: theme.chrome.text,
+                hover: theme.chrome.hover,
+                active: theme.chrome.active,
+                active_icon: theme.accent_text,
             },
-            Onde::Placa => Cores {
-                icone: tema.on_accent,
-                hover: tema.accent_hover,
-                ativo: tema.accent_hover,
-                icone_ativo: tema.on_accent,
+            Host::Plate => Colors {
+                icon: theme.on_accent,
+                hover: theme.accent_hover,
+                active: theme.accent_hover,
+                active_icon: theme.on_accent,
             },
         }
     }
 }
 
-impl RenderOnce for BotaoDeIcone {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cores = self.cores(cx);
-        let livre = self.uso.livre();
-        let ativo = self.estado == Some(Estado::Ativo);
-        let brilho = (self.ao_ativar == AoAtivar::Brilhar).then(|| {
-            let estado = self.estado.unwrap_or_default();
-            Brilho::em(parte(&self.id, "brilho"), estado, janela, cx)
+impl RenderOnce for IconButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let colors = self.colors(cx);
+        let enabled = self.availability.is_enabled();
+        let active = self.state == Some(State::Active);
+        let sparkle = (self.on_activate == OnActivate::Sparkle).then(|| {
+            let state = self.state.unwrap_or_default();
+            Sparkle::at(part(&self.id, "brilho"), state, window, cx)
         });
-        let cheio = brilho.map_or(ativo, |brilho| brilho.cheia);
-        let (icone, cor) = if cheio {
-            (self.icone.cheio(), cores.icone_ativo)
+        let filled = sparkle.map_or(active, |sparkle| sparkle.full);
+        let (icon, color) = if filled {
+            (self.icon.filled(), colors.active_icon)
         } else {
-            (self.icone, cores.icone)
+            (self.icon, colors.icon)
         };
-        let tema = cx.tema();
-        let tons = if ativo {
-            Tons {
-                repouso: Some(cores.ativo),
+        let theme = cx.theme();
+        let tones = if active {
+            Tones {
+                rest: Some(colors.active),
                 hover: None,
-                bicada: Some(cores.hover),
+                peck: Some(colors.hover),
             }
         } else {
-            Tons {
-                repouso: None,
-                hover: Some(cores.hover),
-                bicada: Some(cores.ativo),
+            Tones {
+                rest: None,
+                hover: Some(colors.hover),
+                peck: Some(colors.active),
             }
         };
-        Peca::nova(self.id, Role::Button, self.nome, radius::CONTROL)
-            .onde(self.onde)
-            .tons(tons)
-            .montar(div(), &self.uso, janela, cx)
-            .when_some(self.estado, |peca, estado| {
-                peca.aria_toggled(match estado {
-                    Estado::Ativo => Toggled::True,
-                    Estado::Comum => Toggled::False,
+        ControlParts::new(self.id, Role::Button, self.name, radius::CONTROL)
+            .on(self.on)
+            .tones(tones)
+            .build(div(), &self.availability, window, cx)
+            .when_some(self.state, |element, state| {
+                element.aria_toggled(match state {
+                    State::Active => Toggled::True,
+                    State::Normal => Toggled::False,
                 })
             })
             .flex()
@@ -172,14 +172,15 @@ impl RenderOnce for BotaoDeIcone {
             .justify_center()
             .size(px(height::CONTROL))
             .rounded(px(radius::CONTROL))
-            .child(icone.desenhar(cor))
+            .child(icon.draw(color))
             .children(
-                brilho.and_then(|brilho| brilho.fagulhas(tema.background.inverse, tema.accent)),
+                sparkle.and_then(|sparkle| sparkle.sparks(theme.background.inverse, theme.accent)),
             )
-            .when(livre, |peca| {
-                peca.tooltip_show_delay(Dica::espera(cx))
-                    .tooltip(self.dica.ao_passar())
-                    .when_some(self.ao_clicar, |peca, acao| peca.on_click(acao))
+            .when(enabled, |element| {
+                element
+                    .tooltip_show_delay(Tooltip::delay(cx))
+                    .tooltip(self.tooltip.on_hover())
+                    .when_some(self.on_click, |element, action| element.on_click(action))
             })
     }
 }

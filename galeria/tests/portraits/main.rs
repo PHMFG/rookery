@@ -26,9 +26,9 @@ use gpui::{
 use image::RgbaImage;
 use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
-    Aviso, Avisos, Botao, BotaoDeIcone, Campo, ComMenu, ComTema, Dialogo, Entrada, Estado, Icone,
-    ItemDeMenu, Legenda, Menu, Mosaico, Movimento, Natureza, Selecao, Vista, iniciar, tinta,
-    trocar_movimento,
+    Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
+    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ViewMode, init,
+    set_motion, to_hsla,
 };
 
 use badges::ComSelos;
@@ -58,52 +58,52 @@ impl Render for Fundo {
     fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .bg(tinta(cx.tema().background.panel))
+            .bg(to_hsla(cx.theme().background.panel))
             .child(self.conteudo.clone())
     }
 }
 
 fn com_menu(janela: &mut Window, cx: &mut App) -> AnyView {
-    let entradas: [Entrada; 4] = [
-        ItemDeMenu::novo("Abrir").atalho("↩").into(),
-        ItemDeMenu::novo("Favorito").marcado(Estado::Ativo).into(),
-        Entrada::Divisor,
-        ItemDeMenu::novo("Apagar")
-            .icone(Icone::Lixeira)
-            .natureza(Natureza::Apagar)
+    let entradas: [MenuEntry; 4] = [
+        MenuCommand::new("Abrir").shortcut("↩").into(),
+        MenuCommand::new("Favorito").checked(State::Active).into(),
+        MenuEntry::Divider,
+        MenuCommand::new("Apagar")
+            .icon(Icon::Trash)
+            .intent(Intent::Destructive)
             .into(),
     ];
-    let menu = cx.new(|cx| Menu::novo("Ações", entradas, cx));
-    menu.update(cx, |menu, cx| menu.abrir(janela, cx));
+    let menu = cx.new(|cx| PopupMenu::new("Ações", entradas, cx));
+    menu.update(cx, |menu, cx| menu.open(janela, cx));
     let ancora = cx.new(|_| Ancora { menu: menu.clone() });
     ancora.into()
 }
 
 struct Ancora {
-    menu: Entity<Menu>,
+    menu: Entity<PopupMenu>,
 }
 
 impl Render for Ancora {
     fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .p(px(space::S24))
-            .child(ComMenu::novo(Botao::novo("acoes", "Ações"), &self.menu))
+            .child(MenuAnchor::new(Button::new("acoes", "Ações"), &self.menu))
     }
 }
 
 fn com_dialogo(janela: &mut Window, cx: &mut App) -> AnyView {
-    let nome = cx.new(|cx| Campo::novo("Nome da pasta", cx).com_texto("Pantanal", cx));
+    let nome = cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Pantanal", cx));
     let primeiro = nome.focus_handle(cx);
     let dialogo = cx.new(|cx| {
-        Dialogo::novo(
+        Dialog::new(
             "Criar uma pasta?",
             "Ela aparece na barra lateral.",
             "Criar",
             cx,
         )
-        .conteudo(nome, Some(primeiro))
+        .content(nome, Some(primeiro))
     });
-    dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
+    dialogo.update(cx, |dialogo, cx| dialogo.open(janela, cx));
     dialogo.into()
 }
 
@@ -128,12 +128,12 @@ impl Render for Coluna {
     }
 }
 
-fn com_aves(janela: &mut Window, cx: &mut App, vista: Vista) -> AnyView {
+fn com_aves(janela: &mut Window, cx: &mut App, vista: ViewMode) -> AnyView {
     let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaico::novo(Aves::novas(0..18), cx);
-        mosaico.mostrar_legendas(Legenda::Visivel, cx);
-        mosaico.trocar_vista(vista, cx);
-        mosaico.trocar_selecao(Selecao::da_faixa(1..3), cx);
+        let mut mosaico = Mosaic::new(Aves::novas(0..18), cx);
+        mosaico.show_captions(Captions::Visible, cx);
+        mosaico.set_view(vista, cx);
+        mosaico.set_selection(Selection::from_range(1..3), cx);
         mosaico
     });
     mosaico.focus_handle(cx).focus(janela, cx);
@@ -142,14 +142,14 @@ fn com_aves(janela: &mut Window, cx: &mut App, vista: Vista) -> AnyView {
 
 fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
     let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaico::novo(ComSelos::novas(18), cx).com_acoes(|_, _| {
+        let mut mosaico = Mosaic::new(ComSelos::novas(18), cx).with_actions(|_, _| {
             vec![
-                BotaoDeIcone::novo("favorito", Icone::Estrela, "Favorito"),
-                BotaoDeIcone::novo("mais", Icone::Opcoes, "Mais ações"),
+                IconButton::new("favorito", Icon::Star, "Favorito"),
+                IconButton::new("mais", Icon::Options, "Mais ações"),
             ]
         });
-        mosaico.mostrar_legendas(Legenda::Visivel, cx);
-        mosaico.trocar_selecao(Selecao::so(1), cx);
+        mosaico.show_captions(Captions::Visible, cx);
+        mosaico.set_selection(Selection::only(1), cx);
         mosaico
     });
     mosaico.focus_handle(cx).focus(janela, cx);
@@ -158,10 +158,10 @@ fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
 
 fn com_colunas(janela: &mut Window, cx: &mut App) -> AnyView {
     let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaico::novo(ComSelos::novas(18), cx);
-        mosaico.mostrar_colunas(badges::colunas(), cx);
-        mosaico.trocar_vista(Vista::Lista, cx);
-        mosaico.trocar_selecao(Selecao::da_faixa(1..3), cx);
+        let mut mosaico = Mosaic::new(ComSelos::novas(18), cx);
+        mosaico.show_columns(badges::colunas(), cx);
+        mosaico.set_view(ViewMode::List, cx);
+        mosaico.set_selection(Selection::from_range(1..3), cx);
         mosaico
     });
     mosaico.focus_handle(cx).focus(janela, cx);
@@ -169,10 +169,10 @@ fn com_colunas(janela: &mut Window, cx: &mut App) -> AnyView {
 }
 
 fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
-    let avisos = cx.new(Avisos::novos);
+    let avisos = cx.new(Notices::new);
     avisos.update(cx, |avisos, cx| {
-        let aviso = Aviso::andamento("Importando 120 de 300.", 0.4).oferecer("Parar", |_, _| {});
-        avisos.mostrar(aviso, janela, cx);
+        let aviso = Notice::progress("Importando 120 de 300.", 0.4).offer("Parar", |_, _| {});
+        avisos.show(aviso, janela, cx);
     });
     avisos.into()
 }
@@ -238,8 +238,8 @@ fn fotografar_depois(
         .into_iter()
         .map(|(modo, sufixo)| {
             cx.update(|cx| {
-                iniciar(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
-                trocar_movimento(cx, Movimento::Reduzido);
+                init(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
+                set_motion(cx, Motion::Reduced);
             });
             let janela = cx
                 .open_window(size(px(largura), px(altura)), |janela, cx| {
@@ -288,7 +288,7 @@ fn main() {
     retratar(&pasta, "dialogo", (640.0, 320.0), com_dialogo);
     retratar(&pasta, "aviso", (640.0, 120.0), com_aviso);
     retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Mosaico)
+        com_aves(janela, cx, ViewMode::Mosaic)
     });
     for (imagem, sufixo) in fotografar_depois((320.0, 320.0), &ESCREVER_SA, com_sugestoes) {
         imagem
@@ -301,10 +301,10 @@ fn main() {
             .expect("a pasta temporária aceita escrita");
     }
     retratar(&pasta, "grade", (640.0, 480.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Grade)
+        com_aves(janela, cx, ViewMode::Grid)
     });
     retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
-        com_aves(janela, cx, Vista::Lista)
+        com_aves(janela, cx, ViewMode::List)
     });
     retratar(&pasta, "colunas", (640.0, 320.0), com_colunas);
     retratar(&pasta, "colunas-estreita", (400.0, 320.0), com_colunas);

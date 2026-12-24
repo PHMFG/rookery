@@ -7,96 +7,97 @@ use gpui::{
 };
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Recorte {
-    partes: Option<Rc<[Bounds<Pixels>]>>,
+pub(crate) struct Clip {
+    parts: Option<Rc<[Bounds<Pixels>]>>,
 }
 
-impl Recorte {
-    pub fn inteiro() -> Self {
+impl Clip {
+    pub fn whole() -> Self {
         Self::default()
     }
 
-    pub fn em_partes(partes: impl IntoIterator<Item = Bounds<Pixels>>) -> Self {
+    pub fn from_parts(parts: impl IntoIterator<Item = Bounds<Pixels>>) -> Self {
         Self {
-            partes: Some(partes.into_iter().collect()),
+            parts: Some(parts.into_iter().collect()),
         }
     }
 
-    pub fn pintar(
+    pub fn paint(
         &self,
         area: Bounds<Pixels>,
-        janela: &mut Window,
-        mut pintar: impl FnMut(&mut Window),
+        window: &mut Window,
+        mut paint: impl FnMut(&mut Window),
     ) {
-        let Some(partes) = &self.partes else {
-            return pintar(janela);
+        let Some(parts) = &self.parts else {
+            return paint(window);
         };
-        for bounds in partes.iter().filter(|parte| parte.intersects(&area)) {
-            let mascara = ContentMask { bounds: *bounds };
-            janela.with_content_mask(Some(mascara), &mut pintar);
+        for bounds in parts.iter().filter(|part| part.intersects(&area)) {
+            let mask = ContentMask { bounds: *bounds };
+            window.with_content_mask(Some(mask), &mut paint);
         }
     }
 
-    pub fn em<P: IntoElement>(&self, peca: P) -> Recortado<P::Element> {
-        Recortado {
-            peca: peca.into_element(),
-            recorte: self.clone(),
+    pub fn at<P: IntoElement>(&self, element: P) -> Clipped<P::Element> {
+        Clipped {
+            element: element.into_element(),
+            clip: self.clone(),
         }
     }
 }
 
-pub(crate) struct Recortado<E: Element> {
-    peca: E,
-    recorte: Recorte,
+pub(crate) struct Clipped<E: Element> {
+    element: E,
+    clip: Clip,
 }
 
-impl<E: Element> Element for Recortado<E> {
+impl<E: Element> Element for Clipped<E> {
     type RequestLayoutState = E::RequestLayoutState;
     type PrepaintState = E::PrepaintState;
 
     fn id(&self) -> Option<ElementId> {
-        self.peca.id()
+        self.element.id()
     }
 
     fn source_location(&self) -> Option<&'static Location<'static>> {
-        self.peca.source_location()
+        self.element.source_location()
     }
 
     fn request_layout(
         &mut self,
         id: Option<&GlobalElementId>,
-        inspetor: Option<&InspectorElementId>,
-        janela: &mut Window,
+        inspector: Option<&InspectorElementId>,
+        window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        self.peca.request_layout(id, inspetor, janela, cx)
+        self.element.request_layout(id, inspector, window, cx)
     }
 
     fn prepaint(
         &mut self,
         id: Option<&GlobalElementId>,
-        inspetor: Option<&InspectorElementId>,
+        inspector: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
-        pedido: &mut Self::RequestLayoutState,
-        janela: &mut Window,
+        request: &mut Self::RequestLayoutState,
+        window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        self.peca.prepaint(id, inspetor, area, pedido, janela, cx)
+        self.element
+            .prepaint(id, inspector, area, request, window, cx)
     }
 
     fn paint(
         &mut self,
         id: Option<&GlobalElementId>,
-        inspetor: Option<&InspectorElementId>,
+        inspector: Option<&InspectorElementId>,
         area: Bounds<Pixels>,
-        pedido: &mut Self::RequestLayoutState,
-        preparo: &mut Self::PrepaintState,
-        janela: &mut Window,
+        request: &mut Self::RequestLayoutState,
+        preload: &mut Self::PrepaintState,
+        window: &mut Window,
         cx: &mut App,
     ) {
-        let peca = &mut self.peca;
-        self.recorte.pintar(area, janela, |janela| {
-            peca.paint(id, inspetor, area, pedido, preparo, janela, cx);
+        let element = &mut self.element;
+        self.clip.paint(area, window, |window| {
+            element.paint(id, inspector, area, request, preload, window, cx);
         });
     }
 }

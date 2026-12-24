@@ -6,166 +6,170 @@ use gpui::{
 };
 use rookery_tokens::{Color, cell, curve, duration, text};
 
-use crate::appearance::{ComTema, Revoada, com_estilo, glifo, revoada, tinta};
-use crate::glyph::Glifo;
-use crate::motion::clock::{agora, na_batida, no_proximo_quadro};
-use crate::motion::curve::andado;
-use crate::motion::painting::pintar_celula;
-use crate::motion::playback::fracao;
-use crate::stage::marcar_glifo;
+use crate::appearance::{GlyphFlight, ThemeExt, glyph, glyph_flight, to_hsla, with_style};
+use crate::glyph::Glyph;
+use crate::motion::clock::{now, on_beat, on_next_frame};
+use crate::motion::curve::progress;
+use crate::motion::painting::paint_cell;
+use crate::motion::playback::fraction;
+use crate::stage::mark_glyph;
 
-const LADO: f32 = 5.0;
-const ALTURA_DO_VOO: f32 = 1.4;
+const SIDE: f32 = 5.0;
+const FLIGHT_HEIGHT: f32 = 1.4;
 
-fn lugar_no_ar(de: (usize, usize), para: (usize, usize), andado: f32) -> (f32, f32) {
-    let meio = (LADO - 1.0) / 2.0;
-    let entre = |de: usize, para: usize| de as f32 + (para as f32 - de as f32) * andado - meio;
-    let (x, y) = (entre(de.0, para.0), entre(de.1, para.1));
-    let (seno, cosseno) = (TAU * andado).sin_cos();
-    let abertura = 1.0 + ALTURA_DO_VOO * (PI * andado).sin();
+fn position_in_the_air(from: (usize, usize), to: (usize, usize), progress: f32) -> (f32, f32) {
+    let middle = (SIDE - 1.0) / 2.0;
+    let between =
+        |from: usize, to: usize| from as f32 + (to as f32 - from as f32) * progress - middle;
+    let (x, y) = (between(from.0, to.0), between(from.1, to.1));
+    let (sine, cosine) = (TAU * progress).sin_cos();
+    let opening = 1.0 + FLIGHT_HEIGHT * (PI * progress).sin();
     (
-        meio + (x * cosseno - y * seno) * abertura,
-        meio + (x * seno + y * cosseno) * abertura,
+        middle + (x * cosine - y * sine) * opening,
+        middle + (x * sine + y * cosine) * opening,
     )
 }
 
-fn celulas_no_ar(antes: Glifo, depois: Glifo, andado: f32) -> Vec<(f32, f32)> {
-    let (de, para): (Vec<_>, Vec<_>) = (antes.cheias().collect(), depois.cheias().collect());
-    if de.is_empty() || para.is_empty() {
+fn cells_in_flight(before: Glyph, after: Glyph, progress: f32) -> Vec<(f32, f32)> {
+    let (from, to): (Vec<_>, Vec<_>) = (before.filled().collect(), after.filled().collect());
+    if from.is_empty() || to.is_empty() {
         return Vec::new();
     }
-    (0..de.len().max(para.len()))
-        .map(|numero| lugar_no_ar(de[numero % de.len()], para[numero % para.len()], andado))
+    (0..from.len().max(to.len()))
+        .map(|number| {
+            position_in_the_air(from[number % from.len()], to[number % to.len()], progress)
+        })
         .collect()
 }
 
 #[derive(IntoElement)]
-pub(crate) struct GlifoDaPlaca {
-    cor: Color,
+pub(crate) struct PlateGlyph {
+    color: Color,
 }
 
-impl GlifoDaPlaca {
-    pub fn novo(cor: Color) -> Self {
-        Self { cor }
+impl PlateGlyph {
+    pub fn new(color: Color) -> Self {
+        Self { color }
     }
 }
 
-impl RenderOnce for GlifoDaPlaca {
-    fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let cor = self.cor;
+impl RenderOnce for PlateGlyph {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let color = self.color;
         canvas(
-            |area, janela, cx| marcar_glifo(area.center(), janela, cx),
-            move |area, (), janela, cx| {
-                let Some(revoada) = revoada(cx) else {
-                    return glifo(cx).pintar(area, cor, janela);
+            |area, window, cx| mark_glyph(area.center(), window, cx),
+            move |area, (), window, cx| {
+                let Some(glyph_flight) = glyph_flight(cx) else {
+                    return glyph(cx).paint(area, color, window);
                 };
-                let andado = revoada.marcha.andado(curve::S, agora(cx));
-                let passo = |celulas: f32| px(celulas.round() * cell::MOTION);
-                for (x, y) in celulas_no_ar(revoada.glifo_antes, glifo(cx), andado) {
-                    pintar_celula(area.origin + point(passo(x), passo(y)), cor, janela);
+                let progress = glyph_flight.timeline.progress(curve::S, now(cx));
+                let step = |cells: f32| px(cells.round() * cell::MOTION);
+                for (x, y) in cells_in_flight(glyph_flight.glyph_before, glyph(cx), progress) {
+                    paint_cell(area.origin + point(step(x), step(y)), color, window);
                 }
-                na_batida(revoada.marcha.proxima(agora(cx)), janela, cx);
+                on_beat(glyph_flight.timeline.next_tick(now(cx)), window, cx);
             },
         )
         .flex_none()
-        .size(px(cell::MOTION * LADO))
+        .size(px(cell::MOTION * SIDE))
     }
 }
 
-struct Nomes {
-    atual: SharedString,
-    antes: Option<SharedString>,
+struct Names {
+    current: SharedString,
+    before: Option<SharedString>,
 }
 
-fn opacidade_do_nome(revoada: &Revoada, cx: &App) -> (bool, f32) {
-    let passou = agora(cx).saturating_duration_since(revoada.marcha.fim() - duration::CROSSING);
-    let saindo = 1.0 - andado(curve::EASE_OUT, fracao(passou, duration::TEXT));
-    if saindo > 0.0 {
-        return (true, saindo);
+fn name_opacity(glyph_flight: &GlyphFlight, cx: &App) -> (bool, f32) {
+    let elapsed =
+        now(cx).saturating_duration_since(glyph_flight.timeline.end() - duration::CROSSING);
+    let leaving = 1.0 - progress(curve::EASE_OUT, fraction(elapsed, duration::TEXT));
+    if leaving > 0.0 {
+        return (true, leaving);
     }
-    let espera = duration::CROSSING.saturating_sub(duration::TEXT);
-    let entrando = fracao(passou.saturating_sub(espera), duration::TEXT);
-    (false, andado(curve::EASE_OUT, entrando))
+    let wait = duration::CROSSING.saturating_sub(duration::TEXT);
+    let entering = fraction(elapsed.saturating_sub(wait), duration::TEXT);
+    (false, progress(curve::EASE_OUT, entering))
 }
 
 #[derive(IntoElement)]
-pub(crate) struct NomeDaPlaca {
+pub(crate) struct PlateName {
     id: ElementId,
-    nome: SharedString,
+    name: SharedString,
 }
 
-impl NomeDaPlaca {
-    pub fn novo(id: ElementId, nome: SharedString) -> Self {
-        Self { id, nome }
+impl PlateName {
+    pub fn new(id: ElementId, name: SharedString) -> Self {
+        Self { id, name }
     }
 }
 
-impl RenderOnce for NomeDaPlaca {
-    fn render(self, janela: &mut Window, cx: &mut App) -> impl IntoElement {
-        let nome = self.nome;
-        let nomes = janela.use_keyed_state(self.id, cx, |_, _| Nomes {
-            atual: nome.clone(),
-            antes: None,
+impl RenderOnce for PlateName {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let name = self.name;
+        let names = window.use_keyed_state(self.id, cx, |_, _| Names {
+            current: name.clone(),
+            before: None,
         });
-        let antes = nomes.update(cx, |nomes, _| {
-            if nomes.atual != nome {
-                nomes.antes = Some(std::mem::replace(&mut nomes.atual, nome.clone()));
+        let before = names.update(cx, |names, _| {
+            if names.current != name {
+                names.before = Some(std::mem::replace(&mut names.current, name.clone()));
             }
-            nomes.antes.clone()
+            names.before.clone()
         });
-        let (nome, opacidade) = match (revoada(cx), antes) {
-            (Some(revoada), Some(antes)) => {
-                no_proximo_quadro(janela);
-                let (saindo, opacidade) = opacidade_do_nome(&revoada, cx);
-                (if saindo { antes } else { nome }, opacidade)
+        let (name, opacity) = match (glyph_flight(cx), before) {
+            (Some(glyph_flight), Some(before)) => {
+                on_next_frame(window);
+                let (leaving, opacity) = name_opacity(&glyph_flight, cx);
+                (if leaving { before } else { name }, opacity)
             }
-            (Some(_), None) | (None, _) => (nome, 1.0),
+            (Some(_), None) | (None, _) => (name, 1.0),
         };
-        com_estilo(div(), text::BRAND_SMALL)
-            .opacity(opacidade)
-            .text_color(tinta(cx.tema().on_accent))
-            .child(nome)
+        with_style(div(), text::BRAND_SMALL)
+            .opacity(opacity)
+            .text_color(to_hsla(cx.theme().on_accent))
+            .child(name)
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const DE: Glifo = Glifo::novo([0b11111, 0b10001, 0b10101, 0b10001, 0b11111]);
-    const PARA: Glifo = Glifo::novo([0b10101, 0b01010, 0b10101, 0b01010, 0b10101]);
+    const FROM: Glyph = Glyph::new([0b11111, 0b10001, 0b10101, 0b10001, 0b11111]);
+    const TO: Glyph = Glyph::new([0b10101, 0b01010, 0b10101, 0b01010, 0b10101]);
 
-    fn pousadas(andado: f32) -> Vec<(usize, usize)> {
-        let mut celulas: Vec<_> = celulas_no_ar(DE, PARA, andado)
+    fn landed(progress: f32) -> Vec<(usize, usize)> {
+        let mut cells: Vec<_> = cells_in_flight(FROM, TO, progress)
             .into_iter()
             .map(|(x, y)| (x.round() as usize, y.round() as usize))
             .collect();
-        celulas.sort_unstable();
-        celulas.dedup();
-        celulas
+        cells.sort_unstable();
+        cells.dedup();
+        cells
     }
 
-    fn cheias(glifo: Glifo) -> Vec<(usize, usize)> {
-        let mut cheias: Vec<_> = glifo.cheias().collect();
-        cheias.sort_unstable();
-        cheias
-    }
-
-    #[test]
-    fn sai_como_um_glifo_e_pousa_como_o_outro() {
-        assert_eq!(DE.cheias().count(), 17);
-        assert_eq!(pousadas(0.0), cheias(DE));
-        assert_eq!(pousadas(1.0), cheias(PARA));
+    fn filled(glyph: Glyph) -> Vec<(usize, usize)> {
+        let mut filled: Vec<_> = glyph.filled().collect();
+        filled.sort_unstable();
+        filled
     }
 
     #[test]
-    fn no_meio_do_voo_as_celulas_se_afastam() {
-        let longe = |andado| {
-            celulas_no_ar(DE, PARA, andado)
+    fn leaves_as_one_glyph_and_lands_as_the_other() {
+        assert_eq!(FROM.filled().count(), 17);
+        assert_eq!(landed(0.0), filled(FROM));
+        assert_eq!(landed(1.0), filled(TO));
+    }
+
+    #[test]
+    fn in_mid_flight_the_cells_spread_apart() {
+        let far = |progress| {
+            cells_in_flight(FROM, TO, progress)
                 .into_iter()
                 .map(|(x, y)| (x - 2.0).hypot(y - 2.0))
                 .fold(0.0, f32::max)
         };
-        assert!(longe(0.5) > 1.5 * longe(0.0));
+        assert!(far(0.5) > 1.5 * far(0.0));
     }
 }

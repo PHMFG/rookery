@@ -16,604 +16,609 @@ use gpui::{
 use image::DynamicImage;
 use rookery_tokens::{Color, Theme, radius};
 
-pub use framing::PontoDaImagem;
+pub use framing::ImagePoint;
 
-use crate::control::{contorno_interno, cor_do_anel, foco_visivel};
-use crate::preview::Foto;
-use crate::slider::Deslizante;
+use crate::control::{focus_visible, inner_outline, ring_color};
+use crate::preview::Photo;
+use crate::slider::Slider;
 
-use blocks::{Abrir, Base, Endereco, Grade, Pontos, lado_da_base};
-use framing::{Enquadre, Vaga, Zoom, da_fracao, fracao};
-use gestures::Mao;
-use scene::{Bloco, Cena, tela};
+use blocks::{BaseLayer, Grid, ImageOpener, Points, TileAddress, base_side};
+use framing::{Framing, Space, Zoom, fraction, from_fraction};
+use gestures::Hand;
+use scene::{Block, Scene, screen};
 
-const BLOCOS_POR_VEZ: usize = 8;
-const FOLGA: u32 = 1;
-const PASSO_DO_DESLIZANTE: f32 = 0.01;
-const DESCANSO: Duration = Duration::from_secs(2);
+const BLOCKS_PER_BATCH: usize = 8;
+const SLACK: u32 = 1;
+const SLIDER_STEP: f32 = 0.01;
+const IDLE_DELAY: Duration = Duration::from_secs(2);
 
-type Tom = fn(&Theme) -> Color;
-type Prender = Rc<dyn Fn(&mut App) -> Vec<Preso>>;
+type Shade = fn(&Theme) -> Color;
+type Attach = Rc<dyn Fn(&mut App) -> Vec<Attached>>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EventoDoVisor {
-    Clicou(PontoDaImagem),
-    NaoAbriu,
+pub enum ViewerEvent {
+    Clicked(ImagePoint),
+    FailedToOpen,
 }
 
-pub struct Preso {
-    ponto: PontoDaImagem,
-    peca: AnyElement,
+pub struct Attached {
+    point: ImagePoint,
+    element: AnyElement,
 }
 
-impl Preso {
-    pub fn novo(ponto: PontoDaImagem, peca: impl IntoElement) -> Self {
+impl Attached {
+    pub fn new(point: ImagePoint, element: impl IntoElement) -> Self {
         Self {
-            ponto,
-            peca: peca.into_any_element(),
+            point,
+            element: element.into_any_element(),
         }
     }
 }
 
-enum Inteira {
-    Fora,
-    Aqui(Arc<Pontos>),
-    NaoAbriu,
+enum Whole {
+    Outside,
+    Here(Arc<Points>),
+    FailedToOpen,
 }
 
-pub struct Visor {
-    foto: Option<Foto>,
-    abrir: Option<Abrir>,
-    base: Option<Base>,
-    inteira: Inteira,
-    leitura: Option<Task<()>>,
-    descanso: Option<Task<()>>,
-    blocos: HashMap<Endereco, Arc<RenderImage>>,
-    corte: Option<Task<()>>,
-    a_soltar: Vec<Arc<RenderImage>>,
+pub struct ImageViewer {
+    photo: Option<Photo>,
+    open: Option<ImageOpener>,
+    base: Option<BaseLayer>,
+    whole: Whole,
+    read: Option<Task<()>>,
+    idle_task: Option<Task<()>>,
+    blocks: HashMap<TileAddress, Arc<RenderImage>>,
+    cutting: Option<Task<()>>,
+    to_release: Vec<Arc<RenderImage>>,
     zoom: Zoom,
-    centro: PontoDaImagem,
-    enquadre: Option<Enquadre>,
-    mao: Mao,
-    prender: Option<Prender>,
-    tom: Tom,
-    foco: FocusHandle,
+    center: ImagePoint,
+    framing: Option<Framing>,
+    hand: Hand,
+    attach: Option<Attach>,
+    tone: Shade,
+    focus: FocusHandle,
 }
 
-impl EventEmitter<EventoDoVisor> for Visor {}
+impl EventEmitter<ViewerEvent> for ImageViewer {}
 
-impl Focusable for Visor {
+impl Focusable for ImageViewer {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.foco.clone()
+        self.focus.clone()
     }
 }
 
-impl Visor {
-    pub fn novo(cx: &mut Context<Self>) -> Self {
-        cx.on_release(|visor, cx| {
-            visor.esquecer(cx);
+impl ImageViewer {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        cx.on_release(|viewer, cx| {
+            viewer.forget(cx);
         })
         .detach();
         Self {
-            foto: None,
-            abrir: None,
+            photo: None,
+            open: None,
             base: None,
-            inteira: Inteira::Fora,
-            leitura: None,
-            descanso: None,
-            blocos: HashMap::new(),
-            corte: None,
-            a_soltar: Vec::new(),
-            zoom: Zoom::Inteira,
-            centro: PontoDaImagem::MEIO,
-            enquadre: None,
-            mao: Mao::Solta,
-            prender: None,
-            tom: |tema| tema.background.panel,
-            foco: cx.focus_handle().tab_stop(true),
+            whole: Whole::Outside,
+            read: None,
+            idle_task: None,
+            blocks: HashMap::new(),
+            cutting: None,
+            to_release: Vec::new(),
+            zoom: Zoom::Whole,
+            center: ImagePoint::CENTER,
+            framing: None,
+            hand: Hand::Released,
+            attach: None,
+            tone: |theme| theme.background.panel,
+            focus: cx.focus_handle().tab_stop(true),
         }
     }
 
-    pub fn com_fundo(mut self, tom: fn(&Theme) -> Color) -> Self {
-        self.tom = tom;
+    pub fn with_background(mut self, tone: fn(&Theme) -> Color) -> Self {
+        self.tone = tone;
         self
     }
 
-    pub fn prender(mut self, presos: impl Fn(&mut App) -> Vec<Preso> + 'static) -> Self {
-        self.prender = Some(Rc::new(presos));
+    pub fn attach(mut self, attached: impl Fn(&mut App) -> Vec<Attached> + 'static) -> Self {
+        self.attach = Some(Rc::new(attached));
         self
     }
 
-    pub fn mostrar(
+    pub fn show(
         &mut self,
-        foto: Foto,
-        abrir: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static,
+        photo: Photo,
+        open: impl Fn() -> Option<DynamicImage> + Send + Sync + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.esquecer(cx);
-        self.foto = Some(foto);
-        self.abrir = Some(Arc::new(abrir));
+        self.forget(cx);
+        self.photo = Some(photo);
+        self.open = Some(Arc::new(open));
         cx.notify();
     }
 
-    pub fn tirar(&mut self, cx: &mut Context<Self>) {
-        self.esquecer(cx);
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.forget(cx);
         cx.notify();
     }
 
-    fn esquecer(&mut self, cx: &mut App) {
-        self.soltar_blocos(|_| false);
+    fn forget(&mut self, cx: &mut App) {
+        self.release_blocks(|_| false);
         if let Some(base) = self.base.take() {
-            self.a_soltar.extend(base.imagens());
+            self.to_release.extend(base.images());
         }
-        for imagem in self.a_soltar.drain(..) {
-            cx.drop_image(imagem, None);
+        for image in self.to_release.drain(..) {
+            cx.drop_image(image, None);
         }
-        self.foto = None;
-        self.abrir = None;
-        self.inteira = Inteira::Fora;
-        self.descanso = None;
-        self.corte = None;
-        self.zoom = Zoom::Inteira;
-        self.centro = PontoDaImagem::MEIO;
-        self.enquadre = None;
-        self.mao = Mao::Solta;
+        self.photo = None;
+        self.open = None;
+        self.whole = Whole::Outside;
+        self.idle_task = None;
+        self.cutting = None;
+        self.zoom = Zoom::Whole;
+        self.center = ImagePoint::CENTER;
+        self.framing = None;
+        self.hand = Hand::Released;
     }
 
     pub fn zoom(&self) -> Option<f32> {
         self.base.as_ref()?;
-        Some(self.enquadre?.zoom)
+        Some(self.framing?.zoom)
     }
 
-    pub fn trocar_zoom(&mut self, zoom: f32, cx: &mut Context<Self>) {
-        if let Some(enquadre) = &self.enquadre {
-            let meio = enquadre.vaga.area.center();
-            self.aproximar(zoom, meio, cx);
+    pub fn set_zoom(&mut self, zoom: f32, cx: &mut Context<Self>) {
+        if let Some(framing) = &self.framing {
+            let middle = framing.space.area.center();
+            self.zoom_at(zoom, middle, cx);
         }
     }
 
-    pub fn mostrar_inteira(&mut self, cx: &mut Context<Self>) {
-        if let Some(enquadre) = &self.enquadre {
-            self.trocar_zoom(enquadre.vaga.cabe(), cx);
+    pub fn fit(&mut self, cx: &mut Context<Self>) {
+        if let Some(framing) = &self.framing {
+            self.set_zoom(framing.space.fits(), cx);
         }
     }
 
-    pub fn na_tela(&self, ponto: PontoDaImagem) -> Option<Point<Pixels>> {
-        Some(self.enquadre?.na_tela(ponto))
+    pub fn on_screen(&self, point: ImagePoint) -> Option<Point<Pixels>> {
+        Some(self.framing?.on_screen(point))
     }
 
-    pub fn na_imagem(&self, ponto: Point<Pixels>) -> Option<PontoDaImagem> {
-        let enquadre = self.enquadre?;
-        let na_area = enquadre.vaga.area.contains(&ponto);
-        Some(enquadre.na_imagem(ponto)).filter(|achado| na_area && achado.dentro())
+    pub fn on_image(&self, point: Point<Pixels>) -> Option<ImagePoint> {
+        let framing = self.framing?;
+        let in_area = framing.space.area.contains(&point);
+        Some(framing.on_image(point)).filter(|found| in_area && found.inside())
     }
 
-    pub fn deslizante(visor: &Entity<Self>, cx: &App) -> Deslizante {
-        let lido = visor.read(cx);
-        let faixa = lido
+    pub fn zoom_slider(viewer: &Entity<Self>, cx: &App) -> Slider {
+        let read = viewer.read(cx);
+        let range = read
             .base
             .as_ref()
-            .and(lido.enquadre)
-            .map_or(1.0..=1.0, |enquadre| enquadre.vaga.faixa());
-        let andado = lido.zoom().map_or(0.0, |zoom| fracao(zoom, &faixa));
-        let (dita, visor) = (faixa.clone(), visor.clone());
-        Deslizante::novo("zoom", "Zoom", andado, 0.0..=1.0)
-            .passo(PASSO_DO_DESLIZANTE)
-            .dizer(move |andado| por_cento(da_fracao(andado, &dita)))
-            .ao_mudar(move |andado, _, cx| {
-                let zoom = da_fracao(andado, &faixa);
-                visor.update(cx, |visor, cx| visor.trocar_zoom(zoom, cx));
+            .and(read.framing)
+            .map_or(1.0..=1.0, |framing| framing.space.range());
+        let progress = read.zoom().map_or(0.0, |zoom| fraction(zoom, &range));
+        let (spoken, viewer) = (range.clone(), viewer.clone());
+        Slider::new("zoom", "Zoom", progress, 0.0..=1.0)
+            .step(SLIDER_STEP)
+            .describe(move |progress| percent(from_fraction(progress, &spoken)))
+            .on_change(move |progress, _, cx| {
+                let zoom = from_fraction(progress, &range);
+                viewer.update(cx, |viewer, cx| viewer.set_zoom(zoom, cx));
             })
     }
 
-    fn aproximar(&mut self, zoom: f32, fixo: Point<Pixels>, cx: &mut Context<Self>) {
-        let (Some(_), Some(enquadre)) = (&self.base, &self.enquadre) else {
+    fn zoom_at(&mut self, zoom: f32, fixed: Point<Pixels>, cx: &mut Context<Self>) {
+        let (Some(_), Some(framing)) = (&self.base, &self.framing) else {
             return;
         };
-        let novo = enquadre.aproximar(zoom, fixo);
-        if novo != (self.zoom, self.centro) {
-            (self.zoom, self.centro) = novo;
-            self.reenquadrar();
+        let new = framing.zoom_at(zoom, fixed);
+        if new != (self.zoom, self.center) {
+            (self.zoom, self.center) = new;
+            self.reframe();
             cx.notify();
         }
     }
 
-    fn mover(&mut self, passo: Point<Pixels>, cx: &mut Context<Self>) {
-        if let Some(enquadre) = &self.enquadre {
-            let centro = enquadre.mover(passo);
-            if centro != self.centro {
-                self.centro = centro;
-                self.reenquadrar();
+    fn pan(&mut self, step: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(framing) = &self.framing {
+            let center = framing.pan(step);
+            if center != self.center {
+                self.center = center;
+                self.reframe();
                 cx.notify();
             }
         }
     }
 
-    fn reenquadrar(&mut self) {
-        self.enquadre = self
-            .enquadre
-            .map(|enquadre| enquadre.vaga.enquadrar(self.zoom, self.centro));
+    fn reframe(&mut self) {
+        self.framing = self
+            .framing
+            .map(|framing| framing.space.frame_at(self.zoom, self.center));
     }
 
-    fn abrir_inteira(&mut self, base_nova: Option<u32>, cx: &mut Context<Self>) {
-        let (Some(abrir), None) = (self.abrir.clone(), &self.leitura) else {
+    fn open_full(&mut self, new_base: Option<u32>, cx: &mut Context<Self>) {
+        let (Some(open), None) = (self.open.clone(), &self.read) else {
             return;
         };
-        let de_antes = self.base.as_ref().map(|base| (base.medida, base.lado));
-        let na_memoria = match &self.inteira {
-            Inteira::Aqui(pontos) => Some(Arc::clone(pontos)),
-            Inteira::Fora | Inteira::NaoAbriu => None,
+        let previous_base = self.base.as_ref().map(|base| (base.size, base.side));
+        let in_memory = match &self.whole {
+            Whole::Here(points) => Some(Arc::clone(points)),
+            Whole::Outside | Whole::FailedToOpen => None,
         };
-        let pedida = Arc::clone(&abrir);
-        let leitura = cx.background_executor().spawn(async move {
-            let pontos = match na_memoria {
-                Some(pontos) => pontos,
-                None => Arc::new(blocks::abrir(&abrir)?),
+        let requested = Arc::clone(&open);
+        let read = cx.background_executor().spawn(async move {
+            let points = match in_memory {
+                Some(points) => points,
+                None => Arc::new(blocks::open(&open)?),
             };
-            let trocada = de_antes.filter(|(medida, _)| *medida != pontos.medida());
-            let lado = base_nova.or(trocada.map(|(_, lado)| lado));
-            let base = lado.map(|lado| Base::nova(&pontos, lado));
-            Some((pontos, base))
+            let replaced = previous_base.filter(|(size, _)| *size != points.size());
+            let side = new_base.or(replaced.map(|(_, side)| side));
+            let base = side.map(|side| BaseLayer::new(&points, side));
+            Some((points, base))
         });
-        self.leitura = Some(cx.spawn(async move |visor, cx| {
-            let aberta = leitura.await;
-            let _janela_fechou = visor.update(cx, |visor, cx| {
-                visor.leitura = None;
-                let atual = visor.abrir.as_ref();
-                if atual.is_some_and(|atual| Arc::ptr_eq(atual, &pedida)) {
-                    visor.receber(aberta, cx);
+        self.read = Some(cx.spawn(async move |viewer, cx| {
+            let is_open = read.await;
+            let _window_closed = viewer.update(cx, |viewer, cx| {
+                viewer.read = None;
+                let current = viewer.open.as_ref();
+                if current.is_some_and(|current| Arc::ptr_eq(current, &requested)) {
+                    viewer.receive(is_open, cx);
                 }
                 cx.notify();
             });
         }));
     }
 
-    fn receber(&mut self, aberta: Option<(Arc<Pontos>, Option<Base>)>, cx: &mut Context<Self>) {
-        self.inteira = match aberta {
-            Some((pontos, base)) => {
+    fn receive(
+        &mut self,
+        is_open: Option<(Arc<Points>, Option<BaseLayer>)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.whole = match is_open {
+            Some((points, base)) => {
                 if let Some(base) = base {
-                    self.trocar_base(base);
+                    self.set_base(base);
                 }
-                Inteira::Aqui(pontos)
+                Whole::Here(points)
             }
             None => {
-                cx.emit(EventoDoVisor::NaoAbriu);
-                Inteira::NaoAbriu
+                cx.emit(ViewerEvent::FailedToOpen);
+                Whole::FailedToOpen
             }
         };
     }
 
-    fn trocar_base(&mut self, base: Base) {
-        let medida = base.medida;
-        let Some(antiga) = self.base.replace(base) else {
+    fn set_base(&mut self, base: BaseLayer) {
+        let size = base.size;
+        let Some(old) = self.base.replace(base) else {
             return;
         };
-        self.a_soltar.extend(antiga.imagens());
-        if antiga.medida != medida {
-            self.corte = None;
-            self.soltar_blocos(|_| false);
+        self.to_release.extend(old.images());
+        if old.size != size {
+            self.cutting = None;
+            self.release_blocks(|_| false);
         }
     }
 
-    fn descansar(&mut self, cx: &mut Context<Self>) {
-        if self.descanso.is_some() || !matches!(self.inteira, Inteira::Aqui(_)) {
+    fn rest(&mut self, cx: &mut Context<Self>) {
+        if self.idle_task.is_some() || !matches!(self.whole, Whole::Here(_)) {
             return;
         }
-        self.descanso = Some(cx.spawn(async move |visor, cx| {
-            cx.background_executor().timer(DESCANSO).await;
-            let _janela_fechou = visor.update(cx, |visor, _| {
-                visor.descanso = None;
-                visor.inteira = Inteira::Fora;
+        self.idle_task = Some(cx.spawn(async move |viewer, cx| {
+            cx.background_executor().timer(IDLE_DELAY).await;
+            let _window_closed = viewer.update(cx, |viewer, _| {
+                viewer.idle_task = None;
+                viewer.whole = Whole::Outside;
             });
         }));
     }
 
-    fn arrumar(
+    fn prepare_frame(
         &mut self,
         area: Bounds<Pixels>,
-        janela: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Cena> {
-        let foto = self.foto.clone()?;
-        let medida = match &self.base {
-            Some(base) => size(base.medida.0 as f32, base.medida.1 as f32),
-            None => size(1.0, foto.proporcao()),
+    ) -> Option<Scene> {
+        let photo = self.photo.clone()?;
+        let pixel_size = match &self.base {
+            Some(base) => size(base.size.0 as f32, base.size.1 as f32),
+            None => size(1.0, photo.ratio()),
         };
-        let vaga = Vaga {
+        let space = Space {
             area,
-            escala: janela.scale_factor(),
-            medida,
+            scale: window.scale_factor(),
+            size: pixel_size,
         };
-        let enquadre = vaga.enquadrar(self.zoom, self.centro);
-        if self.enquadre.map(|antes| antes.vaga) != Some(vaga) {
-            let visor = cx.entity();
-            cx.defer(move |cx| visor.update(cx, |_, cx| cx.notify()));
+        let framing = space.frame_at(self.zoom, self.center);
+        if self.framing.map(|before| before.space) != Some(space) {
+            let viewer = cx.entity();
+            cx.defer(move |cx| viewer.update(cx, |_, cx| cx.notify()));
         }
-        self.centro = enquadre.centro;
-        self.enquadre = Some(enquadre);
-        let (blocos, base_em) = self.cobrir(&enquadre, cx);
-        for imagem in self.a_soltar.drain(..) {
-            let _ja_saiu = janela.drop_image(imagem);
+        self.center = framing.center;
+        self.framing = Some(framing);
+        let (blocks, base_regions) = self.cover(&framing, cx);
+        for image in self.to_release.drain(..) {
+            let _already_gone = window.drop_image(image);
         }
         let base = self.base.as_ref();
-        Some(Cena {
-            foto,
-            base: base.and_then(|base| base.degrau(enquadre.zoom)).cloned(),
-            base_em,
-            lugar: enquadre.lugar(),
-            cabe: enquadre.passa_da_area() == (false, false),
-            blocos,
-            presos: Vec::new(),
+        Some(Scene {
+            photo,
+            base: base.and_then(|base| base.level(framing.zoom)).cloned(),
+            base_regions,
+            place: framing.place(),
+            fits: framing.overflows_area() == (false, false),
+            blocks,
+            attached: Vec::new(),
         })
     }
 
-    fn cobrir(
+    fn cover(
         &mut self,
-        enquadre: &Enquadre,
+        framing: &Framing,
         cx: &mut Context<Self>,
-    ) -> (Vec<Bloco>, Vec<Bounds<Pixels>>) {
-        let lado = lado_da_base(enquadre.maior_lado_a_vista());
-        let inteiro = vec![enquadre.lugar()];
+    ) -> (Vec<Block>, Vec<Bounds<Pixels>>) {
+        let side = base_side(framing.longest_visible_side());
+        let whole = vec![framing.place()];
         let Some(base) = &self.base else {
-            if matches!(self.inteira, Inteira::Fora) {
-                self.abrir_inteira(Some(lado), cx);
+            if matches!(self.whole, Whole::Outside) {
+                self.open_full(Some(side), cx);
             }
-            return (Vec::new(), inteiro);
+            return (Vec::new(), whole);
         };
-        if self.zoom == Zoom::Inteira && !base.basta_para(enquadre.zoom) && base.pode_crescer(lado)
-        {
-            if !matches!(self.inteira, Inteira::NaoAbriu) {
-                self.abrir_inteira(Some(lado), cx);
+        if self.zoom == Zoom::Whole && !base.is_enough_for(framing.zoom) && base.can_grow(side) {
+            if !matches!(self.whole, Whole::FailedToOpen) {
+                self.open_full(Some(side), cx);
             }
-            return (Vec::new(), inteiro);
+            return (Vec::new(), whole);
         }
-        if base.basta_para(enquadre.zoom) {
-            self.soltar_blocos(|_| false);
-            self.descansar(cx);
-            return (Vec::new(), inteiro);
+        if base.is_enough_for(framing.zoom) {
+            self.release_blocks(|_| false);
+            self.rest(cx);
+            return (Vec::new(), whole);
         }
-        self.descanso = None;
-        let (area, opaca) = (enquadre.vaga.area, base.opaca);
-        let grade = Grade {
-            medida: base.medida,
-            lugar: enquadre.lugar(),
+        self.idle_task = None;
+        let (area, opaque) = (framing.space.area, base.opaque);
+        let grid = Grid {
+            size: base.size,
+            place: framing.place(),
         };
-        let nivel = Grade::nivel(enquadre.zoom);
-        let pedidos = grade.a_vista(nivel, area, 0);
-        self.cortar(&pedidos, &grade, area, cx);
-        let faltam: Vec<_> = pedidos
+        let level = Grid::level(framing.zoom);
+        let requests = grid.in_view(level, area, 0);
+        self.cut(&requests, &grid, area, cx);
+        let missing: Vec<_> = requests
             .iter()
-            .filter(|pedido| !self.blocos.contains_key(pedido))
-            .map(|pedido| grade.miolo(*pedido))
+            .filter(|request| !self.blocks.contains_key(request))
+            .map(|request| grid.core(*request))
             .collect();
-        let perto = grade.a_vista(nivel, area, FOLGA);
-        self.soltar_blocos(|endereco| {
-            if endereco.nivel == nivel {
-                perto.contains(endereco)
+        let near = grid.in_view(level, area, SLACK);
+        self.release_blocks(|address| {
+            if address.level == level {
+                near.contains(address)
             } else {
-                opaca && !faltam.is_empty() && grade.miolo(*endereco).intersects(&area)
+                opaque && !missing.is_empty() && grid.core(*address).intersects(&area)
             }
         });
-        let mut a_pintar: Vec<_> = self
-            .blocos
+        let mut to_paint: Vec<_> = self
+            .blocks
             .iter()
-            .filter(|(endereco, _)| grade.miolo(**endereco).intersects(&area))
+            .filter(|(address, _)| grid.core(**address).intersects(&area))
             .collect();
-        a_pintar.sort_by_key(|(endereco, _)| (endereco.nivel == nivel, !endereco.nivel));
-        let blocos = a_pintar
+        to_paint.sort_by_key(|(address, _)| (address.level == level, !address.level));
+        let blocks = to_paint
             .into_iter()
-            .map(|(endereco, imagem)| Bloco {
-                miolo: grade.miolo(*endereco),
-                placa: grade.placa(*endereco, imagem),
-                imagem: Arc::clone(imagem),
+            .map(|(address, image)| Block {
+                core: grid.core(*address),
+                plate: grid.plate(*address, image),
+                image: Arc::clone(image),
             })
             .collect();
-        (blocos, if opaca { inteiro } else { faltam })
+        (blocks, if opaque { whole } else { missing })
     }
 
-    fn cortar(
+    fn cut(
         &mut self,
-        pedidos: &[Endereco],
-        grade: &Grade,
+        requests: &[TileAddress],
+        grid: &Grid,
         area: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let mut faltam: Vec<Endereco> = pedidos
+        let mut missing: Vec<TileAddress> = requests
             .iter()
-            .filter(|pedido| !self.blocos.contains_key(pedido))
+            .filter(|request| !self.blocks.contains_key(request))
             .copied()
             .collect();
-        if faltam.is_empty() || self.corte.is_some() {
+        if missing.is_empty() || self.cutting.is_some() {
             return;
         }
-        let pontos = match &self.inteira {
-            Inteira::Aqui(pontos) => Arc::clone(pontos),
-            Inteira::Fora => return self.abrir_inteira(None, cx),
-            Inteira::NaoAbriu => return,
+        let points = match &self.whole {
+            Whole::Here(points) => Arc::clone(points),
+            Whole::Outside => return self.open_full(None, cx),
+            Whole::FailedToOpen => return,
         };
-        let do_meio = |endereco: &Endereco| {
-            let desvio = grade.miolo(*endereco).center() - area.center();
-            f32::from(desvio.x).hypot(f32::from(desvio.y))
+        let middle_menu = |address: &TileAddress| {
+            let offset = grid.core(*address).center() - area.center();
+            f32::from(offset.x).hypot(f32::from(offset.y))
         };
-        faltam.sort_by(|um, outro| do_meio(um).total_cmp(&do_meio(outro)));
-        faltam.truncate(BLOCOS_POR_VEZ);
-        let corte = cx.background_executor().spawn(async move {
-            faltam
+        missing.sort_by(|one, other| middle_menu(one).total_cmp(&middle_menu(other)));
+        missing.truncate(BLOCKS_PER_BATCH);
+        let cutting = cx.background_executor().spawn(async move {
+            missing
                 .into_iter()
-                .map(|endereco| (endereco, pontos.cortar(endereco)))
+                .map(|address| (address, points.cut(address)))
                 .collect::<Vec<_>>()
         });
-        self.corte = Some(cx.spawn(async move |visor, cx| {
-            let cortados = corte.await;
-            let _janela_fechou = visor.update(cx, |visor, cx| {
-                visor.corte = None;
-                visor.blocos.extend(cortados);
+        self.cutting = Some(cx.spawn(async move |viewer, cx| {
+            let cut = cutting.await;
+            let _window_closed = viewer.update(cx, |viewer, cx| {
+                viewer.cutting = None;
+                viewer.blocks.extend(cut);
                 cx.notify();
             });
         }));
     }
 
-    fn soltar_blocos(&mut self, fica: impl Fn(&Endereco) -> bool) {
-        let saem = self.blocos.extract_if(|endereco, _| !fica(endereco));
-        self.a_soltar.extend(saem.map(|(_, imagem)| imagem));
+    fn release_blocks(&mut self, stays: impl Fn(&TileAddress) -> bool) {
+        let leaving = self.blocks.extract_if(|address, _| !stays(address));
+        self.to_release.extend(leaving.map(|(_, image)| image));
     }
 }
 
-fn por_cento(zoom: f32) -> String {
+fn percent(zoom: f32) -> String {
     format!("{:.0}%", zoom * 100.0)
 }
 
-impl Render for Visor {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let nome = self.foto.as_ref().map(Foto::nome).unwrap_or_default();
-        let anda = self
-            .enquadre
-            .is_some_and(|enquadre| enquadre.passa_da_area() != (false, false));
-        let mao = match (self.mao, anda) {
-            (Mao::Arrastando(_), _) => CursorStyle::ClosedHand,
+impl Render for ImageViewer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let name = self.photo.as_ref().map(Photo::name).unwrap_or_default();
+        let moves = self
+            .framing
+            .is_some_and(|framing| framing.overflows_area() != (false, false));
+        let hand = match (self.hand, moves) {
+            (Hand::Dragging(_), _) => CursorStyle::ClosedHand,
             (_, true) => CursorStyle::OpenHand,
             (_, false) => CursorStyle::Arrow,
         };
-        let descricao = self
-            .zoom()
-            .map(|zoom| format!("Zoom de {}", por_cento(zoom)));
+        let description = self.zoom().map(|zoom| format!("Zoom de {}", percent(zoom)));
         div()
             .id("visor")
             .role(Role::Image)
-            .aria_label(nome)
-            .aria_description(descricao.unwrap_or_default())
-            .track_focus(&self.foco)
+            .aria_label(name)
+            .aria_description(description.unwrap_or_default())
+            .track_focus(&self.focus)
             .relative()
             .size_full()
-            .cursor(mao)
-            .on_scroll(cx.listener(Self::rolar))
-            .on_pinch(cx.listener(Self::beliscar))
-            .on_key_down(cx.listener(Self::teclar))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::apertar))
-            .child(tela(cx.entity()))
+            .cursor(hand)
+            .on_scroll(cx.listener(Self::scroll))
+            .on_pinch(cx.listener(Self::pinch))
+            .on_key_down(cx.listener(Self::press_key))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+            .child(screen(cx.entity()))
             .children(
-                foco_visivel(&self.foco, janela)
-                    .then(|| contorno_interno(radius::CONTROL, cor_do_anel(janela, cx))),
+                focus_visible(&self.focus, window)
+                    .then(|| inner_outline(radius::CONTROL, ring_color(window, cx))),
             )
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use gpui::{TestAppContext, VisualTestContext, point, px};
     use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
 
-    const LARGURA: u32 = 9000;
-    const ALTURA: u32 = 7000;
+    const WIDTH: u32 = 9000;
+    const HEIGHT: u32 = 7000;
 
-    fn aberto(cx: &mut TestAppContext) -> (Entity<Visor>, &mut VisualTestContext) {
-        cx.update(|cx| crate::iniciar(cx, Brand::NEUTRAL, ColorMode::Light))
+    fn is_open(cx: &mut TestAppContext) -> (Entity<ImageViewer>, &mut VisualTestContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
-        let (visor, cx) = cx.add_window_view(|_, cx| {
-            let mut visor = Visor::novo(cx);
-            let foto = Foto::nova("prova", neutral::N300, Bounds::default(), 0.75);
-            let abrir = || Some(DynamicImage::new_rgb8(LARGURA, ALTURA));
-            visor.mostrar(foto, abrir, cx);
-            visor
+        let (viewer, cx) = cx.add_window_view(|_, cx| {
+            let mut viewer = ImageViewer::new(cx);
+            let photo = Photo::new("prova", neutral::N300, Bounds::default(), 0.75);
+            let open = || Some(DynamicImage::new_rgb8(WIDTH, HEIGHT));
+            viewer.show(photo, open, cx);
+            viewer
         });
         cx.simulate_resize(size(px(900.0), px(600.0)));
         cx.run_until_parked();
-        descansar(cx);
-        (visor, cx)
+        rest(cx);
+        (viewer, cx)
     }
 
-    fn descansar(cx: &VisualTestContext) {
-        cx.executor().advance_clock(DESCANSO);
+    fn rest(cx: &VisualTestContext) {
+        cx.executor().advance_clock(IDLE_DELAY);
         cx.run_until_parked();
     }
 
-    fn so_a_base(visor: &Entity<Visor>, cx: &mut VisualTestContext) -> bool {
-        visor.read_with(cx, |visor, _| {
-            visor.base.is_some()
-                && visor.blocos.is_empty()
-                && matches!(visor.inteira, Inteira::Fora)
+    fn only_base_shows(viewer: &Entity<ImageViewer>, cx: &mut VisualTestContext) -> bool {
+        viewer.read_with(cx, |viewer, _| {
+            viewer.base.is_some()
+                && viewer.blocks.is_empty()
+                && matches!(viewer.whole, Whole::Outside)
         })
     }
 
     #[gpui::test]
-    fn com_a_imagem_inteira_na_tela_so_a_copia_reduzida_fica_na_memoria(cx: &mut TestAppContext) {
-        let (visor, cx) = aberto(cx);
-        assert!(so_a_base(&visor, cx));
-        visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
+    fn with_the_full_image_on_screen_only_the_reduced_copy_stays_in_memory(
+        cx: &mut TestAppContext,
+    ) {
+        let (viewer, cx) = is_open(cx);
+        assert!(only_base_shows(&viewer, cx));
+        viewer.update(cx, |viewer, cx| viewer.set_zoom(1.0, cx));
         cx.run_until_parked();
-        assert!(!so_a_base(&visor, cx));
-        visor.update(cx, Visor::mostrar_inteira);
+        assert!(!only_base_shows(&viewer, cx));
+        viewer.update(cx, ImageViewer::fit);
         cx.run_until_parked();
-        let sairam = visor.read_with(cx, |visor, _| {
-            visor.blocos.is_empty() && visor.a_soltar.is_empty()
+        let departed = viewer.read_with(cx, |viewer, _| {
+            viewer.blocks.is_empty() && viewer.to_release.is_empty()
         });
-        assert!(sairam, "os blocos saem no mesmo quadro");
-        descansar(cx);
-        assert!(so_a_base(&visor, cx));
+        assert!(departed, "os blocos saem no mesmo quadro");
+        rest(cx);
+        assert!(only_base_shows(&viewer, cx));
     }
 
     #[gpui::test]
-    fn a_janela_que_cresce_ganha_uma_copia_maior_e_nao_blocos(cx: &mut TestAppContext) {
-        let (visor, cx) = aberto(cx);
+    fn a_growing_window_gets_a_larger_copy_instead_of_tiles(cx: &mut TestAppContext) {
+        let (viewer, cx) = is_open(cx);
         cx.simulate_resize(size(px(1500.0), px(1000.0)));
         cx.run_until_parked();
-        descansar(cx);
-        assert!(so_a_base(&visor, cx));
-        let basta = visor.read_with(cx, |visor, _| {
-            let base = visor.base.as_ref()?;
-            Some(base.basta_para(visor.zoom()?))
+        rest(cx);
+        assert!(only_base_shows(&viewer, cx));
+        let enough = viewer.read_with(cx, |viewer, _| {
+            let base = viewer.base.as_ref()?;
+            Some(base.is_enough_for(viewer.zoom()?))
         });
-        assert_eq!(basta, Some(true));
+        assert_eq!(enough, Some(true));
     }
 
     #[gpui::test]
-    fn arrastar_pela_imagem_nao_junta_blocos_na_memoria(cx: &mut TestAppContext) {
-        let (visor, cx) = aberto(cx);
-        visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
-        let mut mais = 0;
-        for passo in 0..40 {
-            let lado = if passo < 20 { -150.0 } else { 150.0 };
-            visor.update(cx, |visor, cx| visor.mover(point(px(lado), px(-90.0)), cx));
+    fn dragging_across_the_image_does_not_pile_up_tiles_in_memory(cx: &mut TestAppContext) {
+        let (viewer, cx) = is_open(cx);
+        viewer.update(cx, |viewer, cx| viewer.set_zoom(1.0, cx));
+        let mut more = 0;
+        for step in 0..40 {
+            let side = if step < 20 { -150.0 } else { 150.0 };
+            viewer.update(cx, |viewer, cx| viewer.pan(point(px(side), px(-90.0)), cx));
             cx.run_until_parked();
-            mais = mais.max(visor.read_with(cx, |visor, _| visor.blocos.len()));
+            more = more.max(viewer.read_with(cx, |viewer, _| viewer.blocks.len()));
         }
-        assert!((20..=60).contains(&mais), "{mais} blocos");
+        assert!((20..=60).contains(&more), "{more} blocos");
     }
 
     #[gpui::test]
-    fn com_transparencia_a_copia_reduzida_so_aparece_onde_falta_bloco(cx: &mut TestAppContext) {
-        let cena = |visor: &Entity<Visor>, cx: &mut VisualTestContext| {
-            cx.update(|janela, cx| {
-                visor.update(cx, |visor, cx| {
-                    let area = visor.enquadre?.vaga.area;
-                    visor.arrumar(area, janela, cx)
+    fn with_transparency_the_reduced_copy_only_shows_where_tiles_are_missing(
+        cx: &mut TestAppContext,
+    ) {
+        let scene = |viewer: &Entity<ImageViewer>, cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                viewer.update(cx, |viewer, cx| {
+                    let area = viewer.framing?.space.area;
+                    viewer.prepare_frame(area, window, cx)
                 })
             })
             .expect("a imagem já apareceu")
         };
-        let (visor, cx) = aberto(cx);
-        for transparente in [false, true] {
-            visor.update(cx, |visor, cx| {
-                let foto = Foto::nova("prova", neutral::N300, Bounds::default(), 0.75);
-                let abrir = move || {
-                    Some(if transparente {
-                        DynamicImage::new_rgba8(LARGURA, ALTURA)
+        let (viewer, cx) = is_open(cx);
+        for transparent in [false, true] {
+            viewer.update(cx, |viewer, cx| {
+                let photo = Photo::new("prova", neutral::N300, Bounds::default(), 0.75);
+                let open = move || {
+                    Some(if transparent {
+                        DynamicImage::new_rgba8(WIDTH, HEIGHT)
                     } else {
-                        DynamicImage::new_rgb8(LARGURA, ALTURA)
+                        DynamicImage::new_rgb8(WIDTH, HEIGHT)
                     })
                 };
-                visor.mostrar(foto, abrir, cx);
+                viewer.show(photo, open, cx);
             });
             cx.run_until_parked();
-            visor.update(cx, |visor, cx| visor.trocar_zoom(1.0, cx));
-            let antes = cena(&visor, cx);
-            assert!(antes.blocos.is_empty() && !antes.base_em.is_empty());
+            viewer.update(cx, |viewer, cx| viewer.set_zoom(1.0, cx));
+            let before = scene(&viewer, cx);
+            assert!(before.blocks.is_empty() && !before.base_regions.is_empty());
             cx.run_until_parked();
-            let depois = cena(&visor, cx);
-            assert!(!depois.blocos.is_empty());
-            assert_eq!(depois.base_em.is_empty(), transparente);
+            let after = scene(&viewer, cx);
+            assert!(!after.blocks.is_empty());
+            assert_eq!(after.base_regions.is_empty(), transparent);
         }
     }
 }

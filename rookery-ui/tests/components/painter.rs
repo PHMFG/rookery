@@ -8,100 +8,98 @@ use gpui::{
 };
 use image::{Rgba, RgbaImage};
 
-type Construir<'a, 'b> = &'a mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'b, [u8]>)>>;
+type Build<'a, 'b> = &'a mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'b, [u8]>)>>;
 
 #[derive(Default)]
-pub struct Paleta {
+pub struct Palette {
     atlas: HeadlessAtlas,
-    cores: Mutex<HashMap<AtlasTextureId, Rgba<u8>>>,
+    colors: Mutex<HashMap<AtlasTextureId, Rgba<u8>>>,
 }
 
-impl Paleta {
-    fn cor(&self, textura: AtlasTextureId) -> Option<Rgba<u8>> {
-        let cores = self.cores.lock().unwrap_or_else(PoisonError::into_inner);
-        cores.get(&textura).copied()
+impl Palette {
+    fn color(&self, texture: AtlasTextureId) -> Option<Rgba<u8>> {
+        let colors = self.colors.lock().unwrap_or_else(PoisonError::into_inner);
+        colors.get(&texture).copied()
     }
 }
 
-fn primeira_cor(pontos: &[u8]) -> Option<Rgba<u8>> {
-    let [azul, verde, vermelho, opacidade] = *pontos.first_chunk()?;
-    Some(Rgba([vermelho, verde, azul, opacidade]))
+fn first_color(points: &[u8]) -> Option<Rgba<u8>> {
+    let [blue, green, red, opacity] = *points.first_chunk()?;
+    Some(Rgba([red, green, blue, opacity]))
 }
 
-impl PlatformAtlas for Paleta {
+impl PlatformAtlas for Palette {
     fn get_or_insert_with<'a>(
         &self,
-        chave: AtlasKey,
-        construir: Construir<'_, 'a>,
+        key: AtlasKey,
+        build: Build<'_, 'a>,
     ) -> Result<Option<AtlasTile>> {
-        let mut cor = None;
-        let placa = self.atlas.get_or_insert_with(chave, &mut || {
-            let construida = construir()?;
-            cor = construida
-                .as_ref()
-                .and_then(|(_, pontos)| primeira_cor(pontos));
-            Ok(construida)
+        let mut color = None;
+        let plate = self.atlas.get_or_insert_with(key, &mut || {
+            let built = build()?;
+            color = built.as_ref().and_then(|(_, points)| first_color(points));
+            Ok(built)
         })?;
-        if let (Some(cor), Some(placa)) = (cor, &placa) {
-            let mut cores = self.cores.lock().unwrap_or_else(PoisonError::into_inner);
-            cores.insert(placa.texture_id, cor);
+        if let (Some(color), Some(plate)) = (color, &plate) {
+            let mut colors = self.colors.lock().unwrap_or_else(PoisonError::into_inner);
+            colors.insert(plate.texture_id, color);
         }
-        Ok(placa)
+        Ok(plate)
     }
 
-    fn remove(&self, chave: &AtlasKey) {
-        self.atlas.remove(chave);
+    fn remove(&self, key: &AtlasKey) {
+        self.atlas.remove(key);
     }
 
-    fn remove_where(&self, sai: &mut dyn FnMut(&AtlasKey) -> bool) {
-        self.atlas.remove_where(sai);
+    fn remove_where(&self, is_leaving: &mut dyn FnMut(&AtlasKey) -> bool) {
+        self.atlas.remove_where(is_leaving);
     }
 
-    fn texture_bytes(&self, textura: AtlasTextureId) -> usize {
-        self.atlas.texture_bytes(textura)
+    fn texture_bytes(&self, texture: AtlasTextureId) -> usize {
+        self.atlas.texture_bytes(texture)
     }
 
     fn take_glyphs_invalidated(&self) -> bool {
         self.atlas.take_glyphs_invalidated()
     }
 
-    fn contains(&self, chave: &AtlasKey) -> bool {
-        self.atlas.contains(chave)
+    fn contains(&self, key: &AtlasKey) -> bool {
+        self.atlas.contains(key)
     }
 }
 
 #[derive(Default)]
-pub struct PintorDeFotos {
-    paleta: Arc<Paleta>,
+pub struct PhotoPainter {
+    palette: Arc<Palette>,
 }
 
-impl PlatformHeadlessRenderer for PintorDeFotos {
+impl PlatformHeadlessRenderer for PhotoPainter {
     fn render_scene_to_image(
         &mut self,
-        cena: &Scene,
-        tamanho: Size<DevicePixels>,
+        scene: &Scene,
+        size: Size<DevicePixels>,
     ) -> Result<RgbaImage> {
-        let mut tela = RgbaImage::new(tamanho.width.0 as u32, tamanho.height.0 as u32);
-        for foto in &cena.polychrome_sprites {
-            let Some(cor) = self.paleta.cor(foto.tile.texture_id) else {
+        let mut screen = RgbaImage::new(size.width.0 as u32, size.height.0 as u32);
+        for photo in &scene.polychrome_sprites {
+            let Some(color) = self.palette.color(photo.tile.texture_id) else {
                 continue;
             };
-            let lugar = foto.bounds.intersect(&foto.content_mask.bounds);
-            let (inicio, fim) = (lugar.origin, lugar.bottom_right());
-            let colunas = u32::from(inicio.x)..u32::from(fim.x).min(tela.width());
-            let linhas = u32::from(inicio.y)..u32::from(fim.y).min(tela.height());
-            for (x, y) in linhas.flat_map(|y| colunas.clone().map(move |x| (x, y))) {
-                tela.put_pixel(x, y, cor);
+            let place = photo.bounds.intersect(&photo.content_mask.bounds);
+            let (start, end) = (place.origin, place.bottom_right());
+            let columns = u32::from(start.x)..u32::from(end.x).min(screen.width());
+            let rows = u32::from(start.y)..u32::from(end.y).min(screen.height());
+            for (x, y) in rows.flat_map(|y| columns.clone().map(move |x| (x, y))) {
+                screen.put_pixel(x, y, color);
             }
         }
-        Ok(tela)
+        Ok(screen)
     }
 
-    fn render_scene(&mut self, _cena: &Scene, _tamanho: Size<DevicePixels>) -> Result<()> {
+    fn render_scene(&mut self, _scene: &Scene, _size: Size<DevicePixels>) -> Result<()> {
         Ok(())
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
-        Arc::clone(&self.paleta) as Arc<dyn PlatformAtlas>
+        Arc::clone(&self.palette) as Arc<dyn PlatformAtlas>
     }
 }
