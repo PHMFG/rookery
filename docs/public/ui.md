@@ -148,7 +148,7 @@ impl Render for Ajustes {
 | :- | :- |
 | O botão grande ou comum | `Button::size` |
 | O ícone preenchido, para um estado ligado | `Icon::filled` |
-| A explicação ao parar o mouse em algo do app | `Tooltip::on_hover` |
+| A explicação ao parar o mouse em algo do app | `Tooltip::on_hover`, com `Tooltip::delay` no `tooltip_show_delay` |
 | Uma etiqueta que a pessoa tira | `TagChip::on_remove` |
 | O caminho até a pasta atual | `Breadcrumbs::ancestor`, uma vez para cada pasta |
 
@@ -224,7 +224,7 @@ impl Formulario {
 | O texto do campo | `TextField::with_text` ao criar, `set_text` depois |
 | Tudo escolhido, pronto para escrever por cima | `select_all` |
 | O número | `number`, `set_number` |
-| A opção do seletor | `escolhida` |
+| A opção do seletor | `chosen`, `choose` |
 | Desligar e dizer o motivo | `disable`, `enable` |
 
 `TextArea` é o campo de várias linhas, com as mesmas funções do `TextField`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `rows`; depois disso, rola.
@@ -366,7 +366,7 @@ impl Render for Barra {
 - **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Intent::Destructive`, começa no Cancelar, e Enter em um campo não confirma. `Dialog::content` recebe um campo.
 - **Pergunta que muda:** o texto do `Dialog` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
 - **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `placeholder.md`. Voltar "a última mudança" pode voltar outra, feita depois.
-- **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Notice::progress` fica até o app trocar ou fechar. O leitor de tela diz cada aviso uma vez, com o nome da ação oferecida. Do andamento, ele diz só o primeiro passo. `Notice::error` interrompe a fala que estiver no meio.
+- **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Notice::progress` fica até o app trocar ou chamar `close`. O leitor de tela diz cada aviso uma vez, com o nome da ação oferecida. Do andamento, ele diz só o primeiro passo. `Notice::error` interrompe a fala que estiver no meio.
 
 # Teclas prontas
 
@@ -592,7 +592,7 @@ impl Biblioteca {
 - **Dados na lista:** `show_columns` recebe as colunas que o app escolheu, na ordem. `TileSource::data` diz o texto de cada uma, pela posição da coluna. O exemplo está abaixo.
 - **Trocar com movimento:** `rearrange` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `remove` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `highlight_matches` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrange` e `remove` mantêm a rolagem, e `highlight_matches` volta ao começo.
 - **Esperar:** `show_waiting` mostra cartões vazios no lugar até a próxima `set_source`, e a frase aparece depois de cinco segundos.
-- **Abrir:** `photo` entrega a `Photo` de um item que está na tela, com o lugar dela em `origem`, para a `Preview` e para `fly_to`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Photo` de um item que vai sair, peça antes.
+- **Abrir:** `photo` entrega a `Photo` de um item que está na tela, com o lugar dela em `origin`, para a `Preview` e para `fly_to`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Photo` de um item que vai sair, peça antes.
 - **Trocar o que aparece:** `set_source` recebe a lista em um `Arc`, a janela e o contexto, mostra a lista nova, limpa a seleção e mantém a rolagem. Ao mudar de pasta, chame também `scroll_to(0.0)`. `rearrange`, `remove` e `highlight_matches` também limpam a seleção, e as quatro avisam com `SelectionChanged`. Para começar antes de ter o que mostrar, crie o mosaico com um `TileSource` de total zero e chame `show_waiting`. Para guardar a escolha, monte a `Selection` com as posições novas e passe por `set_selection`.
 - **Posição:** `reveal` traz um item para a tela. `scroll_offset`, `max_scroll` e `scroll_to` tratam a posição em pontos.
 - **Colunas:** `set_column_width` muda a largura mínima, de 120 a 320.
@@ -761,7 +761,7 @@ fn lista(cx: &mut Context<Mosaic>) -> Mosaic {
 - O tamanho do arquivo só vem na `ItemDetails`, um item de cada vez. Hoje não há leitura em lote, como a dos nomes. Para uma coluna de tamanho, leia as fichas fora da linha que desenha a tela e guarde os textos.
 - Com colunas, o `TileSource::format` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
 
-`Selection` nasce com `none`, `only` ou `from_range`, muda com `add_range` e `tirar`, e se lê com `len`, `contains` e `indices`.
+`Selection` nasce com `none`, `only` ou `from_range`, muda com `add_range` e `remove`, e se lê com `len`, `contains`, `indices` e `ranges`.
 
 `TileLayout::compute` arruma os quadros em colunas sem abrir janela, e `in_range` diz o que aparece entre duas alturas. Servem para testar e para montar outra lista com o mesmo desenho.
 
@@ -920,7 +920,7 @@ impl Render for Album {
 - **Teclado:** `+` e `-` mudam o zoom, `0` vai ao tamanho real e `9` mostra a imagem inteira, com ou sem ⌘. As setas movem a imagem, e com shift movem mais. Quando a imagem cabe na tela, o visor não usa as setas: elas chegam ao app, que pode passar para a próxima.
 - **Prender a um ponto:** `attach` recebe a função que devolve o que fica por cima da imagem, cada peça com um `ImagePoint`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
 - **Achar o ponto:** `ViewerEvent::Clicked` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `on_image` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `on_screen` faz o contrário.
-- **Trocar e fechar:** outro `show` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `show` de novo.
+- **Trocar e fechar:** outro `show` troca a imagem e volta à inteira. `clear` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `show` de novo.
 - **Margem:** dentro do painel da `WindowFrame`, deixe 16 em volta, como no exemplo. Encostado na borda, o visor deixa pontas nos cantos de baixo, porque o painel é mais redondo que ele.
 - **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `with_background(|theme| theme.background.inset)`.
 
@@ -962,7 +962,7 @@ Cada peça já traz o movimento dela: o botão responde ao mouse em células, o 
 | Ninho | `DropArea::accept` recusa o arquivo que o app não abre: a borda não muda e o cursor avisa |
 | Desdobrar | `FloatingSurface::unfold`, em uma superfície do app. As outras já se abrem sozinhas |
 | Asa e Ramo | `WindowFrame::sidebar_column`, `WindowFrame::inspector_column` e `Branch` |
-| Desfiar | `Mosaic::remove`. Para etiquetas, linhas e blocos, ponha cada um em uma `AnimatedList` com `peca`: quem sai da lista se desfaz, e os vizinhos fecham o espaço. `gap` é a distância entre eles |
+| Desfiar | `Mosaic::remove`. Para etiquetas, linhas e blocos, ponha cada um em uma `AnimatedList` com `child`: quem sai da lista se desfaz, e os vizinhos fecham o espaço. `gap` é a distância entre eles |
 | Formação e Farejar | `Mosaic::set_view`, `Mosaic::rearrange` e `Mosaic::highlight_matches` |
 | Mergulho | `Preview::open` com uma `Photo`. `with_image` ou `set_image` põe a foto inteira no lugar da miniatura, `is_open` diz se ela está na tela, e `PreviewClosed` avisa quando a pessoa fecha |
 | Migração | `fly_to` leva as células da foto até o `NavItem` com o mesmo identificador. A contagem dele só muda quando elas pousam |

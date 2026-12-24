@@ -152,7 +152,7 @@ fn text_search_replies_to_each_letter_and_esc_clears(cx: &mut TestAppContext) {
     let (_, events, cx) = with_search_box(cx);
     cx.simulate_input("av");
     press_key(cx, "escape");
-    assert_eq!(events.events(), ["Texto a", "Texto av", "Texto "]);
+    assert_eq!(events.events(), ["Text a", "Text av", "Text "]);
 }
 
 #[gpui::test]
@@ -166,7 +166,7 @@ fn smart_search_waits_for_the_person_to_stop(cx: &mut TestAppContext) {
     assert!(events.events().is_empty());
     cx.executor().advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
-    assert_eq!(events.events(), ["Inteligente praia"]);
+    assert_eq!(events.events(), ["Smart praia"]);
     assert_eq!(
         tree(cx).node("Button", "Busca inteligente").toggled(),
         Some("True")

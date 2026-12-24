@@ -5,7 +5,7 @@ description: Monta apps em Rust para macOS com o Rookery, a base com janela, pe�
 
 # Montar um app com o Rookery
 
-O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Botao`, `Campo`, `ao_clicar`.
+O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Button`, `TextField`, `ao_clicar`.
 
 Esta skill é da versão 0.2.0 do Rookery. Se o app usa outra, valem os guias que vêm com a dependência dele.
 
@@ -44,7 +44,7 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 | `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
 | `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
 
-Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Library` vira `rookery::store::Library`.
+Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Button` vira `rookery::ui::Button`, e `rookery_store::Library` vira `rookery::store::Library`.
 
 Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
 
@@ -102,7 +102,7 @@ codegen-units = 1
 strip = "debuginfo"
 ```
 
-E o `main.rs` liga as peças, abre a janela e põe o `Palco` na raiz:
+E o `main.rs` liga as peças, abre a janela e põe o `Stage` na raiz:
 
 ```rust
 use gpui::{

@@ -21,8 +21,8 @@ use crate::keyboard::Confirm;
 use crate::shaped_text::{Lettering, ShapedText};
 
 const CONTEXT: &str = "Editor";
-const PARAGRAPHS_CONTEXT: &str = "Editor Paragrafos";
-const MULTILINE_CONTEXT: &str = "Editor && Paragrafos";
+const PARAGRAPHS_CONTEXT: &str = "Editor Paragraphs";
+const MULTILINE_CONTEXT: &str = "Editor && Paragraphs";
 
 actions!(
     editor,
@@ -40,14 +40,14 @@ enum Step {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
-#[action(namespace = paragrafos, no_json)]
+#[action(namespace = paragraphs, no_json)]
 struct ScreenMove {
     step: Step,
     extent: Extent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
-#[action(namespace = paragrafos, no_json)]
+#[action(namespace = paragraphs, no_json)]
 struct ScreenDelete {
     step: Step,
 }

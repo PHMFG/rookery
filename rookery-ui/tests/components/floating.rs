@@ -235,7 +235,7 @@ fn enter_in_the_field_confirms_and_focus_returns_to_the_button(cx: &mut TestAppC
     press_key(cx, "tab enter");
     cx.simulate_input("Aves");
     press_key(cx, "enter");
-    assert_eq!(events.events(), ["Confirmou"]);
+    assert_eq!(events.events(), ["Confirmed"]);
     assert!(!cx.update(|_, cx| dialog.read(cx).is_open()));
     assert_eq!(tree(cx).focused_name(), "Nova pasta");
 }
@@ -245,7 +245,7 @@ fn esc_cancels_and_enter_on_cancel_does_not_confirm(cx: &mut TestAppContext) {
     let (_, events, cx) = with_dialog(cx, Intent::Normal);
     press_key(cx, "tab enter escape");
     press_key(cx, "enter tab enter");
-    assert_eq!(events.events(), ["Cancelou", "Cancelou"]);
+    assert_eq!(events.events(), ["Canceled", "Canceled"]);
 }
 
 #[gpui::test]

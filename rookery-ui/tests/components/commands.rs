@@ -85,7 +85,7 @@ fn setting_row_toggles_on_a_click_anywhere(cx: &mut TestAppContext) {
         )
     });
     click(cx, "linha");
-    assert_eq!(events.events(), ["Ligada"]);
+    assert_eq!(events.events(), ["On"]);
     assert_eq!(
         tree(cx).node("Switch", "Abrir ao ligar").description(),
         "Começa com o Mac"
@@ -103,7 +103,7 @@ fn partial_mark_becomes_checked(cx: &mut TestAppContext) {
     });
     assert_eq!(tree(cx).node("CheckBox", "Todos").toggled(), Some("Mixed"));
     press_key(cx, "tab space");
-    assert_eq!(events.events(), ["Marcada"]);
+    assert_eq!(events.events(), ["Checked"]);
 }
 
 #[gpui::test]
@@ -121,7 +121,7 @@ fn a_small_target_accepts_clicks_within_twenty_four(cx: &mut TestAppContext) {
     assert_eq!(f32::from(area.size.height), 20.0);
     let just_above = gpui::point(area.left() + gpui::px(10.0), area.top() - gpui::px(1.0));
     cx.simulate_click(just_above, gpui::Modifiers::default());
-    assert_eq!(events.events(), ["Marcada"]);
+    assert_eq!(events.events(), ["Checked"]);
 }
 
 #[gpui::test]

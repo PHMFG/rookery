@@ -51,7 +51,7 @@ use painting::{
 use preload::Preload;
 use transitions::Leftovers;
 
-const CONTEXT: &str = "Mosaico";
+const CONTEXT: &str = "Mosaic";
 const INITIAL_COLUMN: f32 = 180.0;
 const MIN_COLUMN: f32 = 120.0;
 const MAX_COLUMN: f32 = 320.0;

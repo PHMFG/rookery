@@ -37,49 +37,49 @@ fn live<V: Render + 'static>(element: Entity<V>) -> Drawing {
 
 const CHECKS: &[Check] = &[
     Check {
-        component: "Botao",
+        component: "Button",
         setup: |_, _| always_visible(|| Button::new("b", "Importar").on_click(|_, _, _| {})),
         stops: &[("Button", "Importar")],
     },
     Check {
-        component: "BotaoDeIcone",
+        component: "IconButton",
         setup: |_, _| always_visible(|| IconButton::new("b", Icon::Plus, "Nova pasta")),
         stops: &[("Button", "Nova pasta")],
     },
     Check {
-        component: "Campo",
+        component: "TextField",
         setup: |_, cx| live(cx.new(|cx| TextField::new("Nome", cx))),
         stops: &[("TextInput", "Nome")],
     },
     Check {
-        component: "CampoComSugestoes",
+        component: "SuggestField",
         setup: |window, cx| live(cx.new(|cx| SuggestField::<u32>::new("Assunto", window, cx))),
         stops: &[("EditableComboBox", "Assunto")],
     },
     Check {
-        component: "CampoNumerico",
+        component: "NumberField",
         setup: |window, cx| live(cx.new(|cx| NumberField::new("Colunas", 4, 1..=9, window, cx))),
         stops: &[("NumberInput", "Colunas")],
     },
     Check {
-        component: "AreaDeTexto",
+        component: "TextArea",
         setup: |_, cx| live(cx.new(|cx| TextArea::new("Notas", cx))),
         stops: &[("MultilineTextInput", "Notas")],
     },
     Check {
-        component: "Deslizante",
+        component: "Slider",
         setup: |_, _| {
             always_visible(|| Slider::new("d", "Colunas", 3.0, 1.0..=9.0).on_change(|_, _, _| {}))
         },
         stops: &[("Slider", "Colunas")],
     },
     Check {
-        component: "Medidor",
+        component: "Meter",
         setup: |_, _| always_visible(|| Meter::new("m", "Nota", 3).on_change(|_, _, _| {})),
         stops: &[("Slider", "Nota")],
     },
     Check {
-        component: "AmostraDeCor e Paleta",
+        component: "ColorSwatch and Palette",
         setup: |_, _| {
             always_visible(|| {
                 div()
@@ -94,7 +94,7 @@ const CHECKS: &[Check] = &[
         ],
     },
     Check {
-        component: "BarraDeRolagem e CartaoEmEspera",
+        component: "ScrollBar and PlaceholderCard",
         setup: |_, _| {
             always_visible(|| {
                 let scroll = ScrollMetrics {
@@ -111,12 +111,12 @@ const CHECKS: &[Check] = &[
         stops: &[],
     },
     Check {
-        component: "Busca",
+        component: "SearchBox",
         setup: |_, cx| live(cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx))),
         stops: &[("SearchInput", "Buscar"), ("Button", "Busca inteligente")],
     },
     Check {
-        component: "Menu e ComMenu",
+        component: "PopupMenu and MenuAnchor",
         setup: |_, cx| {
             let menu = cx.new(|cx| PopupMenu::new("Ações", [MenuCommand::new("Abrir").into()], cx));
             always_visible(move || {
@@ -128,12 +128,12 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Mais ações")],
     },
     Check {
-        component: "Seletor",
+        component: "Select",
         setup: |_, cx| live(cx.new(|cx| Select::new("Ordem", ["Nome", "Data"], cx))),
         stops: &[("ComboBox", "Ordem")],
     },
     Check {
-        component: "Segmentado",
+        component: "SegmentedControl",
         setup: |_, _| {
             always_visible(|| {
                 SegmentedControl::new("s", "Vista", 1)
@@ -145,7 +145,7 @@ const CHECKS: &[Check] = &[
         stops: &[("RadioButton", "Lista")],
     },
     Check {
-        component: "Abas",
+        component: "Tabs",
         setup: |_, _| {
             always_visible(|| {
                 Tabs::new("a", "Partes", 0)
@@ -157,21 +157,21 @@ const CHECKS: &[Check] = &[
         stops: &[("Tab", "Geral")],
     },
     Check {
-        component: "Interruptor",
+        component: "Switch",
         setup: |_, _| {
             always_visible(|| Switch::new("i", "Som", SwitchState::On).on_toggle(|_, _, _| {}))
         },
         stops: &[("Switch", "Som")],
     },
     Check {
-        component: "LinhaDeAjuste",
+        component: "SettingRow",
         setup: |_, _| {
             always_visible(|| SettingRow::new("l", "Som", SwitchState::On).on_toggle(|_, _, _| {}))
         },
         stops: &[("Switch", "Som")],
     },
     Check {
-        component: "MarcaDeSelecao",
+        component: "Checkbox",
         setup: |_, _| {
             always_visible(|| {
                 Checkbox::new("m", "Todos", CheckState::Partial).on_toggle(|_, _, _| {})
@@ -180,7 +180,7 @@ const CHECKS: &[Check] = &[
         stops: &[("CheckBox", "Todos")],
     },
     Check {
-        component: "Etiqueta",
+        component: "TagChip",
         setup: |_, _| {
             always_visible(|| {
                 TagChip::new("e", "azul")
@@ -191,7 +191,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "azul"), ("Button", "Tirar azul")],
     },
     Check {
-        component: "ItemDeNavegacao",
+        component: "NavItem",
         setup: |_, _| {
             always_visible(|| {
                 NavItem::new("n", Icon::Folder, "Fotos")
@@ -203,19 +203,19 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Fotos")],
     },
     Check {
-        component: "Trilha",
+        component: "Breadcrumbs",
         setup: |_, _| {
             always_visible(|| Breadcrumbs::new("t", "Agosto").ancestor("Fotos", |_, _| {}))
         },
         stops: &[("Link", "Fotos")],
     },
     Check {
-        component: "Propriedade",
+        component: "PropertyRow",
         setup: |_, _| always_visible(|| PropertyRow::new("p", "Formato", "PNG")),
         stops: &[("Button", "Copiar Formato")],
     },
     Check {
-        component: "CartaoDeItem",
+        component: "ItemCard",
         setup: |_, _| {
             always_visible(|| {
                 ItemCard::new("c", "gralha", "PNG", div().h(px(80.0)))
@@ -226,7 +226,7 @@ const CHECKS: &[Check] = &[
         stops: &[("ListItem", "gralha, PNG")],
     },
     Check {
-        component: "Mosaico",
+        component: "Mosaic",
         setup: |_, cx| {
             let mosaic = cx.new(|cx| Mosaic::new(Arc::new(ThreeTiles), cx));
             Box::new(move |_, _| {
@@ -239,7 +239,7 @@ const CHECKS: &[Check] = &[
         stops: &[("ListBoxOption", "Item 1")],
     },
     Check {
-        component: "Visor",
+        component: "ImageViewer",
         setup: |_, cx| {
             let viewer = cx.new(|cx| {
                 let mut viewer = ImageViewer::new(cx);
@@ -257,7 +257,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Image", "gralha")],
     },
     Check {
-        component: "Avisos",
+        component: "Notices",
         setup: |window, cx| {
             let notices = cx.new(Notices::new);
             notices.update(cx, |notices, cx| {
@@ -269,7 +269,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Desfazer")],
     },
     Check {
-        component: "Dialogo",
+        component: "Dialog",
         setup: |window, cx| {
             let dialog = cx.new(|cx| Dialog::new("Apagar?", "Não volta.", "Apagar", cx));
             dialog.update(cx, |dialog, cx| dialog.open(window, cx));
@@ -278,7 +278,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Cancelar"), ("Button", "Apagar")],
     },
     Check {
-        component: "AreaDeSoltar e Vazio",
+        component: "DropArea and EmptyState",
         setup: |_, _| {
             always_visible(|| {
                 DropArea::new("a", "Soltar arquivos")
@@ -292,7 +292,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Importar")],
     },
     Check {
-        component: "Moldura e Placa",
+        component: "WindowFrame and Plate",
         setup: |_, _| {
             always_visible(|| {
                 let plate = Plate::new("galeria")
@@ -314,7 +314,7 @@ const CHECKS: &[Check] = &[
         ],
     },
     Check {
-        component: "Fila",
+        component: "AnimatedList",
         setup: |_, _| {
             always_visible(|| {
                 AnimatedList::new("f", Axis::Horizontal)
@@ -325,7 +325,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Um"), ("Button", "Dois")],
     },
     Check {
-        component: "Ramo, Tecer e Ninhada",
+        component: "Branch, Weave and Brood",
         setup: |_, _| {
             always_visible(|| {
                 div()
@@ -342,7 +342,7 @@ const CHECKS: &[Check] = &[
         ],
     },
     Check {
-        component: "Previa",
+        component: "Preview",
         setup: |window, cx| {
             let preview = cx.new(Preview::new);
             preview.update(cx, |preview, cx| {
@@ -354,7 +354,7 @@ const CHECKS: &[Check] = &[
         stops: &[("Dialog", "gralha")],
     },
     Check {
-        component: "Palco e Chao",
+        component: "Stage and Backdrop",
         setup: |window, cx| {
             let field = cx.new(|cx| TextField::new("Nome", cx));
             let stage = cx.new(|cx| Stage::new(field, window, cx));
@@ -369,7 +369,7 @@ const CHECKS: &[Check] = &[
         stops: &[("TextInput", "Nome")],
     },
     Check {
-        component: "Abertura, Arco, Canto, Fio, Murmurio e Trinado",
+        component: "Reveal, Arc, SoundBars, Connector, Murmuration and TypingDots",
         setup: |_, _| {
             always_visible(|| {
                 let colors = [neutral::N300, neutral::N500, neutral::N700];
@@ -398,7 +398,7 @@ const CHECKS: &[Check] = &[
         stops: &[],
     },
     Check {
-        component: "Texto, TituloDeGrupo, Progresso, Divisor, SuperficieFlutuante, Chegada",
+        component: "Label, GroupTitle, ProgressBar, Divider, FloatingSurface, PhotoReveal",
         setup: |_, _| {
             always_visible(|| {
                 div()
@@ -485,63 +485,63 @@ fn every_interactive_component_has_a_role_a_name_and_a_keyboard_stop() {
 }
 
 const NOT_COMPONENTS: &[&str] = &[
-    "Acervo",
-    "Aspecto",
-    "Aviso",
-    "Carga",
-    "Chave",
-    "Coluna",
-    "ColunaDaLista",
-    "ComTema",
-    "Contagem",
-    "Destaque",
-    "Dica",
-    "Disposicao",
-    "Dobra",
-    "Eixo",
-    "Entrada",
-    "Escolheu",
-    "Estado",
-    "EventoDasSugestoes",
-    "EventoDoCampo",
-    "EventoDoMosaico",
-    "EventoDoVisor",
-    "FechouPrevia",
-    "Foto",
-    "Glifo",
-    "Icone",
-    "ItemDeMenu",
-    "ItensArrastados",
-    "Lado",
-    "Legenda",
-    "Lugar",
-    "Marcacao",
-    "ModoDeBusca",
-    "Movimento",
-    "Natureza",
-    "NivelDaBarra",
-    "Onde",
-    "Pedido",
-    "PontoDaImagem",
-    "PorCima",
-    "Preso",
-    "Procurou",
-    "Quadro",
-    "Quebra",
-    "Resposta",
-    "Rolagem",
-    "Selecao",
-    "Som",
-    "Sugestao",
-    "Tamanho",
-    "TrocouNumero",
-    "Vista",
+    "Appearance",
+    "Attached",
+    "Axis",
+    "Breakpoint",
+    "ButtonSize",
+    "Captions",
+    "CheckState",
+    "Chosen",
+    "ColumnState",
+    "DialogAnswer",
+    "DraggedItems",
+    "Emphasis",
+    "Fold",
+    "Glyph",
+    "Host",
+    "Icon",
+    "ImagePoint",
+    "Intent",
+    "ListColumn",
+    "LoadState",
+    "MenuCommand",
+    "MenuEntry",
+    "MosaicEvent",
+    "Motion",
+    "Notice",
+    "NumberChanged",
+    "Overlay",
+    "Photo",
+    "Playback",
+    "PreviewClosed",
+    "ScrollMetrics",
+    "SearchBoxMode",
+    "Searched",
+    "Selection",
+    "Side",
+    "SidebarLevel",
+    "State",
+    "SuggestFieldEvent",
+    "Suggestion",
+    "SuggestionQuery",
+    "SwitchState",
+    "TextFieldEvent",
+    "ThemeExt",
+    "Tile",
+    "TileCount",
+    "TileLayout",
+    "TileRect",
+    "TileSource",
+    "Tooltip",
+    "ViewMode",
+    "ViewerEvent",
 ];
 
 #[test]
 fn new_component_must_be_added_to_the_audit() {
     let (public_names, _) = include_str!("../../src/lib.rs")
-        .split_once("pub mod acoes")
+        .split_once("pub mod actions")
         .expect("lib.rs separa as ações das peças");
     let unaudited: Vec<&str> = public_names
         .lines()

@@ -173,7 +173,7 @@ fn dialog_accepts_the_click_before_it_finishes_opening(cx: &mut TestAppContext) 
     let panel_corner = point(screen.width / 2.0 + px(220.0), screen.height / 2.0);
     let confirm = panel_corner + point(px(-40.0), px(28.0));
     cx.simulate_click(confirm, Modifiers::default());
-    assert_eq!(events.events(), ["Confirmou"]);
+    assert_eq!(events.events(), ["Confirmed"]);
 }
 
 #[gpui::test]

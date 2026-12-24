@@ -8,11 +8,11 @@ use gpui::{
 
 use crate::text_field::{TextField, TextFieldEvent};
 
-const CONTEXT: &str = "CampoNumerico";
+const CONTEXT: &str = "NumberField";
 const LARGE_STEP: i64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
-#[action(namespace = campo_numerico, no_json)]
+#[action(namespace = number_field, no_json)]
 struct Accumulate(i64);
 
 pub(crate) fn register(cx: &mut App) {
@@ -23,9 +23,7 @@ pub(crate) fn register(cx: &mut App) {
             ("shift-up", LARGE_STEP),
             ("shift-down", -LARGE_STEP),
         ]
-        .map(|(keys, step)| {
-            KeyBinding::new(keys, Accumulate(step), Some("CampoNumerico > Editor"))
-        }),
+        .map(|(keys, step)| KeyBinding::new(keys, Accumulate(step), Some("NumberField > Editor"))),
     );
 }
 

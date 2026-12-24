@@ -372,7 +372,7 @@ fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) 
         "janela"
     );
     press_key(cx, "escape");
-    assert_eq!(events.events(), ["Cancelou"]);
+    assert_eq!(events.events(), ["Canceled"]);
 }
 
 #[gpui::test]

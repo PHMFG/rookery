@@ -42,10 +42,14 @@ fn conferir() {
 fn conferir_quem_nao_escolhe_um_aspecto(cx: &mut App) {
     let do_mac = cx.window_appearance();
     init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-    assert_eq!(cx.window_appearance(), do_mac, "iniciar");
+    assert_eq!(cx.window_appearance(), do_mac, "init");
     for modo in [ColorMode::Dark, ColorMode::Light] {
         set_color_mode(cx, modo);
-        assert_eq!(cx.window_appearance(), do_mac, "trocar_modo com {modo:?}");
+        assert_eq!(
+            cx.window_appearance(),
+            do_mac,
+            "set_color_mode com {modo:?}"
+        );
     }
     println!("sem escolher um aspecto, a janela continua com a aparência do macOS");
 }

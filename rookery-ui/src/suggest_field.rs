@@ -22,12 +22,12 @@ use crate::popup_menu::{Scrollable, silent_row};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::unfold::{Unfold, surface};
 
-const CONTEXT: &str = "CampoComSugestoes";
+const CONTEXT: &str = "SuggestField";
 const VISIBLE_ROWS: usize = 8;
 const MARGIN: f32 = space::S4 + stroke::THIN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
-#[action(namespace = campo_com_sugestoes, no_json)]
+#[action(namespace = suggest_field, no_json)]
 struct MoveHighlight(Direction);
 
 pub(crate) fn register(cx: &mut App) {
@@ -36,7 +36,7 @@ pub(crate) fn register(cx: &mut App) {
             KeyBinding::new(
                 keys,
                 MoveHighlight(direction),
-                Some("CampoComSugestoes > Editor"),
+                Some("SuggestField > Editor"),
             )
         }),
     );
