@@ -17,6 +17,7 @@ use rookery_ui::{
 };
 
 use crate::estante::Estante;
+use crate::imagem::Imagem;
 use crate::movimentos::Movimentos;
 use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{Pedido, medicao};
@@ -33,13 +34,15 @@ pub(crate) enum Vista {
     Mosaico,
     Pecas,
     Movimentos,
+    Imagem,
     Moldura,
 }
 
-const VISTAS: [(Vista, &str); 4] = [
+const VISTAS: [(Vista, &str); 5] = [
     (Vista::Mosaico, "Mosaico"),
     (Vista::Pecas, "Peças"),
     (Vista::Movimentos, "Movimentos"),
+    (Vista::Imagem, "Imagem"),
     (Vista::Moldura, "Moldura"),
 ];
 
@@ -51,6 +54,7 @@ pub(crate) struct Galeria {
     mosaico: Entity<Mosaico>,
     pecas: Option<Entity<Pecas>>,
     movimentos: Option<Entity<Movimentos>>,
+    imagem: Option<Entity<Imagem>>,
     exemplo: Option<Entity<Exemplo>>,
     favoritos: HashSet<usize>,
     aviso: SharedString,
@@ -128,6 +132,7 @@ impl Galeria {
             mosaico,
             pecas: None,
             movimentos: None,
+            imagem: None,
             exemplo: None,
             favoritos: HashSet::new(),
             aviso: "Abrindo".into(),
@@ -174,6 +179,9 @@ impl Galeria {
                 self.movimentos
                     .get_or_insert_with(|| Movimentos::novos(janela, cx));
             }
+            Vista::Imagem => {
+                self.imagem.get_or_insert_with(|| cx.new(Imagem::nova));
+            }
             Vista::Moldura => {
                 self.exemplo.get_or_insert_with(|| cx.new(Exemplo::novo));
             }
@@ -186,6 +194,7 @@ impl Galeria {
             Vista::Mosaico => None,
             Vista::Pecas => self.pecas.clone().map(IntoElement::into_any_element),
             Vista::Movimentos => self.movimentos.clone().map(IntoElement::into_any_element),
+            Vista::Imagem => self.imagem.clone().map(IntoElement::into_any_element),
             Vista::Moldura => self.exemplo.clone().map(IntoElement::into_any_element),
         };
         escolhida.unwrap_or_else(|| self.itens())

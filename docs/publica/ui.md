@@ -78,7 +78,7 @@ fn abrir(aspecto: usize, cx: &mut App) {
 # Dois jeitos de usar
 
 - **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Botao`, `BotaoDeIcone`, `Interruptor`, `LinhaDeAjuste`, `MarcaDeSelecao`, `Segmentado`, `Abas`, `Deslizante`, `Medidor`, `AmostraDeCor`, `Paleta`, `Etiqueta`, `ItemDeNavegacao`, `Propriedade`, `Trilha`, `Progresso`, `BarraDeRolagem`, `CartaoEmEspera`, `CartaoDeItem`, `AreaDeSoltar`, `Vazio`, `Moldura`, `Placa`, `Chao`, `Ramo`, `Fila`, `Texto`, `Divisor`, `TituloDeGrupo` e `SuperficieFlutuante`.
-- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Palco` e `Mosaico`.
+- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `Campo`, `AreaDeTexto`, `CampoNumerico`, `Busca`, `Seletor`, `Menu`, `Dialogo`, `Avisos`, `Previa`, `Visor`, `Palco` e `Mosaico`.
 
 O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um destes, conforme o que o aviso entrega:
 
@@ -619,6 +619,87 @@ fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.
 
 `Disposicao::calcular` arruma os quadros em colunas sem abrir janela, e `na_faixa` diz o que aparece entre duas alturas. Servem para testar e para montar outra lista com o mesmo desenho.
+
+# Imagem com zoom
+
+A `Previa` mostra uma foto por cima da tela e fecha. O `Visor` fica dentro da tela, ocupa o espaço que o app der e serve para olhar de perto: mostra a imagem inteira e aproxima até cada ponto dela ocupar um ponto da tela, sem borrar.
+
+```no_run
+use std::path::PathBuf;
+
+use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use rookery_ui::{Botao, EventoDoVisor, Foto, PontoDaImagem, Preso, Visor};
+
+struct Aberta {
+    visor: Entity<Visor>,
+    anotando: bool,
+}
+
+impl Aberta {
+    fn nova(foto: Foto, caminho: PathBuf, cx: &mut Context<Self>) -> Self {
+        let notas = cx.new(|_| vec![(PontoDaImagem { x: 0.5, y: 0.25 }, "O bico é azul")]);
+        let presas = notas.clone();
+        let visor = cx.new(|cx| {
+            let mut visor = Visor::novo(cx).prender(move |cx| {
+                let notas = presas.read(cx).iter().enumerate();
+                notas
+                    .map(|(indice, (ponto, texto))| {
+                        let texto = *texto;
+                        let marca = Botao::novo(("nota", indice), format!("{}", indice + 1))
+                            .ao_clicar(move |_, _, _| println!("{texto}"));
+                        Preso::novo(*ponto, marca)
+                    })
+                    .collect()
+            });
+            let abrir = move || Some(rookery_preview::abrir(&caminho, 2048).ok()?.imagem);
+            visor.mostrar(foto, abrir, cx);
+            visor
+        });
+        cx.observe(&visor, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&visor, move |aberta, visor, evento, cx| match evento {
+            EventoDoVisor::Clicou(ponto) => {
+                if std::mem::take(&mut aberta.anotando) {
+                    notas.update(cx, |notas, _| notas.push((*ponto, "Nota nova")));
+                    visor.update(cx, |_, cx| cx.notify());
+                }
+            }
+            EventoDoVisor::NaoAbriu => println!("a imagem não abriu"),
+        })
+        .detach();
+        Self {
+            visor,
+            anotando: false,
+        }
+    }
+}
+
+impl Render for Aberta {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let anotar = Botao::novo("anotar", "Anotar")
+            .ao_clicar(cx.listener(|aberta, _, _, _| aberta.anotando = true));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(anotar)
+            .child(div().w(px(96.0)).child(Visor::deslizante(&self.visor, cx)))
+            .child(div().flex_1().min_h_0().child(self.visor.clone()))
+    }
+}
+```
+
+- **Abrir:** `mostrar` recebe a `Foto`, que aparece na hora, e uma função que abre a imagem. A `Foto` pode vir de `Mosaico::foto`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
+- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::abrir` já entrega a imagem de pé. O `image::open` ignora a rotação.
+- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::abrir` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Falha::SemPrevia`.
+- **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo, e sai da memória dois segundos depois que ele deixa de precisar dela.
+- **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
+- **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. A imagem menor que o espaço aparece ampliada até caber, mesmo que passe de quatro vezes, e o menor zoom dela é o tamanho real. `trocar_zoom` muda pelo centro, `mostrar_inteira` volta ao começo, e `Visor::deslizante` monta o `Deslizante` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
+- **Mouse e trackpad:** a pinça e ⌘ com a rolagem aproximam no lugar do mouse. A rolagem e o arrasto movem. O clique duplo alterna entre a imagem inteira e o tamanho real.
+- **Teclado:** `+` e `-` mudam o zoom, `0` vai ao tamanho real e `9` mostra a imagem inteira, com ou sem ⌘. As setas movem a imagem, e com shift movem mais. Quando a imagem cabe na tela, o visor não usa as setas: elas chegam ao app, que pode passar para a próxima.
+- **Prender a um ponto:** `prender` recebe a função que devolve o que fica por cima da imagem, cada peça com um `PontoDaImagem`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
+- **Achar o ponto:** `EventoDoVisor::Clicou` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `na_imagem` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `na_tela` faz o contrário.
+- **Trocar e fechar:** outro `mostrar` troca a imagem e volta à inteira. `tirar` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `mostrar` de novo.
+- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `com_fundo(|tema| tema.fundo.recuo)`.
 
 # Rolagem e espera
 

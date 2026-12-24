@@ -13,7 +13,7 @@ pub struct Figura {
 
 pub const TOPO: &str = "";
 
-pub const FIGURAS: [Figura; 9] = [
+pub const FIGURAS: [Figura; 10] = [
     Figura {
         guia: "exemplo",
         secao: TOPO,
@@ -69,6 +69,17 @@ pub const FIGURAS: [Figura; 9] = [
             ("grade", "Os mesmos itens em grade, com quadros iguais"),
             ("lista", "Os mesmos itens em lista"),
             ("colunas", "A lista com as colunas que o app escolheu"),
+        ],
+    },
+    Figura {
+        guia: "ui",
+        secao: "Imagem com zoom",
+        imagens: &[
+            ("visor", "A imagem inteira, com duas anotações presas a ela"),
+            (
+                "visor-de-perto",
+                "A mesma imagem no tamanho real, com as anotações no mesmo ponto",
+            ),
         ],
     },
     Figura {

@@ -69,6 +69,7 @@ mod trilha;
 mod trilho;
 mod trinado;
 mod vazio;
+mod visor;
 
 pub use abas::Abas;
 pub use abertura::Abertura;
@@ -130,6 +131,7 @@ pub use texto::Texto;
 pub use trilha::Trilha;
 pub use trinado::Trinado;
 pub use vazio::Vazio;
+pub use visor::{EventoDoVisor, PontoDaImagem, Preso, Visor};
 
 pub mod acoes {
     pub use crate::busca::Procurar;

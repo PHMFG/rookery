@@ -7,6 +7,7 @@ Para ler o código de um app pequeno, veja o guia `exemplo.md`. O código da gal
 - **Mosaico:** a biblioteca inteira, em mosaico, em grade ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.
 - **Peças:** cada peça da interface, no claro e no escuro.
 - **Movimentos:** os 32 movimentos do livro, um por quadro. "Repetir" mostra de novo; nos que respondem à mão, o quadro diz o que fazer. `--movimentos` abre direto nessa vista.
+- **Imagem:** uma imagem com zoom e duas anotações. O botão Anotar e um clique na imagem põem mais uma. `--imagem` abre direto nessa vista.
 - **Moldura:** a barra lateral, a placa e o inspetor se arrumando pela largura da janela.
 
 A tela acompanha o que outro programa grava. Com a janela aberta, rode em outro terminal:
@@ -22,5 +23,7 @@ cargo run --release -p galeria -- --so-criar --pasta "$TMPDIR/rookery-galeria/bi
 `cargo test -p galeria --test retratos -- --retratar` desenha as peças em imagens, sem abrir janela. Na pasta `tiras`, cada movimento vira uma tira de quadros, no claro e no escuro. Para fazer só algumas, diga parte do nome: `TIRA=salto`.
 
 `cargo test --profile rapido -p galeria --test retratos -- --cronometrar` mede, também sem janela, quanto o processador gasta para montar cada quadro dos movimentos maiores.
+
+`-- --cronometrar-visor`, no mesmo comando, abre duas imagens grandes, compara o tamanho real com o original, ponto por ponto, e mede o tempo e a memória do zoom.
 
 O app de teste não usa a pasta Documentos. O macOS veria cada compilação como um app novo e pediria permissão de novo.

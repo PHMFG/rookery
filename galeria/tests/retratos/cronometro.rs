@@ -45,9 +45,9 @@ impl Render for Tela {
     }
 }
 
-struct Prova<'a> {
-    cx: &'a mut HeadlessAppContext,
-    janela: AnyWindowHandle,
+pub(crate) struct Prova<'a> {
+    pub cx: &'a mut HeadlessAppContext,
+    pub janela: AnyWindowHandle,
 }
 
 impl Prova<'_> {
@@ -78,7 +78,7 @@ impl Prova<'_> {
         });
     }
 
-    fn medir_mudando(
+    pub fn medir_mudando(
         &mut self,
         nome: &str,
         batidas: usize,
@@ -118,7 +118,7 @@ fn ler_o_ajuste(cx: &mut HeadlessAppContext) {
     println!("ler o ajuste do sistema: {micros:.2} µs por vez");
 }
 
-fn memoria() -> Option<f64> {
+pub(crate) fn memoria() -> Option<f64> {
     let saida = Command::new("/usr/bin/footprint")
         .args(["--format", "bytes", &std::process::id().to_string()])
         .output()
