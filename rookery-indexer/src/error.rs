@@ -47,7 +47,7 @@ pub enum Error {
     Timeout,
     Stopped(String),
     File { path: PathBuf, cause: io::Error },
-    Chat(io::Error),
+    Connection(io::Error),
 }
 
 impl Error {
@@ -64,7 +64,7 @@ impl fmt::Display for Error {
             Self::Timeout => write!(f, "a pesquisa por significado não respondeu a tempo"),
             Self::Stopped(cause) => write!(f, "o programa de pesquisa parou: {cause}"),
             Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
-            Self::Chat(cause) => write!(f, "a conversa com o programa falhou: {cause}"),
+            Self::Connection(cause) => write!(f, "a conversa com o programa falhou: {cause}"),
         }
     }
 }
@@ -73,7 +73,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Program(failure) => Some(failure),
-            Self::File { cause, .. } | Self::Chat(cause) => Some(cause),
+            Self::File { cause, .. } | Self::Connection(cause) => Some(cause),
             Self::Timeout | Self::Stopped(_) => None,
         }
     }

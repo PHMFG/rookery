@@ -108,7 +108,7 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
 
 fn volta_em_json(volta: &Recovery) -> Result<Value, Falha> {
     Ok(match volta {
-        Recovery::CopyOutcome(copia) => json!({
+        Recovery::Backup(copia) => json!({
             "from": "copy",
             "path": copia.path,
             "date": format_day(copia.created_at)?,
@@ -123,7 +123,7 @@ fn escrever_volta(volta: &Recovery, efeito: Effect) -> Result<String, Falha> {
     let nada_volta = "pastas, etiquetas e nomes não voltam. Os arquivos que ainda estão na \
                       biblioteca entram na pasta Recuperados";
     Ok(match volta {
-        Recovery::CopyOutcome(copia) => format!(
+        Recovery::Backup(copia) => format!(
             "O banco {} à cópia de {}, com {}:\n  {}",
             match efeito {
                 Effect::DryRun => "voltaria",

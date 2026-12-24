@@ -255,7 +255,7 @@ impl From<std::io::Error> for Stumble {
             | ErrorKind::BrokenPipe
             | ErrorKind::ConnectionReset
             | ErrorKind::NotConnected => Self::Crashed,
-            _ => Self::Fatal(Error::Chat(cause)),
+            _ => Self::Fatal(Error::Connection(cause)),
         }
     }
 }

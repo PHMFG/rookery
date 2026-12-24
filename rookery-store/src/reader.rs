@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use crate::colors::Tone;
 use crate::connection::{UseLock, mark_in_use, open_for_reading, report_if_in_use};
 use crate::database::require_database;
-use crate::prepare::split_off;
+use crate::prepare::split_color;
 use crate::text_folding::tidy;
 use crate::watcher::Watcher;
 use crate::{
@@ -478,7 +478,7 @@ impl Reader {
             item,
             |row| {
                 Ok(Tone {
-                    color: split_off(row.get(0)?),
+                    color: split_color(row.get(0)?),
                     share: row.get(1)?,
                 })
             },
@@ -530,7 +530,7 @@ pub(crate) fn entry_from_row(row: &Row<'_>) -> rusqlite::Result<ItemEntry> {
         sequence: row.get(0)?,
         width: to_dimension(row.get(1)?),
         height: to_dimension(row.get(2)?),
-        color: split_off(row.get(3)?),
+        color: split_color(row.get(3)?),
         kind: FileKind::from_code(row.get(4)?),
         condition: Condition::from_code(row.get(5)?),
     })

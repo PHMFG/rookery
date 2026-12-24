@@ -42,12 +42,12 @@ pub enum Problem {
     MissingOriginal {
         fingerprint: Fingerprint,
         items: usize,
-        checked: bool,
+        marked: bool,
     },
     AlteredOriginal {
         fingerprint: Fingerprint,
         items: usize,
-        checked: bool,
+        marked: bool,
     },
     ReturnedOriginal {
         fingerprint: Fingerprint,
@@ -73,8 +73,7 @@ impl Problem {
     pub const fn is_repairable(&self) -> bool {
         !matches!(
             self,
-            Self::MissingOriginal { checked: true, .. }
-                | Self::AlteredOriginal { checked: true, .. }
+            Self::MissingOriginal { marked: true, .. } | Self::AlteredOriginal { marked: true, .. }
         )
     }
 }
@@ -235,21 +234,21 @@ fn inspect_file(path: &Path, fingerprint: Fingerprint, bytes: u64, depth: CheckD
 }
 
 fn compare(fingerprint: Fingerprint, record: &Record, found: Found) -> Option<Problem> {
-    let checked = record.condition;
+    let marked = record.condition;
     match found {
-        Found::Same if matches!(checked, Condition::Missing | Condition::Altered) => {
+        Found::Same if matches!(marked, Condition::Missing | Condition::Altered) => {
             Some(Problem::ReturnedOriginal { fingerprint })
         }
         Found::Same => None,
         Found::Nothing => Some(Problem::MissingOriginal {
             fingerprint,
             items: record.items,
-            checked: checked == Condition::Missing,
+            marked: marked == Condition::Missing,
         }),
         Found::Different => Some(Problem::AlteredOriginal {
             fingerprint,
             items: record.items,
-            checked: checked == Condition::Altered,
+            marked: marked == Condition::Altered,
         }),
     }
 }

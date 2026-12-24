@@ -409,7 +409,7 @@ Quando o banco volta de uma cópia, pode sobrar a miniatura de uma foto que ele 
 
 `RestartedEmpty` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `repair` volta a essa cópia e guarda o banco vazio.
 
-`recovery` diz de onde veio o banco quando `repair` precisa trocá-lo. `Recovery::CopyOutcome` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Recovery::EmptyBackup` e `Recovery::NewDatabase` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Effect::DryRun`, `recovery` diz o que aconteceria.
+`recovery` diz de onde veio o banco quando `repair` precisa trocá-lo. `Recovery::Backup` é a cópia mais nova com conteúdo, com a data e o número de itens: as vazias são puladas. `Recovery::EmptyBackup` e `Recovery::NewDatabase` dizem que não havia de onde trazer pastas, etiquetas e nomes, e os arquivos entram na pasta Recuperados. Mostre isso à pessoa. Com `Effect::DryRun`, `recovery` diz o que aconteceria.
 
 `Reader::backup_from_another_library` acha a mesma cópia quando o banco já tem coisas novas, e diz de quando ela é e quantos itens tem. É um aviso, e não um problema: o exame continua sem nada a dizer, e `repair` não troca o banco. Mostre a data e a quantidade, e deixe a pessoa escolher. `restore` troca o banco atual por essa cópia e guarda o atual antes.
 
