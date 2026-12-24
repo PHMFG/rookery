@@ -8,10 +8,10 @@ use crate::banco::Banco;
 use crate::biblioteca::{
     Conteudo, SeForAntiga, avisar_donos, marcar_como_reposto, registrar_conteudo,
 };
-use crate::conexao::{ESPERA_DO_EXAME, apagar_miniaturas, ensinar_funcoes, usar_sozinho};
+use crate::conexao::{ESPERA_DO_EXAME, ensinar_funcoes, usar_sozinho};
 use crate::copia::{
-    CopiaDoBanco, Volta, guardar_o_atual, guardar_o_danificado, melhor_volta, trocar_banco,
-    voltar_a,
+    CopiaDoBanco, Volta, apagar_miniaturas_de_lado, guardar_o_atual, guardar_o_danificado,
+    melhor_volta, por_miniaturas_de_lado, trocar_banco, voltar_a,
 };
 use crate::exame::{Exame, Problema, Rigor, examinar_sem_travar, miniaturas_presentes};
 use crate::historico::Registro;
@@ -32,6 +32,7 @@ pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
     pub volta: Option<Volta>,
+    pub miniaturas_de_lado: Option<PathBuf>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -49,12 +50,23 @@ pub fn consertar(
     let sozinho = Arc::new(usar_sozinho(pasta)?);
     let mut exame = examinar_sem_travar(pasta, Rigor::Completo, false, progresso)?;
     let volta = o_que_volta(pasta, &exame)?;
+    let so_apareceu_agora = exame.problemas.iter().any(|problema| {
+        matches!(
+            problema,
+            Problema::FormatoAntigo { .. }
+                | Problema::BancoDanificado
+                | Problema::RecomecouVazia { .. }
+        )
+    });
+    let miniaturas_danificadas = exame.problemas.contains(&Problema::MiniaturasDanificadas)
+        || so_apareceu_agora && miniaturas_presentes(pasta)?.is_none();
     let precisa = exame.problemas.iter().any(Problema::tem_conserto);
     if efeito == Efeito::Simular || !precisa {
         return Ok(Conserto {
             exame,
             copia: None,
             volta,
+            miniaturas_de_lado: None,
             ficaram: Vec::new(),
         });
     }
@@ -70,19 +82,11 @@ pub fn consertar(
     if let Some(volta) = &volta {
         trocar_pela_volta(pasta, volta)?;
     }
-    if miniaturas_presentes(pasta).is_none() {
-        apagar_miniaturas(pasta)?;
-    }
+    let mut miniaturas_de_lado = miniaturas_danificadas
+        .then(|| por_miniaturas_de_lado(pasta))
+        .transpose()?;
     let mut biblioteca =
         Biblioteca::preparar_pasta(pasta.to_path_buf(), autor, sozinho, SeForAntiga::Atualizar)?;
-    let so_apareceu_agora = exame.problemas.iter().any(|problema| {
-        matches!(
-            problema,
-            Problema::FormatoAntigo { .. }
-                | Problema::BancoDanificado
-                | Problema::RecomecouVazia { .. }
-        )
-    });
     let alvos = if so_apareceu_agora {
         let resto = examinar_sem_travar(pasta, Rigor::Completo, false, progresso)?.problemas;
         exame.problemas.extend(resto.clone());
@@ -92,6 +96,18 @@ pub fn consertar(
     };
     let ficaram = biblioteca.resolver(&alvos)?;
     biblioteca.refazer_miniaturas(Quais::Faltando, progresso)?;
+    let sem_original = |problema: &Problema| {
+        matches!(
+            problema,
+            Problema::OriginalSumiu { .. } | Problema::OriginalAlterado { .. }
+        )
+    };
+    if volta.is_none()
+        && !exame.problemas.iter().any(sem_original)
+        && let Some(de_lado) = miniaturas_de_lado.take()
+    {
+        apagar_miniaturas_de_lado(&de_lado)?;
+    }
     if !danificado && alvos.is_empty() && !so_apareceu_agora {
         copia = None;
     }
@@ -99,6 +115,7 @@ pub fn consertar(
         exame,
         copia,
         volta,
+        miniaturas_de_lado,
         ficaram,
     })
 }

@@ -351,6 +351,10 @@ if !exame.tudo_bem() {
 
 `examinar` não altera nada e funciona com os apps abertos. `consertar` pede os apps fechados, guarda uma cópia do banco e só então muda. Um arquivo sem registro volta como item, na pasta Recuperados. Um original perdido é marcado, e volta com uma cópia ou guardando o mesmo arquivo de novo. O que não deu para ler ou tirar vem em `ficaram`. Atalhos dentro de `originais/` são ignorados.
 
+Só conta como danificado o que o SQLite confirma. Se o banco, as miniaturas ou uma cópia estão ocupados por outro programa ou sem permissão, `examinar` e `consertar` respondem com o erro, e nada é apagado nem trocado.
+
+Miniaturas danificadas são refeitas a partir dos arquivos. As antigas vão para `copias/` se faltar o original de alguma foto ou se o banco também precisou ser trocado, porque podem ser a única imagem que restou. O caminho vem em `miniaturas_de_lado`. Ao abrir, uma biblioteca com o cabeçalho das miniaturas danificado também as põe em `copias/`.
+
 Se o programa foi fechado à força enquanto criava a biblioteca, o exame diz `FormatoAntigo { versao: 0 }`. Não é dano: abrir de novo ou consertar termina a criação.
 
 `RecomecouVazia` avisa que o banco é novo e não tem nada, mas `copias/` guarda uma cópia de antes com conteúdo. Conteúdo é item, pasta, etiqueta, pesquisa salva, anotação ou dado de app, mesmo na lixeira. `consertar` volta a essa cópia e guarda o banco vazio.
