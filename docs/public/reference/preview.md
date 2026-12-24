@@ -4,18 +4,18 @@ Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se 
 
 ```rust,ignore
 #[derive(Debug)]
-pub struct Desenho {
-    pub imagem: DynamicImage,
-    pub largura: u32,
-    pub altura: u32,
+pub struct Drawing {
+    pub image: DynamicImage,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Falha {
-    SemPrevia,
-    Danificado(String),
+pub enum Failure {
+    NoPreview,
+    Damaged(String),
 }
-impl fmt::Display for Falha {}
+impl fmt::Display for Failure {}
 
-pub fn abrir(caminho: &Path, lado: u32) -> Result<Desenho, Falha>;
+pub fn open(path: &Path, side: u32) -> Result<Drawing, Failure>;
 ```

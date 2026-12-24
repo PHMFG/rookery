@@ -37,7 +37,7 @@ fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
         crash_report
             .functions
             .iter()
-            .any(|name| name.contains("queda_vira_relato"))
+            .any(|name| name.contains("crash_becomes_a_report"))
     );
     let contents = format!("{crash_reports:?}");
     assert!(!contents.contains("carta-de-amor") && !contents.contains("/Users/"));
