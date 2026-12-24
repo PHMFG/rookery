@@ -7,7 +7,10 @@ use rookery_ui::{Acervo, Vista};
 use crate::arquivos::{em_imagem, sem_sobra_embaixo};
 use crate::movimentos::fotos::Aves;
 use crate::pecas::{Assunto, Exemplo, Pecas};
-use crate::{album, com_aves, com_aviso, com_dialogo, com_menu, fotografar, tiras};
+use crate::{
+    NO_TUIUIU, album, com_aves, com_aviso, com_dialogo, com_menu, com_selos, fotografar,
+    fotografar_apontando, tiras,
+};
 
 const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/publica/imagens");
 const COLUNA_DO_TEXTO: f32 = 672.0;
@@ -52,6 +55,11 @@ fn ilustrar_pecas(pasta: &Path) {
     ilustrar_uma(pasta, "mosaico", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
+    for (imagem, sufixo) in
+        fotografar_apontando((COLUNA_DO_TEXTO, 480.0), Some(NO_TUIUIU), com_selos)
+    {
+        em_imagem(&imagem, pasta, &format!("selos-{sufixo}"));
+    }
     ilustrar_uma(pasta, "grade", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Grade)
     });

@@ -48,7 +48,7 @@ impl Mosaico {
         }
     }
 
-    fn item_em(&self, ponto: Point<Pixels>) -> Option<usize> {
+    pub(super) fn item_em(&self, ponto: Point<Pixels>) -> Option<usize> {
         if self.mudanca.is_some() || self.despedida.is_some() {
             return self
                 .vistos
@@ -79,9 +79,12 @@ impl Mosaico {
             return;
         };
         if evento.click_count == 2 {
-            cx.emit(EventoDoMosaico::Abriu(indice));
+            if self.primeiro_clique.is_none() {
+                cx.emit(EventoDoMosaico::Abriu(indice));
+            }
             return;
         }
+        self.primeiro_clique = None;
         let escolhido = self.selecao().contem(indice);
         let ao_soltar = match (teclas.shift, teclas.platform, escolhido) {
             (true, _, _) => {

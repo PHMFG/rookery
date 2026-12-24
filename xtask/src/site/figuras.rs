@@ -62,6 +62,10 @@ pub const FIGURAS: [Figura; 9] = [
         secao: "Mosaico",
         imagens: &[
             ("mosaico", "Mosaico com legendas e dois itens escolhidos"),
+            (
+                "selos",
+                "Selos sobre as fotos e, no item sob o mouse, as ações",
+            ),
             ("grade", "Os mesmos itens em grade, com quadros iguais"),
             ("lista", "Os mesmos itens em lista"),
         ],

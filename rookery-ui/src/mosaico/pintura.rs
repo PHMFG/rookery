@@ -33,6 +33,7 @@ pub(super) struct Pintura {
     pub abertura: f32,
     pub pouso: f32,
     pub texto: Option<AnyElement>,
+    pub selo: Option<AnyElement>,
 }
 
 pub(super) struct Dizeres {
