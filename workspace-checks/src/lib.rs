@@ -1,4 +1,5 @@
 mod comments;
+mod repository;
 
 use std::error::Error;
 use std::fs;
@@ -6,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use comments::comments;
+pub use repository::forget_the_calling_repository;
 
 const IGNORED_FOLDERS: [&str; 3] = ["target", "terceiros", ".git"];
 
@@ -26,8 +28,8 @@ pub fn verify(root: &Path) -> Checked<()> {
 }
 
 pub fn announce(root: &Path) -> Checked<()> {
-    let commit = git(root, &["log", "-1", "--format=%h %s"])?;
-    let pending = if git(root, &["status", "--short"])?.is_empty() {
+    let commit = repository::git(root, &["log", "-1", "--format=%h %s"])?;
+    let pending = if repository::git(root, &["status", "--short"])?.is_empty() {
         ""
     } else {
         "\nwith changes outside the commit"
@@ -54,10 +56,10 @@ pub fn lint_and_test(root: &Path) -> Checked<()> {
 
 pub fn cargo(root: &Path, arguments: &[&str]) -> Checked<()> {
     println!("cargo {}", arguments.join(" "));
-    let status = Command::new("cargo")
-        .args(arguments)
-        .current_dir(root)
-        .status()?;
+    let mut cargo = Command::new("cargo");
+    cargo.args(arguments).current_dir(root);
+    forget_the_calling_repository(&mut cargo);
+    let status = cargo.status()?;
     if status.success() {
         Ok(())
     } else {
@@ -100,12 +102,4 @@ fn add_rust_files(folder: &Path, files: &mut Vec<PathBuf>) -> Checked<()> {
         }
     }
     Ok(())
-}
-
-fn git(root: &Path, arguments: &[&str]) -> Checked<String> {
-    let output = Command::new("git")
-        .args(arguments)
-        .current_dir(root)
-        .output()?;
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

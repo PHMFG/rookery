@@ -2,18 +2,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use workspace_checks::forget_the_calling_repository;
+
 use crate::{APPS, Resultado, raiz};
 
 const REPOSITORY: &str = "https://github.com/PHMFG/rookery";
-const GIT_LOCATION: [&str; 7] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_NAMESPACE",
-];
 
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -91,12 +84,6 @@ fn test_swapped(
     } else {
         Outcome::Failed
     })
-}
-
-fn forget_the_calling_repository(command: &mut Command) {
-    for variable in GIT_LOCATION {
-        command.env_remove(variable);
-    }
 }
 
 fn swaps(repository: &str, library: &Path, published: &[String]) -> Resultado<Vec<String>> {
@@ -280,17 +267,5 @@ mod tests {
                     source = \"git+https://github.com/PHMFG/rookery-of-someone-else#1a2b\"\n\n\
                     [[package]]\nname = \"app\"\nversion = \"0.1.0\"\n";
         assert_eq!(packages_from(REPOSITORY, lock), ["rookery"]);
-    }
-
-    #[test]
-    fn commands_do_not_reach_the_repository_that_called_them() {
-        let mut command = Command::new("git");
-        command.env("GIT_DIR", "/somewhere/.git");
-        forget_the_calling_repository(&mut command);
-        let given: Vec<_> = command
-            .get_envs()
-            .filter(|(_, value)| value.is_some())
-            .collect();
-        assert!(given.is_empty());
     }
 }
