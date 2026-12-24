@@ -1,15 +1,16 @@
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::accesskit::ActionData;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, Action, App, AvailableSpace, Bounds, ClipboardItem, ContentMask, Context,
-    CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement,
-    KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
-    Pixels, Point, Render, Role, ScrollHandle, SharedString, Size, StatefulInteractiveElement,
-    Style, Styled, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, px,
-    relative, size,
+    AccessibleAction, Action, AnyElement, App, AvailableSpace, Bounds, ClipboardItem, ContentMask,
+    Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId, InteractiveElement,
+    IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString, Size,
+    StatefulInteractiveElement, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, Window,
+    actions, div, fill, point, px, relative, size,
 };
 use rookery_tokens::{Cor, espaco, texto, traco};
 
@@ -173,6 +174,13 @@ struct Desenho {
     area: Bounds<Pixels>,
 }
 
+pub(crate) struct Pendurada {
+    pub conteudo: AnyElement,
+    pub descricao: SharedString,
+}
+
+type AoPendurar = Rc<dyn Fn(&mut Window, &mut App) -> Option<Pendurada>>;
+
 pub(crate) struct Editor {
     foco: FocusHandle,
     papel: Role,
@@ -188,6 +196,7 @@ pub(crate) struct Editor {
     rolagem: ScrollHandle,
     seguir_cursor: bool,
     desenho: Option<Desenho>,
+    ao_pendurar: Option<AoPendurar>,
 }
 
 impl EventEmitter<EventoDoEditor> for Editor {}
@@ -224,7 +233,19 @@ impl Editor {
             rolagem: ScrollHandle::new(),
             seguir_cursor: false,
             desenho: None,
+            ao_pendurar: None,
         }
+    }
+
+    pub fn pendurar(
+        &mut self,
+        conteudo: impl Fn(&mut Window, &mut App) -> Option<Pendurada> + 'static,
+    ) {
+        self.ao_pendurar = Some(Rc::new(conteudo));
+    }
+
+    pub fn compondo(&self) -> bool {
+        self.edicao.composicao().is_some()
     }
 
     pub fn foco(&self) -> &FocusHandle {
@@ -644,17 +665,35 @@ impl EntityInputHandler for Editor {
     }
 }
 
+fn junta(frase: Option<SharedString>, outra: Option<SharedString>) -> Option<SharedString> {
+    match (frase, outra) {
+        (Some(frase), Some(outra)) => Some(format!("{frase} {outra}").into()),
+        (frase, outra) => frase.or(outra),
+    }
+}
+
 impl Render for Editor {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pendurada = self
+            .ao_pendurar
+            .clone()
+            .map(|ao_pendurar| ao_pendurar(janela, cx));
+        let aberta = pendurada.as_ref().map(Option::is_some);
+        let (conteudo, quantas) = pendurada
+            .flatten()
+            .map(|pendurada| (pendurada.conteudo, pendurada.descricao))
+            .unzip();
+        let descricao = junta(self.descricao.clone(), quantas);
         let editor = com_estilo(div(), texto::CORPO_MEDIO)
             .id("editor")
             .role(self.papel)
             .aria_label(self.nome.clone())
             .aria_value(self.edicao.texto().to_owned())
             .aria_placeholder(self.exemplo.clone())
-            .when_some(self.descricao.clone(), |peca, descricao| {
+            .when_some(descricao, |peca, descricao| {
                 peca.aria_description(descricao)
             })
+            .when_some(aberta, |peca, aberta| peca.aria_expanded(aberta))
             .flex()
             .flex_1()
             .min_w_0()
@@ -669,7 +708,8 @@ impl Render for Editor {
             .child(Folha {
                 editor: cx.entity(),
                 linhas: self.linhas,
-            });
+            })
+            .children(conteudo);
         if !self.uso.livre() {
             return editor.a11y_synthetic_children(|arvore| arvore.parent_node().set_disabled());
         }

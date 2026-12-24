@@ -8,8 +8,8 @@ use crate::arquivos::{em_imagem, sem_sobra_embaixo};
 use crate::movimentos::fotos::Aves;
 use crate::pecas::{Assunto, Exemplo, Pecas};
 use crate::{
-    NO_TUIUIU, album, com_aves, com_aviso, com_colunas, com_dialogo, com_menu, com_selos,
-    fotografar, fotografar_apontando, tiras, visor,
+    ESCREVER_SA, NO_TUIUIU, album, com_aves, com_aviso, com_colunas, com_dialogo, com_menu,
+    com_selos, com_sugestoes, fotografar, fotografar_depois, tiras, visor,
 };
 
 const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/publica/imagens");
@@ -55,9 +55,11 @@ fn ilustrar_pecas(pasta: &Path) {
     ilustrar_uma(pasta, "mosaico", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
-    for (imagem, sufixo) in
-        fotografar_apontando((COLUNA_DO_TEXTO, 480.0), Some(NO_TUIUIU), com_selos)
+    for (imagem, sufixo) in fotografar_depois((COLUNA_DO_TEXTO, 320.0), &ESCREVER_SA, com_sugestoes)
     {
+        em_imagem(&imagem, pasta, &format!("sugestoes-{sufixo}"));
+    }
+    for (imagem, sufixo) in fotografar_depois((COLUNA_DO_TEXTO, 480.0), &NO_TUIUIU, com_selos) {
         em_imagem(&imagem, pasta, &format!("selos-{sufixo}"));
     }
     ilustrar_uma(pasta, "grade", (COLUNA_DO_TEXTO, 480.0), |janela, cx| {

@@ -7,12 +7,13 @@ use gpui::{
 use rookery_tokens::neutro;
 use rookery_ui::{
     Abas, Abertura, Acervo, AmostraDeCor, Arco, AreaDeSoltar, AreaDeTexto, Aviso, Avisos,
-    BarraDeRolagem, Botao, BotaoDeIcone, Busca, Campo, CampoNumerico, Canto, Carga, CartaoDeItem,
-    CartaoEmEspera, Chao, Chave, Chegada, ComMenu, Deslizante, Dialogo, Divisor, Dobra, Eixo,
-    Etiqueta, Fila, Fio, Foto, Icone, Interruptor, ItemDeMenu, ItemDeNavegacao, LinhaDeAjuste,
-    MarcaDeSelecao, Marcacao, Medidor, Menu, Moldura, Mosaico, Murmurio, Ninhada, Palco, Paleta,
-    Placa, Previa, Progresso, Propriedade, Quadro, Ramo, Rolagem, Segmentado, Seletor, Som,
-    SuperficieFlutuante, Tecer, Texto, TituloDeGrupo, Trilha, Trinado, Vazio, Visor,
+    BarraDeRolagem, Botao, BotaoDeIcone, Busca, Campo, CampoComSugestoes, CampoNumerico, Canto,
+    Carga, CartaoDeItem, CartaoEmEspera, Chao, Chave, Chegada, ComMenu, Deslizante, Dialogo,
+    Divisor, Dobra, Eixo, Etiqueta, Fila, Fio, Foto, Icone, Interruptor, ItemDeMenu,
+    ItemDeNavegacao, LinhaDeAjuste, MarcaDeSelecao, Marcacao, Medidor, Menu, Moldura, Mosaico,
+    Murmurio, Ninhada, Palco, Paleta, Placa, Previa, Progresso, Propriedade, Quadro, Ramo, Rolagem,
+    Segmentado, Seletor, Som, SuperficieFlutuante, Tecer, Texto, TituloDeGrupo, Trilha, Trinado,
+    Vazio, Visor,
 };
 
 use crate::apoio::{No, arvore, montar, teclar};
@@ -49,6 +50,13 @@ const EXAMES: &[Exame] = &[
         peca: "Campo",
         preparo: |_, cx| viva(cx.new(|cx| Campo::novo("Nome", cx))),
         paradas: &[("TextInput", "Nome")],
+    },
+    Exame {
+        peca: "CampoComSugestoes",
+        preparo: |janela, cx| {
+            viva(cx.new(|cx| CampoComSugestoes::<u32>::novo("Assunto", janela, cx)))
+        },
+        paradas: &[("EditableComboBox", "Assunto")],
     },
     Exame {
         peca: "CampoNumerico",
@@ -481,6 +489,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Entrada",
     "Escolheu",
     "Estado",
+    "EventoDasSugestoes",
     "EventoDoCampo",
     "EventoDoMosaico",
     "EventoDoVisor",
@@ -499,6 +508,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Natureza",
     "NivelDaBarra",
     "Onde",
+    "Pedido",
     "PontoDaImagem",
     "PorCima",
     "Preso",
@@ -509,6 +519,7 @@ const NAO_SAO_PECAS: &[&str] = &[
     "Rolagem",
     "Selecao",
     "Som",
+    "Sugestao",
     "Tamanho",
     "TrocouNumero",
     "Vista",

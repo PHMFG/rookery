@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
-    MouseMoveEvent, ParentElement, Pixels, PlatformInput, Point, Render, Styled, Window, div,
-    point, px, size,
+    Keystroke, MouseMoveEvent, ParentElement, Pixels, PlatformInput, Point, Render, Styled, Window,
+    div, point, px, size,
 };
 use image::RgbaImage;
 use rookery_tokens::{Marca, Modo, espaco};
@@ -41,7 +41,13 @@ const DOCUMENTACAO: &str = "--documentar";
 const CRONOMETRO: &str = "--cronometrar";
 const VISOR: &str = "--cronometrar-visor";
 const ATE_EXPLICAR: Duration = Duration::from_secs(6);
-const NO_TUIUIU: Point<Pixels> = point(px(260.0), px(230.0));
+const NO_TUIUIU: [Gesto; 1] = [Gesto::Apontar(point(px(260.0), px(230.0)))];
+const ESCREVER_SA: [Gesto; 4] = [
+    Gesto::Teclar("s"),
+    Gesto::Teclar("a"),
+    Gesto::Teclar("down"),
+    Gesto::Teclar("down"),
+];
 const NOMES: [(Modo, &str); 2] = [(Modo::Claro, "claro"), (Modo::Escuro, "escuro")];
 
 struct Fundo {
@@ -99,6 +105,27 @@ fn com_dialogo(janela: &mut Window, cx: &mut App) -> AnyView {
     });
     dialogo.update(cx, |dialogo, cx| dialogo.abrir(janela, cx));
     dialogo.into()
+}
+
+fn com_sugestoes(janela: &mut Window, cx: &mut App) -> AnyView {
+    let ave = pecas::escrita::aves(janela, cx);
+    ave.focus_handle(cx).focus(janela, cx);
+    cx.new(|_| Coluna {
+        conteudo: ave.into(),
+    })
+    .into()
+}
+
+struct Coluna {
+    conteudo: AnyView,
+}
+
+impl Render for Coluna {
+    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p(px(espaco::E24))
+            .child(div().w(px(240.0)).child(self.conteudo.clone()))
+    }
 }
 
 fn com_aves(janela: &mut Window, cx: &mut App, vista: Vista) -> AnyView {
@@ -174,12 +201,36 @@ fn fotografar(
     tamanho: (f32, f32),
     montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) -> Vec<(RgbaImage, &'static str)> {
-    fotografar_apontando(tamanho, None, montar)
+    fotografar_depois(tamanho, &[], montar)
 }
 
-fn fotografar_apontando(
+#[derive(Clone, Copy)]
+enum Gesto {
+    Apontar(Point<Pixels>),
+    Teclar(&'static str),
+}
+
+impl Gesto {
+    fn fazer(self, janela: &mut Window, cx: &mut App) {
+        match self {
+            Self::Apontar(position) => {
+                let movimento = MouseMoveEvent {
+                    position,
+                    ..MouseMoveEvent::default()
+                };
+                janela.dispatch_event(PlatformInput::MouseMove(movimento), cx);
+            }
+            Self::Teclar(tecla) => {
+                let tecla = Keystroke::parse(tecla).expect("tecla conhecida");
+                janela.dispatch_keystroke(tecla, cx);
+            }
+        }
+    }
+}
+
+fn fotografar_depois(
     (largura, altura): (f32, f32),
-    mouse: Option<Point<Pixels>>,
+    gestos: &[Gesto],
     montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) -> Vec<(RgbaImage, &'static str)> {
     let mut cx = sem_janela();
@@ -199,15 +250,9 @@ fn fotografar_apontando(
             cx.run_until_parked();
             cx.advance_clock(ATE_EXPLICAR);
             cx.run_until_parked();
-            if let Some(position) = mouse {
-                let movimento = MouseMoveEvent {
-                    position,
-                    ..MouseMoveEvent::default()
-                };
-                cx.update_window(janela.into(), |_, janela, cx| {
-                    janela.dispatch_event(PlatformInput::MouseMove(movimento), cx);
-                })
-                .expect("a janela sem tela está aberta");
+            for gesto in gestos {
+                cx.update_window(janela.into(), |_, janela, cx| gesto.fazer(janela, cx))
+                    .expect("a janela sem tela está aberta");
                 cx.run_until_parked();
             }
             let imagem = cx
@@ -245,7 +290,12 @@ fn main() {
     retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
         com_aves(janela, cx, Vista::Mosaico)
     });
-    for (imagem, sufixo) in fotografar_apontando((640.0, 480.0), Some(NO_TUIUIU), com_selos) {
+    for (imagem, sufixo) in fotografar_depois((320.0, 320.0), &ESCREVER_SA, com_sugestoes) {
+        imagem
+            .save(pasta.join(format!("sugestoes-{sufixo}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
+    for (imagem, sufixo) in fotografar_depois((640.0, 480.0), &NO_TUIUIU, com_selos) {
         imagem
             .save(pasta.join(format!("selos-{sufixo}.png")))
             .expect("a pasta temporária aceita escrita");

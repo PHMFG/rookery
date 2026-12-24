@@ -201,6 +201,10 @@ impl No {
         self.aria("selected").as_bool().unwrap_or_default()
     }
 
+    pub fn lugar_na_lista(&self) -> Option<u64> {
+        self.aria("position_in_set").as_u64()
+    }
+
     pub fn expandido(&self) -> Option<bool> {
         self.aria("expanded").as_bool()
     }

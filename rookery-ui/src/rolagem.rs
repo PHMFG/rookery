@@ -18,6 +18,7 @@ use crate::peca::parte;
 const PARADA: f32 = 4.0;
 const COM_O_MOUSE: f32 = 8.0;
 const FOLGA: f32 = espaco::E2;
+pub(crate) const LARGURA: f32 = COM_O_MOUSE + 2.0 * FOLGA;
 const MENOR_PEGADOR: f32 = 24.0;
 const SOME_DEPOIS: Duration = Duration::from_millis(1000);
 
@@ -103,6 +104,7 @@ pub struct BarraDeRolagem {
     id: ElementId,
     fonte: Fonte,
     ao_rolar: Option<AoRolar>,
+    muda: bool,
 }
 
 impl BarraDeRolagem {
@@ -111,6 +113,7 @@ impl BarraDeRolagem {
             id: id.into(),
             fonte: Fonte::Medida(rolagem),
             ao_rolar: None,
+            muda: false,
         }
     }
 
@@ -120,11 +123,17 @@ impl BarraDeRolagem {
             id: id.into(),
             fonte: Fonte::Alca(alca.clone()),
             ao_rolar: None,
+            muda: false,
         }
         .ao_rolar(move |posicao, janela, _| {
             rolar.set_offset(point(rolar.offset().x, px(-posicao as f32)));
             janela.refresh();
         })
+    }
+
+    pub(crate) fn muda(mut self) -> Self {
+        self.muda = true;
+        self
     }
 
     pub fn ao_rolar(mut self, acao: impl Fn(f64, &mut Window, &mut App) + 'static) -> Self {
@@ -283,9 +292,9 @@ impl RenderOnce for BarraDeRolagem {
             .top_0()
             .right_0()
             .bottom_0()
-            .w(px(COM_O_MOUSE + 2.0 * FOLGA))
+            .w(px(LARGURA))
             .child(desenho.size_full());
-        if rolagem.sobra() < 1.0 {
+        if self.muda || rolagem.sobra() < 1.0 {
             return peca;
         }
         acessivel(peca, rolagem, self.ao_rolar)

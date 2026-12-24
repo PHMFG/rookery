@@ -10,7 +10,7 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
     px,
 };
-use rookery_tokens::{altura, espaco, raio, texto};
+use rookery_tokens::{Cor, altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::camada::{Camada, Posicao, suspender};
@@ -682,6 +682,7 @@ pub(crate) struct Rolavel {
     id: &'static str,
     linhas: Vec<AnyElement>,
     alca: Option<ScrollHandle>,
+    mudo: bool,
 }
 
 impl Rolavel {
@@ -690,11 +691,17 @@ impl Rolavel {
             id,
             linhas,
             alca: None,
+            mudo: false,
         }
     }
 
-    fn com_alca(mut self, alca: &ScrollHandle) -> Self {
+    pub fn com_alca(mut self, alca: &ScrollHandle) -> Self {
         self.alca = Some(alca.clone());
+        self
+    }
+
+    pub fn mudo(mut self) -> Self {
+        self.mudo = true;
         self
     }
 }
@@ -704,6 +711,7 @@ impl RenderOnce for Rolavel {
         let alca = self
             .alca
             .unwrap_or_else(|| alca_de_rolagem(self.id.into(), janela, cx));
+        let barra = BarraDeRolagem::da_alca("rolagem", &alca);
         div()
             .relative()
             .flex()
@@ -719,7 +727,7 @@ impl RenderOnce for Rolavel {
                     .overflow_y_scroll()
                     .children(self.linhas),
             )
-            .child(BarraDeRolagem::da_alca("rolagem", &alca))
+            .child(if self.mudo { barra.muda() } else { barra })
     }
 }
 
@@ -739,10 +747,12 @@ fn lugar_da_linha(cx: &App) -> Div {
         .text_color(tinta(cx.tema().texto.forte))
 }
 
-pub(crate) fn linha_da_lista(
+fn tom_do_destaque(cx: &App) -> Cor {
+    cx.tema().fundo.controle_hover
+}
+
+pub(crate) fn linha_muda(
     id: impl Into<gpui::ElementId>,
-    papel: Role,
-    nome: SharedString,
     destaque: Estado,
     cx: &App,
 ) -> Stateful<Div> {
@@ -752,15 +762,25 @@ pub(crate) fn linha_da_lista(
         raio::CONTROLE,
         Tons {
             repouso: None,
-            hover: Some(tema.fundo.controle),
-            bicada: Some(tema.fundo.controle_hover),
+            hover: Some(tom_do_destaque(cx)),
+            bicada: Some(tema.fundo.controle),
         },
     );
     lugar_da_linha(cx)
         .id(id)
+        .child(fundo.aceso(destaque == Estado::Ativo))
+}
+
+pub(crate) fn linha_da_lista(
+    id: impl Into<gpui::ElementId>,
+    papel: Role,
+    nome: SharedString,
+    destaque: Estado,
+    cx: &App,
+) -> Stateful<Div> {
+    linha_muda(id, destaque, cx)
         .role(papel)
         .aria_label(nome)
-        .child(fundo.aceso(destaque == Estado::Ativo))
         .when(destaque == Estado::Ativo, |linha| {
             linha.aria_active_descendant()
         })
@@ -834,5 +854,27 @@ impl RenderOnce for ComMenu {
             .flex_none()
             .child(self.gatilho)
             .child(self.menu)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use gpui::TestAppContext;
+    use rookery_tokens::{Marca, Modo};
+
+    use super::*;
+
+    #[gpui::test]
+    fn o_destaque_se_ve_e_o_texto_se_le_nos_dois_modos(cx: &mut TestAppContext) {
+        for modo in [Modo::Claro, Modo::Escuro] {
+            cx.update(|cx| {
+                crate::iniciar(cx, Marca::NEUTRA, modo).expect("as fontes vêm no pacote");
+                let (tema, tom) = (cx.tema(), tom_do_destaque(cx));
+                assert!(tom.contraste(tema.fundo.flutuante) > 1.25);
+                for texto in [tema.texto.forte, tema.texto.medio, tema.sinal.erro] {
+                    assert!(texto.contraste(tom) >= 4.5);
+                }
+            });
+        }
     }
 }
