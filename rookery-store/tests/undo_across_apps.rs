@@ -2,353 +2,350 @@ mod common;
 
 use std::time::Duration;
 
-use common::{abrir_como, guardar_texto, pasta, texto};
+use common::{add_text, folder, open_as, text};
 use rookery_store::{
-    Autor, Avaliacao, Biblioteca, Consulta, Efeito, Erro, ItemId, PRAZO_DA_LIXEIRA, Regra, Rigor,
-    consertar, examinar,
+    Author, CheckDepth, Effect, Error, ItemId, Library, Query, Rating, Rule, TRASH_RETENTION,
+    check, repair,
 };
 use rusqlite::Connection;
 
-const UM_DIA: i64 = 24 * 60 * 60 * 1000;
+const ONE_DAY: i64 = 24 * 60 * 60 * 1000;
 
-fn dois_apps(raiz: &std::path::Path) -> (Biblioteca, Biblioteca) {
+fn two_apps(root: &std::path::Path) -> (Library, Library) {
     (
-        abrir_como(raiz, Autor::tela("primeiro")),
-        abrir_como(raiz, Autor::tela("segundo")),
+        open_as(root, Author::screen("primeiro")),
+        open_as(root, Author::screen("segundo")),
     )
 }
 
-fn etiquetas(biblioteca: &Biblioteca, item: ItemId) -> Vec<String> {
-    biblioteca
-        .leitor()
+fn tags(library: &Library, item: ItemId) -> Vec<String> {
+    library
+        .reader()
         .expect("o teste prepara o que precisa")
-        .ficha(item)
+        .details(item)
         .expect("o teste prepara o que precisa")
-        .etiquetas
+        .tags
 }
 
-fn achar(biblioteca: &Biblioteca, texto: &str) -> Vec<ItemId> {
-    biblioteca
-        .leitor()
+fn find(library: &Library, text: &str) -> Vec<ItemId> {
+    library
+        .reader()
         .expect("o teste prepara o que precisa")
-        .identificadores(&Consulta::default().com(Regra::Texto(texto.into())))
+        .item_ids(&Query::default().with(Rule::Text(text.into())))
         .expect("o teste prepara o que precisa")
 }
 
-fn envelhecer(raiz: &std::path::Path, dias: i64) {
-    let recuo = dias * UM_DIA;
-    Connection::open(raiz.join("rookery.db"))
+fn age_trash(root: &std::path::Path, days: i64) {
+    let offset = days * ONE_DAY;
+    Connection::open(root.join("rookery.db"))
         .expect("o teste prepara o que precisa")
         .execute_batch(&format!(
-            "UPDATE item SET lixeira_em = lixeira_em - {recuo};
-             UPDATE pasta SET lixeira_em = lixeira_em - {recuo};
-             UPDATE operacao SET em = em - {recuo};"
+            "UPDATE item SET lixeira_em = lixeira_em - {offset};
+             UPDATE pasta SET lixeira_em = lixeira_em - {offset};
+             UPDATE operacao SET em = em - {offset};"
         ))
         .expect("o teste prepara o que precisa");
 }
 
 #[test]
-fn desfazer_a_etiqueta_nova_nao_tira_a_que_outro_app_pos() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let um = guardar_texto(&mut primeiro, "um.txt", "um");
-    let dois = guardar_texto(&mut primeiro, "dois.txt", "dois");
-    primeiro.etiquetar(&[um], &["viagem"]).unwrap();
-    segundo.etiquetar(&[dois], &["viagem"]).unwrap();
-    let resposta = primeiro.desfazer();
-    assert_eq!(etiquetas(&segundo, dois), ["viagem"], "{resposta:?}");
+fn undoing_the_new_tag_does_not_remove_the_one_another_app_added() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let one = add_text(&mut first, "um.txt", "um");
+    let two = add_text(&mut first, "dois.txt", "dois");
+    first.add_tags(&[one], &["viagem"]).unwrap();
+    second.add_tags(&[two], &["viagem"]).unwrap();
+    let reply = first.undo();
+    assert_eq!(tags(&second, two), ["viagem"], "{reply:?}");
 }
 
 #[test]
-fn desfazer_a_pasta_nova_nao_tira_o_que_outro_app_guardou_nela() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut segundo, "um.txt", "um");
-    let viagem = primeiro.criar_pasta("Viagem", None).unwrap();
-    segundo.por_na_pasta(&[item], viagem).unwrap();
-    let resposta = primeiro.desfazer();
-    let ficha = segundo.leitor().unwrap().ficha(item).unwrap();
-    assert_eq!(ficha.pastas, [viagem], "{resposta:?}");
+fn undoing_the_new_folder_does_not_remove_what_another_app_put_in_it() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let item = add_text(&mut second, "um.txt", "um");
+    let trip = first.create_folder("Viagem", None).unwrap();
+    second.add_to_folder(&[item], trip).unwrap();
+    let reply = first.undo();
+    let details = second.reader().unwrap().details(item).unwrap();
+    assert_eq!(details.folders, [trip], "{reply:?}");
 }
 
 #[test]
-fn desfazer_o_nome_da_etiqueta_deixa_a_busca_em_dia_para_os_itens_do_outro_app() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let um = guardar_texto(&mut primeiro, "um.txt", "um");
-    let dois = guardar_texto(&mut primeiro, "dois.txt", "dois");
-    primeiro.etiquetar(&[um], &["praia"]).unwrap();
-    primeiro.renomear_etiqueta("praia", "litoral").unwrap();
-    segundo.etiquetar(&[dois], &["litoral"]).unwrap();
-    if primeiro.desfazer().is_ok() {
-        assert_eq!(etiquetas(&segundo, dois), ["praia"]);
-        assert_eq!(achar(&segundo, "praia"), [dois, um]);
-        assert!(achar(&segundo, "litoral").is_empty());
+fn undoing_the_tag_rename_keeps_search_up_to_date_for_the_other_apps_items() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let one = add_text(&mut first, "um.txt", "um");
+    let two = add_text(&mut first, "dois.txt", "dois");
+    first.add_tags(&[one], &["praia"]).unwrap();
+    first.rename_tag("praia", "litoral").unwrap();
+    second.add_tags(&[two], &["litoral"]).unwrap();
+    if first.undo().is_ok() {
+        assert_eq!(tags(&second, two), ["praia"]);
+        assert_eq!(find(&second, "praia"), [two, one]);
+        assert!(find(&second, "litoral").is_empty());
     }
 }
 
 #[test]
-fn desfazer_a_mudanca_de_pasta_nao_faz_um_ciclo() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let mae = primeiro.criar_pasta("Mãe", None).unwrap();
-    let filha = primeiro.criar_pasta("Filha", Some(mae)).unwrap();
-    primeiro.mover_pasta(filha, None).unwrap();
-    segundo.mover_pasta(mae, Some(filha)).unwrap();
-    let resposta = primeiro.desfazer();
-    let pastas = segundo.leitor().unwrap().pastas().unwrap();
+fn undoing_the_folder_move_does_not_make_a_cycle() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let parent = first.create_folder("Mãe", None).unwrap();
+    let child = first.create_folder("Filha", Some(parent)).unwrap();
+    first.move_folder(child, None).unwrap();
+    second.move_folder(parent, Some(child)).unwrap();
+    let reply = first.undo();
+    let folders = second.reader().unwrap().folders().unwrap();
     assert!(
-        pastas.iter().any(|pasta| pasta.mae.is_none()),
-        "nenhuma pasta ficou na raiz: {resposta:?} {pastas:?}"
+        folders.iter().any(|folder| folder.parent.is_none()),
+        "nenhuma pasta ficou na raiz: {reply:?} {folders:?}"
     );
 }
 
 #[test]
-fn desfazer_nao_esconde_uma_pasta_viva_dentro_de_uma_apagada() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let mae = primeiro.criar_pasta("Mãe", None).unwrap();
-    let filha = primeiro.criar_pasta("Filha", Some(mae)).unwrap();
-    primeiro.mover_pasta(filha, None).unwrap();
-    segundo.apagar_pasta(mae).unwrap();
-    let resposta = primeiro.desfazer();
-    let pastas = segundo.leitor().unwrap().pastas().unwrap();
-    let presentes: Vec<_> = pastas.iter().map(|pasta| pasta.id).collect();
+fn undo_does_not_hide_a_live_folder_inside_a_deleted_one() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let parent = first.create_folder("Mãe", None).unwrap();
+    let child = first.create_folder("Filha", Some(parent)).unwrap();
+    first.move_folder(child, None).unwrap();
+    second.delete_folder(parent).unwrap();
+    let reply = first.undo();
+    let folders = second.reader().unwrap().folders().unwrap();
+    let present_items: Vec<_> = folders.iter().map(|folder| folder.id).collect();
     assert!(
-        pastas
-            .iter()
-            .all(|pasta| pasta.mae.is_none_or(|mae| presentes.contains(&mae))),
-        "{resposta:?} {pastas:?}"
+        folders.iter().all(|folder| folder
+            .parent
+            .is_none_or(|parent| present_items.contains(&parent))),
+        "{reply:?} {folders:?}"
     );
 }
 
 #[test]
-fn a_lixeira_ainda_se_esvazia_depois_de_desfazer_uma_mudanca_de_pasta() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let avo = primeiro.criar_pasta("Avó", None).unwrap();
-    let mae = primeiro.criar_pasta("Mãe", Some(avo)).unwrap();
-    let filha = primeiro.criar_pasta("Filha", Some(mae)).unwrap();
-    primeiro.mover_pasta(filha, None).unwrap();
-    segundo.apagar_pasta(avo).unwrap();
-    let desfeito = primeiro.desfazer();
-    let limpeza = segundo.esvaziar_lixeira(Duration::ZERO);
-    assert!(limpeza.is_ok(), "{desfeito:?} {limpeza:?}");
+fn the_trash_still_empties_after_undoing_a_folder_move() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let grandma = first.create_folder("Avó", None).unwrap();
+    let parent = first.create_folder("Mãe", Some(grandma)).unwrap();
+    let child = first.create_folder("Filha", Some(parent)).unwrap();
+    first.move_folder(child, None).unwrap();
+    second.delete_folder(grandma).unwrap();
+    let undone = first.undo();
+    let cleanup = second.empty_trash(Duration::ZERO);
+    assert!(cleanup.is_ok(), "{undone:?} {cleanup:?}");
 }
 
 #[test]
-fn desfazer_o_guardar_avisa_quando_outro_app_ja_organizou_o_item() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "um.txt", "um");
-    segundo.anotar(item, "texto escrito no outro app").unwrap();
-    segundo.avaliar(&[item], Avaliacao::MAIOR).unwrap();
-    let resposta = primeiro.desfazer();
+fn undoing_an_add_warns_when_another_app_already_organized_the_item() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let item = add_text(&mut first, "um.txt", "um");
+    second.set_note(item, "texto escrito no outro app").unwrap();
+    second.set_rating(&[item], Rating::MAX).unwrap();
+    let reply = first.undo();
     assert!(
-        matches!(resposta, Err(Erro::MudouDepois)),
-        "{resposta:?}, lixeira {:?}",
-        segundo.leitor().unwrap().ficha(item).unwrap().lixeira_em
+        matches!(reply, Err(Error::ChangedSince)),
+        "{reply:?}, lixeira {:?}",
+        second.reader().unwrap().details(item).unwrap().trashed_at
     );
 }
 
 #[test]
-fn refazer_o_guardar_nao_tira_da_lixeira_o_que_outro_app_pos_la() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "um.txt", "um");
-    primeiro.desfazer().unwrap();
-    segundo.trazer_da_lixeira(&[item]).unwrap();
-    segundo.mandar_para_lixeira(&[item]).unwrap();
-    let resposta = primeiro.refazer();
-    let ficha = segundo.leitor().unwrap().ficha(item).unwrap();
-    assert!(ficha.lixeira_em.is_some(), "{resposta:?}");
+fn redoing_an_add_does_not_take_out_of_the_trash_what_another_app_put_there() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let item = add_text(&mut first, "um.txt", "um");
+    first.undo().unwrap();
+    second.restore_from_trash(&[item]).unwrap();
+    second.move_to_trash(&[item]).unwrap();
+    let reply = first.redo();
+    let details = second.reader().unwrap().details(item).unwrap();
+    assert!(details.trashed_at.is_some(), "{reply:?}");
 }
 
 #[test]
-fn desfazer_o_guardar_nao_adia_o_prazo_de_quem_ja_estava_na_lixeira() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "um.txt", "um");
-    segundo.mandar_para_lixeira(&[item]).unwrap();
-    let antes = segundo.leitor().unwrap().ficha(item).unwrap().lixeira_em;
+fn undoing_an_add_does_not_postpone_the_deadline_of_what_was_already_in_the_trash() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let item = add_text(&mut first, "um.txt", "um");
+    second.move_to_trash(&[item]).unwrap();
+    let before = second.reader().unwrap().details(item).unwrap().trashed_at;
     std::thread::sleep(Duration::from_millis(5));
-    let resposta = primeiro.desfazer();
-    let depois = segundo.leitor().unwrap().ficha(item).unwrap().lixeira_em;
-    assert_eq!(antes, depois, "{resposta:?}");
+    let reply = first.undo();
+    let after = second.reader().unwrap().details(item).unwrap().trashed_at;
+    assert_eq!(before, after, "{reply:?}");
 }
 
 #[test]
-fn refazer_o_guardar_de_um_item_ja_apagado_de_vez_nao_diz_que_deu_certo() {
-    let dentro = pasta();
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    guardar_texto(&mut primeiro, "um.txt", "um");
-    primeiro.desfazer().unwrap();
-    primeiro.esvaziar_lixeira(Duration::ZERO).unwrap();
-    let resposta = primeiro.refazer();
-    assert!(resposta.is_err(), "{resposta:?}, e nenhum item voltou");
+fn redoing_the_add_of_a_permanently_deleted_item_does_not_report_success() {
+    let inside = folder();
+    let (mut first, _) = two_apps(inside.path());
+    add_text(&mut first, "um.txt", "um");
+    first.undo().unwrap();
+    first.empty_trash(Duration::ZERO).unwrap();
+    let reply = first.redo();
+    assert!(reply.is_err(), "{reply:?}, e nenhum item voltou");
 }
 
 #[test]
-fn desfazer_uma_etiqueta_nunca_etiqueta_um_item_que_nasceu_depois() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let outro = guardar_texto(&mut primeiro, "outro.txt", "outro");
-    let velho = guardar_texto(&mut primeiro, "velho.txt", "velho");
-    primeiro.etiquetar(&[outro], &["particular"]).unwrap();
-    primeiro.etiquetar(&[velho], &["segredo"]).unwrap();
-    primeiro.mandar_para_lixeira(&[velho]).unwrap();
-    envelhecer(dentro.path(), 31);
-    segundo.renomear_etiqueta("segredo", "particular").unwrap();
-    let limpeza = primeiro.esvaziar_lixeira(PRAZO_DA_LIXEIRA).unwrap();
-    assert_eq!(limpeza.itens, 1);
-    let novo = guardar_texto(&mut primeiro, "novo.txt", "novo");
-    let resposta = segundo.desfazer();
-    let presentes = etiquetas(&primeiro, novo);
-    assert!(presentes.is_empty(), "{resposta:?} {presentes:?}");
+fn undoing_a_tag_never_tags_an_item_created_later() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let other = add_text(&mut first, "outro.txt", "outro");
+    let old = add_text(&mut first, "velho.txt", "velho");
+    first.add_tags(&[other], &["particular"]).unwrap();
+    first.add_tags(&[old], &["segredo"]).unwrap();
+    first.move_to_trash(&[old]).unwrap();
+    age_trash(inside.path(), 31);
+    second.rename_tag("segredo", "particular").unwrap();
+    let cleanup = first.empty_trash(TRASH_RETENTION).unwrap();
+    assert_eq!(cleanup.items, 1);
+    let new = add_text(&mut first, "novo.txt", "novo");
+    let reply = second.undo();
+    let present_items = tags(&first, new);
+    assert!(present_items.is_empty(), "{reply:?} {present_items:?}");
 }
 
 #[test]
-fn numero_de_ordem_de_um_item_apagado_nao_serve_a_outro() {
-    let dentro = pasta();
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let velho = guardar_texto(&mut primeiro, "velho.txt", "velho");
-    let leitor = primeiro.leitor().unwrap();
-    let ordem = leitor.entrada(velho).unwrap().unwrap().ordem;
-    primeiro.mandar_para_lixeira(&[velho]).unwrap();
-    primeiro.esvaziar_lixeira(Duration::ZERO).unwrap();
-    let novo = guardar_texto(&mut primeiro, "novo.txt", "novo");
-    let resposta = leitor.identificador(ordem);
+fn the_sequence_number_of_a_deleted_item_is_not_reused() {
+    let inside = folder();
+    let (mut first, _) = two_apps(inside.path());
+    let old = add_text(&mut first, "velho.txt", "velho");
+    let reader = first.reader().unwrap();
+    let sequence = reader.entry(old).unwrap().unwrap().sequence;
+    first.move_to_trash(&[old]).unwrap();
+    first.empty_trash(Duration::ZERO).unwrap();
+    let new = add_text(&mut first, "novo.txt", "novo");
+    let reply = reader.item_id(sequence);
     assert!(
-        resposta.is_err(),
-        "a ordem antiga agora é {resposta:?}, o novo é {novo}"
+        reply.is_err(),
+        "a ordem antiga agora é {reply:?}, o novo é {new}"
     );
 }
 
 #[test]
-fn desfazer_o_conserto_nao_deixa_o_recuperado_ser_apagado_sem_lixeira() {
-    let dentro = pasta();
-    drop(dois_apps(dentro.path()));
-    let nome = blake3::hash(b"unico no mundo").to_hex().to_string();
-    let subpasta = dentro.path().join("originais").join(&nome[..2]);
-    std::fs::create_dir_all(&subpasta).unwrap();
-    let perdido = texto(&subpasta, &format!("{nome}.txt"), "unico no mundo");
-    consertar(
-        dentro.path(),
-        Autor::manutencao("primeiro"),
-        Efeito::Gravar,
+fn undoing_the_repair_does_not_let_a_recovered_item_be_deleted_without_the_trash() {
+    let inside = folder();
+    drop(two_apps(inside.path()));
+    let name = blake3::hash(b"unico no mundo").to_hex().to_string();
+    let subfolder = inside.path().join("originais").join(&name[..2]);
+    std::fs::create_dir_all(&subfolder).unwrap();
+    let lost = text(&subfolder, &format!("{name}.txt"), "unico no mundo");
+    repair(
+        inside.path(),
+        Author::maintenance("primeiro"),
+        Effect::Apply,
         &|_, _| {},
     )
     .unwrap();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let recuperado = achar(&segundo, &nome[..8])[0];
-    segundo.etiquetar(&[recuperado], &["importante"]).unwrap();
-    let resposta = primeiro.desfazer();
-    segundo.esvaziar_lixeira(PRAZO_DA_LIXEIRA).unwrap();
-    assert!(
-        perdido.is_file(),
-        "{resposta:?}: o arquivo foi apagado de vez"
-    );
-    assert!(segundo.leitor().unwrap().ficha(recuperado).is_ok());
+    let (mut first, mut second) = two_apps(inside.path());
+    let recovered = find(&second, &name[..8])[0];
+    second.add_tags(&[recovered], &["importante"]).unwrap();
+    let reply = first.undo();
+    second.empty_trash(TRASH_RETENTION).unwrap();
+    assert!(lost.is_file(), "{reply:?}: o arquivo foi apagado de vez");
+    assert!(second.reader().unwrap().details(recovered).is_ok());
 }
 
 #[test]
-fn edicao_desfeita_nao_perde_a_versao_nova_na_proxima_limpeza() {
-    let (fora, dentro) = (pasta(), pasta());
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "a.txt", "primeira versão");
-    let nova = texto(fora.path(), "a.txt", "horas de trabalho");
-    let preparado = Biblioteca::preparar(dentro.path(), &nova).unwrap();
-    primeiro.trocar_conteudo(item, &preparado).unwrap();
-    let editado = primeiro.original(item).unwrap();
-    std::fs::remove_file(nova).unwrap();
-    primeiro.desfazer().unwrap();
-    primeiro.esvaziar_lixeira(PRAZO_DA_LIXEIRA).unwrap();
-    let resposta = primeiro.refazer();
+fn an_undone_edit_does_not_lose_the_new_version_on_the_next_cleanup() {
+    let (outside, inside) = (folder(), folder());
+    let (mut first, _) = two_apps(inside.path());
+    let item = add_text(&mut first, "a.txt", "primeira versão");
+    let new = text(outside.path(), "a.txt", "horas de trabalho");
+    let prepared = Library::prepare(inside.path(), &new).unwrap();
+    first.replace_content(item, &prepared).unwrap();
+    let edited = first.original_path(item).unwrap();
+    std::fs::remove_file(new).unwrap();
+    first.undo().unwrap();
+    first.empty_trash(TRASH_RETENTION).unwrap();
+    let reply = first.redo();
     assert!(
-        editado.is_file() && resposta.is_ok(),
-        "a edição tinha segundos, e o arquivo existe: {}, refazer: {resposta:?}",
-        editado.is_file()
+        edited.is_file() && reply.is_ok(),
+        "a edição tinha segundos, e o arquivo existe: {}, refazer: {reply:?}",
+        edited.is_file()
     );
 }
 
 #[test]
-fn esvaziar_a_lixeira_agora_ainda_deixa_desfazer_o_que_nao_tem_a_ver_com_ela() {
-    let dentro = pasta();
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let lixo = guardar_texto(&mut primeiro, "lixo.txt", "lixo");
-    let foto = guardar_texto(&mut primeiro, "foto.txt", "foto");
-    primeiro.mandar_para_lixeira(&[lixo]).unwrap();
-    primeiro.renomear(foto, "outro nome.txt").unwrap();
-    primeiro.esvaziar_lixeira(Duration::ZERO).unwrap();
-    let resposta = primeiro.desfazer();
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn emptying_the_trash_now_still_allows_undoing_what_has_nothing_to_do_with_it() {
+    let inside = folder();
+    let (mut first, _) = two_apps(inside.path());
+    let junk = add_text(&mut first, "lixo.txt", "lixo");
+    let photo = add_text(&mut first, "foto.txt", "foto");
+    first.move_to_trash(&[junk]).unwrap();
+    first.rename(photo, "outro nome.txt").unwrap();
+    first.empty_trash(Duration::ZERO).unwrap();
+    let reply = first.undo();
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn a_biblioteca_passa_no_exame_depois_de_desfazer_uma_etiqueta_dividida() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let um = guardar_texto(&mut primeiro, "um.txt", "um");
-    let dois = guardar_texto(&mut primeiro, "dois.txt", "dois");
-    primeiro.etiquetar(&[um], &["viagem"]).unwrap();
-    segundo.etiquetar(&[dois], &["viagem"]).unwrap();
-    let resposta = primeiro.desfazer();
-    let exame = examinar(dentro.path(), Rigor::Completo, &|_, _| {}).unwrap();
-    assert!(exame.tudo_bem(), "{resposta:?} {:?}", exame.problemas);
+fn the_library_passes_the_check_after_undoing_a_split_tag() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let one = add_text(&mut first, "um.txt", "um");
+    let two = add_text(&mut first, "dois.txt", "dois");
+    first.add_tags(&[one], &["viagem"]).unwrap();
+    second.add_tags(&[two], &["viagem"]).unwrap();
+    let reply = first.undo();
+    let report = check(inside.path(), CheckDepth::Full, &|_, _| {}).unwrap();
+    assert!(report.is_ok(), "{reply:?} {:?}", report.problems);
 }
 
 #[test]
-fn refazer_traz_o_ultimo_desfeito_e_nao_o_que_ja_tinha_sido_abandonado() {
-    let dentro = pasta();
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "a.txt", "um");
-    let nome = |primeiro: &Biblioteca| primeiro.leitor().unwrap().ficha(item).unwrap().nome;
-    primeiro.renomear(item, "abandonado.txt").unwrap();
-    primeiro.desfazer().unwrap();
-    primeiro.renomear(item, "escolhido.txt").unwrap();
-    primeiro.desfazer().unwrap();
-    assert_eq!(nome(&primeiro), "a.txt");
-    primeiro.refazer().unwrap();
-    assert_eq!(nome(&primeiro), "escolhido.txt");
+fn redo_brings_back_the_last_undone_and_not_one_already_abandoned() {
+    let inside = folder();
+    let (mut first, _) = two_apps(inside.path());
+    let item = add_text(&mut first, "a.txt", "um");
+    let name = |first: &Library| first.reader().unwrap().details(item).unwrap().name;
+    first.rename(item, "abandonado.txt").unwrap();
+    first.undo().unwrap();
+    first.rename(item, "escolhido.txt").unwrap();
+    first.undo().unwrap();
+    assert_eq!(name(&first), "a.txt");
+    first.redo().unwrap();
+    assert_eq!(name(&first), "escolhido.txt");
 }
 
 #[test]
-fn desfazer_nao_tira_a_etiqueta_que_o_outro_app_tirou_e_pos_de_novo() {
-    let dentro = pasta();
-    let (mut primeiro, mut segundo) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "um.txt", "um");
-    let outro = guardar_texto(&mut primeiro, "dois.txt", "dois");
-    primeiro.etiquetar(&[outro], &["viagem"]).unwrap();
-    primeiro.etiquetar(&[item], &["viagem"]).unwrap();
-    segundo.tirar_etiqueta(&[item], "viagem").unwrap();
-    segundo.etiquetar(&[item], &["viagem"]).unwrap();
-    let resposta = primeiro.desfazer();
-    assert_eq!(etiquetas(&segundo, item), ["viagem"], "{resposta:?}");
+fn undo_does_not_remove_the_tag_the_other_app_removed_and_added_again() {
+    let inside = folder();
+    let (mut first, mut second) = two_apps(inside.path());
+    let item = add_text(&mut first, "um.txt", "um");
+    let other = add_text(&mut first, "dois.txt", "dois");
+    first.add_tags(&[other], &["viagem"]).unwrap();
+    first.add_tags(&[item], &["viagem"]).unwrap();
+    second.remove_tag(&[item], "viagem").unwrap();
+    second.add_tags(&[item], &["viagem"]).unwrap();
+    let reply = first.undo();
+    assert_eq!(tags(&second, item), ["viagem"], "{reply:?}");
 }
 
 #[test]
-fn trocar_o_conteudo_simulado_avisa_que_o_arquivo_saiu() {
-    let (fora, dentro) = (pasta(), pasta());
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let item = guardar_texto(&mut primeiro, "a.txt", "um");
-    let origem = texto(fora.path(), "b.txt", "dois");
-    let preparado = Biblioteca::preparar(dentro.path(), &origem).unwrap();
-    for original in common::arquivos(&dentro.path().join("originais")) {
+fn a_dry_run_content_replacement_reports_that_the_file_left() {
+    let (outside, inside) = (folder(), folder());
+    let (mut first, _) = two_apps(inside.path());
+    let item = add_text(&mut first, "a.txt", "um");
+    let source = text(outside.path(), "b.txt", "dois");
+    let prepared = Library::prepare(inside.path(), &source).unwrap();
+    for original in common::files(&inside.path().join("originais")) {
         if std::fs::read_to_string(&original).unwrap() == "dois" {
             std::fs::remove_file(original).unwrap();
         }
     }
-    let mut simulada =
-        abrir_como(dentro.path(), Autor::terminal("primeiro")).com_efeito(Efeito::Simular);
-    let plano = simulada.trocar_conteudo(item, &preparado);
-    let feito = primeiro.trocar_conteudo(item, &preparado);
-    assert_eq!(plano.is_ok(), feito.is_ok(), "{plano:?} {feito:?}");
+    let mut dry_run =
+        open_as(inside.path(), Author::terminal("primeiro")).with_effect(Effect::DryRun);
+    let plan = dry_run.replace_content(item, &prepared);
+    let done = first.replace_content(item, &prepared);
+    assert_eq!(plan.is_ok(), done.is_ok(), "{plan:?} {done:?}");
 }
 
 #[test]
-fn renomear_uma_etiqueta_que_nao_existe_avisa() {
-    let dentro = pasta();
-    let (mut primeiro, _) = dois_apps(dentro.path());
-    let resposta = primeiro.renomear_etiqueta("não existe", "nova");
-    assert!(resposta.is_err(), "{resposta:?}");
+fn renaming_a_tag_that_does_not_exist_reports_it() {
+    let inside = folder();
+    let (mut first, _) = two_apps(inside.path());
+    let reply = first.rename_tag("não existe", "nova");
+    assert!(reply.is_err(), "{reply:?}");
 }

@@ -5,77 +5,77 @@ use std::path::{Path, PathBuf};
 use image::ImageFormat;
 use rusqlite::OptionalExtension;
 
-use crate::backup::pasta_das_copias;
-use crate::connection::agora;
-use crate::reader::Acao;
-use crate::{Biblioteca, Erro, Impressao};
+use crate::backup::backups_folder;
+use crate::connection::now;
+use crate::reader::ChangeKind;
+use crate::{Error, Fingerprint, Library};
 
-const PASTA_DAS_SALVAS: &str = "miniaturas-sem-original";
+const RESCUED_FOLDER: &str = "miniaturas-sem-original";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MiniaturasSalvas {
-    pub pasta: PathBuf,
-    pub quantas: usize,
+pub struct RescuedThumbnails {
+    pub folder: PathBuf,
+    pub count: usize,
 }
 
-impl Biblioteca {
-    pub(crate) fn salvar_miniaturas_sem_dono(
+impl Library {
+    pub(crate) fn rescue_orphan_thumbnails(
         &self,
-        soltas: &[Impressao],
-    ) -> Result<Option<MiniaturasSalvas>, Erro> {
-        if soltas.is_empty() || !self.ja_voltou_de_uma_copia()? {
+        loose: &[Fingerprint],
+    ) -> Result<Option<RescuedThumbnails>, Error> {
+        if loose.is_empty() || !self.was_restored_from_backup()? {
             return Ok(None);
         }
-        let nome = format!("{PASTA_DAS_SALVAS}-{}", agora());
-        let pasta = pasta_das_copias(&self.pasta)?.join(nome);
-        let mut quantas = 0;
-        for impressao in soltas {
-            let Some(dados) = self.miniatura_sem_dono(*impressao)? else {
+        let name = format!("{RESCUED_FOLDER}-{}", now());
+        let folder = backups_folder(&self.folder)?.join(name);
+        let mut count = 0;
+        for fingerprint in loose {
+            let Some(data) = self.orphan_thumbnail(*fingerprint)? else {
                 continue;
             };
-            fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
-            gravar(
-                &pasta.join(format!("{impressao}.{}", extensao(&dados))),
-                &dados,
+            fs::create_dir_all(&folder).map_err(Error::file(&folder))?;
+            write(
+                &folder.join(format!("{fingerprint}.{}", extension(&data))),
+                &data,
             )?;
-            quantas += 1;
+            count += 1;
         }
-        Ok((quantas > 0).then_some(MiniaturasSalvas { pasta, quantas }))
+        Ok((count > 0).then_some(RescuedThumbnails { folder, count }))
     }
 
-    fn ja_voltou_de_uma_copia(&self) -> Result<bool, Erro> {
-        Ok(self.conexao.query_row(
+    fn was_restored_from_backup(&self) -> Result<bool, Error> {
+        Ok(self.connection.query_row(
             "SELECT EXISTS (SELECT 1 FROM mudanca WHERE acao = ?1)",
-            [Acao::Restaurou.codigo()],
-            |linha| linha.get(0),
+            [ChangeKind::RolledBack.code()],
+            |row| row.get(0),
         )?)
     }
 
-    fn miniatura_sem_dono(&self, impressao: Impressao) -> Result<Option<Vec<u8>>, Erro> {
+    fn orphan_thumbnail(&self, fingerprint: Fingerprint) -> Result<Option<Vec<u8>>, Error> {
         Ok(self
-            .conexao
+            .connection
             .query_row(
                 "SELECT dados FROM miniaturas.miniatura WHERE impressao = ?1
                  AND impressao NOT IN (SELECT impressao FROM conteudo)",
-                [impressao],
-                |linha| linha.get(0),
+                [fingerprint],
+                |row| row.get(0),
             )
             .optional()?)
     }
 }
 
-fn extensao(dados: &[u8]) -> &'static str {
-    match image::guess_format(dados) {
+fn extension(data: &[u8]) -> &'static str {
+    match image::guess_format(data) {
         Ok(ImageFormat::Png) => "png",
         _ => "jpg",
     }
 }
 
-fn gravar(destino: &Path, dados: &[u8]) -> Result<(), Erro> {
-    File::create(destino)
-        .and_then(|mut arquivo| {
-            arquivo.write_all(dados)?;
-            arquivo.sync_all()
+fn write(destination: &Path, data: &[u8]) -> Result<(), Error> {
+    File::create(destination)
+        .and_then(|mut file| {
+            file.write_all(data)?;
+            file.sync_all()
         })
-        .map_err(Erro::arquivo(destino))
+        .map_err(Error::file(destination))
 }

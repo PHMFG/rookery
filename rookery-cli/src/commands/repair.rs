@@ -1,5 +1,5 @@
 use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
-use rookery_store::{Autor, Efeito, Problema, Volta, consertar, dia_escrito};
+use rookery_store::{Author, Effect, Problem, Recovery, format_day, repair};
 use serde_json::{Value, json};
 
 use crate::AUTOR;
@@ -16,69 +16,69 @@ pub(crate) const REPAIR: Comando = Comando {
 
 fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let efeito = pedido.efeito();
-    let conserto = consertar(
+    let conserto = repair(
         &pedido.biblioteca()?,
-        Autor::manutencao(AUTOR),
+        Author::maintenance(AUTOR),
         efeito,
         &pedido.progresso("Consertando"),
     )?;
     let com_conserto = agrupar(
         conserto
-            .exame
-            .problemas
+            .check
+            .problems
             .iter()
-            .filter(|problema| problema.tem_conserto()),
+            .filter(|problema| problema.is_repairable()),
     );
-    let perdidos = agrupar(conserto.exame.problemas.iter().filter(|problema| {
+    let perdidos = agrupar(conserto.check.problems.iter().filter(|problema| {
         matches!(
             problema,
-            Problema::OriginalSumiu { .. } | Problema::OriginalAlterado { .. }
+            Problem::MissingOriginal { .. } | Problem::AlteredOriginal { .. }
         )
     }));
     let dados = json!({
-        "applied": efeito == Efeito::Gravar && !com_conserto.is_empty(),
-        "backup": conserto.copia,
-        "restored": conserto.volta.as_ref().map_or(Ok(Value::Null), volta_em_json)?,
+        "applied": efeito == Effect::Apply && !com_conserto.is_empty(),
+        "backup": conserto.backup,
+        "restored": conserto.recovery.as_ref().map_or(Ok(Value::Null), volta_em_json)?,
         "changes": em_json(&com_conserto),
         "lost": em_json(&perdidos),
-        "thumbnails_backup": conserto.miniaturas_de_lado,
-        "orphan_thumbnails": conserto.miniaturas_salvas.as_ref().map(|salvas| json!({
-            "path": salvas.pasta,
-            "count": salvas.quantas,
+        "thumbnails_backup": conserto.set_aside_thumbnails,
+        "orphan_thumbnails": conserto.rescued_thumbnails.as_ref().map(|salvas| json!({
+            "path": salvas.folder,
+            "count": salvas.count,
         })),
-        "skipped": conserto.ficaram,
+        "skipped": conserto.remaining,
     });
     let mut partes = Vec::new();
     if com_conserto.is_empty() {
         partes.push("Nada para consertar.".to_owned());
     } else {
         let titulo = match efeito {
-            Efeito::Simular => "O conserto faria isto:",
-            Efeito::Gravar => "Consertado:",
+            Effect::DryRun => "O conserto faria isto:",
+            Effect::Apply => "Consertado:",
         };
         partes.push(format!("{titulo}\n\n{}", escrever(&com_conserto)));
     }
-    if let Some(volta) = &conserto.volta {
+    if let Some(volta) = &conserto.recovery {
         partes.push(escrever_volta(volta, efeito)?);
     }
-    if let Some(copia) = &conserto.copia {
+    if let Some(copia) = &conserto.backup {
         partes.push(format!("O banco de antes está em {}", copia.display()));
     }
-    if let Some(miniaturas) = &conserto.miniaturas_de_lado {
+    if let Some(miniaturas) = &conserto.set_aside_thumbnails {
         partes.push(format!(
             "As miniaturas danificadas ficaram guardadas, porque pode faltar o original de alguma foto:\n  {}",
             miniaturas.display()
         ));
     }
-    if let Some(salvas) = &conserto.miniaturas_salvas {
+    if let Some(salvas) = &conserto.rescued_thumbnails {
         partes.push(format!(
             "{}, porque pode ser a única imagem de uma foto:\n  {}",
             contar(
-                salvas.quantas,
+                salvas.count,
                 "miniatura sem original ficou guardada",
                 "miniaturas sem original ficaram guardadas"
             ),
-            salvas.pasta.display()
+            salvas.folder.display()
         ));
     }
     if !perdidos.is_empty() {
@@ -87,9 +87,9 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
             escrever(&perdidos)
         ));
     }
-    if !conserto.ficaram.is_empty() {
+    if !conserto.remaining.is_empty() {
         let caminhos: Vec<String> = conserto
-            .ficaram
+            .remaining
             .iter()
             .map(|caminho| caminho.display().to_string())
             .collect();
@@ -99,41 +99,41 @@ fn reparar(pedido: &Pedido) -> Result<Resposta, Falha> {
         ));
     }
     let resposta = Resposta::certa(dados, partes.join("\n\n"));
-    Ok(if perdidos.is_empty() && conserto.ficaram.is_empty() {
+    Ok(if perdidos.is_empty() && conserto.remaining.is_empty() {
         resposta
     } else {
         resposta.com_codigo(Codigo::ProblemasEncontrados)
     })
 }
 
-fn volta_em_json(volta: &Volta) -> Result<Value, Falha> {
+fn volta_em_json(volta: &Recovery) -> Result<Value, Falha> {
     Ok(match volta {
-        Volta::Copia(copia) => json!({
+        Recovery::CopyOutcome(copia) => json!({
             "from": "copy",
-            "path": copia.caminho,
-            "date": dia_escrito(copia.feita_em)?,
-            "items": copia.itens,
+            "path": copia.path,
+            "date": format_day(copia.created_at)?,
+            "items": copia.items,
         }),
-        Volta::CopiaVazia(caminho) => json!({ "from": "empty_copy", "path": caminho }),
-        Volta::BancoNovo => json!({ "from": "nothing" }),
+        Recovery::EmptyBackup(caminho) => json!({ "from": "empty_copy", "path": caminho }),
+        Recovery::NewDatabase => json!({ "from": "nothing" }),
     })
 }
 
-fn escrever_volta(volta: &Volta, efeito: Efeito) -> Result<String, Falha> {
+fn escrever_volta(volta: &Recovery, efeito: Effect) -> Result<String, Falha> {
     let nada_volta = "pastas, etiquetas e nomes não voltam. Os arquivos que ainda estão na \
                       biblioteca entram na pasta Recuperados";
     Ok(match volta {
-        Volta::Copia(copia) => format!(
+        Recovery::CopyOutcome(copia) => format!(
             "O banco {} à cópia de {}, com {}:\n  {}",
             match efeito {
-                Efeito::Simular => "voltaria",
-                Efeito::Gravar => "voltou",
+                Effect::DryRun => "voltaria",
+                Effect::Apply => "voltou",
             },
-            dia_escrito(copia.feita_em)?,
-            contar(copia.itens, "item", "itens"),
-            copia.caminho.display(),
+            format_day(copia.created_at)?,
+            contar(copia.items, "item", "itens"),
+            copia.path.display(),
         ),
-        Volta::CopiaVazia(_) => format!("Todas as cópias estão vazias: {nada_volta}"),
-        Volta::BancoNovo => format!("Não há cópia que dê para abrir: {nada_volta}"),
+        Recovery::EmptyBackup(_) => format!("Todas as cópias estão vazias: {nada_volta}"),
+        Recovery::NewDatabase => format!("Não há cópia que dê para abrir: {nada_volta}"),
     })
 }

@@ -2,16 +2,16 @@ use std::fs;
 use std::path::Path;
 
 use rookery_search::{Escrito, ler};
-use rookery_store::{Autor, Avaliacao, Biblioteca, ItemId, Lugar, Pasta, Periodo, Regra, Tipo};
+use rookery_store::{Author, FileKind, Folder, ItemId, Library, Period, Place, Rating, Rule};
 
 fn sem_pastas(escrito: &str) -> Escrito {
     ler(escrito, &[]).expect("a leitura funciona")
 }
 
-fn regras(escrito: &str) -> Vec<Regra> {
+fn regras(escrito: &str) -> Vec<Rule> {
     let lido = sem_pastas(escrito);
     assert_eq!(lido.avisos, [], "{escrito}");
-    lido.com_palavras().regras
+    lido.com_palavras().rules
 }
 
 #[test]
@@ -39,14 +39,14 @@ fn palavras_filtros_e_negacoes_se_separam() {
     assert_eq!(lido.frase, "gato ao sol");
     assert_eq!(
         lido.palavras,
-        [Regra::Texto("gato".into()), Regra::Frase("ao sol".into())]
+        [Rule::Text("gato".into()), Rule::Phrase("ao sol".into())]
     );
     assert_eq!(
-        lido.so_filtros().regras,
+        lido.so_filtros().rules,
         [
-            Regra::Tipo(Tipo::Imagem),
-            Regra::Nao(Box::new(Regra::EtiquetaSemAcento("rua".into()))),
-            Regra::Nao(Box::new(Regra::Texto("cachorro".into()))),
+            Rule::FileKind(FileKind::Image),
+            Rule::Not(Box::new(Rule::TagIgnoringAccents("rua".into()))),
+            Rule::Not(Box::new(Rule::Text("cachorro".into()))),
         ]
     );
     assert_eq!(lido.filtros[1].escrito, "-tag:rua");
@@ -54,17 +54,14 @@ fn palavras_filtros_e_negacoes_se_separam() {
 
 #[test]
 fn dia_vira_comeco_e_fim() {
-    let dia = Periodo::ler("2026-12-22").unwrap().unwrap();
+    let dia = Period::parse("2026-12-22").unwrap().unwrap();
     assert_eq!(
         regras("dia:2026-12-22"),
-        [
-            Regra::GuardadoDesde(dia.inicio),
-            Regra::GuardadoAte(dia.fim)
-        ]
+        [Rule::AddedSince(dia.start), Rule::AddedUntil(dia.end)]
     );
     assert!(matches!(
         &regras("-dia:hoje")[..],
-        [Regra::Nao(dentro)] if matches!(&**dentro, Regra::Todas(duas) if duas.len() == 2)
+        [Rule::Not(dentro)] if matches!(&**dentro, Rule::All(duas) if duas.len() == 2)
     ));
 }
 
@@ -85,29 +82,29 @@ fn valor_que_nao_existe_vira_aviso_e_nao_filtra() {
         assert_eq!(lido.avisos.len(), 1, "{errado}");
         assert_eq!(lido.avisos[0].escrito, errado);
         assert!(!lido.avisos[0].dica.is_empty());
-        assert_eq!(lido.com_palavras().regras, [], "{errado}");
+        assert_eq!(lido.com_palavras().rules, [], "{errado}");
     }
 }
 
 #[test]
 fn o_que_so_parece_filtro_e_procurado_como_texto() {
-    assert_eq!(regras("12:30"), [Regra::Texto("12:30".into())]);
+    assert_eq!(regras("12:30"), [Rule::Text("12:30".into())]);
     assert_eq!(regras("https://exemplo.com").len(), 1);
 }
 
 #[test]
 fn lixeira_e_um_lugar() {
-    assert_eq!(sem_pastas("em:lixeira").lugar, Lugar::Lixeira);
-    assert_eq!(sem_pastas("gato").lugar, Lugar::Biblioteca);
+    assert_eq!(sem_pastas("em:lixeira").lugar, Place::Trash);
+    assert_eq!(sem_pastas("gato").lugar, Place::Library);
 }
 
 struct Acervo {
-    biblioteca: Biblioteca,
+    biblioteca: Library,
     itens: Vec<ItemId>,
 }
 
 fn acervo(raiz: &Path) -> Acervo {
-    let mut biblioteca = Biblioteca::abrir_ou_criar(raiz.join("biblioteca"), Autor::tela("teste"))
+    let mut biblioteca = Library::open_or_create(raiz.join("biblioteca"), Author::screen("teste"))
         .expect("a biblioteca é criada");
     let itens = ["Gato preto.txt", "Gata ao Sol.md", "Pássaro.txt"]
         .iter()
@@ -115,7 +112,7 @@ fn acervo(raiz: &Path) -> Acervo {
             let origem = raiz.join(nome);
             fs::write(&origem, nome.repeat(40)).expect("o arquivo é escrito");
             biblioteca
-                .guardar(&origem)
+                .add(&origem)
                 .expect("o arquivo é guardado")
                 .item()
         })
@@ -130,17 +127,17 @@ fn a_busca_escrita_acha_o_que_deve_na_biblioteca() {
         mut biblioteca,
         itens,
     } = acervo(raiz.path());
-    let viagem = biblioteca.criar_pasta("Viagem", None).unwrap();
-    let italia = biblioteca.criar_pasta("Itália", Some(viagem)).unwrap();
-    let outra = biblioteca.criar_pasta("Itália", None).unwrap();
-    biblioteca.por_na_pasta(&itens[..1], italia).unwrap();
-    biblioteca.por_na_pasta(&itens[1..2], outra).unwrap();
-    biblioteca.etiquetar(&itens[..2], &["arte de rua"]).unwrap();
+    let viagem = biblioteca.create_folder("Viagem", None).unwrap();
+    let italia = biblioteca.create_folder("Itália", Some(viagem)).unwrap();
+    let outra = biblioteca.create_folder("Itália", None).unwrap();
+    biblioteca.add_to_folder(&itens[..1], italia).unwrap();
+    biblioteca.add_to_folder(&itens[1..2], outra).unwrap();
+    biblioteca.add_tags(&itens[..2], &["arte de rua"]).unwrap();
     biblioteca
-        .avaliar(&itens[2..], Avaliacao::nova(4).unwrap())
+        .set_rating(&itens[2..], Rating::new(4).unwrap())
         .unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    let pastas: Vec<Pasta> = leitor.pastas().unwrap();
+    let leitor = biblioteca.reader().unwrap();
+    let pastas: Vec<Folder> = leitor.folders().unwrap();
     for (escrito, esperado) in [
         ("gat", vec![1, 0]),
         ("gato preto", vec![0]),
@@ -164,7 +161,7 @@ fn a_busca_escrita_acha_o_que_deve_na_biblioteca() {
     ] {
         let lido = ler(escrito, &pastas).unwrap();
         assert_eq!(lido.avisos, [], "{escrito}");
-        let achados = leitor.identificadores(&lido.com_palavras()).unwrap();
+        let achados = leitor.item_ids(&lido.com_palavras()).unwrap();
         let esperado: Vec<ItemId> = esperado.iter().map(|qual| itens[*qual]).collect();
         assert_eq!(achados, esperado, "{escrito}");
     }

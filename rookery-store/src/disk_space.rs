@@ -3,67 +3,67 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use crate::Erro;
+use crate::Error;
 
-const FOLGA: u64 = 64 * 1024 * 1024;
+const HEADROOM: u64 = 64 * 1024 * 1024;
 
-pub(crate) fn exigir(pasta: &Path, bytes: u64) -> Result<(), Erro> {
-    conferir(livre(pasta)?, bytes)
+pub(crate) fn require(folder: &Path, bytes: u64) -> Result<(), Error> {
+    check(free(folder)?, bytes)
 }
 
-pub(crate) fn exigir_para_copia(pasta: &Path, origem: &Path) -> Result<(), Erro> {
-    let arquivo = fs::metadata(origem).map_err(Erro::arquivo(origem))?;
-    let destino = fs::metadata(pasta).map_err(Erro::arquivo(pasta))?;
-    let mesmo_disco = arquivo.dev() == destino.dev();
-    exigir(pasta, if mesmo_disco { 0 } else { arquivo.len() })
+pub(crate) fn require_space_to_copy(folder: &Path, source: &Path) -> Result<(), Error> {
+    let file = fs::metadata(source).map_err(Error::file(source))?;
+    let destination = fs::metadata(folder).map_err(Error::file(folder))?;
+    let same_disk = file.dev() == destination.dev();
+    require(folder, if same_disk { 0 } else { file.len() })
 }
 
-pub(crate) fn traduzir(causa: io::Error, caminho: &Path, bytes: u64) -> Erro {
-    if causa.kind() == io::ErrorKind::StorageFull {
-        Erro::DiscoCheio { faltam: bytes }
+pub(crate) fn translate(cause: io::Error, path: &Path, bytes: u64) -> Error {
+    if cause.kind() == io::ErrorKind::StorageFull {
+        Error::DiskFull { missing: bytes }
     } else {
-        Erro::Arquivo {
-            caminho: caminho.to_path_buf(),
-            causa,
+        Error::File {
+            path: path.to_path_buf(),
+            cause,
         }
     }
 }
 
-fn livre(pasta: &Path) -> Result<u64, Erro> {
-    let disco =
-        rustix::fs::statvfs(pasta).map_err(|causa| Erro::arquivo(pasta)(io::Error::from(causa)))?;
-    Ok(disco.f_bavail.saturating_mul(disco.f_frsize))
+fn free(folder: &Path) -> Result<u64, Error> {
+    let disk =
+        rustix::fs::statvfs(folder).map_err(|cause| Error::file(folder)(io::Error::from(cause)))?;
+    Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
 }
 
-fn conferir(livre: u64, bytes: u64) -> Result<(), Erro> {
-    let preciso = bytes.saturating_add(FOLGA);
-    if livre >= preciso {
+fn check(free: u64, bytes: u64) -> Result<(), Error> {
+    let needed = bytes.saturating_add(HEADROOM);
+    if free >= needed {
         Ok(())
     } else {
-        Err(Erro::DiscoCheio {
-            faltam: preciso - livre,
+        Err(Error::DiskFull {
+            missing: needed - free,
         })
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn disco_cheio_diz_quanto_falta() {
-        let erro = conferir(FOLGA, 10 * 1024 * 1024).unwrap_err();
-        assert!(matches!(erro, Erro::DiscoCheio { faltam } if faltam == 10 * 1024 * 1024));
-        assert!(erro.to_string().contains("faltam 10 MB"));
+    fn a_full_disk_says_how_much_is_missing() {
+        let error = check(HEADROOM, 10 * 1024 * 1024).unwrap_err();
+        assert!(matches!(error, Error::DiskFull { missing } if missing == 10 * 1024 * 1024));
+        assert!(error.to_string().contains("faltam 10 MB"));
     }
 
     #[test]
-    fn arquivo_que_cabe_e_aceito() {
-        let pasta = tempfile::tempdir().unwrap();
-        assert!(exigir(pasta.path(), 1).is_ok());
+    fn a_file_that_fits_is_accepted() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(require(folder.path(), 1).is_ok());
         assert!(matches!(
-            exigir(pasta.path(), u64::MAX),
-            Err(Erro::DiscoCheio { .. })
+            require(folder.path(), u64::MAX),
+            Err(Error::DiskFull { .. })
         ));
     }
 }

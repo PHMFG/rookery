@@ -758,7 +758,7 @@ fn lista(cx: &mut Context<Mosaico>) -> Mosaico {
 - Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
 - O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
 - `dado` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
-- O tamanho do arquivo só vem na `Ficha`, um item de cada vez. Hoje não há leitura em lote, como a dos nomes. Para uma coluna de tamanho, leia as fichas fora da linha que desenha a tela e guarde os textos.
+- O tamanho do arquivo só vem na `ItemDetails`, um item de cada vez. Hoje não há leitura em lote, como a dos nomes. Para uma coluna de tamanho, leia as fichas fora da linha que desenha a tela e guarde os textos.
 - Com colunas, o `Acervo::formato` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
 
 `Selecao` nasce com `nenhuma`, `so` ou `da_faixa`, muda com `juntar` e `tirar`, e se lê com `quantos`, `contem` e `indices`.

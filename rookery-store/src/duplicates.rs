@@ -4,190 +4,197 @@ use std::collections::HashSet;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::annotation::copiar_anotacoes;
-use crate::connection::TABELA_DAS_ASSINATURAS;
-use crate::history::Registro;
-use crate::organize::exigir;
-use crate::parallel::{Progresso, em_paralelo};
-use crate::reader::Acao;
-use crate::signature::{Assinatura, Esboco, LUZ_DIFERENTE};
-use crate::{Biblioteca, Efeito, Entrada, Erro, Gesto, Impressao, ItemId, Leitor, Tipo};
+use crate::annotation::copy_annotations;
+use crate::connection::SIGNATURE_TABLE;
+use crate::history::Record;
+use crate::organize::require;
+use crate::parallel::{ProgressFn, in_parallel};
+use crate::reader::ChangeKind;
+use crate::signature::{MAX_LIGHTNESS_DIFFERENCE, Signature, Sketch};
+use crate::{
+    Effect, Error, FileKind, Fingerprint, ItemEntry, ItemId, Library, OperationKind, Reader,
+};
 
-const LOTE: usize = 256;
-const PROPORCAO_DIFERENTE: f32 = 0.02;
-const ENTRE_BLOCOS: &str = "\n\n";
+const BATCH: usize = 256;
+const MAX_RATIO_DIFFERENCE: f32 = 0.02;
+const BLOCK_SEPARATOR: &str = "\n\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Repeticao {
-    Iguais,
-    Parecidos,
+pub enum Similarity {
+    Identical,
+    Similar,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Repetidos {
-    pub repeticao: Repeticao,
-    pub itens: Vec<Entrada>,
+pub struct Duplicates {
+    pub similarity: Similarity,
+    pub items: Vec<ItemEntry>,
 }
 
-struct Rosto {
-    impressao: Impressao,
-    pontos: u64,
-    proporcao: f32,
-    esboco: Esboco,
+struct Candidate {
+    fingerprint: Fingerprint,
+    pixel_count: u64,
+    ratio: f32,
+    sketch: Sketch,
 }
 
-impl Leitor {
-    pub fn repetidos(&self) -> Result<Vec<Repetidos>, Erro> {
-        let instante = self.conexao.unchecked_transaction()?;
-        let mut grupos = parecidos(&instante)?;
-        let juntos: HashSet<Impressao> = grupos.iter().flatten().copied().collect();
-        grupos.extend(
-            com_mais_de_um_item(&instante)?
+impl Reader {
+    pub fn duplicates(&self) -> Result<Vec<Duplicates>, Error> {
+        let snapshot = self.connection.unchecked_transaction()?;
+        let mut groups = similar(&snapshot)?;
+        let together: HashSet<Fingerprint> = groups.iter().flatten().copied().collect();
+        groups.extend(
+            with_more_than_one_item(&snapshot)?
                 .into_iter()
-                .filter(|impressao| !juntos.contains(impressao))
-                .map(|impressao| vec![impressao]),
+                .filter(|fingerprint| !together.contains(fingerprint))
+                .map(|fingerprint| vec![fingerprint]),
         );
-        let mut repetidos = grupos
+        let mut duplicates = groups
             .into_iter()
-            .map(|conteudos| self.ler_grupo(&conteudos))
+            .map(|contents| self.read_group(&contents))
             .collect::<Result<Vec<_>, _>>()?;
-        repetidos.sort_by_key(|grupo| Reverse(grupo.itens.iter().map(|item| item.ordem).max()));
-        Ok(repetidos)
+        duplicates.sort_by_key(|group| Reverse(group.items.iter().map(|item| item.sequence).max()));
+        Ok(duplicates)
     }
 
-    fn ler_grupo(&self, conteudos: &[Impressao]) -> Result<Repetidos, Erro> {
-        let mut itens = Vec::new();
-        for impressao in conteudos {
-            self.entradas(
+    fn read_group(&self, contents: &[Fingerprint]) -> Result<Duplicates, Error> {
+        let mut items = Vec::new();
+        for fingerprint in contents {
+            self.entries(
                 "item.impressao = ? AND item.lixeira_em IS NULL",
                 "item.ordem",
-                vec![Value::Blob(impressao.bytes().to_vec())],
-                |entrada| itens.push(entrada),
+                vec![Value::Blob(fingerprint.bytes().to_vec())],
+                |entry| items.push(entry),
             )?;
         }
-        itens.sort_by_key(|item| (Reverse(pontos(item)), item.ordem));
-        Ok(Repetidos {
-            repeticao: match conteudos {
-                [_] => Repeticao::Iguais,
-                _ => Repeticao::Parecidos,
+        items.sort_by_key(|item| (Reverse(pixel_count(item)), item.sequence));
+        Ok(Duplicates {
+            similarity: match contents {
+                [_] => Similarity::Identical,
+                _ => Similarity::Similar,
             },
-            itens,
+            items,
         })
     }
 }
 
-fn pontos(item: &Entrada) -> u32 {
-    u32::from(item.largura) * u32::from(item.altura)
+fn pixel_count(item: &ItemEntry) -> u32 {
+    u32::from(item.width) * u32::from(item.height)
 }
 
-fn com_mais_de_um_item(conexao: &Connection) -> Result<Vec<Impressao>, Erro> {
-    let impressoes = conexao
+fn with_more_than_one_item(connection: &Connection) -> Result<Vec<Fingerprint>, Error> {
+    let fingerprints = connection
         .prepare_cached(
             "SELECT impressao FROM item WHERE lixeira_em IS NULL
              GROUP BY impressao HAVING count(*) > 1",
         )?
-        .query_map([], |linha| linha.get(0))?
+        .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    Ok(impressoes)
+    Ok(fingerprints)
 }
 
-fn parecidos(conexao: &Connection) -> Result<Vec<Vec<Impressao>>, Erro> {
-    if !tem_assinaturas(conexao)? {
+fn similar(connection: &Connection) -> Result<Vec<Vec<Fingerprint>>, Error> {
+    if !has_signatures(connection)? {
         return Ok(Vec::new());
     }
-    let mut comparacao = Comparacao::nova(conexao)?;
-    let mut maiores: Vec<usize> = (0..comparacao.rostos.len()).collect();
-    maiores.sort_by_key(|rosto| Reverse(comparacao.rostos[*rosto].pontos));
-    let mut grupos = Vec::new();
-    for maior in maiores {
-        if comparacao.vistos[maior] {
+    let mut comparison = Comparison::new(connection)?;
+    let mut largest_first: Vec<usize> = (0..comparison.candidates.len()).collect();
+    largest_first.sort_by_key(|candidate| Reverse(comparison.candidates[*candidate].pixel_count));
+    let mut groups = Vec::new();
+    for largest in largest_first {
+        if comparison.seen[largest] {
             continue;
         }
-        let grupo = comparacao.tirar_grupo(maior)?;
-        if grupo.len() > 1 {
-            grupos.push(grupo);
+        let group = comparison.take_group(largest)?;
+        if group.len() > 1 {
+            groups.push(group);
         }
     }
-    Ok(grupos)
+    Ok(groups)
 }
 
-struct Comparacao<'a> {
-    conexao: &'a Connection,
-    rostos: Vec<Rosto>,
-    vistos: Vec<bool>,
-    lidas: Vec<Option<Box<Assinatura>>>,
+struct Comparison<'a> {
+    connection: &'a Connection,
+    candidates: Vec<Candidate>,
+    seen: Vec<bool>,
+    loaded: Vec<Option<Box<Signature>>>,
 }
 
-impl<'a> Comparacao<'a> {
-    fn nova(conexao: &'a Connection) -> Result<Self, Erro> {
-        let rostos = ler_rostos(conexao)?;
+impl<'a> Comparison<'a> {
+    fn new(connection: &'a Connection) -> Result<Self, Error> {
+        let candidates = read_candidates(connection)?;
         Ok(Self {
-            conexao,
-            vistos: vec![false; rostos.len()],
-            lidas: vec![None; rostos.len()],
-            rostos,
+            connection,
+            seen: vec![false; candidates.len()],
+            loaded: vec![None; candidates.len()],
+            candidates,
         })
     }
 
-    fn tirar_grupo(&mut self, maior: usize) -> Result<Vec<Impressao>, Erro> {
-        self.vistos[maior] = true;
-        let mut grupo = vec![maior];
-        for candidato in self.candidatos(maior) {
-            if self.se_parecem(maior, candidato)? {
-                self.vistos[candidato] = true;
-                grupo.push(candidato);
+    fn take_group(&mut self, largest: usize) -> Result<Vec<Fingerprint>, Error> {
+        self.seen[largest] = true;
+        let mut group = vec![largest];
+        for possible_match in self.possible_matches(largest) {
+            if self.are_similar(largest, possible_match)? {
+                self.seen[possible_match] = true;
+                group.push(possible_match);
             }
         }
-        Ok(grupo
+        Ok(group
             .into_iter()
-            .map(|rosto| self.rostos[rosto].impressao)
+            .map(|candidate| self.candidates[candidate].fingerprint)
             .collect())
     }
 
-    fn candidatos(&self, maior: usize) -> Vec<usize> {
-        let alvo = &self.rostos[maior];
-        let luz = alvo.esboco.luz;
-        let inicio = self
-            .rostos
-            .partition_point(|rosto| rosto.esboco.luz + LUZ_DIFERENTE < luz);
-        self.rostos[inicio..]
+    fn possible_matches(&self, largest: usize) -> Vec<usize> {
+        let target = &self.candidates[largest];
+        let lightness = target.sketch.lightness;
+        let start = self.candidates.partition_point(|candidate| {
+            candidate.sketch.lightness + MAX_LIGHTNESS_DIFFERENCE < lightness
+        });
+        self.candidates[start..]
             .iter()
-            .zip(inicio..)
-            .take_while(|(rosto, _)| rosto.esboco.luz <= luz + LUZ_DIFERENTE)
-            .filter(|(rosto, posicao)| !self.vistos[*posicao] && alvo.pode_ser_copia(rosto))
-            .map(|(_, posicao)| posicao)
+            .zip(start..)
+            .take_while(|(candidate, _)| {
+                candidate.sketch.lightness <= lightness + MAX_LIGHTNESS_DIFFERENCE
+            })
+            .filter(|(candidate, position)| !self.seen[*position] && target.may_be_copy(candidate))
+            .map(|(_, position)| position)
             .collect()
     }
 
-    fn se_parecem(&mut self, um: usize, outro: usize) -> Result<bool, Erro> {
-        for rosto in [um, outro] {
-            if self.lidas[rosto].is_none() {
-                let assinatura = ler_assinatura(self.conexao, self.rostos[rosto].impressao)?;
-                self.lidas[rosto] = Some(Box::new(assinatura));
+    fn are_similar(&mut self, one: usize, other: usize) -> Result<bool, Error> {
+        for candidate in [one, other] {
+            if self.loaded[candidate].is_none() {
+                let signature =
+                    read_signature(self.connection, self.candidates[candidate].fingerprint)?;
+                self.loaded[candidate] = Some(Box::new(signature));
             }
         }
-        Ok(self.lidas[um]
+        Ok(self.loaded[one]
             .as_ref()
-            .zip(self.lidas[outro].as_ref())
-            .is_some_and(|(uma, outra)| uma.parece(outra)))
+            .zip(self.loaded[other].as_ref())
+            .is_some_and(|(first_signature, second_signature)| {
+                first_signature.looks_like(second_signature)
+            }))
     }
 }
 
-impl Rosto {
-    fn pode_ser_copia(&self, outro: &Self) -> bool {
-        (self.proporcao - outro.proporcao).abs() <= PROPORCAO_DIFERENTE
-            && self.esboco.pode_parecer(&outro.esboco)
+impl Candidate {
+    fn may_be_copy(&self, other: &Self) -> bool {
+        (self.ratio - other.ratio).abs() <= MAX_RATIO_DIFFERENCE
+            && self.sketch.may_look_like(&other.sketch)
     }
 }
 
-fn tem_assinaturas(conexao: &Connection) -> rusqlite::Result<bool> {
-    conexao
+fn has_signatures(connection: &Connection) -> rusqlite::Result<bool> {
+    connection
         .prepare_cached("SELECT 1 FROM miniaturas.sqlite_schema WHERE name = 'assinatura'")?
         .exists([])
 }
 
-fn ler_rostos(conexao: &Connection) -> Result<Vec<Rosto>, Erro> {
-    let mut rostos: Vec<Rosto> = conexao
+fn read_candidates(connection: &Connection) -> Result<Vec<Candidate>, Error> {
+    let mut candidates: Vec<Candidate> = connection
         .prepare_cached(
             "SELECT impressao, largura, altura, assinatura.dados
              FROM conteudo JOIN miniaturas.assinatura USING (impressao)
@@ -195,114 +202,115 @@ fn ler_rostos(conexao: &Connection) -> Result<Vec<Rosto>, Erro> {
                AND EXISTS (SELECT 1 FROM item
                            WHERE item.impressao = conteudo.impressao AND lixeira_em IS NULL)",
         )?
-        .query_map([Tipo::Imagem.codigo()], |linha| {
-            let (largura, altura): (u32, u32) = (linha.get(1)?, linha.get(2)?);
-            Ok(Rosto {
-                impressao: linha.get(0)?,
-                pontos: u64::from(largura) * u64::from(altura),
-                proporcao: (largura as f32 / altura as f32).ln(),
-                esboco: linha.get::<_, Assinatura>(3)?.esboco(),
+        .query_map([FileKind::Image.code()], |row| {
+            let (width, height): (u32, u32) = (row.get(1)?, row.get(2)?);
+            Ok(Candidate {
+                fingerprint: row.get(0)?,
+                pixel_count: u64::from(width) * u64::from(height),
+                ratio: (width as f32 / height as f32).ln(),
+                sketch: row.get::<_, Signature>(3)?.sketch(),
             })
         })?
         .collect::<Result<_, _>>()?;
-    rostos.sort_by_key(|rosto| rosto.esboco.luz);
-    Ok(rostos)
+    candidates.sort_by_key(|candidate| candidate.sketch.lightness);
+    Ok(candidates)
 }
 
-fn ler_assinatura(conexao: &Connection, impressao: Impressao) -> Result<Assinatura, Erro> {
-    let assinatura = conexao
+fn read_signature(connection: &Connection, fingerprint: Fingerprint) -> Result<Signature, Error> {
+    let signature = connection
         .prepare_cached("SELECT dados FROM miniaturas.assinatura WHERE impressao = ?1")?
-        .query_row([impressao], |linha| linha.get(0))?;
-    Ok(assinatura)
+        .query_row([fingerprint], |row| row.get(0))?;
+    Ok(signature)
 }
 
-impl Biblioteca {
-    pub fn preparar_repetidos(&mut self, progresso: Progresso<'_>) -> Result<usize, Erro> {
-        if !tem_assinaturas(&self.conexao)? {
-            self.conexao.execute_batch(TABELA_DAS_ASSINATURAS)?;
+impl Library {
+    pub fn prepare_duplicates(&mut self, progress: ProgressFn<'_>) -> Result<usize, Error> {
+        if !has_signatures(&self.connection)? {
+            self.connection.execute_batch(SIGNATURE_TABLE)?;
         }
-        let faltam = self.sem_assinatura()?;
-        if self.efeito == Efeito::Simular {
-            return Ok(faltam.len());
+        let missing = self.missing_signatures()?;
+        if self.effect == Effect::DryRun {
+            return Ok(missing.len());
         }
-        let mut feitas = 0;
-        for (numero, lote) in faltam.chunks(LOTE).enumerate() {
-            let avancar = |feitos: usize, _: usize| progresso(numero * LOTE + feitos, faltam.len());
-            let miniaturas = self.ler_miniaturas(lote)?;
-            let prontas: Vec<_> = em_paralelo(&miniaturas, &avancar, |(impressao, dados)| {
-                let imagem = image::load_from_memory(dados).ok()?;
-                Some((*impressao, Assinatura::da_imagem(&imagem)))
+        let mut done_count = 0;
+        for (number, batch) in missing.chunks(BATCH).enumerate() {
+            let advance = |done: usize, _: usize| progress(number * BATCH + done, missing.len());
+            let thumbnails = self.read_thumbnails(batch)?;
+            let ready: Vec<_> = in_parallel(&thumbnails, &advance, |(fingerprint, data)| {
+                let image = image::load_from_memory(data).ok()?;
+                Some((*fingerprint, Signature::from_image(&image)))
             })
             .into_iter()
             .flatten()
             .collect();
-            feitas += prontas.len();
-            self.mexer_nas_miniaturas(|transacao| {
-                prontas.iter().try_for_each(|(impressao, assinatura)| {
-                    gravar_assinatura(transacao, *impressao, assinatura)
+            done_count += ready.len();
+            self.edit_thumbnails(|transaction| {
+                ready.iter().try_for_each(|(fingerprint, signature)| {
+                    write_signature(transaction, *fingerprint, signature)
                 })
             })?;
         }
-        Ok(feitas)
+        Ok(done_count)
     }
 
-    fn sem_assinatura(&self) -> Result<Vec<Impressao>, Erro> {
-        let faltam = self
-            .conexao
+    fn missing_signatures(&self) -> Result<Vec<Fingerprint>, Error> {
+        let missing = self
+            .connection
             .prepare(
                 "SELECT impressao FROM conteudo JOIN miniaturas.miniatura USING (impressao)
                  WHERE tipo = ?1
                    AND impressao NOT IN (SELECT impressao FROM miniaturas.assinatura)",
             )?
-            .query_map([Tipo::Imagem.codigo()], |linha| linha.get(0))?
+            .query_map([FileKind::Image.code()], |row| row.get(0))?
             .collect::<Result<_, _>>()?;
-        Ok(faltam)
+        Ok(missing)
     }
 
-    fn ler_miniaturas(&self, impressoes: &[Impressao]) -> Result<Vec<(Impressao, Vec<u8>)>, Erro> {
-        let mut ler = self
-            .conexao
+    fn read_thumbnails(
+        &self,
+        fingerprints: &[Fingerprint],
+    ) -> Result<Vec<(Fingerprint, Vec<u8>)>, Error> {
+        let mut read = self
+            .connection
             .prepare_cached("SELECT dados FROM miniaturas.miniatura WHERE impressao = ?1")?;
-        let mut miniaturas = Vec::with_capacity(impressoes.len());
-        for impressao in impressoes {
-            let dados = ler
-                .query_row([impressao], |linha| linha.get(0))
-                .optional()?;
-            miniaturas.extend(dados.map(|dados| (*impressao, dados)));
+        let mut thumbnails = Vec::with_capacity(fingerprints.len());
+        for fingerprint in fingerprints {
+            let data = read.query_row([fingerprint], |row| row.get(0)).optional()?;
+            thumbnails.extend(data.map(|data| (*fingerprint, data)));
         }
-        Ok(miniaturas)
+        Ok(thumbnails)
     }
 
-    pub fn juntar(&mut self, fica: ItemId, repetidos: &[ItemId]) -> Result<(), Erro> {
-        self.operar(Gesto::Juntar, |registro| {
-            exigir_fora_da_lixeira(registro, fica)?;
-            for sai in repetidos.iter().filter(|item| **item != fica) {
-                exigir(
-                    registro
-                        .transacao
+    pub fn merge_duplicates(&mut self, kept: ItemId, duplicates: &[ItemId]) -> Result<(), Error> {
+        self.run_operation(OperationKind::Merge, |record| {
+            require_outside_trash(record, kept)?;
+            for removed in duplicates.iter().filter(|item| **item != kept) {
+                require(
+                    record
+                        .transaction
                         .prepare_cached(
                             "UPDATE item SET lixeira_em = ?2
                              WHERE id = ?1 AND lixeira_em IS NULL",
                         )?
-                        .execute(params![sai, registro.agora])?,
+                        .execute(params![removed, record.now])?,
                 )?;
-                for soma in SOMAS {
-                    registro
-                        .transacao
-                        .prepare_cached(soma)?
-                        .execute(params![fica, sai])?;
+                for sum in MERGE_STATEMENTS {
+                    record
+                        .transaction
+                        .prepare_cached(sum)?
+                        .execute(params![kept, removed])?;
                 }
-                somar_notas(registro, fica, *sai)?;
-                copiar_anotacoes(registro, *sai, fica)?;
-                registro.anotar(*sai, Acao::FoiParaLixeira)?;
+                combine_notes(record, kept, *removed)?;
+                copy_annotations(record, *removed, kept)?;
+                record.log_change(*removed, ChangeKind::Trashed)?;
             }
-            registro.refazer_texto(fica)?;
-            registro.anotar(fica, Acao::Mudou)
+            record.rebuild_search_text(kept)?;
+            record.log_change(kept, ChangeKind::Changed)
         })
     }
 }
 
-const SOMAS: [&str; 3] = [
+const MERGE_STATEMENTS: [&str; 3] = [
     "INSERT OR IGNORE INTO item_pasta (item, pasta)
      SELECT (SELECT ordem FROM item WHERE id = ?1), pasta FROM item_pasta
      WHERE item = (SELECT ordem FROM item WHERE id = ?2)",
@@ -315,59 +323,57 @@ const SOMAS: [&str; 3] = [
      FROM item AS outro WHERE item.id = ?1 AND outro.id = ?2",
 ];
 
-fn somar_notas(registro: &Registro<'_>, fica: ItemId, sai: ItemId) -> Result<(), Erro> {
-    let (uma, outra): (String, String) = registro
-        .transacao
+fn combine_notes(record: &Record<'_>, kept: ItemId, removed: ItemId) -> Result<(), Error> {
+    let (one, other): (String, String) = record
+        .transaction
         .prepare_cached(
             "SELECT fica.nota, sai.nota FROM item AS fica, item AS sai
              WHERE fica.id = ?1 AND sai.id = ?2",
         )?
-        .query_row(params![fica, sai], |linha| {
-            Ok((linha.get(0)?, linha.get(1)?))
-        })?;
-    registro
-        .transacao
+        .query_row(params![kept, removed], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    record
+        .transaction
         .prepare_cached("UPDATE item SET nota = ?2 WHERE id = ?1")?
-        .execute(params![fica, nota_dos_dois(uma, outra)])?;
+        .execute(params![kept, combined_note(one, other)])?;
     Ok(())
 }
 
-fn nota_dos_dois(uma: String, outra: String) -> String {
-    if tem_o_bloco(&uma, &outra) {
-        uma
-    } else if tem_o_bloco(&outra, &uma) {
-        outra
+fn combined_note(one: String, other: String) -> String {
+    if contains_block(&one, &other) {
+        one
+    } else if contains_block(&other, &one) {
+        other
     } else {
-        format!("{uma}{ENTRE_BLOCOS}{outra}")
+        format!("{one}{BLOCK_SEPARATOR}{other}")
     }
 }
 
-fn tem_o_bloco(nota: &str, bloco: &str) -> bool {
-    let cercar = |texto: &str| format!("{ENTRE_BLOCOS}{texto}{ENTRE_BLOCOS}");
-    bloco.is_empty() || cercar(nota).contains(&cercar(bloco))
+fn contains_block(note: &str, block: &str) -> bool {
+    let wrap = |text: &str| format!("{BLOCK_SEPARATOR}{text}{BLOCK_SEPARATOR}");
+    block.is_empty() || wrap(note).contains(&wrap(block))
 }
 
-fn exigir_fora_da_lixeira(registro: &Registro<'_>, item: ItemId) -> Result<(), Erro> {
-    let presente = registro
-        .transacao
+fn require_outside_trash(record: &Record<'_>, item: ItemId) -> Result<(), Error> {
+    let present = record
+        .transaction
         .prepare_cached("SELECT 1 FROM item WHERE id = ?1 AND lixeira_em IS NULL")?
         .exists([item])?;
-    exigir(usize::from(presente))
+    require(usize::from(present))
 }
 
-pub(crate) fn gravar_assinatura(
-    conexao: &Connection,
-    impressao: Impressao,
-    assinatura: &Assinatura,
+pub(crate) fn write_signature(
+    connection: &Connection,
+    fingerprint: Fingerprint,
+    signature: &Signature,
 ) -> rusqlite::Result<()> {
-    if !tem_assinaturas(conexao)? {
+    if !has_signatures(connection)? {
         return Ok(());
     }
-    conexao
+    connection
         .prepare_cached(
             "INSERT OR IGNORE INTO miniaturas.assinatura (impressao, dados)
              SELECT impressao, ?2 FROM miniaturas.miniatura WHERE impressao = ?1",
         )?
-        .execute(params![impressao, assinatura])?;
+        .execute(params![fingerprint, signature])?;
     Ok(())
 }

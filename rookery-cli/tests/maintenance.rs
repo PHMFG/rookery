@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use rookery_store::{Autor, Biblioteca};
+use rookery_store::{Author, Library};
 use rusqlite::Connection;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -17,14 +17,14 @@ impl Casa {
         let casa = Self { raiz };
         let origem = casa.raiz.path().join("carta secreta.txt");
         fs::write(&origem, "querido diário").expect("o arquivo de teste é escrito");
-        let mut biblioteca = Biblioteca::abrir_ou_criar(casa.biblioteca(), Autor::tela("galeria"))
+        let mut biblioteca = Library::open_or_create(casa.biblioteca(), Author::screen("galeria"))
             .expect("a biblioteca é criada");
         let item = biblioteca
-            .guardar(&origem)
+            .add(&origem)
             .expect("o arquivo é guardado")
             .item();
         biblioteca
-            .etiquetar(&[item], &["amor proibido"])
+            .add_tags(&[item], &["amor proibido"])
             .expect("a etiqueta entra");
         casa
     }
@@ -69,8 +69,8 @@ fn texto(bytes: &[u8]) -> String {
 #[test]
 fn check_avisa_que_ha_copia_de_outra_biblioteca_sem_dizer_que_e_problema() {
     let casa = Casa::nova();
-    let abrir = |pasta: &Path| Biblioteca::abrir_ou_criar(pasta, Autor::tela("galeria")).unwrap();
-    let copia = abrir(&casa.biblioteca()).copiar_o_dia().unwrap().unwrap();
+    let abrir = |pasta: &Path| Library::open_or_create(pasta, Author::screen("galeria")).unwrap();
+    let copia = abrir(&casa.biblioteca()).back_up_today().unwrap().unwrap();
     let (_, antes) = casa.json(&["check"]);
     assert_eq!(antes["data"]["other_library_copy"], Value::Null);
 
@@ -148,8 +148,8 @@ fn repair_simula_conserta_e_guarda_uma_copia() {
 fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
     let casa = Casa::nova();
     let banco = casa.biblioteca().join("rookery.db");
-    let copia = Biblioteca::abrir(casa.biblioteca(), Autor::tela("galeria"))
-        .and_then(|biblioteca| biblioteca.copiar_o_dia())
+    let copia = Library::open(casa.biblioteca(), Author::screen("galeria"))
+        .and_then(|biblioteca| biblioteca.back_up_today())
         .unwrap()
         .unwrap();
     fs::remove_file(&banco).unwrap();
@@ -194,7 +194,7 @@ fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
 #[test]
 fn repair_recusa_a_biblioteca_aberta_e_check_nao() {
     let casa = Casa::nova();
-    let _aberta = Biblioteca::abrir(casa.biblioteca(), Autor::tela("galeria")).unwrap();
+    let _aberta = Library::open(casa.biblioteca(), Author::screen("galeria")).unwrap();
     assert_eq!(casa.json(&["check"]).0, 0);
     assert_eq!(casa.json(&["status"]).1["data"]["in_use"], true);
     let (codigo, recusa) = casa.json(&["repair"]);

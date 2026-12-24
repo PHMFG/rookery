@@ -1,5 +1,5 @@
 use rookery_cli::{Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
-use rookery_store::{Autor, Biblioteca, Efeito, Quais};
+use rookery_store::{Author, Effect, Library, ThumbnailScope};
 use serde_json::json;
 
 use crate::AUTOR;
@@ -32,13 +32,18 @@ fn refazer(pedido: &Pedido) -> Result<Resposta, Falha> {
     };
     let efeito = pedido.efeito();
     let mut biblioteca =
-        Biblioteca::abrir(pedido.biblioteca()?, Autor::manutencao(AUTOR))?.com_efeito(efeito);
+        Library::open(pedido.biblioteca()?, Author::maintenance(AUTOR))?.with_effect(efeito);
     let miniaturas = miniaturas
         .then(|| {
-            biblioteca.refazer_miniaturas(Quais::Todas, &pedido.progresso("Refazendo miniaturas"))
+            biblioteca.rebuild_thumbnails(
+                ThumbnailScope::All,
+                &pedido.progresso("Refazendo miniaturas"),
+            )
         })
         .transpose()?;
-    let indice = indice.then(|| biblioteca.refazer_busca()).transpose()?;
+    let indice = indice
+        .then(|| biblioteca.rebuild_text_index())
+        .transpose()?;
     let feito: Vec<String> = [
         miniaturas.map(|quantas| contar(quantas, "miniatura", "miniaturas")),
         indice.map(|quantos| format!("o índice de {}", contar(quantos, "item", "itens"))),
@@ -47,12 +52,12 @@ fn refazer(pedido: &Pedido) -> Result<Resposta, Falha> {
     .flatten()
     .collect();
     let verbo = match efeito {
-        Efeito::Gravar => "Refiz",
-        Efeito::Simular => "Refaria",
+        Effect::Apply => "Refiz",
+        Effect::DryRun => "Refaria",
     };
     Ok(Resposta::certa(
         json!({
-            "applied": efeito == Efeito::Gravar,
+            "applied": efeito == Effect::Apply,
             "thumbnails": miniaturas,
             "indexed_items": indice,
         }),

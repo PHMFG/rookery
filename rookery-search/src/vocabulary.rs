@@ -1,26 +1,26 @@
-use rookery_store::Tipo;
+use rookery_store::FileKind;
 
-const TIPOS: [(Tipo, &[&str]); 7] = [
+const TIPOS: [(FileKind, &[&str]); 7] = [
     (
-        Tipo::Imagem,
+        FileKind::Image,
         &[
             "imagem", "imagens", "foto", "fotos", "image", "images", "photo", "photos",
         ],
     ),
-    (Tipo::Video, &["video", "videos"]),
+    (FileKind::Video, &["video", "videos"]),
     (
-        Tipo::Audio,
+        FileKind::Audio,
         &[
             "audio", "audios", "som", "sons", "musica", "musicas", "sound", "music",
         ],
     ),
-    (Tipo::Fonte, &["fonte", "fontes", "font", "fonts"]),
+    (FileKind::Font, &["fonte", "fontes", "font", "fonts"]),
     (
-        Tipo::Modelo3d,
+        FileKind::Model3d,
         &["3d", "modelo", "modelos", "modelo3d", "model", "models"],
     ),
     (
-        Tipo::Documento,
+        FileKind::Document,
         &[
             "documento",
             "documentos",
@@ -31,7 +31,7 @@ const TIPOS: [(Tipo, &[&str]); 7] = [
             "text",
         ],
     ),
-    (Tipo::Outro, &["outro", "outros", "other"]),
+    (FileKind::Other, &["outro", "outros", "other"]),
 ];
 
 const CORES: [([u8; 3], &[&str]); 13] = [
@@ -53,7 +53,7 @@ const CORES: [([u8; 3], &[&str]); 13] = [
     ([250, 250, 250], &["branco", "branca", "white"]),
 ];
 
-pub(crate) fn tipo(nome: &str) -> Option<Tipo> {
+pub(crate) fn tipo(nome: &str) -> Option<FileKind> {
     achar(&TIPOS, nome)
 }
 

@@ -5,168 +5,164 @@ use rusqlite::hooks::Action;
 use rusqlite::session::{ChangesetItem, ChangesetIter};
 use rusqlite::types::{Value, ValueRef};
 
-use crate::{Erro, Impressao};
+use crate::{Error, Fingerprint};
 
-type Chave = (String, Vec<Vec<u8>>);
+type RowKey = (String, Vec<Vec<u8>>);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Sorte {
-    Entrou,
-    Saiu,
-    Mudou,
+pub(crate) enum RowChange {
+    Inserted,
+    Deleted,
+    Changed,
 }
 
-pub(crate) struct Linha {
-    pub tabela: String,
-    pub sorte: Sorte,
-    chave: Vec<usize>,
-    antes: Vec<Option<Value>>,
-    depois: Vec<Option<Value>>,
+pub(crate) struct ChangedRow {
+    pub table: String,
+    pub change: RowChange,
+    key_columns: Vec<usize>,
+    before: Vec<Option<Value>>,
+    after: Vec<Option<Value>>,
 }
 
-pub(crate) fn ler(mudancas: &[u8]) -> Result<Vec<Linha>, Erro> {
-    let mut entrada = mudancas;
-    let entrada: &mut dyn std::io::Read = &mut entrada;
-    let mut linhas = ChangesetIter::start_strm(&entrada)?;
-    let mut lidas = Vec::new();
-    while let Some(linha) = linhas.next()? {
-        lidas.push(Linha::ler(linha)?);
+pub(crate) fn read(changes: &[u8]) -> Result<Vec<ChangedRow>, Error> {
+    let mut input = changes;
+    let input: &mut dyn std::io::Read = &mut input;
+    let mut rows = ChangesetIter::start_strm(&input)?;
+    let mut loaded = Vec::new();
+    while let Some(row) = rows.next()? {
+        loaded.push(ChangedRow::read(row)?);
     }
-    Ok(lidas)
+    Ok(loaded)
 }
 
-impl Linha {
-    fn ler(linha: &ChangesetItem) -> Result<Self, Erro> {
-        let operacao = linha.op()?;
-        let colunas = usize::try_from(operacao.number_of_columns()).unwrap_or(0);
-        let sorte = match operacao.code() {
-            Action::SQLITE_INSERT => Sorte::Entrou,
-            Action::SQLITE_DELETE => Sorte::Saiu,
-            _ => Sorte::Mudou,
+impl ChangedRow {
+    fn read(row: &ChangesetItem) -> Result<Self, Error> {
+        let operation = row.op()?;
+        let columns = usize::try_from(operation.number_of_columns()).unwrap_or(0);
+        let change = match operation.code() {
+            Action::SQLITE_INSERT => RowChange::Inserted,
+            Action::SQLITE_DELETE => RowChange::Deleted,
+            _ => RowChange::Changed,
         };
-        let valores = |existe: bool, ler: &dyn Fn(usize) -> rusqlite::Result<Value>| {
-            (0..colunas)
-                .map(|coluna| existe.then(|| ler(coluna).ok()).flatten())
+        let values = |exists: bool, read: &dyn Fn(usize) -> rusqlite::Result<Value>| {
+            (0..columns)
+                .map(|column| exists.then(|| read(column).ok()).flatten())
                 .collect()
         };
         Ok(Self {
-            tabela: operacao.table_name().to_owned(),
-            sorte,
-            chave: linha
+            table: operation.table_name().to_owned(),
+            change,
+            key_columns: row
                 .pk()?
                 .iter()
                 .enumerate()
-                .filter(|(_, faz_parte)| **faz_parte != 0)
-                .map(|(coluna, _)| coluna)
+                .filter(|(_, is_in_key)| **is_in_key != 0)
+                .map(|(column, _)| column)
                 .collect(),
-            antes: valores(sorte != Sorte::Entrou, &|coluna| {
-                possuir(linha.old_value(coluna)?)
+            before: values(change != RowChange::Inserted, &|column| {
+                into_owned(row.old_value(column)?)
             }),
-            depois: valores(sorte != Sorte::Saiu, &|coluna| {
-                possuir(linha.new_value(coluna)?)
+            after: values(change != RowChange::Deleted, &|column| {
+                into_owned(row.new_value(column)?)
             }),
         })
     }
 
-    pub fn valor(&self, coluna: usize) -> Option<&Value> {
-        self.antes
-            .get(coluna)
+    pub fn value(&self, column: usize) -> Option<&Value> {
+        self.before
+            .get(column)
             .and_then(Option::as_ref)
-            .or_else(|| self.depois.get(coluna).and_then(Option::as_ref))
+            .or_else(|| self.after.get(column).and_then(Option::as_ref))
     }
 
-    pub fn impressoes(&self, coluna: usize) -> impl Iterator<Item = Impressao> {
-        [&self.antes, &self.depois]
+    pub fn fingerprints(&self, column: usize) -> impl Iterator<Item = Fingerprint> {
+        [&self.before, &self.after]
             .into_iter()
-            .filter_map(move |valores| match valores.get(coluna) {
+            .filter_map(move |values| match values.get(column) {
                 Some(Some(Value::Blob(bytes))) => bytes.as_slice().try_into().ok(),
                 _ => None,
             })
-            .map(Impressao::nova)
+            .map(Fingerprint::new)
     }
 
-    pub fn identidade(&self) -> Option<Vec<u8>> {
-        self.valor(0).map(em_bytes)
+    pub fn id_blob(&self) -> Option<Vec<u8>> {
+        self.value(0).map(as_blob)
     }
 
-    pub fn ligacao(&self) -> Option<(i64, Vec<u8>)> {
-        match (self.valor(0), self.valor(1)) {
-            (Some(Value::Integer(item)), Some(outro)) => Some((*item, em_bytes(outro))),
+    pub fn link(&self) -> Option<(i64, Vec<u8>)> {
+        match (self.value(0), self.value(1)) {
+            (Some(Value::Integer(item)), Some(other)) => Some((*item, as_blob(other))),
             _ => None,
         }
     }
 
-    fn endereco(&self) -> Chave {
-        let chave = self
-            .chave
+    fn row_key(&self) -> RowKey {
+        let key = self
+            .key_columns
             .iter()
-            .filter_map(|coluna| self.valor(*coluna))
-            .map(em_bytes)
+            .filter_map(|column| self.value(*column))
+            .map(as_blob)
             .collect();
-        (self.tabela.clone(), chave)
+        (self.table.clone(), key)
     }
 
-    fn colunas_mudadas(&self) -> BTreeSet<usize> {
-        self.depois
+    fn changed_columns(&self) -> BTreeSet<usize> {
+        self.after
             .iter()
             .enumerate()
-            .filter_map(|(coluna, valor)| valor.as_ref().map(|_| coluna))
+            .filter_map(|(column, value)| value.as_ref().map(|_| column))
             .collect()
     }
 }
 
-enum Parte {
-    Inteira,
-    Colunas(BTreeSet<usize>),
+enum Part {
+    Whole,
+    Columns(BTreeSet<usize>),
 }
 
 #[derive(Default)]
-pub(crate) struct Tocadas(HashMap<Chave, Parte>);
+pub(crate) struct TouchedRows(HashMap<RowKey, Part>);
 
-impl Tocadas {
-    pub fn por(linhas: &[Linha]) -> Self {
-        let partes = linhas.iter().map(|linha| {
-            let parte = if linha.sorte == Sorte::Mudou {
-                Parte::Colunas(linha.colunas_mudadas())
+impl TouchedRows {
+    pub fn of(rows: &[ChangedRow]) -> Self {
+        let parts = rows.iter().map(|row| {
+            let part = if row.change == RowChange::Changed {
+                Part::Columns(row.changed_columns())
             } else {
-                Parte::Inteira
+                Part::Whole
             };
-            (linha.endereco(), parte)
+            (row.row_key(), part)
         });
-        Self(partes.collect())
+        Self(parts.collect())
     }
 
-    pub fn cruzam(&self, outras: &Self) -> bool {
-        self.0.iter().any(|(chave, parte)| {
-            outras
-                .0
-                .get(chave)
-                .is_some_and(|outra| match (parte, outra) {
-                    (Parte::Colunas(minhas), Parte::Colunas(delas)) => !minhas.is_disjoint(delas),
-                    _ => true,
-                })
+    pub fn intersects(&self, others: &Self) -> bool {
+        self.0.iter().any(|(key, part)| {
+            others.0.get(key).is_some_and(|other| match (part, other) {
+                (Part::Columns(mine), Part::Columns(theirs)) => !mine.is_disjoint(theirs),
+                _ => true,
+            })
         })
     }
 }
 
-pub(crate) fn que_entraram<'a>(linhas: &'a [Linha], tabela: &'a str) -> HashSet<Vec<u8>> {
-    linhas
-        .iter()
-        .filter(|linha| linha.tabela == tabela && linha.sorte == Sorte::Entrou)
-        .filter_map(Linha::identidade)
+pub(crate) fn inserted_rows<'a>(rows: &'a [ChangedRow], table: &'a str) -> HashSet<Vec<u8>> {
+    rows.iter()
+        .filter(|row| row.table == table && row.change == RowChange::Inserted)
+        .filter_map(ChangedRow::id_blob)
         .collect()
 }
 
-fn em_bytes(valor: &Value) -> Vec<u8> {
-    match valor {
+fn as_blob(value: &Value) -> Vec<u8> {
+    match value {
         Value::Null => Vec::new(),
-        Value::Integer(numero) => numero.to_le_bytes().to_vec(),
-        Value::Real(numero) => numero.to_le_bytes().to_vec(),
-        Value::Text(texto) => texto.clone().into_bytes(),
+        Value::Integer(number) => number.to_le_bytes().to_vec(),
+        Value::Real(number) => number.to_le_bytes().to_vec(),
+        Value::Text(text) => text.clone().into_bytes(),
         Value::Blob(bytes) => bytes.clone(),
     }
 }
 
-fn possuir(valor: ValueRef<'_>) -> rusqlite::Result<Value> {
-    Ok(valor.try_into()?)
+fn into_owned(value: ValueRef<'_>) -> rusqlite::Result<Value> {
+    Ok(value.try_into()?)
 }

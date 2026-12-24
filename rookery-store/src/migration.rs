@@ -2,269 +2,268 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
-use crate::Erro;
-use crate::backup::guardar_antes_de_atualizar;
+use crate::Error;
+use crate::backup::back_up_before_upgrade;
 
-struct Migracao {
-    versao: u32,
-    minima: u32,
+struct Migration {
+    version: u32,
+    minimum: u32,
     sql: &'static str,
 }
 
-const MIGRACOES: [Migracao; 3] = [
-    Migracao {
-        versao: 1,
-        minima: 1,
+const MIGRATIONS: [Migration; 3] = [
+    Migration {
+        version: 1,
+        minimum: 1,
         sql: include_str!("migrations/1.sql"),
     },
-    Migracao {
-        versao: 2,
-        minima: 2,
+    Migration {
+        version: 2,
+        minimum: 2,
         sql: include_str!("migrations/2.sql"),
     },
-    Migracao {
-        versao: 3,
-        minima: 2,
+    Migration {
+        version: 3,
+        minimum: 2,
         sql: include_str!("migrations/3.sql"),
     },
 ];
 
-pub(crate) const GATILHOS_DA_BUSCA: &str = include_str!("migrations/search-triggers.sql");
+pub(crate) const SEARCH_TRIGGERS: &str = include_str!("migrations/search-triggers.sql");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Formato {
-    pub atual: u32,
-    pub minimo: u32,
+pub struct Format {
+    pub current: u32,
+    pub minimum: u32,
 }
 
-pub(crate) fn formato_conhecido() -> u32 {
-    MIGRACOES.last().map_or(0, |ultima| ultima.versao)
+pub(crate) fn known_format() -> u32 {
+    MIGRATIONS.last().map_or(0, |last| last.version)
 }
 
-pub(crate) fn sem_formato(conexao: &Connection) -> Result<bool, Erro> {
-    Ok(formato(conexao)?.atual == 0)
+pub(crate) fn has_no_format(connection: &Connection) -> Result<bool, Error> {
+    Ok(format(connection)?.current == 0)
 }
 
-pub(crate) fn conferir(conexao: &Connection) -> Result<Formato, Erro> {
-    let formato = formato(conexao)?;
-    if formato.minimo > formato_conhecido() {
-        Err(Erro::AppAntigo {
-            biblioteca: formato.atual,
-            app: formato_conhecido(),
+pub(crate) fn check(connection: &Connection) -> Result<Format, Error> {
+    let format = format(connection)?;
+    if format.minimum > known_format() {
+        Err(Error::AppTooOld {
+            library: format.current,
+            app: known_format(),
         })
     } else {
-        Ok(formato)
+        Ok(format)
     }
 }
 
-pub(crate) fn exigir_formato_atual(conexao: &Connection) -> Result<Formato, Erro> {
-    let formato = conferir(conexao)?;
-    if formato.atual < formato_conhecido() {
-        Err(Erro::FormatoAntigo {
-            biblioteca: formato.atual,
+pub(crate) fn require_current_format(connection: &Connection) -> Result<Format, Error> {
+    let format = check(connection)?;
+    if format.current < known_format() {
+        Err(Error::OutdatedFormat {
+            library: format.current,
         })
     } else {
-        Ok(formato)
+        Ok(format)
     }
 }
 
-pub(crate) fn atualizar(conexao: &mut Connection, pasta: &Path) -> Result<(), Erro> {
-    aplicar(conexao, pasta, &MIGRACOES)
+pub(crate) fn update(connection: &mut Connection, folder: &Path) -> Result<(), Error> {
+    apply(connection, folder, &MIGRATIONS)
 }
 
-fn aplicar(conexao: &mut Connection, pasta: &Path, migracoes: &[Migracao]) -> Result<(), Erro> {
-    let conhecida = migracoes.last().map_or(0, |ultima| ultima.versao);
-    let Formato {
-        atual: anterior,
-        minimo,
-    } = formato(conexao)?;
-    if minimo > conhecida {
-        return Err(Erro::AppAntigo {
-            biblioteca: anterior,
-            app: conhecida,
+fn apply(
+    connection: &mut Connection,
+    folder: &Path,
+    migrations: &[Migration],
+) -> Result<(), Error> {
+    let known_version = migrations.last().map_or(0, |last| last.version);
+    let Format {
+        current: previous,
+        minimum,
+    } = format(connection)?;
+    if minimum > known_version {
+        return Err(Error::AppTooOld {
+            library: previous,
+            app: known_version,
         });
     }
-    if anterior >= conhecida {
+    if previous >= known_version {
         return Ok(());
     }
-    if anterior > 0 {
-        guardar_antes_de_atualizar(conexao, pasta, anterior)?;
+    if previous > 0 {
+        back_up_before_upgrade(connection, folder, previous)?;
     }
-    let transacao = conexao.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let presente = formato(&transacao)?.atual;
-    for migracao in migracoes.iter().filter(|nova| nova.versao > presente) {
-        transacao.execute_batch(migracao.sql)?;
-        transacao.execute("DELETE FROM versao", [])?;
-        transacao.execute(
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let present = format(&transaction)?.current;
+    for migration in migrations.iter().filter(|new| new.version > present) {
+        transaction.execute_batch(migration.sql)?;
+        transaction.execute("DELETE FROM versao", [])?;
+        transaction.execute(
             "INSERT INTO versao (atual, minima) VALUES (?1, ?2)",
-            [migracao.versao, migracao.minima],
+            [migration.version, migration.minimum],
         )?;
     }
-    transacao.commit()?;
+    transaction.commit()?;
     Ok(())
 }
 
-fn formato(conexao: &Connection) -> Result<Formato, Erro> {
-    const NENHUM: Formato = Formato {
-        atual: 0,
-        minimo: 0,
+fn format(connection: &Connection) -> Result<Format, Error> {
+    const NONE: Format = Format {
+        current: 0,
+        minimum: 0,
     };
-    if !conexao.table_exists(Some("main"), "versao")? {
-        return Ok(NENHUM);
+    if !connection.table_exists(Some("main"), "versao")? {
+        return Ok(NONE);
     }
-    let formato = conexao
-        .query_row("SELECT atual, minima FROM versao", [], |linha| {
-            Ok(Formato {
-                atual: linha.get(0)?,
-                minimo: linha.get(1)?,
+    let format = connection
+        .query_row("SELECT atual, minima FROM versao", [], |row| {
+            Ok(Format {
+                current: row.get(0)?,
+                minimum: row.get(1)?,
             })
         })
         .optional()?;
-    Ok(formato.unwrap_or(NENHUM))
+    Ok(format.unwrap_or(NONE))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use rusqlite::params;
 
     use super::*;
-    use crate::connection::ensinar_funcoes;
+    use crate::connection::register_functions;
 
-    const SEGUNDA_VERSAO: &str = include_str!("migrations/2.sql");
+    const SECOND_VERSION: &str = include_str!("migrations/2.sql");
 
-    const ACRESCENTA: Migracao = Migracao {
-        versao: 4,
-        minima: 2,
+    const ADDITIVE: Migration = Migration {
+        version: 4,
+        minimum: 2,
         sql: "ALTER TABLE item ADD COLUMN cheiro TEXT",
     };
 
-    const INCOMPATIVEL: Migracao = Migracao {
-        versao: 5,
-        minima: 5,
+    const INCOMPATIBLE: Migration = Migration {
+        version: 5,
+        minimum: 5,
         sql: "ALTER TABLE item ADD COLUMN gosto TEXT",
     };
 
-    const QUEBRADA: Migracao = Migracao {
-        versao: 4,
-        minima: 2,
+    const BROKEN: Migration = Migration {
+        version: 4,
+        minimum: 2,
         sql: "ALTER TABLE item ADD COLUMN cheiro TEXT; INSERT INTO nada VALUES (1)",
     };
 
-    fn banco(pasta: &Path, migracoes: &[Migracao]) -> Connection {
-        let mut conexao = Connection::open(pasta.join("rookery.db")).unwrap();
-        ensinar_funcoes(&conexao).unwrap();
-        aplicar(&mut conexao, pasta, migracoes).unwrap();
-        conexao
+    fn database(folder: &Path, migrations: &[Migration]) -> Connection {
+        let mut connection = Connection::open(folder.join("rookery.db")).unwrap();
+        register_functions(&connection).unwrap();
+        apply(&mut connection, folder, migrations).unwrap();
+        connection
     }
 
-    fn com(nova: Migracao) -> Vec<Migracao> {
-        MIGRACOES.into_iter().chain([nova]).collect()
+    fn with(new: Migration) -> Vec<Migration> {
+        MIGRATIONS.into_iter().chain([new]).collect()
     }
 
-    fn versoes(conexao: &Connection) -> (u32, u32) {
-        let formato = formato(conexao).unwrap();
-        (formato.atual, formato.minimo)
+    fn versions(connection: &Connection) -> (u32, u32) {
+        let format = format(connection).unwrap();
+        (format.current, format.minimum)
     }
 
     #[test]
-    fn biblioteca_da_versao_1_ganha_o_formato_novo_sem_perder_nada() {
-        let pasta = tempfile::tempdir().unwrap();
-        let [primeira, ..] = MIGRACOES;
-        let mut conexao = banco(pasta.path(), &[primeira]);
-        for (impressao, extensao, largura) in [
+    fn a_version_1_library_gets_the_new_format_without_losing_anything() {
+        let folder = tempfile::tempdir().unwrap();
+        let [first, ..] = MIGRATIONS;
+        let mut connection = database(folder.path(), &[first]);
+        for (fingerprint, extension, width) in [
             ([1_u8; 32], "png", 10),
             ([2; 32], "jpg", 0),
             ([3; 32], "mp4", 0),
         ] {
-            conexao
+            connection
                 .execute(
                     "INSERT INTO conteudo VALUES (?1, ?2, 10, ?3, ?3, 0)",
-                    params![impressao, extensao, largura],
+                    params![fingerprint, extension, width],
                 )
                 .unwrap();
-            conexao
+            connection
                 .execute(
                     "INSERT INTO item (id, impressao, nome, origem, guardado_em)
                      VALUES (?1, ?1, 'Pássaro.' || ?2, 'teste', 1)",
-                    params![impressao, extensao],
+                    params![fingerprint, extension],
                 )
                 .unwrap();
         }
-        atualizar(&mut conexao, pasta.path()).unwrap();
-        let mut consulta = conexao
+        update(&mut connection, folder.path()).unwrap();
+        let mut query = connection
             .prepare("SELECT extensao, tipo, situacao FROM conteudo ORDER BY extensao")
             .unwrap();
-        let linhas: Vec<(String, u8, u8)> = consulta
-            .query_map([], |linha| {
-                Ok((linha.get(0)?, linha.get(1)?, linha.get(2)?))
-            })
+        let rows: Vec<(String, u8, u8)> = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
             .unwrap()
             .map(Result::unwrap)
             .collect();
         assert_eq!(
-            linhas,
+            rows,
             [
                 ("jpg".to_owned(), 1, 2),
                 ("mp4".to_owned(), 2, 1),
                 ("png".to_owned(), 1, 0)
             ]
         );
-        let achados: u32 = conexao
+        let matches: u32 = connection
             .query_row(
                 "SELECT count(*) FROM busca WHERE busca MATCH '\"passaro\"'",
                 [],
-                |linha| linha.get(0),
+                |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(achados, 3);
+        assert_eq!(matches, 3);
     }
 
     #[test]
-    fn gatilhos_refeitos_sao_os_mesmos_da_migracao() {
-        assert!(SEGUNDA_VERSAO.contains(GATILHOS_DA_BUSCA.trim()));
+    fn rebuilt_triggers_are_the_same_as_the_migration_ones() {
+        assert!(SECOND_VERSION.contains(SEARCH_TRIGGERS.trim()));
     }
 
     #[test]
-    fn migrar_deixa_uma_copia_do_banco_anterior() {
-        let pasta = tempfile::tempdir().unwrap();
-        let mut conexao = banco(pasta.path(), &MIGRACOES);
-        aplicar(&mut conexao, pasta.path(), &com(ACRESCENTA)).unwrap();
-        assert_eq!(versoes(&conexao), (4, 2));
-        let copia = Connection::open(pasta.path().join("copias/rookery-v3.db")).unwrap();
-        assert_eq!(versoes(&copia), (3, 2));
+    fn migrating_leaves_a_backup_of_the_previous_database() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = database(folder.path(), &MIGRATIONS);
+        apply(&mut connection, folder.path(), &with(ADDITIVE)).unwrap();
+        assert_eq!(versions(&connection), (4, 2));
+        let backup = Connection::open(folder.path().join("copias/rookery-v3.db")).unwrap();
+        assert_eq!(versions(&backup), (3, 2));
     }
 
     #[test]
-    fn migracao_que_falha_no_meio_nao_muda_nada() {
-        let pasta = tempfile::tempdir().unwrap();
-        let mut conexao = banco(pasta.path(), &MIGRACOES);
-        assert!(aplicar(&mut conexao, pasta.path(), &com(QUEBRADA)).is_err());
-        assert_eq!(versoes(&conexao), (3, 2));
-        assert!(!conexao.column_exists(None, "item", "cheiro").unwrap());
+    fn a_migration_that_fails_midway_changes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = database(folder.path(), &MIGRATIONS);
+        assert!(apply(&mut connection, folder.path(), &with(BROKEN)).is_err());
+        assert_eq!(versions(&connection), (3, 2));
+        assert!(!connection.column_exists(None, "item", "cheiro").unwrap());
     }
 
     #[test]
-    fn app_anterior_abre_biblioteca_mais_nova_e_compativel() {
-        let pasta = tempfile::tempdir().unwrap();
-        let mut conexao = banco(pasta.path(), &com(ACRESCENTA));
-        assert!(atualizar(&mut conexao, pasta.path()).is_ok());
-        assert_eq!(versoes(&conexao), (4, 2));
+    fn a_previous_app_opens_a_newer_compatible_library() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = database(folder.path(), &with(ADDITIVE));
+        assert!(update(&mut connection, folder.path()).is_ok());
+        assert_eq!(versions(&connection), (4, 2));
     }
 
     #[test]
-    fn app_anterior_recusa_biblioteca_incompativel() {
-        let pasta = tempfile::tempdir().unwrap();
-        let mut conexao = banco(pasta.path(), &com(INCOMPATIVEL));
-        for resposta in [
-            atualizar(&mut conexao, pasta.path()),
-            conferir(&conexao).map(drop),
+    fn a_previous_app_refuses_an_incompatible_library() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = database(folder.path(), &with(INCOMPATIBLE));
+        for reply in [
+            update(&mut connection, folder.path()),
+            check(&connection).map(drop),
         ] {
             assert!(matches!(
-                resposta,
-                Err(Erro::AppAntigo {
-                    biblioteca: 5,
-                    app: 3
-                })
+                reply,
+                Err(Error::AppTooOld { library: 5, app: 3 })
             ));
         }
     }

@@ -5,97 +5,98 @@ use std::time::Duration;
 use rusqlite::Connection;
 
 use crate::connection::{
-    ESPERA, abrir_sem_tocar_no_diario, caminho_das_miniaturas, caminho_do_banco, caminho_do_uso,
-    esta_danificado, esta_ocupado,
+    TIMEOUT, database_path, is_busy, is_damaged, open_without_touching_journal, thumbnails_path,
+    use_lock_path,
 };
-use crate::{Erro, migration};
+use crate::{Error, migration};
 
 #[derive(Debug)]
-pub(crate) enum Banco {
-    Ausente,
-    Perdido,
-    PorNascer,
-    Ilegivel(rusqlite::Error),
-    Nascido,
+pub(crate) enum DatabaseState {
+    Absent,
+    Lost,
+    NotYetCreated,
+    Unreadable(rusqlite::Error),
+    Created,
 }
 
-impl Banco {
-    pub(crate) fn em(pasta: &Path, espera: Duration) -> Result<Self, Erro> {
-        match Self::procurar(pasta, espera) {
-            Err(Erro::Banco(causa)) if esta_danificado(&causa) => Ok(Self::Ilegivel(causa)),
-            Err(Erro::Banco(causa)) if esta_ocupado(&causa) => Err(Erro::BibliotecaEmUso),
-            resposta => resposta,
+impl DatabaseState {
+    pub(crate) fn inspect(folder: &Path, timeout: Duration) -> Result<Self, Error> {
+        match Self::probe(folder, timeout) {
+            Err(Error::Database(cause)) if is_damaged(&cause) => Ok(Self::Unreadable(cause)),
+            Err(Error::Database(cause)) if is_busy(&cause) => Err(Error::LibraryInUse),
+            reply => reply,
         }
     }
 
-    fn procurar(pasta: &Path, espera: Duration) -> Result<Self, Erro> {
-        let banco = caminho_do_banco(pasta);
-        if !banco.is_file() {
-            let do_rookery =
-                caminho_do_uso(pasta).exists() || caminho_das_miniaturas(pasta).exists();
-            let usada = do_rookery && tem_sinal_de_uso(pasta)?;
-            if !banco.is_file() {
-                return Ok(if usada { Self::Perdido } else { Self::Ausente });
+    fn probe(folder: &Path, timeout: Duration) -> Result<Self, Error> {
+        let database = database_path(folder);
+        if !database.is_file() {
+            let is_rookery = use_lock_path(folder).exists() || thumbnails_path(folder).exists();
+            let used = is_rookery && has_usage_sign(folder)?;
+            if !database.is_file() {
+                return Ok(if used { Self::Lost } else { Self::Absent });
             }
         }
-        if !falta_o_formato(&banco, espera)? {
-            return Ok(Self::Nascido);
+        if !lacks_format(&database, timeout)? {
+            return Ok(Self::Created);
         }
-        let usada = tem_tabelas(&banco, espera)? || tem_sinal_de_uso(pasta)?;
-        Ok(match (falta_o_formato(&banco, espera)?, usada) {
-            (false, _) => Self::Nascido,
-            (true, true) => Self::Perdido,
-            (true, false) => Self::PorNascer,
+        let used = has_tables(&database, timeout)? || has_usage_sign(folder)?;
+        Ok(match (lacks_format(&database, timeout)?, used) {
+            (false, _) => Self::Created,
+            (true, true) => Self::Lost,
+            (true, false) => Self::NotYetCreated,
         })
     }
 }
 
-pub(crate) fn exigir_banco(pasta: &Path) -> Result<(), Erro> {
-    match Banco::em(pasta, ESPERA)? {
-        Banco::Ausente => Err(Erro::BibliotecaNaoEncontrada {
-            caminho: pasta.to_path_buf(),
+pub(crate) fn require_database(folder: &Path) -> Result<(), Error> {
+    match DatabaseState::inspect(folder, TIMEOUT)? {
+        DatabaseState::Absent => Err(Error::LibraryNotFound {
+            path: folder.to_path_buf(),
         }),
-        Banco::Perdido => Err(Erro::BancoPerdido {
-            caminho: caminho_do_banco(pasta),
+        DatabaseState::Lost => Err(Error::LostDatabase {
+            path: database_path(folder),
         }),
-        Banco::Ilegivel(causa) => Err(causa.into()),
-        Banco::PorNascer | Banco::Nascido => Ok(()),
+        DatabaseState::Unreadable(cause) => Err(cause.into()),
+        DatabaseState::NotYetCreated | DatabaseState::Created => Ok(()),
     }
 }
 
-fn sem_bytes(banco: &Path) -> Result<bool, Erro> {
-    let dados = fs::metadata(banco).map_err(Erro::arquivo(banco))?;
-    Ok(dados.len() == 0)
+fn has_no_bytes(database: &Path) -> Result<bool, Error> {
+    let data = fs::metadata(database).map_err(Error::file(database))?;
+    Ok(data.len() == 0)
 }
 
-fn falta_o_formato(banco: &Path, espera: Duration) -> Result<bool, Erro> {
-    Ok(sem_bytes(banco)? || migration::sem_formato(&abrir_sem_tocar_no_diario(banco, espera)?)?)
+fn lacks_format(database: &Path, timeout: Duration) -> Result<bool, Error> {
+    Ok(has_no_bytes(database)?
+        || migration::has_no_format(&open_without_touching_journal(database, timeout)?)?)
 }
 
-fn tem_tabelas(banco: &Path, espera: Duration) -> Result<bool, Erro> {
-    Ok(!sem_bytes(banco)? && !sem_tabelas(&abrir_sem_tocar_no_diario(banco, espera)?)?)
+fn has_tables(database: &Path, timeout: Duration) -> Result<bool, Error> {
+    Ok(!has_no_bytes(database)?
+        && !has_no_tables(&open_without_touching_journal(database, timeout)?)?)
 }
 
-fn tem_sinal_de_uso(pasta: &Path) -> Result<bool, Erro> {
-    let miniaturas = caminho_das_miniaturas(pasta);
-    let miniaturas_sem_tabelas = !miniaturas.exists()
-        || Connection::open(&miniaturas)
-            .and_then(|conexao| sem_tabelas(&conexao))
+fn has_usage_sign(folder: &Path) -> Result<bool, Error> {
+    let thumbnails = thumbnails_path(folder);
+    let thumbnails_without_tables = !thumbnails.exists()
+        || Connection::open(&thumbnails)
+            .and_then(|connection| has_no_tables(&connection))
             .unwrap_or(false);
-    Ok(!miniaturas_sem_tabelas || !so_tem_arquivos(pasta)?)
+    Ok(!thumbnails_without_tables || !has_only_files(folder)?)
 }
 
-fn sem_tabelas(conexao: &Connection) -> rusqlite::Result<bool> {
-    conexao.query_row("SELECT count(*) = 0 FROM sqlite_schema", [], |linha| {
-        linha.get(0)
+fn has_no_tables(connection: &Connection) -> rusqlite::Result<bool> {
+    connection.query_row("SELECT count(*) = 0 FROM sqlite_schema", [], |row| {
+        row.get(0)
     })
 }
 
-fn so_tem_arquivos(pasta: &Path) -> Result<bool, Erro> {
-    for entrada in fs::read_dir(pasta).map_err(Erro::arquivo(pasta))? {
-        let entrada = entrada.map_err(Erro::arquivo(pasta))?;
-        let tipo = entrada.file_type().map_err(Erro::arquivo(pasta))?;
-        if !tipo.is_file() && !entrada.file_name().to_string_lossy().starts_with('.') {
+fn has_only_files(folder: &Path) -> Result<bool, Error> {
+    for entry in fs::read_dir(folder).map_err(Error::file(folder))? {
+        let entry = entry.map_err(Error::file(folder))?;
+        let kind = entry.file_type().map_err(Error::file(folder))?;
+        if !kind.is_file() && !entry.file_name().to_string_lossy().starts_with('.') {
             return Ok(false);
         }
     }

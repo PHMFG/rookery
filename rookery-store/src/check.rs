@@ -5,206 +5,213 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Statement};
 
-use crate::backup::{CopiaDoBanco, copia_de_antes_do_recomeco, copiar_banco};
+use crate::backup::{DatabaseBackup, backup_from_before_restart, copy_database};
 use crate::connection::{
-    ESPERA_DO_EXAME, Integridade, abrir_so_o_banco, caminho_das_miniaturas, caminho_do_banco,
-    ensinar_funcoes, esta_danificado, exigir_leitura, integridade, marcar_uso, usar_sozinho,
+    CHECK_TIMEOUT, Integrity, database_path, integrity, is_damaged, mark_in_use,
+    open_database_only, register_functions, require_readable, thumbnails_path, use_exclusively,
 };
-use crate::database::Banco;
-use crate::history::TEXTO_DO_ITEM;
-use crate::parallel::{Progresso, em_paralelo};
-use crate::{Erro, Impressao, ItemId, Situacao, migration, original};
+use crate::database::DatabaseState;
+use crate::history::ITEM_SEARCH_TEXT;
+use crate::parallel::{ProgressFn, in_parallel};
+use crate::{Condition, Error, Fingerprint, ItemId, migration, original};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rigor {
-    Rapido,
-    Completo,
+pub enum CheckDepth {
+    Quick,
+    Full,
 }
 
-impl Rigor {
-    const fn pergunta(self) -> &'static str {
+impl CheckDepth {
+    const fn pragma(self) -> &'static str {
         match self {
-            Self::Rapido => "PRAGMA quick_check(20)",
-            Self::Completo => "PRAGMA integrity_check(20)",
+            Self::Quick => "PRAGMA quick_check(20)",
+            Self::Full => "PRAGMA integrity_check(20)",
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Problema {
-    BancoDanificado,
-    RecomecouVazia {
-        copia: CopiaDoBanco,
+pub enum Problem {
+    DamagedDatabase,
+    RestartedEmpty {
+        backup: DatabaseBackup,
     },
-    FormatoAntigo {
-        versao: u32,
+    OutdatedFormat {
+        version: u32,
     },
-    OriginalSumiu {
-        impressao: Impressao,
-        itens: usize,
-        marcado: bool,
+    MissingOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        checked: bool,
     },
-    OriginalAlterado {
-        impressao: Impressao,
-        itens: usize,
-        marcado: bool,
+    AlteredOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        checked: bool,
     },
-    OriginalVoltou {
-        impressao: Impressao,
+    ReturnedOriginal {
+        fingerprint: Fingerprint,
     },
-    ArquivoSemRegistro {
-        caminho: PathBuf,
+    UnregisteredFile {
+        path: PathBuf,
         bytes: u64,
     },
-    EntradaAbandonada {
-        caminho: PathBuf,
+    AbandonedImport {
+        path: PathBuf,
     },
-    MiniaturasDanificadas,
-    MiniaturaFaltando {
-        impressao: Impressao,
+    DamagedThumbnails,
+    MissingThumbnail {
+        fingerprint: Fingerprint,
     },
-    MiniaturaSolta {
-        impressao: Impressao,
+    OrphanThumbnail {
+        fingerprint: Fingerprint,
     },
-    BuscaDesatualizada,
+    StaleTextIndex,
 }
 
-impl Problema {
-    pub const fn tem_conserto(&self) -> bool {
+impl Problem {
+    pub const fn is_repairable(&self) -> bool {
         !matches!(
             self,
-            Self::OriginalSumiu { marcado: true, .. }
-                | Self::OriginalAlterado { marcado: true, .. }
+            Self::MissingOriginal { checked: true, .. }
+                | Self::AlteredOriginal { checked: true, .. }
         )
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Exame {
-    pub problemas: Vec<Problema>,
-    pub itens: usize,
-    pub originais: usize,
+pub struct CheckReport {
+    pub problems: Vec<Problem>,
+    pub items: usize,
+    pub originals: usize,
     pub bytes: u64,
 }
 
-impl Exame {
-    pub const fn tudo_bem(&self) -> bool {
-        self.problemas.is_empty()
+impl CheckReport {
+    pub const fn is_ok(&self) -> bool {
+        self.problems.is_empty()
     }
 }
 
-struct Registro {
-    extensao: String,
+struct Record {
+    extension: String,
     bytes: u64,
-    itens: usize,
-    situacao: Situacao,
+    items: usize,
+    condition: Condition,
 }
 
-pub fn examinar(pasta: &Path, rigor: Rigor, progresso: Progresso<'_>) -> Result<Exame, Erro> {
-    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
-        return Err(Erro::BibliotecaNaoEncontrada {
-            caminho: pasta.to_path_buf(),
+pub fn check(
+    folder: &Path,
+    depth: CheckDepth,
+    progress: ProgressFn<'_>,
+) -> Result<CheckReport, Error> {
+    if matches!(
+        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
+        DatabaseState::Absent
+    ) {
+        return Err(Error::LibraryNotFound {
+            path: folder.to_path_buf(),
         });
     }
-    let em_uso = usar_sozinho(pasta).is_err();
-    let _uso = marcar_uso(pasta)?;
-    examinar_sem_travar(pasta, rigor, em_uso, progresso)
+    let in_use = use_exclusively(folder).is_err();
+    let _use_lock = mark_in_use(folder)?;
+    check_without_locking(folder, depth, in_use, progress)
 }
 
-pub(crate) fn examinar_sem_travar(
-    pasta: &Path,
-    rigor: Rigor,
-    em_uso: bool,
-    progresso: Progresso<'_>,
-) -> Result<Exame, Erro> {
-    let perdido = || Exame {
-        problemas: vec![Problema::BancoDanificado],
-        ..Exame::default()
+pub(crate) fn check_without_locking(
+    folder: &Path,
+    depth: CheckDepth,
+    in_use: bool,
+    progress: ProgressFn<'_>,
+) -> Result<CheckReport, Error> {
+    let lost = || CheckReport {
+        problems: vec![Problem::DamagedDatabase],
+        ..CheckReport::default()
     };
     if matches!(
-        Banco::em(pasta, ESPERA_DO_EXAME)?,
-        Banco::Perdido | Banco::Ilegivel(_)
+        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
+        DatabaseState::Lost | DatabaseState::Unreadable(_)
     ) {
-        return Ok(perdido());
+        return Ok(lost());
     }
-    let integridade = integridade(&caminho_do_banco(pasta), rigor.pergunta())?;
-    if integridade == Integridade::Danificado {
-        return Ok(perdido());
+    let integrity = integrity(&database_path(folder), depth.pragma())?;
+    if integrity == Integrity::Damaged {
+        return Ok(lost());
     }
-    let conexao = abrir_so_o_banco(pasta)?;
-    let versao = match migration::exigir_formato_atual(&conexao) {
+    let connection = open_database_only(folder)?;
+    let version = match migration::require_current_format(&connection) {
         Ok(_) => None,
-        Err(Erro::FormatoAntigo { biblioteca }) => Some(biblioteca),
-        Err(outro) => return Err(outro),
+        Err(Error::OutdatedFormat { library }) => Some(library),
+        Err(other) => return Err(other),
     };
-    let recomeco = copia_de_antes_do_recomeco(pasta, &conexao)?
-        .map(|copia| Problema::RecomecouVazia { copia });
-    if let Some(versao) = versao {
-        return Ok(Exame {
-            problemas: iter::once(Problema::FormatoAntigo { versao })
-                .chain(recomeco)
+    let restart = backup_from_before_restart(folder, &connection)?
+        .map(|backup| Problem::RestartedEmpty { backup });
+    if let Some(version) = version {
+        return Ok(CheckReport {
+            problems: iter::once(Problem::OutdatedFormat { version })
+                .chain(restart)
                 .collect(),
-            ..Exame::default()
+            ..CheckReport::default()
         });
     }
-    let registros = registros(&conexao)?;
-    let mut exame = Exame {
-        itens: conexao.query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))?,
-        originais: registros.len(),
-        bytes: registros.values().map(|registro| registro.bytes).sum(),
-        problemas: recomeco.into_iter().collect(),
+    let records = records(&connection)?;
+    let mut report = CheckReport {
+        items: connection.query_row("SELECT count(*) FROM item", [], |row| row.get(0))?,
+        originals: records.len(),
+        bytes: records.values().map(|record| record.bytes).sum(),
+        problems: restart.into_iter().collect(),
     };
-    exame
-        .problemas
-        .extend(conferir_originais(pasta, &registros, rigor, progresso));
-    if !em_uso {
-        exame
-            .problemas
-            .extend(procurar_sobras(pasta, &registros, &conexao)?);
+    report
+        .problems
+        .extend(check_originals(folder, &records, depth, progress));
+    if !in_use {
+        report
+            .problems
+            .extend(find_leftovers(folder, &records, &connection)?);
     }
-    exame
-        .problemas
-        .extend(conferir_miniaturas(pasta, &registros, &conexao)?);
-    if integridade == Integridade::SoABusca || !busca_em_dia(&conexao)? {
-        exame.problemas.push(Problema::BuscaDesatualizada);
+    report
+        .problems
+        .extend(check_thumbnails(folder, &records, &connection)?);
+    if integrity == Integrity::SearchIndexOnly || !is_text_index_current(&connection)? {
+        report.problems.push(Problem::StaleTextIndex);
     }
-    Ok(exame)
+    Ok(report)
 }
 
-fn registros(conexao: &Connection) -> Result<HashMap<Impressao, Registro>, Erro> {
-    let mut consulta = conexao.prepare(
+fn records(connection: &Connection) -> Result<HashMap<Fingerprint, Record>, Error> {
+    let mut query = connection.prepare(
         "SELECT impressao, extensao, bytes, situacao,
                 (SELECT count(*) FROM item WHERE item.impressao = conteudo.impressao)
          FROM conteudo",
     )?;
-    let registros = consulta
-        .query_map([], |linha| {
+    let records = query
+        .query_map([], |row| {
             Ok((
-                linha.get(0)?,
-                Registro {
-                    extensao: linha.get(1)?,
-                    bytes: linha.get(2)?,
-                    situacao: Situacao::do_codigo(linha.get(3)?),
-                    itens: linha.get(4)?,
+                row.get(0)?,
+                Record {
+                    extension: row.get(1)?,
+                    bytes: row.get(2)?,
+                    condition: Condition::from_code(row.get(3)?),
+                    items: row.get(4)?,
                 },
             ))
         })?
         .collect::<Result<_, _>>()?;
-    Ok(registros)
+    Ok(records)
 }
 
-fn conferir_originais(
-    pasta: &Path,
-    registros: &HashMap<Impressao, Registro>,
-    rigor: Rigor,
-    progresso: Progresso<'_>,
-) -> Vec<Problema> {
-    let mut lista: Vec<_> = registros.iter().collect();
-    lista.sort_by_key(|(impressao, _)| impressao.to_string());
-    em_paralelo(&lista, progresso, |(impressao, registro)| {
-        let caminho = original::caminho(pasta, **impressao, &registro.extensao);
-        let encontrado = olhar(&caminho, **impressao, registro.bytes, rigor);
-        comparar(**impressao, registro, encontrado)
+fn check_originals(
+    folder: &Path,
+    records: &HashMap<Fingerprint, Record>,
+    depth: CheckDepth,
+    progress: ProgressFn<'_>,
+) -> Vec<Problem> {
+    let mut list: Vec<_> = records.iter().collect();
+    list.sort_by_key(|(fingerprint, _)| fingerprint.to_string());
+    in_parallel(&list, progress, |(fingerprint, record)| {
+        let path = original::path(folder, **fingerprint, &record.extension);
+        let found = inspect_file(&path, **fingerprint, record.bytes, depth);
+        compare(**fingerprint, record, found)
     })
     .into_iter()
     .flatten()
@@ -212,179 +219,181 @@ fn conferir_originais(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Encontrado {
-    Igual,
-    Diferente,
-    Nada,
+enum Found {
+    Same,
+    Different,
+    Nothing,
 }
 
-fn olhar(caminho: &Path, impressao: Impressao, bytes: u64, rigor: Rigor) -> Encontrado {
-    let Ok(dados) = fs::metadata(caminho) else {
-        return Encontrado::Nada;
+fn inspect_file(path: &Path, fingerprint: Fingerprint, bytes: u64, depth: CheckDepth) -> Found {
+    let Ok(data) = fs::metadata(path) else {
+        return Found::Nothing;
     };
-    let igual = dados.len() == bytes
-        && (rigor == Rigor::Rapido || original::inteiro(caminho, impressao, bytes));
-    if igual {
-        Encontrado::Igual
-    } else {
-        Encontrado::Diferente
-    }
+    let equal = data.len() == bytes
+        && (depth == CheckDepth::Quick || original::is_intact(path, fingerprint, bytes));
+    if equal { Found::Same } else { Found::Different }
 }
 
-fn comparar(impressao: Impressao, registro: &Registro, encontrado: Encontrado) -> Option<Problema> {
-    let marcado = registro.situacao;
-    match encontrado {
-        Encontrado::Igual if matches!(marcado, Situacao::Sumiu | Situacao::Alterado) => {
-            Some(Problema::OriginalVoltou { impressao })
+fn compare(fingerprint: Fingerprint, record: &Record, found: Found) -> Option<Problem> {
+    let checked = record.condition;
+    match found {
+        Found::Same if matches!(checked, Condition::Missing | Condition::Altered) => {
+            Some(Problem::ReturnedOriginal { fingerprint })
         }
-        Encontrado::Igual => None,
-        Encontrado::Nada => Some(Problema::OriginalSumiu {
-            impressao,
-            itens: registro.itens,
-            marcado: marcado == Situacao::Sumiu,
+        Found::Same => None,
+        Found::Nothing => Some(Problem::MissingOriginal {
+            fingerprint,
+            items: record.items,
+            checked: checked == Condition::Missing,
         }),
-        Encontrado::Diferente => Some(Problema::OriginalAlterado {
-            impressao,
-            itens: registro.itens,
-            marcado: marcado == Situacao::Alterado,
+        Found::Different => Some(Problem::AlteredOriginal {
+            fingerprint,
+            items: record.items,
+            checked: checked == Condition::Altered,
         }),
     }
 }
 
-fn procurar_sobras(
-    pasta: &Path,
-    registros: &HashMap<Impressao, Registro>,
-    conexao: &Connection,
-) -> Result<Vec<Problema>, Erro> {
-    let esperados: HashSet<PathBuf> = registros
+fn find_leftovers(
+    folder: &Path,
+    records: &HashMap<Fingerprint, Record>,
+    connection: &Connection,
+) -> Result<Vec<Problem>, Error> {
+    let expected: HashSet<PathBuf> = records
         .iter()
-        .map(|(impressao, registro)| original::caminho(pasta, *impressao, &registro.extensao))
+        .map(|(fingerprint, record)| original::path(folder, *fingerprint, &record.extension))
         .collect();
-    let a_apagar: HashSet<Impressao> = conexao
+    let to_delete: HashSet<Fingerprint> = connection
         .prepare("SELECT impressao FROM a_apagar")?
-        .query_map([], |linha| linha.get(0))?
+        .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    let entrada = original::pasta_de_entrada(pasta);
-    let mut sobras = Vec::new();
-    let mut presente = conexao.prepare("SELECT 1 FROM conteudo WHERE impressao = ?1")?;
-    for caminho in original::arquivos(&original::pasta_dos_originais(pasta)) {
-        let impressao = impressao_no_nome(&caminho);
-        let ja_apagado = impressao.is_some_and(|impressao| a_apagar.contains(&impressao));
-        if caminho.starts_with(&entrada) || ja_apagado {
-            sobras.push(Problema::EntradaAbandonada { caminho });
+    let incoming = original::incoming_folder(folder);
+    let mut leftovers = Vec::new();
+    let mut present = connection.prepare("SELECT 1 FROM conteudo WHERE impressao = ?1")?;
+    for path in original::files(&original::originals_folder(folder)) {
+        let fingerprint = fingerprint_in_name(&path);
+        let already_deleted =
+            fingerprint.is_some_and(|fingerprint| to_delete.contains(&fingerprint));
+        if path.starts_with(&incoming) || already_deleted {
+            leftovers.push(Problem::AbandonedImport { path });
             continue;
         }
-        let com_outro_nome = impressao
-            .and_then(|impressao| Some((impressao, registros.get(&impressao)?)))
-            .map(|(impressao, registro)| original::caminho(pasta, impressao, &registro.extensao))
-            .is_some_and(|registrado| original::mesmo_arquivo(&registrado, &caminho));
-        if esperados.contains(&caminho)
-            || com_outro_nome
-            || chegou_agora(impressao, registros, &mut presente)?
+        let under_other_name = fingerprint
+            .and_then(|fingerprint| Some((fingerprint, records.get(&fingerprint)?)))
+            .map(|(fingerprint, record)| original::path(folder, fingerprint, &record.extension))
+            .is_some_and(|registered| original::same_file(&registered, &path));
+        if expected.contains(&path)
+            || under_other_name
+            || arrived_just_now(fingerprint, records, &mut present)?
         {
             continue;
         }
-        let bytes = fs::metadata(&caminho).map_or(0, |dados| dados.len());
-        sobras.push(Problema::ArquivoSemRegistro { caminho, bytes });
+        let bytes = fs::metadata(&path).map_or(0, |data| data.len());
+        leftovers.push(Problem::UnregisteredFile { path, bytes });
     }
-    Ok(sobras)
+    Ok(leftovers)
 }
 
-fn impressao_no_nome(caminho: &Path) -> Option<Impressao> {
-    let nome = caminho.file_stem()?.to_str()?;
-    Impressao::do_nome(&nome.to_ascii_lowercase())
+fn fingerprint_in_name(path: &Path) -> Option<Fingerprint> {
+    let name = path.file_stem()?.to_str()?;
+    Fingerprint::from_name(&name.to_ascii_lowercase())
 }
 
-fn chegou_agora(
-    impressao: Option<Impressao>,
-    registros: &HashMap<Impressao, Registro>,
-    presente: &mut Statement<'_>,
-) -> Result<bool, Erro> {
-    match impressao {
-        Some(impressao) if !registros.contains_key(&impressao) => Ok(presente.exists([impressao])?),
+fn arrived_just_now(
+    fingerprint: Option<Fingerprint>,
+    records: &HashMap<Fingerprint, Record>,
+    present: &mut Statement<'_>,
+) -> Result<bool, Error> {
+    match fingerprint {
+        Some(fingerprint) if !records.contains_key(&fingerprint) => {
+            Ok(present.exists([fingerprint])?)
+        }
         _ => Ok(false),
     }
 }
 
-fn conferir_miniaturas(
-    pasta: &Path,
-    registros: &HashMap<Impressao, Registro>,
-    conexao: &Connection,
-) -> Result<Vec<Problema>, Erro> {
-    let Some(presentes) = miniaturas_presentes(pasta)? else {
-        return Ok(vec![Problema::MiniaturasDanificadas]);
+fn check_thumbnails(
+    folder: &Path,
+    records: &HashMap<Fingerprint, Record>,
+    connection: &Connection,
+) -> Result<Vec<Problem>, Error> {
+    let Some(found_thumbnails) = present_thumbnails(folder)? else {
+        return Ok(vec![Problem::DamagedThumbnails]);
     };
-    let com_previa: HashSet<Impressao> = conexao
+    let with_preview: HashSet<Fingerprint> = connection
         .prepare("SELECT impressao FROM conteudo WHERE largura > 0 AND situacao = 0")?
-        .query_map([], |linha| linha.get(0))?
+        .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    let mut faltando: Vec<_> = com_previa.difference(&presentes).copied().collect();
-    let mut soltas: Vec<_> = presentes
-        .iter()
-        .filter(|impressao| !registros.contains_key(impressao))
+    let mut missing: Vec<_> = with_preview
+        .difference(&found_thumbnails)
         .copied()
         .collect();
-    faltando.sort_by_key(Impressao::to_string);
-    soltas.sort_by_key(Impressao::to_string);
-    Ok(faltando
+    let mut loose: Vec<_> = found_thumbnails
+        .iter()
+        .filter(|fingerprint| !records.contains_key(fingerprint))
+        .copied()
+        .collect();
+    missing.sort_by_key(Fingerprint::to_string);
+    loose.sort_by_key(Fingerprint::to_string);
+    Ok(missing
         .into_iter()
-        .map(|impressao| Problema::MiniaturaFaltando { impressao })
+        .map(|fingerprint| Problem::MissingThumbnail { fingerprint })
         .chain(
-            soltas
+            loose
                 .into_iter()
-                .map(|impressao| Problema::MiniaturaSolta { impressao }),
+                .map(|fingerprint| Problem::OrphanThumbnail { fingerprint }),
         )
         .collect())
 }
 
-pub(crate) fn miniaturas_presentes(pasta: &Path) -> Result<Option<HashSet<Impressao>>, Erro> {
-    let caminho = caminho_das_miniaturas(pasta);
-    if !caminho.exists() {
+pub(crate) fn present_thumbnails(folder: &Path) -> Result<Option<HashSet<Fingerprint>>, Error> {
+    let path = thumbnails_path(folder);
+    if !path.exists() {
         return Ok(Some(HashSet::new()));
     }
-    exigir_leitura(&caminho)?;
-    if integridade(&caminho, "PRAGMA quick_check(1)")? != Integridade::Inteiro {
+    require_readable(&path)?;
+    if integrity(&path, "PRAGMA quick_check(1)")? != Integrity::Intact {
         return Ok(None);
     }
-    match ler_miniaturas(&caminho) {
-        Err(causa) if esta_danificado(&causa) => Ok(None),
-        lidas => Ok(Some(lidas?)),
+    match read_thumbnails(&path) {
+        Err(cause) if is_damaged(&cause) => Ok(None),
+        loaded => Ok(Some(loaded?)),
     }
 }
 
-fn ler_miniaturas(caminho: &Path) -> rusqlite::Result<HashSet<Impressao>> {
-    let conexao = Connection::open(caminho)?;
-    conexao.busy_timeout(ESPERA_DO_EXAME)?;
-    if !conexao.table_exists(Some("main"), "miniatura")? {
+fn read_thumbnails(path: &Path) -> rusqlite::Result<HashSet<Fingerprint>> {
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(CHECK_TIMEOUT)?;
+    if !connection.table_exists(Some("main"), "miniatura")? {
         return Ok(HashSet::new());
     }
-    let mut consulta = conexao.prepare("SELECT impressao FROM miniatura")?;
-    consulta.query_map([], |linha| linha.get(0))?.collect()
+    let mut query = connection.prepare("SELECT impressao FROM miniatura")?;
+    query.query_map([], |row| row.get(0))?.collect()
 }
 
-fn busca_em_dia(conexao: &Connection) -> Result<bool, Erro> {
-    let atrasados: usize = conexao.query_row(
+fn is_text_index_current(connection: &Connection) -> Result<bool, Error> {
+    let stale: usize = connection.query_row(
         &format!(
             "SELECT count(*) FROM item LEFT JOIN texto ON texto.item = item.ordem
-             WHERE texto.conteudo IS NOT {TEXTO_DO_ITEM}"
+             WHERE texto.conteudo IS NOT {ITEM_SEARCH_TEXT}"
         ),
         [],
-        |linha| linha.get(0),
+        |row| row.get(0),
     )?;
-    if atrasados > 0 {
+    if stale > 0 {
         return Ok(false);
     }
-    let provisoria = std::env::temp_dir().join(format!("rookery-{}.db", ItemId::novo()));
-    copiar_banco(conexao, &provisoria)?;
-    let resposta = indice_responde(&provisoria);
-    fs::remove_file(&provisoria).map_err(Erro::arquivo(&provisoria))?;
-    Ok(resposta)
+    let temporary = std::env::temp_dir().join(format!("rookery-{}.db", ItemId::new()));
+    copy_database(connection, &temporary)?;
+    let reply = index_responds(&temporary);
+    fs::remove_file(&temporary).map_err(Error::file(&temporary))?;
+    Ok(reply)
 }
 
-fn indice_responde(banco: &Path) -> bool {
-    Connection::open(banco).is_ok_and(|conexao| {
-        ensinar_funcoes(&conexao).is_ok()
-            && conexao
+fn index_responds(database: &Path) -> bool {
+    Connection::open(database).is_ok_and(|connection| {
+        register_functions(&connection).is_ok()
+            && connection
                 .execute(
                     "INSERT INTO busca (busca, rank) VALUES ('integrity-check', 1)",
                     [],

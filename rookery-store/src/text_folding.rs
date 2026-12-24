@@ -3,56 +3,55 @@ use std::cmp::Ordering;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-pub fn simplificar(texto: &str) -> String {
-    letras_simples(texto).collect()
+pub fn fold_text(text: &str) -> String {
+    folded_letters(text).collect()
 }
 
-fn letras_simples(texto: &str) -> impl Iterator<Item = char> {
-    texto
-        .nfd()
-        .filter(|letra| !is_combining_mark(*letra))
+fn folded_letters(text: &str) -> impl Iterator<Item = char> {
+    text.nfd()
+        .filter(|letter| !is_combining_mark(*letter))
         .flat_map(char::to_lowercase)
 }
 
-pub(crate) fn arrumar(texto: &str) -> String {
-    let palavras: Vec<&str> = texto.split_whitespace().collect();
-    palavras.join(" ").nfc().collect()
+pub(crate) fn tidy(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").nfc().collect()
 }
 
-pub(crate) fn comparar_nomes(um: &str, outro: &str) -> Ordering {
-    let iguais = um
+pub(crate) fn compare_names(one: &str, other: &str) -> Ordering {
+    let equal = one
         .bytes()
-        .zip(outro.bytes())
-        .take_while(|(um, outro)| um.is_ascii() && um.eq_ignore_ascii_case(outro))
+        .zip(other.bytes())
+        .take_while(|(one, other)| one.is_ascii() && one.eq_ignore_ascii_case(other))
         .count();
-    let (um, outro) = (&um[iguais..], &outro[iguais..]);
-    match (um.bytes().next(), outro.bytes().next()) {
-        (Some(um), Some(outro)) if um.is_ascii() && outro.is_ascii() => {
-            um.to_ascii_lowercase().cmp(&outro.to_ascii_lowercase())
+    let (one, other) = (&one[equal..], &other[equal..]);
+    match (one.bytes().next(), other.bytes().next()) {
+        (Some(one), Some(other)) if one.is_ascii() && other.is_ascii() => {
+            one.to_ascii_lowercase().cmp(&other.to_ascii_lowercase())
         }
-        _ => letras_simples(um).cmp(letras_simples(outro)),
+        _ => folded_letters(one).cmp(folded_letters(other)),
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn acento_e_maiuscula_nao_atrapalham_a_busca() {
-        assert_eq!(simplificar("Ação do GATO"), "acao do gato");
+    fn accents_and_capitals_do_not_get_in_the_way_of_search() {
+        assert_eq!(fold_text("Ação do GATO"), "acao do gato");
     }
 
     #[test]
-    fn acento_nao_manda_o_nome_para_o_fim_da_lista() {
-        let mut nomes = ["zebra", "Água", "gato", "aba", "Éter", "GATA"];
-        nomes.sort_by(|um, outro| comparar_nomes(um, outro));
-        assert_eq!(nomes, ["aba", "Água", "Éter", "GATA", "gato", "zebra"]);
+    fn an_accent_does_not_send_the_name_to_the_end_of_the_list() {
+        let mut names = ["zebra", "Água", "gato", "aba", "Éter", "GATA"];
+        names.sort_by(|one, other| compare_names(one, other));
+        assert_eq!(names, ["aba", "Água", "Éter", "GATA", "gato", "zebra"]);
     }
 
     #[test]
-    fn nome_vindo_do_finder_e_igual_ao_digitado() {
-        assert_eq!(simplificar("ac\u{327}a\u{303}o"), simplificar("ação"));
-        assert_eq!(arrumar("  ac\u{327}a\u{303}o   rara "), "ação rara");
+    fn a_name_from_finder_equals_the_typed_one() {
+        assert_eq!(fold_text("ac\u{327}a\u{303}o"), fold_text("ação"));
+        assert_eq!(tidy("  ac\u{327}a\u{303}o   rara "), "ação rara");
     }
 }

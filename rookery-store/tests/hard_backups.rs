@@ -7,194 +7,192 @@ use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 use std::time::Duration;
 
-use common::{abrir, abrir_como, arquivos, guardar_texto, imagem, pasta, texto};
+use common::{add_text, files, folder, image, open, open_as, text};
 use rookery_store::{
-    Autor, Consulta, Efeito, Leitor, Regra, Rigor, Tipo, consertar, examinar, restaurar,
+    Author, CheckDepth, Effect, FileKind, Query, Reader, Rule, check, repair, restore,
 };
 
-fn permitir(caminho: &Path, modo: u32) {
-    fs::set_permissions(caminho, Permissions::from_mode(modo))
-        .expect("o teste prepara o que precisa");
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, Permissions::from_mode(mode)).expect("o teste prepara o que precisa");
 }
 
 #[test]
-fn banco_estranho_de_um_app_nao_impede_a_copia_dos_arquivos() {
-    let (dentro, fora) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    texto(
-        &biblioteca.pasta_do_app().unwrap(),
-        "cache.db",
-        "não é SQLite",
-    );
-    let resposta = biblioteca.copiar_tudo(&fora.path().join("copia"), &|_, _| {});
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn an_odd_database_of_an_app_does_not_block_backing_up_the_files() {
+    let (inside, outside) = (folder(), folder());
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    text(&library.app_folder().unwrap(), "cache.db", "não é SQLite");
+    let reply = library.back_up_to(&outside.path().join("copia"), &|_, _| {});
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn soquete_de_um_app_nao_impede_a_copia_dos_arquivos() {
-    let (dentro, fora) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    let soquete = biblioteca.pasta_do_app().unwrap().join("x.sock");
-    let _aberto = UnixDatagram::bind(soquete).unwrap();
-    let resposta = biblioteca.copiar_tudo(&fora.path().join("copia"), &|_, _| {});
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn an_apps_socket_does_not_block_backing_up_the_files() {
+    let (inside, outside) = (folder(), folder());
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    let socket = library.app_folder().unwrap().join("x.sock");
+    let _bound = UnixDatagram::bind(socket).unwrap();
+    let reply = library.back_up_to(&outside.path().join("copia"), &|_, _| {});
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn copia_que_ja_foi_aberta_e_esta_em_um_disco_so_de_leitura_ainda_restaura() {
-    let (dentro, fora) = (pasta(), pasta());
-    let copia = fora.path().join("copia");
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    biblioteca.copiar_tudo(&copia, &|_, _| {}).unwrap();
-    drop(biblioteca);
-    assert_eq!(abrir(&copia).leitor().unwrap().quantos().unwrap(), 1);
-    permitir(&copia, 0o555);
-    let resposta = restaurar(dentro.path(), &copia, Efeito::Gravar, &|_, _| {});
-    permitir(&copia, 0o755);
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn a_backup_already_opened_and_on_a_read_only_disk_still_restores() {
+    let (inside, outside) = (folder(), folder());
+    let backup = outside.path().join("copia");
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    library.back_up_to(&backup, &|_, _| {}).unwrap();
+    drop(library);
+    assert_eq!(open(&backup).reader().unwrap().total().unwrap(), 1);
+    set_mode(&backup, 0o555);
+    let reply = restore(inside.path(), &backup, Effect::Apply, &|_, _| {});
+    set_mode(&backup, 0o755);
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn copia_inteira_nao_leva_um_original_danificado_sem_avisar() {
-    let (dentro, fora) = (pasta(), pasta());
-    let copia = fora.path().join("copia");
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "conteúdo certo");
-    let original = biblioteca.original(item).unwrap();
-    permitir(&original, 0o644);
+fn a_full_backup_does_not_take_a_damaged_original_without_saying() {
+    let (inside, outside) = (folder(), folder());
+    let backup = outside.path().join("copia");
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "conteúdo certo");
+    let original = library.original_path(item).unwrap();
+    set_mode(&original, 0o644);
     fs::write(&original, "conteúdo ruim!").unwrap();
-    let copiado = biblioteca.copiar_tudo(&copia, &|_, _| {}).unwrap();
-    assert_ne!((copiado.originais, copiado.faltando), (1, 0));
+    let copied = library.back_up_to(&backup, &|_, _| {}).unwrap();
+    assert_ne!((copied.originals, copied.missing), (1, 0));
 }
 
 #[test]
-fn o_que_foi_apagado_de_vez_nao_volta_no_conserto_quando_a_limpeza_falha_no_meio() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let itens: Vec<_> = (0..6)
-        .map(|numero| guardar_texto(&mut biblioteca, "a.txt", &format!("segredo {numero}")))
+fn what_was_permanently_deleted_does_not_come_back_in_repair_when_cleanup_fails_midway() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let items: Vec<_> = (0..6)
+        .map(|number| add_text(&mut library, "a.txt", &format!("segredo {number}")))
         .collect();
-    let presa = biblioteca.original(itens[0]).unwrap();
-    let presa = presa.parent().unwrap();
-    permitir(presa, 0o555);
-    biblioteca.mandar_para_lixeira(&itens).unwrap();
-    let primeira = biblioteca.esvaziar_lixeira(Duration::ZERO);
-    permitir(presa, 0o755);
-    let segunda = biblioteca.esvaziar_lixeira(Duration::ZERO);
-    let sobraram = arquivos(&dentro.path().join("originais")).len();
-    drop(biblioteca);
-    consertar(
-        dentro.path(),
-        Autor::manutencao("teste"),
-        Efeito::Gravar,
+    let stuck = library.original_path(items[0]).unwrap();
+    let stuck = stuck.parent().unwrap();
+    set_mode(stuck, 0o555);
+    library.move_to_trash(&items).unwrap();
+    let first = library.empty_trash(Duration::ZERO);
+    set_mode(stuck, 0o755);
+    let second = library.empty_trash(Duration::ZERO);
+    let left_over = files(&inside.path().join("originais")).len();
+    drop(library);
+    repair(
+        inside.path(),
+        Author::maintenance("teste"),
+        Effect::Apply,
         &|_, _| {},
     )
     .unwrap();
-    let voltaram = Leitor::abrir(dentro.path()).unwrap().quantos().unwrap();
+    let returned = Reader::open(inside.path()).unwrap().total().unwrap();
     assert_eq!(
-        (sobraram, voltaram),
+        (left_over, returned),
         (0, 0),
-        "{primeira:?} e depois {segunda:?}"
+        "{first:?} e depois {second:?}"
     );
 }
 
 #[test]
-fn miniaturas_estragadas_no_meio_nao_impedem_de_guardar() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    for numero in 0..40 {
-        let origem = imagem(fora.path(), &format!("{numero}.png"), [numero, 90, 200]);
-        biblioteca.guardar(&origem).unwrap();
+fn thumbnails_corrupted_in_the_middle_do_not_block_adding() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    for number in 0..40 {
+        let source = image(outside.path(), &format!("{number}.png"), [number, 90, 200]);
+        library.add(&source).unwrap();
     }
-    drop(biblioteca);
-    let mut banco = fs::OpenOptions::new()
+    drop(library);
+    let mut database = fs::OpenOptions::new()
         .write(true)
-        .open(dentro.path().join("miniaturas.db"))
+        .open(inside.path().join("miniaturas.db"))
         .unwrap();
-    banco.seek(SeekFrom::Start(4096)).unwrap();
-    banco.write_all(&[9; 60_000]).unwrap();
-    drop(banco);
-    let mut biblioteca = abrir(dentro.path());
-    let resposta = biblioteca.guardar(&imagem(fora.path(), "nova.png", [250, 1, 1]));
-    assert!(resposta.is_ok(), "{resposta:?}");
+    database.seek(SeekFrom::Start(4096)).unwrap();
+    database.write_all(&[9; 60_000]).unwrap();
+    drop(database);
+    let mut library = open(inside.path());
+    let reply = library.add(&image(outside.path(), "nova.png", [250, 1, 1]));
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn o_tipo_segue_o_nome_do_item_e_nao_o_de_quem_guardou_primeiro() {
-    let (fora, dentro) = (pasta(), pasta());
-    let foto = imagem(fora.path(), "foto.png", [1, 2, 3]);
-    let sem_nome = fora.path().join("download");
-    fs::copy(&foto, &sem_nome).unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    biblioteca.guardar(&sem_nome).unwrap();
-    biblioteca.guardar(&foto).unwrap();
-    let achadas = biblioteca
-        .leitor()
+fn the_kind_follows_the_item_name_and_not_that_of_whoever_added_it_first() {
+    let (outside, inside) = (folder(), folder());
+    let photo = image(outside.path(), "foto.png", [1, 2, 3]);
+    let unnamed = outside.path().join("download");
+    fs::copy(&photo, &unnamed).unwrap();
+    let mut library = open(inside.path());
+    library.add(&unnamed).unwrap();
+    library.add(&photo).unwrap();
+    let found_count = library
+        .reader()
         .unwrap()
-        .contar(&Consulta::default().com(Regra::Tipo(Tipo::Imagem)))
+        .count(&Query::default().with(Rule::FileKind(FileKind::Image)))
         .unwrap();
-    assert!(achadas >= 1, "foto.png não aparece em tipo:imagem");
+    assert!(found_count >= 1, "foto.png não aparece em tipo:imagem");
 }
 
 #[test]
-fn cada_app_tem_a_propria_pasta_mesmo_com_nomes_parecidos() {
-    let dentro = pasta();
-    let pastas: Vec<_> = ["Meu App", "Meu_App", "meu_app"]
+fn each_app_has_its_own_folder_even_with_similar_names() {
+    let inside = folder();
+    let folders: Vec<_> = ["Meu App", "Meu_App", "meu_app"]
         .iter()
         .map(|app| {
-            let caminho = abrir_como(dentro.path(), Autor::tela(*app))
-                .pasta_do_app()
+            let path = open_as(inside.path(), Author::screen(*app))
+                .app_folder()
                 .unwrap();
-            fs::write(caminho.join("quem.txt"), app).unwrap();
-            caminho
+            fs::write(path.join("quem.txt"), app).unwrap();
+            path
         })
         .collect();
-    for (caminho, app) in pastas.iter().zip(["Meu App", "Meu_App", "meu_app"]) {
-        assert_eq!(fs::read_to_string(caminho.join("quem.txt")).unwrap(), app);
+    for (path, app) in folders.iter().zip(["Meu App", "Meu_App", "meu_app"]) {
+        assert_eq!(fs::read_to_string(path.join("quem.txt")).unwrap(), app);
     }
 }
 
 #[test]
-fn trocar_o_conteudo_de_volta_no_mesmo_milesimo_da_certo() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "zero");
-    let versoes = ["um", "dois"].map(|nome| {
-        let origem = texto(fora.path(), nome, nome);
-        rookery_store::Biblioteca::preparar(dentro.path(), &origem).unwrap()
+fn replacing_the_content_back_within_the_same_millisecond_works() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "zero");
+    let versions = ["um", "dois"].map(|name| {
+        let source = text(outside.path(), name, name);
+        rookery_store::Library::prepare(inside.path(), &source).unwrap()
     });
-    let falhas: Vec<String> = (0..600)
-        .filter_map(|numero| biblioteca.trocar_conteudo(item, &versoes[numero % 2]).err())
-        .map(|erro| erro.to_string())
+    let failures: Vec<String> = (0..600)
+        .filter_map(|number| library.replace_content(item, &versions[number % 2]).err())
+        .map(|error| error.to_string())
         .collect();
-    assert!(falhas.is_empty(), "{} de 600: {}", falhas.len(), falhas[0]);
+    assert!(
+        failures.is_empty(),
+        "{} de 600: {}",
+        failures.len(),
+        failures[0]
+    );
 }
 
 #[test]
-fn exame_rapido_e_completo_concordam_em_uma_biblioteca_sadia_com_nomes_estranhos() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    for nome in ["a.txt", ".oculto", "sem", "É.PNG", "x.tar.gz", "vazio.txt"] {
-        let conteudo = if nome.starts_with("vazio") { "" } else { nome };
-        biblioteca
-            .guardar(&texto(fora.path(), nome, conteudo))
-            .unwrap();
+fn quick_and_full_checks_agree_on_a_healthy_library_with_odd_names() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    for name in ["a.txt", ".oculto", "sem", "É.PNG", "x.tar.gz", "vazio.txt"] {
+        let content = if name.starts_with("vazio") { "" } else { name };
+        library.add(&text(outside.path(), name, content)).unwrap();
     }
-    drop(biblioteca);
-    for rigor in [Rigor::Rapido, Rigor::Completo] {
-        let exame = examinar(dentro.path(), rigor, &|_, _| {}).unwrap();
-        assert!(exame.tudo_bem(), "{:?}", exame.problemas);
+    drop(library);
+    for depth in [CheckDepth::Quick, CheckDepth::Full] {
+        let report = check(inside.path(), depth, &|_, _| {}).unwrap();
+        assert!(report.is_ok(), "{:?}", report.problems);
     }
 }
 
 #[test]
-fn vigia_pode_esperar_sem_prazo() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let mut vigia = biblioteca.leitor().unwrap().vigia().unwrap();
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    assert!(vigia.esperar(Duration::MAX).unwrap());
+fn a_watcher_can_wait_without_a_deadline() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let mut watcher = library.reader().unwrap().watcher().unwrap();
+    add_text(&mut library, "a.txt", "um");
+    assert!(watcher.wait(Duration::MAX).unwrap());
 }

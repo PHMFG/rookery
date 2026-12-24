@@ -7,163 +7,161 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ImageError};
 use rookery_preview::Drawing;
 
-use crate::colors::{self, Tom};
-use crate::signature::Assinatura;
-use crate::{Erro, Impressao, Situacao, Tipo, original};
+use crate::colors::{self, Tone};
+use crate::signature::Signature;
+use crate::{Condition, Error, FileKind, Fingerprint, original};
 
-pub const LADO_DA_MINIATURA: u32 = 256;
-const LADO_DO_DESENHO: u32 = 1024;
-const QUALIDADE: u8 = 82;
+pub const THUMBNAIL_SIZE: u32 = 256;
+const RENDER_SIZE: u32 = 1024;
+const QUALITY: u8 = 82;
 
 #[derive(Debug)]
-pub struct Preparado {
-    pub(crate) impressao: Impressao,
-    pub(crate) extensao: String,
+pub struct PreparedFile {
+    pub(crate) fingerprint: Fingerprint,
+    pub(crate) extension: String,
     pub(crate) bytes: u64,
-    pub(crate) nome: String,
-    pub(crate) previa: Previa,
-    pub(crate) na_biblioteca: bool,
+    pub(crate) name: String,
+    pub(crate) preview: Preview,
+    pub(crate) in_library: bool,
 }
 
 #[derive(Debug)]
-pub(crate) enum Previa {
-    Pronta(Box<Miniatura>),
-    Nenhuma,
-    Danificada,
+pub(crate) enum Preview {
+    Ready(Box<Thumbnail>),
+    NoneYet,
+    Damaged,
 }
 
 #[derive(Debug)]
-pub(crate) struct Miniatura {
-    pub largura: u32,
-    pub altura: u32,
-    pub cor: u32,
-    pub tons: Vec<Tom>,
-    pub dados: Vec<u8>,
-    pub assinatura: Assinatura,
+pub(crate) struct Thumbnail {
+    pub width: u32,
+    pub height: u32,
+    pub color: u32,
+    pub tones: Vec<Tone>,
+    pub data: Vec<u8>,
+    pub signature: Signature,
 }
 
-impl Preparado {
-    pub const fn tem_miniatura(&self) -> bool {
-        matches!(self.previa, Previa::Pronta(_))
+impl PreparedFile {
+    pub const fn has_thumbnail(&self) -> bool {
+        matches!(self.preview, Preview::Ready(_))
     }
 
-    pub(crate) fn tipo(&self) -> Tipo {
-        match Tipo::da_extensao(&self.extensao) {
-            Tipo::Outro if self.tem_miniatura() => Tipo::Imagem,
-            tipo => tipo,
+    pub(crate) fn kind(&self) -> FileKind {
+        match FileKind::from_extension(&self.extension) {
+            FileKind::Other if self.has_thumbnail() => FileKind::Image,
+            kind => kind,
         }
     }
 }
 
-impl Previa {
-    pub const fn situacao(&self) -> Situacao {
+impl Preview {
+    pub const fn condition(&self) -> Condition {
         match self {
-            Self::Pronta(_) => Situacao::Inteiro,
-            Self::Nenhuma => Situacao::SemPrevia,
-            Self::Danificada => Situacao::Danificado,
+            Self::Ready(_) => Condition::Intact,
+            Self::NoneYet => Condition::NoPreview,
+            Self::Damaged => Condition::Damaged,
         }
     }
 
-    pub const fn miniatura(&self) -> Option<&Miniatura> {
+    pub const fn thumbnail(&self) -> Option<&Thumbnail> {
         match self {
-            Self::Pronta(miniatura) => Some(miniatura),
-            Self::Nenhuma | Self::Danificada => None,
+            Self::Ready(thumbnail) => Some(thumbnail),
+            Self::NoneYet | Self::Damaged => None,
         }
     }
 }
 
-pub(crate) fn preparar(pasta: &Path, origem: &Path) -> Result<Preparado, Erro> {
-    let copia = original::copiar(pasta, origem)?;
-    Ok(Preparado {
-        previa: previa(&copia.caminho),
-        impressao: copia.impressao,
-        extensao: copia.extensao,
-        bytes: copia.bytes,
-        nome: nome(origem),
-        na_biblioteca: true,
+pub(crate) fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error> {
+    let backup = original::copy(folder, source)?;
+    Ok(PreparedFile {
+        preview: preview(&backup.path),
+        fingerprint: backup.fingerprint,
+        extension: backup.extension,
+        bytes: backup.bytes,
+        name: name(source),
+        in_library: true,
     })
 }
 
-pub(crate) fn preparar_sem_gravar(origem: &Path) -> Result<Preparado, Erro> {
-    let (impressao, bytes) = original::calcular(origem)?;
-    Ok(Preparado {
-        previa: previa(origem),
-        impressao,
-        extensao: original::extensao(origem),
+pub(crate) fn prepare_without_writing(source: &Path) -> Result<PreparedFile, Error> {
+    let (fingerprint, bytes) = original::compute(source)?;
+    Ok(PreparedFile {
+        preview: preview(source),
+        fingerprint,
+        extension: original::extension(source),
         bytes,
-        nome: nome(origem),
-        na_biblioteca: false,
+        name: name(source),
+        in_library: false,
     })
 }
 
-pub(crate) fn previa(caminho: &Path) -> Previa {
-    let desenho = match rookery_preview::open(caminho, LADO_DO_DESENHO) {
-        Ok(desenho) => desenho,
-        Err(rookery_preview::Failure::NoPreview) => return Previa::Nenhuma,
-        Err(rookery_preview::Failure::Damaged(_)) => return Previa::Danificada,
+pub(crate) fn preview(path: &Path) -> Preview {
+    let drawing = match rookery_preview::open(path, RENDER_SIZE) {
+        Ok(drawing) => drawing,
+        Err(rookery_preview::Failure::NoPreview) => return Preview::NoneYet,
+        Err(rookery_preview::Failure::Damaged(_)) => return Preview::Damaged,
     };
-    miniatura(&desenho).map_or(Previa::Danificada, |pronta| {
-        Previa::Pronta(Box::new(pronta))
-    })
+    thumbnail(&drawing).map_or(Preview::Damaged, |ready| Preview::Ready(Box::new(ready)))
 }
 
-fn nome(origem: &Path) -> String {
-    origem
+fn name(source: &Path) -> String {
+    source
         .file_name()
-        .map(|nome| nome.to_string_lossy().into_owned())
+        .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
-fn miniatura(desenho: &Drawing) -> Result<Miniatura, ImageError> {
-    let imagem = &desenho.image;
-    let maior = imagem.width().max(imagem.height());
-    let reduzida = if maior > LADO_DA_MINIATURA {
-        &imagem.resize(LADO_DA_MINIATURA, LADO_DA_MINIATURA, FilterType::Triangle)
+fn thumbnail(drawing: &Drawing) -> Result<Thumbnail, ImageError> {
+    let image = &drawing.image;
+    let largest = image.width().max(image.height());
+    let downscaled = if largest > THUMBNAIL_SIZE {
+        &image.resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, FilterType::Triangle)
     } else {
-        imagem
+        image
     };
-    Ok(Miniatura {
-        largura: desenho.width,
-        altura: desenho.height,
-        cor: cor_media(reduzida),
-        tons: colors::principais(reduzida),
-        dados: comprimir(reduzida)?,
-        assinatura: Assinatura::da_imagem(reduzida),
+    Ok(Thumbnail {
+        width: drawing.width,
+        height: drawing.height,
+        color: average_color(downscaled),
+        tones: colors::dominant_colors(downscaled),
+        data: compress(downscaled)?,
+        signature: Signature::from_image(downscaled),
     })
 }
 
-fn comprimir(imagem: &DynamicImage) -> Result<Vec<u8>, ImageError> {
-    let mut dados = Cursor::new(Vec::new());
-    if imagem.color().has_alpha() {
-        imagem
+fn compress(image: &DynamicImage) -> Result<Vec<u8>, ImageError> {
+    let mut data = Cursor::new(Vec::new());
+    if image.color().has_alpha() {
+        image
             .to_rgba8()
-            .write_with_encoder(PngEncoder::new(&mut dados))?;
+            .write_with_encoder(PngEncoder::new(&mut data))?;
     } else {
-        imagem
+        image
             .to_rgb8()
-            .write_with_encoder(JpegEncoder::new_with_quality(&mut dados, QUALIDADE))?;
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut data, QUALITY))?;
     }
-    Ok(dados.into_inner())
+    Ok(data.into_inner())
 }
 
-fn cor_media(imagem: &DynamicImage) -> u32 {
-    let imagem = imagem.to_rgba8();
-    let (mut soma, mut total) = ([0_u64; 3], 0);
-    for ponto in imagem.pixels() {
-        let [vermelho, verde, azul, opacidade] = ponto.0.map(u64::from);
-        for (canal, valor) in soma.iter_mut().zip([vermelho, verde, azul]) {
-            *canal += valor * opacidade;
+fn average_color(image: &DynamicImage) -> u32 {
+    let image = image.to_rgba8();
+    let (mut sum, mut total) = ([0_u64; 3], 0);
+    for point in image.pixels() {
+        let [red, green, blue, opacity] = point.0.map(u64::from);
+        for (channel, value) in sum.iter_mut().zip([red, green, blue]) {
+            *channel += value * opacity;
         }
-        total += opacidade;
+        total += opacity;
     }
-    empacotar(soma.map(|canal| (canal / total.max(1)) as u8))
+    pack_color(sum.map(|channel| (channel / total.max(1)) as u8))
 }
 
-pub(crate) const fn empacotar([vermelho, verde, azul]: [u8; 3]) -> u32 {
-    u32::from_be_bytes([0, vermelho, verde, azul])
+pub(crate) const fn pack_color([red, green, blue]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([0, red, green, blue])
 }
 
-pub(crate) const fn separar(cor: u32) -> [u8; 3] {
-    let [_, vermelho, verde, azul] = cor.to_be_bytes();
-    [vermelho, verde, azul]
+pub(crate) const fn split_off(color: u32) -> [u8; 3] {
+    let [_, red, green, blue] = color.to_be_bytes();
+    [red, green, blue]
 }

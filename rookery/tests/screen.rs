@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 use image::{Rgb, RgbImage};
-use rookery::store::{Autor, Avaliacao, Biblioteca, Consulta, Leitor};
+use rookery::store::{Author, Library, Query, Rating, Reader};
 use serde_json::Value;
 
 const LIMITE: Duration = Duration::from_secs(10);
@@ -106,12 +106,12 @@ fn album_com_duas_fotos(cx: &mut TestAppContext, pasta: &Path) -> (Prova, PathBu
 }
 
 fn dar_nota_por_fora(biblioteca: &Path) {
-    let leitor = Leitor::abrir(biblioteca).expect("o album criou a biblioteca");
+    let leitor = Reader::open(biblioteca).expect("o album criou a biblioteca");
     let itens = leitor
-        .identificadores(&Consulta::default())
+        .item_ids(&Query::default())
         .expect("a biblioteca abre");
-    Biblioteca::abrir(biblioteca, Autor::tela("album"))
-        .and_then(|mut biblioteca| biblioteca.avaliar(&itens, Avaliacao::MAIOR))
+    Library::open(biblioteca, Author::screen("album"))
+        .and_then(|mut biblioteca| biblioteca.set_rating(&itens, Rating::MAX))
         .expect("a nota é gravada");
 }
 
@@ -175,11 +175,11 @@ fn a_escolha_continua_quando_a_lista_e_lida_de_novo(cx: &mut TestAppContext) {
 fn a_tela_mostra_o_que_outro_programa_gravou(cx: &mut TestAppContext) {
     let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
     let (mut prova, biblioteca) = album_com_duas_fotos(cx, pasta.path());
-    let itens = Leitor::abrir(&biblioteca)
-        .and_then(|leitor| leitor.identificadores(&Consulta::default()))
+    let itens = Reader::open(&biblioteca)
+        .and_then(|leitor| leitor.item_ids(&Query::default()))
         .expect("a biblioteca abre");
-    Biblioteca::abrir(&biblioteca, Autor::terminal("outro"))
-        .and_then(|mut outro| outro.mandar_para_lixeira(&itens[..1]))
+    Library::open(&biblioteca, Author::terminal("outro"))
+        .and_then(|mut outro| outro.move_to_trash(&itens[..1]))
         .expect("o outro programa grava");
     prova.ir_ate("Buscar");
     prova.cx.simulate_input("png");

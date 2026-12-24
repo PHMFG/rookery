@@ -9,7 +9,7 @@ use gpui::{
     div, px, size,
 };
 use rookery_cli::contar;
-use rookery_store::{Erro, Leitor};
+use rookery_store::{Error, Reader};
 use rookery_tokens::{Brand, ColorMode, space, text};
 use rookery_ui::{
     Abas, Acervo, Botao, BotaoDeIcone, Busca, Chao, ColunaDaLista, ComTema, Deslizante, Estado,
@@ -277,7 +277,7 @@ impl Galeria {
 
     fn receber(
         &mut self,
-        estante: Result<Estante, Erro>,
+        estante: Result<Estante, Error>,
         janela: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -322,13 +322,13 @@ fn estrela(galeria: &WeakEntity<Galeria>, indice: usize, cx: &App) -> BotaoDeIco
 fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Galeria>) {
     let abrindo = cx
         .background_executor()
-        .spawn(async move { Leitor::abrir(pasta)?.vigia() });
+        .spawn(async move { Reader::open(pasta)?.watcher() });
     cx.spawn_in(janela, async move |galeria, cx| {
         let mut vigia = abrindo.await;
         while let Ok(mut acordado) = vigia {
             let espera = cx
                 .background_executor()
-                .spawn(async move { (acordado.esperar(LIMITE_DA_ESPERA), acordado) });
+                .spawn(async move { (acordado.wait(LIMITE_DA_ESPERA), acordado) });
             let (mudou, de_volta) = espera.await;
             vigia = mudou.and(Ok(de_volta));
             let janela_aberta = galeria.update_in(cx, Galeria::procurar);

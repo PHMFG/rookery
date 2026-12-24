@@ -4,146 +4,179 @@ use rusqlite::types::Value;
 use serde::{Deserialize, Serialize};
 
 use crate::colors::perceptual;
-use crate::organize::simplificar_etiqueta;
-use crate::text_folding::simplificar;
-use crate::{Avaliacao, PastaId, Tipo};
+use crate::organize::tag_key;
+use crate::text_folding::fold_text;
+use crate::{FileKind, FolderId, Rating};
 
-const LETRAS_DO_INDICE: usize = 3;
-const PERTO: i64 = 150 * 150;
-const PARTE_QUE_APARECE: i64 = 80;
+const MIN_INDEXED_LETTERS: usize = 3;
+const NEAR_DISTANCE: i64 = 150 * 150;
+const MIN_VISIBLE_SHARE: i64 = 80;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Consulta {
-    pub regras: Vec<Regra>,
-    pub juncao: Juncao,
-    pub lugar: Lugar,
-    pub ordenacao: Ordenacao,
+pub struct Query {
+    #[serde(rename = "regras")]
+    pub rules: Vec<Rule>,
+    #[serde(rename = "juncao")]
+    pub combine: Combine,
+    #[serde(rename = "lugar")]
+    pub place: Place,
+    #[serde(rename = "ordenacao")]
+    pub sort: SortOrder,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Juncao {
+pub enum Combine {
+    #[serde(rename = "todas")]
     #[default]
-    Todas,
-    Qualquer,
+    All,
+    #[serde(rename = "qualquer")]
+    Any,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Lugar {
+pub enum Place {
+    #[serde(rename = "biblioteca")]
     #[default]
-    Biblioteca,
-    Lixeira,
+    Library,
+    #[serde(rename = "lixeira")]
+    Trash,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Ordenacao {
+pub enum SortOrder {
+    #[serde(rename = "mais_novos")]
     #[default]
-    MaisNovos,
-    MaisAntigos,
-    Nome,
-    Maiores,
-    MelhorAvaliados,
+    Newest,
+    #[serde(rename = "mais_antigos")]
+    Oldest,
+    #[serde(rename = "nome")]
+    Name,
+    #[serde(rename = "maiores")]
+    Largest,
+    #[serde(rename = "melhor_avaliados")]
+    TopRated,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Regra {
-    Texto(String),
-    Frase(String),
-    Tipo(Tipo),
-    Formato(String),
-    Etiqueta(String),
-    EtiquetaSemAcento(String),
-    SemEtiqueta,
-    Pasta(PastaId),
-    SemPasta,
-    AvaliacaoMinima(Avaliacao),
-    PertoDaCor([u8; 3]),
-    BytesDesde(u64),
-    BytesAte(u64),
-    GuardadoDesde(i64),
-    GuardadoAte(i64),
-    Nao(Box<Regra>),
-    Todas(Vec<Regra>),
-    Alguma(Vec<Regra>),
+pub enum Rule {
+    #[serde(rename = "texto")]
+    Text(String),
+    #[serde(rename = "frase")]
+    Phrase(String),
+    #[serde(rename = "tipo")]
+    FileKind(FileKind),
+    #[serde(rename = "formato")]
+    Format(String),
+    #[serde(rename = "etiqueta")]
+    Tag(String),
+    #[serde(rename = "etiqueta_sem_acento")]
+    TagIgnoringAccents(String),
+    #[serde(rename = "sem_etiqueta")]
+    Untagged,
+    #[serde(rename = "pasta")]
+    Folder(FolderId),
+    #[serde(rename = "sem_pasta")]
+    Unfiled,
+    #[serde(rename = "avaliacao_minima")]
+    MinRating(Rating),
+    #[serde(rename = "perto_da_cor")]
+    NearColor([u8; 3]),
+    #[serde(rename = "bytes_desde")]
+    BytesAtLeast(u64),
+    #[serde(rename = "bytes_ate")]
+    BytesAtMost(u64),
+    #[serde(rename = "guardado_desde")]
+    AddedSince(i64),
+    #[serde(rename = "guardado_ate")]
+    AddedUntil(i64),
+    #[serde(rename = "nao")]
+    Not(Box<Rule>),
+    #[serde(rename = "todas")]
+    All(Vec<Rule>),
+    #[serde(rename = "alguma")]
+    Any(Vec<Rule>),
 }
 
-pub(crate) struct Pergunta {
-    pub onde: String,
-    pub ordem: &'static str,
-    pub valores: Vec<Value>,
+pub(crate) struct SqlQuery {
+    pub where_clause: String,
+    pub order_by: &'static str,
+    pub values: Vec<Value>,
 }
 
-impl Consulta {
-    pub fn com(mut self, regra: Regra) -> Self {
-        self.regras.push(regra);
+impl Query {
+    pub fn with(mut self, rule: Rule) -> Self {
+        self.rules.push(rule);
         self
     }
 
-    pub(crate) fn traduzir(&self) -> Pergunta {
-        let mut valores = Vec::new();
-        let lugar = match self.lugar {
-            Lugar::Biblioteca => "item.lixeira_em IS NULL",
-            Lugar::Lixeira => "item.lixeira_em IS NOT NULL",
+    pub(crate) fn translate(&self) -> SqlQuery {
+        let mut values = Vec::new();
+        let place = match self.place {
+            Place::Library => "item.lixeira_em IS NULL",
+            Place::Trash => "item.lixeira_em IS NOT NULL",
         };
-        let onde = if self.regras.is_empty() {
-            lugar.to_owned()
+        let where_clause = if self.rules.is_empty() {
+            place.to_owned()
         } else {
-            let regras = juntar(&self.regras, self.juncao, &mut valores);
-            format!("{lugar} AND {regras}")
+            let rules = merge_duplicates(&self.rules, self.combine, &mut values);
+            format!("{place} AND {rules}")
         };
-        Pergunta {
-            onde,
-            ordem: self.ordenacao.traduzir(),
-            valores,
+        SqlQuery {
+            where_clause,
+            order_by: self.sort.translate(),
+            values,
         }
     }
 }
 
-impl Ordenacao {
-    const fn traduzir(self) -> &'static str {
+impl SortOrder {
+    const fn translate(self) -> &'static str {
         match self {
-            Self::MaisNovos => "item.ordem DESC",
-            Self::MaisAntigos => "item.ordem",
-            Self::Nome => "item.nome COLLATE alfabetica, item.ordem DESC",
-            Self::Maiores => "conteudo.bytes DESC, item.ordem DESC",
-            Self::MelhorAvaliados => "item.avaliacao DESC, item.ordem DESC",
+            Self::Newest => "item.ordem DESC",
+            Self::Oldest => "item.ordem",
+            Self::Name => "item.nome COLLATE alfabetica, item.ordem DESC",
+            Self::Largest => "conteudo.bytes DESC, item.ordem DESC",
+            Self::TopRated => "item.avaliacao DESC, item.ordem DESC",
         }
     }
 }
 
-impl Regra {
-    fn traduzir(&self, valores: &mut Vec<Value>) -> String {
+impl Rule {
+    fn translate(&self, values: &mut Vec<Value>) -> String {
         match self {
-            Self::Texto(texto) => traduzir_texto(texto, valores),
-            Self::Frase(frase) => traduzir_trecho(&simplificar(frase).replace('\0', " "), valores),
-            Self::Tipo(tipo) => comparar("conteudo.tipo = ?", i64::from(tipo.codigo()), valores),
-            Self::Formato(formato) => comparar(
+            Self::Text(text) => translate_text(text, values),
+            Self::Phrase(phrase) => {
+                translate_fragment(&fold_text(phrase).replace('\0', " "), values)
+            }
+            Self::FileKind(kind) => compare("conteudo.tipo = ?", i64::from(kind.code()), values),
+            Self::Format(format) => compare(
                 "conteudo.extensao = ?",
-                formato.trim_start_matches('.').to_ascii_lowercase(),
-                valores,
+                format.trim_start_matches('.').to_ascii_lowercase(),
+                values,
             ),
-            Self::Etiqueta(nome) => comparar(
+            Self::Tag(name) => compare(
                 "item.ordem IN (
                      SELECT item_etiqueta.item FROM item_etiqueta
                      JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
                      WHERE etiqueta.chave = ?)",
-                simplificar_etiqueta(nome),
-                valores,
+                tag_key(name),
+                values,
             ),
-            Self::EtiquetaSemAcento(nome) => comparar(
+            Self::TagIgnoringAccents(name) => compare(
                 "item.ordem IN (
                      SELECT item_etiqueta.item FROM item_etiqueta
                      JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
                      WHERE simplificar(etiqueta.chave) = ?)",
-                simplificar(&simplificar_etiqueta(nome)),
-                valores,
+                fold_text(&tag_key(name)),
+                values,
             ),
-            Self::SemEtiqueta => "item.ordem NOT IN (SELECT item FROM item_etiqueta)".to_owned(),
-            Self::Pasta(pasta) => comparar(
+            Self::Untagged => "item.ordem NOT IN (SELECT item FROM item_etiqueta)".to_owned(),
+            Self::Folder(folder) => compare(
                 "item.ordem IN (
                      WITH RECURSIVE dentro (id) AS (
                          SELECT id FROM pasta WHERE id = ? AND lixeira_em IS NULL
@@ -152,106 +185,106 @@ impl Regra {
                      )
                      SELECT item_pasta.item FROM item_pasta
                      JOIN dentro ON dentro.id = item_pasta.pasta)",
-                pasta.bytes().to_vec(),
-                valores,
+                folder.bytes().to_vec(),
+                values,
             ),
-            Self::SemPasta => "item.ordem NOT IN (
+            Self::Unfiled => "item.ordem NOT IN (
                      SELECT item_pasta.item FROM item_pasta
                      JOIN pasta ON pasta.id = item_pasta.pasta
                      WHERE pasta.lixeira_em IS NULL)"
                 .to_owned(),
-            Self::AvaliacaoMinima(minima) => {
-                comparar("item.avaliacao >= ?", i64::from(minima.estrelas()), valores)
+            Self::MinRating(minimum) => {
+                compare("item.avaliacao >= ?", i64::from(minimum.stars()), values)
             }
-            Self::PertoDaCor(cor) => traduzir_cor(*cor, valores),
-            Self::BytesDesde(bytes) => comparar("conteudo.bytes >= ?", limitar(*bytes), valores),
-            Self::BytesAte(bytes) => comparar("conteudo.bytes <= ?", limitar(*bytes), valores),
-            Self::GuardadoDesde(quando) => comparar("item.guardado_em >= ?", *quando, valores),
-            Self::GuardadoAte(quando) => comparar("item.guardado_em <= ?", *quando, valores),
-            Self::Nao(regra) => format!("NOT ({})", regra.traduzir(valores)),
-            Self::Todas(regras) => juntar(regras, Juncao::Todas, valores),
-            Self::Alguma(regras) => juntar(regras, Juncao::Qualquer, valores),
+            Self::NearColor(color) => translate_color(*color, values),
+            Self::BytesAtLeast(bytes) => compare("conteudo.bytes >= ?", saturate(*bytes), values),
+            Self::BytesAtMost(bytes) => compare("conteudo.bytes <= ?", saturate(*bytes), values),
+            Self::AddedSince(when) => compare("item.guardado_em >= ?", *when, values),
+            Self::AddedUntil(when) => compare("item.guardado_em <= ?", *when, values),
+            Self::Not(rule) => format!("NOT ({})", rule.translate(values)),
+            Self::All(rules) => merge_duplicates(rules, Combine::All, values),
+            Self::Any(rules) => merge_duplicates(rules, Combine::Any, values),
         }
     }
 }
 
-fn juntar(regras: &[Regra], juncao: Juncao, valores: &mut Vec<Value>) -> String {
-    let (ligacao, vazia) = match juncao {
-        Juncao::Todas => (" AND ", "1"),
-        Juncao::Qualquer => (" OR ", "0"),
+fn merge_duplicates(rules: &[Rule], combine: Combine, values: &mut Vec<Value>) -> String {
+    let (link, empty) = match combine {
+        Combine::All => (" AND ", "1"),
+        Combine::Any => (" OR ", "0"),
     };
-    let condicoes: Vec<String> = regras.iter().map(|regra| regra.traduzir(valores)).collect();
-    ligar(&condicoes, ligacao, vazia)
+    let conditions: Vec<String> = rules.iter().map(|rule| rule.translate(values)).collect();
+    join_conditions(&conditions, link, empty)
 }
 
-fn ligar(condicoes: &[String], ligacao: &str, vazia: &str) -> String {
-    match condicoes {
-        [] => vazia.to_owned(),
-        [unica] => format!("({unica})"),
+fn join_conditions(conditions: &[String], link: &str, empty: &str) -> String {
+    match conditions {
+        [] => empty.to_owned(),
+        [only] => format!("({only})"),
         _ => {
-            let (metade, resto) = condicoes.split_at(condicoes.len() / 2);
+            let (half, rest) = conditions.split_at(conditions.len() / 2);
             format!(
-                "({}{ligacao}{})",
-                ligar(metade, ligacao, vazia),
-                ligar(resto, ligacao, vazia)
+                "({}{link}{})",
+                join_conditions(half, link, empty),
+                join_conditions(rest, link, empty)
             )
         }
     }
 }
 
-fn comparar(condicao: &str, valor: impl Into<Value>, valores: &mut Vec<Value>) -> String {
-    valores.push(valor.into());
-    condicao.to_owned()
+fn compare(condition: &str, value: impl Into<Value>, values: &mut Vec<Value>) -> String {
+    values.push(value.into());
+    condition.to_owned()
 }
 
-fn limitar(bytes: u64) -> i64 {
+fn saturate(bytes: u64) -> i64 {
     i64::try_from(bytes).unwrap_or(i64::MAX)
 }
 
-fn traduzir_texto(texto: &str, valores: &mut Vec<Value>) -> String {
-    let texto = simplificar(texto);
-    let palavras: BTreeSet<&str> = texto
-        .split(|letra: char| letra.is_whitespace() || letra.is_control())
-        .filter(|palavra| !palavra.is_empty())
+fn translate_text(text: &str, values: &mut Vec<Value>) -> String {
+    let text = fold_text(text);
+    let words: BTreeSet<&str> = text
+        .split(|letter: char| letter.is_whitespace() || letter.is_control())
+        .filter(|word| !word.is_empty())
         .collect();
-    let condicoes: Vec<String> = palavras
+    let conditions: Vec<String> = words
         .into_iter()
-        .map(|palavra| traduzir_trecho(palavra, valores))
+        .map(|word| translate_fragment(word, values))
         .collect();
-    ligar(&condicoes, " AND ", "1")
+    join_conditions(&conditions, " AND ", "1")
 }
 
-fn traduzir_trecho(trecho: &str, valores: &mut Vec<Value>) -> String {
-    let (no_item, valor) = if trecho.chars().count() >= LETRAS_DO_INDICE {
+fn translate_fragment(fragment: &str, values: &mut Vec<Value>) -> String {
+    let (in_item, value) = if fragment.chars().count() >= MIN_INDEXED_LETTERS {
         (
             "SELECT rowid FROM busca WHERE busca MATCH ?",
-            format!("\"{}\"", trecho.replace('"', "\"\"")),
+            format!("\"{}\"", fragment.replace('"', "\"\"")),
         )
     } else {
         (
             "SELECT item FROM texto WHERE instr(conteudo, ?) > 0",
-            trecho.to_owned(),
+            fragment.to_owned(),
         )
     };
-    valores.extend([valor, trecho.to_owned()].map(Value::from));
+    values.extend([value, fragment.to_owned()].map(Value::from));
     format!(
-        "item.ordem IN ({no_item}
+        "item.ordem IN ({in_item}
              UNION ALL SELECT item FROM anotacao WHERE instr(simples, ?) > 0)"
     )
 }
 
-fn traduzir_cor(cor: [u8; 3], valores: &mut Vec<Value>) -> String {
-    let [luz, verde_vermelho, azul_amarelo] = perceptual(cor).map(i64::from);
-    valores.extend(
+fn translate_color(color: [u8; 3], values: &mut Vec<Value>) -> String {
+    let [lightness, green_red, blue_yellow] = perceptual(color).map(i64::from);
+    values.extend(
         [
-            PARTE_QUE_APARECE,
-            luz,
-            luz,
-            verde_vermelho,
-            verde_vermelho,
-            azul_amarelo,
-            azul_amarelo,
-            PERTO,
+            MIN_VISIBLE_SHARE,
+            lightness,
+            lightness,
+            green_red,
+            green_red,
+            blue_yellow,
+            blue_yellow,
+            NEAR_DISTANCE,
         ]
         .map(Value::from),
     );

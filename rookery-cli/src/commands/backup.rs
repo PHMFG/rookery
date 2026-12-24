@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use rookery_cli::{
     Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar, escrever_bytes,
 };
-use rookery_store::{Autor, Biblioteca, Copiado, Efeito};
+use rookery_store::{Author, CopySummary, Effect, Library};
 use serde_json::json;
 
 use crate::AUTOR;
@@ -25,25 +25,25 @@ fn copiar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let destino = PathBuf::from(pedido.argumento(0).unwrap_or_default());
     let efeito = pedido.efeito();
     let biblioteca =
-        Biblioteca::abrir(pedido.biblioteca()?, Autor::manutencao(AUTOR))?.com_efeito(efeito);
-    let copiado = biblioteca.copiar_tudo(&destino, &pedido.progresso("Copiando"))?;
+        Library::open(pedido.biblioteca()?, Author::maintenance(AUTOR))?.with_effect(efeito);
+    let copiado = biblioteca.back_up_to(&destino, &pedido.progresso("Copiando"))?;
     let verbo = match efeito {
-        Efeito::Gravar => "Copiei",
-        Efeito::Simular => "Copiaria",
+        Effect::Apply => "Copiei",
+        Effect::DryRun => "Copiaria",
     };
     let avisos = avisar(&copiado);
     let resposta = Resposta::certa(
         json!({
-            "applied": efeito == Efeito::Gravar,
+            "applied": efeito == Effect::Apply,
             "path": destino,
-            "files": copiado.originais,
+            "files": copiado.originals,
             "bytes": copiado.bytes,
-            "missing": copiado.faltando,
-            "altered": copiado.alterados,
+            "missing": copiado.missing,
+            "altered": copiado.altered,
         }),
         format!(
             "{verbo} o banco e {} ({}) para {}{avisos}",
-            contar(copiado.originais, "arquivo", "arquivos"),
+            contar(copiado.originals, "arquivo", "arquivos"),
             escrever_bytes(copiado.bytes),
             destino.display()
         ),
@@ -55,15 +55,15 @@ fn copiar(pedido: &Pedido) -> Result<Resposta, Falha> {
     })
 }
 
-pub(crate) fn avisar(copiado: &Copiado) -> String {
+pub(crate) fn avisar(copiado: &CopySummary) -> String {
     let avisos = [
         (
-            copiado.faltando,
+            copiado.missing,
             "arquivo já não estava",
             "arquivos já não estavam",
         ),
         (
-            copiado.alterados,
+            copiado.altered,
             "arquivo estava alterado",
             "arquivos estavam alterados",
         ),

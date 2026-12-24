@@ -1,135 +1,136 @@
 use image::DynamicImage;
 
-const MAIS_CORES: usize = 5;
-const OPACO: u8 = 128;
-const DEGRAUS: usize = 16;
-const MESMA_COR: i64 = 100 * 100;
-const PARTE_MINIMA: u16 = 20;
+const MAX_COLORS: usize = 5;
+const OPAQUE_ENOUGH: u8 = 128;
+const STEPS: usize = 16;
+const SAME_COLOR_DISTANCE: i64 = 100 * 100;
+const MIN_SHARE: u16 = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tom {
-    pub cor: [u8; 3],
-    pub parte: u16,
+pub struct Tone {
+    pub color: [u8; 3],
+    pub share: u16,
 }
 
 #[derive(Clone, Copy, Default)]
-struct Balde {
-    soma: [u64; 3],
-    pontos: u64,
+struct Bucket {
+    sum: [u64; 3],
+    pixel_count: u64,
 }
 
-impl Balde {
-    fn cor(self) -> [u8; 3] {
-        self.soma.map(|canal| (canal / self.pontos.max(1)) as u8)
+impl Bucket {
+    fn color(self) -> [u8; 3] {
+        self.sum
+            .map(|channel| (channel / self.pixel_count.max(1)) as u8)
     }
 }
 
-pub(crate) fn principais(imagem: &DynamicImage) -> Vec<Tom> {
-    let imagem = imagem.to_rgba8();
-    let mut baldes = vec![Balde::default(); DEGRAUS.pow(3)];
+pub(crate) fn dominant_colors(image: &DynamicImage) -> Vec<Tone> {
+    let image = image.to_rgba8();
+    let mut buckets = vec![Bucket::default(); STEPS.pow(3)];
     let mut total = 0;
-    for ponto in imagem.pixels() {
-        let [vermelho, verde, azul, opacidade] = ponto.0;
-        if opacidade < OPACO {
+    for point in image.pixels() {
+        let [red, green, blue, opacity] = point.0;
+        if opacity < OPAQUE_ENOUGH {
             continue;
         }
-        let posicao = [vermelho, verde, azul].iter().fold(0, |posicao, canal| {
-            posicao * DEGRAUS + usize::from(*canal) * DEGRAUS / 256
+        let position = [red, green, blue].iter().fold(0, |position, channel| {
+            position * STEPS + usize::from(*channel) * STEPS / 256
         });
-        let balde = &mut baldes[posicao];
-        for (soma, canal) in balde.soma.iter_mut().zip([vermelho, verde, azul]) {
-            *soma += u64::from(canal);
+        let bucket = &mut buckets[position];
+        for (sum, channel) in bucket.sum.iter_mut().zip([red, green, blue]) {
+            *sum += u64::from(channel);
         }
-        balde.pontos += 1;
+        bucket.pixel_count += 1;
         total += 1;
     }
-    juntar_parecidas(baldes, total)
+    merge_similar(buckets, total)
 }
 
-fn juntar_parecidas(mut baldes: Vec<Balde>, total: u64) -> Vec<Tom> {
-    baldes.retain(|balde| balde.pontos > 0);
-    baldes.sort_by_key(|balde| std::cmp::Reverse(balde.pontos));
-    let mut escolhidas: Vec<([u8; 3], u64)> = Vec::with_capacity(MAIS_CORES);
-    for balde in baldes {
-        let cor = balde.cor();
-        let parecida = escolhidas
-            .iter()
-            .position(|(outra, _)| distancia(perceptual(cor), perceptual(*outra)) < MESMA_COR);
-        match parecida {
-            Some(posicao) => escolhidas[posicao].1 += balde.pontos,
-            None if escolhidas.len() < MAIS_CORES => escolhidas.push((cor, balde.pontos)),
+fn merge_similar(mut buckets: Vec<Bucket>, total: u64) -> Vec<Tone> {
+    buckets.retain(|bucket| bucket.pixel_count > 0);
+    buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.pixel_count));
+    let mut chosen: Vec<([u8; 3], u64)> = Vec::with_capacity(MAX_COLORS);
+    for bucket in buckets {
+        let color = bucket.color();
+        let similar = chosen.iter().position(|(other, _)| {
+            distance(perceptual(color), perceptual(*other)) < SAME_COLOR_DISTANCE
+        });
+        match similar {
+            Some(position) => chosen[position].1 += bucket.pixel_count,
+            None if chosen.len() < MAX_COLORS => chosen.push((color, bucket.pixel_count)),
             None => {}
         }
     }
-    escolhidas.sort_by_key(|(_, pontos)| std::cmp::Reverse(*pontos));
-    escolhidas
+    chosen.sort_by_key(|(_, pixel_count)| std::cmp::Reverse(*pixel_count));
+    chosen
         .into_iter()
-        .map(|(cor, pontos)| Tom {
-            cor,
-            parte: (pontos * 1000 / total.max(1)) as u16,
+        .map(|(color, pixel_count)| Tone {
+            color,
+            share: (pixel_count * 1000 / total.max(1)) as u16,
         })
-        .filter(|tom| tom.parte >= PARTE_MINIMA)
+        .filter(|tone| tone.share >= MIN_SHARE)
         .collect()
 }
 
-fn distancia(uma: [i32; 3], outra: [i32; 3]) -> i64 {
-    uma.iter()
-        .zip(outra)
+fn distance(one: [i32; 3], other: [i32; 3]) -> i64 {
+    one.iter()
+        .zip(other)
         .map(|(a, b)| i64::from(a - b).pow(2))
         .sum()
 }
 
-pub(crate) fn perceptual(cor: [u8; 3]) -> [i32; 3] {
-    let [vermelho, verde, azul] = cor.map(|canal| {
-        let canal = f32::from(canal) / 255.0;
-        if canal <= 0.040_45 {
-            canal / 12.92
+pub(crate) fn perceptual(color: [u8; 3]) -> [i32; 3] {
+    let [red, green, blue] = color.map(|channel| {
+        let channel = f32::from(channel) / 255.0;
+        if channel <= 0.040_45 {
+            channel / 12.92
         } else {
-            ((canal + 0.055) / 1.055).powf(2.4)
+            ((channel + 0.055) / 1.055).powf(2.4)
         }
     });
-    let longo = (0.412_221_46 * vermelho + 0.536_332_55 * verde + 0.051_445_995 * azul).cbrt();
-    let medio = (0.211_903_5 * vermelho + 0.680_699_5 * verde + 0.107_396_96 * azul).cbrt();
-    let curto = (0.088_302_46 * vermelho + 0.281_718_85 * verde + 0.629_978_7 * azul).cbrt();
+    let long = (0.412_221_46 * red + 0.536_332_55 * green + 0.051_445_995 * blue).cbrt();
+    let medium = (0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue).cbrt();
+    let short = (0.088_302_46 * red + 0.281_718_85 * green + 0.629_978_7 * blue).cbrt();
     [
-        0.210_454_26 * longo + 0.793_617_8 * medio - 0.004_072_047 * curto,
-        1.977_998_5 * longo - 2.428_592_2 * medio + 0.450_593_7 * curto,
-        0.025_904_037 * longo + 0.782_771_77 * medio - 0.808_675_77 * curto,
+        0.210_454_26 * long + 0.793_617_8 * medium - 0.004_072_047 * short,
+        1.977_998_5 * long - 2.428_592_2 * medium + 0.450_593_7 * short,
+        0.025_904_037 * long + 0.782_771_77 * medium - 0.808_675_77 * short,
     ]
-    .map(|valor| (valor * 1000.0).round() as i32)
+    .map(|value| (value * 1000.0).round() as i32)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use image::{Rgba, RgbaImage};
 
     use super::*;
 
     #[test]
-    fn duas_metades_viram_duas_cores_do_mesmo_tamanho() {
-        let imagem = RgbaImage::from_fn(100, 100, |x, _| {
+    fn two_halves_become_two_colors_with_equal_shares() {
+        let image = RgbaImage::from_fn(100, 100, |x, _| {
             if x < 50 {
                 Rgba([220, 20, 20, 255])
             } else {
                 Rgba([20, 40, 220, 255])
             }
         });
-        let tons = principais(&DynamicImage::ImageRgba8(imagem));
-        assert_eq!(tons.len(), 2);
-        assert!(tons.iter().all(|tom| tom.parte == 500));
+        let tones = dominant_colors(&DynamicImage::ImageRgba8(image));
+        assert_eq!(tones.len(), 2);
+        assert!(tones.iter().all(|tone| tone.share == 500));
     }
 
     #[test]
-    fn parte_transparente_nao_conta_como_cor() {
-        let imagem = RgbaImage::from_fn(10, 10, |x, _| {
+    fn a_transparent_part_does_not_count_as_color() {
+        let image = RgbaImage::from_fn(10, 10, |x, _| {
             Rgba([0, 200, 0, if x == 0 { 255 } else { 0 }])
         });
-        let tons = principais(&DynamicImage::ImageRgba8(imagem));
+        let tones = dominant_colors(&DynamicImage::ImageRgba8(image));
         assert_eq!(
-            tons,
-            [Tom {
-                cor: [0, 200, 0],
-                parte: 1000
+            tones,
+            [Tone {
+                color: [0, 200, 0],
+                share: 1000
             }]
         );
     }

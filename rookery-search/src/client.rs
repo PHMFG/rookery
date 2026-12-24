@@ -65,7 +65,7 @@ fn identidade(item: ItemId) -> Identidade {
 }
 
 fn item(identidade: Identidade) -> ItemId {
-    ItemId::dos_bytes(identidade.bytes())
+    ItemId::from_bytes(identidade.bytes())
 }
 
 fn semelhantes(achados: &[Achado]) -> Vec<Semelhante> {

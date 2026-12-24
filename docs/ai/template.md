@@ -30,7 +30,7 @@ Sem a dependência baixada, leia os mesmos guias em {{endereco}}.
 
 {{guias}}
 
-Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Biblioteca` vira `rookery::store::Biblioteca`.
+Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Botao` vira `rookery::ui::Botao`, e `rookery_store::Library` vira `rookery::store::Library`.
 
 Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
 

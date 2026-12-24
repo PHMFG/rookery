@@ -5,157 +5,156 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use common::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
+use common::{add_text, files, folder, image, open, text};
 use rookery_store::{
-    Ajustes, Autor, Biblioteca, Conserto, Efeito, Erro, Exame, ItemId, Leitor, PRAZO_DA_LIXEIRA,
-    Problema, Quais, Regra, Rigor, Situacao, consertar, examinar, restaurar,
+    Author, CheckDepth, CheckReport, Condition, Effect, Error, ItemId, Library, Problem, Reader,
+    RepairReport, Rule, TRASH_RETENTION, ThumbnailScope, UserSettings, check, repair, restore,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-fn exame(pasta: &Path) -> Exame {
-    examinar(pasta, Rigor::Completo, &|_, _| {}).expect("o teste prepara o que precisa")
+fn report(folder: &Path) -> CheckReport {
+    check(folder, CheckDepth::Full, &|_, _| {}).expect("o teste prepara o que precisa")
 }
 
-fn conserto(pasta: &Path, efeito: Efeito) -> Conserto {
-    consertar(pasta, Autor::manutencao("teste"), efeito, &|_, _| {})
+fn run_repair(folder: &Path, effect: Effect) -> RepairReport {
+    repair(folder, Author::maintenance("teste"), effect, &|_, _| {})
         .expect("o teste prepara o que precisa")
 }
 
-fn banco(pasta: &Path) -> Connection {
-    Connection::open(pasta.join("rookery.db")).expect("o teste prepara o que precisa")
+fn database(folder: &Path) -> Connection {
+    Connection::open(folder.join("rookery.db")).expect("o teste prepara o que precisa")
 }
 
-fn liberar(caminho: &Path) {
-    let mut permissoes = fs::metadata(caminho)
+fn make_writable(path: &Path) {
+    let mut permissions = fs::metadata(path)
         .expect("o teste prepara o que precisa")
         .permissions();
     #[expect(
         clippy::permissions_set_readonly_false,
         reason = "o teste estraga um arquivo de propósito"
     )]
-    permissoes.set_readonly(false);
-    fs::set_permissions(caminho, permissoes).expect("o teste prepara o que precisa");
+    permissions.set_readonly(false);
+    fs::set_permissions(path, permissions).expect("o teste prepara o que precisa");
 }
 
-struct Cena {
-    pasta: TempDir,
-    foto: ItemId,
-    nota: ItemId,
-    original_da_foto: PathBuf,
-    original_da_nota: PathBuf,
+struct Scene {
+    folder: TempDir,
+    photo: ItemId,
+    note: ItemId,
+    photo_original: PathBuf,
+    note_original: PathBuf,
 }
 
-fn cena() -> Cena {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let foto = biblioteca
-        .guardar(&imagem(fora.path(), "foto.png", [10, 20, 200]))
+fn scene() -> Scene {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let photo = library
+        .add(&image(outside.path(), "foto.png", [10, 20, 200]))
         .expect("o teste prepara o que precisa")
         .item();
-    let nota = guardar_texto(&mut biblioteca, "nota.txt", "um dois três");
-    biblioteca
-        .etiquetar(&[foto], &["céu"])
+    let note = add_text(&mut library, "nota.txt", "um dois três");
+    library
+        .add_tags(&[photo], &["céu"])
         .expect("o teste prepara o que precisa");
-    Cena {
-        original_da_foto: biblioteca
-            .original(foto)
+    Scene {
+        photo_original: library
+            .original_path(photo)
             .expect("o teste prepara o que precisa"),
-        original_da_nota: biblioteca
-            .original(nota)
+        note_original: library
+            .original_path(note)
             .expect("o teste prepara o que precisa"),
-        pasta: dentro,
-        foto,
-        nota,
+        folder: inside,
+        photo,
+        note,
     }
 }
 
 #[test]
-fn biblioteca_sadia_passa_e_conferir_nao_muda_nada() {
-    let cena = cena();
-    let fotografia = |pasta: &Path| {
-        let mut lista: Vec<_> = arquivos(pasta)
+fn a_healthy_library_passes_and_checking_changes_nothing() {
+    let scene = scene();
+    let snapshot = |folder: &Path| {
+        let mut list: Vec<_> = files(folder)
             .into_iter()
-            .map(|caminho| (fs::read(&caminho).unwrap(), caminho))
+            .map(|path| (fs::read(&path).unwrap(), path))
             .collect();
-        lista.sort();
-        lista
+        list.sort();
+        list
     };
-    let antes = fotografia(cena.pasta.path());
-    let exame = exame(cena.pasta.path());
-    assert!(exame.tudo_bem(), "{:?}", exame.problemas);
-    assert_eq!((exame.itens, exame.originais), (2, 2));
-    assert!(fotografia(cena.pasta.path()) == antes);
+    let before = snapshot(scene.folder.path());
+    let report = report(scene.folder.path());
+    assert!(report.is_ok(), "{:?}", report.problems);
+    assert_eq!((report.items, report.originals), (2, 2));
+    assert!(snapshot(scene.folder.path()) == before);
 }
 
 #[test]
-fn conferir_funciona_com_a_biblioteca_aberta_e_consertar_espera() {
-    let cena = cena();
-    let _aberta = abrir(cena.pasta.path());
-    assert!(exame(cena.pasta.path()).tudo_bem());
-    let resposta = consertar(
-        cena.pasta.path(),
-        Autor::manutencao("teste"),
-        Efeito::Gravar,
+fn checking_works_with_the_library_open_and_repair_waits() {
+    let scene = scene();
+    let _open = open(scene.folder.path());
+    assert!(report(scene.folder.path()).is_ok());
+    let reply = repair(
+        scene.folder.path(),
+        Author::maintenance("teste"),
+        Effect::Apply,
         &|_, _| {},
     );
-    assert!(matches!(resposta, Err(Erro::BibliotecaEmUso)));
+    assert!(matches!(reply, Err(Error::LibraryInUse)));
 }
 
-fn estragar(cena: &Cena, dano: &str) {
-    let raiz = cena.pasta.path();
-    match dano {
+fn corrupt(scene: &Scene, damage: &str) {
+    let root = scene.folder.path();
+    match damage {
         "original sumiu" => {
-            fs::remove_file(&cena.original_da_nota).expect("o teste prepara o que precisa")
+            fs::remove_file(&scene.note_original).expect("o teste prepara o que precisa")
         }
         "original mudou" => {
-            liberar(&cena.original_da_nota);
-            fs::write(&cena.original_da_nota, "um dois trÊs")
-                .expect("o teste prepara o que precisa");
+            make_writable(&scene.note_original);
+            fs::write(&scene.note_original, "um dois trÊs").expect("o teste prepara o que precisa");
         }
         "arquivo sem registro" => {
-            let nome = blake3::hash(b"perdido").to_hex().to_string();
-            fs::create_dir_all(raiz.join("originais").join(&nome[..2]))
+            let name = blake3::hash(b"perdido").to_hex().to_string();
+            fs::create_dir_all(root.join("originais").join(&name[..2]))
                 .expect("o teste prepara o que precisa");
-            let caminho = raiz.join("originais").join(&nome[..2]).join(nome + ".txt");
-            fs::write(caminho, "perdido").expect("o teste prepara o que precisa");
+            let path = root.join("originais").join(&name[..2]).join(name + ".txt");
+            fs::write(path, "perdido").expect("o teste prepara o que precisa");
         }
         "arquivo estranho" => {
-            texto(&raiz.join("originais"), "largado aqui.txt", "estranho");
+            text(&root.join("originais"), "largado aqui.txt", "estranho");
         }
         "copia pela metade" => {
-            texto(&raiz.join("originais/.entrando"), "metade", "um do");
+            text(&root.join("originais/.entrando"), "metade", "um do");
         }
         "miniatura sumiu" => {
-            Connection::open(raiz.join("miniaturas.db"))
+            Connection::open(root.join("miniaturas.db"))
                 .expect("o teste prepara o que precisa")
                 .execute("DELETE FROM miniatura", [])
                 .expect("o teste prepara o que precisa");
         }
         "miniatura sem dono" => {
-            Connection::open(raiz.join("miniaturas.db"))
+            Connection::open(root.join("miniaturas.db"))
                 .expect("o teste prepara o que precisa")
                 .execute("INSERT INTO miniatura VALUES (zeroblob(32), x'00')", [])
                 .expect("o teste prepara o que precisa");
         }
         "miniaturas ilegiveis" => {
-            fs::write(raiz.join("miniaturas.db"), [9; 5000]).expect("o teste prepara o que precisa")
+            fs::write(root.join("miniaturas.db"), [9; 5000]).expect("o teste prepara o que precisa")
         }
         "busca atrasada" => {
-            banco(raiz)
+            database(root)
                 .execute("UPDATE item SET nome = 'outro nome.txt'", [])
                 .expect("o teste prepara o que precisa");
         }
         "indice quebrado" => {
-            banco(raiz)
+            database(root)
                 .execute("INSERT INTO busca (busca) VALUES ('delete-all')", [])
                 .expect("o teste prepara o que precisa");
         }
-        outro => unreachable!("{outro}"),
+        other => unreachable!("{other}"),
     }
 }
 
-const DANOS: [&str; 10] = [
+const DAMAGES: [&str; 10] = [
     "original sumiu",
     "original mudou",
     "arquivo sem registro",
@@ -169,249 +168,255 @@ const DANOS: [&str; 10] = [
 ];
 
 #[test]
-fn cada_dano_e_encontrado_e_consertar_duas_vezes_da_no_mesmo() {
-    for dano in DANOS {
-        let cena = cena();
-        let raiz = cena.pasta.path();
-        estragar(&cena, dano);
-        let achado = exame(raiz);
-        assert_eq!(achado.problemas.len(), 1, "{dano}: {:?}", achado.problemas);
-        let plano = conserto(raiz, Efeito::Simular);
-        assert_eq!(plano.exame, achado, "{dano}");
-        assert_eq!(exame(raiz), achado, "{dano}: simular mudou algo");
-        let feito = conserto(raiz, Efeito::Gravar);
-        assert_eq!(feito.exame.problemas, achado.problemas, "{dano}");
-        assert!(feito.copia.unwrap().is_file(), "{dano}");
-        let depois = exame(raiz);
-        let perda = dano.starts_with("original");
-        assert_eq!(depois.tudo_bem(), !perda, "{dano}: {:?}", depois.problemas);
+fn each_damage_is_found_and_repairing_twice_gives_the_same_result() {
+    for damage in DAMAGES {
+        let scene = scene();
+        let root = scene.folder.path();
+        corrupt(&scene, damage);
+        let found = report(root);
+        assert_eq!(found.problems.len(), 1, "{damage}: {:?}", found.problems);
+        let plan = run_repair(root, Effect::DryRun);
+        assert_eq!(plan.check, found, "{damage}");
+        assert_eq!(report(root), found, "{damage}: simular mudou algo");
+        let done = run_repair(root, Effect::Apply);
+        assert_eq!(done.check.problems, found.problems, "{damage}");
+        assert!(done.backup.unwrap().is_file(), "{damage}");
+        let after = report(root);
+        let loss = damage.starts_with("original");
+        assert_eq!(after.is_ok(), !loss, "{damage}: {:?}", after.problems);
         assert!(
-            !depois.problemas.iter().any(Problema::tem_conserto),
-            "{dano}"
+            !after.problems.iter().any(Problem::is_repairable),
+            "{damage}"
         );
-        assert_eq!(conserto(raiz, Efeito::Gravar).copia, None, "{dano}");
-        assert_eq!(exame(raiz), depois, "{dano}");
+        assert_eq!(run_repair(root, Effect::Apply).backup, None, "{damage}");
+        assert_eq!(report(root), after, "{damage}");
         assert!(
-            Leitor::abrir(raiz).unwrap().ficha(cena.foto).is_ok(),
-            "{dano}"
+            Reader::open(root).unwrap().details(scene.photo).is_ok(),
+            "{damage}"
         );
     }
 }
 
 #[test]
-fn todos_os_danos_juntos_sao_consertados_de_uma_vez() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    for dano in DANOS {
+fn all_damage_together_is_repaired_in_one_go() {
+    let scene = scene();
+    let root = scene.folder.path();
+    for damage in DAMAGES {
         if !matches!(
-            dano,
+            damage,
             "original mudou" | "miniatura sumiu" | "miniatura sem dono"
         ) {
-            estragar(&cena, dano);
+            corrupt(&scene, damage);
         }
     }
-    conserto(raiz, Efeito::Gravar);
-    let leitor = Leitor::abrir(raiz).unwrap();
-    let pastas = leitor.pastas().unwrap();
+    run_repair(root, Effect::Apply);
+    let reader = Reader::open(root).unwrap();
+    let folders = reader.folders().unwrap();
     assert_eq!(
-        (pastas[0].nome.as_str(), pastas[0].itens),
+        (folders[0].name.as_str(), folders[0].items),
         ("Recuperados", 2)
     );
-    assert_eq!(leitor.ficha(cena.nota).unwrap().situacao, Situacao::Sumiu);
-    let ceu = rookery_store::Consulta::default().com(Regra::Texto("ceu".into()));
-    assert_eq!(leitor.contar(&ceu).unwrap(), 1);
-    drop(leitor);
-    assert_eq!(exame(raiz).problemas.len(), 1);
+    assert_eq!(
+        reader.details(scene.note).unwrap().condition,
+        Condition::Missing
+    );
+    let sky = rookery_store::Query::default().with(Rule::Text("ceu".into()));
+    assert_eq!(reader.count(&sky).unwrap(), 1);
+    drop(reader);
+    assert_eq!(report(root).problems.len(), 1);
 }
 
 #[test]
-fn original_que_volta_deixa_de_ficar_marcado() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    let guardado = fs::read(&cena.original_da_foto).unwrap();
-    fs::remove_file(&cena.original_da_foto).unwrap();
-    conserto(raiz, Efeito::Gravar);
-    fs::write(&cena.original_da_foto, guardado).unwrap();
+fn an_original_that_returns_is_no_longer_marked() {
+    let scene = scene();
+    let root = scene.folder.path();
+    let saved_bytes = fs::read(&scene.photo_original).unwrap();
+    fs::remove_file(&scene.photo_original).unwrap();
+    run_repair(root, Effect::Apply);
+    fs::write(&scene.photo_original, saved_bytes).unwrap();
     assert!(matches!(
-        exame(raiz).problemas[..],
-        [Problema::OriginalVoltou { .. }]
+        report(root).problems[..],
+        [Problem::ReturnedOriginal { .. }]
     ));
-    conserto(raiz, Efeito::Gravar);
-    assert!(exame(raiz).tudo_bem());
-    let ficha = Leitor::abrir(raiz).unwrap().ficha(cena.foto).unwrap();
-    assert_eq!(ficha.situacao, Situacao::Inteiro);
+    run_repair(root, Effect::Apply);
+    assert!(report(root).is_ok());
+    let details = Reader::open(root).unwrap().details(scene.photo).unwrap();
+    assert_eq!(details.condition, Condition::Intact);
 }
 
 #[test]
-fn conserto_que_falha_no_meio_deixa_tudo_como_estava() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    estragar(&cena, "original sumiu");
-    estragar(&cena, "arquivo sem registro");
-    banco(raiz)
+fn a_repair_that_fails_midway_leaves_everything_as_it_was() {
+    let scene = scene();
+    let root = scene.folder.path();
+    corrupt(&scene, "original sumiu");
+    corrupt(&scene, "arquivo sem registro");
+    database(root)
         .execute_batch(
             "CREATE TRIGGER falhar BEFORE INSERT ON item BEGIN
                  SELECT raise(ABORT, 'falha de propósito');
              END",
         )
         .unwrap();
-    let antes = exame(raiz);
-    let resposta = consertar(raiz, Autor::manutencao("teste"), Efeito::Gravar, &|_, _| {});
-    assert!(matches!(resposta, Err(Erro::Banco(_))));
-    assert_eq!(exame(raiz), antes);
+    let before = report(root);
+    let reply = repair(
+        root,
+        Author::maintenance("teste"),
+        Effect::Apply,
+        &|_, _| {},
+    );
+    assert!(matches!(reply, Err(Error::Database(_))));
+    assert_eq!(report(root), before);
 }
 
 #[test]
-fn banco_danificado_volta_da_copia_do_dia_e_recupera_o_que_entrou_depois() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    let mut biblioteca = abrir(raiz);
-    assert!(biblioteca.copiar_o_dia().unwrap().is_some());
-    assert!(biblioteca.copiar_o_dia().unwrap().is_none());
-    guardar_texto(&mut biblioteca, "depois.txt", "entrou depois da cópia");
-    drop(biblioteca);
-    fs::write(raiz.join("rookery.db"), [3; 60_000]).unwrap();
-    assert_eq!(exame(raiz).problemas, [Problema::BancoDanificado]);
-    let feito = conserto(raiz, Efeito::Gravar);
-    assert!(feito.copia.unwrap().is_file());
-    assert!(exame(raiz).tudo_bem());
-    let leitor = Leitor::abrir(raiz).unwrap();
-    assert_eq!(leitor.quantos().unwrap(), 3);
-    assert_eq!(leitor.ficha(cena.foto).unwrap().etiquetas, ["céu"]);
+fn a_damaged_database_comes_back_from_the_daily_backup_and_recovers_what_came_later() {
+    let scene = scene();
+    let root = scene.folder.path();
+    let mut library = open(root);
+    assert!(library.back_up_today().unwrap().is_some());
+    assert!(library.back_up_today().unwrap().is_none());
+    add_text(&mut library, "depois.txt", "entrou depois da cópia");
+    drop(library);
+    fs::write(root.join("rookery.db"), [3; 60_000]).unwrap();
+    assert_eq!(report(root).problems, [Problem::DamagedDatabase]);
+    let done = run_repair(root, Effect::Apply);
+    assert!(done.backup.unwrap().is_file());
+    assert!(report(root).is_ok());
+    let reader = Reader::open(root).unwrap();
+    assert_eq!(reader.total().unwrap(), 3);
+    assert_eq!(reader.details(scene.photo).unwrap().tags, ["céu"]);
 }
 
 #[test]
-fn banco_danificado_sem_copia_nenhuma_ainda_salva_os_arquivos() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    fs::write(raiz.join("rookery.db"), [3; 60_000]).unwrap();
-    conserto(raiz, Efeito::Gravar);
-    assert!(exame(raiz).tudo_bem());
-    let leitor = Leitor::abrir(raiz).unwrap();
-    assert_eq!(leitor.quantos().unwrap(), 2);
-    assert_eq!(leitor.pastas().unwrap()[0].nome, "Recuperados");
+fn a_damaged_database_with_no_backup_still_saves_the_files() {
+    let scene = scene();
+    let root = scene.folder.path();
+    fs::write(root.join("rookery.db"), [3; 60_000]).unwrap();
+    run_repair(root, Effect::Apply);
+    assert!(report(root).is_ok());
+    let reader = Reader::open(root).unwrap();
+    assert_eq!(reader.total().unwrap(), 2);
+    assert_eq!(reader.folders().unwrap()[0].name, "Recuperados");
 }
 
-fn esvaziar(banco: &Path) {
-    fs::write(banco, []).expect("o teste prepara o que precisa");
+fn empty_out(database: &Path) {
+    fs::write(database, []).expect("o teste prepara o que precisa");
 }
 
-fn deixar_sem_tabelas(banco: &Path) {
-    fs::remove_file(banco).expect("o teste prepara o que precisa");
-    Connection::open(banco)
-        .and_then(|conexao| conexao.pragma_update(None, "journal_mode", "WAL"))
+fn drop_all_tables(database: &Path) {
+    fs::remove_file(database).expect("o teste prepara o que precisa");
+    Connection::open(database)
+        .and_then(|connection| connection.pragma_update(None, "journal_mode", "WAL"))
         .expect("o teste prepara o que precisa");
 }
 
 #[test]
-fn miniaturas_sem_tabela_contam_como_nenhuma_e_nao_como_dano() {
-    for interromper in [esvaziar, deixar_sem_tabelas] {
-        let recente = pasta();
-        drop(abrir(recente.path()));
-        interromper(&recente.path().join("miniaturas.db"));
-        assert_eq!(exame(recente.path()).problemas, []);
+fn thumbnails_without_a_table_count_as_none_and_not_as_damage() {
+    for interrupt in [empty_out, drop_all_tables] {
+        let recent = folder();
+        drop(open(recent.path()));
+        interrupt(&recent.path().join("miniaturas.db"));
+        assert_eq!(report(recent.path()).problems, []);
 
-        let cena = cena();
-        let raiz = cena.pasta.path();
-        interromper(&raiz.join("miniaturas.db"));
-        let problemas = exame(raiz).problemas;
+        let scene = scene();
+        let root = scene.folder.path();
+        interrupt(&root.join("miniaturas.db"));
+        let problems = report(root).problems;
         assert!(
-            matches!(problemas[..], [Problema::MiniaturaFaltando { .. }]),
-            "{problemas:?}"
+            matches!(problems[..], [Problem::MissingThumbnail { .. }]),
+            "{problems:?}"
         );
-        conserto(raiz, Efeito::Gravar);
-        assert!(exame(raiz).tudo_bem());
-        let leitor = Leitor::abrir(raiz).unwrap();
-        let ordem = leitor.ficha(cena.foto).unwrap().ordem;
-        assert!(leitor.miniatura(ordem).unwrap().is_some());
+        run_repair(root, Effect::Apply);
+        assert!(report(root).is_ok());
+        let reader = Reader::open(root).unwrap();
+        let sequence = reader.details(scene.photo).unwrap().sequence;
+        assert!(reader.thumbnail(sequence).unwrap().is_some());
     }
 }
 
 #[test]
-fn miniaturas_ilegiveis_continuam_sendo_dano() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    fs::write(raiz.join("miniaturas.db"), [3; 60_000]).unwrap();
-    assert_eq!(exame(raiz).problemas, [Problema::MiniaturasDanificadas]);
+fn unreadable_thumbnails_still_count_as_damage() {
+    let scene = scene();
+    let root = scene.folder.path();
+    fs::write(root.join("miniaturas.db"), [3; 60_000]).unwrap();
+    assert_eq!(report(root).problems, [Problem::DamagedThumbnails]);
 }
 
 #[test]
-fn biblioteca_que_nao_terminou_de_nascer_nao_e_dano() {
-    for interromper in [esvaziar, deixar_sem_tabelas] {
-        let (aberta, consertada) = (pasta(), pasta());
-        for dentro in [&aberta, &consertada] {
-            let banco = dentro.path().join("rookery.db");
-            esvaziar(&banco);
-            interromper(&banco);
+fn a_library_that_was_not_fully_created_is_not_damage() {
+    for interrupt in [empty_out, drop_all_tables] {
+        let (opened, repaired) = (folder(), folder());
+        for inside in [&opened, &repaired] {
+            let database = inside.path().join("rookery.db");
+            empty_out(&database);
+            interrupt(&database);
             assert_eq!(
-                exame(dentro.path()).problemas,
-                [Problema::FormatoAntigo { versao: 0 }]
+                report(inside.path()).problems,
+                [Problem::OutdatedFormat { version: 0 }]
             );
         }
-        drop(abrir(aberta.path()));
-        assert!(exame(aberta.path()).tudo_bem());
-        assert_eq!(conserto(consertada.path(), Efeito::Gravar).copia, None);
-        assert!(!consertada.path().join("copias").exists());
-        assert!(exame(consertada.path()).tudo_bem());
+        drop(open(opened.path()));
+        assert!(report(opened.path()).is_ok());
+        assert_eq!(run_repair(repaired.path(), Effect::Apply).backup, None);
+        assert!(!repaired.path().join("copias").exists());
+        assert!(report(repaired.path()).is_ok());
     }
 }
 
-fn com_um_so_sinal_de_uso(sinal: &str) -> TempDir {
-    let dentro = pasta();
-    let raiz = dentro.path();
-    let mut biblioteca = abrir(raiz);
-    biblioteca
-        .criar_pasta("Viagem", None)
+fn with_a_single_usage_sign(sign: &str) -> TempDir {
+    let inside = folder();
+    let root = inside.path();
+    let mut library = open(root);
+    library
+        .create_folder("Viagem", None)
         .expect("o teste prepara o que precisa");
-    match sinal {
+    match sign {
         "arquivo guardado" | "originais sem leitura" => {
-            guardar_texto(&mut biblioteca, "a.txt", "um");
+            add_text(&mut library, "a.txt", "um");
         }
         "copia do dia" => {
-            biblioteca
-                .copiar_o_dia()
+            library
+                .back_up_today()
                 .expect("o teste prepara o que precisa");
         }
         "documento de um app" => {
-            let do_app = biblioteca
-                .pasta_do_app()
-                .expect("o teste prepara o que precisa");
-            texto(&do_app, "pagina.md", "texto");
+            let by_app = library.app_folder().expect("o teste prepara o que precisa");
+            text(&by_app, "pagina.md", "texto");
         }
         _ => {}
     }
-    drop(biblioteca);
-    if !sinal.starts_with("miniaturas") {
-        fs::remove_file(raiz.join("miniaturas.db")).expect("o teste prepara o que precisa");
+    drop(library);
+    if !sign.starts_with("miniaturas") {
+        fs::remove_file(root.join("miniaturas.db")).expect("o teste prepara o que precisa");
     }
-    match sinal {
+    match sign {
         "miniaturas ilegiveis" => {
-            fs::write(raiz.join("miniaturas.db"), [3; 60_000])
+            fs::write(root.join("miniaturas.db"), [3; 60_000])
                 .expect("o teste prepara o que precisa");
         }
         "originais sem leitura" => {
-            fs::set_permissions(raiz.join("originais"), Permissions::from_mode(0o000))
+            fs::set_permissions(root.join("originais"), Permissions::from_mode(0o000))
                 .expect("o teste prepara o que precisa");
         }
         "originais em um disco desligado" => {
-            symlink("/disco/desligado", raiz.join("originais"))
+            symlink("/disco/desligado", root.join("originais"))
                 .expect("o teste prepara o que precisa");
         }
         _ => {}
     }
-    match sinal {
-        "banco sem a linha da versao" => banco(raiz).execute_batch("DELETE FROM versao"),
-        "banco sem a tabela da versao" => banco(raiz).execute_batch("DROP TABLE versao"),
+    match sign {
+        "banco sem a linha da versao" => database(root).execute_batch("DELETE FROM versao"),
+        "banco sem a tabela da versao" => database(root).execute_batch("DROP TABLE versao"),
         _ => {
-            esvaziar(&raiz.join("rookery.db"));
+            empty_out(&root.join("rookery.db"));
             Ok(())
         }
     }
     .expect("o teste prepara o que precisa");
-    dentro
+    inside
 }
 
-const SINAIS_DE_USO: [&str; 9] = [
+const USAGE_SIGNS: [&str; 9] = [
     "arquivo guardado",
     "copia do dia",
     "documento de um app",
@@ -423,227 +428,220 @@ const SINAIS_DE_USO: [&str; 9] = [
     "originais em um disco desligado",
 ];
 
-fn devolver_a_leitura(originais: &Path) {
-    if originais.is_dir() {
-        fs::set_permissions(originais, Permissions::from_mode(0o755))
+fn restore_read_permission(originals: &Path) {
+    if originals.is_dir() {
+        fs::set_permissions(originals, Permissions::from_mode(0o755))
             .expect("o teste prepara o que precisa");
     }
 }
 
 #[test]
-fn um_so_sinal_de_uso_basta_para_o_banco_perdido_ser_dano() {
-    let mut calados = SINAIS_DE_USO.to_vec();
-    calados.retain(|sinal| {
-        let dentro = com_um_so_sinal_de_uso(sinal);
-        let problemas = exame(dentro.path()).problemas;
-        devolver_a_leitura(&dentro.path().join("originais"));
-        problemas != [Problema::BancoDanificado]
+fn a_single_usage_sign_is_enough_for_a_lost_database_to_be_damage() {
+    let mut silenced = USAGE_SIGNS.to_vec();
+    silenced.retain(|sign| {
+        let inside = with_a_single_usage_sign(sign);
+        let problems = report(inside.path()).problems;
+        restore_read_permission(&inside.path().join("originais"));
+        problems != [Problem::DamagedDatabase]
     });
-    assert!(calados.is_empty(), "o exame não acusou: {calados:?}");
+    assert!(silenced.is_empty(), "o exame não acusou: {silenced:?}");
 }
 
 #[test]
-fn banco_perdido_tem_conserto_e_volta_o_que_ainda_existe() {
-    for sinal in SINAIS_DE_USO {
-        if sinal == "originais em um disco desligado" {
+fn a_lost_database_is_repairable_and_what_still_exists_comes_back() {
+    for sign in USAGE_SIGNS {
+        if sign == "originais em um disco desligado" {
             continue;
         }
-        let dentro = com_um_so_sinal_de_uso(sinal);
-        let raiz = dentro.path();
-        devolver_a_leitura(&raiz.join("originais"));
-        conserto(raiz, Efeito::Gravar);
-        assert!(exame(raiz).tudo_bem(), "{sinal}");
-        let pastas = Leitor::abrir(raiz).unwrap().pastas().unwrap();
-        let nomes: Vec<_> = pastas.iter().map(|pasta| pasta.nome.as_str()).collect();
-        let esperadas: &[&str] = match sinal {
+        let inside = with_a_single_usage_sign(sign);
+        let root = inside.path();
+        restore_read_permission(&root.join("originais"));
+        run_repair(root, Effect::Apply);
+        assert!(report(root).is_ok(), "{sign}");
+        let folders = Reader::open(root).unwrap().folders().unwrap();
+        let names: Vec<_> = folders.iter().map(|folder| folder.name.as_str()).collect();
+        let expected: &[&str] = match sign {
             "copia do dia" => &["Viagem"],
             "arquivo guardado" | "originais sem leitura" => &["Recuperados"],
             _ => &[],
         };
-        assert_eq!(nomes, esperadas, "{sinal}");
+        assert_eq!(names, expected, "{sign}");
     }
 }
 
 #[test]
-fn copia_inteira_abre_sozinha_e_traz_tudo_de_volta() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    let fora = pasta();
-    let copia = fora.path().join("copia");
-    let mut biblioteca = abrir(raiz);
-    let do_app = biblioteca.pasta_do_app().unwrap().join("ajustes.json");
-    fs::write(&do_app, "{}").unwrap();
-    let copiado = biblioteca.copiar_tudo(&copia, &|_, _| {}).unwrap();
-    assert_eq!((copiado.originais, copiado.faltando), (2, 0));
-    assert!(exame(&copia).tudo_bem());
-    biblioteca.renomear(cena.nota, "mudou.txt").unwrap();
-    biblioteca.mandar_para_lixeira(&[cena.foto]).unwrap();
-    biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
+fn a_full_backup_opens_on_its_own_and_brings_everything_back() {
+    let scene = scene();
+    let root = scene.folder.path();
+    let outside = folder();
+    let backup = outside.path().join("copia");
+    let mut library = open(root);
+    let by_app = library.app_folder().unwrap().join("ajustes.json");
+    fs::write(&by_app, "{}").unwrap();
+    let copied = library.back_up_to(&backup, &|_, _| {}).unwrap();
+    assert_eq!((copied.originals, copied.missing), (2, 0));
+    assert!(report(&backup).is_ok());
+    library.rename(scene.note, "mudou.txt").unwrap();
+    library.move_to_trash(&[scene.photo]).unwrap();
+    library.empty_trash(Duration::ZERO).unwrap();
     assert!(matches!(
-        restaurar(raiz, &copia, Efeito::Gravar, &|_, _| {}),
-        Err(Erro::BibliotecaEmUso)
+        restore(root, &backup, Effect::Apply, &|_, _| {}),
+        Err(Error::LibraryInUse)
     ));
-    drop(biblioteca);
-    fs::remove_file(&do_app).unwrap();
-    restaurar(raiz, &copia, Efeito::Gravar, &|_, _| {}).unwrap();
+    drop(library);
+    fs::remove_file(&by_app).unwrap();
+    restore(root, &backup, Effect::Apply, &|_, _| {}).unwrap();
     assert!(
-        exame(raiz)
-            .problemas
+        report(root)
+            .problems
             .iter()
-            .all(|problema| matches!(problema, Problema::MiniaturaFaltando { .. }))
+            .all(|problem| matches!(problem, Problem::MissingThumbnail { .. }))
     );
-    abrir(raiz)
-        .refazer_miniaturas(Quais::Faltando, &|_, _| {})
+    open(root)
+        .rebuild_thumbnails(ThumbnailScope::Missing, &|_, _| {})
         .unwrap();
-    assert!(exame(raiz).tudo_bem());
-    let leitor = Leitor::abrir(raiz).unwrap();
-    assert_eq!(leitor.ficha(cena.nota).unwrap().nome, "nota.txt");
-    assert!(leitor.original(cena.foto).unwrap().is_file());
-    assert!(do_app.is_file());
+    assert!(report(root).is_ok());
+    let reader = Reader::open(root).unwrap();
+    assert_eq!(reader.details(scene.note).unwrap().name, "nota.txt");
+    assert!(reader.original_path(scene.photo).unwrap().is_file());
+    assert!(by_app.is_file());
 }
 
 #[test]
-fn copia_nao_vai_para_dentro_da_biblioteca_nem_por_cima_de_outra_coisa() {
-    let cena = cena();
-    let biblioteca = abrir(cena.pasta.path());
+fn a_backup_does_not_go_inside_the_library_or_over_something_else() {
+    let scene = scene();
+    let library = open(scene.folder.path());
     assert!(matches!(
-        biblioteca.copiar_tudo(&cena.pasta.path().join("copia"), &|_, _| {}),
-        Err(Erro::CopiaDentroDaBiblioteca)
+        library.back_up_to(&scene.folder.path().join("copia"), &|_, _| {}),
+        Err(Error::BackupInsideLibrary)
     ));
-    let ocupada = pasta();
-    texto(ocupada.path(), "tese.txt", "importante");
+    let busy = folder();
+    text(busy.path(), "tese.txt", "importante");
     assert!(matches!(
-        biblioteca.copiar_tudo(ocupada.path(), &|_, _| {}),
-        Err(Erro::PastaOcupada { .. })
+        library.back_up_to(busy.path(), &|_, _| {}),
+        Err(Error::FolderNotEmpty { .. })
     ));
-    drop(biblioteca);
+    drop(library);
     assert!(matches!(
-        restaurar(
-            cena.pasta.path(),
-            &ocupada.path().join("tese.txt"),
-            Efeito::Gravar,
+        restore(
+            scene.folder.path(),
+            &busy.path().join("tese.txt"),
+            Effect::Apply,
             &|_, _| {}
         ),
-        Err(Erro::CopiaIlegivel { .. })
+        Err(Error::UnreadableBackup { .. })
     ));
-    assert!(exame(cena.pasta.path()).tudo_bem());
+    assert!(report(scene.folder.path()).is_ok());
 }
 
 #[test]
-fn lixeira_poupa_o_que_uma_pagina_usa() {
-    let cena = cena();
-    let mut biblioteca = abrir(cena.pasta.path());
-    biblioteca.dizer_usos("Viagem.md", &[cena.foto]).unwrap();
-    biblioteca.dizer_usos("Diário.md", &[cena.foto]).unwrap();
+fn the_trash_spares_what_a_page_uses() {
+    let scene = scene();
+    let mut library = open(scene.folder.path());
+    library.set_usages("Viagem.md", &[scene.photo]).unwrap();
+    library.set_usages("Diário.md", &[scene.photo]).unwrap();
     assert_eq!(
-        biblioteca.leitor().unwrap().usos(cena.foto).unwrap().len(),
+        library.reader().unwrap().usages(scene.photo).unwrap().len(),
         2
     );
-    biblioteca
-        .mandar_para_lixeira(&[cena.foto, cena.nota])
-        .unwrap();
-    let cedo = biblioteca.esvaziar_lixeira(PRAZO_DA_LIXEIRA).unwrap();
-    assert_eq!((cedo.itens, cedo.originais), (0, 0));
-    let limpeza = biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
+    library.move_to_trash(&[scene.photo, scene.note]).unwrap();
+    let early = library.empty_trash(TRASH_RETENTION).unwrap();
+    assert_eq!((early.items, early.originals), (0, 0));
+    let cleanup = library.empty_trash(Duration::ZERO).unwrap();
     assert_eq!(
-        (limpeza.itens, limpeza.em_uso, limpeza.originais),
+        (cleanup.items, cleanup.in_use, cleanup.originals),
         (1, 1, 1)
     );
-    assert!(cena.original_da_foto.is_file());
-    assert!(!cena.original_da_nota.exists());
-    biblioteca.dizer_usos("Viagem.md", &[]).unwrap();
-    biblioteca.dizer_usos("Diário.md", &[]).unwrap();
-    assert_eq!(
-        biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap().itens,
-        1
-    );
-    drop(biblioteca);
-    assert!(exame(cena.pasta.path()).tudo_bem());
+    assert!(scene.photo_original.is_file());
+    assert!(!scene.note_original.exists());
+    library.set_usages("Viagem.md", &[]).unwrap();
+    library.set_usages("Diário.md", &[]).unwrap();
+    assert_eq!(library.empty_trash(Duration::ZERO).unwrap().items, 1);
+    drop(library);
+    assert!(report(scene.folder.path()).is_ok());
 }
 
 #[test]
-fn apagar_de_vez_nao_leva_o_original_que_outro_item_usa() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let um = guardar_texto(&mut biblioteca, "a.txt", "igual");
-    let dois = guardar_texto(&mut biblioteca, "b.txt", "igual");
-    biblioteca.mandar_para_lixeira(&[um]).unwrap();
-    let limpeza = biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
-    assert_eq!((limpeza.itens, limpeza.originais), (1, 0));
-    assert!(biblioteca.original(dois).unwrap().is_file());
+fn permanent_deletion_does_not_take_the_original_another_item_uses() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let one = add_text(&mut library, "a.txt", "igual");
+    let two = add_text(&mut library, "b.txt", "igual");
+    library.move_to_trash(&[one]).unwrap();
+    let cleanup = library.empty_trash(Duration::ZERO).unwrap();
+    assert_eq!((cleanup.items, cleanup.originals), (1, 0));
+    assert!(library.original_path(two).unwrap().is_file());
 }
 
 #[test]
-fn simular_a_limpeza_diz_o_mesmo_e_nao_apaga() {
-    let cena = cena();
-    let mut biblioteca = abrir(cena.pasta.path());
-    biblioteca.mandar_para_lixeira(&[cena.nota]).unwrap();
-    let mut simulada = abrir(cena.pasta.path()).com_efeito(Efeito::Simular);
-    let plano = simulada.esvaziar_lixeira(Duration::ZERO).unwrap();
-    assert!(cena.original_da_nota.is_file());
-    assert_eq!(biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap(), plano);
-    assert!(!cena.original_da_nota.exists());
+fn dry_run_of_cleanup_says_the_same_and_deletes_nothing() {
+    let scene = scene();
+    let mut library = open(scene.folder.path());
+    library.move_to_trash(&[scene.note]).unwrap();
+    let mut dry_run = open(scene.folder.path()).with_effect(Effect::DryRun);
+    let plan = dry_run.empty_trash(Duration::ZERO).unwrap();
+    assert!(scene.note_original.is_file());
+    assert_eq!(library.empty_trash(Duration::ZERO).unwrap(), plan);
+    assert!(!scene.note_original.exists());
 }
 
 #[test]
-fn refazer_traz_miniaturas_e_busca_a_partir_dos_arquivos() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    estragar(&cena, "miniatura sumiu");
-    estragar(&cena, "indice quebrado");
-    let mut biblioteca = abrir(raiz);
-    let feitas = biblioteca
-        .refazer_miniaturas(Quais::Faltando, &|_, _| {})
+fn rebuilding_brings_thumbnails_and_search_back_from_the_files() {
+    let scene = scene();
+    let root = scene.folder.path();
+    corrupt(&scene, "miniatura sumiu");
+    corrupt(&scene, "indice quebrado");
+    let mut library = open(root);
+    let done_count = library
+        .rebuild_thumbnails(ThumbnailScope::Missing, &|_, _| {})
         .unwrap();
-    assert_eq!(feitas, 1);
+    assert_eq!(done_count, 1);
     assert_eq!(
-        biblioteca
-            .refazer_miniaturas(Quais::Faltando, &|_, _| {})
+        library
+            .rebuild_thumbnails(ThumbnailScope::Missing, &|_, _| {})
             .unwrap(),
         0
     );
-    assert_eq!(biblioteca.refazer_busca().unwrap(), 2);
-    drop(biblioteca);
-    assert!(exame(raiz).tudo_bem());
+    assert_eq!(library.rebuild_text_index().unwrap(), 2);
+    drop(library);
+    assert!(report(root).is_ok());
 }
 
 #[test]
-fn endereco_da_biblioteca_fica_guardado() {
-    let (ajustes, dentro) = (pasta(), pasta());
-    let biblioteca: Biblioteca = abrir(dentro.path());
-    let ajustes = Ajustes::em(ajustes.path().join("novo"));
-    assert_eq!(ajustes.biblioteca(), None);
-    ajustes
-        .lembrar(biblioteca.id(), biblioteca.pasta())
-        .unwrap();
-    let endereco = ajustes.biblioteca().unwrap();
-    assert_eq!(endereco.biblioteca, biblioteca.id());
-    assert_eq!(endereco.caminho, fs::canonicalize(dentro.path()).unwrap());
+fn the_library_location_is_remembered() {
+    let (settings, inside) = (folder(), folder());
+    let library: Library = open(inside.path());
+    let settings = UserSettings::at(settings.path().join("novo"));
+    assert_eq!(settings.library(), None);
+    settings.remember(library.id(), library.folder()).unwrap();
+    let source_url = settings.library().unwrap();
+    assert_eq!(source_url.library, library.id());
+    assert_eq!(source_url.path, fs::canonicalize(inside.path()).unwrap());
 }
 
 #[test]
-fn refazer_todas_da_miniatura_ao_que_antes_nao_tinha_previa() {
-    let cena = cena();
-    let raiz = cena.pasta.path();
-    banco(raiz)
+fn rebuilding_all_gives_a_thumbnail_to_what_had_no_preview_before() {
+    let scene = scene();
+    let root = scene.folder.path();
+    database(root)
         .execute(
             "UPDATE conteudo SET situacao = 1, largura = 0, altura = 0 WHERE extensao = 'png'",
             [],
         )
         .unwrap();
-    let mut biblioteca = abrir(raiz);
-    let visto = biblioteca.leitor().unwrap().ultima_mudanca().unwrap();
-    let feitas = biblioteca
-        .refazer_miniaturas(Quais::Todas, &|_, _| {})
+    let mut library = open(root);
+    let seen = library.reader().unwrap().last_change().unwrap();
+    let done_count = library
+        .rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})
         .unwrap();
-    assert_eq!(feitas, 1);
-    let leitor = biblioteca.leitor().unwrap();
-    let ficha = leitor.ficha(cena.foto).unwrap();
-    assert_eq!((ficha.situacao, ficha.largura), (Situacao::Inteiro, 800));
-    let mudancas = leitor.mudancas_desde(visto).unwrap();
-    assert_eq!(mudancas.len(), 1);
+    assert_eq!(done_count, 1);
+    let reader = library.reader().unwrap();
+    let details = reader.details(scene.photo).unwrap();
+    assert_eq!((details.condition, details.width), (Condition::Intact, 800));
+    let changes = reader.changes_since(seen).unwrap();
+    assert_eq!(changes.len(), 1);
     assert_eq!(
-        (mudancas[0].item, mudancas[0].acao),
-        (Some(cena.foto), rookery_store::Acao::Trocou)
+        (changes[0].item, changes[0].kind),
+        (Some(scene.photo), rookery_store::ChangeKind::Replaced)
     );
 }

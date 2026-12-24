@@ -2,114 +2,114 @@ use std::collections::HashMap;
 
 use rusqlite::{OptionalExtension, Row, params_from_iter};
 
-use crate::reader::entrada_da_linha;
-use crate::{Consulta, Entrada, Erro, Leitor, Ordem};
+use crate::reader::entry_from_row;
+use crate::{Error, ItemEntry, Query, Reader, Sequence};
 
-const COLUNAS_DA_ENTRADA: usize = 6;
+const ENTRY_COLUMNS: usize = 6;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Nomes {
-    letras: String,
-    fins: Vec<u32>,
-    formatos: Vec<u32>,
-    conhecidos: Vec<String>,
+pub struct Names {
+    text: String,
+    ends: Vec<u32>,
+    formats: Vec<u32>,
+    known_formats: Vec<String>,
 }
 
-impl Nomes {
-    pub fn quantos(&self) -> usize {
-        self.fins.len()
+impl Names {
+    pub fn total(&self) -> usize {
+        self.ends.len()
     }
 
-    pub fn nome(&self, indice: usize) -> &str {
-        let fim = |indice: usize| self.fins.get(indice).map(|fim| *fim as usize);
-        let inicio = indice.checked_sub(1).map_or(Some(0), fim);
-        inicio
-            .zip(fim(indice))
-            .and_then(|(inicio, fim)| self.letras.get(inicio..fim))
+    pub fn name(&self, index: usize) -> &str {
+        let end = |index: usize| self.ends.get(index).map(|end| *end as usize);
+        let start = index.checked_sub(1).map_or(Some(0), end);
+        start
+            .zip(end(index))
+            .and_then(|(start, end)| self.text.get(start..end))
             .unwrap_or_default()
     }
 
-    pub fn formato(&self, indice: usize) -> &str {
-        self.formatos
-            .get(indice)
-            .and_then(|formato| self.conhecidos.get(*formato as usize))
+    pub fn format(&self, index: usize) -> &str {
+        self.formats
+            .get(index)
+            .and_then(|format| self.known_formats.get(*format as usize))
             .map_or("", String::as_str)
     }
 }
 
 #[derive(Default)]
-struct Ajuntador {
-    nomes: Nomes,
-    numeros: HashMap<String, u32>,
+struct NameCollector {
+    names: Names,
+    numbers: HashMap<String, u32>,
 }
 
-impl Ajuntador {
-    fn por(&mut self, nome: &str, formato: &str) {
-        let numero = match self.numeros.get(formato) {
-            Some(numero) => *numero,
-            None => self.conhecer(formato),
+impl NameCollector {
+    fn push(&mut self, name: &str, format: &str) {
+        let number = match self.numbers.get(format) {
+            Some(number) => *number,
+            None => self.learn_format(format),
         };
-        self.nomes.letras.push_str(nome);
-        self.nomes.fins.push(self.nomes.letras.len() as u32);
-        self.nomes.formatos.push(numero);
+        self.names.text.push_str(name);
+        self.names.ends.push(self.names.text.len() as u32);
+        self.names.formats.push(number);
     }
 
-    fn por_da_linha(&mut self, linha: &Row<'_>, coluna: usize) -> rusqlite::Result<()> {
-        self.por(
-            linha.get_ref(coluna)?.as_str()?,
-            linha.get_ref(coluna + 1)?.as_str()?,
+    fn push_row(&mut self, row: &Row<'_>, column: usize) -> rusqlite::Result<()> {
+        self.push(
+            row.get_ref(column)?.as_str()?,
+            row.get_ref(column + 1)?.as_str()?,
         );
         Ok(())
     }
 
-    fn conhecer(&mut self, formato: &str) -> u32 {
-        let numero = self.nomes.conhecidos.len() as u32;
-        self.nomes.conhecidos.push(formato.to_owned());
-        self.numeros.insert(formato.to_owned(), numero);
-        numero
+    fn learn_format(&mut self, format: &str) -> u32 {
+        let number = self.names.known_formats.len() as u32;
+        self.names.known_formats.push(format.to_owned());
+        self.numbers.insert(format.to_owned(), number);
+        number
     }
 
-    fn pronto(self) -> Nomes {
-        let mut nomes = self.nomes;
-        nomes.letras.shrink_to_fit();
-        nomes.fins.shrink_to_fit();
-        nomes.formatos.shrink_to_fit();
-        nomes
+    fn finish(self) -> Names {
+        let mut names = self.names;
+        names.text.shrink_to_fit();
+        names.ends.shrink_to_fit();
+        names.formats.shrink_to_fit();
+        names
     }
 }
 
-impl Leitor {
-    pub fn nomes(&self, itens: impl IntoIterator<Item = Ordem>) -> Result<Nomes, Erro> {
-        let instante = self.conexao.unchecked_transaction()?;
-        let mut busca = instante.prepare_cached(
+impl Reader {
+    pub fn names(&self, items: impl IntoIterator<Item = Sequence>) -> Result<Names, Error> {
+        let snapshot = self.connection.unchecked_transaction()?;
+        let mut search = snapshot.prepare_cached(
             "SELECT nome, extensao FROM item JOIN conteudo USING (impressao) WHERE ordem = ?1",
         )?;
-        let mut nomes = Ajuntador::default();
-        for ordem in itens {
-            let achado = busca
-                .query_row([ordem], |linha| nomes.por_da_linha(linha, 0))
+        let mut names = NameCollector::default();
+        for sequence in items {
+            let found = search
+                .query_row([sequence], |row| names.push_row(row, 0))
                 .optional()?;
-            if achado.is_none() {
-                nomes.por("", "");
+            if found.is_none() {
+                names.push("", "");
             }
         }
-        Ok(nomes.pronto())
+        Ok(names.finish())
     }
 
-    pub fn procurar_com_nomes(&self, consulta: &Consulta) -> Result<(Vec<Entrada>, Nomes), Erro> {
-        let pergunta = consulta.traduzir();
-        let mut busca = self.conexao.prepare_cached(&format!(
+    pub fn find_with_names(&self, query: &Query) -> Result<(Vec<ItemEntry>, Names), Error> {
+        let sql_query = query.translate();
+        let mut search = self.connection.prepare_cached(&format!(
             "SELECT item.ordem, largura, altura, conteudo.cor, tipo, situacao, nome, extensao
              FROM item JOIN conteudo USING (impressao) WHERE {} ORDER BY {}",
-            pergunta.onde, pergunta.ordem
+            sql_query.where_clause, sql_query.order_by
         ))?;
-        let mut linhas = busca.query(params_from_iter(pergunta.valores))?;
-        let (mut entradas, mut nomes) = (Vec::new(), Ajuntador::default());
-        while let Some(linha) = linhas.next()? {
-            entradas.push(entrada_da_linha(linha)?);
-            nomes.por_da_linha(linha, COLUNAS_DA_ENTRADA)?;
+        let mut rows = search.query(params_from_iter(sql_query.values))?;
+        let (mut entries, mut names) = (Vec::new(), NameCollector::default());
+        while let Some(row) = rows.next()? {
+            entries.push(entry_from_row(row)?);
+            names.push_row(row, ENTRY_COLUMNS)?;
         }
-        entradas.shrink_to_fit();
-        Ok((entradas, nomes.pronto()))
+        entries.shrink_to_fit();
+        Ok((entries, names.finish()))
     }
 }

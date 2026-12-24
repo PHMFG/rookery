@@ -11,7 +11,7 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 | Parte | O que mostra |
 | :- | :- |
 | `Lista` | Como os itens da biblioteca viram o `Acervo` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Guardado::Repetido`. `Erro::BibliotecaNaoEncontrada`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `em_paralelo`, do guia `store.md` |
+| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `em_paralelo`, do guia `store.md` |
 | `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
 | `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
 | `Tela::ler` | Como ler o banco sem travar a tela |
@@ -36,26 +36,26 @@ A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma l
 # Não perder o foco nem a escolha
 
 - **Foco:** um atalho como ⌘F só chega à tela se algo dela estiver em foco. Quando o botão em foco some ou é desativado, o foco vai embora com ele, e os atalhos param sem erro. `cx.on_focus_lost` devolve o foco à tela.
-- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Ordem` das escolhidas, acha onde elas estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
+- **Escolha:** `trocar_acervo` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Sequence` das escolhidas, acha onde elas estão na lista nova e chama `trocar_selecao`. Sem isso, a pessoa escolhe de novo a cada mudança.
 
 # Gravar
 
-A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `gravar` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Biblioteca`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
+A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `gravar` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Library`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
 
 Fechar a janela cancela as gravações que ainda estavam na fila. A que já começou termina inteira.
 
-O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `trazer_da_lixeira`. `Biblioteca::desfazer` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
+O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `trazer_da_lixeira`. `Library::undo` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
 
 # Acompanhar outro programa
 
-Outro app ou a linha de comando podem mudar a biblioteca com a janela aberta. O `Vigia` dorme até alguém gravar, em outra linha, e então a tela lê de novo:
+Outro app ou a linha de comando podem mudar a biblioteca com a janela aberta. O `Watcher` dorme até alguém gravar, em outra linha, e então a tela lê de novo:
 
 ```no_run
 use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{AppContext, Context, Window};
-use rookery::store::Leitor;
+use rookery::store::Reader;
 
 const LIMITE_DA_ESPERA: Duration = Duration::from_secs(60);
 
@@ -63,12 +63,12 @@ struct Tela;
 
 impl Tela {
     fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Self>) {
-        let abrindo = cx.background_spawn(async move { Leitor::abrir(pasta)?.vigia() });
+        let abrindo = cx.background_spawn(async move { Reader::open(pasta)?.watcher() });
         cx.spawn_in(janela, async move |tela, cx| {
             let mut vigia = abrindo.await;
             while let Ok(mut acordado) = vigia {
                 let espera = cx.background_spawn(async move {
-                    let mudou = acordado.esperar(LIMITE_DA_ESPERA);
+                    let mudou = acordado.wait(LIMITE_DA_ESPERA);
                     (mudou, acordado)
                 });
                 let (mudou, de_volta) = espera.await;
@@ -90,15 +90,15 @@ impl Tela {
 }
 ```
 
-Chame `acompanhar` só quando a biblioteca já existir, como depois da primeira leitura que deu certo. Antes disso, `Leitor::abrir` falha, e o laço termina sem avisar.
+Chame `acompanhar` só quando a biblioteca já existir, como depois da primeira leitura que deu certo. Antes disso, `Reader::open` falha, e o laço termina sem avisar.
 
-Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Vigia`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testes.md` tem esse teste. O código abaixo não usa o `Vigia`.
+Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Watcher`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testes.md` tem esse teste. O código abaixo não usa o `Watcher`.
 
 # Três conversões
 
 - **Da `Entrada` para o `Quadro`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
-- **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. `procurar_com_nomes` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `Ficha` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
-- **Da `Ordem` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Ordem` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
+- **Do item para a legenda:** a `Entrada` não traz o nome, para ser pequena. `procurar_com_nomes` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `ItemDetails` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
+- **Da `Sequence` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Sequence` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
 - **Do `Drawing` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
 # O código
@@ -117,7 +117,7 @@ use gpui::{
     TitlebarOptions, Window, WindowOptions, actions, div, point, px,
 };
 use image::Frame;
-use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, ItemId, Leitor, Nomes, Ordem};
+use rookery::store::{Author, Error, ItemEntry, ItemId, Library, Names, Query, Reader, Sequence};
 use rookery::tokens::{Brand, Color, ColorMode, neutral};
 use rookery::ui::{
     Acervo, Aspecto, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico,
@@ -132,35 +132,35 @@ const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
 actions!(album, [Sair]);
 
 struct Lista {
-    fotos: Vec<Entrada>,
-    nomes: Nomes,
+    fotos: Vec<ItemEntry>,
+    nomes: Names,
     guardadas: usize,
-    leitor: Mutex<Leitor>,
+    leitor: Mutex<Reader>,
 }
 
 impl Lista {
-    fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Erro> {
-        let leitor = Leitor::abrir(pasta)?;
-        let consulta = search::ler(escrito, &leitor.pastas()?)?.com_palavras();
-        let (fotos, nomes) = leitor.procurar_com_nomes(&consulta)?;
+    fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Error> {
+        let leitor = Reader::open(pasta)?;
+        let consulta = search::ler(escrito, &leitor.folders()?)?.com_palavras();
+        let (fotos, nomes) = leitor.find_with_names(&consulta)?;
         Ok(Self {
             fotos,
             nomes,
-            guardadas: leitor.contar(&Consulta::default())?,
+            guardadas: leitor.count(&Query::default())?,
             leitor: Mutex::new(leitor),
         })
     }
 
-    fn ordens(&self, selecao: &Selecao) -> Vec<Ordem> {
+    fn ordens(&self, selecao: &Selecao) -> Vec<Sequence> {
         let escolhidos = selecao.indices();
-        escolhidos.map(|onde| self.fotos[onde].ordem).collect()
+        escolhidos.map(|onde| self.fotos[onde].sequence).collect()
     }
 
-    fn onde_estao(&self, ordens: &[Ordem]) -> Selecao {
-        let ordens: HashSet<&Ordem> = ordens.iter().collect();
+    fn onde_estao(&self, ordens: &[Sequence]) -> Selecao {
+        let ordens: HashSet<&Sequence> = ordens.iter().collect();
         let mut selecao = Selecao::nenhuma();
         for (onde, foto) in self.fotos.iter().enumerate() {
-            if ordens.contains(&foto.ordem) {
+            if ordens.contains(&foto.sequence) {
                 selecao.juntar(onde..onde + 1);
             }
         }
@@ -175,61 +175,58 @@ impl Acervo for Lista {
 
     fn quadro(&self, indice: usize) -> Quadro {
         let entrada = &self.fotos[indice];
-        if entrada.largura == 0 || entrada.altura == 0 {
+        if entrada.width == 0 || entrada.height == 0 {
             return Quadro {
                 largura: 1.0,
                 altura: 1.0,
                 cor: neutral::N300,
             };
         }
-        let [vermelho, verde, azul] = entrada.cor;
+        let [vermelho, verde, azul] = entrada.color;
         Quadro {
-            largura: f32::from(entrada.largura),
-            altura: f32::from(entrada.altura),
+            largura: f32::from(entrada.width),
+            altura: f32::from(entrada.height),
             cor: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
         }
     }
 
     fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        let ordem = self.fotos.get(indice)?.ordem;
-        self.leitor.lock().ok()?.miniatura(ordem).ok()?
+        let ordem = self.fotos.get(indice)?.sequence;
+        self.leitor.lock().ok()?.thumbnail(ordem).ok()?
     }
 
     fn nome(&self, indice: usize) -> String {
-        self.nomes.nome(indice).to_owned()
+        self.nomes.name(indice).to_owned()
     }
 
     fn formato(&self, indice: usize) -> String {
-        self.nomes.formato(indice).to_owned()
+        self.nomes.format(indice).to_owned()
     }
 }
 
-fn identificar(biblioteca: &Biblioteca, ordens: &[Ordem]) -> Result<Vec<ItemId>, Erro> {
-    let leitor = biblioteca.leitor()?;
-    let itens = ordens.iter().map(|ordem| leitor.identificador(*ordem));
+fn identificar(biblioteca: &Library, ordens: &[Sequence]) -> Result<Vec<ItemId>, Error> {
+    let leitor = biblioteca.reader()?;
+    let itens = ordens.iter().map(|ordem| leitor.item_id(*ordem));
     itens.collect()
 }
 
-fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
-    let e_nova = matches!(
-        Leitor::abrir(pasta),
-        Err(Erro::BibliotecaNaoEncontrada { .. })
-    );
-    let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
+fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Error> {
+    let e_nova = matches!(Reader::open(pasta), Err(Error::LibraryNotFound { .. }));
+    let mut biblioteca = Library::open_or_create(pasta, Author::screen("album"))?;
     if !e_nova {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
         if foto.path().is_file() {
-            biblioteca.guardar(&foto.path())?;
+            biblioteca.add(&foto.path())?;
         }
     }
     Ok(())
 }
 
-fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
-    let leitor = Leitor::abrir(pasta).ok()?;
-    let original = leitor.original(leitor.identificador(ordem).ok()?).ok()?;
+fn ampliar(pasta: &Path, ordem: Sequence) -> Option<Arc<RenderImage>> {
+    let leitor = Reader::open(pasta).ok()?;
+    let original = leitor.original_path(leitor.item_id(ordem).ok()?).ok()?;
     let desenho = preview::open(&original, LADO_DA_PREVIA).ok()?;
     let mut pixels = desenho.image.into_rgba8();
     for [vermelho, _, azul, _] in pixels.as_chunks_mut::<4>().0 {
@@ -242,7 +239,7 @@ struct Tela {
     pasta: Arc<Path>,
     escrito: String,
     lista: Option<Arc<Lista>>,
-    falha: Option<Erro>,
+    falha: Option<Error>,
     foco: FocusHandle,
     busca: Entity<Busca>,
     mosaico: Entity<Mosaico>,
@@ -328,7 +325,7 @@ impl Tela {
         &mut self,
         janela: &mut Window,
         cx: &mut Context<Self>,
-        trabalho: impl FnOnce(&mut Biblioteca) -> Result<(), Erro> + Send + 'static,
+        trabalho: impl FnOnce(&mut Library) -> Result<(), Error> + Send + 'static,
         depois: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let anterior = std::mem::replace(&mut self.gravacao, Task::ready(()));
@@ -336,7 +333,7 @@ impl Tela {
         self.gravacao = cx.spawn_in(janela, async move |tela, cx| {
             anterior.await;
             let gravando = cx.background_spawn(async move {
-                trabalho(&mut Biblioteca::abrir(&*pasta, Autor::tela("album"))?)
+                trabalho(&mut Library::open(&*pasta, Author::screen("album"))?)
             });
             let gravou = gravando.await;
             let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
@@ -354,7 +351,7 @@ impl Tela {
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
 
-    fn escolhidas(&self, cx: &App) -> Vec<Ordem> {
+    fn escolhidas(&self, cx: &App) -> Vec<Sequence> {
         let selecao = self.mosaico.read(cx).selecao();
         self.lista
             .as_ref()
@@ -369,13 +366,18 @@ impl Tela {
             cx,
             move |biblioteca| {
                 let itens = identificar(biblioteca, &mandadas)?;
-                biblioteca.mandar_para_lixeira(&itens)
+                biblioteca.move_to_trash(&itens)
             },
             move |tela, janela, cx| tela.oferecer_volta(fotos, janela, cx),
         );
     }
 
-    fn oferecer_volta(&mut self, fotos: Vec<Ordem>, janela: &mut Window, cx: &mut Context<Self>) {
+    fn oferecer_volta(
+        &mut self,
+        fotos: Vec<Sequence>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let frase = match fotos.len() {
             1 => "1 foto na lixeira.".to_owned(),
             muitas => format!("{muitas} fotos na lixeira."),
@@ -389,7 +391,7 @@ impl Tela {
                     cx,
                     move |biblioteca| {
                         let itens = identificar(biblioteca, &fotos)?;
-                        biblioteca.trazer_da_lixeira(&itens)
+                        biblioteca.restore_from_trash(&itens)
                     },
                     |_, _, _| {},
                 );
@@ -402,7 +404,7 @@ impl Tela {
         &mut self,
         janela: &mut Window,
         cx: &mut Context<Self>,
-        trabalho: impl FnOnce() -> Result<Lista, Erro> + Send + 'static,
+        trabalho: impl FnOnce() -> Result<Lista, Error> + Send + 'static,
     ) {
         let lendo = cx.background_spawn(async move { trabalho() });
         self.leitura = cx.spawn_in(janela, async move |tela, cx| {
@@ -412,7 +414,7 @@ impl Tela {
         });
     }
 
-    fn mostrar(&mut self, lida: Result<Lista, Erro>, janela: &mut Window, cx: &mut Context<Self>) {
+    fn mostrar(&mut self, lida: Result<Lista, Error>, janela: &mut Window, cx: &mut Context<Self>) {
         match lida {
             Ok(lista) => {
                 let lista = Arc::new(lista);
@@ -436,7 +438,11 @@ impl Tela {
         let Some(foto) = self.mosaico.read(cx).foto(indice) else {
             return;
         };
-        let Some(ordem) = self.lista.as_ref().map(|lista| lista.fotos[indice].ordem) else {
+        let Some(ordem) = self
+            .lista
+            .as_ref()
+            .map(|lista| lista.fotos[indice].sequence)
+        else {
             return;
         };
         self.previa
@@ -455,7 +461,7 @@ impl Tela {
 
     fn conteudo(&self) -> AnyElement {
         if let Some(erro) = &self.falha {
-            return Vazio::novo(Icone::Aviso, erro.o_que_houve(), erro.proximo_passo())
+            return Vazio::novo(Icone::Aviso, erro.what_happened(), erro.next_step())
                 .into_any_element();
         }
         match &self.lista {

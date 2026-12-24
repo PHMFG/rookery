@@ -3,156 +3,153 @@ mod common;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{abrir_como, guardar_texto, pasta, texto};
-use rookery_store::{Autor, Biblioteca, Efeito, Erro, Leitor, Rigor, examinar};
+use common::{add_text, folder, open_as, text};
+use rookery_store::{Author, CheckDepth, Effect, Error, Library, Reader, check};
 
 const APPS: usize = 3;
-const POR_APP: usize = 1_000;
+const PER_APP: usize = 1_000;
 
 #[test]
-fn tres_programas_gravam_mil_itens_cada_um_e_os_tres_mil_estao_la() {
-    let (fora, dentro) = (pasta(), pasta());
-    thread::scope(|linhas| {
+fn three_programs_write_a_thousand_items_each_and_all_three_thousand_are_there() {
+    let (outside, inside) = (folder(), folder());
+    thread::scope(|scope| {
         for app in 0..APPS {
-            let (fora, dentro) = (fora.path(), dentro.path());
-            linhas.spawn(move || {
-                let mut biblioteca = abrir_como(dentro, Autor::tela(format!("app {app}")));
-                for numero in 0..POR_APP {
-                    let nome = format!("{app}-{numero}.txt");
-                    let origem = texto(fora, &nome, &nome);
-                    biblioteca
-                        .guardar(&origem)
+            let (outside, inside) = (outside.path(), inside.path());
+            scope.spawn(move || {
+                let mut library = open_as(inside, Author::screen(format!("app {app}")));
+                for number in 0..PER_APP {
+                    let name = format!("{app}-{number}.txt");
+                    let source = text(outside, &name, &name);
+                    library
+                        .add(&source)
                         .expect("quem chega depois espera a vez");
                 }
             });
         }
     });
-    let leitor = Leitor::abrir(dentro.path()).unwrap();
-    assert_eq!(leitor.quantos().unwrap(), APPS * POR_APP);
-    assert_eq!(leitor.mudancas_desde(0).unwrap().len(), APPS * POR_APP);
-    drop(leitor);
-    let exame = examinar(dentro.path(), Rigor::Completo, &|_, _| {}).unwrap();
-    assert!(exame.tudo_bem(), "{:?}", exame.problemas);
+    let reader = Reader::open(inside.path()).unwrap();
+    assert_eq!(reader.total().unwrap(), APPS * PER_APP);
+    assert_eq!(reader.changes_since(0).unwrap().len(), APPS * PER_APP);
+    drop(reader);
+    let report = check(inside.path(), CheckDepth::Full, &|_, _| {}).unwrap();
+    assert!(report.is_ok(), "{:?}", report.problems);
 }
 
 #[test]
-fn arquivo_guardado_por_um_app_aparece_no_outro_em_menos_de_100_ms() {
-    let dentro = pasta();
-    let mut um = abrir_como(dentro.path(), Autor::tela("um"));
-    let outro = Leitor::abrir(dentro.path()).unwrap();
-    let mut vigia = outro.vigia().unwrap();
-    assert!(!vigia.esperar(Duration::from_millis(20)).unwrap());
-    let mut piores = Vec::new();
-    for numero in 0..20 {
-        let visto = thread::scope(|linhas| {
-            let espera = linhas.spawn(|| {
-                assert!(vigia.esperar(Duration::from_secs(5)).unwrap());
-                (Instant::now(), outro_conta(dentro.path()))
+fn a_file_added_by_one_app_shows_up_in_the_other_in_under_100_ms() {
+    let inside = folder();
+    let mut one = open_as(inside.path(), Author::screen("um"));
+    let other = Reader::open(inside.path()).unwrap();
+    let mut watcher = other.watcher().unwrap();
+    assert!(!watcher.wait(Duration::from_millis(20)).unwrap());
+    let mut worst_times = Vec::new();
+    for number in 0..20 {
+        let seen = thread::scope(|scope| {
+            let waiter = scope.spawn(|| {
+                assert!(watcher.wait(Duration::from_secs(5)).unwrap());
+                (Instant::now(), count_in_other(inside.path()))
             });
             thread::sleep(Duration::from_millis(15));
-            guardar_texto(&mut um, &format!("{numero}.txt"), &numero.to_string());
-            let gravado = Instant::now();
-            let (acordou, total) = espera.join().unwrap();
-            assert_eq!(total, numero + 1);
-            acordou.saturating_duration_since(gravado)
+            add_text(&mut one, &format!("{number}.txt"), &number.to_string());
+            let written_at = Instant::now();
+            let (woke_at, total) = waiter.join().unwrap();
+            assert_eq!(total, number + 1);
+            woke_at.saturating_duration_since(written_at)
         });
-        piores.push(visto);
+        worst_times.push(seen);
     }
-    let pior = piores.into_iter().max().unwrap();
-    assert!(pior < Duration::from_millis(100), "{pior:?}");
+    let worst = worst_times.into_iter().max().unwrap();
+    assert!(worst < Duration::from_millis(100), "{worst:?}");
 }
 
-fn outro_conta(pasta: &std::path::Path) -> usize {
-    Leitor::abrir(pasta)
+fn count_in_other(folder: &std::path::Path) -> usize {
+    Reader::open(folder)
         .expect("o teste prepara o que precisa")
-        .quantos()
+        .total()
         .expect("o teste prepara o que precisa")
 }
 
 #[test]
-fn um_app_nao_altera_os_dados_do_outro() {
-    let dentro = pasta();
-    let mut um = abrir_como(dentro.path(), Autor::tela("um"));
-    let mut dois = abrir_como(dentro.path(), Autor::tela("dois"));
-    um.guardar_dado("tema", b"escuro").unwrap();
-    dois.guardar_dado("tema", b"claro").unwrap();
-    dois.apagar_dado("tema").unwrap();
-    let leitor = um.leitor().unwrap();
-    assert_eq!(leitor.dado("um", "tema").unwrap().unwrap(), b"escuro");
-    assert_eq!(leitor.dado("dois", "tema").unwrap(), None);
-    assert_ne!(um.pasta_do_app().unwrap(), dois.pasta_do_app().unwrap());
+fn one_app_does_not_change_anothers_data() {
+    let inside = folder();
+    let mut one = open_as(inside.path(), Author::screen("um"));
+    let mut two = open_as(inside.path(), Author::screen("dois"));
+    one.set_data("tema", b"escuro").unwrap();
+    two.set_data("tema", b"claro").unwrap();
+    two.delete_data("tema").unwrap();
+    let reader = one.reader().unwrap();
+    assert_eq!(reader.data("um", "tema").unwrap().unwrap(), b"escuro");
+    assert_eq!(reader.data("dois", "tema").unwrap(), None);
+    assert_ne!(one.app_folder().unwrap(), two.app_folder().unwrap());
 }
 
 #[test]
-fn leitura_continua_durante_uma_gravacao_longa() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir_como(dentro.path(), Autor::tela("um"));
-    let leitor = biblioteca.leitor().unwrap();
-    let origem = texto(fora.path(), "a.txt", "um");
-    let preparado = Biblioteca::preparar(dentro.path(), &origem).unwrap();
-    let (pior, leituras, gravando) = thread::scope(|linhas| {
-        let comeco = Instant::now();
-        let gravacao = linhas.spawn(|| {
-            let muitos = std::iter::repeat_n(&preparado, 20_000);
-            biblioteca.registrar(muitos).unwrap();
+fn reading_goes_on_during_a_long_write() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open_as(inside.path(), Author::screen("um"));
+    let reader = library.reader().unwrap();
+    let source = text(outside.path(), "a.txt", "um");
+    let prepared = Library::prepare(inside.path(), &source).unwrap();
+    let (worst, reads, writing_for) = thread::scope(|scope| {
+        let began = Instant::now();
+        let write = scope.spawn(|| {
+            let many = std::iter::repeat_n(&prepared, 20_000);
+            library.add_prepared(many).unwrap();
         });
-        let (mut pior, mut leituras) = (Duration::ZERO, 0);
-        while !gravacao.is_finished() {
-            let inicio = Instant::now();
-            let vistos = leitor.quantos().unwrap();
-            pior = pior.max(inicio.elapsed());
-            leituras += 1;
-            assert!(vistos == 0 || vistos == 20_000);
+        let (mut worst, mut reads) = (Duration::ZERO, 0);
+        while !write.is_finished() {
+            let start = Instant::now();
+            let seen = reader.total().unwrap();
+            worst = worst.max(start.elapsed());
+            reads += 1;
+            assert!(seen == 0 || seen == 20_000);
         }
-        (pior, leituras, comeco.elapsed())
+        (worst, reads, began.elapsed())
     });
-    assert!(leituras > 20, "só {leituras} leituras em {gravando:?}");
+    assert!(reads > 20, "só {reads} leituras em {writing_for:?}");
     assert!(
-        pior < gravando / 4,
-        "uma leitura esperou {pior:?} de {gravando:?}"
+        worst < writing_for / 4,
+        "uma leitura esperou {worst:?} de {writing_for:?}"
     );
 }
 
 #[test]
-fn simulacao_responde_igual_e_nao_grava_nada() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "a.txt", "um");
-    let mut simulado = abrir_como(dentro.path(), Autor::terminal("um")).com_efeito(Efeito::Simular);
-    assert!(simulado.guardar(&origem).is_ok());
-    assert!(simulado.criar_pasta("Nova", None).is_ok());
-    assert!(simulado.guardar_dado("a", b"b").is_ok());
+fn a_dry_run_replies_the_same_and_writes_nothing() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "a.txt", "um");
+    let mut dry_run = open_as(inside.path(), Author::terminal("um")).with_effect(Effect::DryRun);
+    assert!(dry_run.add(&source).is_ok());
+    assert!(dry_run.create_folder("Nova", None).is_ok());
+    assert!(dry_run.set_data("a", b"b").is_ok());
     assert!(matches!(
-        simulado.criar_pasta(" ", None),
-        Err(Erro::NomeVazio)
+        dry_run.create_folder(" ", None),
+        Err(Error::EmptyName)
     ));
-    let leitor = Leitor::abrir(dentro.path()).unwrap();
-    assert_eq!(leitor.quantos().unwrap(), 0);
-    assert!(leitor.pastas().unwrap().is_empty());
-    assert!(leitor.historico(9).unwrap().is_empty());
-    assert_eq!(leitor.dado("um", "a").unwrap(), None);
-    assert!(common::arquivos(&dentro.path().join("originais")).is_empty());
+    let reader = Reader::open(inside.path()).unwrap();
+    assert_eq!(reader.total().unwrap(), 0);
+    assert!(reader.folders().unwrap().is_empty());
+    assert!(reader.history(9).unwrap().is_empty());
+    assert_eq!(reader.data("um", "a").unwrap(), None);
+    assert!(common::files(&inside.path().join("originais")).is_empty());
 }
 
 #[test]
-fn apps_que_criam_a_biblioteca_ao_mesmo_tempo_entram_todos() {
+fn apps_creating_the_library_at_the_same_time_all_get_in() {
     for _ in 0..150 {
-        let dentro = pasta();
-        let respostas: Vec<_> = thread::scope(|linhas| {
-            let tarefas: Vec<_> = (0..6)
-                .map(|numero| {
-                    let raiz = dentro.path();
-                    linhas.spawn(move || {
-                        thread::sleep(Duration::from_micros(numero * 150));
-                        Biblioteca::abrir_ou_criar(raiz, Autor::tela(format!("app {numero}")))
+        let inside = folder();
+        let replies: Vec<_> = thread::scope(|scope| {
+            let tasks: Vec<_> = (0..6)
+                .map(|number| {
+                    let root = inside.path();
+                    scope.spawn(move || {
+                        thread::sleep(Duration::from_micros(number * 150));
+                        Library::open_or_create(root, Author::screen(format!("app {number}")))
                             .map(drop)
                     })
                 })
                 .collect();
-            tarefas
-                .into_iter()
-                .map(|tarefa| tarefa.join().unwrap())
-                .collect()
+            tasks.into_iter().map(|task| task.join().unwrap()).collect()
         });
-        assert!(respostas.iter().all(Result::is_ok), "{respostas:?}");
+        assert!(replies.iter().all(Result::is_ok), "{replies:?}");
     }
 }

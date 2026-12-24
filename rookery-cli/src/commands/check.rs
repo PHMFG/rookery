@@ -1,5 +1,5 @@
 use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
-use rookery_store::{CopiaDoBanco, Exame, Leitor, Problema, Rigor, dia_escrito, examinar};
+use rookery_store::{CheckDepth, CheckReport, DatabaseBackup, Problem, Reader, check, format_day};
 use serde_json::{Value, json};
 
 use crate::problems::{agrupar, em_json, escrever, um_a_um};
@@ -22,42 +22,42 @@ const COMO_TROCAR: &str = "\nPara trocar a atual por ela: rookery restore <cópi
 
 fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     let rigor = if pedido.tem("quick") {
-        Rigor::Rapido
+        CheckDepth::Quick
     } else {
-        Rigor::Completo
+        CheckDepth::Full
     };
     let pasta = pedido.biblioteca()?;
-    let exame = examinar(&pasta, rigor, &pedido.progresso("Conferindo"))?;
-    let copia = Leitor::abrir(&pasta)
-        .and_then(|leitor| leitor.copia_de_outra_biblioteca())
+    let exame = check(&pasta, rigor, &pedido.progresso("Conferindo"))?;
+    let copia = Reader::open(&pasta)
+        .and_then(|leitor| leitor.backup_from_another_library())
         .unwrap_or_default();
-    let grupos = agrupar(&exame.problemas);
+    let grupos = agrupar(&exame.problems);
     let dados = json!({
-        "healthy": exame.tudo_bem(),
-        "items": exame.itens,
-        "files": exame.originais,
+        "healthy": exame.is_ok(),
+        "items": exame.items,
+        "files": exame.originals,
         "bytes": exame.bytes,
         "summary": em_json(&grupos),
-        "problems": um_a_um(&exame.problemas),
+        "problems": um_a_um(&exame.problems),
         "other_library_copy": copia.as_ref().map_or(Ok(Value::Null), copia_em_json)?,
     });
     let mut aviso = copia.as_ref().map_or(Ok(String::new()), avisar)?;
-    let recomecou = |problema| matches!(problema, &Problema::RecomecouVazia { .. });
-    if copia.is_some() && !exame.problemas.iter().any(recomecou) {
+    let recomecou = |problema| matches!(problema, &Problem::RestartedEmpty { .. });
+    if copia.is_some() && !exame.problems.iter().any(recomecou) {
         aviso.push_str(COMO_TROCAR);
     }
-    if exame.tudo_bem() {
+    if exame.is_ok() {
         return Ok(Resposta::certa(
             dados,
             format!("Tudo bem. {} conferidos.{aviso}", tamanho(&exame)),
         ));
     }
-    let proximo = if exame.problemas.iter().any(Problema::tem_conserto) {
+    let proximo = if exame.problems.iter().any(Problem::is_repairable) {
         "Para ver o que o conserto faria: rookery repair --dry-run"
     } else {
         "O que falta só volta de uma cópia: rookery restore <cópia>"
     };
-    let espere = if exame.problemas.contains(&Problema::BancoDanificado) {
+    let espere = if exame.problems.contains(&Problem::DamagedDatabase) {
         "Se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira de novo.\n"
     } else {
         ""
@@ -65,7 +65,7 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     let texto = format!(
         "{} em {}.\n\n{}\n\n{espere}{proximo}{aviso}",
         contar(
-            exame.problemas.len(),
+            exame.problems.len(),
             "problema encontrado",
             "problemas encontrados"
         ),
@@ -75,27 +75,27 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     Ok(Resposta::certa(dados, texto).com_codigo(Codigo::ProblemasEncontrados))
 }
 
-fn copia_em_json(copia: &CopiaDoBanco) -> Result<Value, Falha> {
+fn copia_em_json(copia: &DatabaseBackup) -> Result<Value, Falha> {
     Ok(json!({
-        "path": copia.caminho,
-        "date": dia_escrito(copia.feita_em)?,
-        "items": copia.itens,
+        "path": copia.path,
+        "date": format_day(copia.created_at)?,
+        "items": copia.items,
     }))
 }
 
-fn avisar(copia: &CopiaDoBanco) -> Result<String, Falha> {
+fn avisar(copia: &DatabaseBackup) -> Result<String, Falha> {
     Ok(format!(
         "\n\nAviso: aqui há uma cópia de outra biblioteca, de {}, com {}:\n  {}",
-        dia_escrito(copia.feita_em)?,
-        contar(copia.itens, "item", "itens"),
-        copia.caminho.display(),
+        format_day(copia.created_at)?,
+        contar(copia.items, "item", "itens"),
+        copia.path.display(),
     ))
 }
 
-fn tamanho(exame: &Exame) -> String {
+fn tamanho(exame: &CheckReport) -> String {
     format!(
         "{} e {}",
-        contar(exame.itens, "item", "itens"),
-        contar(exame.originais, "arquivo", "arquivos")
+        contar(exame.items, "item", "itens"),
+        contar(exame.originals, "arquivo", "arquivos")
     )
 }

@@ -8,108 +8,116 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
-use crate::connection::{Uso, abrir_para_vigiar};
-use crate::{BibliotecaId, Erro};
+use crate::connection::{UseLock, open_for_watching};
+use crate::{Error, LibraryId};
 
-const RONDA: Duration = Duration::from_secs(1);
-const SO_O_DONO: u32 = 0o700;
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const OWNER_ONLY: u32 = 0o700;
 
-pub struct Vigia {
-    conexao: Connection,
-    visto: i64,
-    campainha: UnixDatagram,
-    caminho: PathBuf,
-    _uso: Uso,
+pub struct Watcher {
+    connection: Connection,
+    seen: i64,
+    bell: UnixDatagram,
+    path: PathBuf,
+    _use_lock: UseLock,
 }
 
-impl Vigia {
-    pub(crate) fn abrir(pasta: &Path, biblioteca: BibliotecaId, uso: Uso) -> Result<Self, Erro> {
-        let sala = sala(biblioteca);
+impl Watcher {
+    pub(crate) fn open(
+        folder: &Path,
+        library: LibraryId,
+        use_lock: UseLock,
+    ) -> Result<Self, Error> {
+        let socket_folder = socket_folder(library);
         DirBuilder::new()
             .recursive(true)
-            .mode(SO_O_DONO)
-            .create(&sala)
-            .map_err(Erro::arquivo(&sala))?;
-        let caminho = sala.join(curto(BibliotecaId::novo()));
-        let campainha = UnixDatagram::bind(&caminho).map_err(Erro::arquivo(&caminho))?;
-        let conexao = abrir_para_vigiar(pasta)?;
-        let visto = versao_dos_dados(&conexao)?;
+            .mode(OWNER_ONLY)
+            .create(&socket_folder)
+            .map_err(Error::file(&socket_folder))?;
+        let path = socket_folder.join(short_name(LibraryId::new()));
+        let bell = UnixDatagram::bind(&path).map_err(Error::file(&path))?;
+        let connection = open_for_watching(folder)?;
+        let seen = data_version(&connection)?;
         Ok(Self {
-            conexao,
-            visto,
-            campainha,
-            caminho,
-            _uso: uso,
+            connection,
+            seen,
+            bell,
+            path,
+            _use_lock: use_lock,
         })
     }
 
-    pub fn esperar(&mut self, limite: Duration) -> Result<bool, Erro> {
-        let fim = Instant::now().checked_add(limite);
+    pub fn wait(&mut self, limit: Duration) -> Result<bool, Error> {
+        let end = Instant::now().checked_add(limit);
         loop {
-            let atual = versao_dos_dados(&self.conexao)?;
-            if atual != self.visto {
-                self.visto = atual;
+            let current = data_version(&self.connection)?;
+            if current != self.seen {
+                self.seen = current;
                 return Ok(true);
             }
-            let falta = fim.map_or(RONDA, |fim| fim.saturating_duration_since(Instant::now()));
-            if falta.is_zero() {
+            let missing = end.map_or(POLL_INTERVAL, |end| {
+                end.saturating_duration_since(Instant::now())
+            });
+            if missing.is_zero() {
                 return Ok(false);
             }
-            self.escutar(falta.min(RONDA))?;
+            self.listen(missing.min(POLL_INTERVAL))?;
         }
     }
 
-    fn escutar(&self, tempo: Duration) -> Result<(), Erro> {
-        self.campainha
-            .set_read_timeout(Some(tempo))
-            .map_err(Erro::arquivo(&self.caminho))?;
-        match self.campainha.recv(&mut [0; 1]) {
+    fn listen(&self, time: Duration) -> Result<(), Error> {
+        self.bell
+            .set_read_timeout(Some(time))
+            .map_err(Error::file(&self.path))?;
+        match self.bell.recv(&mut [0; 1]) {
             Ok(_) => Ok(()),
-            Err(causa)
+            Err(cause)
                 if matches!(
-                    causa.kind(),
+                    cause.kind(),
                     ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
                 ) =>
             {
                 Ok(())
             }
-            Err(causa) => Err(Erro::arquivo(&self.caminho)(causa)),
+            Err(cause) => Err(Error::file(&self.path)(cause)),
         }
     }
 }
 
-impl Drop for Vigia {
+impl Drop for Watcher {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.caminho);
+        let _ = fs::remove_file(&self.path);
     }
 }
 
-pub(crate) fn tocar(biblioteca: BibliotecaId) {
-    let (Ok(vizinhos), Ok(socket)) = (fs::read_dir(sala(biblioteca)), UnixDatagram::unbound())
-    else {
+pub(crate) fn ring(library: LibraryId) {
+    let (Ok(neighbors), Ok(socket)) = (
+        fs::read_dir(socket_folder(library)),
+        UnixDatagram::unbound(),
+    ) else {
         return;
     };
     let _ = socket.set_nonblocking(true);
-    for vizinho in vizinhos.filter_map(Result::ok) {
-        let caminho = vizinho.path();
-        if let Err(causa) = socket.send_to(&[1], &caminho)
-            && causa.kind() == ErrorKind::ConnectionRefused
+    for neighbor in neighbors.filter_map(Result::ok) {
+        let path = neighbor.path();
+        if let Err(cause) = socket.send_to(&[1], &path)
+            && cause.kind() == ErrorKind::ConnectionRefused
         {
-            let _ = fs::remove_file(&caminho);
+            let _ = fs::remove_file(&path);
         }
     }
 }
 
-fn sala(biblioteca: BibliotecaId) -> PathBuf {
-    env::temp_dir().join(format!("rookery-{}", curto(biblioteca)))
+fn socket_folder(library: LibraryId) -> PathBuf {
+    env::temp_dir().join(format!("rookery-{}", short_name(library)))
 }
 
-fn curto(id: BibliotecaId) -> String {
+fn short_name(id: LibraryId) -> String {
     let [.., a, b, c, d] = id.bytes();
     format!("{a:02x}{b:02x}{c:02x}{d:02x}")
 }
 
-fn versao_dos_dados(conexao: &Connection) -> Result<i64, Erro> {
-    let versao = conexao.query_row("PRAGMA main.data_version", [], |linha| linha.get(0))?;
-    Ok(versao)
+fn data_version(connection: &Connection) -> Result<i64, Error> {
+    let version = connection.query_row("PRAGMA main.data_version", [], |row| row.get(0))?;
+    Ok(version)
 }

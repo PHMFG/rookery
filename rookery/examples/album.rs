@@ -9,7 +9,7 @@ use gpui::{
     TitlebarOptions, Window, WindowOptions, actions, div, point, px,
 };
 use image::Frame;
-use rookery::store::{Autor, Biblioteca, Consulta, Entrada, Erro, ItemId, Leitor, Nomes, Ordem};
+use rookery::store::{Author, Error, ItemEntry, ItemId, Library, Names, Query, Reader, Sequence};
 use rookery::tokens::{Brand, Color, ColorMode, neutral};
 use rookery::ui::{
     Acervo, Aspecto, Aviso, Avisos, Botao, BotaoDeIcone, Busca, ComTema, Estado, EventoDoMosaico,
@@ -24,35 +24,35 @@ const BOTOES_DA_JANELA: (f32, f32) = (16.0, 15.0);
 actions!(album, [Sair]);
 
 struct Lista {
-    fotos: Vec<Entrada>,
-    nomes: Nomes,
+    fotos: Vec<ItemEntry>,
+    nomes: Names,
     guardadas: usize,
-    leitor: Mutex<Leitor>,
+    leitor: Mutex<Reader>,
 }
 
 impl Lista {
-    fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Erro> {
-        let leitor = Leitor::abrir(pasta)?;
-        let consulta = search::ler(escrito, &leitor.pastas()?)?.com_palavras();
-        let (fotos, nomes) = leitor.procurar_com_nomes(&consulta)?;
+    fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Error> {
+        let leitor = Reader::open(pasta)?;
+        let consulta = search::ler(escrito, &leitor.folders()?)?.com_palavras();
+        let (fotos, nomes) = leitor.find_with_names(&consulta)?;
         Ok(Self {
             fotos,
             nomes,
-            guardadas: leitor.contar(&Consulta::default())?,
+            guardadas: leitor.count(&Query::default())?,
             leitor: Mutex::new(leitor),
         })
     }
 
-    fn ordens(&self, selecao: &Selecao) -> Vec<Ordem> {
+    fn ordens(&self, selecao: &Selecao) -> Vec<Sequence> {
         let escolhidos = selecao.indices();
-        escolhidos.map(|onde| self.fotos[onde].ordem).collect()
+        escolhidos.map(|onde| self.fotos[onde].sequence).collect()
     }
 
-    fn onde_estao(&self, ordens: &[Ordem]) -> Selecao {
-        let ordens: HashSet<&Ordem> = ordens.iter().collect();
+    fn onde_estao(&self, ordens: &[Sequence]) -> Selecao {
+        let ordens: HashSet<&Sequence> = ordens.iter().collect();
         let mut selecao = Selecao::nenhuma();
         for (onde, foto) in self.fotos.iter().enumerate() {
-            if ordens.contains(&foto.ordem) {
+            if ordens.contains(&foto.sequence) {
                 selecao.juntar(onde..onde + 1);
             }
         }
@@ -67,61 +67,58 @@ impl Acervo for Lista {
 
     fn quadro(&self, indice: usize) -> Quadro {
         let entrada = &self.fotos[indice];
-        if entrada.largura == 0 || entrada.altura == 0 {
+        if entrada.width == 0 || entrada.height == 0 {
             return Quadro {
                 largura: 1.0,
                 altura: 1.0,
                 cor: neutral::N300,
             };
         }
-        let [vermelho, verde, azul] = entrada.cor;
+        let [vermelho, verde, azul] = entrada.color;
         Quadro {
-            largura: f32::from(entrada.largura),
-            altura: f32::from(entrada.altura),
+            largura: f32::from(entrada.width),
+            altura: f32::from(entrada.height),
             cor: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
         }
     }
 
     fn miniatura(&self, indice: usize) -> Option<Vec<u8>> {
-        let ordem = self.fotos.get(indice)?.ordem;
-        self.leitor.lock().ok()?.miniatura(ordem).ok()?
+        let ordem = self.fotos.get(indice)?.sequence;
+        self.leitor.lock().ok()?.thumbnail(ordem).ok()?
     }
 
     fn nome(&self, indice: usize) -> String {
-        self.nomes.nome(indice).to_owned()
+        self.nomes.name(indice).to_owned()
     }
 
     fn formato(&self, indice: usize) -> String {
-        self.nomes.formato(indice).to_owned()
+        self.nomes.format(indice).to_owned()
     }
 }
 
-fn identificar(biblioteca: &Biblioteca, ordens: &[Ordem]) -> Result<Vec<ItemId>, Erro> {
-    let leitor = biblioteca.leitor()?;
-    let itens = ordens.iter().map(|ordem| leitor.identificador(*ordem));
+fn identificar(biblioteca: &Library, ordens: &[Sequence]) -> Result<Vec<ItemId>, Error> {
+    let leitor = biblioteca.reader()?;
+    let itens = ordens.iter().map(|ordem| leitor.item_id(*ordem));
     itens.collect()
 }
 
-fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
-    let e_nova = matches!(
-        Leitor::abrir(pasta),
-        Err(Erro::BibliotecaNaoEncontrada { .. })
-    );
-    let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
+fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Error> {
+    let e_nova = matches!(Reader::open(pasta), Err(Error::LibraryNotFound { .. }));
+    let mut biblioteca = Library::open_or_create(pasta, Author::screen("album"))?;
     if !e_nova {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {
         if foto.path().is_file() {
-            biblioteca.guardar(&foto.path())?;
+            biblioteca.add(&foto.path())?;
         }
     }
     Ok(())
 }
 
-fn ampliar(pasta: &Path, ordem: Ordem) -> Option<Arc<RenderImage>> {
-    let leitor = Leitor::abrir(pasta).ok()?;
-    let original = leitor.original(leitor.identificador(ordem).ok()?).ok()?;
+fn ampliar(pasta: &Path, ordem: Sequence) -> Option<Arc<RenderImage>> {
+    let leitor = Reader::open(pasta).ok()?;
+    let original = leitor.original_path(leitor.item_id(ordem).ok()?).ok()?;
     let desenho = preview::open(&original, LADO_DA_PREVIA).ok()?;
     let mut pixels = desenho.image.into_rgba8();
     for [vermelho, _, azul, _] in pixels.as_chunks_mut::<4>().0 {
@@ -134,7 +131,7 @@ struct Tela {
     pasta: Arc<Path>,
     escrito: String,
     lista: Option<Arc<Lista>>,
-    falha: Option<Erro>,
+    falha: Option<Error>,
     foco: FocusHandle,
     busca: Entity<Busca>,
     mosaico: Entity<Mosaico>,
@@ -220,7 +217,7 @@ impl Tela {
         &mut self,
         janela: &mut Window,
         cx: &mut Context<Self>,
-        trabalho: impl FnOnce(&mut Biblioteca) -> Result<(), Erro> + Send + 'static,
+        trabalho: impl FnOnce(&mut Library) -> Result<(), Error> + Send + 'static,
         depois: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let anterior = std::mem::replace(&mut self.gravacao, Task::ready(()));
@@ -228,7 +225,7 @@ impl Tela {
         self.gravacao = cx.spawn_in(janela, async move |tela, cx| {
             anterior.await;
             let gravando = cx.background_spawn(async move {
-                trabalho(&mut Biblioteca::abrir(&*pasta, Autor::tela("album"))?)
+                trabalho(&mut Library::open(&*pasta, Author::screen("album"))?)
             });
             let gravou = gravando.await;
             let _a_janela_fechou = tela.update_in(cx, |tela, janela, cx| {
@@ -246,7 +243,7 @@ impl Tela {
             .update(cx, |avisos, cx| avisos.mostrar(aviso, janela, cx));
     }
 
-    fn escolhidas(&self, cx: &App) -> Vec<Ordem> {
+    fn escolhidas(&self, cx: &App) -> Vec<Sequence> {
         let selecao = self.mosaico.read(cx).selecao();
         self.lista
             .as_ref()
@@ -261,13 +258,18 @@ impl Tela {
             cx,
             move |biblioteca| {
                 let itens = identificar(biblioteca, &mandadas)?;
-                biblioteca.mandar_para_lixeira(&itens)
+                biblioteca.move_to_trash(&itens)
             },
             move |tela, janela, cx| tela.oferecer_volta(fotos, janela, cx),
         );
     }
 
-    fn oferecer_volta(&mut self, fotos: Vec<Ordem>, janela: &mut Window, cx: &mut Context<Self>) {
+    fn oferecer_volta(
+        &mut self,
+        fotos: Vec<Sequence>,
+        janela: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let frase = match fotos.len() {
             1 => "1 foto na lixeira.".to_owned(),
             muitas => format!("{muitas} fotos na lixeira."),
@@ -281,7 +283,7 @@ impl Tela {
                     cx,
                     move |biblioteca| {
                         let itens = identificar(biblioteca, &fotos)?;
-                        biblioteca.trazer_da_lixeira(&itens)
+                        biblioteca.restore_from_trash(&itens)
                     },
                     |_, _, _| {},
                 );
@@ -294,7 +296,7 @@ impl Tela {
         &mut self,
         janela: &mut Window,
         cx: &mut Context<Self>,
-        trabalho: impl FnOnce() -> Result<Lista, Erro> + Send + 'static,
+        trabalho: impl FnOnce() -> Result<Lista, Error> + Send + 'static,
     ) {
         let lendo = cx.background_spawn(async move { trabalho() });
         self.leitura = cx.spawn_in(janela, async move |tela, cx| {
@@ -304,7 +306,7 @@ impl Tela {
         });
     }
 
-    fn mostrar(&mut self, lida: Result<Lista, Erro>, janela: &mut Window, cx: &mut Context<Self>) {
+    fn mostrar(&mut self, lida: Result<Lista, Error>, janela: &mut Window, cx: &mut Context<Self>) {
         match lida {
             Ok(lista) => {
                 let lista = Arc::new(lista);
@@ -328,7 +330,11 @@ impl Tela {
         let Some(foto) = self.mosaico.read(cx).foto(indice) else {
             return;
         };
-        let Some(ordem) = self.lista.as_ref().map(|lista| lista.fotos[indice].ordem) else {
+        let Some(ordem) = self
+            .lista
+            .as_ref()
+            .map(|lista| lista.fotos[indice].sequence)
+        else {
             return;
         };
         self.previa
@@ -347,7 +353,7 @@ impl Tela {
 
     fn conteudo(&self) -> AnyElement {
         if let Some(erro) = &self.falha {
-            return Vazio::novo(Icone::Aviso, erro.o_que_houve(), erro.proximo_passo())
+            return Vazio::novo(Icone::Aviso, erro.what_happened(), erro.next_step())
                 .into_any_element();
         }
         match &self.lista {

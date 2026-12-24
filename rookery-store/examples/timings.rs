@@ -1,113 +1,107 @@
 use std::time::{Duration, Instant};
 
 use rookery_store::{
-    Autor, Avaliacao, Biblioteca, Consulta, Erro, ItemId, Ordenacao, Quais, Regra, Rigor, Tipo,
-    examinar,
+    Author, CheckDepth, Error, FileKind, ItemId, Library, Query, Rating, Rule, SortOrder,
+    ThumbnailScope, check,
 };
 
-const RODADAS: u32 = 15;
+const ROUNDS: u32 = 15;
 
-fn main() -> Result<(), Erro> {
-    let pasta = std::env::args().nth(1).unwrap_or_default();
-    let inicio = Instant::now();
-    let mut biblioteca = Biblioteca::abrir(&pasta, Autor::terminal("tempos"))?;
-    escrever("abrir", inicio.elapsed());
-    let leitor = biblioteca.leitor()?;
-    println!("{} itens", leitor.quantos()?);
-    let itens = leitor.identificadores(&Consulta::default())?;
-    let preparar = Instant::now();
-    if leitor.etiquetas()?.is_empty() {
-        let feitas = biblioteca.refazer_miniaturas(Quais::Todas, &|_, _| {})?;
-        escrever(&format!("refazer {feitas} miniaturas"), preparar.elapsed());
-        for (numero, parte) in itens.chunks(itens.len() / 20 + 1).enumerate() {
-            let inicio = Instant::now();
-            biblioteca.etiquetar(parte, &[&format!("etiqueta {numero}"), "todas"])?;
-            escrever(
-                &format!("etiquetar {} itens", parte.len()),
-                inicio.elapsed(),
-            );
+fn main() -> Result<(), Error> {
+    let folder = std::env::args().nth(1).unwrap_or_default();
+    let start = Instant::now();
+    let mut library = Library::open(&folder, Author::terminal("tempos"))?;
+    write("abrir", start.elapsed());
+    let reader = library.reader()?;
+    println!("{} itens", reader.total()?);
+    let items = reader.item_ids(&Query::default())?;
+    let prepare = Instant::now();
+    if reader.tags()?.is_empty() {
+        let done_count = library.rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})?;
+        write(
+            &format!("refazer {done_count} miniaturas"),
+            prepare.elapsed(),
+        );
+        for (number, part) in items.chunks(items.len() / 20 + 1).enumerate() {
+            let start = Instant::now();
+            library.add_tags(part, &[&format!("etiqueta {number}"), "todas"])?;
+            write(&format!("etiquetar {} itens", part.len()), start.elapsed());
         }
     }
-    let nota = Avaliacao::nova(4).unwrap_or(Avaliacao::MAIOR);
-    biblioteca.avaliar(&itens[..itens.len() / 10], nota)?;
-    let desfazer = Instant::now();
-    biblioteca.desfazer()?;
-    escrever("desfazer 10 mil avaliações", desfazer.elapsed());
-    biblioteca.refazer()?;
-    medir_nomes_novos(&mut biblioteca, &itens[..itens.len() / 10])?;
-    let leitor = biblioteca.leitor()?;
-    let casos = [
+    let note = Rating::new(4).unwrap_or(Rating::MAX);
+    library.set_rating(&items[..items.len() / 10], note)?;
+    let undo = Instant::now();
+    library.undo()?;
+    write("desfazer 10 mil avaliações", undo.elapsed());
+    library.redo()?;
+    measure_new_names(&mut library, &items[..items.len() / 10])?;
+    let reader = library.reader()?;
+    let cases = [
         ("tudo", vec![]),
-        ("texto: 04", vec![Regra::Texto("04".into())]),
-        ("texto: 042", vec![Regra::Texto("042".into())]),
-        ("texto: etiqueta", vec![Regra::Texto("etiqueta".into())]),
-        ("texto: jpg 12", vec![Regra::Texto("jpg 12".into())]),
-        ("etiqueta", vec![Regra::Etiqueta("etiqueta 3".into())]),
-        ("cor", vec![Regra::PertoDaCor([30, 60, 220])]),
+        ("texto: 04", vec![Rule::Text("04".into())]),
+        ("texto: 042", vec![Rule::Text("042".into())]),
+        ("texto: etiqueta", vec![Rule::Text("etiqueta".into())]),
+        ("texto: jpg 12", vec![Rule::Text("jpg 12".into())]),
+        ("etiqueta", vec![Rule::Tag("etiqueta 3".into())]),
+        ("cor", vec![Rule::NearColor([30, 60, 220])]),
         (
             "tipo, cor, avaliação e texto",
             vec![
-                Regra::Tipo(Tipo::Imagem),
-                Regra::PertoDaCor([30, 60, 220]),
-                Regra::AvaliacaoMinima(Avaliacao::MAIOR),
-                Regra::Texto("jpg".into()),
+                Rule::FileKind(FileKind::Image),
+                Rule::NearColor([30, 60, 220]),
+                Rule::MinRating(Rating::MAX),
+                Rule::Text("jpg".into()),
             ],
         ),
     ];
-    for (nome, regras) in casos {
-        for ordenacao in [Ordenacao::MaisNovos, Ordenacao::Nome] {
-            let consulta = Consulta {
-                regras: regras.clone(),
-                ordenacao,
-                ..Consulta::default()
+    for (name, rules) in cases {
+        for sort in [SortOrder::Newest, SortOrder::Name] {
+            let query = Query {
+                rules: rules.clone(),
+                sort,
+                ..Query::default()
             };
-            let mut tempos = Vec::new();
-            let mut achados = 0;
-            for _ in 0..RODADAS {
-                let inicio = Instant::now();
-                achados = leitor.procurar(&consulta)?.len();
-                tempos.push(inicio.elapsed());
+            let mut timings = Vec::new();
+            let mut matches = 0;
+            for _ in 0..ROUNDS {
+                let start = Instant::now();
+                matches = reader.find(&query)?.len();
+                timings.push(start.elapsed());
             }
-            tempos.sort();
-            escrever(
-                &format!("{nome} ({ordenacao:?}, {achados})"),
-                tempos[tempos.len() / 2],
+            timings.sort();
+            write(
+                &format!("{name} ({sort:?}, {matches})"),
+                timings[timings.len() / 2],
             );
         }
     }
-    drop((leitor, biblioteca));
-    for rigor in [Rigor::Rapido, Rigor::Completo] {
-        let inicio = Instant::now();
-        let exame = examinar(pasta.as_ref(), rigor, &|_, _| {})?;
-        escrever(
-            &format!("conferir {rigor:?}, {} problemas", exame.problemas.len()),
-            inicio.elapsed(),
+    drop((reader, library));
+    for depth in [CheckDepth::Quick, CheckDepth::Full] {
+        let start = Instant::now();
+        let report = check(folder.as_ref(), depth, &|_, _| {})?;
+        write(
+            &format!("conferir {depth:?}, {} problemas", report.problems.len()),
+            start.elapsed(),
         );
     }
     Ok(())
 }
 
-fn medir_nomes_novos(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Result<(), Erro> {
-    let nomes: Vec<_> = itens
+fn measure_new_names(library: &mut Library, items: &[ItemId]) -> Result<(), Error> {
+    let names: Vec<_> = items
         .iter()
         .zip(1..)
-        .map(|(item, numero)| (*item, format!("Viagem {numero:05}.jpg")))
+        .map(|(item, number)| (*item, format!("Viagem {number:05}.jpg")))
         .collect();
-    let renomear = Instant::now();
-    biblioteca.renomear_varios(&nomes)?;
-    escrever(
-        &format!("renomear {} itens", nomes.len()),
-        renomear.elapsed(),
-    );
-    let desfazer = Instant::now();
-    biblioteca.desfazer()?;
-    escrever(
-        &format!("desfazer {} nomes", nomes.len()),
-        desfazer.elapsed(),
-    );
+    let rename = Instant::now();
+    library.rename_many(&names)?;
+    write(&format!("renomear {} itens", names.len()), rename.elapsed());
+    let undo = Instant::now();
+    library.undo()?;
+    write(&format!("desfazer {} nomes", names.len()), undo.elapsed());
     Ok(())
 }
 
-fn escrever(nome: &str, tempo: Duration) {
-    println!("{:>9.1} ms  {nome}", tempo.as_secs_f64() * 1000.0);
+fn write(name: &str, time: Duration) {
+    println!("{:>9.1} ms  {name}", time.as_secs_f64() * 1000.0);
 }

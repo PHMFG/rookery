@@ -1,414 +1,416 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::history::Registro;
-use crate::library::registrar_conteudo;
-use crate::reader::Acao;
-use crate::text_folding::{arrumar, simplificar};
-use crate::{
-    Biblioteca, Consulta, ConsultaId, Erro, EtiquetaId, Gesto, ItemId, PastaId, Preparado,
-};
+use crate::history::Record;
+use crate::library::register_content;
+use crate::reader::ChangeKind;
+use crate::text_folding::{fold_text, tidy};
+use crate::{Error, FolderId, ItemId, Library, OperationKind, PreparedFile, Query, QueryId, TagId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
-pub struct Avaliacao(u8);
+pub struct Rating(u8);
 
-impl TryFrom<u8> for Avaliacao {
+impl TryFrom<u8> for Rating {
     type Error = &'static str;
 
-    fn try_from(estrelas: u8) -> Result<Self, Self::Error> {
-        Self::nova(estrelas).ok_or("a avaliação vai de 0 a 5")
+    fn try_from(stars: u8) -> Result<Self, Self::Error> {
+        Self::new(stars).ok_or("a avaliação vai de 0 a 5")
     }
 }
 
-impl From<Avaliacao> for u8 {
-    fn from(avaliacao: Avaliacao) -> Self {
-        avaliacao.0
+impl From<Rating> for u8 {
+    fn from(rating: Rating) -> Self {
+        rating.0
     }
 }
 
-impl Avaliacao {
-    pub const NENHUMA: Self = Self(0);
-    pub const MAIOR: Self = Self(5);
+impl Rating {
+    pub const NONE: Self = Self(0);
+    pub const MAX: Self = Self(5);
 
-    pub const fn nova(estrelas: u8) -> Option<Self> {
-        if estrelas <= Self::MAIOR.0 {
-            Some(Self(estrelas))
+    pub const fn new(stars: u8) -> Option<Self> {
+        if stars <= Self::MAX.0 {
+            Some(Self(stars))
         } else {
             None
         }
     }
 
-    pub const fn estrelas(self) -> u8 {
+    pub const fn stars(self) -> u8 {
         self.0
     }
 
-    pub(crate) const fn guardada(estrelas: u8) -> Self {
-        match Self::nova(estrelas) {
-            Some(avaliacao) => avaliacao,
-            None => Self::MAIOR,
+    pub(crate) const fn added(stars: u8) -> Self {
+        match Self::new(stars) {
+            Some(rating) => rating,
+            None => Self::MAX,
         }
     }
 }
 
-impl Biblioteca {
-    pub fn renomear(&mut self, item: ItemId, nome: &str) -> Result<(), Erro> {
-        self.renomear_varios(&[(item, nome)])
+impl Library {
+    pub fn rename(&mut self, item: ItemId, name: &str) -> Result<(), Error> {
+        self.rename_many(&[(item, name)])
     }
 
-    pub fn renomear_varios(&mut self, nomes: &[(ItemId, impl AsRef<str>)]) -> Result<(), Erro> {
-        let nomes = nomes
+    pub fn rename_many(&mut self, names: &[(ItemId, impl AsRef<str>)]) -> Result<(), Error> {
+        let names = names
             .iter()
-            .map(|(item, nome)| Ok((*item, nome_escrito(nome.as_ref())?)))
-            .collect::<Result<Vec<_>, Erro>>()?;
-        self.operar(Gesto::Renomear, |registro| {
-            nomes.iter().try_for_each(|(item, nome)| {
-                mudar_item(
-                    registro,
+            .map(|(item, name)| Ok((*item, clean_name(name.as_ref())?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        self.run_operation(OperationKind::Rename, |record| {
+            names.iter().try_for_each(|(item, name)| {
+                change_item(
+                    record,
                     *item,
                     "UPDATE item SET nome = ?2 WHERE id = ?1",
-                    nome,
+                    name,
                 )
             })
         })
     }
 
-    pub fn anotar(&mut self, item: ItemId, nota: &str) -> Result<(), Erro> {
-        self.operar(Gesto::Anotar, |registro| {
-            mudar_item(
-                registro,
+    pub fn set_note(&mut self, item: ItemId, note: &str) -> Result<(), Error> {
+        self.run_operation(OperationKind::SetNote, |record| {
+            change_item(
+                record,
                 item,
                 "UPDATE item SET nota = ?2 WHERE id = ?1",
-                nota,
+                note,
             )
         })
     }
 
-    pub fn avaliar(&mut self, itens: &[ItemId], avaliacao: Avaliacao) -> Result<(), Erro> {
-        self.operar(Gesto::Avaliar, |registro| {
-            let mut troca = registro
-                .transacao
+    pub fn set_rating(&mut self, items: &[ItemId], rating: Rating) -> Result<(), Error> {
+        self.run_operation(OperationKind::SetRating, |record| {
+            let mut swap = record
+                .transaction
                 .prepare_cached("UPDATE item SET avaliacao = ?2 WHERE id = ?1")?;
-            for item in itens {
-                exigir(troca.execute(params![item, avaliacao.estrelas()])?)?;
-                registro.anotar(*item, Acao::Mudou)?;
+            for item in items {
+                require(swap.execute(params![item, rating.stars()])?)?;
+                record.log_change(*item, ChangeKind::Changed)?;
             }
             Ok(())
         })
     }
 
-    pub fn dizer_de_onde_veio(&mut self, item: ItemId, endereco: &str) -> Result<(), Erro> {
-        self.operar(Gesto::Anotar, |registro| {
-            mudar_item(
-                registro,
+    pub fn set_source_url(&mut self, item: ItemId, source_url: &str) -> Result<(), Error> {
+        self.run_operation(OperationKind::SetNote, |record| {
+            change_item(
+                record,
                 item,
                 "UPDATE item SET endereco = ?2 WHERE id = ?1",
-                endereco,
+                source_url,
             )
         })
     }
 
-    pub fn trocar_conteudo(&mut self, item: ItemId, novo: &Preparado) -> Result<(), Erro> {
-        let pasta = self.pasta.clone();
-        self.gravar_miniaturas(&[novo])?;
-        self.operar(Gesto::TrocarConteudo, |registro| {
-            registrar_conteudo(registro, &pasta, novo)?;
-            exigir_item(registro, item)?;
-            registro.transacao.execute(
+    pub fn replace_content(&mut self, item: ItemId, new: &PreparedFile) -> Result<(), Error> {
+        let folder = self.folder.clone();
+        self.write_thumbnails(&[new])?;
+        self.run_operation(OperationKind::ReplaceContent, |record| {
+            register_content(record, &folder, new)?;
+            require_item(record, item)?;
+            record.transaction.execute(
                 "INSERT OR IGNORE INTO item_versao (item, impressao, trocada_em)
                  SELECT ordem, impressao, ?2 FROM item WHERE id = ?1",
-                params![item, registro.agora],
+                params![item, record.now],
             )?;
-            registro.transacao.execute(
+            record.transaction.execute(
                 "UPDATE item SET impressao = ?2 WHERE id = ?1",
-                params![item, novo.impressao],
+                params![item, new.fingerprint],
             )?;
-            registro.anotar(item, Acao::Trocou)
+            record.log_change(item, ChangeKind::Replaced)
         })
     }
 
-    pub fn etiquetar(&mut self, itens: &[ItemId], etiquetas: &[&str]) -> Result<(), Erro> {
-        self.operar(Gesto::Etiquetar, |registro| {
-            let etiquetas = etiquetas
+    pub fn add_tags(&mut self, items: &[ItemId], tags: &[&str]) -> Result<(), Error> {
+        self.run_operation(OperationKind::AddTags, |record| {
+            let tags = tags
                 .iter()
-                .map(|nome| garantir_etiqueta(registro, nome))
+                .map(|name| ensure_tag(record, name))
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut ligar = registro.transacao.prepare_cached(
+            let mut join_conditions = record.transaction.prepare_cached(
                 "INSERT OR IGNORE INTO item_etiqueta (item, etiqueta)
                  SELECT ordem, ?2 FROM item WHERE id = ?1",
             )?;
-            for item in itens {
-                exigir_item(registro, *item)?;
-                for etiqueta in &etiquetas {
-                    ligar.execute(params![item, etiqueta])?;
+            for item in items {
+                require_item(record, *item)?;
+                for tag in &tags {
+                    join_conditions.execute(params![item, tag])?;
                 }
-                registro.refazer_texto(*item)?;
-                registro.anotar(*item, Acao::Mudou)?;
+                record.rebuild_search_text(*item)?;
+                record.log_change(*item, ChangeKind::Changed)?;
             }
             Ok(())
         })
     }
 
-    pub fn tirar_etiqueta(&mut self, itens: &[ItemId], etiqueta: &str) -> Result<(), Erro> {
-        let chave = simplificar_etiqueta(etiqueta);
-        self.operar(Gesto::TirarEtiqueta, |registro| {
-            let mut soltar = registro.transacao.prepare_cached(
+    pub fn remove_tag(&mut self, items: &[ItemId], tag: &str) -> Result<(), Error> {
+        let key = tag_key(tag);
+        self.run_operation(OperationKind::RemoveTag, |record| {
+            let mut detach = record.transaction.prepare_cached(
                 "DELETE FROM item_etiqueta
                  WHERE item = (SELECT ordem FROM item WHERE id = ?1)
                    AND etiqueta = (SELECT id FROM etiqueta WHERE chave = ?2)",
             )?;
-            for item in itens {
-                exigir_item(registro, *item)?;
-                soltar.execute(params![item, chave])?;
-                registro.refazer_texto(*item)?;
-                registro.anotar(*item, Acao::Mudou)?;
+            for item in items {
+                require_item(record, *item)?;
+                detach.execute(params![item, key])?;
+                record.rebuild_search_text(*item)?;
+                record.log_change(*item, ChangeKind::Changed)?;
             }
-            apagar_etiquetas_soltas(registro.transacao)
+            delete_unused_tags(record.transaction)
         })
     }
 
-    pub fn renomear_etiqueta(&mut self, antiga: &str, nova: &str) -> Result<(), Erro> {
-        let (antiga, nome) = (simplificar_etiqueta(antiga), nome_escrito(nova)?);
-        let chave = simplificar_etiqueta(&nome);
-        self.operar(Gesto::RenomearEtiqueta, |registro| {
-            if !existe_etiqueta(registro, &antiga)? {
-                return Err(Erro::EtiquetaInexistente);
+    pub fn rename_tag(&mut self, old: &str, new: &str) -> Result<(), Error> {
+        let (old, name) = (tag_key(old), clean_name(new)?);
+        let key = tag_key(&name);
+        self.run_operation(OperationKind::RenameTag, |record| {
+            if !tag_exists(record, &old)? {
+                return Err(Error::TagNotFound);
             }
-            let itens = itens_com_etiqueta(registro, &antiga)?;
-            if antiga == chave || !existe_etiqueta(registro, &chave)? {
-                registro.transacao.execute(
+            let items = items_with_tag(record, &old)?;
+            if old == key || !tag_exists(record, &key)? {
+                record.transaction.execute(
                     "UPDATE etiqueta SET chave = ?2, nome = ?3 WHERE chave = ?1",
-                    params![antiga, chave, nome],
+                    params![old, key, name],
                 )?;
             } else {
-                registro.transacao.execute(
+                record.transaction.execute(
                     "INSERT OR IGNORE INTO item_etiqueta (item, etiqueta)
                      SELECT item, (SELECT id FROM etiqueta WHERE chave = ?2) FROM item_etiqueta
                      WHERE etiqueta = (SELECT id FROM etiqueta WHERE chave = ?1)",
-                    params![antiga, chave],
+                    params![old, key],
                 )?;
-                registro.transacao.execute(
+                record.transaction.execute(
                     "DELETE FROM item_etiqueta
                      WHERE etiqueta = (SELECT id FROM etiqueta WHERE chave = ?1)",
-                    [&antiga],
+                    [&old],
                 )?;
-                apagar_etiquetas_soltas(registro.transacao)?;
+                delete_unused_tags(record.transaction)?;
             }
-            for item in itens {
-                registro.refazer_texto(item)?;
-                registro.anotar(item, Acao::Mudou)?;
+            for item in items {
+                record.rebuild_search_text(item)?;
+                record.log_change(item, ChangeKind::Changed)?;
             }
             Ok(())
         })
     }
 
-    pub fn criar_pasta(&mut self, nome: &str, mae: Option<PastaId>) -> Result<PastaId, Erro> {
-        let nome = nome_escrito(nome)?;
-        self.operar(Gesto::CriarPasta, |registro| {
-            if let Some(mae) = mae {
-                exigir_pasta(registro, mae)?;
+    pub fn create_folder(
+        &mut self,
+        name: &str,
+        parent: Option<FolderId>,
+    ) -> Result<FolderId, Error> {
+        let name = clean_name(name)?;
+        self.run_operation(OperationKind::CreateFolder, |record| {
+            if let Some(parent) = parent {
+                require_folder(record, parent)?;
             }
-            let pasta = PastaId::novo();
-            registro.transacao.execute(
+            let folder = FolderId::new();
+            record.transaction.execute(
                 "INSERT INTO pasta (id, mae, nome, criada_em) VALUES (?1, ?2, ?3, ?4)",
-                params![pasta, mae, nome, registro.agora],
+                params![folder, parent, name, record.now],
             )?;
-            registro.anotar_organizacao()?;
-            Ok(pasta)
+            record.log_organized()?;
+            Ok(folder)
         })
     }
 
-    pub fn renomear_pasta(&mut self, pasta: PastaId, nome: &str) -> Result<(), Erro> {
-        let nome = nome_escrito(nome)?;
-        self.operar(Gesto::MudarPasta, |registro| {
-            exigir_pasta(registro, pasta)?;
-            registro.transacao.execute(
+    pub fn rename_folder(&mut self, folder: FolderId, name: &str) -> Result<(), Error> {
+        let name = clean_name(name)?;
+        self.run_operation(OperationKind::EditFolder, |record| {
+            require_folder(record, folder)?;
+            record.transaction.execute(
                 "UPDATE pasta SET nome = ?2 WHERE id = ?1",
-                params![pasta, nome],
+                params![folder, name],
             )?;
-            registro.anotar_organizacao()
+            record.log_organized()
         })
     }
 
-    pub fn mover_pasta(&mut self, pasta: PastaId, mae: Option<PastaId>) -> Result<(), Erro> {
-        self.operar(Gesto::MudarPasta, |registro| {
-            exigir_pasta(registro, pasta)?;
-            if let Some(mae) = mae {
-                exigir_pasta(registro, mae)?;
-                if fica_dentro(registro, mae, pasta)? {
-                    return Err(Erro::PastaDentroDela);
+    pub fn move_folder(&mut self, folder: FolderId, parent: Option<FolderId>) -> Result<(), Error> {
+        self.run_operation(OperationKind::EditFolder, |record| {
+            require_folder(record, folder)?;
+            if let Some(parent) = parent {
+                require_folder(record, parent)?;
+                if is_inside(record, parent, folder)? {
+                    return Err(Error::FolderInsideItself);
                 }
             }
-            registro.transacao.execute(
+            record.transaction.execute(
                 "UPDATE pasta SET mae = ?2 WHERE id = ?1",
-                params![pasta, mae],
+                params![folder, parent],
             )?;
-            registro.anotar_organizacao()
+            record.log_organized()
         })
     }
 
-    pub fn apagar_pasta(&mut self, pasta: PastaId) -> Result<(), Erro> {
-        self.operar(Gesto::ApagarPasta, |registro| {
-            exigir_pasta(registro, pasta)?;
-            registro.transacao.execute(
+    pub fn delete_folder(&mut self, folder: FolderId) -> Result<(), Error> {
+        self.run_operation(OperationKind::DeleteFolder, |record| {
+            require_folder(record, folder)?;
+            record.transaction.execute(
                 "WITH RECURSIVE dentro (id) AS (
                      VALUES (?1)
                      UNION SELECT pasta.id FROM pasta JOIN dentro ON pasta.mae = dentro.id
                  )
                  UPDATE pasta SET lixeira_em = ?2
                  WHERE id IN (SELECT id FROM dentro) AND lixeira_em IS NULL",
-                params![pasta, registro.agora],
+                params![folder, record.now],
             )?;
-            registro.anotar_organizacao()
+            record.log_organized()
         })
     }
 
-    pub fn trazer_pasta(&mut self, pasta: PastaId) -> Result<(), Erro> {
-        self.operar(Gesto::TrazerPasta, |registro| {
-            let quando: Option<i64> = registro
-                .transacao
+    pub fn restore_folder(&mut self, folder: FolderId) -> Result<(), Error> {
+        self.run_operation(OperationKind::RestoreFolder, |record| {
+            let when: Option<i64> = record
+                .transaction
                 .query_row(
                     "SELECT lixeira_em FROM pasta WHERE id = ?1 AND lixeira_em IS NOT NULL",
-                    [pasta],
-                    |linha| linha.get(0),
+                    [folder],
+                    |row| row.get(0),
                 )
                 .optional()?;
-            let quando = quando.ok_or(Erro::PastaInexistente)?;
-            registro.transacao.execute(
+            let when = when.ok_or(Error::FolderNotFound)?;
+            record.transaction.execute(
                 "WITH RECURSIVE dentro (id) AS (
                      VALUES (?1)
                      UNION SELECT pasta.id FROM pasta JOIN dentro ON pasta.mae = dentro.id
                  )
                  UPDATE pasta SET lixeira_em = NULL
                  WHERE id IN (SELECT id FROM dentro) AND lixeira_em = ?2",
-                params![pasta, quando],
+                params![folder, when],
             )?;
-            registro.transacao.execute(
+            record.transaction.execute(
                 "UPDATE pasta SET mae = NULL
                  WHERE id = ?1 AND mae IN (SELECT id FROM pasta WHERE lixeira_em IS NOT NULL)",
-                [pasta],
+                [folder],
             )?;
-            registro.anotar_organizacao()
+            record.log_organized()
         })
     }
 
-    pub fn por_na_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro> {
-        self.operar(Gesto::PorNaPasta, |registro| {
-            exigir_pasta(registro, pasta)?;
-            organizar(
-                registro,
-                itens,
-                pasta,
+    pub fn add_to_folder(&mut self, items: &[ItemId], folder: FolderId) -> Result<(), Error> {
+        self.run_operation(OperationKind::AddToFolder, |record| {
+            require_folder(record, folder)?;
+            organize_items(
+                record,
+                items,
+                folder,
                 "INSERT OR IGNORE INTO item_pasta (item, pasta)
                  SELECT ordem, ?2 FROM item WHERE id = ?1",
             )
         })
     }
 
-    pub fn tirar_da_pasta(&mut self, itens: &[ItemId], pasta: PastaId) -> Result<(), Erro> {
-        self.operar(Gesto::TirarDaPasta, |registro| {
-            organizar(
-                registro,
-                itens,
-                pasta,
+    pub fn remove_from_folder(&mut self, items: &[ItemId], folder: FolderId) -> Result<(), Error> {
+        self.run_operation(OperationKind::RemoveFromFolder, |record| {
+            organize_items(
+                record,
+                items,
+                folder,
                 "DELETE FROM item_pasta
                  WHERE item = (SELECT ordem FROM item WHERE id = ?1) AND pasta = ?2",
             )
         })
     }
 
-    pub fn salvar_consulta(&mut self, nome: &str, consulta: &Consulta) -> Result<ConsultaId, Erro> {
-        let nome = nome_escrito(nome)?;
-        let escrita = serde_json::to_string(consulta).map_err(Erro::ConsultaIlegivel)?;
-        serde_json::from_str::<Consulta>(&escrita).map_err(Erro::ConsultaIlegivel)?;
-        self.operar(Gesto::SalvarConsulta, |registro| {
-            let id = ConsultaId::novo();
-            registro.transacao.execute(
+    pub fn save_query(&mut self, name: &str, query: &Query) -> Result<QueryId, Error> {
+        let name = clean_name(name)?;
+        let json = serde_json::to_string(query).map_err(Error::UnreadableQuery)?;
+        serde_json::from_str::<Query>(&json).map_err(Error::UnreadableQuery)?;
+        self.run_operation(OperationKind::SaveQuery, |record| {
+            let id = QueryId::new();
+            record.transaction.execute(
                 "INSERT INTO consulta_salva (id, nome, consulta) VALUES (?1, ?2, ?3)",
-                params![id, nome, escrita],
+                params![id, name, json],
             )?;
-            registro.anotar_organizacao()?;
+            record.log_organized()?;
             Ok(id)
         })
     }
 
-    pub fn apagar_consulta(&mut self, consulta: ConsultaId) -> Result<(), Erro> {
-        self.operar(Gesto::ApagarConsulta, |registro| {
-            exigir(registro.transacao.execute(
+    pub fn delete_query(&mut self, query: QueryId) -> Result<(), Error> {
+        self.run_operation(OperationKind::DeleteQuery, |record| {
+            require(record.transaction.execute(
                 "UPDATE consulta_salva SET lixeira_em = ?2 WHERE id = ?1 AND lixeira_em IS NULL",
-                params![consulta, registro.agora],
+                params![query, record.now],
             )?)?;
-            registro.anotar_organizacao()
+            record.log_organized()
         })
     }
 }
 
-pub(crate) fn exigir(linhas: usize) -> Result<(), Erro> {
-    if linhas == 0 {
-        Err(Erro::ItemInexistente)
+pub(crate) fn require(rows: usize) -> Result<(), Error> {
+    if rows == 0 {
+        Err(Error::ItemNotFound)
     } else {
         Ok(())
     }
 }
 
-pub(crate) fn simplificar_etiqueta(nome: &str) -> String {
-    arrumar(nome).to_lowercase()
+pub(crate) fn tag_key(name: &str) -> String {
+    tidy(name).to_lowercase()
 }
 
-fn nome_escrito(nome: &str) -> Result<String, Erro> {
-    let nome = arrumar(nome);
-    if simplificar(&nome).is_empty() {
-        Err(Erro::NomeVazio)
+fn clean_name(name: &str) -> Result<String, Error> {
+    let name = tidy(name);
+    if fold_text(&name).is_empty() {
+        Err(Error::EmptyName)
     } else {
-        Ok(nome)
+        Ok(name)
     }
 }
 
-fn mudar_item(registro: &Registro<'_>, item: ItemId, sql: &str, valor: &str) -> Result<(), Erro> {
-    let mut mudar = registro.transacao.prepare_cached(sql)?;
-    exigir(mudar.execute(params![item, valor])?)?;
-    registro.refazer_texto(item)?;
-    registro.anotar(item, Acao::Mudou)
+fn change_item(record: &Record<'_>, item: ItemId, sql: &str, value: &str) -> Result<(), Error> {
+    let mut change = record.transaction.prepare_cached(sql)?;
+    require(change.execute(params![item, value])?)?;
+    record.rebuild_search_text(item)?;
+    record.log_change(item, ChangeKind::Changed)
 }
 
-fn organizar(
-    registro: &Registro<'_>,
-    itens: &[ItemId],
-    pasta: PastaId,
+fn organize_items(
+    record: &Record<'_>,
+    items: &[ItemId],
+    folder: FolderId,
     sql: &str,
-) -> Result<(), Erro> {
-    let mut mover = registro.transacao.prepare_cached(sql)?;
-    for item in itens {
-        exigir_item(registro, *item)?;
-        mover.execute(params![item, pasta])?;
-        registro.anotar(*item, Acao::Mudou)?;
+) -> Result<(), Error> {
+    let mut relocate = record.transaction.prepare_cached(sql)?;
+    for item in items {
+        require_item(record, *item)?;
+        relocate.execute(params![item, folder])?;
+        record.log_change(*item, ChangeKind::Changed)?;
     }
     Ok(())
 }
 
-fn exigir_item(registro: &Registro<'_>, item: ItemId) -> Result<(), Erro> {
-    let existe = registro
-        .transacao
+fn require_item(record: &Record<'_>, item: ItemId) -> Result<(), Error> {
+    let exists = record
+        .transaction
         .prepare_cached("SELECT 1 FROM item WHERE id = ?1")?
         .exists([item])?;
-    exigir(usize::from(existe))
+    require(usize::from(exists))
 }
 
-fn exigir_pasta(registro: &Registro<'_>, pasta: PastaId) -> Result<(), Erro> {
-    let existe = registro
-        .transacao
+fn require_folder(record: &Record<'_>, folder: FolderId) -> Result<(), Error> {
+    let exists = record
+        .transaction
         .prepare_cached("SELECT 1 FROM pasta WHERE id = ?1 AND lixeira_em IS NULL")?
-        .exists([pasta])?;
-    if existe {
+        .exists([folder])?;
+    if exists {
         Ok(())
     } else {
-        Err(Erro::PastaInexistente)
+        Err(Error::FolderNotFound)
     }
 }
 
-fn fica_dentro(registro: &Registro<'_>, pasta: PastaId, de: PastaId) -> Result<bool, Erro> {
-    let dentro = registro
-        .transacao
+fn is_inside(record: &Record<'_>, folder: FolderId, from: FolderId) -> Result<bool, Error> {
+    let inside = record
+        .transaction
         .prepare_cached(
             "WITH RECURSIVE acima (id) AS (
                  VALUES (?1)
@@ -417,48 +419,49 @@ fn fica_dentro(registro: &Registro<'_>, pasta: PastaId, de: PastaId) -> Result<b
              )
              SELECT 1 FROM acima WHERE id = ?2",
         )?
-        .exists(params![pasta, de])?;
-    Ok(dentro)
+        .exists(params![folder, from])?;
+    Ok(inside)
 }
 
-fn garantir_etiqueta(registro: &Registro<'_>, nome: &str) -> Result<EtiquetaId, Erro> {
-    let nome = nome_escrito(nome)?;
-    let chave = simplificar_etiqueta(&nome);
-    registro.transacao.execute(
+fn ensure_tag(record: &Record<'_>, name: &str) -> Result<TagId, Error> {
+    let name = clean_name(name)?;
+    let key = tag_key(&name);
+    record.transaction.execute(
         "INSERT INTO etiqueta (id, chave, nome) VALUES (?1, ?2, ?3) ON CONFLICT (chave) DO NOTHING",
-        params![EtiquetaId::novo(), chave, nome],
+        params![TagId::new(), key, name],
     )?;
-    let etiqueta = registro.transacao.query_row(
-        "SELECT id FROM etiqueta WHERE chave = ?1",
-        [chave],
-        |linha| linha.get(0),
-    )?;
-    Ok(etiqueta)
+    let tag =
+        record
+            .transaction
+            .query_row("SELECT id FROM etiqueta WHERE chave = ?1", [key], |row| {
+                row.get(0)
+            })?;
+    Ok(tag)
 }
 
-fn existe_etiqueta(registro: &Registro<'_>, chave: &str) -> Result<bool, Erro> {
-    let existe = registro
-        .transacao
+fn tag_exists(record: &Record<'_>, key: &str) -> Result<bool, Error> {
+    let exists = record
+        .transaction
         .prepare_cached("SELECT 1 FROM etiqueta WHERE chave = ?1")?
-        .exists([chave])?;
-    Ok(existe)
+        .exists([key])?;
+    Ok(exists)
 }
 
-fn itens_com_etiqueta(registro: &Registro<'_>, chave: &str) -> Result<Vec<ItemId>, Erro> {
-    let mut consulta = registro.transacao.prepare_cached(
+fn items_with_tag(record: &Record<'_>, key: &str) -> Result<Vec<ItemId>, Error> {
+    let mut query = record.transaction.prepare_cached(
         "SELECT item.id FROM item
          JOIN item_etiqueta ON item_etiqueta.item = item.ordem
          JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
          WHERE etiqueta.chave = ?1",
     )?;
-    let itens = consulta
-        .query_map([chave], |linha| linha.get(0))?
+    let items = query
+        .query_map([key], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    Ok(itens)
+    Ok(items)
 }
 
-pub(crate) fn apagar_etiquetas_soltas(conexao: &Connection) -> Result<(), Erro> {
-    conexao.execute(
+pub(crate) fn delete_unused_tags(connection: &Connection) -> Result<(), Error> {
+    connection.execute(
         "DELETE FROM etiqueta WHERE id NOT IN (SELECT etiqueta FROM item_etiqueta)",
         [],
     )?;

@@ -1,4 +1,4 @@
-use rookery_store::{Consulta, Erro, Lugar, Pasta, Regra};
+use rookery_store::{Error, Folder, Place, Query, Rule};
 
 use crate::filter::{Chave, Entendido};
 use crate::split::{Pedaco, cortar};
@@ -6,16 +6,16 @@ use crate::split::{Pedaco, cortar};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Escrito {
     pub filtros: Vec<Filtro>,
-    pub palavras: Vec<Regra>,
+    pub palavras: Vec<Rule>,
     pub frase: String,
-    pub lugar: Lugar,
+    pub lugar: Place,
     pub avisos: Vec<Aviso>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Filtro {
     pub escrito: String,
-    pub regras: Vec<Regra>,
+    pub regras: Vec<Rule>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,26 +25,26 @@ pub struct Aviso {
 }
 
 impl Escrito {
-    pub fn so_filtros(&self) -> Consulta {
-        Consulta {
-            regras: self
+    pub fn so_filtros(&self) -> Query {
+        Query {
+            rules: self
                 .filtros
                 .iter()
                 .flat_map(|filtro| filtro.regras.iter().cloned())
                 .collect(),
-            lugar: self.lugar,
-            ..Consulta::default()
+            place: self.lugar,
+            ..Query::default()
         }
     }
 
-    pub fn com_palavras(&self) -> Consulta {
+    pub fn com_palavras(&self) -> Query {
         let mut consulta = self.so_filtros();
-        consulta.regras.extend(self.palavras.iter().cloned());
+        consulta.rules.extend(self.palavras.iter().cloned());
         consulta
     }
 }
 
-pub fn ler(escrito: &str, pastas: &[Pasta]) -> Result<Escrito, Erro> {
+pub fn ler(escrito: &str, pastas: &[Folder]) -> Result<Escrito, Error> {
     let mut lido = Escrito::default();
     for pedaco in cortar(escrito) {
         match pedaco.chave.as_deref().and_then(Chave::do_nome) {
@@ -56,7 +56,7 @@ pub fn ler(escrito: &str, pastas: &[Pasta]) -> Result<Escrito, Erro> {
 }
 
 impl Escrito {
-    fn filtrar(&mut self, pedaco: Pedaco, chave: Chave, pastas: &[Pasta]) -> Result<(), Erro> {
+    fn filtrar(&mut self, pedaco: Pedaco, chave: Chave, pastas: &[Folder]) -> Result<(), Error> {
         match chave.entender(&pedaco.valor, pastas)? {
             Entendido::Regras(regras) if pedaco.negado => self.filtros.push(Filtro {
                 escrito: pedaco.escrito,
@@ -85,9 +85,9 @@ impl Escrito {
             None => pedaco.valor,
         };
         let regra = if pedaco.entre_aspas {
-            Regra::Frase(texto.clone())
+            Rule::Phrase(texto.clone())
         } else {
-            Regra::Texto(texto.clone())
+            Rule::Text(texto.clone())
         };
         if pedaco.negado {
             self.filtros.push(Filtro {
@@ -104,11 +104,9 @@ impl Escrito {
     }
 }
 
-fn negar(mut regras: Vec<Regra>) -> Regra {
+fn negar(mut regras: Vec<Rule>) -> Rule {
     match (regras.pop(), regras.pop()) {
-        (Some(unica), None) => Regra::Nao(Box::new(unica)),
-        (fim, inicio) => Regra::Nao(Box::new(Regra::Todas(
-            inicio.into_iter().chain(fim).collect(),
-        ))),
+        (Some(unica), None) => Rule::Not(Box::new(unica)),
+        (fim, inicio) => Rule::Not(Box::new(Rule::All(inicio.into_iter().chain(fim).collect()))),
     }
 }

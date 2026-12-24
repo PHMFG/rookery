@@ -3,89 +3,86 @@ use std::path::PathBuf;
 
 use rusqlite::{TransactionBehavior, params};
 
-use crate::{Biblioteca, Efeito, Erro, ItemId, migration};
+use crate::{Effect, Error, ItemId, Library, migration};
 
-const LETRAS_DO_CODIGO: usize = 8;
+const CODE_LENGTH: usize = 8;
 
-impl Biblioteca {
-    pub fn guardar_dado(&mut self, chave: &str, valor: &[u8]) -> Result<(), Erro> {
-        self.gravar_do_app(|transacao, app| {
-            transacao.execute(
+impl Library {
+    pub fn set_data(&mut self, key: &str, value: &[u8]) -> Result<(), Error> {
+        self.write_app_data(|transaction, app| {
+            transaction.execute(
                 "INSERT INTO dado (app, chave, valor) VALUES (?1, ?2, ?3)
                  ON CONFLICT (app, chave) DO UPDATE SET valor = excluded.valor",
-                params![app, chave, valor],
+                params![app, key, value],
             )?;
             Ok(())
         })
     }
 
-    pub fn apagar_dado(&mut self, chave: &str) -> Result<(), Erro> {
-        self.gravar_do_app(|transacao, app| {
-            transacao.execute(
-                "DELETE FROM dado WHERE app = ?1 AND chave = ?2",
-                [app, chave],
-            )?;
+    pub fn delete_data(&mut self, key: &str) -> Result<(), Error> {
+        self.write_app_data(|transaction, app| {
+            transaction.execute("DELETE FROM dado WHERE app = ?1 AND chave = ?2", [app, key])?;
             Ok(())
         })
     }
 
-    pub fn dizer_usos(&mut self, documento: &str, itens: &[ItemId]) -> Result<(), Erro> {
-        self.gravar_do_app(|transacao, app| {
-            transacao.execute(
+    pub fn set_usages(&mut self, document: &str, items: &[ItemId]) -> Result<(), Error> {
+        self.write_app_data(|transaction, app| {
+            transaction.execute(
                 "DELETE FROM uso WHERE app = ?1 AND documento = ?2",
-                [app, documento],
+                [app, document],
             )?;
-            let mut inserir = transacao.prepare_cached(
+            let mut insert = transaction.prepare_cached(
                 "INSERT OR IGNORE INTO uso (item, app, documento) VALUES (?1, ?2, ?3)",
             )?;
-            for item in itens {
-                inserir.execute(params![item, app, documento])?;
+            for item in items {
+                insert.execute(params![item, app, document])?;
             }
             Ok(())
         })
     }
 
-    pub fn pasta_do_app(&self) -> Result<PathBuf, Erro> {
-        let pasta = self.pasta.join("apps").join(nome_da_pasta(&self.autor.app));
-        fs::create_dir_all(&pasta).map_err(Erro::arquivo(&pasta))?;
-        Ok(pasta)
+    pub fn app_folder(&self) -> Result<PathBuf, Error> {
+        let folder = self.folder.join("apps").join(folder_name(&self.author.app));
+        fs::create_dir_all(&folder).map_err(Error::file(&folder))?;
+        Ok(folder)
     }
 
-    fn gravar_do_app(
+    fn write_app_data(
         &mut self,
-        gravar: impl FnOnce(&rusqlite::Transaction<'_>, &str) -> Result<(), Erro>,
-    ) -> Result<(), Erro> {
-        let transacao = self
-            .conexao
+        write: impl FnOnce(&rusqlite::Transaction<'_>, &str) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        gravar(&transacao, &self.autor.app)?;
-        match self.efeito {
-            Efeito::Gravar => transacao.commit()?,
-            Efeito::Simular => transacao.rollback()?,
+        migration::check(&transaction)?;
+        write(&transaction, &self.author.app)?;
+        match self.effect {
+            Effect::Apply => transaction.commit()?,
+            Effect::DryRun => transaction.rollback()?,
         }
-        self.avisar();
+        self.notify();
         Ok(())
     }
 }
 
-fn nome_da_pasta(app: &str) -> String {
-    let simples = |letra: char| {
-        letra.is_ascii_lowercase() || letra.is_ascii_digit() || matches!(letra, '-' | '.')
+fn folder_name(app: &str) -> String {
+    let folded = |letter: char| {
+        letter.is_ascii_lowercase() || letter.is_ascii_digit() || matches!(letter, '-' | '.')
     };
-    if app.starts_with(|letra: char| letra.is_ascii_lowercase()) && app.chars().all(simples) {
+    if app.starts_with(|letter: char| letter.is_ascii_lowercase()) && app.chars().all(folded) {
         return app.to_owned();
     }
-    let legivel: String = app
+    let readable: String = app
         .chars()
-        .map(|letra| {
-            if letra.is_ascii_alphanumeric() {
-                letra.to_ascii_lowercase()
+        .map(|letter| {
+            if letter.is_ascii_alphanumeric() {
+                letter.to_ascii_lowercase()
             } else {
                 '_'
             }
         })
         .collect();
-    let codigo = blake3::hash(app.as_bytes()).to_hex();
-    format!("{legivel}_{}", &codigo[..LETRAS_DO_CODIGO])
+    let code = blake3::hash(app.as_bytes()).to_hex();
+    format!("{readable}_{}", &code[..CODE_LENGTH])
 }

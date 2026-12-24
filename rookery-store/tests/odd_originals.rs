@@ -5,271 +5,273 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 
-use common::{abrir, arquivos, guardar_texto, pasta, texto};
+use common::{add_text, files, folder, open, text};
 use rookery_store::{
-    Autor, Biblioteca, Conserto, Efeito, Erro, Leitor, Problema, Rigor, Situacao, consertar,
-    examinar,
+    Author, CheckDepth, Condition, Effect, Error, Library, Problem, Reader, RepairReport, check,
+    repair,
 };
 
-fn conserto(raiz: &Path) -> Result<Conserto, Erro> {
-    consertar(raiz, Autor::manutencao("teste"), Efeito::Gravar, &|_, _| {})
+fn repair_all(root: &Path) -> Result<RepairReport, Error> {
+    repair(
+        root,
+        Author::maintenance("teste"),
+        Effect::Apply,
+        &|_, _| {},
+    )
 }
 
-fn problemas(raiz: &Path) -> Vec<Problema> {
-    examinar(raiz, Rigor::Completo, &|_, _| {})
+fn problems(root: &Path) -> Vec<Problem> {
+    check(root, CheckDepth::Full, &|_, _| {})
         .expect("o teste prepara o que precisa")
-        .problemas
+        .problems
 }
 
-fn estragar(caminho: &Path, conteudo: &str) {
-    fs::set_permissions(caminho, Permissions::from_mode(0o644))
+fn corrupt(path: &Path, content: &str) {
+    fs::set_permissions(path, Permissions::from_mode(0o644))
         .expect("o teste prepara o que precisa");
-    fs::write(caminho, conteudo).expect("o teste prepara o que precisa");
+    fs::write(path, content).expect("o teste prepara o que precisa");
 }
 
-fn rodar(programa: &str, argumentos: &[&str], alvo: &Path) {
-    let saida = Command::new(programa)
-        .args(argumentos)
-        .arg(alvo)
+fn run(program: &str, arguments: &[&str], target: &Path) {
+    let output = Command::new(program)
+        .args(arguments)
+        .arg(target)
         .output()
         .expect("o teste prepara o que precisa");
-    assert!(saida.status.success(), "{saida:?}");
+    assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
-fn guardar_de_novo_o_arquivo_bom_nao_aceita_o_danificado_no_lugar() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "tese.txt", "conteúdo certo");
-    let mut biblioteca = abrir(dentro.path());
-    let primeiro = biblioteca.guardar(&origem).unwrap().item();
-    estragar(&biblioteca.original(primeiro).unwrap(), "lixo");
-    let resposta = biblioteca.guardar(&origem);
-    let guardado = biblioteca
-        .original(resposta.as_ref().unwrap().item())
+fn adding_the_good_file_again_does_not_accept_the_damaged_one_in_its_place() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "tese.txt", "conteúdo certo");
+    let mut library = open(inside.path());
+    let first = library.add(&source).unwrap().item();
+    corrupt(&library.original_path(first).unwrap(), "lixo");
+    let reply = library.add(&source);
+    let added = library
+        .original_path(reply.as_ref().unwrap().item())
         .unwrap();
     assert_eq!(
-        fs::read_to_string(guardado).unwrap(),
+        fs::read_to_string(added).unwrap(),
         "conteúdo certo",
-        "{resposta:?}"
+        "{reply:?}"
     );
 }
 
 #[test]
-fn original_perdido_volta_ao_guardar_o_mesmo_conteudo_com_outra_extensao() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let primeiro = biblioteca
-        .guardar(&texto(fora.path(), "a.jpg", "a mesma foto"))
+fn a_lost_original_comes_back_when_the_same_content_is_added_under_another_extension() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let first = library
+        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
         .unwrap()
         .item();
-    fs::remove_file(biblioteca.original(primeiro).unwrap()).unwrap();
-    let resposta = biblioteca.guardar(&texto(fora.path(), "a.jpeg", "a mesma foto"));
-    assert!(resposta.is_ok(), "{resposta:?}");
+    fs::remove_file(library.original_path(first).unwrap()).unwrap();
+    let reply = library.add(&text(outside.path(), "a.jpeg", "a mesma foto"));
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn conserto_usa_o_mesmo_conteudo_com_outra_extensao_para_repor_o_perdido() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca
-        .guardar(&texto(fora.path(), "a.jpg", "a mesma foto"))
+fn repair_uses_the_same_content_under_another_extension_to_replace_what_was_lost() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let item = library
+        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
         .unwrap()
         .item();
-    fs::remove_file(biblioteca.original(item).unwrap()).unwrap();
-    let _ = biblioteca.guardar(&texto(fora.path(), "a.jpeg", "a mesma foto"));
-    drop(biblioteca);
-    let resposta = conserto(dentro.path());
-    assert!(resposta.is_ok(), "{resposta:?}");
+    fs::remove_file(library.original_path(item).unwrap()).unwrap();
+    let _ = library.add(&text(outside.path(), "a.jpeg", "a mesma foto"));
+    drop(library);
+    let reply = repair_all(inside.path());
+    assert!(reply.is_ok(), "{reply:?}");
     assert!(
-        Leitor::abrir(dentro.path())
+        Reader::open(inside.path())
             .unwrap()
-            .original(item)
+            .original_path(item)
             .unwrap()
             .is_file()
     );
 }
 
 #[test]
-fn item_reposto_ao_guardar_de_novo_deixa_de_constar_como_perdido() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "a.txt", "volta");
-    let mut biblioteca = abrir(dentro.path());
-    let item = biblioteca.guardar(&origem).unwrap().item();
-    fs::remove_file(biblioteca.original(item).unwrap()).unwrap();
-    drop(biblioteca);
-    conserto(dentro.path()).unwrap();
-    let mut biblioteca = abrir(dentro.path());
-    let novo = biblioteca.guardar(&origem).unwrap().item();
-    let ficha = biblioteca.leitor().unwrap().ficha(novo).unwrap();
-    assert!(ficha.original.is_file());
-    assert_ne!(ficha.situacao, Situacao::Sumiu);
+fn an_item_replaced_by_adding_it_again_is_no_longer_listed_as_lost() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "a.txt", "volta");
+    let mut library = open(inside.path());
+    let item = library.add(&source).unwrap().item();
+    fs::remove_file(library.original_path(item).unwrap()).unwrap();
+    drop(library);
+    repair_all(inside.path()).unwrap();
+    let mut library = open(inside.path());
+    let new = library.add(&source).unwrap().item();
+    let details = library.reader().unwrap().details(new).unwrap();
+    assert!(details.original.is_file());
+    assert_ne!(details.condition, Condition::Missing);
 }
 
 #[test]
-fn original_com_o_nome_em_maiuscula_nao_e_apagado_pelo_conserto() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.png", "único no mundo");
-    let original = biblioteca.original(item).unwrap();
-    drop(biblioteca);
-    let trocado = original.with_extension("PNG");
-    fs::rename(&original, &trocado).unwrap();
+fn an_original_with_an_uppercase_name_is_not_deleted_by_repair() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.png", "único no mundo");
+    let original = library.original_path(item).unwrap();
+    drop(library);
+    let replaced = original.with_extension("PNG");
+    fs::rename(&original, &replaced).unwrap();
     if !original.is_file() {
         return;
     }
-    let antes = problemas(dentro.path());
-    let resposta = conserto(dentro.path());
+    let before = problems(inside.path());
+    let reply = repair_all(inside.path());
     assert!(
         original.is_file(),
-        "antes: {antes:?}\nconserto: {resposta:?}\nsobrou: {:?}",
-        arquivos(&dentro.path().join("originais"))
+        "antes: {before:?}\nconserto: {reply:?}\nsobrou: {:?}",
+        files(&inside.path().join("originais"))
     );
 }
 
 #[test]
-fn atalho_para_fora_da_biblioteca_nao_faz_o_conserto_apagar_arquivos_de_fora() {
-    let (fora, dentro) = (pasta(), pasta());
-    let meu = texto(fora.path(), "tese.txt", "não é da biblioteca");
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    symlink(fora.path(), dentro.path().join("originais/atalho")).unwrap();
-    let resposta = conserto(dentro.path());
-    assert!(meu.is_file(), "{resposta:?}");
+fn a_symlink_out_of_the_library_does_not_make_repair_delete_outside_files() {
+    let (outside, inside) = (folder(), folder());
+    let meu = text(outside.path(), "tese.txt", "não é da biblioteca");
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    symlink(outside.path(), inside.path().join("originais/atalho")).unwrap();
+    let reply = repair_all(inside.path());
+    assert!(meu.is_file(), "{reply:?}");
 }
 
 #[test]
-fn atalho_para_a_propria_pasta_nao_faz_o_conserto_apagar_os_originais() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "único no mundo");
-    let original = biblioteca.original(item).unwrap();
-    drop(biblioteca);
-    let subpasta = original.parent().unwrap();
-    symlink(subpasta, dentro.path().join("originais/atalho")).unwrap();
-    let resposta = conserto(dentro.path());
-    assert!(original.is_file(), "{resposta:?}");
+fn a_symlink_to_the_folder_itself_does_not_make_repair_delete_the_originals() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "único no mundo");
+    let original = library.original_path(item).unwrap();
+    drop(library);
+    let subfolder = original.parent().unwrap();
+    symlink(subfolder, inside.path().join("originais/atalho")).unwrap();
+    let reply = repair_all(inside.path());
+    assert!(original.is_file(), "{reply:?}");
 }
 
 #[test]
-fn um_atalho_quebrado_nao_impede_o_resto_do_conserto() {
-    let dentro = pasta();
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    symlink("/nao/existe", dentro.path().join("originais/quebrado")).unwrap();
-    texto(&dentro.path().join("originais"), "largado.txt", "salve-me");
-    let resposta = conserto(dentro.path());
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn a_broken_symlink_does_not_block_the_rest_of_the_repair() {
+    let inside = folder();
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    symlink("/nao/existe", inside.path().join("originais/quebrado")).unwrap();
+    text(&inside.path().join("originais"), "largado.txt", "salve-me");
+    let reply = repair_all(inside.path());
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn um_arquivo_sem_permissao_nao_impede_o_resto_do_conserto() {
-    let dentro = pasta();
-    guardar_texto(&mut abrir(dentro.path()), "a.txt", "um");
-    let fechado = texto(&dentro.path().join("originais"), "fechado.txt", "fechado");
-    fs::set_permissions(&fechado, Permissions::from_mode(0o000)).unwrap();
-    texto(&dentro.path().join("originais"), "largado.txt", "salve-me");
-    let resposta = conserto(dentro.path());
-    assert!(resposta.is_ok(), "{resposta:?}");
+fn a_file_without_permission_does_not_block_the_rest_of_the_repair() {
+    let inside = folder();
+    add_text(&mut open(inside.path()), "a.txt", "um");
+    let closed = text(&inside.path().join("originais"), "fechado.txt", "fechado");
+    fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
+    text(&inside.path().join("originais"), "largado.txt", "salve-me");
+    let reply = repair_all(inside.path());
+    assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
-fn consertar_duas_vezes_termina_quando_o_original_mudou_e_ha_uma_copia_boa_largada() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "a.txt", "conteúdo certo");
-    let original = biblioteca.original(item).unwrap();
-    drop(biblioteca);
-    estragar(&original, "conteúdo ruim!");
-    texto(
-        &dentro.path().join("originais"),
+fn repairing_twice_settles_when_the_original_changed_and_a_good_copy_was_left_around() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "a.txt", "conteúdo certo");
+    let original = library.original_path(item).unwrap();
+    drop(library);
+    corrupt(&original, "conteúdo ruim!");
+    text(
+        &inside.path().join("originais"),
         "largado.txt",
         "conteúdo certo",
     );
-    conserto(dentro.path()).unwrap();
-    let restam = problemas(dentro.path());
+    repair_all(inside.path()).unwrap();
+    let remain = problems(inside.path());
     assert!(
-        !restam.iter().any(Problema::tem_conserto),
-        "o conserto não acaba nunca: {restam:?}"
+        !remain.iter().any(Problem::is_repairable),
+        "o conserto não acaba nunca: {remain:?}"
     );
     assert_eq!(fs::read_to_string(original).unwrap(), "conteúdo certo");
 }
 
 #[test]
-fn arquivo_protegido_no_finder_entra_na_biblioteca() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "protegido.txt", "contrato");
-    rodar("/usr/bin/chflags", &["uchg"], &origem);
-    let mut biblioteca = abrir(dentro.path());
-    let resposta = biblioteca.guardar(&origem);
-    rodar("/usr/bin/chflags", &["nouchg"], &origem);
-    let presos = arquivos(&dentro.path().join("originais"));
-    for preso in &presos {
-        rodar("/usr/bin/chflags", &["nouchg"], preso);
+fn a_file_locked_in_finder_gets_into_the_library() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "protegido.txt", "contrato");
+    run("/usr/bin/chflags", &["uchg"], &source);
+    let mut library = open(inside.path());
+    let reply = library.add(&source);
+    run("/usr/bin/chflags", &["nouchg"], &source);
+    let stuck_files = files(&inside.path().join("originais"));
+    for stuck in &stuck_files {
+        run("/usr/bin/chflags", &["nouchg"], stuck);
     }
-    assert!(resposta.is_ok(), "{resposta:?}, sobrou {presos:?}");
+    assert!(reply.is_ok(), "{reply:?}, sobrou {stuck_files:?}");
 }
 
 #[test]
-fn tentar_guardar_um_arquivo_protegido_nao_trava_o_conserto() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "protegido.txt", "contrato");
-    rodar("/usr/bin/chflags", &["uchg"], &origem);
-    let guardado = abrir(dentro.path()).guardar(&origem).map(drop);
-    rodar("/usr/bin/chflags", &["nouchg"], &origem);
-    let resposta = conserto(dentro.path());
-    for preso in arquivos(&dentro.path().join("originais")) {
-        rodar("/usr/bin/chflags", &["nouchg"], &preso);
+fn trying_to_add_a_protected_file_does_not_block_repair() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "protegido.txt", "contrato");
+    run("/usr/bin/chflags", &["uchg"], &source);
+    let added = open(inside.path()).add(&source).map(drop);
+    run("/usr/bin/chflags", &["nouchg"], &source);
+    let reply = repair_all(inside.path());
+    for stuck in files(&inside.path().join("originais")) {
+        run("/usr/bin/chflags", &["nouchg"], &stuck);
     }
-    assert!(
-        resposta.is_ok(),
-        "guardar: {guardado:?}\nconserto: {resposta:?}"
-    );
+    assert!(reply.is_ok(), "guardar: {added:?}\nconserto: {reply:?}");
 }
 
 #[test]
-fn arquivo_protegido_guardado_ainda_sai_da_biblioteca() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = texto(fora.path(), "protegido.txt", "contrato");
-    rodar("/bin/chmod", &["+a", "everyone deny delete,write"], &origem);
-    let mut biblioteca = abrir(dentro.path());
-    let guardado = biblioteca.guardar(&origem);
-    rodar("/bin/chmod", &["-N"], &origem);
-    let resposta = guardado.and_then(|guardado| {
-        biblioteca.mandar_para_lixeira(&[guardado.item()])?;
-        biblioteca.esvaziar_lixeira(std::time::Duration::ZERO)
+fn an_added_protected_file_can_still_leave_the_library() {
+    let (outside, inside) = (folder(), folder());
+    let source = text(outside.path(), "protegido.txt", "contrato");
+    run("/bin/chmod", &["+a", "everyone deny delete,write"], &source);
+    let mut library = open(inside.path());
+    let added = library.add(&source);
+    run("/bin/chmod", &["-N"], &source);
+    let reply = added.and_then(|added| {
+        library.move_to_trash(&[added.item()])?;
+        library.empty_trash(std::time::Duration::ZERO)
     });
-    let presos = arquivos(&dentro.path().join("originais"));
-    for preso in &presos {
-        rodar("/bin/chmod", &["-N"], preso);
+    let stuck_files = files(&inside.path().join("originais"));
+    for stuck in &stuck_files {
+        run("/bin/chmod", &["-N"], stuck);
     }
-    assert!(resposta.is_ok(), "{resposta:?}, sobrou {presos:?}");
+    assert!(reply.is_ok(), "{reply:?}, sobrou {stuck_files:?}");
 }
 
 #[test]
-fn origem_estranha_e_recusada_sem_deixar_rastro() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let fechado = texto(fora.path(), "fechado.txt", "fechado");
-    fs::set_permissions(&fechado, Permissions::from_mode(0o000)).unwrap();
-    let quebrado = fora.path().join("quebrado");
-    symlink("/nao/existe", &quebrado).unwrap();
-    for origem in [
-        fechado.as_path(),
-        &quebrado,
-        fora.path(),
+fn an_odd_source_is_refused_without_leaving_a_trace() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let closed = text(outside.path(), "fechado.txt", "fechado");
+    fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
+    let broken = outside.path().join("quebrado");
+    symlink("/nao/existe", &broken).unwrap();
+    for source in [
+        closed.as_path(),
+        &broken,
+        outside.path(),
         Path::new("/dev/null"),
         Path::new(""),
     ] {
-        assert!(biblioteca.guardar(origem).is_err(), "{origem:?}");
+        assert!(library.add(source).is_err(), "{source:?}");
     }
-    assert!(arquivos(&dentro.path().join("originais")).is_empty());
-    assert_eq!(biblioteca.leitor().unwrap().quantos().unwrap(), 0);
+    assert!(files(&inside.path().join("originais")).is_empty());
+    assert_eq!(library.reader().unwrap().total().unwrap(), 0);
 }
 
 #[test]
-fn nomes_estranhos_entram_e_sao_achados() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let longo = "ã".repeat(120) + ".txt";
-    for (numero, nome) in [
+fn odd_names_get_in_and_are_found() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let long = "ã".repeat(120) + ".txt";
+    for (number, name) in [
         "Ação: nº 1.txt",
         ".escondido",
         "sem extensão",
@@ -280,55 +282,58 @@ fn nomes_estranhos_entram_e_sao_achados() {
         "100%_certo.txt",
         "🐱🐶.txt",
         "  espaços  .txt",
-        longo.as_str(),
+        long.as_str(),
     ]
     .into_iter()
     .enumerate()
     {
-        let origem = texto(fora.path(), nome, &numero.to_string());
-        let item = biblioteca.guardar(&origem).unwrap().item();
-        let ficha = biblioteca.leitor().unwrap().ficha(item).unwrap();
-        assert_eq!(ficha.nome, nome);
+        let source = text(outside.path(), name, &number.to_string());
+        let item = library.add(&source).unwrap().item();
+        let details = library.reader().unwrap().details(item).unwrap();
+        assert_eq!(details.name, name);
         assert_eq!(
-            fs::read_to_string(&ficha.original).unwrap(),
-            numero.to_string()
+            fs::read_to_string(&details.original).unwrap(),
+            number.to_string()
         );
     }
-    let atalho = fora.path().join("atalho.txt");
-    symlink(fora.path().join("a.b.c.d"), &atalho).unwrap();
-    let item = biblioteca.guardar(&atalho).unwrap().item();
-    let original = biblioteca.original(item).unwrap();
+    let shortcut = outside.path().join("atalho.txt");
+    symlink(outside.path().join("a.b.c.d"), &shortcut).unwrap();
+    let item = library.add(&shortcut).unwrap().item();
+    let original = library.original_path(item).unwrap();
     assert!(fs::symlink_metadata(original).unwrap().is_file());
-    drop(biblioteca);
-    assert_eq!(problemas(dentro.path()), []);
+    drop(library);
+    assert_eq!(problems(inside.path()), []);
 }
 
 #[test]
-fn arquivo_que_cresce_durante_a_copia_entra_inteiro_ou_nao_entra() {
-    let (fora, dentro) = (pasta(), pasta());
-    let origem = fora.path().join("crescendo.log");
-    fs::write(&origem, [1; 1_000_000]).unwrap();
-    let mut biblioteca: Biblioteca = abrir(dentro.path());
-    let parar = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|linhas| {
-        let (origem, parar) = (&origem, &parar);
-        linhas.spawn(move || {
+fn a_file_that_grows_while_being_copied_gets_in_whole_or_not_at_all() {
+    let (outside, inside) = (folder(), folder());
+    let source = outside.path().join("crescendo.log");
+    fs::write(&source, [1; 1_000_000]).unwrap();
+    let mut library: Library = open(inside.path());
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|rows| {
+        let (source, stop) = (&source, &stop);
+        rows.spawn(move || {
             use std::io::Write;
-            let mut arquivo = fs::OpenOptions::new().append(true).open(origem).unwrap();
+            let mut file = fs::OpenOptions::new().append(true).open(source).unwrap();
             for _ in 0..5_000 {
-                if parar.load(std::sync::atomic::Ordering::Relaxed) {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
                     return;
                 }
-                arquivo.write_all(&[2; 1024]).unwrap();
+                file.write_all(&[2; 1024]).unwrap();
             }
         });
         for _ in 0..15 {
-            let item = biblioteca.guardar(origem).unwrap().item();
-            let ficha = biblioteca.leitor().unwrap().ficha(item).unwrap();
-            assert_eq!(fs::metadata(&ficha.original).unwrap().len(), ficha.bytes);
+            let item = library.add(source).unwrap().item();
+            let details = library.reader().unwrap().details(item).unwrap();
+            assert_eq!(
+                fs::metadata(&details.original).unwrap().len(),
+                details.bytes
+            );
         }
-        parar.store(true, std::sync::atomic::Ordering::Relaxed);
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
     });
-    drop(biblioteca);
-    assert_eq!(problemas(dentro.path()), []);
+    drop(library);
+    assert_eq!(problems(inside.path()), []);
 }

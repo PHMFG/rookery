@@ -1,144 +1,152 @@
 use rusqlite::{Connection, TransactionBehavior, params};
 
-use crate::connection::agora;
-use crate::duplicates::gravar_assinatura;
-use crate::history::TEXTO_DO_ITEM;
-use crate::library::gravar_cores;
-use crate::migration::GATILHOS_DA_BUSCA;
-use crate::parallel::{Progresso, em_paralelo};
-use crate::prepare::{Preparado, previa};
-use crate::reader::Acao;
-use crate::{Biblioteca, Efeito, Erro, Impressao, Situacao, migration, original};
+use crate::connection::now;
+use crate::duplicates::write_signature;
+use crate::history::ITEM_SEARCH_TEXT;
+use crate::library::write_colors;
+use crate::migration::SEARCH_TRIGGERS;
+use crate::parallel::{ProgressFn, in_parallel};
+use crate::prepare::{PreparedFile, preview};
+use crate::reader::ChangeKind;
+use crate::{Condition, Effect, Error, Fingerprint, Library, migration, original};
 
-const LOTE: usize = 256;
+const BATCH: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Quais {
-    Faltando,
-    Todas,
+pub enum ThumbnailScope {
+    Missing,
+    All,
 }
 
-impl Biblioteca {
-    pub fn refazer_miniaturas(
+impl Library {
+    pub fn rebuild_thumbnails(
         &mut self,
-        quais: Quais,
-        progresso: Progresso<'_>,
-    ) -> Result<usize, Erro> {
-        let alvos = self.sem_miniatura(quais)?;
-        let pasta = self.pasta.clone();
-        if self.efeito == Efeito::Simular {
-            let dariam_certo = em_paralelo(&alvos, progresso, |(impressao, extensao)| {
-                previa(&original::caminho(&pasta, *impressao, extensao))
-                    .miniatura()
+        scope: ThumbnailScope,
+        progress: ProgressFn<'_>,
+    ) -> Result<usize, Error> {
+        let targets = self.missing_thumbnails(scope)?;
+        let folder = self.folder.clone();
+        if self.effect == Effect::DryRun {
+            let would_succeed = in_parallel(&targets, progress, |(fingerprint, extension)| {
+                preview(&original::path(&folder, *fingerprint, extension))
+                    .thumbnail()
                     .is_some()
             });
-            return Ok(dariam_certo.into_iter().filter(|certo| *certo).count());
+            return Ok(would_succeed.into_iter().filter(|correct| *correct).count());
         }
-        let mut feitas = 0;
-        for (numero, lote) in alvos.chunks(LOTE).enumerate() {
-            let antes = numero * LOTE;
-            let avancar = |feitos: usize, _: usize| progresso(antes + feitos, alvos.len());
-            let preparados = em_paralelo(lote, &avancar, |(impressao, extensao)| Preparado {
-                previa: previa(&original::caminho(&pasta, *impressao, extensao)),
-                impressao: *impressao,
-                extensao: extensao.clone(),
-                bytes: 0,
-                nome: String::new(),
-                na_biblioteca: true,
-            });
-            feitas += self.trocar_miniaturas(&preparados)?;
+        let mut done_count = 0;
+        for (number, batch) in targets.chunks(BATCH).enumerate() {
+            let before = number * BATCH;
+            let advance = |done: usize, _: usize| progress(before + done, targets.len());
+            let prepared_files =
+                in_parallel(batch, &advance, |(fingerprint, extension)| PreparedFile {
+                    preview: preview(&original::path(&folder, *fingerprint, extension)),
+                    fingerprint: *fingerprint,
+                    extension: extension.clone(),
+                    bytes: 0,
+                    name: String::new(),
+                    in_library: true,
+                });
+            done_count += self.replace_thumbnails(&prepared_files)?;
         }
-        self.avisar();
-        Ok(feitas)
+        self.notify();
+        Ok(done_count)
     }
 
-    pub fn refazer_busca(&mut self) -> Result<usize, Erro> {
-        let transacao = self
-            .conexao
+    pub fn rebuild_text_index(&mut self) -> Result<usize, Error> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        refazer_textos(&transacao)?;
-        let itens = transacao.query_row("SELECT count(*) FROM texto", [], |linha| linha.get(0))?;
-        match self.efeito {
-            Efeito::Gravar => transacao.commit()?,
-            Efeito::Simular => transacao.rollback()?,
+        migration::check(&transaction)?;
+        rebuild_search_texts(&transaction)?;
+        let items = transaction.query_row("SELECT count(*) FROM texto", [], |row| row.get(0))?;
+        match self.effect {
+            Effect::Apply => transaction.commit()?,
+            Effect::DryRun => transaction.rollback()?,
         }
-        self.avisar();
-        Ok(itens)
+        self.notify();
+        Ok(items)
     }
 
-    fn sem_miniatura(&self, quais: Quais) -> Result<Vec<(Impressao, String)>, Erro> {
-        let mut consulta = self.conexao.prepare(
+    fn missing_thumbnails(
+        &self,
+        scope: ThumbnailScope,
+    ) -> Result<Vec<(Fingerprint, String)>, Error> {
+        let mut query = self.connection.prepare(
             "SELECT impressao, extensao FROM conteudo
              WHERE situacao IN (0, 1, 2) AND (?1 OR largura > 0)
                AND (?1 OR impressao NOT IN (SELECT impressao FROM miniaturas.miniatura))",
         )?;
-        let alvos = consulta
-            .query_map([quais == Quais::Todas], |linha| {
-                Ok((linha.get(0)?, linha.get(1)?))
+        let targets = query
+            .query_map([scope == ThumbnailScope::All], |row| {
+                Ok((row.get(0)?, row.get(1)?))
             })?
             .collect::<Result<_, _>>()?;
-        Ok(alvos)
+        Ok(targets)
     }
 
-    fn trocar_miniaturas(&mut self, preparados: &[Preparado]) -> Result<usize, Erro> {
-        let transacao = self
-            .conexao
+    fn replace_thumbnails(&mut self, prepared_files: &[PreparedFile]) -> Result<usize, Error> {
+        let transaction = self
+            .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::conferir(&transacao)?;
-        let mut feitas = 0;
-        for preparado in preparados {
-            let Some(imagem) = preparado.previa.miniatura() else {
+        migration::check(&transaction)?;
+        let mut done_count = 0;
+        for prepared in prepared_files {
+            let Some(image) = prepared.preview.thumbnail() else {
                 continue;
             };
-            transacao
+            transaction
                 .prepare_cached("DELETE FROM miniaturas.miniatura WHERE impressao = ?1")?
-                .execute([preparado.impressao])?;
-            transacao
+                .execute([prepared.fingerprint])?;
+            transaction
                 .prepare_cached("DELETE FROM cor WHERE impressao = ?1")?
-                .execute([preparado.impressao])?;
-            transacao
+                .execute([prepared.fingerprint])?;
+            transaction
                 .prepare_cached(
                     "INSERT INTO mudanca (item, acao, em)
                      SELECT item.id, ?2, ?3 FROM item JOIN conteudo USING (impressao)
                      WHERE impressao = ?1 AND situacao <> 0",
                 )?
-                .execute(params![preparado.impressao, Acao::Trocou.codigo(), agora()])?;
-            transacao
+                .execute(params![
+                    prepared.fingerprint,
+                    ChangeKind::Replaced.code(),
+                    now()
+                ])?;
+            transaction
                 .prepare_cached(
                     "UPDATE conteudo SET largura = ?2, altura = ?3, cor = ?4, situacao = ?5
                      WHERE impressao = ?1",
                 )?
                 .execute(params![
-                    preparado.impressao,
-                    imagem.largura,
-                    imagem.altura,
-                    imagem.cor,
-                    Situacao::Inteiro.codigo()
+                    prepared.fingerprint,
+                    image.width,
+                    image.height,
+                    image.color,
+                    Condition::Intact.code()
                 ])?;
-            gravar_cores(&transacao, preparado)?;
-            transacao
+            write_colors(&transaction, prepared)?;
+            transaction
                 .prepare_cached(
                     "INSERT INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
                 )?
-                .execute(params![preparado.impressao, imagem.dados])?;
-            gravar_assinatura(&transacao, preparado.impressao, &imagem.assinatura)?;
-            feitas += 1;
+                .execute(params![prepared.fingerprint, image.data])?;
+            write_signature(&transaction, prepared.fingerprint, &image.signature)?;
+            done_count += 1;
         }
-        transacao.commit()?;
-        Ok(feitas)
+        transaction.commit()?;
+        Ok(done_count)
     }
 }
 
-pub(crate) fn refazer_textos(conexao: &Connection) -> Result<(), Erro> {
-    conexao.execute_batch(&format!(
+pub(crate) fn rebuild_search_texts(connection: &Connection) -> Result<(), Error> {
+    connection.execute_batch(&format!(
         "DROP TRIGGER texto_entrou;
          DROP TRIGGER texto_saiu;
          DROP TRIGGER texto_mudou;
          DELETE FROM texto;
-         INSERT INTO texto (item, conteudo) SELECT ordem, {TEXTO_DO_ITEM} FROM item;
+         INSERT INTO texto (item, conteudo) SELECT ordem, {ITEM_SEARCH_TEXT} FROM item;
          INSERT INTO busca (busca) VALUES ('rebuild');
-         {GATILHOS_DA_BUSCA}"
+         {SEARCH_TRIGGERS}"
     ))?;
     Ok(())
 }

@@ -5,188 +5,188 @@ use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::{Erro, Impressao, ItemId, disk_space};
+use crate::{Error, Fingerprint, ItemId, disk_space};
 
-const SO_LEITURA: u32 = 0o444;
-const TRAVAS_DO_FINDER: u32 = 0x0006_0006;
+const READ_ONLY: u32 = 0o444;
+const FINDER_LOCK_FLAGS: u32 = 0x0006_0006;
 
-pub(crate) struct Copia {
-    pub impressao: Impressao,
+pub(crate) struct CopiedFile {
+    pub fingerprint: Fingerprint,
     pub bytes: u64,
-    pub extensao: String,
-    pub caminho: PathBuf,
+    pub extension: String,
+    pub path: PathBuf,
 }
 
-pub(crate) fn pasta_dos_originais(pasta: &Path) -> PathBuf {
-    pasta.join("originais")
+pub(crate) fn originals_folder(folder: &Path) -> PathBuf {
+    folder.join("originais")
 }
 
-pub(crate) fn arquivos(pasta: &Path) -> Vec<PathBuf> {
-    let Ok(entradas) = fs::read_dir(pasta) else {
+pub(crate) fn files(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
-    let mut lista: Vec<PathBuf> = entradas
+    let mut list: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|entrada| entrada.file_name() != ".DS_Store")
-        .flat_map(|entrada| match entrada.file_type() {
-            Ok(tipo) if tipo.is_dir() => arquivos(&entrada.path()),
-            Ok(tipo) if tipo.is_file() => vec![entrada.path()],
+        .filter(|entry| entry.file_name() != ".DS_Store")
+        .flat_map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => files(&entry.path()),
+            Ok(kind) if kind.is_file() => vec![entry.path()],
             _ => Vec::new(),
         })
         .collect();
-    lista.sort();
-    lista
+    list.sort();
+    list
 }
 
-pub(crate) fn mesmo_arquivo(um: &Path, outro: &Path) -> bool {
-    match (fs::metadata(um), fs::metadata(outro)) {
-        (Ok(um), Ok(outro)) => (um.dev(), um.ino()) == (outro.dev(), outro.ino()),
+pub(crate) fn same_file(one: &Path, other: &Path) -> bool {
+    match (fs::metadata(one), fs::metadata(other)) {
+        (Ok(one), Ok(other)) => (one.dev(), one.ino()) == (other.dev(), other.ino()),
         _ => false,
     }
 }
 
-pub(crate) fn inteiro(caminho: &Path, impressao: Impressao, bytes: u64) -> bool {
-    fs::metadata(caminho).is_ok_and(|dados| dados.len() == bytes)
-        && calcular(caminho).is_ok_and(|(presente, _)| presente == impressao)
+pub(crate) fn is_intact(path: &Path, fingerprint: Fingerprint, bytes: u64) -> bool {
+    fs::metadata(path).is_ok_and(|data| data.len() == bytes)
+        && compute(path).is_ok_and(|(present, _)| present == fingerprint)
 }
 
-pub(crate) fn separar_alterado(pasta: &Path, alterado: &Path) -> Result<(), Erro> {
-    let Some(nome) = alterado.file_name() else {
+pub(crate) fn move_altered_aside(folder: &Path, altered: &Path) -> Result<(), Error> {
+    let Some(name) = altered.file_name() else {
         return Ok(());
     };
-    let separados = pasta.join("copias").join("alterados");
-    fs::create_dir_all(&separados).map_err(Erro::arquivo(&separados))?;
-    let destino = separados.join(format!("{}-{}", ItemId::novo(), nome.to_string_lossy()));
-    match fs::rename(alterado, &destino) {
-        Err(causa) if causa.kind() != io::ErrorKind::NotFound => {
-            Err(Erro::arquivo(alterado)(causa))
-        }
+    let altered_folder = folder.join("copias").join("alterados");
+    fs::create_dir_all(&altered_folder).map_err(Error::file(&altered_folder))?;
+    let destination = altered_folder.join(format!("{}-{}", ItemId::new(), name.to_string_lossy()));
+    match fs::rename(altered, &destination) {
+        Err(cause) if cause.kind() != io::ErrorKind::NotFound => Err(Error::file(altered)(cause)),
         _ => Ok(()),
     }
 }
 
-pub(crate) fn pasta_de_entrada(pasta: &Path) -> PathBuf {
-    pasta_dos_originais(pasta).join(".entrando")
+pub(crate) fn incoming_folder(folder: &Path) -> PathBuf {
+    originals_folder(folder).join(".entrando")
 }
 
-pub(crate) fn caminho(pasta: &Path, impressao: Impressao, extensao: &str) -> PathBuf {
-    let nome = impressao.to_string();
-    let destino = pasta_dos_originais(pasta).join(&nome[..2]).join(&nome);
-    if extensao.is_empty() {
-        destino
+pub(crate) fn path(folder: &Path, fingerprint: Fingerprint, extension: &str) -> PathBuf {
+    let name = fingerprint.to_string();
+    let destination = originals_folder(folder).join(&name[..2]).join(&name);
+    if extension.is_empty() {
+        destination
     } else {
-        destino.with_extension(extensao)
+        destination.with_extension(extension)
     }
 }
 
-pub(crate) fn copiar(pasta: &Path, origem: &Path) -> Result<Copia, Erro> {
-    let entrada = pasta_de_entrada(pasta);
-    fs::create_dir_all(&entrada).map_err(Erro::arquivo(&entrada))?;
-    disk_space::exigir_para_copia(pasta, origem)?;
-    let provisorio = entrada.join(ItemId::novo().to_string());
-    let resultado = receber(pasta, origem, &provisorio);
-    match fs::remove_file(&provisorio) {
-        Err(causa) if causa.kind() != io::ErrorKind::NotFound && resultado.is_ok() => {
-            Err(Erro::Arquivo {
-                caminho: provisorio,
-                causa,
+pub(crate) fn copy(folder: &Path, source: &Path) -> Result<CopiedFile, Error> {
+    let entry = incoming_folder(folder);
+    fs::create_dir_all(&entry).map_err(Error::file(&entry))?;
+    disk_space::require_space_to_copy(folder, source)?;
+    let temporary = entry.join(ItemId::new().to_string());
+    let result = receive(folder, source, &temporary);
+    match fs::remove_file(&temporary) {
+        Err(cause) if cause.kind() != io::ErrorKind::NotFound && result.is_ok() => {
+            Err(Error::File {
+                path: temporary,
+                cause,
             })
         }
-        _ => resultado,
+        _ => result,
     }
 }
 
-pub(crate) fn calcular(caminho: &Path) -> Result<(Impressao, u64), Erro> {
-    let arquivo = File::open(caminho).map_err(Erro::arquivo(caminho))?;
-    let mut calculo = blake3::Hasher::new();
-    calculo
-        .update_reader(arquivo)
-        .map_err(Erro::arquivo(caminho))?;
-    Ok((Impressao::nova(calculo.finalize().into()), calculo.count()))
+pub(crate) fn compute(path: &Path) -> Result<(Fingerprint, u64), Error> {
+    let file = File::open(path).map_err(Error::file(path))?;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(file).map_err(Error::file(path))?;
+    Ok((Fingerprint::new(hasher.finalize().into()), hasher.count()))
 }
 
-pub(crate) fn extensao(origem: &Path) -> String {
-    origem
+pub(crate) fn extension(source: &Path) -> String {
+    source
         .extension()
         .and_then(OsStr::to_str)
-        .filter(|texto| {
-            texto.len() <= 12 && texto.chars().all(|letra| letra.is_ascii_alphanumeric())
+        .filter(|text| {
+            text.len() <= 12 && text.chars().all(|letter| letter.is_ascii_alphanumeric())
         })
         .map(str::to_ascii_lowercase)
         .unwrap_or_default()
 }
 
-pub(crate) fn duplicar(origem: &Path, destino: &Path) -> Result<u64, Erro> {
-    let copiado = if protegido(origem) {
-        copiar_so_o_conteudo(origem, destino)
+pub(crate) fn duplicate(source: &Path, destination: &Path) -> Result<u64, Error> {
+    let copied = if is_locked(source) {
+        copy_contents_only(source, destination)
     } else {
-        fs::copy(origem, destino)
+        fs::copy(source, destination)
     };
-    let bytes = copiado.map_err(|causa| disk_space::traduzir(causa, origem, 0))?;
-    fs::set_permissions(destino, Permissions::from_mode(SO_LEITURA))
-        .map_err(Erro::arquivo(destino))?;
-    let arquivo = File::open(destino).map_err(Erro::arquivo(destino))?;
-    rustix::fs::fsync(&arquivo)
-        .map_err(|causa| disk_space::traduzir(causa.into(), destino, bytes))?;
+    let bytes = copied.map_err(|cause| disk_space::translate(cause, source, 0))?;
+    fs::set_permissions(destination, Permissions::from_mode(READ_ONLY))
+        .map_err(Error::file(destination))?;
+    let file = File::open(destination).map_err(Error::file(destination))?;
+    rustix::fs::fsync(&file)
+        .map_err(|cause| disk_space::translate(cause.into(), destination, bytes))?;
     Ok(bytes)
 }
 
-fn protegido(origem: &Path) -> bool {
-    fs::metadata(origem).is_ok_and(|dados| dados.st_flags() & TRAVAS_DO_FINDER != 0)
+fn is_locked(source: &Path) -> bool {
+    fs::metadata(source).is_ok_and(|data| data.st_flags() & FINDER_LOCK_FLAGS != 0)
 }
 
-fn copiar_so_o_conteudo(origem: &Path, destino: &Path) -> io::Result<u64> {
-    io::copy(&mut File::open(origem)?, &mut File::create_new(destino)?)
+fn copy_contents_only(source: &Path, destination: &Path) -> io::Result<u64> {
+    io::copy(
+        &mut File::open(source)?,
+        &mut File::create_new(destination)?,
+    )
 }
 
-pub(crate) fn colocar(provisorio: &Path, destino: &Path) -> Result<(), Erro> {
-    if let Some(subpasta) = destino.parent() {
-        fs::create_dir_all(subpasta).map_err(Erro::arquivo(subpasta))?;
+pub(crate) fn put_in_place(temporary: &Path, destination: &Path) -> Result<(), Error> {
+    if let Some(subfolder) = destination.parent() {
+        fs::create_dir_all(subfolder).map_err(Error::file(subfolder))?;
     }
-    fs::rename(provisorio, destino).map_err(Erro::arquivo(destino))
+    fs::rename(temporary, destination).map_err(Error::file(destination))
 }
 
-fn receber(pasta: &Path, origem: &Path, provisorio: &Path) -> Result<Copia, Erro> {
-    duplicar(origem, provisorio)?;
-    let (impressao, bytes) = calcular(provisorio)?;
-    let presentes = achar(pasta, impressao);
-    let bom = presentes
+fn receive(folder: &Path, source: &Path, temporary: &Path) -> Result<CopiedFile, Error> {
+    duplicate(source, temporary)?;
+    let (fingerprint, bytes) = compute(temporary)?;
+    let present_files = find(folder, fingerprint);
+    let good = present_files
         .iter()
-        .find(|presente| inteiro(presente, impressao, bytes));
-    let caminho = if let Some(bom) = bom {
-        bom.clone()
+        .find(|present| is_intact(present, fingerprint, bytes));
+    let path = if let Some(good) = good {
+        good.clone()
     } else {
-        let destino = if let Some(alterado) = presentes.first() {
-            separar_alterado(pasta, alterado)?;
-            alterado.clone()
+        let destination = if let Some(altered) = present_files.first() {
+            move_altered_aside(folder, altered)?;
+            altered.clone()
         } else {
-            caminho(pasta, impressao, &extensao(origem))
+            path(folder, fingerprint, &extension(source))
         };
-        colocar(provisorio, &destino)?;
-        destino
+        put_in_place(temporary, &destination)?;
+        destination
     };
-    Ok(Copia {
-        impressao,
+    Ok(CopiedFile {
+        fingerprint,
         bytes,
-        extensao: extensao(&caminho),
-        caminho,
+        extension: extension(&path),
+        path,
     })
 }
 
-fn achar(pasta: &Path, impressao: Impressao) -> Vec<PathBuf> {
-    let sem_extensao = caminho(pasta, impressao, "");
-    let (Some(subpasta), Some(nome)) = (sem_extensao.parent(), sem_extensao.file_name()) else {
+fn find(folder: &Path, fingerprint: Fingerprint) -> Vec<PathBuf> {
+    let without_extension = path(folder, fingerprint, "");
+    let (Some(subfolder), Some(name)) = (without_extension.parent(), without_extension.file_name())
+    else {
         return Vec::new();
     };
-    let Ok(entradas) = fs::read_dir(subpasta) else {
+    let Ok(entries) = fs::read_dir(subfolder) else {
         return Vec::new();
     };
-    let mut presentes: Vec<PathBuf> = entradas
+    let mut present_files: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|entrada| entrada.file_type().is_ok_and(|tipo| tipo.is_file()))
-        .map(|entrada| entrada.path())
-        .filter(|presente| presente.file_stem() == Some(nome))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .filter(|present| present.file_stem() == Some(name))
         .collect();
-    presentes.sort();
-    presentes
+    present_files.sort();
+    present_files
 }

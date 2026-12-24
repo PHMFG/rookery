@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use rookery_cli::{
     Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar, escrever_bytes,
 };
-use rookery_store::{Efeito, restaurar};
+use rookery_store::{Effect, restore};
 use serde_json::json;
 
 use super::backup::avisar;
@@ -27,30 +27,30 @@ pub(crate) const RESTORE: Comando = Comando {
 fn voltar(pedido: &Pedido) -> Result<Resposta, Falha> {
     let copia = PathBuf::from(pedido.argumento(0).unwrap_or_default());
     let efeito = pedido.efeito();
-    let copiado = restaurar(
+    let copiado = restore(
         &pedido.biblioteca()?,
         &copia,
         efeito,
         &pedido.progresso("Restaurando"),
     )?;
     let verbo = match efeito {
-        Efeito::Gravar => "Voltei",
-        Efeito::Simular => "Voltaria",
+        Effect::Apply => "Voltei",
+        Effect::DryRun => "Voltaria",
     };
     let avisos = avisar(&copiado);
     let resposta = Resposta::certa(
         json!({
-            "applied": efeito == Efeito::Gravar,
+            "applied": efeito == Effect::Apply,
             "path": copia,
-            "files": copiado.originais,
+            "files": copiado.originals,
             "bytes": copiado.bytes,
-            "missing": copiado.faltando,
-            "altered": copiado.alterados,
+            "missing": copiado.missing,
+            "altered": copiado.altered,
         }),
         format!(
             "{verbo} à cópia {}, com {} ({}) que a biblioteca não tinha.{avisos}\nConfira com `rookery check`",
             copia.display(),
-            contar(copiado.originais, "arquivo", "arquivos"),
+            contar(copiado.originals, "arquivo", "arquivos"),
             escrever_bytes(copiado.bytes),
         ),
     );

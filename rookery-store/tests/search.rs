@@ -1,198 +1,187 @@
 mod common;
 
-use common::{abrir, guardar_texto, imagem, pasta};
-use rookery_store::{
-    Avaliacao, Biblioteca, Consulta, ItemId, Juncao, Lugar, Ordenacao, Regra, Tipo,
-};
+use common::{add_text, folder, image, open};
+use rookery_store::{Combine, FileKind, ItemId, Library, Place, Query, Rating, Rule, SortOrder};
 
-fn achar(biblioteca: &Biblioteca, regras: &[Regra]) -> Vec<ItemId> {
-    let consulta = Consulta {
-        regras: regras.to_vec(),
-        ordenacao: Ordenacao::MaisAntigos,
-        ..Consulta::default()
+fn find(library: &Library, rules: &[Rule]) -> Vec<ItemId> {
+    let query = Query {
+        rules: rules.to_vec(),
+        sort: SortOrder::Oldest,
+        ..Query::default()
     };
-    let leitor = biblioteca.leitor().expect("o teste prepara o que precisa");
-    let achados = leitor
-        .identificadores(&consulta)
+    let reader = library.reader().expect("o teste prepara o que precisa");
+    let matches = reader
+        .item_ids(&query)
         .expect("o teste prepara o que precisa");
     assert_eq!(
-        leitor
-            .contar(&consulta)
-            .expect("o teste prepara o que precisa"),
-        achados.len()
+        reader.count(&query).expect("o teste prepara o que precisa"),
+        matches.len()
     );
     assert_eq!(
-        leitor
-            .procurar(&consulta)
+        reader
+            .find(&query)
             .expect("o teste prepara o que precisa")
             .len(),
-        achados.len()
+        matches.len()
     );
-    achados
+    matches
 }
 
-fn por_texto(biblioteca: &Biblioteca, texto: &str) -> Vec<ItemId> {
-    achar(biblioteca, &[Regra::Texto(texto.into())])
-}
-
-#[test]
-fn texto_encontra_nome_etiqueta_e_nota_sem_ligar_para_acento() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let nome = guardar_texto(&mut biblioteca, "Pássaro azul.txt", "um");
-    let etiqueta = guardar_texto(&mut biblioteca, "b.txt", "dois");
-    let nota = guardar_texto(&mut biblioteca, "c.txt", "três");
-    biblioteca.etiquetar(&[etiqueta], &["PÁSSARO"]).unwrap();
-    biblioteca.anotar(nota, "vi um passaro hoje").unwrap();
-    assert_eq!(por_texto(&biblioteca, "passaro"), [nome, etiqueta, nota]);
-    assert_eq!(por_texto(&biblioteca, "PÁSSARO"), [nome, etiqueta, nota]);
-    assert_eq!(por_texto(&biblioteca, "ssar"), [nome, etiqueta, nota]);
-    assert_eq!(por_texto(&biblioteca, "azul pássaro"), [nome]);
+fn find_text(library: &Library, text: &str) -> Vec<ItemId> {
+    find(library, &[Rule::Text(text.into())])
 }
 
 #[test]
-fn uma_ou_duas_letras_tambem_encontram() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "Pé.txt", "um");
-    guardar_texto(&mut biblioteca, "mão.txt", "dois");
-    assert_eq!(por_texto(&biblioteca, "pé"), [item]);
-    assert_eq!(por_texto(&biblioteca, "p"), [item]);
-    assert_eq!(por_texto(&biblioteca, "").len(), 2);
+fn text_finds_name_tag_and_note_ignoring_accents() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let name = add_text(&mut library, "Pássaro azul.txt", "um");
+    let tag = add_text(&mut library, "b.txt", "dois");
+    let note = add_text(&mut library, "c.txt", "três");
+    library.add_tags(&[tag], &["PÁSSARO"]).unwrap();
+    library.set_note(note, "vi um passaro hoje").unwrap();
+    assert_eq!(find_text(&library, "passaro"), [name, tag, note]);
+    assert_eq!(find_text(&library, "PÁSSARO"), [name, tag, note]);
+    assert_eq!(find_text(&library, "ssar"), [name, tag, note]);
+    assert_eq!(find_text(&library, "azul pássaro"), [name]);
 }
 
 #[test]
-fn sinais_do_indice_sao_texto_comum() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "50% \"off\" * AND -gato.txt", "um");
-    for procurado in ["\"off\"", "50%", "* AND", "-gato", "off\""] {
-        assert_eq!(por_texto(&biblioteca, procurado), [item], "{procurado}");
+fn one_or_two_letters_also_find() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "Pé.txt", "um");
+    add_text(&mut library, "mão.txt", "dois");
+    assert_eq!(find_text(&library, "pé"), [item]);
+    assert_eq!(find_text(&library, "p"), [item]);
+    assert_eq!(find_text(&library, "").len(), 2);
+}
+
+#[test]
+fn index_symbols_are_plain_text() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "50% \"off\" * AND -gato.txt", "um");
+    for searched in ["\"off\"", "50%", "* AND", "-gato", "off\""] {
+        assert_eq!(find_text(&library, searched), [item], "{searched}");
     }
-    assert!(por_texto(&biblioteca, "nome:gato OR").is_empty());
+    assert!(find_text(&library, "nome:gato OR").is_empty());
 }
 
 #[test]
-fn texto_acompanha_renomear_e_tirar_etiqueta() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let item = guardar_texto(&mut biblioteca, "gato.txt", "um");
-    biblioteca.etiquetar(&[item], &["felino"]).unwrap();
-    biblioteca.renomear(item, "cachorro.txt").unwrap();
-    biblioteca.tirar_etiqueta(&[item], "Felino").unwrap();
-    assert!(por_texto(&biblioteca, "gato").is_empty());
-    assert!(por_texto(&biblioteca, "felino").is_empty());
-    assert_eq!(por_texto(&biblioteca, "cachorro"), [item]);
-    biblioteca.desfazer().unwrap();
-    biblioteca.desfazer().unwrap();
-    assert_eq!(por_texto(&biblioteca, "gato felino"), [item]);
+fn search_text_follows_renaming_and_removing_a_tag() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let item = add_text(&mut library, "gato.txt", "um");
+    library.add_tags(&[item], &["felino"]).unwrap();
+    library.rename(item, "cachorro.txt").unwrap();
+    library.remove_tag(&[item], "Felino").unwrap();
+    assert!(find_text(&library, "gato").is_empty());
+    assert!(find_text(&library, "felino").is_empty());
+    assert_eq!(find_text(&library, "cachorro"), [item]);
+    library.undo().unwrap();
+    library.undo().unwrap();
+    assert_eq!(find_text(&library, "gato felino"), [item]);
 }
 
 #[test]
-fn filtros_se_combinam_com_todas_ou_qualquer_regra() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let nota = guardar_texto(&mut biblioteca, "nota.txt", "um");
-    let filme = guardar_texto(&mut biblioteca, "filme.MP4", "dois dois");
-    let solto = guardar_texto(&mut biblioteca, "solto.bin", "três três três");
-    biblioteca.etiquetar(&[nota, filme], &["casa"]).unwrap();
-    biblioteca.avaliar(&[filme], Avaliacao::MAIOR).unwrap();
-    let mae = biblioteca.criar_pasta("Mãe", None).unwrap();
-    let filha = biblioteca.criar_pasta("Filha", Some(mae)).unwrap();
-    biblioteca.por_na_pasta(&[filme], filha).unwrap();
-    let casos: [(Regra, Vec<ItemId>); 10] = [
-        (Regra::Tipo(Tipo::Video), vec![filme]),
-        (Regra::Formato(".mp4".into()), vec![filme]),
-        (Regra::Etiqueta("CASA".into()), vec![nota, filme]),
-        (Regra::SemEtiqueta, vec![solto]),
-        (Regra::Pasta(mae), vec![filme]),
-        (Regra::SemPasta, vec![nota, solto]),
-        (Regra::AvaliacaoMinima(Avaliacao::MAIOR), vec![filme]),
-        (Regra::BytesDesde(9), vec![filme, solto]),
-        (Regra::BytesAte(2), vec![nota]),
-        (
-            Regra::Nao(Box::new(Regra::Etiqueta("casa".into()))),
-            vec![solto],
-        ),
+fn filters_combine_with_all_or_any_rule() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let note = add_text(&mut library, "nota.txt", "um");
+    let film = add_text(&mut library, "filme.MP4", "dois dois");
+    let loose = add_text(&mut library, "solto.bin", "três três três");
+    library.add_tags(&[note, film], &["casa"]).unwrap();
+    library.set_rating(&[film], Rating::MAX).unwrap();
+    let parent = library.create_folder("Mãe", None).unwrap();
+    let child = library.create_folder("Filha", Some(parent)).unwrap();
+    library.add_to_folder(&[film], child).unwrap();
+    let cases: [(Rule, Vec<ItemId>); 10] = [
+        (Rule::FileKind(FileKind::Video), vec![film]),
+        (Rule::Format(".mp4".into()), vec![film]),
+        (Rule::Tag("CASA".into()), vec![note, film]),
+        (Rule::Untagged, vec![loose]),
+        (Rule::Folder(parent), vec![film]),
+        (Rule::Unfiled, vec![note, loose]),
+        (Rule::MinRating(Rating::MAX), vec![film]),
+        (Rule::BytesAtLeast(9), vec![film, loose]),
+        (Rule::BytesAtMost(2), vec![note]),
+        (Rule::Not(Box::new(Rule::Tag("casa".into()))), vec![loose]),
     ];
-    for (regra, esperados) in casos {
+    for (rule, expected) in cases {
         assert_eq!(
-            achar(&biblioteca, std::slice::from_ref(&regra)),
-            esperados,
-            "{regra:?}"
+            find(&library, std::slice::from_ref(&rule)),
+            expected,
+            "{rule:?}"
         );
     }
-    let duas = [Regra::Etiqueta("casa".into()), Regra::Tipo(Tipo::Video)];
-    assert_eq!(achar(&biblioteca, &duas), [filme]);
-    let qualquer = Consulta {
-        regras: duas.to_vec(),
-        juncao: Juncao::Qualquer,
-        ..Consulta::default()
+    let two = [Rule::Tag("casa".into()), Rule::FileKind(FileKind::Video)];
+    assert_eq!(find(&library, &two), [film]);
+    let any = Query {
+        rules: two.to_vec(),
+        combine: Combine::Any,
+        ..Query::default()
     };
-    assert_eq!(biblioteca.leitor().unwrap().contar(&qualquer).unwrap(), 2);
+    assert_eq!(library.reader().unwrap().count(&any).unwrap(), 2);
 }
 
 #[test]
-fn perto_de_azul_traz_os_azuis_e_deixa_os_vermelhos() {
-    let (fora, dentro) = (pasta(), pasta());
-    let mut biblioteca = abrir(dentro.path());
-    let mut guardar = |nome: &str, cor| {
-        biblioteca
-            .guardar(&imagem(fora.path(), nome, cor))
+fn near_blue_brings_the_blues_and_leaves_the_reds() {
+    let (outside, inside) = (folder(), folder());
+    let mut library = open(inside.path());
+    let mut add = |name: &str, color| {
+        library
+            .add(&image(outside.path(), name, color))
             .unwrap()
             .item()
     };
-    let azul = guardar("azul.png", [30, 60, 220]);
-    let marinho = guardar("marinho.png", [20, 40, 150]);
-    guardar("vermelho.png", [220, 30, 30]);
-    guardar("cinza.png", [128, 128, 128]);
+    let blue = add("azul.png", [30, 60, 220]);
+    let navy = add("marinho.png", [20, 40, 150]);
+    add("vermelho.png", [220, 30, 30]);
+    add("cinza.png", [128, 128, 128]);
     assert_eq!(
-        achar(&biblioteca, &[Regra::PertoDaCor([25, 50, 200])]),
-        [azul, marinho]
+        find(&library, &[Rule::NearColor([25, 50, 200])]),
+        [blue, navy]
     );
 }
 
 #[test]
-fn lixeira_e_biblioteca_nao_se_misturam() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let fica = guardar_texto(&mut biblioteca, "gato um.txt", "um");
-    let sai = guardar_texto(&mut biblioteca, "gato dois.txt", "dois");
-    biblioteca.mandar_para_lixeira(&[sai]).unwrap();
-    let consulta = Consulta::default().com(Regra::Texto("gato".into()));
-    let leitor = biblioteca.leitor().unwrap();
-    assert_eq!(leitor.identificadores(&consulta).unwrap(), [fica]);
-    let lixeira = Consulta {
-        lugar: Lugar::Lixeira,
-        ..consulta
+fn trash_and_library_do_not_mix() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let kept = add_text(&mut library, "gato um.txt", "um");
+    let removed = add_text(&mut library, "gato dois.txt", "dois");
+    library.move_to_trash(&[removed]).unwrap();
+    let query = Query::default().with(Rule::Text("gato".into()));
+    let reader = library.reader().unwrap();
+    assert_eq!(reader.item_ids(&query).unwrap(), [kept]);
+    let trash = Query {
+        place: Place::Trash,
+        ..query
     };
-    assert_eq!(leitor.identificadores(&lixeira).unwrap(), [sai]);
+    assert_eq!(reader.item_ids(&trash).unwrap(), [removed]);
 }
 
 #[test]
-fn cada_ordem_muda_a_lista() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    let b = guardar_texto(&mut biblioteca, "b.txt", "um dois três");
-    let a = guardar_texto(&mut biblioteca, "A.txt", "um");
-    let c = guardar_texto(&mut biblioteca, "c.txt", "um dois");
-    biblioteca.avaliar(&[c], Avaliacao::MAIOR).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    for (ordenacao, esperados) in [
-        (Ordenacao::MaisNovos, [c, a, b]),
-        (Ordenacao::MaisAntigos, [b, a, c]),
-        (Ordenacao::Nome, [a, b, c]),
-        (Ordenacao::Maiores, [b, c, a]),
-        (Ordenacao::MelhorAvaliados, [c, a, b]),
+fn each_sort_order_changes_the_list() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    let b = add_text(&mut library, "b.txt", "um dois três");
+    let a = add_text(&mut library, "A.txt", "um");
+    let c = add_text(&mut library, "c.txt", "um dois");
+    library.set_rating(&[c], Rating::MAX).unwrap();
+    let reader = library.reader().unwrap();
+    for (sort, expected) in [
+        (SortOrder::Newest, [c, a, b]),
+        (SortOrder::Oldest, [b, a, c]),
+        (SortOrder::Name, [a, b, c]),
+        (SortOrder::Largest, [b, c, a]),
+        (SortOrder::TopRated, [c, a, b]),
     ] {
-        let consulta = Consulta {
-            ordenacao,
-            ..Consulta::default()
+        let query = Query {
+            sort,
+            ..Query::default()
         };
-        assert_eq!(
-            leitor.identificadores(&consulta).unwrap(),
-            esperados,
-            "{ordenacao:?}"
-        );
+        assert_eq!(reader.item_ids(&query).unwrap(), expected, "{sort:?}");
     }
 }

@@ -2,90 +2,92 @@ mod common;
 
 use std::time::Duration;
 
-use common::{abrir, guardar_texto, imagem, pasta};
-use rookery_store::{Consulta, Entrada, Ordem, Ordenacao, Regra};
+use common::{add_text, folder, image, open};
+use rookery_store::{ItemEntry, Query, Rule, Sequence, SortOrder};
 
-fn ordens(entradas: &[Entrada]) -> impl Iterator<Item = Ordem> {
-    entradas.iter().map(|entrada| entrada.ordem)
+fn sequences(entries: &[ItemEntry]) -> impl Iterator<Item = Sequence> {
+    entries.iter().map(|entry| entry.sequence)
 }
 
 #[test]
-fn nome_e_formato_seguem_a_ordem_da_lista() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    for (nome, conteudo) in [
+fn name_and_format_follow_the_list_order() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    for (name, content) in [
         ("céu.txt", "um"),
         ("ação.md", "dois"),
         ("sem formato", "três"),
     ] {
-        guardar_texto(&mut biblioteca, nome, conteudo);
+        add_text(&mut library, name, content);
     }
-    let fora = pasta();
-    let foto = imagem(fora.path(), "gralha azul.png", [1, 2, 3]);
-    biblioteca.guardar(&foto).unwrap();
-    let leitor = biblioteca.leitor().unwrap();
-    for ordenacao in [Ordenacao::Nome, Ordenacao::MaisNovos, Ordenacao::Maiores] {
-        let consulta = Consulta {
-            ordenacao,
-            ..Consulta::default()
+    let outside = folder();
+    let photo = image(outside.path(), "gralha azul.png", [1, 2, 3]);
+    library.add(&photo).unwrap();
+    let reader = library.reader().unwrap();
+    for sort in [SortOrder::Name, SortOrder::Newest, SortOrder::Largest] {
+        let query = Query {
+            sort,
+            ..Query::default()
         };
-        let (entradas, nomes) = leitor.procurar_com_nomes(&consulta).unwrap();
-        assert_eq!(entradas, leitor.procurar(&consulta).unwrap());
-        assert_eq!(nomes, leitor.nomes(ordens(&entradas)).unwrap());
-        assert_eq!(nomes.quantos(), 4);
-        for (indice, entrada) in entradas.iter().enumerate() {
-            let item = leitor.identificador(entrada.ordem).unwrap();
-            let ficha = leitor.ficha(item).unwrap();
-            assert_eq!(nomes.nome(indice), ficha.nome);
-            assert_eq!(nomes.formato(indice), ficha.formato);
+        let (entries, names) = reader.find_with_names(&query).unwrap();
+        assert_eq!(entries, reader.find(&query).unwrap());
+        assert_eq!(names, reader.names(sequences(&entries)).unwrap());
+        assert_eq!(names.total(), 4);
+        for (index, entry) in entries.iter().enumerate() {
+            let item = reader.item_id(entry.sequence).unwrap();
+            let details = reader.details(item).unwrap();
+            assert_eq!(names.name(index), details.name);
+            assert_eq!(names.format(index), details.format);
         }
     }
 }
 
 #[test]
-fn so_vem_o_nome_do_que_a_pesquisa_acha() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "gato.txt", "um");
-    guardar_texto(&mut biblioteca, "rua.txt", "dois");
-    let gatos = Consulta::default().com(Regra::Texto("gato".into()));
-    let leitor = biblioteca.leitor().unwrap();
-    let (entradas, nomes) = leitor.procurar_com_nomes(&gatos).unwrap();
-    assert_eq!((entradas.len(), nomes.quantos()), (1, 1));
-    assert_eq!(nomes.nome(0), "gato.txt");
+fn only_the_names_of_what_the_search_finds_come_back() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    add_text(&mut library, "gato.txt", "um");
+    add_text(&mut library, "rua.txt", "dois");
+    let cats = Query::default().with(Rule::Text("gato".into()));
+    let reader = library.reader().unwrap();
+    let (entries, names) = reader.find_with_names(&cats).unwrap();
+    assert_eq!((entries.len(), names.total()), (1, 1));
+    assert_eq!(names.name(0), "gato.txt");
 }
 
 #[test]
-fn item_apagado_entre_as_duas_leituras_nao_tira_os_outros_do_lugar() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    let some = guardar_texto(&mut biblioteca, "b.txt", "dois");
-    guardar_texto(&mut biblioteca, "c.txt", "três");
-    let leitor = biblioteca.leitor().unwrap();
-    let mais_antigos = Consulta {
-        ordenacao: Ordenacao::MaisAntigos,
-        ..Consulta::default()
+fn an_item_deleted_between_the_two_reads_does_not_shift_the_others() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    let trashed = add_text(&mut library, "b.txt", "dois");
+    add_text(&mut library, "c.txt", "três");
+    let reader = library.reader().unwrap();
+    let oldest_first = Query {
+        sort: SortOrder::Oldest,
+        ..Query::default()
     };
-    let entradas = leitor.procurar(&mais_antigos).unwrap();
-    biblioteca.mandar_para_lixeira(&[some]).unwrap();
-    biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
-    let nomes = leitor.nomes(ordens(&entradas)).unwrap();
-    let lidos: Vec<&str> = (0..nomes.quantos()).map(|onde| nomes.nome(onde)).collect();
-    assert_eq!(lidos, ["a.txt", "", "c.txt"]);
-    assert_eq!(nomes.formato(1), "");
+    let entries = reader.find(&oldest_first).unwrap();
+    library.move_to_trash(&[trashed]).unwrap();
+    library.empty_trash(Duration::ZERO).unwrap();
+    let names = reader.names(sequences(&entries)).unwrap();
+    let read_results: Vec<&str> = (0..names.total())
+        .map(|where_clause| names.name(where_clause))
+        .collect();
+    assert_eq!(read_results, ["a.txt", "", "c.txt"]);
+    assert_eq!(names.format(1), "");
 }
 
 #[test]
-fn indice_fora_da_lista_nao_tem_nome() {
-    let dentro = pasta();
-    let mut biblioteca = abrir(dentro.path());
-    guardar_texto(&mut biblioteca, "a.txt", "um");
-    let (_, nomes) = biblioteca
-        .leitor()
+fn an_index_outside_the_list_has_no_name() {
+    let inside = folder();
+    let mut library = open(inside.path());
+    add_text(&mut library, "a.txt", "um");
+    let (_, names) = library
+        .reader()
         .unwrap()
-        .procurar_com_nomes(&Consulta::default())
+        .find_with_names(&Query::default())
         .unwrap();
-    assert_eq!((nomes.nome(1), nomes.formato(1)), ("", ""));
-    assert_eq!((nomes.nome(usize::MAX), nomes.formato(9)), ("", ""));
+    assert_eq!((names.name(1), names.format(1)), ("", ""));
+    assert_eq!((names.name(usize::MAX), names.format(9)), ("", ""));
 }

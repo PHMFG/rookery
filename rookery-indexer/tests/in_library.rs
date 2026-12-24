@@ -8,7 +8,7 @@ use rookery_indexer::Cliente;
 use rookery_search::{
     Achado, Falta, Modo, Pesquisa, Resultado, ler, parecidos, pesquisar, por_em_dia,
 };
-use rookery_store::{Autor, Biblioteca, ItemId, Leitor};
+use rookery_store::{Author, ItemId, Library, Reader};
 use tempfile::TempDir;
 
 const PROGRAMA: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
@@ -18,7 +18,7 @@ const VERMELHO: [u8; 3] = [200, 10, 10];
 
 struct Cena {
     raiz: TempDir,
-    biblioteca: Biblioteca,
+    biblioteca: Library,
     indice: Cliente,
 }
 
@@ -28,7 +28,7 @@ impl Cena {
         let pasta = raiz.path().join("biblioteca");
         let modelo = raiz.path().join("modelo");
         fs::create_dir(&modelo).expect("o modelo de teste é criado");
-        let biblioteca = Biblioteca::abrir_ou_criar(&pasta, Autor::tela("teste"))
+        let biblioteca = Library::open_or_create(&pasta, Author::screen("teste"))
             .expect("a biblioteca é criada");
         let indice = Cliente::novo(&pasta, &modelo)
             .com_programa(PROGRAMA)
@@ -50,13 +50,13 @@ impl Cena {
             .save(&origem)
             .expect("a imagem é escrita");
         self.biblioteca
-            .guardar(&origem)
+            .add(&origem)
             .expect("a imagem é guardada")
             .item()
     }
 
-    fn leitor(&self) -> Leitor {
-        self.biblioteca.leitor().expect("a leitura abre")
+    fn leitor(&self) -> Reader {
+        self.biblioteca.reader().expect("a leitura abre")
     }
 
     fn em_dia(&self) {
@@ -88,7 +88,7 @@ impl Cena {
             .iter()
             .map(|achado| {
                 leitor
-                    .identificador(achado.entrada.ordem)
+                    .item_id(achado.entrada.sequence)
                     .expect("o item existe")
             })
             .collect()

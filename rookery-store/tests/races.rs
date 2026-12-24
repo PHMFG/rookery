@@ -8,104 +8,107 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{abrir_como, guardar_texto, pasta, texto};
+use common::{add_text, folder, open_as, text};
 use rookery_store::{
-    Autor, Biblioteca, Consulta, Efeito, Erro, ItemId, Leitor, Lugar, Problema, Rigor, consertar,
-    examinar, restaurar,
+    Author, CheckDepth, Effect, Error, ItemId, Library, Place, Problem, Query, Reader, check,
+    repair, restore,
 };
 use rusqlite::Connection;
 
-const TEMPO: Duration = Duration::from_secs(8);
-const PAPEL: &str = "ROOKERY_PAPEL";
-const PASTA: &str = "ROOKERY_PASTA_DA_CORRIDA";
+const DURATION: Duration = Duration::from_secs(8);
+const ROLE: &str = "ROOKERY_PAPEL";
+const FOLDER: &str = "ROOKERY_PASTA_DA_CORRIDA";
 
-fn problemas(raiz: &Path) -> Vec<Problema> {
-    examinar(raiz, Rigor::Completo, &|_, _| {})
+fn problems(root: &Path) -> Vec<Problem> {
+    check(root, CheckDepth::Full, &|_, _| {})
         .expect("o teste prepara o que precisa")
-        .problemas
+        .problems
 }
 
-fn todos(leitor: &Leitor) -> Vec<ItemId> {
-    [Lugar::Biblioteca, Lugar::Lixeira]
+fn all(reader: &Reader) -> Vec<ItemId> {
+    [Place::Library, Place::Trash]
         .into_iter()
-        .flat_map(|lugar| {
-            let consulta = Consulta {
-                lugar,
-                ..Consulta::default()
+        .flat_map(|place| {
+            let query = Query {
+                place,
+                ..Query::default()
             };
-            leitor
-                .identificadores(&consulta)
+            reader
+                .item_ids(&query)
                 .expect("o teste prepara o que precisa")
         })
         .collect()
 }
 
 #[test]
-fn guardar_apagar_esvaziar_e_copiar_ao_mesmo_tempo_nao_perde_nenhum_original() {
-    let (fora, dentro, copias) = (pasta(), pasta(), pasta());
-    let origens: Vec<PathBuf> = ["a.txt", "a.md", "b.txt", "c.txt", "c.jpg"]
+fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
+    let (outside, inside, backups) = (folder(), folder(), folder());
+    let sources: Vec<PathBuf> = ["a.txt", "a.md", "b.txt", "c.txt", "c.jpg"]
         .iter()
-        .map(|nome| texto(fora.path(), nome, &nome[..1].repeat(3_000)))
+        .map(|name| text(outside.path(), name, &name[..1].repeat(3_000)))
         .collect();
-    let falhas = Mutex::new(Vec::<String>::new());
-    let (guardados, recusados, limpezas, copiadas) = Default::default();
-    let conta = |contador: &AtomicUsize| contador.fetch_add(1, Ordering::Relaxed);
-    drop(abrir_como(dentro.path(), Autor::tela("primeiro")));
-    let fim = Instant::now() + TEMPO;
-    thread::scope(|linhas| {
+    let failures = Mutex::new(Vec::<String>::new());
+    let (added_items, refused, cleanups, copied) = Default::default();
+    let count_one = |counter: &AtomicUsize| counter.fetch_add(1, Ordering::Relaxed);
+    drop(open_as(inside.path(), Author::screen("primeiro")));
+    let end = Instant::now() + DURATION;
+    thread::scope(|scope| {
         for app in 0..4 {
-            let (origens, falhas, guardados, recusados) =
-                (&origens, &falhas, &guardados, &recusados);
-            let raiz = dentro.path();
-            linhas.spawn(move || {
-                let mut biblioteca = abrir_como(raiz, Autor::tela(format!("app {app}")));
-                for numero in 0.. {
-                    if Instant::now() > fim {
+            let (sources, failures, added_items, refused) =
+                (&sources, &failures, &added_items, &refused);
+            let root = inside.path();
+            scope.spawn(move || {
+                let mut library = open_as(root, Author::screen(format!("app {app}")));
+                for number in 0.. {
+                    if Instant::now() > end {
                         return;
                     }
-                    match biblioteca.guardar(&origens[(numero + app) % origens.len()]) {
-                        Ok(guardado) => {
-                            conta(guardados);
-                            let original = biblioteca.original(guardado.item());
+                    match library.add(&sources[(number + app) % sources.len()]) {
+                        Ok(added) => {
+                            count_one(added_items);
+                            let original = library.original_path(added.item());
                             if original.as_ref().is_ok_and(|original| !original.is_file()) {
-                                falhas
+                                failures
                                     .lock()
                                     .unwrap()
                                     .push(format!("guardou e o arquivo não está lá: {original:?}"));
                             }
-                            let _ = biblioteca.mandar_para_lixeira(&[guardado.item()]);
+                            let _ = library.move_to_trash(&[added.item()]);
                         }
-                        Err(Erro::OriginalSumiu) => {
-                            conta(recusados);
+                        Err(Error::MissingOriginal) => {
+                            count_one(refused);
                         }
-                        Err(erro) => falhas.lock().unwrap().push(format!("guardar: {erro:?}")),
+                        Err(error) => failures.lock().unwrap().push(format!("guardar: {error:?}")),
                     }
                 }
             });
         }
-        linhas.spawn(|| {
-            let mut biblioteca = abrir_como(dentro.path(), Autor::tela("faxina"));
-            while Instant::now() < fim {
-                match biblioteca.esvaziar_lixeira(Duration::ZERO) {
-                    Ok(_) => conta(&limpezas),
-                    Err(erro) => {
-                        falhas.lock().unwrap().push(format!("esvaziar: {erro:?}"));
+        scope.spawn(|| {
+            let mut library = open_as(inside.path(), Author::screen("faxina"));
+            while Instant::now() < end {
+                match library.empty_trash(Duration::ZERO) {
+                    Ok(_) => count_one(&cleanups),
+                    Err(error) => {
+                        failures
+                            .lock()
+                            .unwrap()
+                            .push(format!("esvaziar: {error:?}"));
                         0
                     }
                 };
             }
         });
-        linhas.spawn(|| {
-            let biblioteca = abrir_como(dentro.path(), Autor::tela("cópia"));
-            for numero in 0.. {
-                if Instant::now() > fim {
+        scope.spawn(|| {
+            let library = open_as(inside.path(), Author::screen("cópia"));
+            for number in 0.. {
+                if Instant::now() > end {
                     return;
                 }
-                let destino = copias.path().join(numero.to_string());
-                match biblioteca.copiar_tudo(&destino, &|_, _| {}) {
-                    Ok(_) => conta(&copiadas),
-                    Err(erro) => {
-                        falhas.lock().unwrap().push(format!("copiar: {erro:?}"));
+                let destination = backups.path().join(number.to_string());
+                match library.back_up_to(&destination, &|_, _| {}) {
+                    Ok(_) => count_one(&copied),
+                    Err(error) => {
+                        failures.lock().unwrap().push(format!("copiar: {error:?}"));
                         0
                     }
                 };
@@ -113,254 +116,255 @@ fn guardar_apagar_esvaziar_e_copiar_ao_mesmo_tempo_nao_perde_nenhum_original() {
         });
     });
     println!(
-        "{guardados:?} guardados, {recusados:?} recusados, {limpezas:?} limpezas, {copiadas:?} cópias"
+        "{added_items:?} guardados, {refused:?} recusados, {cleanups:?} limpezas, {copied:?} cópias"
     );
-    let leitor = Leitor::abrir(dentro.path()).unwrap();
-    for item in todos(&leitor) {
-        assert!(leitor.original(item).unwrap().is_file());
+    let reader = Reader::open(inside.path()).unwrap();
+    for item in all(&reader) {
+        assert!(reader.original_path(item).unwrap().is_file());
     }
-    let falhas = falhas.into_inner().unwrap();
+    let failures = failures.into_inner().unwrap();
     assert!(
-        falhas.is_empty(),
+        failures.is_empty(),
         "{} falhas: {:?}",
-        falhas.len(),
-        &falhas[..falhas.len().min(5)]
+        failures.len(),
+        &failures[..failures.len().min(5)]
     );
 }
 
 #[test]
-fn consertar_no_meio_de_apps_que_abrem_e_fecham_nao_perde_nada() {
-    let (fora, dentro) = (pasta(), pasta());
-    guardar_texto(
-        &mut abrir_como(dentro.path(), Autor::tela("primeiro")),
+fn repairing_while_apps_open_and_close_loses_nothing() {
+    let (outside, inside) = (folder(), folder());
+    add_text(
+        &mut open_as(inside.path(), Author::screen("primeiro")),
         "a.txt",
         "um",
     );
-    let fim = Instant::now() + TEMPO;
-    let guardados = Mutex::new(Vec::<ItemId>::new());
-    let (consertos, ocupados) = (AtomicUsize::new(0), AtomicUsize::new(0));
-    thread::scope(|linhas| {
+    let end = Instant::now() + DURATION;
+    let added_items = Mutex::new(Vec::<ItemId>::new());
+    let (repairs, busy_count) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    thread::scope(|scope| {
         for app in 0..3 {
-            let (raiz, fora, guardados) = (dentro.path(), fora.path(), &guardados);
-            linhas.spawn(move || {
-                for numero in 0.. {
-                    if Instant::now() > fim {
+            let (root, outside, added_items) = (inside.path(), outside.path(), &added_items);
+            scope.spawn(move || {
+                for number in 0.. {
+                    if Instant::now() > end {
                         return;
                     }
-                    let nome = format!("{app}-{numero}.txt");
-                    let origem = texto(fora, &nome, &nome.repeat(500));
-                    let mut biblioteca = abrir_como(raiz, Autor::tela(format!("app {app}")));
-                    let item = biblioteca.guardar(&origem).unwrap().item();
-                    biblioteca.etiquetar(&[item], &["presente"]).unwrap();
-                    guardados.lock().unwrap().push(item);
-                    drop(biblioteca);
+                    let name = format!("{app}-{number}.txt");
+                    let source = text(outside, &name, &name.repeat(500));
+                    let mut library = open_as(root, Author::screen(format!("app {app}")));
+                    let item = library.add(&source).unwrap().item();
+                    library.add_tags(&[item], &["presente"]).unwrap();
+                    added_items.lock().unwrap().push(item);
+                    drop(library);
                     thread::sleep(Duration::from_millis(3));
                 }
             });
         }
-        linhas.spawn(|| {
-            while Instant::now() < fim {
-                texto(&dentro.path().join("originais"), "largado.txt", "largado");
-                match consertar(
-                    dentro.path(),
-                    Autor::manutencao("rookery"),
-                    Efeito::Gravar,
+        scope.spawn(|| {
+            while Instant::now() < end {
+                text(&inside.path().join("originais"), "largado.txt", "largado");
+                match repair(
+                    inside.path(),
+                    Author::maintenance("rookery"),
+                    Effect::Apply,
                     &|_, _| {},
                 ) {
-                    Ok(_) => consertos.fetch_add(1, Ordering::Relaxed),
-                    Err(Erro::BibliotecaEmUso) => ocupados.fetch_add(1, Ordering::Relaxed),
-                    Err(erro) => panic!("{erro:?}"),
+                    Ok(_) => repairs.fetch_add(1, Ordering::Relaxed),
+                    Err(Error::LibraryInUse) => busy_count.fetch_add(1, Ordering::Relaxed),
+                    Err(error) => panic!("{error:?}"),
                 };
                 thread::sleep(Duration::from_micros(200));
             }
         });
     });
-    println!("{consertos:?} consertos, {ocupados:?} recusas");
-    let leitor = Leitor::abrir(dentro.path()).unwrap();
-    for item in guardados.into_inner().unwrap() {
-        let ficha = leitor.ficha(item).unwrap();
-        assert!(ficha.original.is_file());
-        assert_eq!(ficha.etiquetas, ["presente"]);
+    println!("{repairs:?} consertos, {busy_count:?} recusas");
+    let reader = Reader::open(inside.path()).unwrap();
+    for item in added_items.into_inner().unwrap() {
+        let details = reader.details(item).unwrap();
+        assert!(details.original.is_file());
+        assert_eq!(details.tags, ["presente"]);
     }
 }
 
-fn rodar_papel(raiz: &Path, papel: &str) {
-    let banco = raiz.join("biblioteca");
-    let copia = raiz.join("copia");
-    match papel {
+fn run_role(root: &Path, role: &str) {
+    let database = root.join("biblioteca");
+    let backup = root.join("copia");
+    match role {
         "limpar" => {
-            let mut biblioteca = abrir_como(&banco, Autor::tela("filho"));
-            let mut numero = 0_u32;
+            let mut library = open_as(&database, Author::screen("filho"));
+            let mut number = 0_u32;
             loop {
-                let conteudo = format!("repetido {}", numero % 3).repeat(3_000);
-                let origem = texto(raiz, "origem.txt", &conteudo);
-                let item = biblioteca
-                    .guardar(&origem)
+                let content = format!("repetido {}", number % 3).repeat(3_000);
+                let source = text(root, "origem.txt", &content);
+                let item = library
+                    .add(&source)
                     .expect("o teste prepara o que precisa")
                     .item();
-                let outro = biblioteca
-                    .guardar(&origem)
+                let other = library
+                    .add(&source)
                     .expect("o teste prepara o que precisa")
                     .item();
-                let novo = texto(raiz, "novo.txt", &format!("versão {numero}").repeat(3_000));
-                let novo =
-                    Biblioteca::preparar(&banco, &novo).expect("o teste prepara o que precisa");
-                biblioteca
-                    .trocar_conteudo(outro, &novo)
+                let new = text(root, "novo.txt", &format!("versão {number}").repeat(3_000));
+                let new = Library::prepare(&database, &new).expect("o teste prepara o que precisa");
+                library
+                    .replace_content(other, &new)
                     .expect("o teste prepara o que precisa");
-                biblioteca
-                    .mandar_para_lixeira(&[item, outro])
+                library
+                    .move_to_trash(&[item, other])
                     .expect("o teste prepara o que precisa");
-                if numero.is_multiple_of(2) {
-                    biblioteca
-                        .esvaziar_lixeira(Duration::ZERO)
+                if number.is_multiple_of(2) {
+                    library
+                        .empty_trash(Duration::ZERO)
                         .expect("o teste prepara o que precisa");
                 }
-                numero += 1;
+                number += 1;
             }
         }
         "consertar" => loop {
-            for numero in 0..3 {
-                texto(
-                    &banco.join("originais"),
-                    &format!("largado {numero}.txt"),
-                    &format!("largado {numero}").repeat(2_000),
+            for number in 0..3 {
+                text(
+                    &database.join("originais"),
+                    &format!("largado {number}.txt"),
+                    &format!("largado {number}").repeat(2_000),
                 );
             }
-            let _ = consertar(
-                &banco,
-                Autor::manutencao("rookery"),
-                Efeito::Gravar,
+            let _ = repair(
+                &database,
+                Author::maintenance("rookery"),
+                Effect::Apply,
                 &|_, _| {},
             );
         },
         "restaurar" => loop {
-            let _ = restaurar(&banco, &copia, Efeito::Gravar, &|_, _| {});
+            let _ = restore(&database, &backup, Effect::Apply, &|_, _| {});
         },
-        outro => unreachable!("{outro}"),
+        other => unreachable!("{other}"),
     }
 }
 
 #[test]
-fn filho_da_corrida() {
-    if let (Some(raiz), Ok(papel)) = (env::var_os(PASTA), env::var(PAPEL)) {
-        rodar_papel(Path::new(&raiz), &papel);
+fn race_child() {
+    if let (Some(root), Ok(role)) = (env::var_os(FOLDER), env::var(ROLE)) {
+        run_role(Path::new(&root), &role);
     }
 }
 
-fn derrubar(raiz: &Path, papel: &str, depois: Duration) {
-    let mut filho = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
+fn kill_after(root: &Path, role: &str, after: Duration) {
+    let mut child = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
         .args(["--exact", "filho_da_corrida", "--nocapture"])
-        .env(PASTA, raiz)
-        .env(PAPEL, papel)
+        .env(FOLDER, root)
+        .env(ROLE, role)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("o teste prepara o que precisa");
-    thread::sleep(depois);
-    let _ = filho.kill();
-    filho.wait().expect("o teste prepara o que precisa");
+    thread::sleep(after);
+    let _ = child.kill();
+    child.wait().expect("o teste prepara o que precisa");
 }
 
-fn cair(papel: &str, quedas: u64) {
-    let raiz = pasta();
-    let banco = raiz.path().join("biblioteca");
-    let mut biblioteca = abrir_como(&banco, Autor::tela("dono"));
-    let fixos: Vec<ItemId> = (0..20)
-        .map(|numero| guardar_texto(&mut biblioteca, "fixo.txt", &format!("fixo {numero}")))
+fn fall(role: &str, crashes: u64) {
+    let root = folder();
+    let database = root.path().join("biblioteca");
+    let mut library = open_as(&database, Author::screen("dono"));
+    let pinned: Vec<ItemId> = (0..20)
+        .map(|number| add_text(&mut library, "fixo.txt", &format!("fixo {number}")))
         .collect();
-    biblioteca
-        .etiquetar(&fixos, &["fixo"])
+    library
+        .add_tags(&pinned, &["fixo"])
         .expect("o teste prepara o que precisa");
-    biblioteca
-        .copiar_tudo(&raiz.path().join("copia"), &|_, _| {})
+    library
+        .back_up_to(&root.path().join("copia"), &|_, _| {})
         .expect("o teste prepara o que precisa");
-    drop(biblioteca);
-    for queda in 0..quedas {
-        derrubar(
-            raiz.path(),
-            papel,
-            Duration::from_micros(9_000 + queda * 7_919 % 60_000),
+    drop(library);
+    for crash in 0..crashes {
+        kill_after(
+            root.path(),
+            role,
+            Duration::from_micros(9_000 + crash * 7_919 % 60_000),
         );
-        let leitor = Leitor::abrir(&banco).expect("o teste prepara o que precisa");
-        for item in &fixos {
-            let ficha = leitor.ficha(*item).expect("o teste prepara o que precisa");
-            assert!(ficha.original.is_file(), "queda {queda}");
-            assert_eq!(ficha.etiquetas, ["fixo"], "queda {queda}");
+        let reader = Reader::open(&database).expect("o teste prepara o que precisa");
+        for item in &pinned {
+            let details = reader
+                .details(*item)
+                .expect("o teste prepara o que precisa");
+            assert!(details.original.is_file(), "queda {crash}");
+            assert_eq!(details.tags, ["fixo"], "queda {crash}");
         }
-        for item in todos(&leitor) {
+        for item in all(&reader) {
             assert!(
-                leitor
-                    .original(item)
+                reader
+                    .original_path(item)
                     .expect("o teste prepara o que precisa")
                     .is_file(),
-                "queda {queda}"
+                "queda {crash}"
             );
         }
-        drop(leitor);
-        let restam: Vec<Problema> = problemas(&banco)
+        drop(reader);
+        let remain: Vec<Problem> = problems(&database)
             .into_iter()
-            .filter(|problema| {
+            .filter(|problem| {
                 !matches!(
-                    problema,
-                    Problema::ArquivoSemRegistro { .. }
-                        | Problema::EntradaAbandonada { .. }
-                        | Problema::MiniaturaSolta { .. }
+                    problem,
+                    Problem::UnregisteredFile { .. }
+                        | Problem::AbandonedImport { .. }
+                        | Problem::OrphanThumbnail { .. }
                 )
             })
             .collect();
-        assert!(restam.is_empty(), "queda {queda}: {restam:?}");
+        assert!(remain.is_empty(), "queda {crash}: {remain:?}");
     }
-    consertar(
-        &banco,
-        Autor::manutencao("rookery"),
-        Efeito::Gravar,
+    repair(
+        &database,
+        Author::maintenance("rookery"),
+        Effect::Apply,
         &|_, _| {},
     )
     .expect("o teste prepara o que precisa");
-    assert_eq!(problemas(&banco), []);
+    assert_eq!(problems(&database), []);
 }
 
 #[test]
-fn cair_ao_trocar_apagar_e_esvaziar_nao_deixa_item_sem_original() {
-    cair("limpar", 40);
+fn crashing_while_replacing_deleting_and_emptying_leaves_no_item_without_its_original() {
+    fall("limpar", 40);
 }
 
 #[test]
-fn cair_durante_o_conserto_nao_estraga_a_biblioteca() {
-    cair("consertar", 40);
+fn crashing_during_repair_does_not_corrupt_the_library() {
+    fall("consertar", 40);
 }
 
 #[test]
-fn cair_ao_restaurar_deixa_o_banco_antigo_ou_o_novo() {
-    cair("restaurar", 40);
+fn crashing_during_restore_leaves_either_the_old_database_or_the_new_one() {
+    fall("restaurar", 40);
 }
 
 #[test]
-fn desfazer_pedido_duas_vezes_ao_mesmo_tempo_nao_prende_a_operacao() {
-    let dentro = pasta();
-    let mut tela = abrir_como(dentro.path(), Autor::tela("primeiro"));
-    let mut terminal = abrir_como(dentro.path(), Autor::terminal("primeiro"));
-    let item = guardar_texto(&mut tela, "a.txt", "um");
-    let banco = Connection::open(dentro.path().join("rookery.db")).unwrap();
-    let mut presas = 0;
-    for numero in 0..400 {
-        tela.renomear(item, &format!("nome {numero}")).unwrap();
-        let operacao: i64 = banco
-            .query_row("SELECT max(numero) FROM operacao", [], |linha| linha.get(0))
+fn requesting_undo_twice_at_once_does_not_leave_the_operation_stuck() {
+    let inside = folder();
+    let mut screen = open_as(inside.path(), Author::screen("primeiro"));
+    let mut terminal = open_as(inside.path(), Author::terminal("primeiro"));
+    let item = add_text(&mut screen, "a.txt", "um");
+    let database = Connection::open(inside.path().join("rookery.db")).unwrap();
+    let mut stuck = 0;
+    for number in 0..400 {
+        screen.rename(item, &format!("nome {number}")).unwrap();
+        let operation: i64 = database
+            .query_row("SELECT max(numero) FROM operacao", [], |row| row.get(0))
             .unwrap();
-        thread::scope(|linhas| {
-            linhas.spawn(|| tela.desfazer());
-            linhas.spawn(|| terminal.desfazer());
+        thread::scope(|scope| {
+            scope.spawn(|| screen.undo());
+            scope.spawn(|| terminal.undo());
         });
-        let desfeita: i64 = banco
+        let undone: i64 = database
             .query_row(
                 "SELECT desfeita FROM operacao WHERE numero = ?1",
-                [operacao],
-                |linha| linha.get(0),
+                [operation],
+                |row| row.get(0),
             )
             .unwrap();
-        presas += usize::from(desfeita == 2);
+        stuck += usize::from(undone == 2);
     }
-    assert_eq!(presas, 0, "operações que não podem mais ser refeitas");
+    assert_eq!(stuck, 0, "operações que não podem mais ser refeitas");
 }

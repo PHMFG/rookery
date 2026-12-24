@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use rookery_cli::{Argumento, Codigo, Comando, Falha, Pedido, Programa, Resposta, contar};
 use rookery_search::ler;
-use rookery_store::{Biblioteca, Erro, Ficha, ItemId, Leitor};
+use rookery_store::{Error, ItemDetails, ItemId, Library, Reader};
 use serde_json::{Value, json};
 
 const APP: &str = "estante";
@@ -40,50 +40,50 @@ fn mostrar_escolhidos(pedido: &Pedido) -> Result<Resposta, Falha> {
     Ok(responder(&escolhidos(&pedido.biblioteca()?)?))
 }
 
-pub fn achados(biblioteca: &Path, escrito: &str) -> Result<Vec<Ficha>, Falha> {
-    let leitor = Leitor::abrir(biblioteca)?;
-    let escrito = ler(escrito, &leitor.pastas()?)?;
+pub fn achados(biblioteca: &Path, escrito: &str) -> Result<Vec<ItemDetails>, Falha> {
+    let leitor = Reader::open(biblioteca)?;
+    let escrito = ler(escrito, &leitor.folders()?)?;
     if let Some(aviso) = escrito.avisos.first() {
         let mensagem = format!("não entendi {}", aviso.escrito);
         return Err(Falha::nova(Codigo::UsoErrado, mensagem, aviso.dica));
     }
     leitor
-        .procurar(&escrito.com_palavras())?
+        .find(&escrito.com_palavras())?
         .into_iter()
-        .map(|entrada| Ok(leitor.ficha(leitor.identificador(entrada.ordem)?)?))
+        .map(|entrada| Ok(leitor.details(leitor.item_id(entrada.sequence)?)?))
         .collect()
 }
 
-pub fn lembrar_escolhidos(biblioteca: &mut Biblioteca, itens: &[ItemId]) -> Result<(), Erro> {
-    biblioteca.guardar_dado(SELECAO, json!(itens).to_string().as_bytes())
+pub fn lembrar_escolhidos(biblioteca: &mut Library, itens: &[ItemId]) -> Result<(), Error> {
+    biblioteca.set_data(SELECAO, json!(itens).to_string().as_bytes())
 }
 
-pub fn escolhidos(biblioteca: &Path) -> Result<Vec<Ficha>, Falha> {
-    let leitor = Leitor::abrir(biblioteca)?;
-    let guardados = leitor.dado(APP, SELECAO)?.unwrap_or_default();
+pub fn escolhidos(biblioteca: &Path) -> Result<Vec<ItemDetails>, Falha> {
+    let leitor = Reader::open(biblioteca)?;
+    let guardados = leitor.data(APP, SELECAO)?.unwrap_or_default();
     let itens: Vec<ItemId> = serde_json::from_slice(&guardados).unwrap_or_default();
     itens
         .into_iter()
-        .map(|item| leitor.ficha(item))
-        .filter(|ficha| !matches!(ficha, Err(Erro::ItemInexistente)))
+        .map(|item| leitor.details(item))
+        .filter(|ficha| !matches!(ficha, Err(Error::ItemNotFound)))
         .map(|ficha| Ok(ficha?))
         .collect()
 }
 
-pub fn em_json(ficha: &Ficha) -> Value {
+pub fn em_json(ficha: &ItemDetails) -> Value {
     json!({
         "id": ficha.id,
-        "name": ficha.nome,
-        "tags": ficha.etiquetas,
-        "rating": ficha.avaliacao.estrelas(),
+        "name": ficha.name,
+        "tags": ficha.tags,
+        "rating": ficha.rating.stars(),
         "path": ficha.original,
     })
 }
 
-fn responder(fichas: &[Ficha]) -> Resposta {
+fn responder(fichas: &[ItemDetails]) -> Resposta {
     let itens: Vec<Value> = fichas.iter().map(em_json).collect();
     let mut linhas = vec![contar(fichas.len(), "item", "itens")];
-    linhas.extend(fichas.iter().map(|ficha| ficha.nome.clone()));
+    linhas.extend(fichas.iter().map(|ficha| ficha.name.clone()));
     Resposta::certa(json!({ "items": itens }), linhas.join("\n"))
 }
 

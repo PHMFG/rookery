@@ -4,55 +4,55 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{Rgb, RgbImage};
-use rookery_store::{Autor, Biblioteca, ItemId};
+use rookery_store::{Author, ItemId, Library};
 use tempfile::TempDir;
 
-pub fn pasta() -> TempDir {
+pub fn folder() -> TempDir {
     tempfile::tempdir().expect("a pasta temporária abre")
 }
 
-pub fn abrir(pasta: &Path) -> Biblioteca {
-    abrir_como(pasta, Autor::tela("teste"))
+pub fn open(folder: &Path) -> Library {
+    open_as(folder, Author::screen("teste"))
 }
 
-pub fn abrir_como(pasta: &Path, autor: Autor) -> Biblioteca {
-    Biblioteca::abrir_ou_criar(pasta, autor).expect("a biblioteca abre")
+pub fn open_as(folder: &Path, author: Author) -> Library {
+    Library::open_or_create(folder, author).expect("a biblioteca abre")
 }
 
-pub fn imagem(pasta: &Path, nome: &str, cor: [u8; 3]) -> PathBuf {
-    let caminho = pasta.join(nome);
-    RgbImage::from_pixel(800, 400, Rgb(cor))
-        .save(&caminho)
+pub fn image(folder: &Path, name: &str, color: [u8; 3]) -> PathBuf {
+    let path = folder.join(name);
+    RgbImage::from_pixel(800, 400, Rgb(color))
+        .save(&path)
         .expect("a imagem de teste é gravada");
-    caminho
+    path
 }
 
-pub fn texto(pasta: &Path, nome: &str, conteudo: &str) -> PathBuf {
-    let caminho = pasta.join(nome);
-    fs::write(&caminho, conteudo).expect("o arquivo de teste é gravado");
-    caminho
+pub fn text(folder: &Path, name: &str, content: &str) -> PathBuf {
+    let path = folder.join(name);
+    fs::write(&path, content).expect("o arquivo de teste é gravado");
+    path
 }
 
-pub fn guardar_texto(biblioteca: &mut Biblioteca, nome: &str, conteudo: &str) -> ItemId {
-    let fora = pasta();
-    let origem = texto(fora.path(), nome, conteudo);
-    biblioteca
-        .guardar(&origem)
+pub fn add_text(library: &mut Library, name: &str, content: &str) -> ItemId {
+    let outside = folder();
+    let source = text(outside.path(), name, content);
+    library
+        .add(&source)
         .expect("o arquivo de teste entra")
         .item()
 }
 
-pub fn arquivos(pasta: &Path) -> Vec<PathBuf> {
-    let Ok(entradas) = fs::read_dir(pasta) else {
+pub fn files(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
-    entradas
-        .map(|entrada| entrada.expect("a pasta pode ser lida").path())
-        .flat_map(|caminho| {
-            if caminho.is_dir() {
-                arquivos(&caminho)
+    entries
+        .map(|entry| entry.expect("a pasta pode ser lida").path())
+        .flat_map(|path| {
+            if path.is_dir() {
+                files(&path)
             } else {
-                vec![caminho]
+                vec![path]
             }
         })
         .collect()
