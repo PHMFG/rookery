@@ -13,6 +13,7 @@ members = [
     "rookery-preview",
     "rookery-cli",
     "galeria",
+    "workspace-checks",
     "xtask",
 ]
 
@@ -35,6 +36,7 @@ rookery-report = { path = "rookery-report" }
 rookery-macos = { path = "rookery-macos" }
 rookery-preview = { path = "rookery-preview" }
 rookery-cli = { path = "rookery-cli" }
+workspace-checks = { path = "workspace-checks" }
 base64 = "0.23.1"
 blake3 = "1.8.9"
 block2 = "0.6.2"

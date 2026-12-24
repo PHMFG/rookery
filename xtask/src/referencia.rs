@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use workspace_checks::rust_files;
+
 use crate::documentacao::{Dono, dono_do_bloco, primeiro_nome, publicados};
 use crate::guias::GRUPOS;
-use crate::{Resultado, listar_rust, raiz};
+use crate::{Resultado, raiz};
 
 pub const PASTA: &str = "docs/publica/referencia";
 const AVISOS_DE_FORA: [&str; 6] = [
@@ -56,8 +58,7 @@ fn escrever(pacote: &str, juntos: &str, itens: &BTreeMap<String, Vec<String>>) -
 
 fn itens_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, Vec<String>>> {
     let publicos = publicados(&fs::read_to_string(pacote.join("src/lib.rs"))?);
-    let mut arquivos = Vec::new();
-    listar_rust(&pacote.join("src"), &mut arquivos)?;
+    let mut arquivos = rust_files(&pacote.join("src"))?;
     arquivos.sort();
     let mut itens = BTreeMap::new();
     for arquivo in arquivos {
