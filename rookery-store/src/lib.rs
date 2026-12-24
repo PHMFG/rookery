@@ -1,5 +1,7 @@
 #![doc = include_str!("../../docs/publica/store.md")]
 
+mod anotacao;
+mod assinatura;
 mod autor;
 mod aviso;
 mod biblioteca;
@@ -26,11 +28,13 @@ mod original;
 mod paralelo;
 mod preparo;
 mod refazer;
+mod repetidos;
 mod resumo;
 mod simples;
 mod tipo;
 mod volta;
 
+pub use anotacao::{Anotacao, Ponto};
 pub use autor::{Autor, Porta};
 pub use aviso::Vigia;
 pub use biblioteca::{Biblioteca, Guardado};
@@ -43,7 +47,9 @@ pub use endereco::{Ajustes, Endereco};
 pub use erro::Erro;
 pub use exame::{Exame, Problema, Rigor, examinar};
 pub use historico::{Efeito, Gesto};
-pub use identidade::{BibliotecaId, ConsultaId, EtiquetaId, Impressao, ItemId, Ordem, PastaId};
+pub use identidade::{
+    AnotacaoId, BibliotecaId, ConsultaId, EtiquetaId, Impressao, ItemId, Ordem, PastaId,
+};
 pub use leitura::{
     Acao, ConsultaSalva, Entrada, Etiqueta, Ficha, Leitor, Mudanca, Operacao, Pasta, Referencia,
 };
@@ -54,6 +60,7 @@ pub use organizacao::Avaliacao;
 pub use paralelo::{Progresso, em_paralelo};
 pub use preparo::{LADO_DA_MINIATURA, Preparado};
 pub use refazer::Quais;
+pub use repetidos::{Repeticao, Repetidos};
 pub use resumo::{Resumo, Visita, em_uso};
 pub use simples::simplificar;
 pub use tipo::{Situacao, Tipo};

@@ -103,9 +103,12 @@ fn identificar(biblioteca: &Biblioteca, ordens: &[Ordem]) -> Result<Vec<ItemId>,
 }
 
 fn guardar_pasta(pasta: &Path, fotos: &Path) -> Result<(), Erro> {
+    let e_nova = matches!(
+        Leitor::abrir(pasta),
+        Err(Erro::BibliotecaNaoEncontrada { .. })
+    );
     let mut biblioteca = Biblioteca::abrir_ou_criar(pasta, Autor::tela("album"))?;
-    let ja_foi_usada = !Leitor::abrir(pasta)?.historico(1)?.is_empty();
-    if ja_foi_usada {
+    if !e_nova {
         return Ok(());
     }
     for foto in fs::read_dir(fotos).into_iter().flatten().flatten() {

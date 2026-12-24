@@ -115,6 +115,9 @@ fn virar_operacao(registro: &Registro<'_>, gesto: Gesto, sentido: Sentido) -> Re
         |linha| linha.get(0),
     )?;
     let guardadas = guardadas.ok_or(Erro::MudouDepois)?;
+    if gesto == Gesto::Juntar && sentido == Sentido::Refazer {
+        exigir_itens_intocados(registro)?;
+    }
     let linhas = mudancas::ler(&guardadas)?;
     exigir_que_ninguem_mudou(registro, &linhas)?;
     let etiquetados = itens_das_etiquetas(transacao, &linhas)?;
@@ -151,24 +154,21 @@ fn virar_guardados(registro: &Registro<'_>, sentido: Sentido) -> Result<(), Erro
         Sentido::Desfazer => ("NULL", Some(registro.agora), Acao::FoiParaLixeira),
         Sentido::Refazer => ("NOT NULL", None, Acao::Voltou),
     };
-    let intocados: bool = registro.transacao.query_row(
+    let no_lugar: bool = registro.transacao.query_row(
         &format!(
             "SELECT NOT EXISTS (
                  SELECT 1 FROM (SELECT DISTINCT item FROM mudanca WHERE operacao = ?1) AS guardado
                  LEFT JOIN item ON item.id = guardado.item AND item.lixeira_em IS {esperado}
                  WHERE item.id IS NULL
-             ) AND NOT EXISTS (
-                 SELECT 1 FROM mudanca JOIN operacao ON operacao.numero = mudanca.operacao
-                 WHERE operacao.numero > ?1 AND operacao.desfeita IN (0, 2)
-                   AND mudanca.item IN (SELECT item FROM mudanca WHERE operacao = ?1)
              )"
         ),
         [registro.operacao],
         |linha| linha.get(0),
     )?;
-    if !intocados {
+    if !no_lugar {
         return Err(Erro::MudouDepois);
     }
+    exigir_itens_intocados(registro)?;
     let mut troca = registro
         .transacao
         .prepare_cached("UPDATE item SET lixeira_em = ?2 WHERE id = ?1")?;
@@ -177,6 +177,30 @@ fn virar_guardados(registro: &Registro<'_>, sentido: Sentido) -> Result<(), Erro
         registro.anotar(item, acao)?;
     }
     Ok(())
+}
+
+fn exigir_itens_intocados(registro: &Registro<'_>) -> Result<(), Erro> {
+    let tocados: bool = registro.transacao.query_row(
+        "WITH meu (item) AS (SELECT item FROM mudanca WHERE operacao = ?1 AND acao <> ?2)
+         SELECT EXISTS (
+             SELECT 1 FROM mudanca JOIN operacao ON operacao.numero = mudanca.operacao
+             WHERE operacao.numero > ?1 AND operacao.desfeita IN (0, 2)
+               AND mudanca.item IN (SELECT item FROM meu)
+         ) OR EXISTS (
+             SELECT 1 FROM mudanca JOIN operacao ON operacao.numero = mudanca.operacao
+             WHERE mudanca.numero > (SELECT max(numero) FROM mudanca WHERE operacao = ?1)
+               AND operacao.numero < ?1
+               AND operacao.app <> (SELECT app FROM operacao WHERE numero = ?1)
+               AND mudanca.item IN (SELECT item FROM meu)
+         )",
+        params![registro.operacao, Acao::Organizou.codigo()],
+        |linha| linha.get(0),
+    )?;
+    if tocados {
+        Err(Erro::MudouDepois)
+    } else {
+        Ok(())
+    }
 }
 
 fn itens_da_operacao(transacao: &Transaction<'_>, numero: i64) -> Result<Vec<ItemId>, Erro> {

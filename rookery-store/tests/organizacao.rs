@@ -1,9 +1,11 @@
 mod comum;
 
 use std::fs;
+use std::time::Duration;
 
 use comum::{abrir, abrir_como, guardar_texto, imagem, pasta, texto};
 use rookery_store::{Autor, Avaliacao, Biblioteca, Consulta, Erro, Gesto, ItemId, Porta, Regra};
+use rusqlite::Connection;
 
 fn etiquetas(biblioteca: &Biblioteca, item: ItemId) -> Vec<String> {
     biblioteca
@@ -141,6 +143,92 @@ fn lote_inteiro_volta_com_um_desfazer() {
     );
 }
 
+fn nomes(biblioteca: &Biblioteca, itens: &[ItemId]) -> Vec<String> {
+    let leitor = biblioteca.leitor().expect("o teste prepara o que precisa");
+    itens
+        .iter()
+        .map(|item| leitor.ficha(*item).expect("o item existe").nome)
+        .collect()
+}
+
+fn achados(biblioteca: &Biblioteca, texto: &str) -> usize {
+    biblioteca
+        .leitor()
+        .and_then(|leitor| leitor.contar(&Consulta::default().com(Regra::Texto(texto.to_owned()))))
+        .expect("o teste prepara o que precisa")
+}
+
+#[test]
+fn cem_nomes_novos_voltam_com_um_desfazer() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let itens: Vec<_> = (0..100)
+        .map(|numero| {
+            let conteudo = numero.to_string();
+            guardar_texto(&mut biblioteca, &format!("IMG_{numero}.txt"), &conteudo)
+        })
+        .collect();
+    let antes = nomes(&biblioteca, &itens);
+    let novos: Vec<_> = itens
+        .iter()
+        .zip(1..)
+        .map(|(item, numero)| (*item, format!("Praia {numero:03}.txt")))
+        .collect();
+    biblioteca.renomear_varios(&novos).unwrap();
+    let escritos: Vec<_> = novos.iter().map(|(_, nome)| nome.clone()).collect();
+    assert_eq!(nomes(&biblioteca, &itens), escritos);
+    assert_eq!(
+        (achados(&biblioteca, "praia"), achados(&biblioteca, "img_")),
+        (100, 0)
+    );
+    let ultima = &biblioteca.leitor().unwrap().historico(1).unwrap()[0];
+    assert_eq!((ultima.gesto, ultima.itens), (Gesto::Renomear, 100));
+    assert_eq!(biblioteca.desfazer().unwrap(), Gesto::Renomear);
+    assert_eq!(nomes(&biblioteca, &itens), antes);
+    assert_eq!(
+        (achados(&biblioteca, "praia"), achados(&biblioteca, "img_")),
+        (0, 100)
+    );
+    assert_eq!(biblioteca.refazer().unwrap(), Gesto::Renomear);
+    assert_eq!(nomes(&biblioteca, &itens), escritos);
+}
+
+#[test]
+fn um_nome_ruim_no_meio_nao_muda_nenhum() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
+    let apagado = guardar_texto(&mut biblioteca, "b.txt", "dois");
+    biblioteca.mandar_para_lixeira(&[apagado]).unwrap();
+    biblioteca.esvaziar_lixeira(Duration::ZERO).unwrap();
+    let antes = biblioteca.leitor().unwrap().historico(1).unwrap();
+    assert!(matches!(
+        biblioteca.renomear_varios(&[(item, "novo.txt"), (item, " ")]),
+        Err(Erro::NomeVazio)
+    ));
+    assert!(matches!(
+        biblioteca.renomear_varios(&[(item, "novo.txt"), (apagado, "outro.txt")]),
+        Err(Erro::ItemInexistente)
+    ));
+    assert_eq!(nomes(&biblioteca, &[item]), ["a.txt"]);
+    assert_eq!(biblioteca.leitor().unwrap().historico(1).unwrap(), antes);
+}
+
+#[test]
+fn dois_itens_podem_trocar_de_nome_entre_si() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let itens = [
+        guardar_texto(&mut biblioteca, "a.txt", "um"),
+        guardar_texto(&mut biblioteca, "b.txt", "dois"),
+    ];
+    let trocados = [(itens[0], "b.txt"), (itens[1], "a.txt")];
+    biblioteca.renomear_varios(&trocados).unwrap();
+    assert_eq!(nomes(&biblioteca, &itens), ["b.txt", "a.txt"]);
+    biblioteca.desfazer().unwrap();
+    assert_eq!(nomes(&biblioteca, &itens), ["a.txt", "b.txt"]);
+}
+
 #[test]
 fn desfazer_e_refazer_passam_por_todos_os_gestos() {
     let (fora, dentro) = (pasta(), pasta());
@@ -208,6 +296,27 @@ fn desfazer_nao_passa_por_cima_do_que_outro_app_mudou() {
     assert_eq!(leitor.ficha(item).unwrap().nome, "de-dois.txt");
     assert_eq!(um.desfazer().unwrap(), Gesto::Anotar);
     assert_eq!(leitor.ficha(item).unwrap().nota, "");
+}
+
+#[test]
+fn historico_completa_o_limite_quando_ha_gestos_de_uma_versao_mais_nova() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let item = guardar_texto(&mut biblioteca, "a.txt", "um");
+    for nome in ["b.txt", "c.txt", "d.txt"] {
+        biblioteca.renomear(item, nome).unwrap();
+    }
+    Connection::open(dentro.path().join("rookery.db"))
+        .unwrap()
+        .execute("UPDATE operacao SET gesto = 200 WHERE numero > 2", [])
+        .unwrap();
+    let leitor = biblioteca.leitor().unwrap();
+    let gestos = |limite| -> Vec<Gesto> {
+        let historico = leitor.historico(limite).unwrap();
+        historico.iter().map(|operacao| operacao.gesto).collect()
+    };
+    assert_eq!(gestos(1), [Gesto::Renomear]);
+    assert_eq!(gestos(9), [Gesto::Renomear, Gesto::Guardar]);
 }
 
 #[test]

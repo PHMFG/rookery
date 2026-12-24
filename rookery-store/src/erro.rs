@@ -21,8 +21,10 @@ pub enum Erro {
     ItemInexistente,
     PastaInexistente,
     EtiquetaInexistente,
+    AnotacaoInexistente,
     PastaDentroDela,
     NomeVazio,
+    AnotacaoVazia,
     MudouDepois,
     NadaParaDesfazer,
     ConsultaIlegivel(serde_json::Error),
@@ -82,8 +84,10 @@ impl Erro {
             Self::ItemInexistente => "o item não existe ou já está na lixeira".to_owned(),
             Self::PastaInexistente => "a pasta não existe na biblioteca".to_owned(),
             Self::EtiquetaInexistente => "a etiqueta não existe na biblioteca".to_owned(),
+            Self::AnotacaoInexistente => "a anotação não existe mais".to_owned(),
             Self::PastaDentroDela => "uma pasta não pode ficar dentro dela mesma".to_owned(),
             Self::NomeVazio => "o nome está vazio".to_owned(),
+            Self::AnotacaoVazia => "a anotação está vazia".to_owned(),
             Self::MudouDepois => {
                 "algo mudou depois desta operação, então ela não pode ser desfeita".to_owned()
             }
@@ -110,11 +114,12 @@ impl Erro {
             Self::BibliotecaEmUso => "feche os apps e tente de novo",
             Self::DiscoCheio { .. } => "libere espaço e tente de novo",
             Self::OriginalSumiu => "guarde o arquivo de novo",
-            Self::ItemInexistente | Self::PastaInexistente | Self::EtiquetaInexistente => {
-                "atualize a lista"
-            }
+            Self::ItemInexistente
+            | Self::PastaInexistente
+            | Self::EtiquetaInexistente
+            | Self::AnotacaoInexistente => "atualize a lista",
             Self::PastaDentroDela => "escolha outro lugar",
-            Self::NomeVazio => "escreva pelo menos uma letra",
+            Self::NomeVazio | Self::AnotacaoVazia => "escreva pelo menos uma letra",
             Self::MudouDepois => "mude à mão o que quiser voltar",
             Self::NadaParaDesfazer => "nada precisa ser feito",
             Self::ConsultaIlegivel(_) => "crie a pesquisa de novo",
