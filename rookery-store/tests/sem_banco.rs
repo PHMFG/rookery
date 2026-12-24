@@ -2,13 +2,16 @@ mod comum;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, UNIX_EPOCH};
 
 use comum::{abrir, arquivos, guardar_texto, pasta, texto};
 use rookery_store::{
-    Autor, Biblioteca, Conserto, Efeito, Erro, Exame, Leitor, Problema, Rigor, consertar, examinar,
-    restaurar,
+    Autor, Biblioteca, Conserto, Efeito, Erro, Exame, Leitor, Problema, Rigor, Volta, consertar,
+    examinar, restaurar,
 };
+use rusqlite::Connection;
 use tempfile::TempDir;
 
 const SINAIS: [&str; 4] = ["arquivo", "copia", "documento", "miniaturas"];
@@ -218,9 +221,13 @@ fn exame_avisa_que_a_biblioteca_recomecou_vazia_e_o_conserto_traz_a_antiga() {
     let (dentro, antiga) = recomecada_vazia();
     let raiz = dentro.path();
     abrir(raiz).copiar_o_dia().unwrap();
-    let problema = Problema::RecomecouVazia { copia: antiga };
-    assert_eq!(exame(raiz).unwrap().problemas, [problema]);
+    let achados = exame(raiz).unwrap().problemas;
+    let [Problema::RecomecouVazia { copia }] = &achados[..] else {
+        panic!("{achados:?}");
+    };
+    assert_eq!((&copia.caminho, copia.itens), (&antiga, 0));
     let feito = conserto(raiz);
+    assert_eq!(feito.volta, Some(Volta::Copia(copia.clone())));
     assert!(
         feito.copia.unwrap().is_file(),
         "o banco vazio fica guardado"
@@ -275,4 +282,126 @@ fn copia_de_outra_biblioteca_e_achada_mesmo_com_coisas_novas_no_banco() {
 
     fs::write(&antiga, [3; 60_000]).unwrap();
     assert_eq!(leitor.copia_de_outra_biblioteca().unwrap(), None);
+}
+
+fn nomes_das_pastas(raiz: &Path) -> Vec<String> {
+    let pastas = Leitor::abrir(raiz).and_then(|leitor| leitor.pastas());
+    let pastas = pastas.expect("a biblioteca abre");
+    pastas.into_iter().map(|pasta| pasta.nome).collect()
+}
+
+#[test]
+fn conserto_pula_as_copias_vazias_e_volta_a_que_tem_conteudo() {
+    let (com_copia_do_vazio, boa) = recomecada_vazia();
+    abrir(com_copia_do_vazio.path()).copiar_o_dia().unwrap();
+    let (ja_consertada, outra_boa) = recomecada_vazia();
+    conserto(ja_consertada.path());
+    for (perdida, boa) in [(com_copia_do_vazio, boa), (ja_consertada, outra_boa)] {
+        esvaziar(perdida.path());
+        let volta = conserto(perdida.path()).volta;
+        let Some(Volta::Copia(copia)) = volta else {
+            panic!("{volta:?}");
+        };
+        assert_eq!(copia.caminho, boa);
+        assert_eq!(nomes_das_pastas(perdida.path()), ["Viagem"]);
+        assert!(exame(perdida.path()).unwrap().tudo_bem());
+    }
+}
+
+#[test]
+fn conserto_sem_copia_com_conteudo_diz_que_a_organizacao_nao_voltou() {
+    let dentro = pasta();
+    let mut biblioteca = abrir(dentro.path());
+    let vazia = biblioteca.copiar_o_dia().unwrap().unwrap();
+    guardar_texto(&mut biblioteca, "a.txt", "um");
+    drop(biblioteca);
+    apagar(dentro.path());
+    let feito = conserto(dentro.path());
+    assert_eq!(feito.volta, Some(Volta::CopiaVazia(vazia)));
+    assert_eq!(nomes_das_pastas(dentro.path()), ["Recuperados"]);
+
+    let sem_copia = so_com("arquivo");
+    apagar(sem_copia.path());
+    assert_eq!(conserto(sem_copia.path()).volta, Some(Volta::BancoNovo));
+}
+
+#[test]
+fn dado_de_app_e_conteudo_no_banco_e_na_copia() {
+    let (dentro, _) = recomecada_vazia();
+    let mut biblioteca = abrir(dentro.path());
+    biblioteca.guardar_dado("paginas", b"escrito hoje").unwrap();
+    drop(biblioteca);
+    assert!(exame(dentro.path()).unwrap().tudo_bem());
+
+    let (antiga, nova) = (pasta(), pasta());
+    let mut biblioteca = abrir(antiga.path());
+    biblioteca.guardar_dado("paginas", b"antigo").unwrap();
+    biblioteca.copiar_o_dia().unwrap();
+    drop((biblioteca, abrir(nova.path())));
+    let banco = |raiz: &TempDir| raiz.path().join("rookery.db");
+    fs::copy(banco(&nova), banco(&antiga)).unwrap();
+    assert!(!exame(antiga.path()).unwrap().tudo_bem());
+}
+
+#[test]
+fn copia_diaria_guarda_a_ultima_com_conteudo_quando_as_novas_sao_vazias() {
+    let dentro = so_com("nenhum");
+    let mut biblioteca = abrir(dentro.path());
+    let cheia = guardar_a_copia_do_dia(&biblioteca, "2026-11-30");
+    let viagem = biblioteca.leitor().unwrap().pastas().unwrap()[0].id;
+    biblioteca.apagar_pasta(viagem).unwrap();
+    drop(biblioteca);
+    let banco = Connection::open(dentro.path().join("rookery.db")).unwrap();
+    banco.execute("DELETE FROM pasta", []).unwrap();
+    let biblioteca = abrir(dentro.path());
+    for dia in 1..=9 {
+        guardar_a_copia_do_dia(&biblioteca, &format!("2026-12-0{dia}"));
+    }
+    biblioteca.copiar_o_dia().unwrap();
+    assert!(cheia.is_file(), "a última cópia com conteúdo foi apagada");
+    assert_eq!(arquivos(&dentro.path().join("copias")).len(), 8);
+}
+
+#[test]
+fn banco_ocupado_por_alguns_segundos_abre_quando_o_outro_solta() {
+    let dentro = so_com("arquivo");
+    let caminho = dentro.path().join("rookery.db");
+    let (avisar, pronto) = mpsc::channel();
+    let outro_programa = thread::spawn(move || {
+        let conexao = Connection::open(caminho).unwrap();
+        conexao
+            .execute_batch(
+                "PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE;
+                 CREATE TABLE passageira (a); ROLLBACK; BEGIN EXCLUSIVE;",
+            )
+            .unwrap();
+        avisar.send(()).unwrap();
+        thread::sleep(Duration::from_secs(4));
+    });
+    pronto.recv().unwrap();
+    let resposta = Biblioteca::abrir(dentro.path(), Autor::tela("teste")).map(drop);
+    outro_programa.join().unwrap();
+    assert!(resposta.is_ok(), "{resposta:?}");
+}
+
+#[test]
+fn restaurar_guarda_o_banco_ilegivel_e_o_diario_como_estavam() {
+    let (antiga, dentro, fora) = (so_com("arquivo"), pasta(), pasta());
+    let (raiz, copia) = (dentro.path(), fora.path().join("copia"));
+    let mut biblioteca = abrir(antiga.path());
+    biblioteca.copiar_tudo(&copia, &|_, _| {}).unwrap();
+    guardar_texto(&mut biblioteca, "b.txt", "dois");
+    for nome in ["rookery.db-wal", "miniaturas.db"] {
+        fs::copy(antiga.path().join(nome), raiz.join(nome)).unwrap();
+    }
+    let diario = fs::read(raiz.join("rookery.db-wal")).unwrap();
+    let ilegivel = vec![3; 60_000];
+    fs::write(raiz.join("rookery.db"), &ilegivel).unwrap();
+    restaurar(raiz, &copia, Efeito::Gravar, &|_, _| {}).unwrap();
+    let guardados: Vec<Vec<u8>> = arquivos(&raiz.join("copias"))
+        .iter()
+        .map(|caminho| fs::read(caminho).unwrap())
+        .collect();
+    assert!(guardados.contains(&ilegivel), "o banco não ficou guardado");
+    assert!(guardados.contains(&diario), "o diário não ficou guardado");
 }

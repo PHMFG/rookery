@@ -42,7 +42,7 @@ pub use biblioteca::{Biblioteca, Guardado};
 pub use calendario::{Periodo, dia_escrito};
 pub use conserto::{Conserto, consertar};
 pub use consulta::{Consulta, Juncao, Lugar, Ordenacao, Regra};
-pub use copia::{CopiaDeOutra, Copiado, restaurar};
+pub use copia::{CopiaDoBanco, Copiado, Volta, restaurar};
 pub use cores::Tom;
 pub use endereco::{Ajustes, Endereco};
 pub use erro::Erro;

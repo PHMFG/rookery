@@ -190,7 +190,11 @@ fn a_copia_antes_de_migrar_tem_o_que_a_biblioteca_tinha_na_hora() {
         .unwrap()
         .execute_batch("CREATE TABLE app (atrapalha)")
         .unwrap();
-    assert!(Biblioteca::abrir(dentro.path(), Autor::tela("teste")).is_err());
+    for _ in 0..3 {
+        assert!(Biblioteca::abrir(dentro.path(), Autor::tela("teste")).is_err());
+    }
+    let copias = || comum::arquivos(&dentro.path().join("copias"));
+    assert_eq!(copias().len(), 1, "tentar de novo não repete a mesma cópia");
     assert_eq!(versao(&banco), 1);
     Connection::open(&banco)
         .unwrap()
@@ -198,11 +202,17 @@ fn a_copia_antes_de_migrar_tem_o_que_a_biblioteca_tinha_na_hora() {
         .unwrap();
     versao_1(dentro.path(), &["dois", "três"]);
     abrir(dentro.path());
-    let guardados: u32 = Connection::open(dentro.path().join("copias/rookery-v1.db"))
-        .unwrap()
-        .query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))
-        .unwrap();
-    assert_eq!(guardados, 3, "a cópia é da tentativa anterior");
+    let mut guardados: Vec<u32> = copias()
+        .iter()
+        .map(|copia| {
+            Connection::open(copia)
+                .unwrap()
+                .query_row("SELECT count(*) FROM item", [], |linha| linha.get(0))
+                .unwrap()
+        })
+        .collect();
+    guardados.sort_unstable();
+    assert_eq!(guardados, [1, 3], "a cópia de cada tentativa fica");
 }
 
 #[test]

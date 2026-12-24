@@ -228,7 +228,7 @@ O número de `format` só muda em uma versão anunciada. Campos novos podem apar
 | :- | :- |
 | `rookery check` | Diz se está tudo bem. Não muda nada e funciona com os apps abertos |
 | `rookery status` | Onde está, o tamanho, a versão e quais apps conseguem abrir |
-| `rookery repair` | Conserta o que a conferência achou, com uma cópia antes. O que não deu para ler vem em `skipped` |
+| `rookery repair` | Conserta o que a conferência achou, com uma cópia antes. Se o banco foi trocado, `restored` diz por qual cópia. O que não deu para ler vem em `skipped` |
 | `rookery rebuild` | Refaz as miniaturas e o índice da pesquisa |
 | `rookery backup <destino>` | Copia a biblioteca inteira |
 | `rookery restore <cópia>` | Volta a uma cópia |

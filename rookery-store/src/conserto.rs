@@ -8,8 +8,11 @@ use crate::banco::Banco;
 use crate::biblioteca::{
     Conteudo, SeForAntiga, avisar_donos, marcar_como_reposto, registrar_conteudo,
 };
-use crate::conexao::{apagar_miniaturas, ensinar_funcoes, usar_sozinho};
-use crate::copia::{guardar_o_atual, guardar_o_danificado, melhor_copia, trocar_banco, voltar_a};
+use crate::conexao::{ESPERA_DO_EXAME, apagar_miniaturas, ensinar_funcoes, usar_sozinho};
+use crate::copia::{
+    CopiaDoBanco, Volta, guardar_o_atual, guardar_o_danificado, melhor_volta, trocar_banco,
+    voltar_a,
+};
 use crate::exame::{Exame, Problema, Rigor, examinar_sem_travar, miniaturas_presentes};
 use crate::historico::Registro;
 use crate::leitura::Acao;
@@ -28,6 +31,7 @@ const LETRAS_DO_NOME: usize = 8;
 pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
+    pub volta: Option<Volta>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -37,34 +41,34 @@ pub fn consertar(
     efeito: Efeito,
     progresso: Progresso<'_>,
 ) -> Result<Conserto, Erro> {
-    if matches!(Banco::em(pasta)?, Banco::Ausente) {
+    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
         return Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         });
     }
     let sozinho = Arc::new(usar_sozinho(pasta)?);
     let mut exame = examinar_sem_travar(pasta, Rigor::Completo, false, progresso)?;
+    let volta = o_que_volta(pasta, &exame)?;
     let precisa = exame.problemas.iter().any(Problema::tem_conserto);
     if efeito == Efeito::Simular || !precisa {
         return Ok(Conserto {
             exame,
             copia: None,
+            volta,
             ficaram: Vec::new(),
         });
     }
     let danificado = exame.problemas.contains(&Problema::BancoDanificado);
     let nao_nasceu = Problema::FormatoAntigo { versao: 0 };
     let mut copia = if danificado {
-        voltar_a_uma_copia(pasta)?
+        guardar_o_danificado(pasta)?
     } else if exame.problemas.contains(&nao_nasceu) {
         None
     } else {
         Some(guardar_o_atual(pasta, "antes-do-conserto")?)
     };
-    for problema in &exame.problemas {
-        if let Problema::RecomecouVazia { copia } = problema {
-            voltar_a(pasta, copia)?;
-        }
+    if let Some(volta) = &volta {
+        trocar_pela_volta(pasta, volta)?;
     }
     if miniaturas_presentes(pasta).is_none() {
         apagar_miniaturas(pasta)?;
@@ -94,21 +98,33 @@ pub fn consertar(
     Ok(Conserto {
         exame,
         copia,
+        volta,
         ficaram,
     })
 }
 
-fn voltar_a_uma_copia(pasta: &Path) -> Result<Option<PathBuf>, Erro> {
-    let guardado = guardar_o_danificado(pasta)?;
-    if let Some((_, boa)) = melhor_copia(pasta)? {
-        trocar_banco(pasta, &boa)?;
-    } else {
-        let mut novo = Connection::open_in_memory()?;
-        ensinar_funcoes(&novo)?;
-        migracao::atualizar(&mut novo, pasta)?;
-        trocar_banco(pasta, &novo)?;
+fn o_que_volta(pasta: &Path, exame: &Exame) -> Result<Option<Volta>, Erro> {
+    if exame.problemas.contains(&Problema::BancoDanificado) {
+        return melhor_volta(pasta).map(Some);
     }
-    Ok(guardado)
+    Ok(exame.problemas.iter().find_map(|problema| match problema {
+        Problema::RecomecouVazia { copia } => Some(Volta::Copia(copia.clone())),
+        _ => None,
+    }))
+}
+
+fn trocar_pela_volta(pasta: &Path, volta: &Volta) -> Result<(), Erro> {
+    match volta {
+        Volta::Copia(CopiaDoBanco { caminho, .. }) | Volta::CopiaVazia(caminho) => {
+            voltar_a(pasta, caminho)
+        }
+        Volta::BancoNovo => {
+            let mut novo = Connection::open_in_memory()?;
+            ensinar_funcoes(&novo)?;
+            migracao::atualizar(&mut novo, pasta)?;
+            trocar_banco(pasta, &novo)
+        }
+    }
 }
 
 struct Achado {

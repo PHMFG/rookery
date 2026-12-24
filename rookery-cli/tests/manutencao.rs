@@ -145,6 +145,37 @@ fn repair_simula_conserta_e_guarda_uma_copia() {
 }
 
 #[test]
+fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
+    let casa = Casa::nova();
+    let banco = casa.biblioteca().join("rookery.db");
+    let copia = Biblioteca::abrir(casa.biblioteca(), Autor::tela("galeria"))
+        .and_then(|biblioteca| biblioteca.copiar_o_dia())
+        .unwrap()
+        .unwrap();
+    fs::remove_file(&banco).unwrap();
+    let escrito = |argumentos: &[&str]| texto(&casa.rodar(argumentos).stdout);
+    assert!(escrito(&["check"]).contains("espere terminar"));
+    assert!(escrito(&["repair", "--dry-run"]).contains("O banco voltaria à cópia de 20"));
+    let feito = escrito(&["repair"]);
+    let dia = copia.file_stem().unwrap().to_str().unwrap();
+    let dia = dia.trim_start_matches("dia-");
+    let frase = format!("O banco voltou à cópia de {dia}, com 1 item:");
+    assert!(feito.contains(&frase), "{feito}");
+    assert_eq!(casa.json(&["repair"]).1["data"]["restored"], Value::Null);
+
+    fs::remove_file(&banco).unwrap();
+    let (_, relato) = casa.json(&["repair", "--dry-run"]);
+    let volta = &relato["data"]["restored"];
+    assert_eq!(
+        (&volta["from"], &volta["items"]),
+        (&"copy".into(), &1.into())
+    );
+    fs::remove_dir_all(casa.biblioteca().join("copias")).unwrap();
+    let feito = escrito(&["repair"]);
+    assert!(feito.contains("Não há cópia que dê para abrir"), "{feito}");
+}
+
+#[test]
 fn repair_recusa_a_biblioteca_aberta_e_check_nao() {
     let casa = Casa::nova();
     let _aberta = Biblioteca::abrir(casa.biblioteca(), Autor::tela("galeria")).unwrap();

@@ -140,6 +140,7 @@ impl FromStr for BibliotecaId {}
 pub struct Conserto {
     pub exame: Exame,
     pub copia: Option<PathBuf>,
+    pub volta: Option<Volta>,
     pub ficaram: Vec<PathBuf>,
 }
 
@@ -171,7 +172,7 @@ pub struct ConsultaSalva {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CopiaDeOutra {
+pub struct CopiaDoBanco {
     pub caminho: PathBuf,
     pub feita_em: i64,
     pub itens: usize,
@@ -361,7 +362,7 @@ impl Leitor {
     pub fn anotacoes(&self, item: ItemId) -> Result<Vec<Anotacao>, Erro>;
 }
 impl Leitor {
-    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDeOutra>, Erro>;
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro>;
 }
 pub struct Leitor { .. }
 impl Leitor {
@@ -507,7 +508,7 @@ impl Preparado {
 pub enum Problema {
     BancoDanificado,
     RecomecouVazia {
-        copia: PathBuf,
+        copia: CopiaDoBanco,
     },
     FormatoAntigo {
         versao: u32,
@@ -654,6 +655,13 @@ pub struct Visita {
     pub formato: u32,
     pub visto_em: i64,
     pub consegue_abrir: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Volta {
+    Copia(CopiaDoBanco),
+    CopiaVazia(PathBuf),
+    BancoNovo,
 }
 
 pub fn consertar(pasta: &Path, autor: Autor, efeito: Efeito, progresso: Progresso<'_>) -> Result<Conserto, Erro>;

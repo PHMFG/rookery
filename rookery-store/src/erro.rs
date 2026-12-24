@@ -108,7 +108,7 @@ impl Erro {
             }
             Self::BibliotecaNaoEncontrada { .. } => "ligue o disco ou escolha a pasta nova",
             Self::BancoPerdido { .. } => {
-                "feche os apps e use `rookery repair`, que volta à melhor cópia e recupera os arquivos"
+                "se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira se o banco chegou. Se ele não vier, feche os apps e use `rookery repair`, que volta à melhor cópia"
             }
             Self::CopiaDentroDaBiblioteca => "escolha outra pasta",
             Self::CopiaIlegivel { .. } => "escolha outra cópia",

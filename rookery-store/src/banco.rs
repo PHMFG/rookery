@@ -1,11 +1,12 @@
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use rusqlite::Connection;
 
 use crate::conexao::{
-    abrir_sem_tocar_no_diario, caminho_das_miniaturas, caminho_do_banco, caminho_do_uso,
-    esta_danificado,
+    ESPERA, abrir_sem_tocar_no_diario, caminho_das_miniaturas, caminho_do_banco, caminho_do_uso,
+    esta_danificado, esta_ocupado,
 };
 use crate::{Erro, migracao};
 
@@ -19,14 +20,15 @@ pub(crate) enum Banco {
 }
 
 impl Banco {
-    pub(crate) fn em(pasta: &Path) -> Result<Self, Erro> {
-        match Self::procurar(pasta) {
+    pub(crate) fn em(pasta: &Path, espera: Duration) -> Result<Self, Erro> {
+        match Self::procurar(pasta, espera) {
             Err(Erro::Banco(causa)) if esta_danificado(&causa) => Ok(Self::Ilegivel(causa)),
+            Err(Erro::Banco(causa)) if esta_ocupado(&causa) => Err(Erro::BibliotecaEmUso),
             resposta => resposta,
         }
     }
 
-    fn procurar(pasta: &Path) -> Result<Self, Erro> {
+    fn procurar(pasta: &Path, espera: Duration) -> Result<Self, Erro> {
         let banco = caminho_do_banco(pasta);
         if !banco.is_file() {
             let do_rookery =
@@ -36,11 +38,11 @@ impl Banco {
                 return Ok(if usada { Self::Perdido } else { Self::Ausente });
             }
         }
-        if !falta_o_formato(&banco)? {
+        if !falta_o_formato(&banco, espera)? {
             return Ok(Self::Nascido);
         }
-        let usada = tem_tabelas(&banco)? || tem_sinal_de_uso(pasta)?;
-        Ok(match (falta_o_formato(&banco)?, usada) {
+        let usada = tem_tabelas(&banco, espera)? || tem_sinal_de_uso(pasta)?;
+        Ok(match (falta_o_formato(&banco, espera)?, usada) {
             (false, _) => Self::Nascido,
             (true, true) => Self::Perdido,
             (true, false) => Self::PorNascer,
@@ -49,7 +51,7 @@ impl Banco {
 }
 
 pub(crate) fn exigir_banco(pasta: &Path) -> Result<(), Erro> {
-    match Banco::em(pasta)? {
+    match Banco::em(pasta, ESPERA)? {
         Banco::Ausente => Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         }),
@@ -66,12 +68,12 @@ fn sem_bytes(banco: &Path) -> Result<bool, Erro> {
     Ok(dados.len() == 0)
 }
 
-fn falta_o_formato(banco: &Path) -> Result<bool, Erro> {
-    Ok(sem_bytes(banco)? || migracao::sem_formato(&abrir_sem_tocar_no_diario(banco)?)?)
+fn falta_o_formato(banco: &Path, espera: Duration) -> Result<bool, Erro> {
+    Ok(sem_bytes(banco)? || migracao::sem_formato(&abrir_sem_tocar_no_diario(banco, espera)?)?)
 }
 
-fn tem_tabelas(banco: &Path) -> Result<bool, Erro> {
-    Ok(!sem_bytes(banco)? && !sem_tabelas(&abrir_sem_tocar_no_diario(banco)?)?)
+fn tem_tabelas(banco: &Path, espera: Duration) -> Result<bool, Erro> {
+    Ok(!sem_bytes(banco)? && !sem_tabelas(&abrir_sem_tocar_no_diario(banco, espera)?)?)
 }
 
 fn tem_sinal_de_uso(pasta: &Path) -> Result<bool, Erro> {

@@ -7,18 +7,28 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use crate::banco::Banco;
 use crate::calendario::dia_escrito;
 use crate::conexao::{
-    agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos, ensinar_funcoes,
-    esta_danificado, usar_sozinho,
+    ESPERA_DO_EXAME, agora, caminho_das_miniaturas, caminho_do_banco, em_milissegundos,
+    ensinar_funcoes, esta_danificado, usar_sozinho,
 };
 use crate::leitura::{Acao, identidade};
 use crate::paralelo::{Progresso, em_paralelo};
-use crate::{Biblioteca, Efeito, Erro, Impressao, ItemId, Leitor, espaco, migracao, original};
+use crate::{
+    Biblioteca, BibliotecaId, Efeito, Erro, Impressao, ItemId, Leitor, espaco, migracao, original,
+};
 
 const DIAS_GUARDADOS: usize = 7;
 const PREFIXO_DO_DIA: &str = "dia-";
 const PREFIXO_DO_DANIFICADO: &str = "danificado-";
 const BANCO_INCOMPLETO: &str = "rookery.copiando";
 const PASTA_DOS_APPS: &str = "apps";
+const TABELAS_COM_CONTEUDO: [&str; 6] = [
+    "item",
+    "pasta",
+    "etiqueta",
+    "consulta_salva",
+    "anotacao",
+    "dado",
+];
 const TENTATIVAS_DE_COPIA: usize = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -30,10 +40,17 @@ pub struct Copiado {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CopiaDeOutra {
+pub struct CopiaDoBanco {
     pub caminho: PathBuf,
     pub feita_em: i64,
     pub itens: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Volta {
+    Copia(CopiaDoBanco),
+    CopiaVazia(PathBuf),
+    BancoNovo,
 }
 
 struct ConteudoGuardado {
@@ -70,7 +87,10 @@ impl Biblioteca {
         }
         antigas.sort();
         let sobram = antigas.len().saturating_sub(DIAS_GUARDADOS);
-        for antiga in antigas.into_iter().take(sobram) {
+        let fica = ultima_com_conteudo(&antigas);
+        antigas.truncate(sobram);
+        antigas.retain(|copia| Some(copia) != fica.as_ref());
+        for antiga in antigas {
             match fs::remove_file(&antiga) {
                 Err(causa) if causa.kind() != io::ErrorKind::NotFound => {
                     return Err(Erro::arquivo(&antiga)(causa));
@@ -127,7 +147,7 @@ pub fn restaurar(
     progresso: Progresso<'_>,
 ) -> Result<Copiado, Erro> {
     let atual = caminho_do_banco(pasta);
-    if matches!(Banco::em(pasta)?, Banco::Ausente) {
+    if matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Ausente) {
         return Err(Erro::BibliotecaNaoEncontrada {
             caminho: pasta.to_path_buf(),
         });
@@ -151,16 +171,7 @@ pub fn restaurar(
             Ok(contar_faltas(pasta, &conteudos))
         };
     }
-    if atual.is_file() {
-        match guardar_o_atual(pasta, "antes-de-voltar") {
-            Err(Erro::Banco(causa)) if esta_danificado(&causa) => {
-                guardar_o_danificado(pasta)?;
-            }
-            guardado => {
-                guardado?;
-            }
-        }
-    }
+    guardar_como_der(pasta)?;
     if !inteira {
         trocar_banco(pasta, &conexao)?;
         return Ok(contar_faltas(pasta, &conteudos));
@@ -172,6 +183,16 @@ pub fn restaurar(
         return Err(erro);
     }
     Ok(copiado)
+}
+
+fn guardar_como_der(pasta: &Path) -> Result<(), Erro> {
+    if !matches!(Banco::em(pasta, ESPERA_DO_EXAME)?, Banco::Nascido) {
+        return guardar_o_danificado(pasta).map(drop);
+    }
+    match guardar_o_atual(pasta, "antes-de-voltar") {
+        Err(Erro::Banco(causa)) if esta_danificado(&causa) => guardar_o_danificado(pasta).map(drop),
+        guardado => guardado.map(drop),
+    }
 }
 
 fn contar_faltas(pasta: &Path, conteudos: &[ConteudoGuardado]) -> Copiado {
@@ -201,6 +222,29 @@ pub(crate) fn copiar_banco(conexao: &Connection, destino: &Path) -> Result<(), E
         let _nunca_existiu = fs::remove_file(&provisorio);
     }
     copiado
+}
+
+pub(crate) fn guardar_antes_de_atualizar(
+    conexao: &Connection,
+    pasta: &Path,
+    versao: u32,
+) -> Result<(), Erro> {
+    let copias = pasta_das_copias(pasta)?;
+    let prefixo = format!("rookery-v{versao}");
+    let anteriores = copias_que_comecam(&copias, &prefixo)?;
+    if anteriores.is_empty() {
+        return copiar_banco(conexao, &copias.join(format!("{prefixo}.db")));
+    }
+    let nova = copias.join(format!("{prefixo}-{}.db", agora()));
+    copiar_banco(conexao, &nova)?;
+    let conteudo = original::calcular(&nova)?;
+    if anteriores
+        .iter()
+        .any(|anterior| original::calcular(anterior).is_ok_and(|dela| dela == conteudo))
+    {
+        fs::remove_file(&nova).map_err(Erro::arquivo(&nova))?;
+    }
+    Ok(())
 }
 
 fn copiar_banco_para(conexao: &Connection, destino: &Path, provisorio: &Path) -> Result<(), Erro> {
@@ -321,63 +365,99 @@ fn itens_que_mudaram(novo: &Connection, atual: &Path) -> Result<Vec<ItemId>, Err
     Ok(mudaram.into_iter().map(|(item, ..)| item).collect())
 }
 
-pub(crate) fn melhor_copia(pasta: &Path) -> Result<Option<(PathBuf, Connection)>, Erro> {
-    Ok(copias_da_mais_nova(pasta)?
-        .into_iter()
-        .find_map(|copia| conferir_copia(&copia).ok().map(|conexao| (copia, conexao))))
+pub(crate) fn melhor_volta(pasta: &Path) -> Result<Volta, Erro> {
+    let mut vazia = None;
+    for caminho in copias_da_mais_nova(pasta)? {
+        let conferida =
+            conferir_copia(&caminho).and_then(|conexao| Ok((tem_conteudo(&conexao)?, conexao)));
+        match conferida {
+            Ok((true, conexao)) => return descrever(caminho, &conexao).map(Volta::Copia),
+            Ok((false, _)) => {
+                vazia.get_or_insert(caminho);
+            }
+            Err(_) => {}
+        }
+    }
+    Ok(vazia.map_or(Volta::BancoNovo, Volta::CopiaVazia))
 }
 
 pub(crate) fn copia_de_antes_do_recomeco(
     pasta: &Path,
     conexao: &Connection,
-) -> Result<Option<PathBuf>, Erro> {
-    if sem_organizacao(conexao)? {
+) -> Result<Option<CopiaDoBanco>, Erro> {
+    if tem_conteudo(conexao)? {
+        Ok(None)
+    } else {
         copia_de_outra(pasta, conexao)
+    }
+}
+
+fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<CopiaDoBanco>, Erro> {
+    let atual = identidade_se_houver(conexao)?;
+    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
+        let conexao = abrir_copia(copia)?;
+        Ok(identidade_se_houver(&conexao)? != atual && tem_conteudo(&conexao)?)
+    };
+    copias_da_mais_nova(pasta)?
+        .into_iter()
+        .filter(|copia| e_de_outra(copia).unwrap_or(false))
+        .find_map(|copia| {
+            let conexao = conferir_copia(&copia).ok()?;
+            Some(descrever(copia, &conexao))
+        })
+        .transpose()
+}
+
+impl Leitor {
+    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDoBanco>, Erro> {
+        copia_de_outra(self.pasta(), &self.conexao)
+    }
+}
+
+fn ultima_com_conteudo(copias: &[PathBuf]) -> Option<PathBuf> {
+    let cheia = |copia: &&PathBuf| abrir_copia(copia).and_then(|conexao| tem_conteudo(&conexao));
+    let achada = copias
+        .iter()
+        .rev()
+        .find(|copia| cheia(copia).unwrap_or(false));
+    achada.cloned()
+}
+
+fn descrever(caminho: PathBuf, conexao: &Connection) -> Result<CopiaDoBanco, Erro> {
+    let feita_em = fs::metadata(&caminho)
+        .and_then(|dados| dados.modified())
+        .map_err(Erro::arquivo(&caminho))?;
+    let itens = conexao.query_row(
+        "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
+        [],
+        |linha| linha.get(0),
+    )?;
+    Ok(CopiaDoBanco {
+        caminho,
+        feita_em: em_milissegundos(feita_em),
+        itens,
+    })
+}
+
+fn identidade_se_houver(conexao: &Connection) -> Result<Option<BibliotecaId>, Erro> {
+    if conexao.table_exists(Some("main"), "biblioteca")? {
+        identidade(conexao).map(Some)
     } else {
         Ok(None)
     }
 }
 
-fn copia_de_outra(pasta: &Path, conexao: &Connection) -> Result<Option<PathBuf>, Erro> {
-    let atual = identidade(conexao)?;
-    let e_de_outra = |copia: &PathBuf| -> Result<bool, Erro> {
-        let conexao = abrir_copia(copia)?;
-        Ok(identidade(&conexao)? != atual && !sem_organizacao(&conexao)?)
-    };
-    Ok(copias_da_mais_nova(pasta)?
-        .into_iter()
-        .filter(|copia| e_de_outra(copia).unwrap_or(false))
-        .find(|copia| conferir_copia(copia).is_ok()))
-}
-
-impl Leitor {
-    pub fn copia_de_outra_biblioteca(&self) -> Result<Option<CopiaDeOutra>, Erro> {
-        let Some(caminho) = copia_de_outra(self.pasta(), &self.conexao)? else {
-            return Ok(None);
-        };
-        let feita_em = fs::metadata(&caminho)
-            .and_then(|dados| dados.modified())
-            .map_err(Erro::arquivo(&caminho))?;
-        let itens = abrir_copia(&caminho)?.query_row(
-            "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
-            [],
-            |linha| linha.get(0),
-        )?;
-        Ok(Some(CopiaDeOutra {
-            caminho,
-            feita_em: em_milissegundos(feita_em),
-            itens,
-        }))
+fn tem_conteudo(conexao: &Connection) -> Result<bool, Erro> {
+    for tabela in TABELAS_COM_CONTEUDO {
+        if !conexao.table_exists(Some("main"), tabela)? {
+            continue;
+        }
+        let pergunta = format!("SELECT EXISTS (SELECT 1 FROM {tabela})");
+        if conexao.query_row(&pergunta, [], |linha| linha.get(0))? {
+            return Ok(true);
+        }
     }
-}
-
-fn sem_organizacao(conexao: &Connection) -> Result<bool, Erro> {
-    Ok(conexao.query_row(
-        "SELECT NOT EXISTS (SELECT 1 FROM item) AND NOT EXISTS (SELECT 1 FROM pasta)
-            AND NOT EXISTS (SELECT 1 FROM etiqueta) AND NOT EXISTS (SELECT 1 FROM consulta_salva)",
-        [],
-        |linha| linha.get(0),
-    )?)
+    Ok(false)
 }
 
 pub(crate) fn voltar_a(pasta: &Path, copia: &Path) -> Result<(), Erro> {

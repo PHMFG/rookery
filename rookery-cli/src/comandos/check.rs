@@ -1,5 +1,5 @@
 use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
-use rookery_store::{CopiaDeOutra, Exame, Leitor, Problema, Rigor, dia_escrito, examinar};
+use rookery_store::{CopiaDoBanco, Exame, Leitor, Problema, Rigor, dia_escrito, examinar};
 use serde_json::{Value, json};
 
 use crate::problemas::{agrupar, em_json, escrever, um_a_um};
@@ -57,8 +57,13 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     } else {
         "O que falta só volta de uma cópia: rookery restore <cópia>"
     };
+    let espere = if exame.problemas.contains(&Problema::BancoDanificado) {
+        "Se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira de novo.\n"
+    } else {
+        ""
+    };
     let texto = format!(
-        "{} em {}.\n\n{}\n\n{proximo}{aviso}",
+        "{} em {}.\n\n{}\n\n{espere}{proximo}{aviso}",
         contar(
             exame.problemas.len(),
             "problema encontrado",
@@ -70,7 +75,7 @@ fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
     Ok(Resposta::certa(dados, texto).com_codigo(Codigo::ProblemasEncontrados))
 }
 
-fn copia_em_json(copia: &CopiaDeOutra) -> Result<Value, Falha> {
+fn copia_em_json(copia: &CopiaDoBanco) -> Result<Value, Falha> {
     Ok(json!({
         "path": copia.caminho,
         "date": dia_escrito(copia.feita_em)?,
@@ -78,7 +83,7 @@ fn copia_em_json(copia: &CopiaDeOutra) -> Result<Value, Falha> {
     }))
 }
 
-fn avisar(copia: &CopiaDeOutra) -> Result<String, Falha> {
+fn avisar(copia: &CopiaDoBanco) -> Result<String, Falha> {
     Ok(format!(
         "\n\nAviso: aqui há uma cópia de outra biblioteca, de {}, com {}:\n  {}",
         dia_escrito(copia.feita_em)?,
