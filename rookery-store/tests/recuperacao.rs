@@ -445,7 +445,7 @@ fn um_so_sinal_de_uso_basta_para_o_banco_perdido_ser_dano() {
 #[test]
 fn banco_perdido_tem_conserto_e_volta_o_que_ainda_existe() {
     for sinal in SINAIS_DE_USO {
-        if ["originais em um disco desligado", "miniaturas ilegiveis"].contains(&sinal) {
+        if sinal == "originais em um disco desligado" {
             continue;
         }
         let dentro = com_um_so_sinal_de_uso(sinal);

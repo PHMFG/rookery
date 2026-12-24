@@ -2,15 +2,18 @@ mod comum;
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
-use comum::{abrir, arquivos, guardar_texto, pasta, texto};
+use comum::{abrir, arquivos, guardar_texto, imagem, pasta, texto};
 use rookery_store::{
     Autor, Biblioteca, Conserto, Efeito, Erro, ItemId, Leitor, Problema, Rigor, consertar, em_uso,
     examinar, restaurar,
 };
 use rusqlite::Connection;
+use tempfile::TempDir;
 
 fn conserto(raiz: &Path) -> Result<Conserto, Erro> {
     consertar(raiz, Autor::manutencao("teste"), Efeito::Gravar, &|_, _| {})
@@ -100,6 +103,60 @@ fn banco_danificado_e_guardado_com_o_que_ainda_estava_no_diario() {
         "o diário com as últimas mudanças foi apagado sem cópia: {:?}",
         arquivos(&queda.join("copias"))
     );
+}
+
+fn banco_ilegivel(raiz: &Path) {
+    fs::write(raiz.join("rookery.db"), [3; 60_000]).expect("o teste prepara o que precisa");
+}
+
+fn com_foto() -> TempDir {
+    let (dentro, fora) = (pasta(), pasta());
+    abrir(dentro.path())
+        .guardar(&imagem(fora.path(), "foto.png", [10, 20, 200]))
+        .expect("o teste prepara o que precisa");
+    dentro
+}
+
+fn quantas_miniaturas(raiz: &Path) -> u32 {
+    Connection::open(raiz.join("miniaturas.db"))
+        .and_then(|conexao| {
+            conexao.query_row("SELECT count(*) FROM miniatura", [], |linha| linha.get(0))
+        })
+        .expect("as miniaturas podem ser lidas")
+}
+
+#[test]
+fn banco_e_miniaturas_danificados_juntos_se_consertam_de_uma_vez() {
+    for (onde, bytes) in [("no cabeçalho", 0), ("no meio", 4_096)] {
+        let dentro = com_foto();
+        let raiz = dentro.path();
+        banco_ilegivel(raiz);
+        let miniaturas = raiz.join("miniaturas.db");
+        let mut conteudo = fs::read(&miniaturas).unwrap();
+        conteudo[bytes..].fill(9);
+        fs::write(&miniaturas, conteudo).unwrap();
+        let feito = conserto(raiz);
+        assert!(feito.is_ok(), "{onde}: {feito:?}");
+        assert_eq!(problemas(raiz), [], "{onde}");
+        assert_eq!(quantas_miniaturas(raiz), 1, "{onde}");
+    }
+}
+
+#[test]
+fn conserto_do_banco_nao_refaz_miniaturas_inteiras() {
+    let dentro = com_foto();
+    let raiz = dentro.path();
+    abrir(raiz).copiar_o_dia().unwrap();
+    let marca = |sql: &str| {
+        Connection::open(raiz.join("miniaturas.db"))
+            .unwrap()
+            .execute(sql, [])
+            .unwrap()
+    };
+    marca("UPDATE miniatura SET dados = x'0102'");
+    banco_ilegivel(raiz);
+    conserto(raiz).unwrap();
+    assert_eq!(marca("DELETE FROM miniatura WHERE dados = x'0102'"), 1);
 }
 
 fn copiar_pasta(de: &Path, para: &Path) {
@@ -424,4 +481,126 @@ fn banco_ocupado_por_outro_programa_nao_e_dado_como_danificado() {
             .is_ok_and(|ficha| ficha.nome == "depois da cópia.txt"),
         "{resposta:?}\n{ficha:?}"
     );
+}
+
+fn sem_ler<T>(caminho: &Path, fazer: impl FnOnce() -> T) -> T {
+    let antes = fs::metadata(caminho)
+        .expect("o teste prepara o que precisa")
+        .permissions();
+    fs::set_permissions(caminho, Permissions::from_mode(0o000))
+        .expect("o teste prepara o que precisa");
+    let resposta = fazer();
+    fs::set_permissions(caminho, antes).expect("o teste prepara o que precisa");
+    resposta
+}
+
+fn com_outro_programa_usando<T>(caminho: &Path, fazer: impl FnOnce() -> T) -> T {
+    let outro_programa = Connection::open(caminho).expect("o teste prepara o que precisa");
+    outro_programa
+        .execute_batch(
+            "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;
+             UPDATE miniatura SET dados = dados; COMMIT;",
+        )
+        .expect("o teste prepara o que precisa");
+    let resposta = fazer();
+    drop(outro_programa);
+    resposta
+}
+
+fn guardados(raiz: &Path) -> Vec<PathBuf> {
+    let mut copias = arquivos(&raiz.join("copias"));
+    copias.sort();
+    copias
+}
+
+#[test]
+fn miniaturas_que_nao_podem_ser_lidas_agora_nao_sao_danificadas() {
+    for banco_ruim in [true, false] {
+        let dentro = com_foto();
+        let raiz = dentro.path();
+        abrir(raiz).copiar_o_dia().unwrap();
+        if banco_ruim {
+            banco_ilegivel(raiz);
+        }
+        let miniaturas = raiz.join("miniaturas.db");
+        let banco = fs::read(raiz.join("rookery.db")).unwrap();
+        let copias = guardados(raiz);
+        let ocupado = com_outro_programa_usando(&miniaturas, || conserto(raiz).map(drop));
+        assert!(matches!(ocupado, Err(Erro::BibliotecaEmUso)), "{ocupado:?}");
+        let proibido = sem_ler(&miniaturas, || conserto(raiz).map(drop));
+        assert!(
+            matches!(proibido, Err(Erro::Arquivo { .. })),
+            "{proibido:?}"
+        );
+        assert_eq!(quantas_miniaturas(raiz), 1);
+        assert!(fs::read(raiz.join("rookery.db")).unwrap() == banco);
+        assert_eq!(guardados(raiz), copias);
+        if !banco_ruim {
+            let exame = || examinar(raiz, Rigor::Completo, &|_, _| {}).map(drop);
+            assert!(sem_ler(&miniaturas, exame).is_err());
+        }
+        conserto(raiz).unwrap();
+        assert_eq!(problemas(raiz), []);
+    }
+}
+
+#[test]
+fn abrir_nao_apaga_miniaturas_que_nao_podem_ser_lidas_agora() {
+    let dentro = com_foto();
+    let raiz = dentro.path().to_path_buf();
+    let miniaturas = raiz.join("miniaturas.db");
+    let entrar = || Biblioteca::abrir(&raiz, Autor::tela("teste")).map(drop);
+    let proibido = sem_ler(&miniaturas, entrar);
+    assert!(
+        matches!(proibido, Err(Erro::Arquivo { .. })),
+        "{proibido:?}"
+    );
+    assert_eq!(quantas_miniaturas(&raiz), 1);
+
+    let (avisar, pronto) = mpsc::channel();
+    let outro_programa = thread::spawn(move || {
+        com_outro_programa_usando(&miniaturas, || {
+            avisar.send(()).unwrap();
+            thread::sleep(Duration::from_secs(6));
+        });
+    });
+    pronto.recv().unwrap();
+    let ocupado = entrar();
+    outro_programa.join().unwrap();
+    assert!(ocupado.is_ok(), "{ocupado:?}");
+    assert_eq!(quantas_miniaturas(&raiz), 1);
+}
+
+#[test]
+fn miniaturas_danificadas_ficam_de_lado_quando_falta_um_original() {
+    for (falta, esperadas) in [(true, 1), (false, 0)] {
+        let dentro = com_foto();
+        let raiz = dentro.path();
+        if falta {
+            fs::remove_dir_all(raiz.join("originais")).unwrap();
+        }
+        let estragadas = vec![9; 20_000];
+        fs::write(raiz.join("miniaturas.db"), &estragadas).unwrap();
+        conserto(raiz).unwrap();
+        let de_lado = guardados(raiz)
+            .iter()
+            .filter(|copia| fs::read(copia).unwrap() == estragadas)
+            .count();
+        assert_eq!(de_lado, esperadas, "falta um original: {falta}");
+    }
+}
+
+#[test]
+fn copia_que_nao_pode_ser_lida_agora_para_o_conserto() {
+    let dentro = com_foto();
+    let raiz = dentro.path();
+    let copia = abrir(raiz).copiar_o_dia().unwrap().unwrap();
+    banco_ilegivel(raiz);
+    let resposta = sem_ler(&copia, || conserto(raiz).map(drop));
+    assert!(
+        matches!(resposta, Err(Erro::Arquivo { .. })),
+        "{resposta:?}"
+    );
+    assert_eq!(guardados(raiz), [copia]);
+    assert_eq!(conserto(raiz).unwrap().exame.problemas.len(), 1);
 }
