@@ -53,6 +53,15 @@ impl Marcha {
         }
     }
 
+    pub fn voltando(duracao: Duration, desde: Instant) -> Self {
+        let total = batidas(duracao);
+        Self {
+            partida: total,
+            sentido: Sentido::Volta,
+            ..Self::de_batidas(total, desde)
+        }
+    }
+
     pub fn batida(&self, agora: Instant) -> u32 {
         let andadas = match agora.checked_duration_since(self.desde) {
             Some(passou) => (passou.as_nanos() / tempo::BATIDA.as_nanos()) as u32 + 1,
@@ -224,6 +233,25 @@ mod testes {
         assert_eq!(marcha.batida(depois(meio, 1)), 5);
         assert!(marcha.acabou(depois(meio, 12)));
         assert_eq!(marcha.tempo(depois(meio, 12)), 1.0);
+    }
+
+    #[test]
+    fn voltando_comeca_cheia_e_esvazia_na_duracao() {
+        let inicio = Instant::now();
+        let marcha = Marcha::voltando(tempo::TEXTO, inicio);
+        assert_eq!(marcha.batida(inicio), 5);
+        assert_eq!(marcha.batida(depois(inicio, 2)), 3);
+        assert!(!marcha.acabou(depois(inicio, 4)));
+        assert!(marcha.acabou(depois(inicio, 5)));
+        assert_eq!(marcha.tempo(depois(inicio, 5)), 0.0);
+    }
+
+    #[test]
+    fn voltando_espera_o_seu_inicio_cheia() {
+        let inicio = Instant::now();
+        let marcha = Marcha::voltando(tempo::TEXTO, depois(inicio, 3));
+        assert_eq!(marcha.batida(inicio), 6);
+        assert_eq!(marcha.proxima(inicio), Some(depois(inicio, 3)));
     }
 
     #[test]

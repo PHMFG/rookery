@@ -10,7 +10,7 @@ use rookery_tokens::{altura, espaco, raio, texto};
 
 use crate::aparencia::{ComTema, com_estilo, tinta};
 use crate::camada::{Camada, Posicao, suspender};
-use crate::desdobra::{Desdobra, superficie};
+use crate::desdobra::{Desdobra, painel, superficie};
 use crate::divisor::{Divisor, TituloDeGrupo};
 use crate::icone::Icone;
 use crate::medida;
@@ -151,12 +151,19 @@ struct Aberto {
     desdobra: Desdobra,
 }
 
+struct Saida {
+    posicao: Posicao,
+    entradas: Rc<[Entrada]>,
+    desdobra: Desdobra,
+}
+
 pub struct Menu {
     nome: SharedString,
     entradas: Rc<[Entrada]>,
     foco: FocusHandle,
     foco_do_submenu: FocusHandle,
     aberto: Option<Aberto>,
+    saindo: Option<Saida>,
 }
 
 impl Focusable for Menu {
@@ -177,6 +184,7 @@ impl Menu {
             foco: cx.focus_handle(),
             foco_do_submenu: cx.focus_handle(),
             aberto: None,
+            saindo: None,
         }
     }
 
@@ -206,6 +214,7 @@ impl Menu {
     }
 
     fn abrir_na(&mut self, posicao: Posicao, janela: &mut Window, cx: &mut Context<Self>) {
+        self.saindo = None;
         let antes = match self.aberto.take() {
             Some(aberto) => aberto.antes,
             None => janela.focused(cx),
@@ -229,6 +238,11 @@ impl Menu {
             Some(antes) => antes.focus(janela, cx),
             None => janela.blur(cx),
         }
+        self.saindo = aberto.desdobra.recolher(cx).map(|desdobra| Saida {
+            posicao: aberto.posicao,
+            entradas: Rc::clone(&self.entradas),
+            desdobra,
+        });
         cx.notify();
     }
 
@@ -569,6 +583,45 @@ impl Menu {
         Some(suspender(lista, Posicao::AoLado, Camada::Menu).into_any_element())
     }
 
+    fn lista_que_sai(&self, saida: &Saida, janela: &Window, cx: &App) -> Div {
+        let desdobra = saida.desdobra;
+        let agora = agora(cx);
+        let limite = janela.viewport_size().height - px(2.0 * espaco::E8);
+        let mostradas: Vec<AnyElement> = saida
+            .entradas
+            .iter()
+            .enumerate()
+            .map(|(indice, entrada)| {
+                let andado = desdobra.chegada_da_linha(indice, agora);
+                match entrada {
+                    Entrada::Divisor => Tardio::novo(Divisor, andado > 0.0).into_any_element(),
+                    Entrada::Grupo(nome) => {
+                        surgir(div().child(TituloDeGrupo::novo(nome.clone())), andado)
+                            .into_any_element()
+                    }
+                    Entrada::Item(item) => self.linha_que_sai(item, andado, cx).into_any_element(),
+                }
+            })
+            .collect();
+        painel(desdobra, cx)
+            .min_w(px(medida::FLUTUANTE_MINIMA))
+            .max_w(px(medida::FLUTUANTE_MAXIMA))
+            .max_h(limite)
+            .child(Rolavel::novo("itens", mostradas))
+    }
+
+    fn linha_que_sai(&self, item: &ItemDeMenu, andado: f32, cx: &App) -> Div {
+        com_estilo(div(), texto::CORPO_MEDIO)
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(altura::CONTROLE))
+            .pl(px(espaco::E4))
+            .pr(px(espaco::E8))
+            .text_color(tinta(cx.tema().texto.forte))
+            .child(surgir(self.conteudo(item, Estado::Comum, cx), andado))
+    }
+
     fn conteudo(&self, item: &ItemDeMenu, destaque: Estado, cx: &App) -> Div {
         let tema = cx.tema();
         let cor = match item.natureza {
@@ -709,6 +762,17 @@ pub(crate) fn cortina(
 impl Render for Menu {
     fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let raiz = div().absolute().inset_0();
+        if self
+            .saindo
+            .as_ref()
+            .is_some_and(|saida| saida.desdobra.acabou(agora(cx)))
+        {
+            self.saindo = None;
+        }
+        if let Some(saida) = &self.saindo {
+            let lista = self.lista_que_sai(saida, janela, cx);
+            return raiz.child(suspender(lista, saida.posicao, Camada::Menu));
+        }
         let Some(aberto) = &self.aberto else {
             return raiz.invisible();
         };
@@ -751,5 +815,113 @@ impl RenderOnce for ComMenu {
             .flex_none()
             .child(self.gatilho)
             .child(self.menu)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use std::cell::Cell;
+
+    use gpui::{TestAppContext, VisualTestContext};
+    use rookery_tokens::{Marca, Modo};
+
+    use super::*;
+    use crate::{Movimento, trocar_movimento};
+
+    fn menu_de_teste(
+        cx: &mut TestAppContext,
+    ) -> (Entity<Menu>, Rc<Cell<u32>>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            crate::iniciar(cx, Marca::NEUTRA, Modo::Claro).expect("as fontes vêm no pacote");
+            trocar_movimento(cx, Movimento::Completo);
+        });
+        let escolhas = Rc::new(Cell::new(0));
+        let contagem = Rc::clone(&escolhas);
+        let (menu, cx) = cx.add_window_view(|_, cx| {
+            Menu::novo(
+                "Teste",
+                [
+                    Entrada::from(ItemDeMenu::novo("Um").ao_escolher(move |_, _| {
+                        contagem.set(contagem.get() + 1);
+                    })),
+                    Entrada::from(
+                        ItemDeMenu::novo("Dois")
+                            .submenu([Entrada::from(ItemDeMenu::novo("Filho"))]),
+                    ),
+                ],
+                cx,
+            )
+        });
+        (menu, escolhas, cx)
+    }
+
+    #[gpui::test]
+    fn fechar_tira_o_menu_na_hora_e_deixa_a_saida_desenhando(cx: &mut TestAppContext) {
+        let (menu, _, cx) = menu_de_teste(cx);
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.update_in(cx, |menu, janela, cx| menu.fechar(janela, cx));
+        menu.read_with(cx, |menu, _| {
+            assert!(!menu.aberto());
+            assert!(menu.saindo.is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn a_acao_escolhida_roda_com_o_menu_ja_fechado(cx: &mut TestAppContext) {
+        let (menu, escolhas, cx) = menu_de_teste(cx);
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.update_in(cx, |menu, janela, cx| {
+            menu.escolher(Nivel::Primeiro, 0, janela, cx)
+        });
+        menu.read_with(cx, |menu, _| assert!(!menu.aberto()));
+        cx.run_until_parked();
+        assert_eq!(escolhas.get(), 1);
+    }
+
+    #[gpui::test]
+    fn abrir_durante_a_saida_comeca_a_abertura_normal(cx: &mut TestAppContext) {
+        let (menu, _, cx) = menu_de_teste(cx);
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.update_in(cx, |menu, janela, cx| menu.fechar(janela, cx));
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.read_with(cx, |menu, _| {
+            assert!(menu.aberto());
+            assert!(menu.saindo.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn submenu_aberto_some_junto_com_o_menu(cx: &mut TestAppContext) {
+        let (menu, _, cx) = menu_de_teste(cx);
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.update(cx, |menu, cx| menu.destacar(Nivel::Primeiro, 1, cx));
+        menu.update_in(cx, |menu, janela, cx| menu.entrar_no_submenu(janela, cx));
+        menu.read_with(cx, |menu, _| {
+            assert!(
+                menu.aberto
+                    .as_ref()
+                    .is_some_and(|aberto| aberto.submenu.is_some())
+            );
+        });
+        menu.update_in(cx, |menu, janela, cx| menu.fechar(janela, cx));
+        menu.read_with(cx, |menu, _| {
+            assert!(!menu.aberto());
+            assert_eq!(
+                menu.saindo.as_ref().map(|saida| saida.entradas.len()),
+                Some(2)
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn com_movimento_reduzido_a_saida_nao_existe(cx: &mut TestAppContext) {
+        let (menu, _, cx) = menu_de_teste(cx);
+        cx.update(|_, cx| trocar_movimento(cx, Movimento::Reduzido));
+        menu.update_in(cx, |menu, janela, cx| menu.abrir(janela, cx));
+        menu.update_in(cx, |menu, janela, cx| menu.fechar(janela, cx));
+        menu.read_with(cx, |menu, _| {
+            assert!(!menu.aberto());
+            assert!(menu.saindo.is_none());
+        });
     }
 }

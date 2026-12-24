@@ -315,6 +315,12 @@ fn arrastar_escolhidos(camera: &mut Camera) {
     camera.arrastar(180.0, 120.0);
 }
 
+fn abrir_e_fechar_menu(camera: &mut Camera) {
+    camera.clicar(60.0, 30.0);
+    camera.passar(24);
+    camera.clicar(330.0, 250.0);
+}
+
 fn arrastar_arquivo(camera: &mut Camera) {
     let position = point(px(170.0), px(100.0));
     let paths = ExternalPaths([PathBuf::from("gralha.png")].into_iter().collect());
@@ -380,6 +386,12 @@ const FILMES: &[Filme] = &[
         "14-desdobrar",
         |camera| camera.clicar(60.0, 30.0),
         &[0, 1, 3, 5, 8, 16],
+    ),
+    filme(
+        "Desdobrar",
+        "14-desdobrar-saida",
+        abrir_e_fechar_menu,
+        &[0, 1, 2, 3, 4, 5, 7, 10],
     ),
     filme("Brilho", "15-brilho", repetir, &[0, 4, 7, 12, 18, 25]),
     filme(

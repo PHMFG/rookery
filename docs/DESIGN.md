@@ -623,7 +623,8 @@ Uma batida dura 1/30 de segundo: 2 quadros em tela de 60 Hz, 4 em tela de 120 Hz
 | Item de menu e navegação | hover: Varredura | clique: Bicada |
 | Aba e Segmentado | trocar: Salto | hover: Varredura |
 | Interruptor | trocar: Rastro | nenhum |
-| Menu, Seletor, Diálogo, Dica | abrir: Desdobrar | fechar: some de uma vez |
+| Menu | abrir: Desdobrar | fechar: Desdobrar ao contrário |
+| Seletor, Diálogo, Dica | abrir: Desdobrar | fechar: some de uma vez |
 | Marca de seleção | marcar: Pouso | desmarcar: some de uma vez |
 | Campo e Área de texto | erro: Alerta | hover e foco: troca de uma vez |
 | Busca | modo inteligente: Farejar | texto comum: sem animação |
@@ -678,7 +679,7 @@ As células partem de um ponto. Use quando a pessoa tocou em um lugar preciso.
 
 **Bicada.** Aviso: 14 batidas. **Curva:** freada. **Quando:** a pessoa clica. **Como:** Um anel de 4 células sai do ponto tocado e some na borda. O comando roda no primeiro quadro, sem esperar o anel. **Onde:** Botão, Botão de ícone, Item de menu, Etiqueta, Amostra de cor. **Onde não:** Clique por teclado, que não tem ponto de toque, e clique para posicionar o cursor no texto. Frente: 4 células. **Movimento reduzido:** nada além da cor de pressionado.
 
-**Desdobrar.** Troca: 14 batidas para abrir. **Curva:** freada. **Quando:** um menu ou lista abre. **Como:** A superfície se fecha a partir do botão que a chamou. Quando o fundo de uma linha está quase completo, o ícone e o texto dela ganham opacidade e sobem 4 px, em 200 ms. A segunda linha começa 67 ms depois. A sombra cresce junto. Para fechar, tudo some de uma vez. **Onde:** Menu, Superfície flutuante, lista do Seletor, Diálogo e Dica. **Onde não:** Submenu: abre pronto, para não atrasar o caminho do mouse. Frente: 8 células. **Movimento reduzido:** a superfície aparece pronta.
+**Desdobrar.** Troca: 14 batidas para abrir; 6 batidas, ou 200 ms, para fechar. **Curva:** freada. **Quando:** um menu abre ou fecha; uma lista abre. **Como:** A superfície se fecha a partir do botão que a chamou. Quando o fundo de uma linha está quase completo, o ícone e o texto dela ganham opacidade e sobem 4 px, em 200 ms. A segunda linha começa 67 ms depois. A sombra cresce junto. Para fechar, o texto some primeiro, em 3 batidas, com as células paradas. Depois a superfície se desfaz em células, de fora para o ponto de origem, em 3 batidas; a sombra e a borda somem junto. Enquanto sai, a superfície não recebe clique nem tecla, e o foco já voltou ao botão. Se o menu fecha no meio da abertura, a saída parte do mesmo ponto, sem salto. Abrir de novo durante a saída começa uma abertura nova. **Onde:** Menu. Superfície flutuante, lista do Seletor, Diálogo e Dica ainda fecham de uma vez. **Onde não:** Submenu: abre pronto, para não atrasar o caminho do mouse, e some junto com o menu ao fechar. Frente: 8 células. **Movimento reduzido:** a superfície aparece pronta e some de uma vez.
 
 **Brilho.** Conteúdo: 25 batidas. **Curva:** freada. **Quando:** a pessoa marca um favorito. **Como:** A estrela fica cheia na quarta batida. Quatro raios brancos e quatro pontos na cor do app saltam, freiam e perdem células até sumir. **Onde:** Magpie: estrela do cartão e do inspetor. Só ao marcar. **Onde não:** Desmarcar favorito, marcar vários de uma vez e dar nota. Não usa frente. **Movimento reduzido:** a estrela troca para cheia.
 

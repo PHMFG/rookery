@@ -20,15 +20,27 @@ const ENTRE_LINHAS: Duration = Duration::from_millis(67);
 const LINHAS_EM_FILA: usize = 5;
 const ALCANCE_DA_SOMBRA: f32 = 64.0;
 
+fn texto_ao_sumir() -> Duration {
+    tempo::TEXTO / 2
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Comeco {
     desde: Instant,
     ancora: Option<Point<Pixels>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Saida {
+    tempo_aberto: f32,
+    texto: Marcha,
+    celulas: Marcha,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Desdobra {
     comeco: Option<Comeco>,
+    saida: Option<Saida>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,10 +77,35 @@ impl Desdobra {
                 desde: agora(cx),
                 ancora,
             }),
+            saida: None,
         }
     }
 
+    pub fn recolher(self, cx: &mut App) -> Option<Self> {
+        if parado(cx) {
+            return None;
+        }
+        self.recolhendo(agora(cx))
+    }
+
+    fn recolhendo(self, agora: Instant) -> Option<Self> {
+        let comeco = self.comeco?;
+        let tempo_aberto = Marcha::nova(tempo::TROCA, comeco.desde).tempo(agora);
+        let texto = texto_ao_sumir();
+        Some(Self {
+            comeco: Some(comeco),
+            saida: Some(Saida {
+                tempo_aberto,
+                texto: Marcha::voltando(texto, agora),
+                celulas: Marcha::voltando(tempo::TEXTO - texto, agora + texto),
+            }),
+        })
+    }
+
     pub fn chegada_da_linha(&self, indice: usize, agora: Instant) -> f32 {
+        if let Some(saida) = self.saida {
+            return saida.texto.tempo(agora);
+        }
         let Some(comeco) = self.comeco else {
             return 1.0;
         };
@@ -88,8 +125,33 @@ impl Desdobra {
             .map(|comeco| Marcha::nova(tempo::TROCA, comeco.desde))
     }
 
-    fn acabou(&self, agora: Instant) -> bool {
-        self.marcha().is_none_or(|marcha| marcha.acabou(agora))
+    pub fn acabou(&self, agora: Instant) -> bool {
+        match self.saida {
+            Some(saida) => saida.celulas.acabou(agora),
+            None => self.marcha().is_none_or(|marcha| marcha.acabou(agora)),
+        }
+    }
+
+    fn andado_em(&self, agora: Instant) -> f32 {
+        match self.saida {
+            Some(saida) => crate::movimento::curva::andado(
+                curva::FREADA,
+                saida.tempo_aberto * saida.celulas.tempo(agora),
+            ),
+            None => self
+                .marcha()
+                .map_or(1.0, |marcha| marcha.andado(curva::FREADA, agora)),
+        }
+    }
+
+    fn proxima(&self, agora: Instant) -> Option<Instant> {
+        match self.saida {
+            Some(saida) => [saida.texto.proxima(agora), saida.celulas.proxima(agora)]
+                .into_iter()
+                .flatten()
+                .min(),
+            None => self.marcha()?.proxima(agora),
+        }
     }
 
     pub fn abrir(self, folha: Folha, cx: &App) -> Div {
@@ -122,10 +184,10 @@ impl Desdobra {
 
     fn pintar(self, area: Bounds<Pixels>, folha: Folha, janela: &mut Window, cx: &App) {
         let agora = agora(cx);
-        let (Some(marcha), Some(comeco)) = (self.marcha(), self.comeco) else {
+        let Some(comeco) = self.comeco else {
             return;
         };
-        let andado = marcha.andado(curva::FREADA, agora);
+        let andado = self.andado_em(agora);
         let ancora = comeco.ancora.unwrap_or(area.origin);
         let ponto = em_celulas(area, dentro(area, ancora));
         let grade = grade_de(area);
@@ -144,7 +206,7 @@ impl Desdobra {
                 pintar_traco(area, &traco, janela);
             });
         }
-        na_batida(marcha.proxima(agora), janela, cx);
+        na_batida(self.proxima(agora), janela, cx);
     }
 }
 
@@ -177,13 +239,16 @@ fn pintar_sombra(area: Bounds<Pixels>, raio: f32, andado: f32, janela: &mut Wind
     }
 }
 
-pub(crate) fn superficie(desdobra: Desdobra, cx: &App) -> Div {
+pub(crate) fn painel(desdobra: Desdobra, cx: &App) -> Div {
     desdobra
         .abrir(Folha::flutuante(raio::FLUTUANTE, cx), cx)
-        .occlude()
         .flex()
         .flex_col()
         .p(px(espaco::E4))
+}
+
+pub(crate) fn superficie(desdobra: Desdobra, cx: &App) -> Div {
+    painel(desdobra, cx).occlude()
 }
 
 #[cfg(test)]
@@ -198,6 +263,7 @@ mod testes {
                 desde,
                 ancora: None,
             }),
+            saida: None,
         }
     }
 
@@ -228,5 +294,45 @@ mod testes {
             dentro(area, point(px(34.0), px(34.0))),
             point(px(34.0), px(52.0))
         );
+    }
+
+    #[test]
+    fn fechar_no_meio_da_abertura_parte_do_mesmo_andado() {
+        let inicio = Instant::now();
+        let meio = inicio + tempo::TROCA / 2;
+        let antes = aberta(inicio);
+        let fechada = antes.recolhendo(meio).expect("com movimento há saída");
+        assert_eq!(fechada.andado_em(meio), antes.andado_em(meio));
+    }
+
+    #[test]
+    fn enquanto_o_texto_some_as_celulas_ficam_cheias() {
+        let inicio = Instant::now();
+        let fechar = inicio + tempo::TROCA;
+        let fechada = aberta(inicio).recolhendo(fechar).expect("com movimento");
+        let cheia = fechada.andado_em(fechar);
+        for ms in (0..=200).step_by(10) {
+            let agora = fechar + Duration::from_millis(ms);
+            if fechada.chegada_da_linha(0, agora) > 0.0 {
+                assert_eq!(fechada.andado_em(agora), cheia, "{ms} ms");
+            }
+        }
+        assert_eq!(fechada.chegada_da_linha(0, fechar + texto_ao_sumir()), 0.0);
+    }
+
+    #[test]
+    fn a_saida_se_desfaz_em_cerca_de_duzentos_ms() {
+        let inicio = Instant::now();
+        let fechar = inicio + tempo::TROCA;
+        let fechada = aberta(inicio).recolhendo(fechar).expect("com movimento");
+        assert!(!fechada.acabou(fechar + tempo::TEXTO - Duration::from_millis(50)));
+        assert!(fechada.acabou(fechar + tempo::TEXTO));
+        assert!(fechada.andado_em(fechar + tempo::TEXTO) < f32::EPSILON);
+    }
+
+    #[test]
+    fn sem_abertura_nao_ha_saida() {
+        let agora = Instant::now();
+        assert!(Desdobra::pronta().recolhendo(agora).is_none());
     }
 }

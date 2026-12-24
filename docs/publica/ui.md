@@ -394,7 +394,7 @@ fn vazio() -> impl IntoElement {
 
 # Movimento
 
-Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
+Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão e se desfaz no mesmo ponto ao fechar. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
 
 `trocar_movimento`, chamado depois de `iniciar`, diz quem manda: `Movimento::DoSistema`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Completo` e `Reduzido` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
 
