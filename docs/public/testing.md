@@ -1,6 +1,6 @@
-Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto.
+How to test an app without opening a window: press the keys, read what is on screen, and take a picture.
 
-O código que compila ainda pode estar errado na tela. Escreva um teste para cada coisa que a pessoa faz e olhe uma foto de cada tela, no claro e no escuro.
+Code that compiles can still be wrong on screen. Write a test for each thing the person does and look at a picture of each screen, in light and dark.
 
 ```toml
 [dev-dependencies]
@@ -11,41 +11,41 @@ serde_json = "1"
 tempfile = "3"
 ```
 
-# Apertar teclas e ler a tela
+# Press keys and read the screen
 
-Toda peça do Rookery tem papel e nome para o leitor de tela. O teste acha as peças do mesmo jeito, pelo nome, e não por posição. Cinco cuidados que não dão erro quando faltam:
+Every Rookery component has a role and a name for the screen reader. A test finds components the same way, by name, not by position. Five things to take care of, none of which raises an error when missing:
 
-- **Janela ativa:** sem `activate_window`, o Tab não anda.
-- **Leitor de tela:** sem `simulate_accessibility_activation`, `debug_a11y_tree_json` não devolve nada.
-- **Soltar a tecla:** Enter só aciona um botão quando a tecla sobe. `simulate_keystrokes` só aperta, então mande também o `KeyUpEvent`.
-- **Tempo:** a janela de teste não desenha sozinha. `advance_clock` anda o relógio, e `refresh` pede o quadro seguinte.
-- **Disco:** `allow_parking` deixa o teste esperar pelo trabalho das outras linhas.
+- **Active window:** without `activate_window`, Tab does not move.
+- **Screen reader:** without `simulate_accessibility_activation`, `debug_a11y_tree_json` returns nothing.
+- **Releasing the key:** Return only presses a button when the key goes up. `simulate_keystrokes` only presses it down, so send the `KeyUpEvent` too.
+- **Time:** the test window does not draw on its own. `advance_clock` moves the clock, and `refresh` asks for the next frame.
+- **Disk:** `allow_parking` lets the test wait for work on other threads.
 
-O papel vem em inglês:
+The role comes in English:
 
-| Peça | Papel |
+| Component | Role |
 | :- | :- |
 | `Button`, `IconButton`, `NavItem` | `Button` |
 | `TextField`, `TextArea`, `NumberField` | `TextInput`, `MultilineTextInput`, `NumberInput` |
-| `SearchBox` | `SearchInput`, com o nome "Buscar" |
-| `SegmentedControl` | `RadioGroup`, com um `RadioButton` por opção |
+| `SearchBox` | `SearchInput`, named "Search" |
+| `SegmentedControl` | `RadioGroup`, with one `RadioButton` per option |
 | `Switch`, `Checkbox` | `Switch`, `CheckBox` |
 | `Slider` | `Slider` |
-| `Mosaic` | `ListBox`, com o nome "Itens", e um `ListBoxOption` por item à vista |
-| `PopupMenu` | `PopupMenu`, com um `MenuItem` por entrada |
-| `Dialog`, `Preview` | `Dialog`. O diálogo de apagar é `AlertDialog` |
-| `Notice` | `Status`. O de erro é `Alert` |
+| `Mosaic` | `ListBox`, named "Items", and one `ListBoxOption` per visible item |
+| `PopupMenu` | `PopupMenu`, with one `MenuItem` per entry |
+| `Dialog`, `Preview` | `Dialog`. The delete dialog is `AlertDialog` |
+| `Notice` | `Status`. An error notice is `Alert` |
 | `ImageViewer` | `Image` |
 | `Plate` | `Banner` |
-| `WindowFrame` | `Navigation` na barra, `Toolbar` nas ferramentas, `Main` no painel, `Complementary` no inspetor |
+| `WindowFrame` | `Navigation` for the sidebar, `Toolbar` for the tools, `Main` for the panel, `Complementary` for the inspector |
 
-Um texto solto, como os do `EmptyState`, é `Label`, e o que está escrito vem em `value`, não em `label`.
+Loose text, such as the text of an `EmptyState`, is a `Label`, and what is written comes in `value`, not in `label`.
 
-A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `SegmentedControl` e nas `Tabs`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
+The tree does not come in screen order. `position_in_set` gives the position of an item in the mosaic, or of an option in a `SegmentedControl` or in `Tabs`, starting at 1. In the example, `names` uses this number to sort them.
 
-Clicar com o mouse na `Plate` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `set_appearance` ou `set_color_mode`, e veja a troca do macOS com o app aberto.
+A mouse click on the `Plate` crashes the test, because GPUI does not imitate dragging the window. The test window is also always light, and a test cannot change the macOS appearance. Test the launch and the person's choice with `set_appearance` or `set_color_mode`, and check the macOS switch with the app open.
 
-Este é `rookery/tests/screen.rs`, que testa o app do guia `example.md`:
+This is `rookery/tests/screen.rs`, which tests the app of the `example.md` guide:
 
 ```rust,ignore
 #[path = "../examples/album.rs"]
@@ -237,9 +237,9 @@ fn screen_shows_what_another_program_wrote(cx: &mut TestAppContext) {
 }
 ```
 
-# Clicar em uma foto
+# Click a photo
 
-O item do mosaico não é um botão: para clicar nele, pergunte ao mosaico onde está a foto. `Mosaic::photo` responde só para as que estão na tela. Este é `rookery/tests/right_click.rs`:
+A mosaic item is not a button: to click it, ask the mosaic where the photo is. `Mosaic::photo` only answers for the photos on screen. This is `rookery/tests/right_click.rs`:
 
 ```rust,ignore
 use std::sync::Arc;
@@ -331,11 +331,11 @@ fn menu_applies_to_the_photo_under_the_mouse_or_to_all_selected_ones(cx: &mut Te
 }
 ```
 
-# Tirar uma foto
+# Take a picture
 
-A foto sai da placa de vídeo do Mac, sem janela, com as letras e as cores de verdade. Ela não mostra os três botões da janela, que são do macOS.
+The picture comes from the Mac's graphics card, without a window, with the real letters and colors. It does not show the three window buttons, which belong to macOS.
 
-Este é `rookery/examples/photo.rs`:
+This is `rookery/examples/photo.rs`:
 
 ```rust,ignore
 #[path = "album.rs"]
@@ -398,9 +398,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 ```
 
 ```bash
-cargo run -p rookery --example photo -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
+cargo run -p rookery --example photo -- LIBRARY_FOLDER PHOTO_FOLDER OUTPUT
 ```
 
-`Motion::Reduced` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `set_motion` depois de `init`.
+`Motion::Reduced` makes each change appear at once, so the picture does not catch anything halfway. Call `set_motion` after `init`.
 
-A foto pede a linha principal do programa. Por isso ela é um exemplo com `main`, e não um `#[test]`.
+The picture needs the program's main thread. That is why it is an example with `main`, not a `#[test]`.

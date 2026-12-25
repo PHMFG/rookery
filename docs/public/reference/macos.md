@@ -1,6 +1,6 @@
-Os nomes e os tipos de `rookery_macos`, tirados do código. O guia `macos.md` explica como usar.
+The names and types of `rookery_macos`, taken from the code. The `macos.md` guide explains how to use them.
 
-Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq)]

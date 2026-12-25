@@ -1,15 +1,15 @@
 Closes #
 
-## Causa ou motivo
+## Cause or reason
 
-## O que mudou
+## What changed
 
-## Como foi conferido
+## How it was checked
 
-- [ ] `cargo xtask verify` passou
-- [ ] `cargo xtask test-apps` passou, se a mudança alcança os apps
-- [ ] Bug: há um teste que falhava antes
-- [ ] Tela: há imagem de antes e depois
-- [ ] Banco: a migração só acrescenta e abre as bibliotecas antigas
+- [ ] `cargo xtask verify` passed
+- [ ] `cargo xtask test-apps` passed, if the change reaches the apps
+- [ ] Bug: there is a test that failed before
+- [ ] Screen: there is a picture from before and after
+- [ ] Database: the migration only adds and opens old libraries
 
-## O que não foi testado
+## What was not tested

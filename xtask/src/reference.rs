@@ -17,9 +17,9 @@ const FOREIGN_IMPLS: [&str; 6] = [
     "FromStr for",
     "Display for",
 ];
-const ICON_LIST: &str = "icones! {";
+const ICON_LIST: &str = "icons! {";
 const REEXPORT: &str = "    pub use ";
-const TYPE_TEMPLATE: &str = "    ($nome:ident) => {";
+const TYPE_TEMPLATE: &str = "    ($name:ident) => {";
 
 pub struct Reference {
     pub file: String,
@@ -48,7 +48,7 @@ fn render(package: &str, facade: &str, items: &BTreeMap<String, Vec<String>>) ->
         format!("rookery_{package}")
     };
     let mut text = format!(
-        "Os nomes e os tipos de `{path}`, tirados do código. O guia `{package}.md` explica como usar.\n\nEm um `trait`, a função com `{{ .. }}` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.\n\n```rust,ignore\n"
+        "The names and types of `{path}`, taken from the code. The `{package}.md` guide explains how to use them.\n\nIn a `trait`, a function with `{{ .. }}` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.\n\n```rust,ignore\n"
     );
     let parts: Vec<String> = items.values().map(|parts| parts.join("\n")).collect();
     text.push_str(&parts.join("\n\n"));
@@ -77,7 +77,7 @@ fn collect_items(
     let lines: Vec<&str> = code.lines().collect();
     for (position, line) in lines.iter().enumerate() {
         if *line == ICON_LIST {
-            add(items, "Icone", icons(&lines[position + 1..]));
+            add(items, "Icon", icons(&lines[position + 1..]));
         } else if let Some(name) = item_name(line)
             && public_names.contains(name)
         {
@@ -150,7 +150,7 @@ fn with_templates_expanded(code: &str) -> String {
             .strip_prefix(&format!("{template_name}!("))
             .and_then(|rest| rest.strip_suffix(");"));
         match type_name {
-            Some(type_name) => expanded.push_str(&template.replace("$nome", type_name)),
+            Some(type_name) => expanded.push_str(&template.replace("$name", type_name)),
             None => expanded.push_str(line),
         }
         expanded.push('\n');
@@ -309,7 +309,7 @@ fn icons(lines: &[&str]) -> String {
         .map(|row| format!("    {},", row.join(", ")))
         .collect();
     format!(
-        "pub enum Icone {{\n{}\n    Proprio(&'static [u8]),\n}}",
+        "pub enum Icon {{\n{}\n    Custom(&'static [u8]),\n}}",
         rows.join("\n")
     )
 }
@@ -318,18 +318,18 @@ fn icons(lines: &[&str]) -> String {
 mod tests {
     use super::*;
 
-    const CODE: &str = "pub enum Legenda {\n    Oculta,\n    Visivel,\n}\n\n\
-        pub struct Mosaico {\n    pub vao: f32,\n    dentro: u8,\n}\n\n\
-        pub struct Fechado {\n    dentro: u8,\n}\n\n\
-        impl EventEmitter<Escolheu> for Mosaico {}\n\n\
-        impl Clone for Mosaico {\n    fn clone(&self) -> Self {\n    }\n}\n\n\
-        impl Mosaico {\n    pub const LADO: f32 = 4.0;\n\n    pub fn trocar(\n        &mut self,\n        cx: &mut App,\n    ) -> bool {\n        true\n    }\n\n    fn escondida(&self) {}\n}\n\n\
-        pub(crate) fn de_dentro() {}\n\n\
-        pub fn iniciar(cx: &mut App) -> Result<(), Erro> {\n}\n\n\
-        #[cfg(test)]\nmod testes {\n}\npub fn iniciar() {}\n";
+    const CODE: &str = "pub enum Caption {\n    Hidden,\n    Visible,\n}\n\n\
+        pub struct Mosaic {\n    pub gap: f32,\n    inner: u8,\n}\n\n\
+        pub struct Closed {\n    inner: u8,\n}\n\n\
+        impl EventEmitter<Chosen> for Mosaic {}\n\n\
+        impl Clone for Mosaic {\n    fn clone(&self) -> Self {\n    }\n}\n\n\
+        impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n\n    pub fn toggle(\n        &mut self,\n        cx: &mut App,\n    ) -> bool {\n        true\n    }\n\n    fn hidden(&self) {}\n}\n\n\
+        pub(crate) fn from_inside() {}\n\n\
+        pub fn start(cx: &mut App) -> Result<(), Error> {\n}\n\n\
+        #[cfg(test)]\nmod tests {\n}\npub fn start() {}\n";
 
     fn items() -> BTreeMap<String, Vec<String>> {
-        let public_names = exported_names("pub use a::{Legenda, Mosaico, Fechado, iniciar};");
+        let public_names = exported_names("pub use a::{Caption, Mosaic, Closed, start};");
         let mut items = BTreeMap::new();
         collect_items(CODE, &public_names, &mut items);
         items
@@ -338,59 +338,59 @@ mod tests {
     #[test]
     fn enum_comes_out_with_all_its_variants() {
         assert_eq!(
-            items()["Legenda"],
-            ["pub enum Legenda {\n    Oculta,\n    Visivel,\n}"]
+            items()["Caption"],
+            ["pub enum Caption {\n    Hidden,\n    Visible,\n}"]
         );
     }
 
     #[test]
     fn only_what_is_public_appears() {
         assert_eq!(
-            items()["Mosaico"],
+            items()["Mosaic"],
             [
-                "pub struct Mosaico {\n    pub vao: f32,\n}",
-                "impl EventEmitter<Escolheu> for Mosaico {}",
-                "impl Mosaico {\n    pub const LADO: f32 = 4.0;\n    pub fn trocar(&mut self, cx: &mut App) -> bool;\n}",
+                "pub struct Mosaic {\n    pub gap: f32,\n}",
+                "impl EventEmitter<Chosen> for Mosaic {}",
+                "impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n    pub fn toggle(&mut self, cx: &mut App) -> bool;\n}",
             ]
         );
-        assert_eq!(items()["Fechado"], ["pub struct Fechado { .. }"]);
+        assert_eq!(items()["Closed"], ["pub struct Closed { .. }"]);
     }
 
     #[test]
     fn free_function_comes_out_with_only_its_signature() {
         assert_eq!(
-            items()["iniciar"],
-            ["pub fn iniciar(cx: &mut App) -> Result<(), Erro>;"]
+            items()["start"],
+            ["pub fn start(cx: &mut App) -> Result<(), Error>;"]
         );
     }
 
     #[test]
     fn trait_shows_what_is_already_provided() {
-        let public_names = exported_names("pub use acervo::Acervo;");
+        let public_names = exported_names("pub use source::Source;");
         let mut items = BTreeMap::new();
         collect_items(
-            "pub trait Acervo {\n    fn total(&self) -> usize;\n    fn nome(&self) -> String {\n        String::new()\n    }\n}\n",
+            "pub trait Source {\n    fn total(&self) -> usize;\n    fn name(&self) -> String {\n        String::new()\n    }\n}\n",
             &public_names,
             &mut items,
         );
         assert_eq!(
-            items["Acervo"],
+            items["Source"],
             [
-                "pub trait Acervo {\n    fn total(&self) -> usize;\n    fn nome(&self) -> String { .. }\n}"
+                "pub trait Source {\n    fn total(&self) -> usize;\n    fn name(&self) -> String { .. }\n}"
             ]
         );
     }
 
     #[test]
     fn icon_list_becomes_an_enum() {
-        let public_names = exported_names("pub use icone::Icone;");
+        let public_names = exported_names("pub use icon::Icon;");
         let mut items = BTreeMap::new();
         collect_items(
-            "icones! {\n    Mais => \"mais\",\n    Menos => \"menos\",\n}\n",
+            "icons! {\n    Plus => \"plus\",\n    Minus => \"minus\",\n}\n",
             &public_names,
             &mut items,
         );
-        assert!(items["Icone"][0].contains("    Mais, Menos,\n"));
+        assert!(items["Icon"][0].contains("    Plus, Minus,\n"));
     }
 
     fn written(code: &str, public_names: &str) -> BTreeMap<String, Vec<String>> {
@@ -402,16 +402,16 @@ mod tests {
     #[test]
     fn what_the_type_already_derives_is_shown() {
         let code =
-            "#[derive(\n    Clone, Copy,\n)]\n#[serde(transparent)]\npub struct Ordem(u32);\n";
+            "#[derive(\n    Clone, Copy,\n)]\n#[serde(transparent)]\npub struct Order(u32);\n";
         assert_eq!(
-            written(code, "pub use a::Ordem;")["Ordem"],
-            ["#[derive(Clone, Copy)]\npub struct Ordem(u32);"]
+            written(code, "pub use a::Order;")["Order"],
+            ["#[derive(Clone, Copy)]\npub struct Order(u32);"]
         );
     }
 
     #[test]
     fn type_made_by_a_template_appears_with_its_functions() {
-        let code = "macro_rules! identificador {\n    ($nome:ident) => {\n        pub struct $nome(Uuid);\n\n        impl $nome {\n            pub fn bytes(self) -> [u8; 16] {\n            }\n        }\n    };\n}\n\nidentificador!(ItemId);\n";
+        let code = "macro_rules! identifier {\n    ($name:ident) => {\n        pub struct $name(Uuid);\n\n        impl $name {\n            pub fn bytes(self) -> [u8; 16] {\n            }\n        }\n    };\n}\n\nidentifier!(ItemId);\n";
         assert_eq!(
             written(code, "pub use a::ItemId;")["ItemId"],
             [
@@ -423,21 +423,21 @@ mod tests {
 
     #[test]
     fn keyboard_actions_appear_one_by_one() {
-        let code = "pub mod acoes {\n    pub use crate::busca::Procurar;\n    pub use crate::editor::{Colar, Copiar};\n}\n";
+        let code = "pub mod actions {\n    pub use crate::search::Find;\n    pub use crate::editor::{Paste, Copy};\n}\n";
         assert_eq!(
-            written(code, code)["acoes"],
+            written(code, code)["actions"],
             [
-                "pub mod acoes {\n    pub struct Procurar;\n    pub struct Colar;\n    pub struct Copiar;\n}"
+                "pub mod actions {\n    pub struct Find;\n    pub struct Paste;\n    pub struct Copy;\n}"
             ]
         );
     }
 
     #[test]
     fn constants_of_a_module_come_out_whole() {
-        let code = "pub mod curva {\n    use super::Curva;\n\n    pub const S: Curva = nova(0.5, 1.0);\n}\n";
+        let code = "pub mod curve {\n    use super::Curve;\n\n    pub const S: Curve = new(0.5, 1.0);\n}\n";
         assert_eq!(
-            written(code, code)["curva"],
-            ["pub mod curva {\n    pub const S: Curva = nova(0.5, 1.0);\n}"]
+            written(code, code)["curve"],
+            ["pub mod curve {\n    pub const S: Curve = new(0.5, 1.0);\n}"]
         );
     }
 }

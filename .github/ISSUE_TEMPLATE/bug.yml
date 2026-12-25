@@ -1,72 +1,72 @@
 name: Bug
-description: Algo não funciona como deveria
+description: Something does not work as it should
 title: "[bug] "
 labels: ["bug", "a confirmar"]
 body:
   - type: dropdown
     id: onde
     attributes:
-      label: Onde acontece
+      label: Where it happens
       options:
         - Magpie
         - Weaver
-        - Nos dois
-        - Só no teste do Rookery
-        - Não sei
+        - Both
+        - Only in the Rookery tests
+        - Not sure
     validations:
       required: true
   - type: dropdown
     id: gravidade
     attributes:
-      label: Gravidade
+      label: Severity
       options:
-        - Crítica (perde arquivo, corrompe a biblioteca ou o app não abre)
-        - Alta (o app fecha sozinho ou uma função principal não funciona)
-        - Normal (atrapalha, mas há outro caminho)
-        - Baixa (detalhe visual ou texto)
+        - Critical (loses a file, corrupts the library, or the app does not open)
+        - High (the app quits on its own or a main function does not work)
+        - Normal (gets in the way, but there is another way)
+        - Low (a visual detail or text)
     validations:
       required: true
   - type: textarea
     id: passos
     attributes:
-      label: Passos para repetir
+      label: Steps to reproduce
       placeholder: |
-        1. Abrir o Magpie com a biblioteca vazia
-        2. Importar uma pasta com 200 imagens
-        3. Rolar até o fim
+        1. Open Magpie with an empty library
+        2. Import a folder with 200 images
+        3. Scroll to the end
     validations:
       required: true
   - type: textarea
     id: resultado
     attributes:
-      label: O que aconteceu e o que deveria acontecer
+      label: What happened and what should happen
     validations:
       required: true
   - type: dropdown
     id: frequencia
     attributes:
-      label: Com que frequência
+      label: How often
       options:
-        - Sempre
-        - Às vezes
-        - Aconteceu uma vez
+        - Always
+        - Sometimes
+        - It happened once
     validations:
       required: true
   - type: input
     id: versao
     attributes:
-      label: Versão do Rookery, do app e do macOS
+      label: Version of Rookery, of the app, and of macOS
       placeholder: Rookery 0.3.0, Magpie 0.4.1, macOS 26.2
     validations:
       required: true
   - type: input
     id: ultima_boa
     attributes:
-      label: Última versão em que funcionava
-      description: Se souber, encurta muito a busca pela causa
+      label: Last version in which it worked
+      description: If you know it, it makes finding the cause much faster
   - type: textarea
     id: diagnostico
     attributes:
-      label: Diagnóstico
-      description: Cole o texto de Ajuda, Copiar diagnóstico
+      label: Diagnostics
+      description: Paste the text from Help, Copy diagnostics
       render: text

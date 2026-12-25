@@ -1,29 +1,29 @@
-Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade.
+Shows the Rookery components working together and measures memory and speed.
 
-Para ler o código de um app pequeno, veja o guia `example.md`. O código da galeria é maior, porque também mede e desenha as imagens da documentação.
+To read the code of a small app, see the `example.md` guide. The gallery code is larger, because it also measures and draws the pictures of the documentation.
 
-`cargo run --release -p gallery` abre a janela. Na primeira vez, cria uma biblioteca de teste com 100 mil itens na pasta temporária do sistema.
+`cargo run --release -p gallery` opens the window. The first time, it creates a test library with 100,000 items in the system's temporary folder.
 
-- **Mosaico:** a biblioteca inteira, em mosaico, em grade ou em lista, com o tamanho das miniaturas ajustável. O campo de busca entende a linguagem do Rookery, como `gato tipo:imagem estrelas:5`.
-- **Peças:** cada peça da interface, no claro e no escuro.
-- **Movimentos:** os 32 movimentos do livro, um por quadro. "Repetir" mostra de novo; nos que respondem à mão, o quadro diz o que fazer. `--motions` abre direto nessa vista.
-- **Imagem:** uma imagem com zoom e duas anotações. O botão Anotar e um clique na imagem põem mais uma. `--image` abre direto nessa vista.
-- **Moldura:** a barra lateral, a placa e o inspetor se arrumando pela largura da janela.
+- **Mosaic:** the whole library, as a mosaic, grid, or list, with adjustable thumbnail size. The search field understands the Rookery language, such as `cat type:image stars:5`.
+- **Components:** each interface component, in light and dark.
+- **Motions:** the 32 motions of the book, one per card. "Replay" shows a motion again. For the ones that respond to your hand, the card says what to do. `--motions` opens straight into this view.
+- **Image:** a zoomable image with two annotations. The Annotate button and a click on the image add one more. `--image` opens straight into this view.
+- **Window frame:** the sidebar, the plate, and the inspector arranging themselves to fit the width of the window.
 
-A tela acompanha o que outro programa grava. Com a janela aberta, rode em outro terminal:
+The screen follows what another program writes. With the window open, run this in another terminal:
 
 ```bash
-cargo run --release -p gallery -- --create-only --folder "$TMPDIR/rookery-gallery/biblioteca" --items 100300
+cargo run --release -p gallery -- --create-only --folder "$TMPDIR/rookery-gallery/library" --items 100300
 ```
 
-`cargo xtask measure` monta o `.app` nessa mesma pasta, rola a tela sozinho, troca o tema, recarrega as fotos e muda de vista por uns 35 segundos, e mostra os números. Deixe a janela na frente enquanto ele roda: fora de foco, a GPUI desenha no máximo 30 quadros por segundo.
+`cargo xtask measure` builds the `.app` in that same folder, scrolls the screen on its own, switches the theme, reloads the photos, and changes views for about 35 seconds, then shows the numbers. Keep the window in front while it runs: out of focus, GPUI draws at most 30 frames per second.
 
-`cargo test -p gallery --test theme -- --check` abre uma janela do macOS que nunca aparece na tela, troca a aparência do app e confere se o tema acompanha.
+`cargo test -p gallery --test theme -- --check` opens a macOS window that never appears on screen, changes the appearance of the app, and checks that the theme follows.
 
-`cargo test -p gallery --test portraits -- --portraits` desenha as peças em imagens, sem abrir janela. Na pasta `tiras`, cada movimento vira uma tira de quadros, no claro e no escuro. Para fazer só algumas, diga parte do nome: `STRIP=salto`.
+`cargo test -p gallery --test portraits -- --portraits` draws the components as pictures, without opening a window. In the `strips` folder, each motion becomes a strip of frames, in light and dark. To make only some of them, give part of the name: `STRIP=salto`.
 
-`cargo test --profile fast -p gallery --test portraits -- --time` mede, também sem janela, quanto o processador gasta para montar cada quadro dos movimentos maiores.
+`cargo test --profile fast -p gallery --test portraits -- --time` measures, also without a window, how long the processor takes to build each frame of the larger motions.
 
-`-- --time-viewer`, no mesmo comando, abre duas imagens grandes, compara o tamanho real com o original, ponto por ponto, e mede o tempo e a memória do zoom.
+`-- --time-viewer`, in the same command, opens two large images, compares the actual size with the original, dot by dot, and measures the time and memory of zooming.
 
-O app de teste não usa a pasta Documentos. O macOS veria cada compilação como um app novo e pediria permissão de novo.
+The test app does not use the Documents folder. macOS would see each build as a new app and would ask for permission again.

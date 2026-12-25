@@ -1,6 +1,6 @@
-Os nomes e os tipos de `rookery::ui`, tirados do código. O guia `ui.md` explica como usar.
+The names and types of `rookery::ui`, taken from the code. The `ui.md` guide explains how to use them.
 
-Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
 #[derive(IntoElement)]
@@ -228,6 +228,21 @@ pub enum Host {
     Plate,
 }
 
+pub enum Icon {
+    OpenExternal, Action, Calendar, Help, Sliders, Enlarge, Drag, Refresh,
+    Audio, Alert, Down, Sidebar, Library, LibraryFilled, Blocks, Lock,
+    Search, Check, Up, Quote, Code, Connect, Gear, Chat,
+    ChatFilled, Copy, Color, Undo, Right, Duplicate, Edit, Inbox,
+    InboxFilled, Send, Left, Star, StarFilled, Tag, TagFilled, Export,
+    Close, CloseSmall, Filter, Pin, PinFilled, Font, Grid, Image,
+    Import, Info, Home, HomeFilled, Line, Link, List, Trash,
+    TrashFilled, Plus, Minus, Microphone, Model, Model3d, Mosaic, Browser,
+    Note, NoteFilled, Hide, Options, Sort, Stop, Folder, FolderFilled,
+    SmartFolder, Pause, Person, Recent, RecentFilled, Cut, Redo, Seed,
+    Meaning, Bell, BellFilled, Table, Task, Heading, Play, Show,
+    Video,
+    Custom(&'static [u8]),
+}
 impl Icon {
     pub fn filled(self) -> Self;
 }

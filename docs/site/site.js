@@ -1,425 +1,425 @@
-const raiz = document.documentElement;
-const um = seletor => document.querySelector(seletor);
-const todos = seletor => [...document.querySelectorAll(seletor)];
-const icone = nome => `<svg class="i" aria-hidden="true"><use href="#icone-${nome}"/></svg>`;
+const root = document.documentElement;
+const one = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
 
-const lembrar = (chave, valor) => {
+const remember = (key, value) => {
   try {
-    localStorage.setItem(chave, valor);
+    localStorage.setItem(key, value);
   } catch {
     return;
   }
 };
-const lembrado = chave => {
+const remembered = key => {
   try {
-    return localStorage.getItem(chave);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
 
-const seguir_o_movimento = () => raiz.classList.toggle('vivo', !reduzido.matches);
-reduzido.addEventListener('change', seguir_o_movimento);
-seguir_o_movimento();
+const follow_motion_setting = () => root.classList.toggle('live', !reduced_motion.matches);
+reduced_motion.addEventListener('change', follow_motion_setting);
+follow_motion_setting();
 
-function preparar_codigos() {
-  todos('.pagina pre').forEach(pre => {
-    const codigo = document.createElement('div');
-    codigo.className = 'codigo';
-    pre.replaceWith(codigo);
-    codigo.append(pre);
-    const botao = document.createElement('button');
-    botao.type = 'button';
-    botao.className = 'icone varre copiar';
-    botao.dataset.dica = 'Copiar';
-    botao.setAttribute('aria-label', 'Copiar o código');
-    botao.innerHTML = icone('copiar');
-    botao.addEventListener('click', evento => copiar(botao, pre.textContent.trimEnd() + '\n', evento));
-    codigo.append(botao);
-    const lingua = pre.querySelector('code[class*=language-]');
-    if (lingua && window.hljs && /language-(rust|toml|json|bash)/.test(lingua.className))
-      (hljs.highlightElement || hljs.highlightBlock)(lingua);
+function set_up_code() {
+  all('.page pre').forEach(pre => {
+    const code = document.createElement('div');
+    code.className = 'code';
+    pre.replaceWith(code);
+    code.append(pre);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon sweep copy';
+    button.dataset.tooltip = 'Copy';
+    button.setAttribute('aria-label', 'Copy code');
+    button.innerHTML = icon('copiar');
+    button.addEventListener('click', event => copy(button, pre.textContent.trimEnd() + '\n', event));
+    code.append(button);
+    const language = pre.querySelector('code[class*=language-]');
+    if (language && window.hljs && /language-(rust|toml|json|bash)/.test(language.className))
+      (hljs.highlightElement || hljs.highlightBlock)(language);
   });
 }
 
-function preparar_respostas() {
-  todos('.varre').forEach(dono => {
-    dono.addEventListener('pointerenter', evento => {
-      if (evento.pointerType === 'mouse' && !reduzido.matches) varrer(dono, true, evento);
+function set_up_feedback() {
+  all('.sweep').forEach(owner => {
+    owner.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse' && !reduced_motion.matches) sweep(owner, true, event);
     });
-    dono.addEventListener('pointerleave', evento => {
-      if (evento.pointerType === 'mouse' && !reduzido.matches) varrer(dono, false, evento);
+    owner.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'mouse' && !reduced_motion.matches) sweep(owner, false, event);
     });
   });
-  addEventListener('pointerdown', evento => {
-    const dono = evento.target.closest('.botao, .icone, .item, .achado');
-    if (dono && evento.button === 0 && !reduzido.matches) bicar(dono, evento);
+  addEventListener('pointerdown', event => {
+    const owner = event.target.closest('.button, .icon, .item, .result');
+    if (owner && event.button === 0 && !reduced_motion.matches) peck(owner, event);
   });
 }
 
-let dica = null;
-let dica_marcada = 0;
-let dica_fechou = -Infinity;
+let tooltip = null;
+let tooltip_timer = 0;
+let tooltip_closed = -Infinity;
 
-function mostrar_dica(dono, texto) {
-  esconder_dica();
-  dica = document.createElement('span');
-  dica.className = 'dica';
-  dica.setAttribute('aria-hidden', 'true');
-  const escrito = document.createElement('span');
-  escrito.textContent = texto;
-  escrito.style.display = 'inline-block';
-  dica.append(escrito);
-  document.body.append(dica);
-  const area = dono.getBoundingClientRect();
-  const largura = dica.offsetWidth;
-  const esquerda = Math.min(innerWidth - largura - 8, Math.max(8, area.left + (area.width - largura) / 2));
-  const embaixo = area.bottom + 4 + dica.offsetHeight < innerHeight;
-  dica.style.left = `${esquerda}px`;
-  dica.style.top = `${embaixo ? area.bottom + 4 : area.top - 4 - dica.offsetHeight}px`;
-  desdobrar(dica, [escrito]);
+function show_tooltip(owner, text) {
+  hide_tooltip();
+  tooltip = document.createElement('span');
+  tooltip.className = 'tooltip';
+  tooltip.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = text;
+  label.style.display = 'inline-block';
+  tooltip.append(label);
+  document.body.append(tooltip);
+  const area = owner.getBoundingClientRect();
+  const width = tooltip.offsetWidth;
+  const left = Math.min(innerWidth - width - 8, Math.max(8, area.left + (area.width - width) / 2));
+  const below = area.bottom + 4 + tooltip.offsetHeight < innerHeight;
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${below ? area.bottom + 4 : area.top - 4 - tooltip.offsetHeight}px`;
+  unfold(tooltip, [label]);
 }
 
-function esconder_dica() {
-  clearTimeout(dica_marcada);
-  if (!dica) return;
-  dica.remove();
-  dica = null;
-  dica_fechou = performance.now();
+function hide_tooltip() {
+  clearTimeout(tooltip_timer);
+  if (!tooltip) return;
+  tooltip.remove();
+  tooltip = null;
+  tooltip_closed = performance.now();
 }
 
-function preparar_dicas() {
-  const marcar = dono => {
-    clearTimeout(dica_marcada);
-    const espera = performance.now() - dica_fechou < 300 ? 0 : 500;
-    dica_marcada = setTimeout(() => mostrar_dica(dono, dono.dataset.dica), espera);
+function set_up_tooltips() {
+  const mark = owner => {
+    clearTimeout(tooltip_timer);
+    const pause = performance.now() - tooltip_closed < 300 ? 0 : 500;
+    tooltip_timer = setTimeout(() => show_tooltip(owner, owner.dataset.tooltip), pause);
   };
-  todos('[data-dica]').forEach(dono => {
-    dono.addEventListener('pointerenter', evento => evento.pointerType === 'mouse' && marcar(dono));
-    dono.addEventListener('pointerleave', esconder_dica);
-    dono.addEventListener('focus', () => dono.matches(':focus-visible') && marcar(dono));
-    dono.addEventListener('blur', esconder_dica);
-    dono.addEventListener('pointerdown', esconder_dica);
+  all('[data-tooltip]').forEach(owner => {
+    owner.addEventListener('pointerenter', event => event.pointerType === 'mouse' && mark(owner));
+    owner.addEventListener('pointerleave', hide_tooltip);
+    owner.addEventListener('focus', () => owner.matches(':focus-visible') && mark(owner));
+    owner.addEventListener('blur', hide_tooltip);
+    owner.addEventListener('pointerdown', hide_tooltip);
   });
-  um('.rolagem').addEventListener('scroll', esconder_dica, { passive: true });
+  one('.scroller').addEventListener('scroll', hide_tooltip, { passive: true });
 }
 
-async function escrever_na_area(texto) {
+async function write_clipboard(text) {
   try {
-    await navigator.clipboard.writeText(texto);
+    await navigator.clipboard.writeText(text);
   } catch {
-    const caixa = document.createElement('textarea');
-    caixa.value = texto;
-    caixa.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(caixa);
-    caixa.select();
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(box);
+    box.select();
     document.execCommand('copy');
-    caixa.remove();
+    box.remove();
   }
 }
 
-const copias = new WeakMap();
+const copies = new WeakMap();
 
-async function copiar(botao, texto) {
-  const foco = document.activeElement;
-  await escrever_na_area(texto);
-  foco?.focus?.({ preventScroll: true });
-  const desenho = botao.querySelector('use');
-  const rotulo = botao.querySelector('span:not(.celulas)');
-  const antes = copias.get(botao) || { rotulo: rotulo?.textContent };
-  clearTimeout(antes.volta);
-  desenho.setAttribute('href', '#icone-certo');
-  if (rotulo) rotulo.textContent = 'Copiado';
-  else mostrar_dica(botao, 'Copiado');
-  um('.falado').textContent = 'Copiado';
-  if (!reduzido.matches) ecoar(botao);
-  antes.volta = setTimeout(() => {
-    desenho.setAttribute('href', '#icone-copiar');
-    if (rotulo) rotulo.textContent = antes.rotulo;
-    else esconder_dica();
-    um('.falado').textContent = '';
-    copias.delete(botao);
+async function copy(button, text) {
+  const focused = document.activeElement;
+  await write_clipboard(text);
+  focused?.focus?.({ preventScroll: true });
+  const drawing = button.querySelector('use');
+  const caption = button.querySelector('span:not(.cells)');
+  const previous = copies.get(button) || { caption: caption?.textContent };
+  clearTimeout(previous.turn);
+  drawing.setAttribute('href', '#icon-certo');
+  if (caption) caption.textContent = 'Copied';
+  else show_tooltip(button, 'Copied');
+  one('.announcer').textContent = 'Copied';
+  if (!reduced_motion.matches) echo(button);
+  previous.turn = setTimeout(() => {
+    drawing.setAttribute('href', '#icon-copiar');
+    if (caption) caption.textContent = previous.caption;
+    else hide_tooltip();
+    one('.announcer').textContent = '';
+    copies.delete(button);
   }, 2000);
-  copias.set(botao, antes);
+  copies.set(button, previous);
 }
 
-const espera = tempo => new Promise(pronto => setTimeout(pronto, tempo));
+const pause = time => new Promise(done => setTimeout(done, time));
 
-async function trocar_tema() {
-  const novo = raiz.dataset.tema === 'claro' ? 'escuro' : 'claro';
-  const na_tela = todos(`.foto .no-${novo}, .palco .no-${novo}`).filter(imagem => {
-    const area = imagem.parentElement.getBoundingClientRect();
+async function switch_theme() {
+  const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+  const on_screen = all(`.photo .in-${next}, .stage .in-${next}`).filter(image => {
+    const area = image.parentElement.getBoundingClientRect();
     return area.bottom > 0 && area.top < innerHeight;
   });
-  na_tela.forEach(imagem => (imagem.loading = 'eager'));
-  await Promise.race([Promise.allSettled(na_tela.map(imagem => imagem.decode())), espera(300)]);
-  esconder_dica();
-  lembrar('tema', novo);
-  anoitecer(() => (raiz.dataset.tema = novo), novo === 'escuro');
+  on_screen.forEach(image => (image.loading = 'eager'));
+  await Promise.race([Promise.allSettled(on_screen.map(image => image.decode())), pause(300)]);
+  hide_tooltip();
+  remember('theme', next);
+  nightfall(() => (root.dataset.theme = next), next === 'dark');
 }
 
-function preparar_tema() {
-  um('#tema').addEventListener('click', trocar_tema);
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', evento => {
-    if (!lembrado('tema')) raiz.dataset.tema = evento.matches ? 'escuro' : 'claro';
+function set_up_theme() {
+  one('#theme-toggle').addEventListener('click', switch_theme);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+    if (!remembered('theme')) root.dataset.theme = event.matches ? 'dark' : 'light';
   });
 }
 
-function preparar_imagens() {
-  const vigia = new IntersectionObserver(vistas => {
-    vistas
-      .filter(vista => vista.isIntersecting)
+function set_up_images() {
+  const observer = new IntersectionObserver(entries => {
+    entries
+      .filter(entry => entry.isIntersecting)
       .forEach(({ target }) => {
-        vigia.unobserve(target);
-        const imagem = target.querySelector(`img.no-${raiz.dataset.tema}`);
-        if (imagem && !imagem.complete) chegar(target, imagem);
+        observer.unobserve(target);
+        const image = target.querySelector(`img.in-${root.dataset.theme}`);
+        if (image && !image.complete) arrive(target, image);
       });
   });
-  todos('.foto:not(.capa)').forEach(foto => vigia.observe(foto));
-  const capa = um('.capa');
-  if (capa && !lembrado('abriu')) {
-    lembrar('abriu', 'sim');
-    abrir_a_marca(capa);
+  all('.photo:not(.cover)').forEach(photo => observer.observe(photo));
+  const cover = one('.cover');
+  if (cover && !remembered('opened')) {
+    remember('opened', 'yes');
+    reveal_brand(cover);
   }
 }
 
-function tocar(movimento) {
-  const imagem = movimento.querySelector(`img.no-${raiz.dataset.tema}`);
-  const vez = Number(movimento.dataset.vez || 0) + 1;
-  movimento.dataset.vez = vez;
-  const nova = new Image();
-  nova.src = `${imagem.dataset.filme}?${vez}`;
-  nova.addEventListener('load', () => (imagem.src = nova.src), { once: true });
+function play(motion) {
+  const image = motion.querySelector(`img.in-${root.dataset.theme}`);
+  const count = Number(motion.dataset.count || 0) + 1;
+  motion.dataset.count = count;
+  const fresh = new Image();
+  fresh.src = `${image.dataset.animation}?${count}`;
+  fresh.addEventListener('load', () => (image.src = fresh.src), { once: true });
 }
 
-function preparar_movimentos() {
-  const vigia = new IntersectionObserver(
-    vistas =>
-      vistas
-        .filter(vista => vista.isIntersecting)
+function set_up_motions() {
+  const observer = new IntersectionObserver(
+    entries =>
+      entries
+        .filter(entry => entry.isIntersecting)
         .forEach(({ target }) => {
-          vigia.unobserve(target);
-          if (!reduzido.matches) tocar(target);
+          observer.unobserve(target);
+          if (!reduced_motion.matches) play(target);
         }),
     { threshold: 0.9 },
   );
-  todos('.movimento').forEach(movimento => {
-    movimento.querySelector('.botao').addEventListener('click', () => tocar(movimento));
-    vigia.observe(movimento);
+  all('.motion').forEach(motion => {
+    motion.querySelector('.button').addEventListener('click', () => play(motion));
+    observer.observe(motion);
   });
 }
 
-function preparar_nesta_pagina() {
-  const partes = todos('.pagina h2[id]');
-  if (partes.length < 2) return;
-  const nesta = um('.nesta');
-  const titulo = document.createElement('h2');
-  titulo.textContent = 'Nesta página';
-  nesta.hidden = false;
-  nesta.append(titulo);
-  const ligacoes = partes.map(parte => {
-    const ligacao = document.createElement('a');
-    ligacao.className = 'varre';
-    ligacao.href = `#${parte.id}`;
-    ligacao.textContent = parte.textContent;
-    nesta.append(ligacao);
-    return ligacao;
+function set_up_on_this_page() {
+  const sections = all('.page h2[id]');
+  if (sections.length < 2) return;
+  const aside = one('.on-this-page');
+  const title = document.createElement('h2');
+  title.textContent = 'On this page';
+  aside.hidden = false;
+  aside.append(title);
+  const links = sections.map(section => {
+    const link = document.createElement('a');
+    link.className = 'sweep';
+    link.href = `#${section.id}`;
+    link.textContent = section.textContent;
+    aside.append(link);
+    return link;
   });
-  const rolagem = um('.rolagem');
-  const marcar = () => {
-    const no_fim = rolagem.scrollTop + rolagem.clientHeight >= rolagem.scrollHeight - 2;
-    const topo = rolagem.getBoundingClientRect().top + 24;
-    const passadas = partes.filter(parte => parte.getBoundingClientRect().top <= topo).length;
-    const atual = no_fim && rolagem.scrollTop > 0 ? partes.length - 1 : Math.max(0, passadas - 1);
-    ligacoes.forEach((ligacao, indice) =>
-      indice === atual ? ligacao.setAttribute('aria-current', 'true') : ligacao.removeAttribute('aria-current'),
+  const scroller = one('.scroller');
+  const mark = () => {
+    const at_end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    const top_edge = scroller.getBoundingClientRect().top + 24;
+    const above = sections.filter(section => section.getBoundingClientRect().top <= top_edge).length;
+    const current = at_end && scroller.scrollTop > 0 ? sections.length - 1 : Math.max(0, above - 1);
+    links.forEach((link, position) =>
+      position === current ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'),
     );
   };
-  rolagem.addEventListener('scroll', marcar, { passive: true });
-  marcar();
+  scroller.addEventListener('scroll', mark, { passive: true });
+  mark();
 }
 
-function preparar_menu() {
-  const botao = um('.abre-menu');
-  const abrir = aberto => {
-    if (aberto) raiz.dataset.menu = 'aberto';
-    else delete raiz.dataset.menu;
-    botao.setAttribute('aria-expanded', String(aberto));
+function set_up_menu() {
+  const button = one('.open-menu');
+  const open = is_open => {
+    if (is_open) root.dataset.menu = 'open';
+    else delete root.dataset.menu;
+    button.setAttribute('aria-expanded', String(is_open));
   };
-  botao.addEventListener('click', () => {
-    abrir(true);
-    um('.barra a').focus({ preventScroll: true, focusVisible: false });
+  button.addEventListener('click', () => {
+    open(true);
+    one('.sidebar a').focus({ preventScroll: true, focusVisible: false });
   });
-  um('.veu').addEventListener('click', () => abrir(false));
-  addEventListener('keydown', evento => {
-    if (evento.key === 'Escape' && raiz.dataset.menu) {
-      abrir(false);
-      botao.focus();
+  one('.veil').addEventListener('click', () => open(false));
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && root.dataset.menu) {
+      open(false);
+      button.focus();
     }
   });
 }
 
-const liso = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const seguro = texto => texto.replace(/[&<>"]/g, letra => `&#${letra.charCodeAt(0)};`);
-const PARTE = /[\p{L}\p{N}_]+/gu;
+const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const escape_html = text => text.replace(/[&<>"]/g, letter => `&#${letter.charCodeAt(0)};`);
+const WORD = /[\p{L}\p{N}_]+/gu;
 
-let indice = null;
+let search_index = null;
 
-function abrir_indice() {
-  indice ||= new Promise((pronto, falhou) => {
-    const codigo = document.createElement('script');
-    codigo.src = INDICE;
-    codigo.addEventListener('load', () => pronto(ler_indice()));
-    codigo.addEventListener('error', falhou);
-    document.head.append(codigo);
+function open_index() {
+  search_index ||= new Promise((done, failed) => {
+    const code = document.createElement('script');
+    code.src = SEARCH_INDEX;
+    code.addEventListener('load', () => done(read_index()));
+    code.addEventListener('error', failed);
+    document.head.append(code);
   });
-  return indice;
+  return search_index;
 }
 
-function ler_indice() {
+function read_index() {
   const { doc_urls, index } = window.search;
-  return doc_urls.map((endereco, numero) => {
-    const { title, body, breadcrumbs } = index.documentStore.docs[numero];
-    const texto = body.replace(/\s+/g, ' ');
+  return doc_urls.map((address, number) => {
+    const { title, body, breadcrumbs } = index.documentStore.docs[number];
+    const text = body.replace(/\s+/g, ' ');
     return {
-      endereco: RAIZ + endereco,
-      titulo: title,
-      pagina: breadcrumbs.split(' » ')[0],
-      de_nomes: endereco.startsWith('referencia/'),
-      texto,
-      titulo_liso: liso(title),
-      texto_liso: liso(texto),
+      address: ROOT_PATH + address,
+      title,
+      page: breadcrumbs.split(' » ')[0],
+      is_reference: address.startsWith('reference/'),
+      text,
+      title_plain: plain(title),
+      text_plain: plain(text),
     };
   });
 }
 
-function pontos(parte, palavras) {
-  let soma = parte.de_nomes ? 0 : 4;
-  for (const palavra of palavras) {
-    const no_titulo = parte.titulo_liso.indexOf(palavra);
-    const no_texto = parte.texto_liso.indexOf(palavra);
-    if (no_titulo < 0 && no_texto < 0) return 0;
-    if (no_titulo === 0) soma += 20;
-    else if (no_titulo > 0) soma += 12;
-    if (no_texto >= 0) soma += 1 + Math.min(4, parte.texto_liso.split(palavra).length - 1);
+function score_of(section, words) {
+  let score = section.is_reference ? 0 : 4;
+  for (const word of words) {
+    const in_title = section.title_plain.indexOf(word);
+    const in_text = section.text_plain.indexOf(word);
+    if (in_title < 0 && in_text < 0) return 0;
+    if (in_title === 0) score += 20;
+    else if (in_title > 0) score += 12;
+    if (in_text >= 0) score += 1 + Math.min(4, section.text_plain.split(word).length - 1);
   }
-  return soma;
+  return score;
 }
 
-function amostra(parte, palavras) {
-  const onde = Math.max(0, parte.texto_liso.indexOf(palavras.find(palavra => parte.texto_liso.includes(palavra))));
-  const mesmo_tamanho = parte.texto.length === parte.texto_liso.length;
-  const comeco = mesmo_tamanho && onde > 32 ? parte.texto.indexOf(' ', onde - 32) + 1 : 0;
-  const pedaco = parte.texto.slice(comeco, comeco + 110);
-  const marcado = pedaco.replace(PARTE, palavra =>
-    palavras.some(procurada => liso(palavra).includes(procurada)) ? `\u0001${palavra}\u0002` : palavra,
+function excerpt(section, words) {
+  const at = Math.max(0, section.text_plain.indexOf(words.find(word => section.text_plain.includes(word))));
+  const same_length = section.text.length === section.text_plain.length;
+  const start = same_length && at > 32 ? section.text.indexOf(' ', at - 32) + 1 : 0;
+  const piece = section.text.slice(start, start + 110);
+  const marked = piece.replace(WORD, word =>
+    words.some(searched => plain(word).includes(searched)) ? `\u0001${word}\u0002` : word,
   );
-  return (comeco ? '… ' : '') + seguro(marcado).replaceAll('\u0001', '<mark>').replaceAll('\u0002', '</mark>');
+  return (start ? '… ' : '') + escape_html(marked).replaceAll('\u0001', '<mark>').replaceAll('\u0002', '</mark>');
 }
 
-function preparar_busca() {
-  const campo = um('.busca input');
-  const lugar = um('.achados');
-  const folha = um('.folha');
-  let escolhido = 0;
-  let pedido = 0;
+function set_up_search() {
+  const field = one('.search input');
+  const host = one('.results');
+  const sheet = one('.sheet');
+  let selected = 0;
+  let request = 0;
 
-  const linhas = () => [...folha.querySelectorAll('.achado')];
-  const fechar = () => {
-    lugar.hidden = true;
-    campo.setAttribute('aria-expanded', 'false');
-    campo.removeAttribute('aria-activedescendant');
+  const rows = () => [...sheet.querySelectorAll('.result')];
+  const close = () => {
+    host.hidden = true;
+    field.setAttribute('aria-expanded', 'false');
+    field.removeAttribute('aria-activedescendant');
   };
-  const escolher = novo => {
-    const todas = linhas();
-    if (!todas.length) return;
-    escolhido = (novo + todas.length) % todas.length;
-    todas.forEach((linha, numero) => {
-      linha.classList.toggle('escolhido', numero === escolhido);
-      linha.setAttribute('aria-selected', String(numero === escolhido));
+  const select = next => {
+    const every_row = rows();
+    if (!every_row.length) return;
+    selected = (next + every_row.length) % every_row.length;
+    every_row.forEach((row, number) => {
+      row.classList.toggle('selected', number === selected);
+      row.setAttribute('aria-selected', String(number === selected));
     });
-    campo.setAttribute('aria-activedescendant', todas[escolhido].id);
-    todas[escolhido].scrollIntoView({ block: 'nearest' });
+    field.setAttribute('aria-activedescendant', every_row[selected].id);
+    every_row[selected].scrollIntoView({ block: 'nearest' });
   };
-  const mostrar = html => {
-    const abria = lugar.hidden;
-    folha.innerHTML = html;
-    lugar.hidden = false;
-    campo.setAttribute('aria-expanded', 'true');
-    if (abria) desdobrar(folha, [...folha.children]);
+  const show = html => {
+    const was_hidden = host.hidden;
+    sheet.innerHTML = html;
+    host.hidden = false;
+    field.setAttribute('aria-expanded', 'true');
+    if (was_hidden) unfold(sheet, [...sheet.children]);
   };
-  const procurar = async () => {
-    const palavras = liso(campo.value).split(/\s+/).filter(Boolean);
-    const este = ++pedido;
-    if (!palavras.length) return fechar();
-    const partes = await abrir_indice().catch(() => null);
-    if (este !== pedido) return;
-    if (!partes) return mostrar('<p class="nada">A busca não abriu. Recarregue a página.</p>');
-    const achados = partes
-      .map(parte => ({ parte, soma: pontos(parte, palavras) }))
-      .filter(({ soma }) => soma > 0)
-      .sort((antes, depois) => depois.soma - antes.soma)
+  const run_search = async () => {
+    const words = plain(field.value).split(/\s+/).filter(Boolean);
+    const ticket = ++request;
+    if (!words.length) return close();
+    const sections = await open_index().catch(() => null);
+    if (ticket !== request) return;
+    if (!sections) return show('<p class="nothing">Search did not open. Reload the page.</p>');
+    const results = sections
+      .map(section => ({ section, score: score_of(section, words) }))
+      .filter(({ score }) => score > 0)
+      .sort((previous, following) => following.score - previous.score)
       .slice(0, 8);
-    if (!achados.length) return mostrar('<p class="nada">Nada com essas palavras. Tente uma só.</p>');
-    mostrar(
-      achados
-        .map(({ parte }, numero) => {
-          const pagina = liso(parte.pagina) === parte.titulo_liso ? '' : `<small>${seguro(parte.pagina)}</small>`;
-          return `<a class="achado" role="option" id="achado-${numero}" tabindex="-1" href="${seguro(parte.endereco)}"><b>${seguro(parte.titulo)}${pagina}</b><span>${amostra(parte, palavras)}</span></a>`;
+    if (!results.length) return show('<p class="nothing">Nothing with those words. Try just one.</p>');
+    show(
+      results
+        .map(({ section }, number) => {
+          const page = plain(section.page) === section.title_plain ? '' : `<small>${escape_html(section.page)}</small>`;
+          return `<a class="result" role="option" id="result-${number}" tabindex="-1" href="${escape_html(section.address)}"><b>${escape_html(section.title)}${page}</b><span>${excerpt(section, words)}</span></a>`;
         })
         .join(''),
     );
-    escolher(0);
+    select(0);
   };
 
-  campo.addEventListener('focus', () => abrir_indice().catch(() => null));
-  campo.addEventListener('input', procurar);
-  campo.addEventListener('keydown', evento => {
-    if (evento.key === 'Escape') {
-      evento.stopPropagation();
-      if (lugar.hidden) campo.blur();
-      campo.value = '';
-      fechar();
-    } else if (evento.key === 'Enter' && !lugar.hidden) {
-      linhas()[escolhido]?.click();
-    } else if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
-      evento.preventDefault();
-      escolher(escolhido + (evento.key === 'ArrowDown' ? 1 : -1));
+  field.addEventListener('focus', () => open_index().catch(() => null));
+  field.addEventListener('input', run_search);
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      if (host.hidden) field.blur();
+      field.value = '';
+      close();
+    } else if (event.key === 'Enter' && !host.hidden) {
+      rows()[selected]?.click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      select(selected + (event.key === 'ArrowDown' ? 1 : -1));
     }
   });
-  folha.addEventListener('pointermove', evento => {
-    const linha = evento.target.closest('.achado');
-    if (linha) {
-      const numero = linhas().indexOf(linha);
-      if (numero !== escolhido) escolher(numero);
+  sheet.addEventListener('pointermove', event => {
+    const row = event.target.closest('.result');
+    if (row) {
+      const number = rows().indexOf(row);
+      if (number !== selected) select(number);
     }
   });
-  folha.addEventListener('click', () => {
-    campo.blur();
-    setTimeout(fechar);
+  sheet.addEventListener('click', () => {
+    field.blur();
+    setTimeout(close);
   });
-  addEventListener('pointerdown', evento => {
-    if (!evento.target.closest('.achados, .busca')) fechar();
+  addEventListener('pointerdown', event => {
+    if (!event.target.closest('.results, .search')) close();
   });
-  addEventListener('keydown', evento => {
-    const escrevendo = evento.target.closest('input, textarea');
-    if (evento.key === '/' && !escrevendo && !evento.metaKey && !evento.ctrlKey) {
-      evento.preventDefault();
-      campo.focus();
-      campo.select();
+  addEventListener('keydown', event => {
+    const typing = event.target.closest('input, textarea');
+    if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      field.focus();
+      field.select();
     }
   });
 }
 
-preparar_codigos();
-preparar_nesta_pagina();
-preparar_respostas();
-preparar_dicas();
-preparar_tema();
-preparar_imagens();
-preparar_movimentos();
-preparar_menu();
-preparar_busca();
+set_up_code();
+set_up_on_this_page();
+set_up_feedback();
+set_up_tooltips();
+set_up_theme();
+set_up_images();
+set_up_motions();
+set_up_menu();
+set_up_search();
 
-const botao_da_skill = um('#copiar-skill');
-botao_da_skill?.addEventListener('click', () => copiar(botao_da_skill, um('#texto-da-skill').textContent.trimStart()));
+const skill_button = one('#copy-skill');
+skill_button?.addEventListener('click', () => copy(skill_button, one('#skill-text').textContent.trimStart()));

@@ -34,7 +34,7 @@ fn main() -> ExitCode {
         "key" => signing::create_key(&arguments),
         "sign" => signing::sign(&arguments),
         _ => Err(
-            "use: cargo xtask verify | comments | docs | ai | site | test-apps | measure | crashes | key | sign"
+            "usage: cargo xtask verify | comments | docs | ai | site | test-apps | measure | crashes | key | sign"
                 .into(),
         ),
     };
@@ -79,7 +79,7 @@ fn measure() -> TaskResult<()> {
     cargo(&["build", "--release", "--package", "gallery"])?;
     let program = root().join("target/release/gallery");
     let workshop = std::env::temp_dir().join("rookery-gallery");
-    let library = workshop.join("biblioteca");
+    let library = workshop.join("library");
     fs::create_dir_all(&workshop)?;
     run(Command::new(&program)
         .arg("--create-only")
@@ -117,7 +117,7 @@ fn run(command: &mut Command) -> TaskResult<()> {
     if command.status()?.success() {
         Ok(())
     } else {
-        Err(format!("falhou: {command:?}").into())
+        Err(format!("failed: {command:?}").into())
     }
 }
 
@@ -127,7 +127,7 @@ fn cargo(arguments: &[&str]) -> TaskResult<()> {
 
 fn root() -> PathBuf {
     workspace_checks::project_root()
-        .expect("o xtask roda por `cargo xtask`, que diz em que pasta ele está")
+        .expect("xtask runs through `cargo xtask`, which says what folder it is in")
 }
 
 fn reject_app_names() -> TaskResult<()> {
@@ -142,7 +142,7 @@ fn reject_app_names() -> TaskResult<()> {
             problems.extend(
                 lines_naming_an_app(&code)
                     .into_iter()
-                    .map(|line| format!("{}:{line}: cita um app", file.display())),
+                    .map(|line| format!("{}:{line}: names an app", file.display())),
             );
         }
     }
@@ -163,7 +163,7 @@ fn reject_misplaced_unsafe() -> TaskResult<()> {
         let name = package.file_name().to_string_lossy().into_owned();
         if name != PACKAGE_WITH_UNSAFE && !manifest.contains(SHARED_LINTS) {
             problems.push(format!(
-                "{name}: falta seguir as regras de todos, que proíbem unsafe"
+                "{name}: does not follow the shared lints, which forbid unsafe"
             ));
         }
     }
@@ -193,6 +193,6 @@ mod tests {
     fn app_name_in_code_is_found() {
         let code = "fn a() {}\nconst B: &str = \"Magpie\";\nfn weaver() {}\n";
         assert_eq!(lines_naming_an_app(code), [2, 3]);
-        assert!(lines_naming_an_app("fn galeria() {}").is_empty());
+        assert!(lines_naming_an_app("fn gallery() {}").is_empty());
     }
 }

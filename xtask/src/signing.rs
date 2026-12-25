@@ -13,28 +13,28 @@ const OWNER_ONLY: u32 = 0o600;
 
 pub(crate) fn create_key(arguments: &[String]) -> TaskResult<()> {
     let [folder] = arguments else {
-        return Err("use: cargo xtask key PASTA".into());
+        return Err("usage: cargo xtask key FOLDER".into());
     };
     let path = key_path(Path::new(folder))?;
-    println!("Escolha a senha da chave. Sem ela, a chave não serve.");
+    println!("Choose the password of the key. Without it, the key is useless.");
     let key_pair = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, None)?;
     save_key(&key_pair.sk, &path)?;
-    println!("Chave privada: {}", path.display());
-    println!("Chave pública: {}", key_pair.pk.to_base64());
-    println!("Guarde a chave privada e a senha em dois lugares, fora de qualquer repositório.");
-    println!("Se elas se perderem, os apps instalados não aceitam mais versões novas.");
+    println!("Private key: {}", path.display());
+    println!("Public key: {}", key_pair.pk.to_base64());
+    println!("Keep the private key and the password in two places, outside any repository.");
+    println!("If they are lost, installed apps no longer accept new versions.");
     Ok(())
 }
 
 pub(crate) fn sign(arguments: &[String]) -> TaskResult<()> {
     let [app, key, release_notes, output] = arguments else {
-        return Err("use: cargo xtask sign APP CHAVE NOVIDADES PASTA_NOVA".into());
+        return Err("usage: cargo xtask sign APP KEY RELEASE_NOTES NEW_FOLDER".into());
     };
     let release_notes = fs::read_to_string(release_notes)?;
-    println!("Digite a senha da chave.");
+    println!("Type the password of the key.");
     let key = SecretKeyBox::from_string(&fs::read_to_string(key)?)?.into_secret_key(None)?;
     let published = prepare_release(Path::new(app), &key, &release_notes, Path::new(output))?;
-    println!("Ponha estes arquivos na publicação do GitHub:");
+    println!("Add these files to the GitHub release:");
     for file in published {
         println!("  {}", file.display());
     }
@@ -47,7 +47,7 @@ fn key_path(folder: &Path) -> TaskResult<PathBuf> {
         .ancestors()
         .any(|ancestor| ancestor.join(".git").exists())
     {
-        return Err("a chave privada não pode ficar dentro de um repositório".into());
+        return Err("the private key cannot be inside a repository".into());
     }
     Ok(folder.join(KEY_FILE_NAME))
 }
@@ -87,7 +87,7 @@ fn archive_name(app: &Path) -> TaskResult<String> {
     let name = app
         .file_stem()
         .and_then(|name| name.to_str())
-        .ok_or("o app precisa ter um nome")?;
+        .ok_or("the app needs a name")?;
     let sanitized: String = name
         .chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
@@ -106,32 +106,32 @@ mod tests {
     use super::{archive_name, key_path, prepare_release, save_key};
 
     fn key_pair() -> KeyPair {
-        KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("o par é gerado")
+        KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("the pair is generated")
     }
 
     fn build_app(app: &Path) {
         let info = r#"<plist version="1.0"><dict>
-            <key>CFBundleIdentifier</key><string>com.exemplo.app</string>
+            <key>CFBundleIdentifier</key><string>com.example.app</string>
             <key>CFBundleShortVersionString</key><string>1.2.3</string>
         </dict></plist>"#;
-        fs::create_dir_all(app.join("Contents")).expect("a pasta é criada");
-        fs::write(app.join("Contents/Info.plist"), info).expect("o Info.plist é gravado");
+        fs::create_dir_all(app.join("Contents")).expect("the folder is created");
+        fs::write(app.join("Contents/Info.plist"), info).expect("Info.plist is written");
     }
 
     #[test]
     fn release_comes_out_with_a_signed_manifest() {
         let folder = tempfile::tempdir().unwrap();
-        let app = folder.path().join("Meu Exemplo.app");
+        let app = folder.path().join("My Example.app");
         build_app(&app);
         let key_pair = key_pair();
-        let output = folder.path().join("saida");
+        let output = folder.path().join("output");
         let [archive, manifest, signature] =
-            prepare_release(&app, &key_pair.sk, "Mais rápido.\n", &output).unwrap();
-        assert_eq!(archive.file_name().unwrap(), "Meu-Exemplo.zip");
+            prepare_release(&app, &key_pair.sk, "Faster.\n", &output).unwrap();
+        assert_eq!(archive.file_name().unwrap(), "My-Example.zip");
         let manifest = fs::read(manifest).unwrap();
         let text = String::from_utf8(manifest.clone()).unwrap();
         assert!(text.contains(r#""versao": "1.2.3""#));
-        assert!(text.contains(r#""novidades": "Mais rápido.""#));
+        assert!(text.contains(r#""novidades": "Faster.""#));
         let signature = SignatureBox::from_string(&fs::read_to_string(signature).unwrap()).unwrap();
         let verified = minisign::verify(
             &key_pair.pk,
