@@ -6,21 +6,12 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Failure {
-    #[serde(rename = "SemModelo")]
     ModelMissing,
-    #[serde(rename = "Modelo")]
     Model(String),
-    #[serde(rename = "Ilegivel")]
     Unreadable(String),
-    #[serde(rename = "Banco")]
     Database(String),
-    #[serde(rename = "Pedido")]
     Request(String),
-    #[serde(rename = "Versao")]
-    Version {
-        #[serde(rename = "programa")]
-        program: u32,
-    },
+    Version { program: u32 },
 }
 
 impl fmt::Display for Failure {

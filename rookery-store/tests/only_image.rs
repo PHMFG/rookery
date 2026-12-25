@@ -32,17 +32,17 @@ fn make_database_unreadable(root: &Path) {
 }
 
 fn remove_originals(root: &Path) {
-    fs::remove_dir_all(root.join("originais")).expect("the test sets up what it needs");
+    fs::remove_dir_all(root.join("originals")).expect("the test sets up what it needs");
 }
 
 fn in_thumbnails(root: &Path, sql: &str) -> usize {
-    Connection::open(root.join("miniaturas.db"))
+    Connection::open(root.join("thumbnails.db"))
         .and_then(|connection| connection.execute(sql, []))
         .expect("the thumbnails accept the change")
 }
 
 fn images_in_backups(root: &Path) -> usize {
-    files(&root.join("copias"))
+    files(&root.join("backups"))
         .iter()
         .filter(|path| image::image_dimensions(path).is_ok_and(|(l, _)| l == THUMBNAIL_SIZE))
         .count()
@@ -85,12 +85,12 @@ fn a_repair_after_going_back_to_an_old_backup_also_keeps_a_copy() {
 fn an_orphan_thumbnail_in_a_database_never_restored_is_cleaned_up() {
     let inside = with_photo();
     let root = inside.path();
-    let released = "INSERT INTO miniatura (impressao, dados)
-                 SELECT zeroblob(32), dados FROM miniatura";
+    let released = "INSERT INTO thumbnail (fingerprint, data)
+                 SELECT zeroblob(32), data FROM thumbnail";
     assert_eq!(in_thumbnails(root, released), 1);
     repair_all(root);
     assert_eq!(images_in_backups(root), 0);
-    let leftover = "DELETE FROM miniatura WHERE impressao = zeroblob(32)";
+    let leftover = "DELETE FROM thumbnail WHERE fingerprint = zeroblob(32)";
     assert_eq!(in_thumbnails(root, leftover), 0);
 }
 
@@ -98,10 +98,10 @@ fn an_orphan_thumbnail_in_a_database_never_restored_is_cleaned_up() {
 fn a_recovered_photo_keeps_the_thumbnail_it_already_had() {
     let inside = with_photo();
     let root = inside.path();
-    in_thumbnails(root, "UPDATE miniatura SET dados = x'0102'");
+    in_thumbnails(root, "UPDATE thumbnail SET data = x'0102'");
     make_database_unreadable(root);
     repair_all(root);
     assert_eq!(images_in_backups(root), 0);
-    let marked_query = "DELETE FROM miniatura WHERE dados = x'0102'";
+    let marked_query = "DELETE FROM thumbnail WHERE data = x'0102'";
     assert_eq!(in_thumbnails(root, marked_query), 1);
 }

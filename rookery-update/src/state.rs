@@ -28,9 +28,7 @@ impl Drop for LockGuard {
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 struct Record {
-    #[serde(rename = "procurado_em")]
     checked_at: Option<u64>,
-    #[serde(rename = "adiado_no_dia")]
     postponed_on: Option<String>,
 }
 
@@ -81,7 +79,7 @@ impl State {
 
     pub fn try_lock(&self) -> Result<Option<LockGuard>, Error> {
         self.create_folder()?;
-        let path = self.folder.join("atualizacao.lock");
+        let path = self.folder.join("update.lock");
         let lock = File::create(&path).map_err(Error::file(&path))?;
         match lock.try_lock() {
             Ok(()) => Ok(Some(LockGuard(lock))),
@@ -115,11 +113,11 @@ impl State {
     }
 
     fn record_path(&self) -> PathBuf {
-        self.folder.join("atualizacao.json")
+        self.folder.join("update-state.json")
     }
 
     fn message_path(&self) -> PathBuf {
-        self.folder.join("reabrir.txt")
+        self.folder.join("reopen.txt")
     }
 }
 

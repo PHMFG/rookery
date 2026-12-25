@@ -5,10 +5,10 @@ A library is a folder:
 | Name | What it holds |
 | :- | :- |
 | `rookery.db` | Items, folders, tags, versions, history, and the data of each app |
-| `miniaturas.db` | 256 px thumbnails and the visual signature of each one. If it's deleted, it can be rebuilt |
-| `originais/` | The files, intact and read-only, with the fingerprint in the name |
+| `thumbnails.db` | 256 px thumbnails and the visual signature of each one. If it's deleted, it can be rebuilt |
+| `originals/` | The files, intact and read-only, with the fingerprint in the name |
 | `apps/` | One folder for each app to keep what belongs only to it |
-| `copias/` | The database from each of the last seven days and from before each major change. It also keeps any original that turned up altered |
+| `backups/` | The database from each of the last seven days and from before each major change. It also keeps any original that turned up altered |
 
 `Library` writes. `Reader` only reads, and each thread opens its own. If you need to hand one to several threads, as with the `TileSource` of the mosaic, put the `Reader` in a `Mutex`. Several programs can use the same folder at the same time.
 
@@ -19,6 +19,8 @@ A library is a folder:
 Whoever gets this advice needs the `rookery` program, which doesn't come with the app. The command line guide shows how to install it. If the people who use your app don't use the terminal, offer the repair on screen, with `repair`.
 
 A library in an old format is updated when it's opened, and the database is backed up first. That backup is never deleted or replaced by another. With `Author::maintenance`, the library isn't updated, and the result is `Error::OutdatedFormat`.
+
+A library made by a test version of Rookery, before `v0.3.0`, doesn't open: every function that takes the folder returns `Error::MadeByTestVersion`, without creating, changing, or deleting any file in it. `restore` refuses a backup from those versions in the same way. To see what is in one, use a program made with `v0.2.0`.
 
 `UserSettings::remember` records where the library is, so that the command line tools and the other apps can find it without asking. `UserSettings::library` reads that record. It's kept in `~/Library/Application Support/Rookery`, the same place for every app. In tests, use `UserSettings::at` with a temporary folder.
 
@@ -397,19 +399,19 @@ if !report.is_ok() {
 # Ok::<(), Error>(())
 ```
 
-`check` changes nothing and works with the apps open. `repair` requires the apps to be closed, backs up the database, and only then makes changes. A file with no record comes back as an item, in the folder `Recuperados`. A lost original is marked, and comes back from a backup or when the same file is added again. Whatever couldn't be read or removed is listed in `remaining`. Shortcuts inside `originais/` are ignored.
+`check` changes nothing and works with the apps open. `repair` requires the apps to be closed, backs up the database, and only then makes changes. A file with no record comes back as an item, in the folder `Recovered`. A lost original is marked, and comes back from a backup or when the same file is added again. Whatever couldn't be read or removed is listed in `remaining`. Shortcuts inside `originals/` are ignored.
 
 Only what SQLite confirms counts as damaged. If the database, the thumbnails, or a backup are in use by another program or without permission, `check` and `repair` return the error, and nothing is deleted or replaced.
 
-Damaged thumbnails are rebuilt from the files. The old ones go to `copias/` if the original of any photo is missing or if the database also had to be replaced, because they may be the only image left. The path is in `set_aside_thumbnails`. When it's opened, a library with a damaged thumbnails header also puts them in `copias/`.
+Damaged thumbnails are rebuilt from the files. The old ones go to `backups/` if the original of any photo is missing or if the database also had to be replaced, because they may be the only image left. The path is in `set_aside_thumbnails`. When it's opened, a library with a damaged thumbnails header also puts them in `backups/`.
 
 If the program was force quit while it was creating the library, the check says `OutdatedFormat { version: 0 }`. That isn't damage: opening again or repairing finishes the creation.
 
-When the database comes back from a backup, there may be a leftover thumbnail of a photo it no longer knows about. If the original is in the folder, the photo goes back to `Recuperados` with the thumbnail it already had. If it isn't, `repair` saves the thumbnail as an image in a folder inside `copias/`, and `rescued_thumbnails` says where they are and how many. Show this to the person: it may be all that's left of the photo.
+When the database comes back from a backup, there may be a leftover thumbnail of a photo it no longer knows about. If the original is in the folder, the photo goes back to `Recovered` with the thumbnail it already had. If it isn't, `repair` saves the thumbnail as an image in a folder inside `backups/`, and `rescued_thumbnails` says where they are and how many. Show this to the person: it may be all that's left of the photo.
 
-`RestartedEmpty` warns that the database is new and has nothing in it, but `copias/` holds an earlier backup with content. Content means an item, folder, tag, saved search, annotation, or app data, even in the Trash. `repair` goes back to that backup and keeps the empty database.
+`RestartedEmpty` warns that the database is new and has nothing in it, but `backups/` holds an earlier backup with content. Content means an item, folder, tag, saved search, annotation, or app data, even in the Trash. `repair` goes back to that backup and keeps the empty database.
 
-`recovery` says where the database came from when `repair` has to replace it. `Recovery::Backup` is the newest backup with content, with its date and number of items: empty ones are skipped. `Recovery::EmptyBackup` and `Recovery::NewDatabase` say that there was nowhere to bring folders, tags, and names from, and the files go into the folder `Recuperados`. Show this to the person. With `Effect::DryRun`, `recovery` says what would happen.
+`recovery` says where the database came from when `repair` has to replace it. `Recovery::Backup` is the newest backup with content, with its date and number of items: empty ones are skipped. `Recovery::EmptyBackup` and `Recovery::NewDatabase` say that there was nowhere to bring folders, tags, and names from, and the files go into the folder `Recovered`. Show this to the person. With `Effect::DryRun`, `recovery` says what would happen.
 
 `Reader::backup_from_another_library` finds that same backup when the database already has new things in it, and says when it's from and how many items it has. It's only a notice, not a problem: the check still has nothing to report, and `repair` doesn't replace the database. Show the date and the number, and let the person choose. `restore` replaces the current database with that backup and saves the current one first.
 
@@ -417,11 +419,9 @@ When the database comes back from a backup, there may be a leftover thumbnail of
 
 `rebuild_thumbnails` and `rebuild_text_index` recreate, from the files, what can be recreated.
 
-**Thumbnails made up to `v0.1.1`.** They ignored the color profile of the file, so photos in Display P3, such as those from an iPhone, came out with colors that are slightly off. The stored thumbnails stay that way: Rookery doesn't redo anything on its own. To fix them, call `rebuild_thumbnails(ThumbnailScope::All, …)` once, or run `rookery rebuild`. This reads every file and redoes the thumbnail, average color, tones, and visual signature of each one. Until then, the same photo added before and after the update may not show up in `duplicates`.
-
 `back_up_today` backs up the database once a day and keeps the seven newest backups. It only deletes backups of this same library: if the database started over, the earlier ones stay. If all seven are empty, the last one with content also stays. `back_up_to` makes a complete library in another folder and checks every copied file. The database appears only at the end, so an interrupted backup doesn't open, and asking again for the same folder continues where it stopped.
 
-`restore` goes back to a full backup or to the database of a given day. First, it saves in `copias/` the current database and the folder of each app it's going to replace. `CopySummary` counts the files that were missing and the ones that were altered.
+`restore` goes back to a full backup or to the database of a given day. First, it saves in `backups/` the current database and the folder of each app it's going to replace. `CopySummary` counts the files that were missing and the ones that were altered.
 
 # When something goes wrong
 

@@ -130,7 +130,7 @@ fn a_dry_run_replies_the_same_and_writes_nothing() {
     assert!(reader.folders().unwrap().is_empty());
     assert!(reader.history(9).unwrap().is_empty());
     assert_eq!(reader.data("one", "a").unwrap(), None);
-    assert!(common::files(&inside.path().join("originais")).is_empty());
+    assert!(common::files(&inside.path().join("originals")).is_empty());
 }
 
 #[test]

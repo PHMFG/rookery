@@ -16,10 +16,11 @@ pub enum Code {
     Database,
     NotFound,
     Conflict,
+    MadeByTestVersion,
 }
 
 impl Code {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Success,
         Self::ProblemsFound,
         Self::UsageError,
@@ -31,6 +32,7 @@ impl Code {
         Self::Database,
         Self::NotFound,
         Self::Conflict,
+        Self::MadeByTestVersion,
     ];
 
     pub const fn number(self) -> u8 {
@@ -46,6 +48,7 @@ impl Code {
             Self::Database => 8,
             Self::NotFound => 9,
             Self::Conflict => 10,
+            Self::MadeByTestVersion => 11,
         }
     }
 
@@ -62,6 +65,7 @@ impl Code {
             Self::Database => "database",
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
+            Self::MadeByTestVersion => "made_by_test_version",
         }
     }
 
@@ -78,6 +82,7 @@ impl Code {
             Self::Database => "The library database failed",
             Self::NotFound => "What you asked for does not exist",
             Self::Conflict => "The request does not fit what is already there",
+            Self::MadeByTestVersion => "The library was made by a test version, before 0.3.0",
         }
     }
 }
@@ -152,6 +157,7 @@ impl From<Error> for Failure {
             Error::AppTooOld { .. } | Error::OutdatedFormat { .. } => Code::AppTooOld,
             Error::LibraryNotFound { .. } => Code::LibraryNotFound,
             Error::LibraryInUse => Code::LibraryInUse,
+            Error::MadeByTestVersion => Code::MadeByTestVersion,
             Error::DiskFull { .. } => Code::DiskFull,
             Error::ItemNotFound
             | Error::FolderNotFound
@@ -178,7 +184,7 @@ mod tests {
     fn every_code_has_its_own_number_and_name() {
         let numbers: HashSet<u8> = Code::ALL.map(Code::number).into();
         let names: HashSet<&str> = Code::ALL.map(Code::name).into();
-        assert_eq!((numbers.len(), names.len()), (11, 11));
+        assert_eq!((numbers.len(), names.len()), (12, 12));
     }
 
     #[test]

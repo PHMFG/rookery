@@ -43,11 +43,11 @@ impl Library {
         }
         for (fingerprint, extension, _) in &leftovers {
             transaction
-                .prepare_cached("DELETE FROM conteudo WHERE impressao = ?1")?
+                .prepare_cached("DELETE FROM content WHERE fingerprint = ?1")?
                 .execute([fingerprint])?;
             transaction
                 .prepare_cached(
-                    "INSERT OR REPLACE INTO a_apagar (impressao, extensao) VALUES (?1, ?2)",
+                    "INSERT OR REPLACE INTO to_delete (fingerprint, extension) VALUES (?1, ?2)",
                 )?
                 .execute(params![fingerprint, extension])?;
         }
@@ -65,13 +65,13 @@ impl Library {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let marked: Vec<(Fingerprint, String)> = transaction
-            .prepare("SELECT impressao, extensao FROM a_apagar")?
+            .prepare("SELECT fingerprint, extension FROM to_delete")?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;
         let (mut deleted, mut failure) = (Vec::new(), None);
         for (fingerprint, extension) in marked {
             let returned = transaction
-                .prepare_cached("SELECT 1 FROM conteudo WHERE impressao = ?1")?
+                .prepare_cached("SELECT 1 FROM content WHERE fingerprint = ?1")?
                 .exists([fingerprint])?;
             if !returned {
                 let path = original::path(&self.folder, fingerprint, &extension);
@@ -82,13 +82,13 @@ impl Library {
                 deleted.push(fingerprint);
             }
             transaction
-                .prepare_cached("DELETE FROM a_apagar WHERE impressao = ?1")?
+                .prepare_cached("DELETE FROM to_delete WHERE fingerprint = ?1")?
                 .execute([fingerprint])?;
         }
         transaction.commit()?;
         self.edit_thumbnails(|transaction| {
             let mut delete = transaction
-                .prepare_cached("DELETE FROM miniaturas.miniatura WHERE impressao = ?1")?;
+                .prepare_cached("DELETE FROM thumbnails.thumbnail WHERE fingerprint = ?1")?;
             for fingerprint in &deleted {
                 delete.execute([fingerprint])?;
             }
@@ -131,30 +131,32 @@ fn age(name: &str) -> Option<Duration> {
 
 fn delete_records(transaction: &Transaction<'_>, limit: i64) -> Result<CleanupSummary, Error> {
     let in_use = transaction.query_row(
-        "SELECT count(*) FROM item WHERE lixeira_em <= ?1 AND id IN (SELECT item FROM uso)",
+        "SELECT count(*) FROM item WHERE trashed_at <= ?1 AND id IN (SELECT item FROM usage)",
         [limit],
         |row| row.get(0),
     )?;
     let expired: Vec<ItemId> = transaction
-        .prepare("SELECT id FROM item WHERE lixeira_em <= ?1 AND id NOT IN (SELECT item FROM uso)")?
+        .prepare(
+            "SELECT id FROM item WHERE trashed_at <= ?1 AND id NOT IN (SELECT item FROM usage)",
+        )?
         .query_map([limit], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let mut delete = transaction.prepare("DELETE FROM item WHERE id = ?1")?;
     let mut set_note =
-        transaction.prepare("INSERT INTO mudanca (item, acao, em) VALUES (?1, ?2, ?3)")?;
+        transaction.prepare("INSERT INTO change (item, kind, at) VALUES (?1, ?2, ?3)")?;
     for item in &expired {
         delete.execute([item])?;
         set_note.execute(params![item, ChangeKind::Deleted.code(), now()])?;
     }
     transaction.execute(
-        "WITH RECURSIVE ficam (id, mae) AS (
-             SELECT id, mae FROM pasta WHERE lixeira_em IS NULL OR lixeira_em > ?1
-             UNION SELECT pasta.id, pasta.mae FROM pasta JOIN ficam ON pasta.id = ficam.mae
+        "WITH RECURSIVE kept (id, parent) AS (
+             SELECT id, parent FROM folder WHERE trashed_at IS NULL OR trashed_at > ?1
+             UNION SELECT folder.id, folder.parent FROM folder JOIN kept ON folder.id = kept.parent
          )
-         DELETE FROM pasta WHERE id NOT IN (SELECT id FROM ficam)",
+         DELETE FROM folder WHERE id NOT IN (SELECT id FROM kept)",
         [limit],
     )?;
-    transaction.execute("DELETE FROM consulta_salva WHERE lixeira_em <= ?1", [limit])?;
+    transaction.execute("DELETE FROM saved_query WHERE trashed_at <= ?1", [limit])?;
     Ok(CleanupSummary {
         items: expired.len(),
         in_use,
@@ -167,9 +169,9 @@ fn orphan_contents(
 ) -> Result<Vec<(Fingerprint, String, u64)>, Error> {
     let remembered = remembered_contents(transaction)?;
     let mut query = transaction.prepare(
-        "SELECT impressao, extensao, bytes FROM conteudo
-         WHERE impressao NOT IN (SELECT impressao FROM item)
-           AND impressao NOT IN (SELECT impressao FROM item_versao)",
+        "SELECT fingerprint, extension, bytes FROM content
+         WHERE fingerprint NOT IN (SELECT fingerprint FROM item)
+           AND fingerprint NOT IN (SELECT fingerprint FROM item_version)",
     )?;
     let mut leftovers: Vec<(Fingerprint, String, u64)> = query
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -180,9 +182,9 @@ fn orphan_contents(
 
 fn remembered_contents(transaction: &Transaction<'_>) -> Result<HashSet<Fingerprint>, Error> {
     let mut query = transaction
-        .prepare("SELECT mudancas FROM operacao WHERE gesto = ?1 AND mudancas NOT NULL")?;
+        .prepare("SELECT changes FROM operation WHERE kind = ?1 AND changes NOT NULL")?;
     let mut transitions = query.query([OperationKind::ReplaceContent.code()])?;
-    let mut exists = transaction.prepare("SELECT 1 FROM item WHERE ordem = ?1")?;
+    let mut exists = transaction.prepare("SELECT 1 FROM item WHERE sequence = ?1")?;
     let mut remembered = HashSet::new();
     while let Some(swap) = transitions.next()? {
         let changes: Vec<u8> = swap.get(0)?;
@@ -197,7 +199,7 @@ fn remembered_contents(transaction: &Transaction<'_>) -> Result<HashSet<Fingerpr
 
 fn forget_how_to_undo(transaction: &Transaction<'_>, limit: i64) -> Result<(), Error> {
     transaction.execute(
-        "UPDATE operacao SET mudancas = NULL WHERE em <= ?1 AND mudancas IS NOT NULL",
+        "UPDATE operation SET changes = NULL WHERE at <= ?1 AND changes IS NOT NULL",
         [limit],
     )?;
     Ok(())

@@ -15,90 +15,59 @@ const MIN_VISIBLE_SHARE: i64 = 80;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Query {
-    #[serde(rename = "regras")]
     pub rules: Vec<Rule>,
-    #[serde(rename = "juncao")]
     pub combine: Combine,
-    #[serde(rename = "lugar")]
     pub place: Place,
-    #[serde(rename = "ordenacao")]
     pub sort: SortOrder,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Combine {
-    #[serde(rename = "todas")]
     #[default]
     All,
-    #[serde(rename = "qualquer")]
     Any,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Place {
-    #[serde(rename = "biblioteca")]
     #[default]
     Library,
-    #[serde(rename = "lixeira")]
     Trash,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SortOrder {
-    #[serde(rename = "mais_novos")]
     #[default]
     Newest,
-    #[serde(rename = "mais_antigos")]
     Oldest,
-    #[serde(rename = "nome")]
     Name,
-    #[serde(rename = "maiores")]
     Largest,
-    #[serde(rename = "melhor_avaliados")]
     TopRated,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rule {
-    #[serde(rename = "texto")]
     Text(String),
-    #[serde(rename = "frase")]
     Phrase(String),
-    #[serde(rename = "tipo")]
     FileKind(FileKind),
-    #[serde(rename = "formato")]
     Format(String),
-    #[serde(rename = "etiqueta")]
     Tag(String),
-    #[serde(rename = "etiqueta_sem_acento")]
     TagIgnoringAccents(String),
-    #[serde(rename = "sem_etiqueta")]
     Untagged,
-    #[serde(rename = "pasta")]
     Folder(FolderId),
-    #[serde(rename = "sem_pasta")]
     Unfiled,
-    #[serde(rename = "avaliacao_minima")]
     MinRating(Rating),
-    #[serde(rename = "perto_da_cor")]
     NearColor([u8; 3]),
-    #[serde(rename = "bytes_desde")]
     BytesAtLeast(u64),
-    #[serde(rename = "bytes_ate")]
     BytesAtMost(u64),
-    #[serde(rename = "guardado_desde")]
     AddedSince(i64),
-    #[serde(rename = "guardado_ate")]
     AddedUntil(i64),
-    #[serde(rename = "nao")]
     Not(Box<Rule>),
-    #[serde(rename = "todas")]
     All(Vec<Rule>),
-    #[serde(rename = "alguma")]
     Any(Vec<Rule>),
 }
 
@@ -117,8 +86,8 @@ impl Query {
     pub(crate) fn translate(&self) -> SqlQuery {
         let mut values = Vec::new();
         let place = match self.place {
-            Place::Library => "item.lixeira_em IS NULL",
-            Place::Trash => "item.lixeira_em IS NOT NULL",
+            Place::Library => "item.trashed_at IS NULL",
+            Place::Trash => "item.trashed_at IS NOT NULL",
         };
         let where_clause = if self.rules.is_empty() {
             place.to_owned()
@@ -137,11 +106,11 @@ impl Query {
 impl SortOrder {
     const fn translate(self) -> &'static str {
         match self {
-            Self::Newest => "item.ordem DESC",
-            Self::Oldest => "item.ordem",
-            Self::Name => "item.nome COLLATE alfabetica, item.ordem DESC",
-            Self::Largest => "conteudo.bytes DESC, item.ordem DESC",
-            Self::TopRated => "item.avaliacao DESC, item.ordem DESC",
+            Self::Newest => "item.sequence DESC",
+            Self::Oldest => "item.sequence",
+            Self::Name => "item.name COLLATE alphabetical, item.sequence DESC",
+            Self::Largest => "content.bytes DESC, item.sequence DESC",
+            Self::TopRated => "item.rating DESC, item.sequence DESC",
         }
     }
 }
@@ -153,54 +122,54 @@ impl Rule {
             Self::Phrase(phrase) => {
                 translate_fragment(&fold_text(phrase).replace('\0', " "), values)
             }
-            Self::FileKind(kind) => compare("conteudo.tipo = ?", i64::from(kind.code()), values),
+            Self::FileKind(kind) => compare("content.kind = ?", i64::from(kind.code()), values),
             Self::Format(format) => compare(
-                "conteudo.extensao = ?",
+                "content.extension = ?",
                 format.trim_start_matches('.').to_ascii_lowercase(),
                 values,
             ),
             Self::Tag(name) => compare(
-                "item.ordem IN (
-                     SELECT item_etiqueta.item FROM item_etiqueta
-                     JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
-                     WHERE etiqueta.chave = ?)",
+                "item.sequence IN (
+                     SELECT item_tag.item FROM item_tag
+                     JOIN tag ON tag.id = item_tag.tag
+                     WHERE tag.key = ?)",
                 tag_key(name),
                 values,
             ),
             Self::TagIgnoringAccents(name) => compare(
-                "item.ordem IN (
-                     SELECT item_etiqueta.item FROM item_etiqueta
-                     JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
-                     WHERE simplificar(etiqueta.chave) = ?)",
+                "item.sequence IN (
+                     SELECT item_tag.item FROM item_tag
+                     JOIN tag ON tag.id = item_tag.tag
+                     WHERE fold_text(tag.key) = ?)",
                 fold_text(&tag_key(name)),
                 values,
             ),
-            Self::Untagged => "item.ordem NOT IN (SELECT item FROM item_etiqueta)".to_owned(),
+            Self::Untagged => "item.sequence NOT IN (SELECT item FROM item_tag)".to_owned(),
             Self::Folder(folder) => compare(
-                "item.ordem IN (
-                     WITH RECURSIVE dentro (id) AS (
-                         SELECT id FROM pasta WHERE id = ? AND lixeira_em IS NULL
-                         UNION SELECT pasta.id FROM pasta JOIN dentro ON pasta.mae = dentro.id
-                         WHERE pasta.lixeira_em IS NULL
+                "item.sequence IN (
+                     WITH RECURSIVE inside (id) AS (
+                         SELECT id FROM folder WHERE id = ? AND trashed_at IS NULL
+                         UNION SELECT folder.id FROM folder JOIN inside ON folder.parent = inside.id
+                         WHERE folder.trashed_at IS NULL
                      )
-                     SELECT item_pasta.item FROM item_pasta
-                     JOIN dentro ON dentro.id = item_pasta.pasta)",
+                     SELECT item_folder.item FROM item_folder
+                     JOIN inside ON inside.id = item_folder.folder)",
                 folder.bytes().to_vec(),
                 values,
             ),
-            Self::Unfiled => "item.ordem NOT IN (
-                     SELECT item_pasta.item FROM item_pasta
-                     JOIN pasta ON pasta.id = item_pasta.pasta
-                     WHERE pasta.lixeira_em IS NULL)"
+            Self::Unfiled => "item.sequence NOT IN (
+                     SELECT item_folder.item FROM item_folder
+                     JOIN folder ON folder.id = item_folder.folder
+                     WHERE folder.trashed_at IS NULL)"
                 .to_owned(),
             Self::MinRating(minimum) => {
-                compare("item.avaliacao >= ?", i64::from(minimum.stars()), values)
+                compare("item.rating >= ?", i64::from(minimum.stars()), values)
             }
             Self::NearColor(color) => translate_color(*color, values),
-            Self::BytesAtLeast(bytes) => compare("conteudo.bytes >= ?", saturate(*bytes), values),
-            Self::BytesAtMost(bytes) => compare("conteudo.bytes <= ?", saturate(*bytes), values),
-            Self::AddedSince(when) => compare("item.guardado_em >= ?", *when, values),
-            Self::AddedUntil(when) => compare("item.guardado_em <= ?", *when, values),
+            Self::BytesAtLeast(bytes) => compare("content.bytes >= ?", saturate(*bytes), values),
+            Self::BytesAtMost(bytes) => compare("content.bytes <= ?", saturate(*bytes), values),
+            Self::AddedSince(when) => compare("item.added_at >= ?", *when, values),
+            Self::AddedUntil(when) => compare("item.added_at <= ?", *when, values),
             Self::Not(rule) => format!("NOT ({})", rule.translate(values)),
             Self::All(rules) => join_rules(rules, Combine::All, values),
             Self::Any(rules) => join_rules(rules, Combine::Any, values),
@@ -257,19 +226,19 @@ fn translate_text(text: &str, values: &mut Vec<Value>) -> String {
 fn translate_fragment(fragment: &str, values: &mut Vec<Value>) -> String {
     let (in_item, value) = if fragment.chars().count() >= MIN_INDEXED_LETTERS {
         (
-            "SELECT rowid FROM busca WHERE busca MATCH ?",
+            "SELECT rowid FROM search_index WHERE search_index MATCH ?",
             format!("\"{}\"", fragment.replace('"', "\"\"")),
         )
     } else {
         (
-            "SELECT item FROM texto WHERE instr(conteudo, ?) > 0",
+            "SELECT item FROM search_text WHERE instr(content, ?) > 0",
             fragment.to_owned(),
         )
     };
     values.extend([value, fragment.to_owned()].map(Value::from));
     format!(
-        "item.ordem IN ({in_item}
-             UNION ALL SELECT item FROM anotacao WHERE instr(simples, ?) > 0)"
+        "item.sequence IN ({in_item}
+             UNION ALL SELECT item FROM annotation WHERE instr(folded, ?) > 0)"
     )
 }
 
@@ -288,10 +257,10 @@ fn translate_color(color: [u8; 3], values: &mut Vec<Value>) -> String {
         ]
         .map(Value::from),
     );
-    "item.impressao IN (
-         SELECT impressao FROM cor WHERE parte >= ?
-         AND (luz - ?) * (luz - ?) / 4
-           + (verde_vermelho - ?) * (verde_vermelho - ?)
-           + (azul_amarelo - ?) * (azul_amarelo - ?) <= ?)"
+    "item.fingerprint IN (
+         SELECT fingerprint FROM color WHERE share >= ?
+         AND (lightness - ?) * (lightness - ?) / 4
+           + (green_red - ?) * (green_red - ?)
+           + (blue_yellow - ?) * (blue_yellow - ?) <= ?)"
         .to_owned()
 }

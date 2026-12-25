@@ -27,13 +27,13 @@ impl UndoState {
 
 const UNDOABLE_TABLES: [&str; 8] = [
     "item",
-    "pasta",
-    "etiqueta",
-    "item_pasta",
-    "item_etiqueta",
-    "item_versao",
-    "consulta_salva",
-    "anotacao",
+    "folder",
+    "tag",
+    "item_folder",
+    "item_tag",
+    "item_version",
+    "saved_query",
+    "annotation",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +146,7 @@ impl Record<'_> {
     pub fn log_change(&self, item: ItemId, change_kind: ChangeKind) -> Result<(), Error> {
         self.transaction
             .prepare_cached(
-                "INSERT INTO mudanca (item, acao, em, operacao) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO change (item, kind, at, operation) VALUES (?1, ?2, ?3, ?4)",
             )?
             .execute(params![item, change_kind.code(), self.now, self.operation])?;
         Ok(())
@@ -194,7 +194,7 @@ impl Library {
             UndoMethod::ByChanges => {
                 let (reply, changes) = capture(&transaction, || run(&record))?;
                 transaction.execute(
-                    "UPDATE operacao SET mudancas = ?2 WHERE numero = ?1",
+                    "UPDATE operation SET changes = ?2 WHERE number = ?1",
                     params![operation, changes],
                 )?;
                 reply
@@ -218,7 +218,7 @@ impl Effect {
 
 fn abandon_undone_operations(transaction: &Transaction<'_>, author: &Author) -> Result<(), Error> {
     transaction
-        .prepare_cached("UPDATE operacao SET desfeita = ?2 WHERE app = ?1 AND desfeita = 1")?
+        .prepare_cached("UPDATE operation SET undone = ?2 WHERE app = ?1 AND undone = 1")?
         .execute(params![author.app, UndoState::Abandoned.code()])?;
     Ok(())
 }
@@ -230,7 +230,7 @@ fn open_operation(
     now: i64,
 ) -> Result<i64, Error> {
     transaction
-        .prepare_cached("INSERT INTO operacao (app, porta, gesto, em) VALUES (?1, ?2, ?3, ?4)")?
+        .prepare_cached("INSERT INTO operation (app, channel, kind, at) VALUES (?1, ?2, ?3, ?4)")?
         .execute(params![
             author.app,
             Channel::code(author.channel),
@@ -254,19 +254,19 @@ fn capture<T>(
     Ok((reply, changes))
 }
 
-pub(crate) const ITEM_SEARCH_TEXT: &str = "simplificar(
-    nome || char(10) || nota || char(10) || ifnull(
-        (SELECT group_concat(etiqueta.nome, char(10) ORDER BY etiqueta.chave)
-         FROM item_etiqueta JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
-         WHERE item_etiqueta.item = item.ordem), ''))";
+pub(crate) const ITEM_SEARCH_TEXT: &str = "fold_text(
+    name || char(10) || note || char(10) || ifnull(
+        (SELECT group_concat(tag.name, char(10) ORDER BY tag.key)
+         FROM item_tag JOIN tag ON tag.id = item_tag.tag
+         WHERE item_tag.item = item.sequence), ''))";
 
 pub(crate) fn rebuild_search_text(connection: &Connection, item: ItemId) -> Result<(), Error> {
     connection
         .prepare_cached(&format!(
-            "INSERT INTO texto (item, conteudo)
-             SELECT ordem, {ITEM_SEARCH_TEXT} FROM item WHERE id = ?1
-             ON CONFLICT (item) DO UPDATE SET conteudo = excluded.conteudo
-             WHERE conteudo <> excluded.conteudo"
+            "INSERT INTO search_text (item, content)
+             SELECT sequence, {ITEM_SEARCH_TEXT} FROM item WHERE id = ?1
+             ON CONFLICT (item) DO UPDATE SET content = excluded.content
+             WHERE content <> excluded.content"
         ))?
         .execute([item])?;
     Ok(())

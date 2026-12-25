@@ -22,6 +22,7 @@ pub enum Code {
     Database,
     NotFound,
     Conflict,
+    MadeByTestVersion,
 }
 impl Code {
     pub const fn number(self) -> u8;

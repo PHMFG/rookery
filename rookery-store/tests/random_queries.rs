@@ -336,7 +336,7 @@ fn an_unreadable_saved_search_does_not_hide_the_others() {
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute(
-            "INSERT INTO consulta_salva (id, nome, consulta)
+            "INSERT INTO saved_query (id, name, query)
              VALUES (randomblob(16), 'de um app mais novo', '{\"regras\":[{\"com_rosto\":1}]}')",
             [],
         )

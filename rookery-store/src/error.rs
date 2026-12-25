@@ -10,6 +10,7 @@ pub enum Error {
     File { path: PathBuf, cause: io::Error },
     AppTooOld { library: u32, app: u32 },
     OutdatedFormat { library: u32 },
+    MadeByTestVersion,
     LibraryNotFound { path: PathBuf },
     LostDatabase { path: PathBuf },
     BackupInsideLibrary,
@@ -57,6 +58,9 @@ impl Error {
             }
             Self::OutdatedFormat { library } => {
                 format!("the library is still at version {library}")
+            }
+            Self::MadeByTestVersion => {
+                "this library was made by a test version, and nothing was changed".to_owned()
             }
             Self::LibraryNotFound { path } => {
                 format!("there is no library at {}", path.display())
@@ -106,6 +110,7 @@ impl Error {
             Self::OutdatedFormat { .. } => {
                 "open it in an up-to-date app or use `rookery repair`, which makes a backup first"
             }
+            Self::MadeByTestVersion => "open it with Rookery 0.2.0",
             Self::LibraryNotFound { .. } => "connect the disk or choose the new folder",
             Self::LostDatabase { .. } => {
                 "if the folder is still being copied or synced, wait for it to finish and check that the database arrived. If it does not arrive, quit the apps and use `rookery repair`, which goes back to the best backup"

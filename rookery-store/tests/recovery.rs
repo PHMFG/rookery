@@ -115,39 +115,42 @@ fn corrupt(scene: &Scene, damage: &str) {
         }
         "unregistered file" => {
             let name = blake3::hash(b"lost").to_hex().to_string();
-            fs::create_dir_all(root.join("originais").join(&name[..2]))
+            fs::create_dir_all(root.join("originals").join(&name[..2]))
                 .expect("the test sets up what it needs");
-            let path = root.join("originais").join(&name[..2]).join(name + ".txt");
+            let path = root.join("originals").join(&name[..2]).join(name + ".txt");
             fs::write(path, "lost").expect("the test sets up what it needs");
         }
         "stray file" => {
-            text(&root.join("originais"), "left here.txt", "stray");
+            text(&root.join("originals"), "left here.txt", "stray");
         }
         "half-done copy" => {
-            text(&root.join("originais/.entrando"), "half", "one tw");
+            text(&root.join("originals/.incoming"), "half", "one tw");
         }
         "thumbnail vanished" => {
-            Connection::open(root.join("miniaturas.db"))
+            Connection::open(root.join("thumbnails.db"))
                 .expect("the test sets up what it needs")
-                .execute("DELETE FROM miniatura", [])
+                .execute("DELETE FROM thumbnail", [])
                 .expect("the test sets up what it needs");
         }
         "orphan thumbnail" => {
-            Connection::open(root.join("miniaturas.db"))
+            Connection::open(root.join("thumbnails.db"))
                 .expect("the test sets up what it needs")
-                .execute("INSERT INTO miniatura VALUES (zeroblob(32), x'00')", [])
+                .execute("INSERT INTO thumbnail VALUES (zeroblob(32), x'00')", [])
                 .expect("the test sets up what it needs");
         }
-        "unreadable thumbnails" => fs::write(root.join("miniaturas.db"), [9; 5000])
+        "unreadable thumbnails" => fs::write(root.join("thumbnails.db"), [9; 5000])
             .expect("the test sets up what it needs"),
         "stale search" => {
             database(root)
-                .execute("UPDATE item SET nome = 'outro nome.txt'", [])
+                .execute("UPDATE item SET name = 'other name.txt'", [])
                 .expect("the test sets up what it needs");
         }
         "broken index" => {
             database(root)
-                .execute("INSERT INTO busca (busca) VALUES ('delete-all')", [])
+                .execute(
+                    "INSERT INTO search_index (search_index) VALUES ('delete-all')",
+                    [],
+                )
                 .expect("the test sets up what it needs");
         }
         other => unreachable!("{other}"),
@@ -218,7 +221,7 @@ fn all_damage_together_is_repaired_in_one_go() {
     let folders = reader.folders().unwrap();
     assert_eq!(
         (folders[0].name.as_str(), folders[0].items),
-        ("Recuperados", 2)
+        ("Recovered", 2)
     );
     assert_eq!(
         reader.details(scene.note).unwrap().condition,
@@ -295,7 +298,7 @@ fn a_damaged_database_with_no_backup_still_saves_the_files() {
     assert!(report(root).is_ok());
     let reader = Reader::open(root).unwrap();
     assert_eq!(reader.total().unwrap(), 2);
-    assert_eq!(reader.folders().unwrap()[0].name, "Recuperados");
+    assert_eq!(reader.folders().unwrap()[0].name, "Recovered");
 }
 
 fn empty_out(database: &Path) {
@@ -314,12 +317,12 @@ fn thumbnails_without_a_table_count_as_none_and_not_as_damage() {
     for interrupt in [empty_out, drop_all_tables] {
         let recent = folder();
         drop(open(recent.path()));
-        interrupt(&recent.path().join("miniaturas.db"));
+        interrupt(&recent.path().join("thumbnails.db"));
         assert_eq!(report(recent.path()).problems, []);
 
         let scene = scene();
         let root = scene.folder.path();
-        interrupt(&root.join("miniaturas.db"));
+        interrupt(&root.join("thumbnails.db"));
         let problems = report(root).problems;
         assert!(
             matches!(problems[..], [Problem::MissingThumbnail { .. }]),
@@ -337,7 +340,7 @@ fn thumbnails_without_a_table_count_as_none_and_not_as_damage() {
 fn unreadable_thumbnails_still_count_as_damage() {
     let scene = scene();
     let root = scene.folder.path();
-    fs::write(root.join("miniaturas.db"), [3; 60_000]).unwrap();
+    fs::write(root.join("thumbnails.db"), [3; 60_000]).unwrap();
     assert_eq!(report(root).problems, [Problem::DamagedThumbnails]);
 }
 
@@ -357,7 +360,7 @@ fn a_library_that_was_not_fully_created_is_not_damage() {
         drop(open(opened.path()));
         assert!(report(opened.path()).is_ok());
         assert_eq!(run_repair(repaired.path(), Effect::Apply).backup, None);
-        assert!(!repaired.path().join("copias").exists());
+        assert!(!repaired.path().join("backups").exists());
         assert!(report(repaired.path()).is_ok());
     }
 }
@@ -388,26 +391,26 @@ fn with_a_single_usage_sign(sign: &str) -> TempDir {
     }
     drop(library);
     if !sign.starts_with("thumbnails") {
-        fs::remove_file(root.join("miniaturas.db")).expect("the test sets up what it needs");
+        fs::remove_file(root.join("thumbnails.db")).expect("the test sets up what it needs");
     }
     match sign {
         "unreadable thumbnails" => {
-            fs::write(root.join("miniaturas.db"), [3; 60_000])
+            fs::write(root.join("thumbnails.db"), [3; 60_000])
                 .expect("the test sets up what it needs");
         }
         "unreadable originals" => {
-            fs::set_permissions(root.join("originais"), Permissions::from_mode(0o000))
+            fs::set_permissions(root.join("originals"), Permissions::from_mode(0o000))
                 .expect("the test sets up what it needs");
         }
         "originals on an unplugged disk" => {
-            symlink("/unplugged/disk", root.join("originais"))
+            symlink("/unplugged/disk", root.join("originals"))
                 .expect("the test sets up what it needs");
         }
         _ => {}
     }
     match sign {
-        "database without the version row" => database(root).execute_batch("DELETE FROM versao"),
-        "database without the version table" => database(root).execute_batch("DROP TABLE versao"),
+        "database without the version row" => database(root).execute_batch("DELETE FROM version"),
+        "database without the version table" => database(root).execute_batch("DROP TABLE version"),
         _ => {
             empty_out(&root.join("rookery.db"));
             Ok(())
@@ -442,7 +445,7 @@ fn a_single_usage_sign_is_enough_for_a_lost_database_to_be_damage() {
     silenced.retain(|sign| {
         let inside = with_a_single_usage_sign(sign);
         let problems = report(inside.path()).problems;
-        restore_read_permission(&inside.path().join("originais"));
+        restore_read_permission(&inside.path().join("originals"));
         problems != [Problem::DamagedDatabase]
     });
     assert!(
@@ -459,14 +462,14 @@ fn a_lost_database_is_repairable_and_what_still_exists_comes_back() {
         }
         let inside = with_a_single_usage_sign(sign);
         let root = inside.path();
-        restore_read_permission(&root.join("originais"));
+        restore_read_permission(&root.join("originals"));
         run_repair(root, Effect::Apply);
         assert!(report(root).is_ok(), "{sign}");
         let folders = Reader::open(root).unwrap().folders().unwrap();
         let names: Vec<_> = folders.iter().map(|folder| folder.name.as_str()).collect();
         let expected: &[&str] = match sign {
             "daily backup" => &["Trip"],
-            "added file" | "unreadable originals" => &["Recuperados"],
+            "added file" | "unreadable originals" => &["Recovered"],
             _ => &[],
         };
         assert_eq!(names, expected, "{sign}");
@@ -629,7 +632,7 @@ fn rebuilding_all_gives_a_thumbnail_to_what_had_no_preview_before() {
     let root = scene.folder.path();
     database(root)
         .execute(
-            "UPDATE conteudo SET situacao = 1, largura = 0, altura = 0 WHERE extensao = 'png'",
+            "UPDATE content SET condition = 1, width = 0, height = 0 WHERE extension = 'png'",
             [],
         )
         .unwrap();

@@ -59,7 +59,8 @@ impl Library {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         migration::check(&transaction)?;
         rebuild_search_texts(&transaction)?;
-        let items = transaction.query_row("SELECT count(*) FROM texto", [], |row| row.get(0))?;
+        let items =
+            transaction.query_row("SELECT count(*) FROM search_text", [], |row| row.get(0))?;
         match self.effect {
             Effect::Apply => transaction.commit()?,
             Effect::DryRun => transaction.rollback()?,
@@ -73,9 +74,9 @@ impl Library {
         scope: ThumbnailScope,
     ) -> Result<Vec<(Fingerprint, String)>, Error> {
         let mut query = self.connection.prepare(
-            "SELECT impressao, extensao FROM conteudo
-             WHERE situacao IN (0, 1, 2) AND (?1 OR largura > 0)
-               AND (?1 OR impressao NOT IN (SELECT impressao FROM miniaturas.miniatura))",
+            "SELECT fingerprint, extension FROM content
+             WHERE condition IN (0, 1, 2) AND (?1 OR width > 0)
+               AND (?1 OR fingerprint NOT IN (SELECT fingerprint FROM thumbnails.thumbnail))",
         )?;
         let targets = query
             .query_map([scope == ThumbnailScope::All], |row| {
@@ -96,16 +97,16 @@ impl Library {
                 continue;
             };
             transaction
-                .prepare_cached("DELETE FROM miniaturas.miniatura WHERE impressao = ?1")?
+                .prepare_cached("DELETE FROM thumbnails.thumbnail WHERE fingerprint = ?1")?
                 .execute([prepared.fingerprint])?;
             transaction
-                .prepare_cached("DELETE FROM cor WHERE impressao = ?1")?
+                .prepare_cached("DELETE FROM color WHERE fingerprint = ?1")?
                 .execute([prepared.fingerprint])?;
             transaction
                 .prepare_cached(
-                    "INSERT INTO mudanca (item, acao, em)
-                     SELECT item.id, ?2, ?3 FROM item JOIN conteudo USING (impressao)
-                     WHERE impressao = ?1 AND situacao <> 0",
+                    "INSERT INTO change (item, kind, at)
+                     SELECT item.id, ?2, ?3 FROM item JOIN content USING (fingerprint)
+                     WHERE fingerprint = ?1 AND condition <> 0",
                 )?
                 .execute(params![
                     prepared.fingerprint,
@@ -114,8 +115,8 @@ impl Library {
                 ])?;
             transaction
                 .prepare_cached(
-                    "UPDATE conteudo SET largura = ?2, altura = ?3, cor = ?4, situacao = ?5
-                     WHERE impressao = ?1",
+                    "UPDATE content SET width = ?2, height = ?3, color = ?4, condition = ?5
+                     WHERE fingerprint = ?1",
                 )?
                 .execute(params![
                     prepared.fingerprint,
@@ -127,7 +128,7 @@ impl Library {
             write_colors(&transaction, prepared)?;
             transaction
                 .prepare_cached(
-                    "INSERT INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
+                    "INSERT INTO thumbnails.thumbnail (fingerprint, data) VALUES (?1, ?2)",
                 )?
                 .execute(params![prepared.fingerprint, image.data])?;
             write_signature(&transaction, prepared.fingerprint, &image.signature)?;
@@ -140,12 +141,12 @@ impl Library {
 
 pub(crate) fn rebuild_search_texts(connection: &Connection) -> Result<(), Error> {
     connection.execute_batch(&format!(
-        "DROP TRIGGER texto_entrou;
-         DROP TRIGGER texto_saiu;
-         DROP TRIGGER texto_mudou;
-         DELETE FROM texto;
-         INSERT INTO texto (item, conteudo) SELECT ordem, {ITEM_SEARCH_TEXT} FROM item;
-         INSERT INTO busca (busca) VALUES ('rebuild');
+        "DROP TRIGGER search_text_added;
+         DROP TRIGGER search_text_removed;
+         DROP TRIGGER search_text_changed;
+         DELETE FROM search_text;
+         INSERT INTO search_text (item, content) SELECT sequence, {ITEM_SEARCH_TEXT} FROM item;
+         INSERT INTO search_index (search_index) VALUES ('rebuild');
          {SEARCH_TRIGGERS}"
     ))?;
     Ok(())

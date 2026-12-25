@@ -136,12 +136,12 @@ impl Workbench {
     ) -> ReleaseUpload {
         let file = "Example.zip".to_owned();
         let manifest = json!({
-            "identificador": identifier,
-            "versao": version,
-            "arquivo": file,
-            "tamanho": package.len(),
-            "impressao": blake3::hash(&package).to_string(),
-            "novidades": "",
+            "identifier": identifier,
+            "version": version,
+            "file": file,
+            "size": package.len(),
+            "fingerprint": blake3::hash(&package).to_string(),
+            "release_notes": "",
         })
         .to_string()
         .into_bytes();

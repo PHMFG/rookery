@@ -121,7 +121,7 @@ fn recovery_to_json(recovery: &Recovery) -> Result<Value, Failure> {
 
 fn format_recovery(recovery: &Recovery, effect: Effect) -> Result<String, Failure> {
     let nothing_returns = "folders, tags, and names do not come back. The files still in the \
-                      library go into the Recuperados folder";
+                      library go into the Recovered folder";
     Ok(match recovery {
         Recovery::Backup(backup) => format!(
             "The database {} to the backup from {}, with {}:\n  {}",

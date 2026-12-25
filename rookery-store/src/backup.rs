@@ -6,28 +6,29 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 use crate::calendar::format_day;
 use crate::connection::{
-    CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, register_functions,
-    require_readable, thumbnails_path, use_exclusively,
+    CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, open_ignoring_journal,
+    register_functions, require_readable, thumbnails_path, use_exclusively,
 };
 use crate::database::DatabaseState;
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::reader::{ChangeKind, library_id};
 use crate::{
-    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration, original,
+    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration,
+    old_library, original,
 };
 
 const DAYS_KEPT: usize = 7;
-const DAILY_PREFIX: &str = "dia-";
-const DAMAGED_PREFIX: &str = "danificado-";
-const PARTIAL_DATABASE: &str = "rookery.copiando";
+const DAILY_PREFIX: &str = "day-";
+const DAMAGED_PREFIX: &str = "damaged-";
+const PARTIAL_DATABASE: &str = "rookery.copying";
 const APPS_FOLDER: &str = "apps";
 const CONTENT_TABLES: [&str; 6] = [
     "item",
-    "pasta",
-    "etiqueta",
-    "consulta_salva",
-    "anotacao",
-    "dado",
+    "folder",
+    "tag",
+    "saved_query",
+    "annotation",
+    "app_data",
 ];
 const COPY_ATTEMPTS: usize = 5;
 
@@ -168,6 +169,9 @@ pub fn restore(
     if original::same_file(&database, &current) {
         return Err(Error::BackupInsideLibrary);
     }
+    if old_library::is_old_database(&database) == Some(true) {
+        return Err(Error::MadeByTestVersion);
+    }
     let connection = check_backup(&database)?;
     let _exclusive = use_exclusively(folder)?;
     let contents = contents(&connection)?;
@@ -199,7 +203,7 @@ fn set_aside_if_possible(folder: &Path) -> Result<(), Error> {
     ) {
         return set_damaged_aside(folder).map(drop);
     }
-    match set_current_aside(folder, "antes-de-voltar") {
+    match set_current_aside(folder, "before-restore") {
         Err(Error::Database(cause)) if is_damaged(&cause) => set_damaged_aside(folder).map(drop),
         aside_path => aside_path.map(drop),
     }
@@ -216,7 +220,7 @@ fn count_missing(folder: &Path, contents: &[StoredContent]) -> CopySummary {
 }
 
 fn backups_path(folder: &Path) -> PathBuf {
-    folder.join("copias")
+    folder.join("backups")
 }
 
 pub(crate) fn backups_folder(folder: &Path) -> Result<PathBuf, Error> {
@@ -278,7 +282,7 @@ fn temporary_beside(destination: &Path) -> PathBuf {
         .file_name()
         .unwrap_or_default()
         .to_string_lossy();
-    destination.with_file_name(format!(".{name}-{}.copiando", ItemId::new()))
+    destination.with_file_name(format!(".{name}-{}.copying", ItemId::new()))
 }
 
 pub(crate) fn set_current_aside(folder: &Path, reason: &str) -> Result<PathBuf, Error> {
@@ -302,7 +306,7 @@ pub(crate) fn set_damaged_aside(folder: &Path) -> Result<Option<PathBuf>, Error>
 
 pub(crate) fn set_thumbnails_aside(folder: &Path) -> Result<PathBuf, Error> {
     let thumbnails = thumbnails_path(folder);
-    let name = format!("{DAMAGED_PREFIX}miniaturas-{}.db", now());
+    let name = format!("{DAMAGED_PREFIX}thumbnails-{}.db", now());
     let aside = backups_folder(folder)?.join(name);
     for sidecar in ["-shm", "-wal", ""] {
         let from = with_suffix(&thumbnails, sidecar);
@@ -331,7 +335,7 @@ fn with_suffix(path: &Path, sidecar: &str) -> PathBuf {
 
 pub(crate) fn swap_database(folder: &Path, new: &Connection) -> Result<(), Error> {
     let database = database_path(folder);
-    let temporary = folder.join("rookery.novo");
+    let temporary = folder.join("rookery.new");
     copy_database(new, &temporary)?;
     log_restore(&temporary, &database)?;
     if let Ok(current) = Connection::open(&database) {
@@ -351,18 +355,18 @@ fn log_restore(new: &Path, current: &Path) -> Result<(), Error> {
     let mut connection = Connection::open(new)?;
     let transaction = connection.transaction()?;
     let from_new: i64 =
-        transaction.query_row("SELECT ifnull(max(numero), 0) FROM mudanca", [], |row| {
+        transaction.query_row("SELECT ifnull(max(number), 0) FROM change", [], |row| {
             row.get(0)
         })?;
     let next = previous_notice.max(from_new) + 1;
     let when = now();
     transaction.execute(
-        "INSERT INTO mudanca (numero, item, acao, em) VALUES (?1, zeroblob(16), ?2, ?3)",
+        "INSERT INTO change (number, item, kind, at) VALUES (?1, zeroblob(16), ?2, ?3)",
         params![next, ChangeKind::RolledBack.code(), when],
     )?;
     for item in changed_items(&transaction, current).unwrap_or_default() {
         transaction.execute(
-            "INSERT INTO mudanca (item, acao, em) VALUES (?1, ?2, ?3)",
+            "INSERT INTO change (item, kind, at) VALUES (?1, ?2, ?3)",
             params![item, ChangeKind::Replaced.code(), when],
         )?;
     }
@@ -374,7 +378,7 @@ fn last_notice(database: &Path) -> Result<i64, Error> {
     let connection = Connection::open(database)?;
     let number: Option<i64> = connection
         .query_row(
-            "SELECT seq FROM sqlite_sequence WHERE name = 'mudanca'",
+            "SELECT seq FROM sqlite_sequence WHERE name = 'change'",
             [],
             |row| row.get(0),
         )
@@ -386,8 +390,8 @@ fn changed_items(new: &Connection, current: &Path) -> Result<Vec<ItemId>, Error>
     let read = |connection: &Connection| -> Result<Vec<(ItemId, Fingerprint, String)>, Error> {
         let items = connection
             .prepare(
-                "SELECT item.id, item.impressao, texto.conteudo
-                 FROM item JOIN texto ON texto.item = item.ordem ORDER BY item.id",
+                "SELECT item.id, item.fingerprint, search_text.content
+                 FROM item JOIN search_text ON search_text.item = item.sequence ORDER BY item.id",
             )?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<Result<_, _>>()?;
@@ -473,7 +477,7 @@ fn describe(path: PathBuf, connection: &Connection) -> Result<DatabaseBackup, Er
         .and_then(|data| data.modified())
         .map_err(Error::file(&path))?;
     let items = connection.query_row(
-        "SELECT count(*) FROM item WHERE lixeira_em IS NULL",
+        "SELECT count(*) FROM item WHERE trashed_at IS NULL",
         [],
         |row| row.get(0),
     )?;
@@ -485,7 +489,7 @@ fn describe(path: PathBuf, connection: &Connection) -> Result<DatabaseBackup, Er
 }
 
 fn library_id_if_any(connection: &Connection) -> Result<Option<LibraryId>, Error> {
-    if connection.table_exists(Some("main"), "biblioteca")? {
+    if connection.table_exists(Some("main"), "library")? {
         library_id(connection).map(Some)
     } else {
         Ok(None)
@@ -544,8 +548,8 @@ fn check_backup(database: &Path) -> Result<Connection, Error> {
 }
 
 fn open_backup(database: &Path) -> Result<Connection, Error> {
-    let connection = open_and_probe(&database.to_string_lossy(), OpenFlags::empty())
-        .or_else(|error| open_without_journal(database).ok_or(error)?)?;
+    let connection =
+        open_and_probe(database).or_else(|error| open_without_journal(database).ok_or(error)?)?;
     register_functions(&connection)?;
     Ok(connection)
 }
@@ -553,23 +557,20 @@ fn open_backup(database: &Path) -> Result<Connection, Error> {
 fn open_without_journal(database: &Path) -> Option<rusqlite::Result<Connection>> {
     let journal = fs::metadata(with_suffix(database, "-wal")).map_or(0, |data| data.len());
     (journal == 0).then(|| {
-        let escaped = database
-            .to_string_lossy()
-            .replace('%', "%25")
-            .replace('?', "%3f")
-            .replace('#', "%23");
-        open_and_probe(
-            &format!("file:{escaped}?immutable=1"),
-            OpenFlags::SQLITE_OPEN_URI,
-        )
+        let connection = open_ignoring_journal(database)?;
+        probe(&connection)?;
+        Ok(connection)
     })
 }
 
-fn open_and_probe(source_url: &str, others: OpenFlags) -> rusqlite::Result<Connection> {
-    let connection =
-        Connection::open_with_flags(source_url, OpenFlags::SQLITE_OPEN_READ_ONLY | others)?;
-    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
+fn open_and_probe(database: &Path) -> rusqlite::Result<Connection> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    probe(&connection)?;
     Ok(connection)
+}
+
+fn probe(connection: &Connection) -> rusqlite::Result<()> {
+    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))
 }
 
 fn backups_starting_with(backups: &Path, prefix: &str) -> Result<Vec<PathBuf>, Error> {
@@ -589,7 +590,7 @@ fn backups_starting_with(backups: &Path, prefix: &str) -> Result<Vec<PathBuf>, E
 }
 
 fn contents(connection: &Connection) -> Result<Vec<StoredContent>, Error> {
-    let mut query = connection.prepare("SELECT impressao, extensao, bytes FROM conteudo")?;
+    let mut query = connection.prepare("SELECT fingerprint, extension, bytes FROM content")?;
     let contents = query
         .query_map([], |row| {
             Ok(StoredContent {
@@ -753,7 +754,7 @@ impl SwappedData {
 }
 
 fn swap_app_data(backup: &Path, folder: &Path) -> Result<SwappedData, Error> {
-    let (new_names, apps) = (folder.join("apps.novo"), folder.join(APPS_FOLDER));
+    let (new_names, apps) = (folder.join("apps.new"), folder.join(APPS_FOLDER));
     if new_names.exists() {
         fs::remove_dir_all(&new_names).map_err(Error::file(&new_names))?;
     }
@@ -762,7 +763,7 @@ fn swap_app_data(backup: &Path, folder: &Path) -> Result<SwappedData, Error> {
     if !new_names.is_dir() {
         return Ok(swapped);
     }
-    let aside_apps = backups_folder(folder)?.join(format!("apps-antes-de-voltar-{}", now()));
+    let aside_apps = backups_folder(folder)?.join(format!("apps-before-restore-{}", now()));
     for path in [&apps, &aside_apps] {
         fs::create_dir_all(path).map_err(Error::file(path))?;
     }

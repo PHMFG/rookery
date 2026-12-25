@@ -49,7 +49,7 @@ const UNREGISTERED: ProblemKind = ProblemKind {
     code: "file_unregistered",
     one: "file is in the folder but not in the library",
     many: "files are in the folder but not in the library",
-    repair: "adds to the Recuperados folder",
+    repair: "adds to the Recovered folder",
 };
 const PARTIAL: ProblemKind = ProblemKind {
     code: "partial_copy",

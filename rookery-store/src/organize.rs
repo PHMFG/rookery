@@ -64,7 +64,7 @@ impl Library {
                 change_item(
                     record,
                     *item,
-                    "UPDATE item SET nome = ?2 WHERE id = ?1",
+                    "UPDATE item SET name = ?2 WHERE id = ?1",
                     name,
                 )
             })
@@ -76,7 +76,7 @@ impl Library {
             change_item(
                 record,
                 item,
-                "UPDATE item SET nota = ?2 WHERE id = ?1",
+                "UPDATE item SET note = ?2 WHERE id = ?1",
                 note,
             )
         })
@@ -86,7 +86,7 @@ impl Library {
         self.run_operation(OperationKind::SetRating, |record| {
             let mut swap = record
                 .transaction
-                .prepare_cached("UPDATE item SET avaliacao = ?2 WHERE id = ?1")?;
+                .prepare_cached("UPDATE item SET rating = ?2 WHERE id = ?1")?;
             for item in items {
                 require(swap.execute(params![item, rating.stars()])?)?;
                 record.log_change(*item, ChangeKind::Changed)?;
@@ -100,7 +100,7 @@ impl Library {
             change_item(
                 record,
                 item,
-                "UPDATE item SET endereco = ?2 WHERE id = ?1",
+                "UPDATE item SET source_url = ?2 WHERE id = ?1",
                 source_url,
             )
         })
@@ -113,12 +113,12 @@ impl Library {
             register_content(record, &folder, new)?;
             require_item(record, item)?;
             record.transaction.execute(
-                "INSERT OR IGNORE INTO item_versao (item, impressao, trocada_em)
-                 SELECT ordem, impressao, ?2 FROM item WHERE id = ?1",
+                "INSERT OR IGNORE INTO item_version (item, fingerprint, replaced_at)
+                 SELECT sequence, fingerprint, ?2 FROM item WHERE id = ?1",
                 params![item, record.now],
             )?;
             record.transaction.execute(
-                "UPDATE item SET impressao = ?2 WHERE id = ?1",
+                "UPDATE item SET fingerprint = ?2 WHERE id = ?1",
                 params![item, new.fingerprint],
             )?;
             record.log_change(item, ChangeKind::Replaced)
@@ -132,8 +132,8 @@ impl Library {
                 .map(|name| ensure_tag(record, name))
                 .collect::<Result<Vec<_>, _>>()?;
             let mut join_conditions = record.transaction.prepare_cached(
-                "INSERT OR IGNORE INTO item_etiqueta (item, etiqueta)
-                 SELECT ordem, ?2 FROM item WHERE id = ?1",
+                "INSERT OR IGNORE INTO item_tag (item, tag)
+                 SELECT sequence, ?2 FROM item WHERE id = ?1",
             )?;
             for item in items {
                 require_item(record, *item)?;
@@ -151,9 +151,9 @@ impl Library {
         let key = tag_key(tag);
         self.run_operation(OperationKind::RemoveTag, |record| {
             let mut detach = record.transaction.prepare_cached(
-                "DELETE FROM item_etiqueta
-                 WHERE item = (SELECT ordem FROM item WHERE id = ?1)
-                   AND etiqueta = (SELECT id FROM etiqueta WHERE chave = ?2)",
+                "DELETE FROM item_tag
+                 WHERE item = (SELECT sequence FROM item WHERE id = ?1)
+                   AND tag = (SELECT id FROM tag WHERE key = ?2)",
             )?;
             for item in items {
                 require_item(record, *item)?;
@@ -175,19 +175,19 @@ impl Library {
             let items = items_with_tag(record, &old)?;
             if old == key || !tag_exists(record, &key)? {
                 record.transaction.execute(
-                    "UPDATE etiqueta SET chave = ?2, nome = ?3 WHERE chave = ?1",
+                    "UPDATE tag SET key = ?2, name = ?3 WHERE key = ?1",
                     params![old, key, name],
                 )?;
             } else {
                 record.transaction.execute(
-                    "INSERT OR IGNORE INTO item_etiqueta (item, etiqueta)
-                     SELECT item, (SELECT id FROM etiqueta WHERE chave = ?2) FROM item_etiqueta
-                     WHERE etiqueta = (SELECT id FROM etiqueta WHERE chave = ?1)",
+                    "INSERT OR IGNORE INTO item_tag (item, tag)
+                     SELECT item, (SELECT id FROM tag WHERE key = ?2) FROM item_tag
+                     WHERE tag = (SELECT id FROM tag WHERE key = ?1)",
                     params![old, key],
                 )?;
                 record.transaction.execute(
-                    "DELETE FROM item_etiqueta
-                     WHERE etiqueta = (SELECT id FROM etiqueta WHERE chave = ?1)",
+                    "DELETE FROM item_tag
+                     WHERE tag = (SELECT id FROM tag WHERE key = ?1)",
                     [&old],
                 )?;
                 delete_unused_tags(record.transaction)?;
@@ -212,7 +212,7 @@ impl Library {
             }
             let folder = FolderId::new();
             record.transaction.execute(
-                "INSERT INTO pasta (id, mae, nome, criada_em) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO folder (id, parent, name, created_at) VALUES (?1, ?2, ?3, ?4)",
                 params![folder, parent, name, record.now],
             )?;
             record.log_organized()?;
@@ -225,7 +225,7 @@ impl Library {
         self.run_operation(OperationKind::EditFolder, |record| {
             require_folder(record, folder)?;
             record.transaction.execute(
-                "UPDATE pasta SET nome = ?2 WHERE id = ?1",
+                "UPDATE folder SET name = ?2 WHERE id = ?1",
                 params![folder, name],
             )?;
             record.log_organized()
@@ -242,7 +242,7 @@ impl Library {
                 }
             }
             record.transaction.execute(
-                "UPDATE pasta SET mae = ?2 WHERE id = ?1",
+                "UPDATE folder SET parent = ?2 WHERE id = ?1",
                 params![folder, parent],
             )?;
             record.log_organized()
@@ -253,12 +253,12 @@ impl Library {
         self.run_operation(OperationKind::DeleteFolder, |record| {
             require_folder(record, folder)?;
             record.transaction.execute(
-                "WITH RECURSIVE dentro (id) AS (
+                "WITH RECURSIVE inside (id) AS (
                      VALUES (?1)
-                     UNION SELECT pasta.id FROM pasta JOIN dentro ON pasta.mae = dentro.id
+                     UNION SELECT folder.id FROM folder JOIN inside ON folder.parent = inside.id
                  )
-                 UPDATE pasta SET lixeira_em = ?2
-                 WHERE id IN (SELECT id FROM dentro) AND lixeira_em IS NULL",
+                 UPDATE folder SET trashed_at = ?2
+                 WHERE id IN (SELECT id FROM inside) AND trashed_at IS NULL",
                 params![folder, record.now],
             )?;
             record.log_organized()
@@ -270,24 +270,24 @@ impl Library {
             let when: Option<i64> = record
                 .transaction
                 .query_row(
-                    "SELECT lixeira_em FROM pasta WHERE id = ?1 AND lixeira_em IS NOT NULL",
+                    "SELECT trashed_at FROM folder WHERE id = ?1 AND trashed_at IS NOT NULL",
                     [folder],
                     |row| row.get(0),
                 )
                 .optional()?;
             let when = when.ok_or(Error::FolderNotFound)?;
             record.transaction.execute(
-                "WITH RECURSIVE dentro (id) AS (
+                "WITH RECURSIVE inside (id) AS (
                      VALUES (?1)
-                     UNION SELECT pasta.id FROM pasta JOIN dentro ON pasta.mae = dentro.id
+                     UNION SELECT folder.id FROM folder JOIN inside ON folder.parent = inside.id
                  )
-                 UPDATE pasta SET lixeira_em = NULL
-                 WHERE id IN (SELECT id FROM dentro) AND lixeira_em = ?2",
+                 UPDATE folder SET trashed_at = NULL
+                 WHERE id IN (SELECT id FROM inside) AND trashed_at = ?2",
                 params![folder, when],
             )?;
             record.transaction.execute(
-                "UPDATE pasta SET mae = NULL
-                 WHERE id = ?1 AND mae IN (SELECT id FROM pasta WHERE lixeira_em IS NOT NULL)",
+                "UPDATE folder SET parent = NULL
+                 WHERE id = ?1 AND parent IN (SELECT id FROM folder WHERE trashed_at IS NOT NULL)",
                 [folder],
             )?;
             record.log_organized()
@@ -301,8 +301,8 @@ impl Library {
                 record,
                 items,
                 folder,
-                "INSERT OR IGNORE INTO item_pasta (item, pasta)
-                 SELECT ordem, ?2 FROM item WHERE id = ?1",
+                "INSERT OR IGNORE INTO item_folder (item, folder)
+                 SELECT sequence, ?2 FROM item WHERE id = ?1",
             )
         })
     }
@@ -313,8 +313,8 @@ impl Library {
                 record,
                 items,
                 folder,
-                "DELETE FROM item_pasta
-                 WHERE item = (SELECT ordem FROM item WHERE id = ?1) AND pasta = ?2",
+                "DELETE FROM item_folder
+                 WHERE item = (SELECT sequence FROM item WHERE id = ?1) AND folder = ?2",
             )
         })
     }
@@ -326,7 +326,7 @@ impl Library {
         self.run_operation(OperationKind::SaveQuery, |record| {
             let id = QueryId::new();
             record.transaction.execute(
-                "INSERT INTO consulta_salva (id, nome, consulta) VALUES (?1, ?2, ?3)",
+                "INSERT INTO saved_query (id, name, query) VALUES (?1, ?2, ?3)",
                 params![id, name, json],
             )?;
             record.log_organized()?;
@@ -337,7 +337,7 @@ impl Library {
     pub fn delete_query(&mut self, query: QueryId) -> Result<(), Error> {
         self.run_operation(OperationKind::DeleteQuery, |record| {
             require(record.transaction.execute(
-                "UPDATE consulta_salva SET lixeira_em = ?2 WHERE id = ?1 AND lixeira_em IS NULL",
+                "UPDATE saved_query SET trashed_at = ?2 WHERE id = ?1 AND trashed_at IS NULL",
                 params![query, record.now],
             )?)?;
             record.log_organized()
@@ -399,7 +399,7 @@ fn require_item(record: &Record<'_>, item: ItemId) -> Result<(), Error> {
 fn require_folder(record: &Record<'_>, folder: FolderId) -> Result<(), Error> {
     let exists = record
         .transaction
-        .prepare_cached("SELECT 1 FROM pasta WHERE id = ?1 AND lixeira_em IS NULL")?
+        .prepare_cached("SELECT 1 FROM folder WHERE id = ?1 AND trashed_at IS NULL")?
         .exists([folder])?;
     if exists {
         Ok(())
@@ -412,12 +412,12 @@ fn is_inside(record: &Record<'_>, folder: FolderId, from: FolderId) -> Result<bo
     let inside = record
         .transaction
         .prepare_cached(
-            "WITH RECURSIVE acima (id) AS (
+            "WITH RECURSIVE ancestors (id) AS (
                  VALUES (?1)
-                 UNION SELECT pasta.mae FROM pasta JOIN acima ON pasta.id = acima.id
-                 WHERE pasta.mae IS NOT NULL
+                 UNION SELECT folder.parent FROM folder JOIN ancestors ON folder.id = ancestors.id
+                 WHERE folder.parent IS NOT NULL
              )
-             SELECT 1 FROM acima WHERE id = ?2",
+             SELECT 1 FROM ancestors WHERE id = ?2",
         )?
         .exists(params![folder, from])?;
     Ok(inside)
@@ -427,22 +427,19 @@ fn ensure_tag(record: &Record<'_>, name: &str) -> Result<TagId, Error> {
     let name = clean_name(name)?;
     let key = tag_key(&name);
     record.transaction.execute(
-        "INSERT INTO etiqueta (id, chave, nome) VALUES (?1, ?2, ?3) ON CONFLICT (chave) DO NOTHING",
+        "INSERT INTO tag (id, key, name) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO NOTHING",
         params![TagId::new(), key, name],
     )?;
-    let tag =
-        record
-            .transaction
-            .query_row("SELECT id FROM etiqueta WHERE chave = ?1", [key], |row| {
-                row.get(0)
-            })?;
+    let tag = record
+        .transaction
+        .query_row("SELECT id FROM tag WHERE key = ?1", [key], |row| row.get(0))?;
     Ok(tag)
 }
 
 fn tag_exists(record: &Record<'_>, key: &str) -> Result<bool, Error> {
     let exists = record
         .transaction
-        .prepare_cached("SELECT 1 FROM etiqueta WHERE chave = ?1")?
+        .prepare_cached("SELECT 1 FROM tag WHERE key = ?1")?
         .exists([key])?;
     Ok(exists)
 }
@@ -450,9 +447,9 @@ fn tag_exists(record: &Record<'_>, key: &str) -> Result<bool, Error> {
 fn items_with_tag(record: &Record<'_>, key: &str) -> Result<Vec<ItemId>, Error> {
     let mut query = record.transaction.prepare_cached(
         "SELECT item.id FROM item
-         JOIN item_etiqueta ON item_etiqueta.item = item.ordem
-         JOIN etiqueta ON etiqueta.id = item_etiqueta.etiqueta
-         WHERE etiqueta.chave = ?1",
+         JOIN item_tag ON item_tag.item = item.sequence
+         JOIN tag ON tag.id = item_tag.tag
+         WHERE tag.key = ?1",
     )?;
     let items = query
         .query_map([key], |row| row.get(0))?
@@ -462,7 +459,7 @@ fn items_with_tag(record: &Record<'_>, key: &str) -> Result<Vec<ItemId>, Error> 
 
 pub(crate) fn delete_unused_tags(connection: &Connection) -> Result<(), Error> {
     connection.execute(
-        "DELETE FROM etiqueta WHERE id NOT IN (SELECT etiqueta FROM item_etiqueta)",
+        "DELETE FROM tag WHERE id NOT IN (SELECT tag FROM item_tag)",
         [],
     )?;
     Ok(())

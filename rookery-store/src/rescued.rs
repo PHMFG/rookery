@@ -10,7 +10,7 @@ use crate::connection::now;
 use crate::reader::ChangeKind;
 use crate::{Error, Fingerprint, Library};
 
-const RESCUED_FOLDER: &str = "miniaturas-sem-original";
+const RESCUED_FOLDER: &str = "thumbnails-without-original";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RescuedThumbnails {
@@ -45,7 +45,7 @@ impl Library {
 
     fn was_restored_from_backup(&self) -> Result<bool, Error> {
         Ok(self.connection.query_row(
-            "SELECT EXISTS (SELECT 1 FROM mudanca WHERE acao = ?1)",
+            "SELECT EXISTS (SELECT 1 FROM change WHERE kind = ?1)",
             [ChangeKind::RolledBack.code()],
             |row| row.get(0),
         )?)
@@ -55,8 +55,8 @@ impl Library {
         Ok(self
             .connection
             .query_row(
-                "SELECT dados FROM miniaturas.miniatura WHERE impressao = ?1
-                 AND impressao NOT IN (SELECT impressao FROM conteudo)",
+                "SELECT data FROM thumbnails.thumbnail WHERE fingerprint = ?1
+                 AND fingerprint NOT IN (SELECT fingerprint FROM content)",
                 [fingerprint],
                 |row| row.get(0),
             )

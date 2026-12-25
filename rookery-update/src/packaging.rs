@@ -94,7 +94,7 @@ pub fn describe(archive: &Path, release_notes: &str) -> Result<String, Error> {
 }
 
 fn identity_of_package(archive: &Path) -> Result<Identity, Error> {
-    let check_dir = archive.with_extension("conferencia");
+    let check_dir = archive.with_extension("check");
     remove_if_present(&check_dir)?;
     fs::create_dir(&check_dir).map_err(Error::file(&check_dir))?;
     let identity = archive::extract(archive, &check_dir).and_then(|app| {
