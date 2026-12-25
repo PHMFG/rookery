@@ -1,32 +1,32 @@
-# Dependências
+# Dependencies
 
-Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em casa. `cargo xtask docs` recusa uma dependência que não está aqui.
+Everything Rookery uses from outside, what it solves, and why it is not worth writing ourselves. `cargo xtask docs` refuses a dependency that is not here.
 
-| Pacote | O que resolve | Por que não em casa |
+| Package | What it solves | Why not write it ourselves |
 | :- | :- | :- |
-| `gpui`, `gpui_platform` | Desenha a interface na placa de vídeo, em Rust | É o motor de um editor inteiro. Está preso em uma versão exata, porque ainda muda muito |
-| `rusqlite` | O banco da biblioteca, com pesquisa por texto e desfazer | O SQLite é o banco mais testado que existe. Vai embutido, para ser igual em todos os Macs |
-| `image` | Abre e reduz JPEG, PNG, WebP e GIF | Ler arquivo de imagem com erro é fonte de falha de segurança |
-| `moxcms` | Converte para sRGB a foto que vem em outro perfil de cor, como o Display P3 do iPhone | Já vinha com a `image`, que lê o perfil do arquivo e não o aplica. São muitos tipos de perfil, e ler um arquivo estragado é fonte de falha. Só no pacote `rookery-preview` |
-| `gif` | Grava os movimentos animados da documentação, guardando só o que mudou em cada quadro | Já vinha com a `image`, que não deixa escolher isso. Só no gravador de imagens da `galeria` |
-| `blake3` | A impressão digital de cada arquivo | Criptografia não se escreve em casa |
-| `rustix` | Espaço livre no disco, gravação firme e troca atômica | Evita `unsafe` no nosso código |
-| `uuid` | Identificadores que nunca se repetem, em ordem de criação | Pequeno e padrão |
-| `unicode-normalization` | Tira o acento para a pesquisa | As tabelas do Unicode mudam todo ano |
-| `serde`, `serde_json` | Pesquisas salvas, relatos e respostas da CLI em JSON | Padrão em Rust |
-| `ureq` | Baixa a versão nova por HTTPS | HTTPS tem casos demais |
-| `rustls` | O servidor de mentira dos testes de atualização | Só nos testes |
-| `minisign-verify` | Confere a assinatura de uma versão nova | Criptografia não se escreve em casa. Não traz nada junto |
-| `minisign` | Gera a chave e assina uma versão | Só na ferramenta de publicação e nos testes |
-| `zip` | Abre o pacote da versão nova | Recusa caminhos e atalhos feitos para enganar |
-| `semver` | Diz qual versão é maior | Regra pública, com detalhes fáceis de errar |
-| `jiff` | O dia no relógio da pessoa, para o "Depois" | Fuso e horário de verão |
-| `candle-core`, `candle-nn` | Rodam o modelo da pesquisa por significado na placa de vídeo do Mac | São a base de contas para redes neurais em Rust. Só entram no programa `rookery-indexer`, nunca no app |
-| `objc2` | Solta a memória da placa de vídeo depois de cada leitura | Fala com o macOS sem `unsafe` nosso. Só no programa `rookery-indexer` |
-| `objc2-app-kit` | Lê o ajuste "Reduzir movimento" do macOS | É a única função que o sistema oferece para isso, e o pacote já vinha com a `gpui`. A chamada é segura: nada de `unsafe` nosso |
-| `objc2-quick-look-thumbnailing`, `objc2-pdf-kit` | A prévia de HEIC, vídeo e PDF, e o texto do PDF | Os decodificadores já estão no macOS e são atualizados com ele. Só no pacote `rookery-macos` |
-| `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-uniform-type-identifiers` | Os tipos que as chamadas acima pedem | Vêm junto com elas. Só no pacote `rookery-macos` |
-| `imagesize` | A medida de uma foto HEIC, AVIF ou TIFF sem abrir a imagem | São muitos formatos, e não traz nada junto |
-| `base64` | A textura escrita dentro de um arquivo glTF | Já vinha com outros pacotes |
-| `sha2` | Confere se os arquivos do modelo são os publicados | O modelo é publicado com essa soma. Criptografia não se escreve em casa |
-| `tempfile` | Pastas que somem sozinhas | Nos testes |
+| `gpui`, `gpui_platform` | Draws the interface on the GPU, in Rust | It is the engine of a whole editor. It is pinned to an exact version, because it still changes a lot |
+| `rusqlite` | The library database, with text search and undo | SQLite is the most tested database there is. It is bundled, to be the same on every Mac |
+| `image` | Opens and scales down JPEG, PNG, WebP, and GIF | Reading broken image files is a source of security flaws |
+| `moxcms` | Converts to sRGB a photo that comes in another color profile, such as the iPhone's Display P3 | It already came with `image`, which reads the profile from the file and does not apply it. There are many kinds of profile, and reading a broken file is a source of flaws. Only in the `rookery-preview` package |
+| `gif` | Writes the animated motions of the documentation, saving only what changed in each frame | It already came with `image`, which does not let you choose this. Only in the image writer of `gallery` |
+| `blake3` | The fingerprint of each file | Cryptography is not something to write yourself |
+| `rustix` | Free disk space, durable writes, and atomic swap | Avoids `unsafe` in our code |
+| `uuid` | Identifiers that never repeat, in creation order | Small and standard |
+| `unicode-normalization` | Removes accents for search | The Unicode tables change every year |
+| `serde`, `serde_json` | Saved searches, reports, and CLI responses in JSON | Standard in Rust |
+| `ureq` | Downloads the new version over HTTPS | HTTPS has too many cases |
+| `rustls` | The fake server of the update tests | Only in tests |
+| `minisign-verify` | Checks the signature of a new version | Cryptography is not something to write yourself. It brings nothing with it |
+| `minisign` | Generates the key and signs a version | Only in the publishing tool and in tests |
+| `zip` | Opens the package of the new version | Refuses paths and links made to deceive |
+| `semver` | Says which version is higher | A public rule, with details that are easy to get wrong |
+| `jiff` | The day on the person's clock, for "Later" | Time zones and daylight saving time |
+| `candle-core`, `candle-nn` | Run the model of the search by meaning on the Mac's GPU | They are the math base for neural networks in Rust. They only go into the `rookery-indexer` program, never into the app |
+| `objc2` | Releases GPU memory after each reading | Talks to macOS with no `unsafe` of ours. Only in the `rookery-indexer` program |
+| `objc2-app-kit` | Reads the macOS "Reduce motion" setting | It is the only function the system offers for this, and the package already came with `gpui`. The call is safe: no `unsafe` of ours |
+| `objc2-quick-look-thumbnailing`, `objc2-pdf-kit` | The preview of HEIC, video, and PDF, and the text of the PDF | The decoders are already in macOS and are updated with it. Only in the `rookery-macos` package |
+| `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-uniform-type-identifiers` | The types that the calls above ask for | They come along with them. Only in the `rookery-macos` package |
+| `imagesize` | The dimensions of a HEIC, AVIF, or TIFF photo without opening the image | There are many formats, and it brings nothing with it |
+| `base64` | The texture written inside a glTF file | It already came with other packages |
+| `sha2` | Checks that the model files are the published ones | The model is published with this checksum. Cryptography is not something to write yourself |
+| `tempfile` | Folders that disappear on their own | In tests |

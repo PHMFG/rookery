@@ -1,105 +1,105 @@
-Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado.
+Understands what a person types in the search field and combines words, filters, and meaning.
 
 ```no_run
 use rookery_search::parse;
 use rookery_store::Reader;
 
 # fn main() -> Result<(), rookery_store::Error> {
-let leitor = Reader::open("/Users/voce/Biblioteca")?;
-let escrito = parse("gato tipo:imagem -tag:rua cor:azul", &leitor.folders()?)?;
-let achados = leitor.find(&escrito.with_words())?;
+let reader = Reader::open("/Users/you/My Library")?;
+let parsed = parse("cat type:image -tag:street color:blue", &reader.folders()?)?;
+let found = reader.find(&parsed.with_words())?;
 # Ok(())
 # }
 ```
 
-Palavras soltas procuram no nome, nas etiquetas, na nota e nas anotações. Acento e maiúscula não fazem diferença. Aspas procuram o trecho exato, e um `-` na frente tira o que combina.
+Plain words are searched for in the name, the tags, the note, and the annotations. Accents and capitalization make no difference. Quotes search for the exact phrase, and a `-` in front removes what matches.
 
-| Filtro | Também aceita | O que faz |
+| Filter | Also accepts | What it does |
 | :- | :- | :- |
-| `tipo:imagem` | `type:` | Imagem, vídeo, áudio, fonte, 3d, documento ou outro |
-| `formato:png` | `format:`, `ext:` | A extensão do arquivo |
-| `tag:rua` | `etiqueta:` | Uma etiqueta, com ou sem acento |
-| `pasta:"Viagem/Itália"` | `folder:` | Uma pasta e as que estão dentro dela. A barra separa as pastas, ou faz parte do nome, se houver uma pasta assim |
-| `cor:azul` | `color:` | Perto de uma cor, por nome ou por código, como `#3366ff` |
-| `estrelas:4` | `avaliacao:`, `rating:`, `stars:` | Quatro estrelas ou mais |
-| `maior:2mb`, `menor:500kb` | `larger:`, `smaller:` | Tamanho do arquivo |
-| `desde:2026-12`, `até:ontem`, `dia:hoje` | `since:`, `until:`, `date:` | Quando entrou na biblioteca |
-| `sem:etiqueta`, `sem:pasta` | `without:` | O que ainda não foi organizado |
-| `em:lixeira` | `in:trash` | Procura na lixeira |
+| `type:image` | | The kind: `image`, `video`, `audio`, `font`, `3d`, `document`, or `other` |
+| `format:png` | `ext:` | The file extension |
+| `tag:street` | | A tag, with or without accents |
+| `folder:"Travel/Italy"` | | A folder and the folders inside it. The slash separates folders, or is part of the name if there is a folder named that way |
+| `color:blue` | | Close to a color, by name or by code, such as `#3366ff` |
+| `stars:4` | `rating:` | Four stars or more |
+| `larger:2mb`, `smaller:500kb` | | File size |
+| `since:2026-12`, `until:yesterday`, `date:today` | | When it was added to the library |
+| `without:tag`, `without:folder` | | What is not organized yet |
+| `in:trash` | | Searches the Trash |
 
-Um filtro com um valor que não existe entra em `ParsedSearch::notices`, com o que a pessoa escreveu e a `hint` do que escrever. Cada app decide se mostra a dica ou se recusa a busca. Algo que parece filtro e não é, como `12:30`, é procurado como texto.
+A filter with a value that does not exist goes into `ParsedSearch::notices`, with what the person typed and the `hint` of what to type. Each app decides whether to show the hint or refuse the search. Something that looks like a filter and is not one, such as `12:30`, is searched for as text.
 
-`with_words` monta a consulta inteira. `filters_only` deixa as palavras de fora, para elas irem à pesquisa por significado.
+`with_words` builds the whole query. `filters_only` leaves the words out, so they can go to the search by meaning.
 
-# Procurar também pelo significado
+# Search by meaning too
 
 ```no_run
 use rookery_search::{Unavailable, SemanticIndex, SearchMode, Search, parse, search, match_reason};
 use rookery_store::{Reader, SortOrder};
 
-fn procurar(leitor: &Reader, indice: &impl SemanticIndex) -> Result<(), Unavailable> {
-    let escrito = parse("gato tag:rua", &leitor.folders()?)?;
-    let pesquisa = Search {
+fn show_results(reader: &Reader, index: &impl SemanticIndex) -> Result<(), Unavailable> {
+    let parsed = parse("cat tag:street", &reader.folders()?)?;
+    let options = Search {
         mode: SearchMode::Everything,
         sort: SortOrder::Newest,
         limit: 200,
         ..Search::default()
     };
-    let resultado = search(leitor, indice, &escrito, &pesquisa)?;
-    if let Some(falta) = resultado.semantic_unavailable {
-        println!("{falta}");
+    let results = search(reader, index, &parsed, &options)?;
+    if let Some(reason) = results.semantic_unavailable {
+        println!("{reason}");
     }
-    for achado in &resultado.matches {
-        let ficha = leitor.details(leitor.item_id(achado.entry.sequence)?)?;
-        println!("{}: {:?}", ficha.name, match_reason(&ficha, &escrito));
+    for found in &results.matches {
+        let details = reader.details(reader.item_id(found.entry.sequence)?)?;
+        println!("{}: {:?}", details.name, match_reason(&details, &parsed));
     }
     Ok(())
 }
 ```
 
-| `SearchMode` | O que traz |
+| `SearchMode` | What it returns |
 | :- | :- |
-| `Text` | Só o que tem as palavras escritas |
-| `Meaning` | Só o que se parece com a frase, do mais parecido ao menos |
-| `Everything` | Primeiro o que tem as palavras, depois o que se parece |
+| `Text` | Only what has the words you typed |
+| `Meaning` | Only what resembles the phrase, from the most similar to the least similar |
+| `Everything` | First what has the words, then what resembles the phrase |
 
-Os filtros valem para os três. Sem o modelo instalado, a busca por palavras responde do mesmo jeito, e `semantic_unavailable` diz o que faltou.
+The filters apply to all three. Without the model installed, search by words still answers the same way, and `semantic_unavailable` says what was missing.
 
-O que fica abaixo de `similar` vai para `less_similar`, para o app esconder até a pessoa pedir. O que fica abaixo de `weak_similarity` não aparece.
+What falls below `similar` goes to `less_similar`, so the app can hide it until the person asks. What falls below `weak_similarity` does not appear.
 
-Sem dizer, os limites são 0,14 e 0,08. Em uma prova com 27 itens e 17 frases em português, entre fotos, vídeo, modelos 3D e textos, 28 das 31 respostas certas vieram no topo. O corte de 0,14 trouxe 81% das certas e 0,7% das erradas; o de 0,08, 94% e 5,6%. É uma amostra pequena: ajuste com a sua biblioteca, usando `cargo run --release -p rookery-indexer --example search -- PASTA_DO_MODELO PASTA_DE_ARQUIVOS "frase"`.
+By default, the limits are 0.14 and 0.08. In a test with 27 items and 17 phrases in Portuguese, across photos, video, 3D models, and text, 28 of the 31 right answers ranked at the top. The 0.14 cutoff returned 81% of the right ones and 0.7% of the wrong ones; the 0.08 cutoff, 94% and 5.6%. It is a small sample: tune it with your own library, using `cargo run --release -p rookery-indexer --example search -- MODEL_FOLDER FILES_FOLDER "phrase"`.
 
-`similar` acha o que se parece com um item, sem trazer o próprio. `match_reason` diz se o motivo foi o nome, uma etiqueta, a nota, uma anotação ou o conteúdo.
+`similar` finds what resembles an item, without returning the item itself. `match_reason` says whether the reason was the name, a tag, the note, an annotation, or the content.
 
-# Manter o índice em dia
+# Keep the index up to date
 
-`bring_up_to_date` manda ao índice o que falta ler. Na primeira vez, passe `None`. Depois, passe o número que ela devolveu, e só o que mudou é lido de novo.
+`bring_up_to_date` sends the index what still needs to be read. The first time, pass `None`. After that, pass the number it returned, and only what changed is read again.
 
-Cada item pode ter duas leituras, e vale a que combinar melhor com a busca:
+Each item can have two readings, and the one that matches the search better counts:
 
-| Leitura | De onde vem | Quando é refeita |
+| Reading | Where it comes from | When it is redone |
 | :- | :- | :- |
-| A aparência | A foto, um quadro do vídeo, o modelo 3D desenhado, a primeira página do PDF | Quando o arquivo muda |
-| A descrição | O nome, as etiquetas e a nota. De PDF, TXT e Markdown, também o começo do texto | Quando um deles muda, sem ler a imagem de novo |
+| The appearance | The photo, a frame of the video, the rendered 3D model, the first page of the PDF | When the file changes |
+| The description | The name, the tags, and the note. For PDF, TXT, and Markdown, also the beginning of the text | When one of them changes, without reading the image again |
 
-Uma foto só ganha descrição quando tem etiqueta ou nota, porque um nome como `IMG_0042` não diz nada. As anotações presas à imagem não entram na descrição: só a busca por palavras as encontra.
+A photo only gets a description when it has a tag or a note, because a name such as `IMG_0042` says nothing. Annotations pinned to the image are not part of the description: only search by words finds them.
 
 ```no_run
 # use rookery_search::{Unavailable, SemanticIndex, bring_up_to_date};
 # use rookery_store::Reader;
 use std::time::Duration;
 
-fn acompanhar(leitor: &Reader, indice: &impl SemanticIndex) -> Result<(), Unavailable> {
-    let mut vigia = leitor.watcher()?;
-    let mut visto = bring_up_to_date(leitor, indice, None)?;
-    while vigia.wait(Duration::from_secs(60))? {
-        visto = bring_up_to_date(leitor, indice, Some(visto))?;
+fn keep_up(reader: &Reader, index: &impl SemanticIndex) -> Result<(), Unavailable> {
+    let mut watcher = reader.watcher()?;
+    let mut seen = bring_up_to_date(reader, index, None)?;
+    while watcher.wait(Duration::from_secs(60))? {
+        seen = bring_up_to_date(reader, index, Some(seen))?;
     }
     Ok(())
 }
 ```
 
-`SemanticIndex` é o contrato com quem lê os significados: `search`, `similar`, `missing`, `store`, `forget` e `forget_description`. O `Client` do `rookery-indexer` cumpre esse contrato. Nos testes, use um índice de mentira.
+`SemanticIndex` is the contract with whatever reads meanings: `search`, `similar`, `missing`, `store`, `forget`, and `forget_description`. The `Client` of `rookery-indexer` fulfills this contract. In tests, use a fake index.
 
 ```no_run
 use rookery_indexer::Client;
@@ -107,12 +107,12 @@ use rookery_search::{Search, parse, search, bring_up_to_date};
 use rookery_store::Reader;
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-let indice = Client::new("/caminho/da/biblioteca", "/caminho/do/modelo");
-let leitor = Reader::open("/caminho/da/biblioteca")?;
-bring_up_to_date(&leitor, &indice, None)?;
-let achados = search(&leitor, &indice, &parse("gatos", &[])?, &Search::default())?;
+let index = Client::new("/path/to/library", "/path/to/model");
+let reader = Reader::open("/path/to/library")?;
+bring_up_to_date(&reader, &index, None)?;
+let found = search(&reader, &index, &parse("cats", &[])?, &Search::default())?;
 # Ok(())
 # }
 ```
 
-Depois de uma restauração, `bring_up_to_date` confere a biblioteca inteira e lê o que mudou.
+After a restore, `bring_up_to_date` checks the whole library and reads what changed.

@@ -1,28 +1,28 @@
-Cores, raios, espaços, tempos e estilos de texto da família by ph.
+Colors, radii, spacing, timing, and text styles of the by ph family.
 
-O Rookery traz só os neutros. A cor de cada app entra por uma `Brand`:
+Rookery comes with only the neutral colors. The color of each app comes in through a `Brand`:
 
 ```
 use rookery_tokens::{Brand, ColorMode, Theme};
 
-let tema = Theme::new(&Brand::NEUTRAL, ColorMode::Light);
-assert!(tema.text.strong.contrast(tema.background.panel) > 4.5);
+let theme = Theme::new(&Brand::NEUTRAL, ColorMode::Light);
+assert!(theme.text.strong.contrast(theme.background.panel) > 4.5);
 ```
 
-Os valores vêm de `docs/tokens.json`, e um teste recusa qualquer diferença.
+The values come from `docs/tokens.json`, and a test fails on any difference.
 
-Cada app monta a própria `Brand`. O destaque é dito duas vezes, `accent_light` e `accent_dark`, para nunca sumir no painel. Quem tem uma cor só repete a mesma.
+Each app builds its own `Brand`. The accent is given twice, `accent_light` and `accent_dark`, so that it never disappears on the panel. An app with a single color repeats it.
 
-`Color` nasce do código do livro de regras, com `hex`. `with_opacity` serve para véus e estados, `rgba` entrega o número que a tela pede, e `contrast` mede a leitura de um texto sobre um fundo:
+`Color` is made from a color code in the design book, with `hex`. `with_opacity` is for veils and states, `rgba` returns the number the screen expects, and `contrast` measures how readable a text is on a background:
 
 ```
 use rookery_tokens::Color;
 
-let azul = Color::hex(0x3366ff);
-assert_eq!(azul.with_opacity(50).rgba(), 0x3366_ff80);
-assert!(azul.contrast(Color::hex(0xffffff)) > 4.5);
+let blue = Color::hex(0x3366ff);
+assert_eq!(blue.with_opacity(50).rgba(), 0x3366_ff80);
+assert!(blue.contrast(Color::hex(0xffffff)) > 4.5);
 ```
 
-# Movimento
+# Motion
 
-`duration` tem as durações, `curve` tem as cinco curvas e `front` diz quantas células tem a faixa em que duas cores se misturam: 4 na peça pequena, 8 no botão e no painel, 16 na janela inteira. Uma `duration::BEAT` dura 1/30 de segundo, e a célula em movimento tem `cell::MOTION` de lado. Quem faz a conta é o `rookery-ui`.
+`duration` has the durations, `curve` has the five curves, and `front` says how many cells the band where two colors mix has: 4 on a small component, 8 on a button and a panel, 16 on the whole window. A `duration::BEAT` lasts 1/30 of a second, and a moving cell is `cell::MOTION` on a side. `rookery-ui` does the math.

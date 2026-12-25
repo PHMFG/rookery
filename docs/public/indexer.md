@@ -1,83 +1,83 @@
-Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`.
+Search by meaning: "cats" finds the photo of a cat named `IMG_0042.png`.
 
-São duas partes. O `Client` é leve e fica dentro do app. O programa `rookery-indexer` carrega o modelo, lê textos e imagens e responde. Ele abre no primeiro pedido, atende todos os apps da mesma biblioteca e fecha sozinho depois de dois minutos sem uso, devolvendo a memória.
+It has two parts. The `Client` is light and lives inside the app. The `rookery-indexer` program loads the model, reads text and images, and answers. It starts on the first request, serves every app of the same library, and quits by itself after two minutes without use, which frees the memory.
 
 ```no_run
 use rookery_indexer::{Client, Content, ItemKey, NewItem, Candidates};
 
-let cliente = Client::new("/caminho/da/biblioteca", "/caminho/do/modelo");
-let gato = ItemKey::from([1; 16]);
-cliente.index(&[NewItem {
-    item: gato,
-    content: Content::Image("/caminho/do/gato.png".into()),
+let client = Client::new("/path/to/library", "/path/to/model");
+let cat = ItemKey::from([1; 16]);
+client.index(&[NewItem {
+    item: cat,
+    content: Content::Image("/path/to/cat.png".into()),
 }])?;
 
-for achado in cliente.search("gatos", 50, Candidates::All)? {
-    println!("{} {}", achado.item, achado.similarity);
+for found in client.search("cats", 50, Candidates::All)? {
+    println!("{} {}", found.item, found.similarity);
 }
 # Ok::<(), rookery_indexer::Error>(())
 ```
 
-Todo pedido espera a resposta. Chame fora da linha que desenha a tela.
+Every request waits for the answer. Call it off the thread that draws the screen.
 
-## No app
+## In the app
 
-Use sem o padrão, para não trazer o modelo junto: `rookery-indexer = { …, default-features = false }`. O programa vai ao lado do executável do app. Se estiver em outro lugar, diga onde com `Client::with_program`.
+Use it without default features, so the model does not come along: `rookery-indexer = { …, default-features = false }`. The program goes next to the app's executable. If it is somewhere else, point to it with `Client::with_program`.
 
-| Quando | O que fazer |
+| When | What to do |
 | :- | :- |
-| O app abre | `missing` diz quais itens ainda não têm vetor. Mande esses para `index` |
-| Um item entra ou muda | `index`. A fila fica gravada e continua depois de uma queda |
-| Um item sai | `forget` |
-| Um item perde a nota e as etiquetas | `forget_description`. A imagem continua |
-| A pessoa abre a pesquisa | `warm_up`, para o modelo já estar pronto na primeira frase |
-| `Failure::ModelMissing` | Mostre só a pesquisa por texto e os filtros. A fila espera o modelo |
-| Depois de instalar o modelo | `verify_model` compara a soma dos arquivos |
+| The app opens | `missing` says which items do not have a vector yet. Send those to `index` |
+| An item is added or changes | `index`. The queue is saved to disk and continues after a crash |
+| An item is removed | `forget` |
+| An item loses its note and tags | `forget_description`. The image stays |
+| The person opens search | `warm_up`, so the model is ready by the first phrase |
+| `Failure::ModelMissing` | Show only text search and filters. The queue waits for the model |
+| After installing the model | `verify_model` compares the checksums of the files |
 
-Quem usa a biblioteca do Rookery não precisa montar isso à mão: o `Client` já é um `SemanticIndex` do `rookery-search`, e `bring_up_to_date` cuida da tabela acima.
+If you use the Rookery library, you do not need to set this up by hand: the `Client` is already a `SemanticIndex` of `rookery-search`, and `bring_up_to_date` takes care of the table above.
 
-`status` conta os prontos e os que estão na fila, e lista os danificados com o motivo. Um arquivo danificado não prende os outros. Para tentar de novo, mande-o outra vez.
+`status` counts the items that are ready and those in the queue, and lists the damaged ones with the reason. A damaged file does not hold up the others. To try again, send it once more.
 
-Um item pode ter uma imagem e um texto ao mesmo tempo. Cada um é uma leitura separada, e o item aparece uma vez, com a melhor das duas notas. Mandar de novo um conteúdo igual ao já lido não custa nada.
+An item can have an image and a text at the same time. Each one is a separate reading, and the item appears once, with the better of the two scores. Sending the same content again after it has been read costs nothing.
 
-`Candidates::Only` procura só nos itens dados, para juntar a pesquisa com pastas e filtros. A semelhança vai até 1. Perto de zero quer dizer que não há nada em comum, e um bom resultado costuma passar de 0,14.
+`Candidates::Only` searches only the items given, to combine the search with folders and filters. Similarity goes up to 1. Near zero means there is nothing in common, and a good result usually passes 0.14.
 
-## Outras funções do `Client`
+## Other `Client` functions
 
-| Para | Função |
+| To | Function |
 | :- | :- |
-| O vetor de uma frase, de um arquivo novo ou de um item já lido | `phrase_vector`, `content_vector`, `stored_vector` |
-| Os itens mais perto de um vetor | `nearest` |
-| Mudar quanto tempo o programa fica aberto sem uso | `with_idle_timeout`, dois minutos sem dizer |
-| Mudar quanto tempo um pedido pode demorar | `with_timeout`, trinta segundos sem dizer |
+| Get the vector of a phrase, of a new file, or of an item already read | `phrase_vector`, `content_vector`, `stored_vector` |
+| Get the items closest to a vector | `nearest` |
+| Change how long the program stays open without use | `with_idle_timeout`, two minutes by default |
+| Change how long a request can take | `with_timeout`, thirty seconds by default |
 
-`ItemKey` são os 16 bytes do item, com `bytes` para ler de volta.
+`ItemKey` is the 16 bytes of the item, with `bytes` to read them back.
 
-## Trocar o modelo
+## Change the model
 
-`run_program` é o programa inteiro: recebe a função que abre o modelo e devolve um `Embedder`. Ele chama o `Embedder` com `embed_phrase`, `embed_text` e `embed_image`. `Model::open` devolve o do EmbeddingGemma 2. Os testes usam um de mentira, que responde na hora. `DecodedImage::colors` entrega a imagem já reduzida, em vermelho, verde e azul.
+`run_program` is the whole program: it takes a function that opens the model and returns an `Embedder`, and it calls that `Embedder` with `embed_phrase`, `embed_text`, and `embed_image`. `Model::open` returns the one for EmbeddingGemma 2. The tests use a fake one, which answers right away. `DecodedImage::colors` hands over the image already scaled down, in red, green, and blue.
 
-## Limites
+## Limits
 
-- Lê como imagem tudo o que o `rookery-preview` abre: foto, vídeo, modelo 3D, PDF e fonte. De GIF e vídeo, um quadro só.
-- Com `Content::Document`, lê também o começo do texto de PDF, TXT e Markdown.
-- De um texto, lê as primeiras 2.048 palavras do modelo, cerca de três páginas. Divida os maiores.
-- Precisa de um Mac com Apple Silicon.
+- It reads as an image anything that `rookery-preview` opens: photos, video, 3D models, PDF, and fonts. From a GIF or a video, it reads only one frame.
+- With `Content::Document`, it also reads the beginning of the text of PDF, TXT, and Markdown files.
+- From a text, it reads the first 2,048 words as the model counts them, about three pages. Split longer texts.
+- It needs a Mac with Apple silicon.
 
-## Na pasta da biblioteca
+## In the library folder
 
-| Nome | O que tem |
+| Name | What it holds |
 | :- | :- |
-| `vetores.db` | Os vetores e a fila. Com o programa fechado, pode ser apagado: `missing` devolve tudo e dá para refazer |
-| `indexador.trava` | Garante um programa só por biblioteca |
-| `indexador.sock` | A ligação com os apps. Se o caminho for comprido demais ou o disco não aceitar, fica na pasta temporária |
+| `vetores.db` | The vectors and the queue. With the program closed, you can delete it: `missing` returns everything and it can be rebuilt |
+| `indexador.trava` | Ensures only one program per library |
+| `indexador.sock` | The connection with the apps. If the path is too long or the disk does not accept it, it goes in the temporary folder |
 
-## O modelo
+## The model
 
-EmbeddingGemma 2, do Google, em dois arquivos na mesma pasta: `model.safetensors` e `tokenizer.json`. Nada é baixado sozinho.
+EmbeddingGemma 2, by Google, in two files in the same folder: `model.safetensors` and `tokenizer.json`. Nothing is downloaded automatically.
 
-De cada vetor sai a parte que é comum a tudo, medida uma vez com frases, textos e imagens variados. Sem isso, um nome sem sentido como `arquivo_1` parecia combinar com qualquer busca, e um texto sempre passava na frente de uma foto. A média fica em `centers/centers.bin`. Para refazer com outro modelo: `cargo run --release -p rookery-indexer --example make_centers -- PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS`, que usa `Model::without_centers` e `Vector::unit`.
+The part that is common to everything is taken out of each vector. That part was measured once, with varied phrases, texts, and images. Without this, a meaningless name such as `file_1` seemed to match any search, and a text always ranked ahead of a photo. The mean is in `centers/centers.bin`. To redo it with another model: `cargo run --release -p rookery-indexer --example make_centers -- MODEL_FOLDER VARIED_IMAGES_FOLDER`, which uses `Model::without_centers` and `Vector::unit`.
 
-Cada vetor tem 768 números de um byte. Os 256 primeiros ficam na memória e escolhem 500 candidatos. Os 768 decidem a ordem.
+Each vector has 768 one-byte numbers. The first 256 stay in memory and choose 500 candidates. All 768 decide the order.
 
-Para medir no seu Mac: `cargo run --release -p rookery-indexer --example measure -- PASTA_DO_MODELO PASTA_DE_IMAGENS`, depois de `cargo build --release -p rookery-indexer`.
+To measure on your Mac: `cargo run --release -p rookery-indexer --example measure -- MODEL_FOLDER IMAGE_FOLDER`, after `cargo build --release -p rookery-indexer`.
