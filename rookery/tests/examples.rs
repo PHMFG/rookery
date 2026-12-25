@@ -27,7 +27,7 @@ fn complete_example_adds_the_photos_only_once(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (library, photos) = (folder.path().join("library"), folder.path().join("photos"));
     std::fs::create_dir(&photos).expect("the temporary folder is writable");
-    for (name, color) in [("jay", [58, 95, 138]), ("magpie", [176, 138, 60])] {
+    for (name, color) in [("jay", [58, 95, 138]), ("kiskadee", [176, 138, 60])] {
         RgbImage::from_pixel(64, 48, Rgb(color))
             .save(photos.join(format!("{name}.png")))
             .expect("the temporary folder is writable");

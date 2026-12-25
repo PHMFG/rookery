@@ -96,7 +96,7 @@ impl Harness {
 fn album_with_two_photos(cx: &mut TestAppContext, folder: &Path) -> (Harness, PathBuf) {
     let (library, photos) = (folder.join("library"), folder.join("photos"));
     std::fs::create_dir(&photos).expect("the temporary folder is writable");
-    for (name, color) in [("jay", [58, 95, 138]), ("magpie", [176, 138, 60])] {
+    for (name, color) in [("jay", [58, 95, 138]), ("kiskadee", [176, 138, 60])] {
         RgbImage::from_pixel(64, 48, Rgb(color))
             .save(photos.join(format!("{name}.png")))
             .expect("the temporary folder is writable");
@@ -171,7 +171,7 @@ fn selection_survives_when_the_list_is_read_again(cx: &mut TestAppContext) {
     harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
-    assert_eq!(harness.names("ListBoxOption"), ["magpie.png"]);
+    assert_eq!(harness.names("ListBoxOption"), ["kiskadee.png"]);
 }
 
 #[gpui::test]
