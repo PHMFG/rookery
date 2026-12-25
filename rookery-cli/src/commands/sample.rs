@@ -2,7 +2,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use rookery_cli::{
-    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, format_number,
+    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, pluralize,
 };
 use rookery_store::{Author, Effect};
 use serde_json::json;
@@ -13,21 +13,21 @@ const DEFAULT_ITEMS: usize = 1_000;
 
 pub(crate) const SAMPLE: Subcommand = Subcommand {
     name: "sample",
-    summary: "Cria uma biblioteca de mentira, para testar sem tocar na sua",
+    summary: "Creates a sample library, so you can test without touching yours",
     arguments: &[Argument {
-        name: "destino",
+        name: "destination",
         required: true,
-        summary: "Uma pasta vazia ou que ainda não existe",
+        summary: "An empty folder or one that does not exist yet",
     }],
     options: &[
         CommandOption {
             name: "items",
-            value: Some("número"),
-            summary: "Quantos itens criar. Sem dizer, 1.000",
+            value: Some("number"),
+            summary: "How many items to create. The default is 1,000",
         },
         CommandOption::DRY_RUN,
     ],
-    examples: &["rookery sample /tmp/teste --items 5000"],
+    examples: &["rookery sample /tmp/test --items 5000"],
     run: run_sample,
 };
 
@@ -41,12 +41,12 @@ fn run_sample(invocation: &Invocation) -> Result<Reply, Failure> {
             &destination,
             Author::maintenance(AUTHOR),
             items,
-            &invocation.progress("Desenhando"),
+            &invocation.progress("Drawing"),
         )?;
     }
     let verb = match effect {
-        Effect::Apply => "Criei",
-        Effect::DryRun => "Criaria",
+        Effect::Apply => "Created",
+        Effect::DryRun => "Would create",
     };
     Ok(Reply::ok(
         json!({
@@ -55,8 +55,8 @@ fn run_sample(invocation: &Invocation) -> Result<Reply, Failure> {
             "items": items,
         }),
         format!(
-            "{verb} uma biblioteca de teste com {} itens em {}",
-            format_number(items),
+            "{verb} a test library with {} in {}",
+            pluralize(items, "item", "items"),
             destination.display()
         ),
     ))
@@ -71,10 +71,10 @@ fn require_free_place(destination: &Path) -> Result<(), Failure> {
         Err(Failure::new(
             Code::Conflict,
             format!(
-                "{} já tem alguma coisa, ou fica dentro de uma biblioteca",
+                "{} is not empty, or is inside a library",
                 destination.display()
             ),
-            "escolha uma pasta vazia ou que ainda não existe",
+            "choose a folder that is empty or does not exist yet",
         ))
     } else {
         Ok(())

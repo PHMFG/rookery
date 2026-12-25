@@ -96,7 +96,7 @@ impl Render for Demo {
         let scene = self.scene;
         let drawing = (scene.draw)(self, window, cx);
         let footer = match scene.trigger {
-            Trigger::Button(_) => Button::new("repetir", "Repetir")
+            Trigger::Button(_) => Button::new("replay", "Replay")
                 .on_click(cx.listener(|demo, _, window, cx| {
                     demo.repeat(window, cx);
                 }))
@@ -162,7 +162,7 @@ impl Motions {
 impl Render for Motions {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .id("movimentos")
+            .id("motions")
             .size_full()
             .overflow_y_scroll()
             .p(px(space::S24))

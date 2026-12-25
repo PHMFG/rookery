@@ -23,17 +23,17 @@ struct ScrollRun {
 
 const SCROLL_RUNS: [ScrollRun; 3] = [
     ScrollRun {
-        name: "devagar",
+        name: "slow",
         points_per_second: 1_500.0,
         duration: Duration::from_secs(4),
     },
     ScrollRun {
-        name: "rápido",
+        name: "fast",
         points_per_second: 12_000.0,
         duration: Duration::from_secs(4),
     },
     ScrollRun {
-        name: "arrastando a barra",
+        name: "dragging the scroll bar",
         points_per_second: 400_000.0,
         duration: Duration::from_secs(4),
     },
@@ -48,7 +48,7 @@ struct Rehearsal {
 
 const REHEARSALS: [Rehearsal; 3] = [
     Rehearsal {
-        name: "movimento: anoitecer na janela inteira",
+        name: "motion: Nightfall across the whole window",
         times: 4,
         each: Duration::from_millis(1_300),
         act: |_, _, cx| {
@@ -60,13 +60,13 @@ const REHEARSALS: [Rehearsal; 3] = [
         },
     },
     Rehearsal {
-        name: "movimento: chegada das fotos",
+        name: "motion: Arrival of the photos",
         times: 3,
         each: Duration::from_millis(1_800),
         act: Gallery::search,
     },
     Rehearsal {
-        name: "movimento: formação, do mosaico para a lista e de volta",
+        name: "motion: Formation, from mosaic to list and back",
         times: 4,
         each: Duration::from_millis(1_000),
         act: Gallery::toggle_view,
@@ -102,7 +102,7 @@ pub(crate) fn init(
         for rehearsal in &REHEARSALS {
             rehearse(rehearsal, &gallery, &mosaic, cx).await;
         }
-        report_memory("depois dos movimentos", &mosaic, cx).await;
+        report_memory("after the motions", &mosaic, cx).await;
         let _app_closed = cx.update(|_, cx| cx.quit());
     })
     .detach();
@@ -117,11 +117,11 @@ async fn measure(
     wait_for_images(mosaic, cx).await;
     let complete = opened_at.elapsed();
     if let Some(first) = *first.borrow() {
-        println!("janela na tela        {:>7.0} ms", milliseconds(first));
+        println!("window on screen      {:>7.0} ms", milliseconds(first));
     }
-    println!("miniaturas na tela    {:>7.0} ms", milliseconds(complete));
+    println!("thumbnails on screen  {:>7.0} ms", milliseconds(complete));
     cx.background_executor().timer(REST).await;
-    report_memory("parado", mosaic, cx).await;
+    report_memory("idle", mosaic, cx).await;
     for scroll_run in &SCROLL_RUNS {
         scroll(scroll_run, mosaic, cx).await;
         report_memory(scroll_run.name, mosaic, cx).await;
@@ -131,7 +131,7 @@ async fn measure(
     });
     wait_for_images(mosaic, cx).await;
     cx.background_executor().timer(REST).await;
-    report_memory("de volta ao começo", mosaic, cx).await;
+    report_memory("back at the top", mosaic, cx).await;
 }
 
 async fn wait_for_images(mosaic: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
@@ -143,7 +143,7 @@ async fn wait_for_images(mosaic: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
         }
         cx.background_executor().timer(WAIT_STEP).await;
     }
-    println!("as miniaturas não chegaram em {WAIT_LIMIT:?}");
+    println!("the thumbnails did not arrive in {WAIT_LIMIT:?}");
 }
 
 async fn scroll(scroll_run: &ScrollRun, mosaic: &Entity<Mosaic>, cx: &mut AsyncWindowContext) {
@@ -242,23 +242,23 @@ fn report(name: &str, frames: &mut Frames) {
     let intervals = &mut frames.intervals;
     intervals.sort_by(f64::total_cmp);
     let Some(largest) = intervals.last() else {
-        return println!("{name}: nenhum quadro foi desenhado");
+        return println!("{name}: no frame was drawn");
     };
     let percentile = |part: f64| intervals[(intervals.len() as f64 * part) as usize];
     println!(
-        "{name}: {} quadros, meio {:.1} ms, 95% até {:.1} ms, 99% até {:.1} ms, pior {largest:.1} ms",
+        "{name}: {} frames, median {:.1} ms, 95% within {:.1} ms, 99% within {:.1} ms, worst {largest:.1} ms",
         intervals.len(),
         percentile(0.5),
         percentile(0.95),
         percentile(0.99),
     );
     println!(
-        "{name}: {:.1}% das imagens já estavam prontas ao aparecer",
+        "{name}: {:.1}% of the images were ready when they appeared",
         100.0 * frames.ready as f64 / frames.visible.max(1) as f64
     );
     if frames.unfocused > 0 {
         println!(
-            "{name}: {} quadros com a janela fora de foco, onde o limite é 30 por segundo",
+            "{name}: {} frames with the window out of focus, where the limit is 30 per second",
             frames.unfocused
         );
     }
@@ -270,10 +270,10 @@ async fn report_memory(name: &str, mosaic: &Entity<Mosaic>, cx: &mut AsyncWindow
         .update(|_, cx| mosaic.read(cx).count().in_memory)
         .unwrap_or_default();
     let Some(memory) = memory else {
-        return println!("{name}: o comando footprint não respondeu");
+        return println!("{name}: the footprint command did not answer");
     };
     println!(
-        "{name}: {:.1} MB, pico {:.1} MB, {images} miniaturas abertas",
+        "{name}: {:.1} MB, peak {:.1} MB, {images} thumbnails open",
         memory.now, memory.peak
     );
     for (part, size) in memory.parts {

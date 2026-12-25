@@ -17,8 +17,8 @@ impl Program {
             .map(|(number, meaning)| (number.as_str(), meaning.clone()))
             .collect();
         format!(
-            "{} {}\n{}\n\nUso: {} <comando> [opções]\n\nComandos\n{}\n\nOpções de todos\n{}\n\n\
-             Código de saída\n{}\n\nExemplo\n  {}\n\nVeja um comando com `{} <comando> --help`.",
+            "{} {}\n{}\n\nUsage: {} <command> [options]\n\nCommands\n{}\n\nOptions for all commands\n{}\n\n\
+             Exit codes\n{}\n\nExample\n  {}\n\nSee a command with `{} <command> --help`.",
             self.name,
             self.version,
             self.summary,
@@ -45,7 +45,7 @@ impl Program {
         let own_options = if subcommand.options.is_empty() {
             String::new()
         } else {
-            format!("\n\nOpções\n{}", options(subcommand.options))
+            format!("\n\nOptions\n{}", options(subcommand.options))
         };
         let argument_help: Vec<_> = subcommand
             .arguments
@@ -55,10 +55,10 @@ impl Program {
         let argument_help = if argument_help.is_empty() {
             String::new()
         } else {
-            format!("\n\nO que informar\n{}", table(&argument_help))
+            format!("\n\nArguments\n{}", table(&argument_help))
         };
         format!(
-            "{}\n\nUso: {} {}{arguments} [opções]{argument_help}{own_options}\n\nOpções de todos\n{}\n\nExemplos\n  {}",
+            "{}\n\nUsage: {} {}{arguments} [options]{argument_help}{own_options}\n\nOptions for all commands\n{}\n\nExamples\n  {}",
             subcommand.summary,
             self.name,
             subcommand.name,

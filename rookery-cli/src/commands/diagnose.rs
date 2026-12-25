@@ -16,7 +16,7 @@ const FUNCTIONS_SHOWN: usize = 12;
 
 pub(crate) const DIAGNOSE: Subcommand = Subcommand {
     name: "diagnose",
-    summary: "Escreve um texto para colar em uma issue, sem nome de arquivo, etiqueta nem conteúdo seu",
+    summary: "Writes a text to paste into an issue, with no file names, tags, or content of yours",
     arguments: &[],
     options: &[],
     examples: &["rookery diagnose", "rookery diagnose | pbcopy"],
@@ -35,9 +35,9 @@ fn run_diagnose(invocation: &Invocation) -> Result<Reply, Failure> {
         Ok(report) => {
             let groups = group(&report.problems);
             let text = if report.is_ok() {
-                "tudo bem".to_owned()
+                "all good".to_owned()
             } else {
-                format!("problemas\n{}", format_groups(&groups))
+                format!("problems\n{}", format_groups(&groups))
             };
             (to_json(&groups), text)
         }
@@ -45,17 +45,17 @@ fn run_diagnose(invocation: &Invocation) -> Result<Reply, Failure> {
             let failure = error_code(error);
             (
                 json!([{ "code": failure, "count": 1 }]),
-                format!("falhou ({failure})"),
+                format!("failed ({failure})"),
             )
         }
     };
     let library = match &summary {
         Ok(summary) => table(&rows(summary, is_open)),
-        Err(error) => format!("  não abriu ({})", error_code(error)),
+        Err(error) => format!("  did not open ({})", error_code(error)),
     };
     let text = format!(
-        "rookery {VERSION}, macOS {macos}, {ARCH}\n\nBiblioteca\n{library}\n\n\
-         Conferência rápida: {check_text}\n\n{}",
+        "rookery {VERSION}, macOS {macos}, {ARCH}\n\nLibrary\n{library}\n\n\
+         Quick check: {check_text}\n\n{}",
         format_crashes(crashes)
     );
     Ok(Reply::ok(
@@ -90,56 +90,59 @@ fn rows(summary: &Summary, is_open: bool) -> Vec<(&'static str, String)> {
     let kinds: Vec<String> = summary
         .by_kind
         .iter()
-        .map(|(kind, count)| format!("{} {}", format_number(*count), kind_label(*kind)))
+        .map(|(kind, count)| {
+            let (one, many) = kind_labels(*kind);
+            pluralize(*count, one, many)
+        })
         .collect();
     vec![
         (
-            "Formato",
+            "Format",
             format!(
-                "{} (mínimo {})",
+                "{} (minimum {})",
                 summary.format.current, summary.format.minimum
             ),
         ),
-        ("Itens", format_number(summary.items)),
-        ("Tipos", kinds.join(", ")),
-        ("Lixeira", format_number(summary.trashed)),
+        ("Items", format_number(summary.items)),
+        ("Kinds", kinds.join(", ")),
+        ("Trash", format_number(summary.trashed)),
         (
-            "Organização",
+            "Organization",
             format!(
-                "{} e {}",
-                pluralize(summary.folders, "pasta", "pastas"),
-                pluralize(summary.tags, "etiqueta", "etiquetas")
+                "{} and {}",
+                pluralize(summary.folders, "folder", "folders"),
+                pluralize(summary.tags, "tag", "tags")
             ),
         ),
         (
-            "Arquivos",
+            "Files",
             format!(
                 "{}, {}",
                 format_number(summary.originals),
                 format_bytes(summary.bytes)
             ),
         ),
-        ("Banco", format_bytes(summary.database_bytes)),
-        ("Miniaturas", format_bytes(summary.thumbnail_bytes)),
-        ("Aberta", if is_open { "sim" } else { "não" }.to_owned()),
+        ("Database", format_bytes(summary.database_bytes)),
+        ("Thumbnails", format_bytes(summary.thumbnail_bytes)),
+        ("Open", if is_open { "yes" } else { "no" }.to_owned()),
     ]
 }
 
-const fn kind_label(kind: FileKind) -> &'static str {
+const fn kind_labels(kind: FileKind) -> (&'static str, &'static str) {
     match kind {
-        FileKind::Image => "imagens",
-        FileKind::Video => "vídeos",
-        FileKind::Audio => "áudios",
-        FileKind::Font => "fontes",
-        FileKind::Model3d => "modelos 3D",
-        FileKind::Document => "documentos",
-        FileKind::Other => "outros",
+        FileKind::Image => ("image", "images"),
+        FileKind::Video => ("video", "videos"),
+        FileKind::Audio => ("audio file", "audio files"),
+        FileKind::Font => ("font", "fonts"),
+        FileKind::Model3d => ("3D model", "3D models"),
+        FileKind::Document => ("document", "documents"),
+        FileKind::Other => ("other file", "other files"),
     }
 }
 
 fn format_crashes(crashes: &[CrashReport]) -> String {
     if crashes.is_empty() {
-        return "Nenhuma queda guardada.".to_owned();
+        return "No crashes saved.".to_owned();
     }
     let formatted: Vec<String> = crashes
         .iter()
@@ -151,7 +154,7 @@ fn format_crashes(crashes: &[CrashReport]) -> String {
                 .map(String::as_str)
                 .collect();
             format!(
-                "{} {} em {}, {}:{}\n    {}",
+                "{} {} on {}, {}:{}\n    {}",
                 crash.app,
                 crash.version,
                 format_day(crash.at).unwrap_or_default(),
@@ -161,7 +164,7 @@ fn format_crashes(crashes: &[CrashReport]) -> String {
             )
         })
         .collect();
-    format!("Últimas quedas\n  {}", formatted.join("\n  "))
+    format!("Latest crashes\n  {}", formatted.join("\n  "))
 }
 
 fn crash_to_json(crash: &CrashReport) -> Value {
@@ -202,5 +205,5 @@ fn macos_version() -> String {
             let (_, after) = after.split_once("<string>")?;
             Some(after.split_once("</string>")?.0.to_owned())
         })
-        .unwrap_or_else(|| "desconhecido".to_owned())
+        .unwrap_or_else(|| "unknown".to_owned())
 }

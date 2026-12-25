@@ -3,7 +3,7 @@ pub fn format_number(number: impl TryInto<u64>) -> String {
     let mut formatted = String::new();
     for (position, digit) in digits.chars().enumerate() {
         if position > 0 && (digits.len() - position).is_multiple_of(3) {
-            formatted.push('.');
+            formatted.push(',');
         }
         formatted.push(digit);
     }
@@ -21,7 +21,7 @@ pub fn format_bytes(bytes: u64) -> String {
         value /= 1000.0;
         unit += 1;
     }
-    format!("{value:.1} {}", UNITS[unit]).replace('.', ",")
+    format!("{value:.1} {}", UNITS[unit])
 }
 
 pub fn pluralize(count: usize, one: &str, many: &str) -> String {
@@ -49,21 +49,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_are_written_the_portuguese_way() {
+    fn numbers_use_a_comma_for_thousands_and_a_point_for_decimals() {
         assert_eq!(format_number(7_usize), "7");
-        assert_eq!(format_number(1_000_usize), "1.000");
-        assert_eq!(format_number(1_234_567_u64), "1.234.567");
+        assert_eq!(format_number(1_000_usize), "1,000");
+        assert_eq!(format_number(1_234_567_u64), "1,234,567");
         assert_eq!(format_bytes(999), "999 bytes");
-        assert_eq!(format_bytes(1_500), "1,5 KB");
-        assert_eq!(format_bytes(999_960), "1,0 MB");
-        assert_eq!(format_bytes(12_340_000_000), "12,3 GB");
-        assert_eq!(pluralize(1, "item", "itens"), "1 item");
-        assert_eq!(pluralize(2_000, "item", "itens"), "2.000 itens");
+        assert_eq!(format_bytes(1_500), "1.5 KB");
+        assert_eq!(format_bytes(999_960), "1.0 MB");
+        assert_eq!(format_bytes(12_340_000_000), "12.3 GB");
+        assert_eq!(pluralize(1, "item", "items"), "1 item");
+        assert_eq!(pluralize(2_000, "item", "items"), "2,000 items");
     }
 
     #[test]
     fn table_aligns_even_with_accents() {
-        let rows = [("Mês", "1".to_owned()), ("Itens", "2".to_owned())];
-        assert_eq!(table(&rows), "  Mês    1\n  Itens  2");
+        let rows = [("Mês", "1".to_owned()), ("Items", "2".to_owned())];
+        assert_eq!(table(&rows), "  Mês    1\n  Items  2");
     }
 }

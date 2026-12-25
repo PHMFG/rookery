@@ -22,57 +22,57 @@ struct Phrases;
 impl RenderOnce for Phrases {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let phrase = "Uma foto da gralha-azul no alto da araucária, de manhã";
+        let phrase = "A photo of an azure jay high up in an araucaria, in the morning";
         div()
             .flex()
             .flex_col()
-            .child(Label::new("Título", text::TITLE_MEDIUM))
+            .child(Label::new("Title", text::TITLE_MEDIUM))
             .child(
                 Label::new(phrase, text::BODY_MEDIUM)
-                    .id("cortada")
+                    .id("end-cut")
                     .truncated(),
             )
             .child(
                 Label::new(phrase, text::BODY_MEDIUM)
-                    .id("no-meio")
+                    .id("middle-cut")
                     .color(theme.text.medium)
                     .truncated_middle(),
             )
             .child(Divider)
-            .child(Label::new("Rótulo", text::LABEL_SMALL).color(theme.text.weak))
+            .child(Label::new("Label", text::LABEL_SMALL).color(theme.text.weak))
     }
 }
 
 pub(super) fn items() -> impl IntoElement {
     group(vec![
-        row("Texto e divisor", vec![with_width(Phrases)]),
-        row("Etiqueta", tags()),
-        row("Propriedade", vec![with_width(properties())]),
-        row("Cor e paleta", colors()),
-        row("Cartão de item", cards()),
+        row("Text and divider", vec![with_width(Phrases)]),
+        row("Tag", tags()),
+        row("Property", vec![with_width(properties())]),
+        row("Color and palette", colors()),
+        row("Item card", cards()),
     ])
 }
 
 pub(super) fn waiting_and_empty() -> impl IntoElement {
     group(vec![
-        row("Progresso", progress_bars()),
-        row("Cartão em espera", placeholders()),
-        row("Barra de rolagem", vec![scroll_bar()]),
-        row("Área de soltar", vec![area()]),
+        row("Progress", progress_bars()),
+        row("Placeholder card", placeholders()),
+        row("Scroll bar", vec![scroll_bar()]),
+        row("Drop area", vec![area()]),
     ])
 }
 
 fn tags() -> Vec<AnyElement> {
     vec![
-        TagChip::new("parada", "JPG").into_any_element(),
-        TagChip::new("filtro", "azul")
+        TagChip::new("static", "JPG").into_any_element(),
+        TagChip::new("filter", "blue")
             .on_click(|_, _, _| {})
             .into_any_element(),
-        TagChip::new("ligada", "aves")
+        TagChip::new("on", "birds")
             .state(State::Active)
             .on_click(|_, _, _| {})
             .into_any_element(),
-        TagChip::new("removivel", "Pantanal")
+        TagChip::new("removable", "Pantanal")
             .on_remove(|_, _| {})
             .into_any_element(),
     ]
@@ -80,28 +80,28 @@ fn tags() -> Vec<AnyElement> {
 
 fn properties() -> impl IntoElement {
     div()
-        .child(PropertyRow::new("medidas", "Medidas", "4032 × 3024"))
-        .child(PropertyRow::new("tamanho", "Tamanho", "3,2 MB"))
+        .child(PropertyRow::new("dimensions", "Dimensions", "4032 × 3024"))
+        .child(PropertyRow::new("size", "Size", "3.2 MB"))
         .child(PropertyRow::new(
-            "origem",
-            "Origem",
-            "gralha-azul-no-alto-da-araucaria.heic",
+            "source",
+            "Source",
+            "azure-jay-high-up-in-an-araucaria.heic",
         ))
 }
 
 fn colors() -> Vec<AnyElement> {
     let palette = [0x3A5F8A, 0x9CC4E4, 0xB08A3C, 0xE8C9A8, 0x4F7A4A, 0x101010].map(Color::hex);
     vec![
-        ColorSwatch::new("azul", palette[0]).into_any_element(),
-        ColorSwatch::new("preta", palette[5]).into_any_element(),
-        with_width(Palette::new("paleta", palette)),
+        ColorSwatch::new("blue", palette[0]).into_any_element(),
+        ColorSwatch::new("black", palette[5]).into_any_element(),
+        with_width(Palette::new("palette", palette)),
     ]
 }
 
 fn placeholders() -> Vec<AnyElement> {
     vec![
-        with_width(PlaceholderCard::new("um", PHOTO_HEIGHT).describe("Procurando")),
-        with_width(PlaceholderCard::new("dois", PHOTO_HEIGHT)),
+        with_width(PlaceholderCard::new("one", PHOTO_HEIGHT).describe("Searching")),
+        with_width(PlaceholderCard::new("two", PHOTO_HEIGHT)),
     ]
 }
 
@@ -115,7 +115,7 @@ fn scroll_bar() -> AnyElement {
         .relative()
         .h(px(PHOTO_HEIGHT))
         .child(Photo::new(AZURE_JAY, PHOTO_HEIGHT))
-        .child(ScrollBar::new("barra", metrics));
+        .child(ScrollBar::new("bar", metrics));
     with_width(place)
 }
 
@@ -124,28 +124,28 @@ fn progress_bars() -> Vec<AnyElement> {
         .into_iter()
         .enumerate()
         .map(|(index, fraction)| {
-            let name = SharedString::from(format!("Exemplo {index}"));
-            ProgressBar::new(("progresso", index), name, fraction).into_any_element()
+            let name = SharedString::from(format!("Example {index}"));
+            ProgressBar::new(("progress", index), name, fraction).into_any_element()
         })
         .collect()
 }
 
 fn cards() -> Vec<AnyElement> {
     let actions = |card: ItemCard| {
-        card.action(IconButton::new("favorito", Icon::Star, "Favorito"))
-            .action(IconButton::new("mais", Icon::Options, "Mais ações"))
+        card.action(IconButton::new("favorite", Icon::Star, "Favorite"))
+            .action(IconButton::new("more", Icon::Options, "More actions"))
     };
     vec![
         with_width(actions(ItemCard::new(
-            "comum",
-            "gralha-azul",
+            "plain",
+            "azure-jay",
             "JPG",
             Photo::new(AZURE_JAY, PHOTO_HEIGHT),
         ))),
         with_width(actions(
             ItemCard::new(
-                "escolhido",
-                "tuiuiú no Pantanal",
+                "selected",
+                "jabiru in the Pantanal",
                 "MP4",
                 Photo::new(JABIRU, PHOTO_HEIGHT),
             )
@@ -160,15 +160,15 @@ fn area() -> AnyElement {
         .w_full()
         .h(px(DROP_AREA_HEIGHT))
         .child(
-            DropArea::new("area", "Soltar arquivos")
+            DropArea::new("area", "Drop files")
                 .on_drop(|_, _, _| {})
                 .child(
                     EmptyState::new(
                         Icon::Import,
-                        "Nenhum arquivo ainda",
-                        "Solte um arquivo aqui ou escolha uma pasta.",
+                        "No files yet",
+                        "Drop a file here or choose a folder.",
                     )
-                    .action(Button::new("escolher", "Escolher pasta")),
+                    .action(Button::new("choose", "Choose folder")),
                 ),
         )
         .into_any_element()

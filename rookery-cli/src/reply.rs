@@ -67,17 +67,17 @@ impl Code {
 
     pub const fn meaning(self) -> &'static str {
         match self {
-            Self::Success => "Deu certo",
-            Self::ProblemsFound => "A conferência achou problemas",
-            Self::UsageError => "Comando ou opção que não existe",
-            Self::LibraryNotFound => "Não há biblioteca nesse lugar",
-            Self::LibraryInUse => "Outro programa está usando a biblioteca",
-            Self::AppTooOld => "A biblioteca é mais nova que este programa",
-            Self::DiskFull => "Falta espaço no disco",
-            Self::File => "Um arquivo ou pasta não pôde ser usado",
-            Self::Database => "O banco da biblioteca falhou",
-            Self::NotFound => "O que foi pedido não existe",
-            Self::Conflict => "O pedido não combina com o que já está lá",
+            Self::Success => "It worked",
+            Self::ProblemsFound => "The check found problems",
+            Self::UsageError => "A command or option that does not exist",
+            Self::LibraryNotFound => "There is no library at that location",
+            Self::LibraryInUse => "Another program is using the library",
+            Self::AppTooOld => "The library is newer than this program",
+            Self::DiskFull => "Not enough space on the disk",
+            Self::File => "A file or folder could not be used",
+            Self::Database => "The library database failed",
+            Self::NotFound => "What you asked for does not exist",
+            Self::Conflict => "The request does not fit what is already there",
         }
     }
 }

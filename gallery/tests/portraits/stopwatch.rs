@@ -22,9 +22,9 @@ const VIEW_SWAPS: usize = 21;
 const SCROLL_STEP: f64 = 100.0;
 const MEGA: f64 = 1024.0 * 1024.0;
 const VIEWS: [(ViewMode, &str); 3] = [
-    (ViewMode::Mosaic, "mosaico"),
-    (ViewMode::Grid, "grade"),
-    (ViewMode::List, "lista"),
+    (ViewMode::Mosaic, "mosaic"),
+    (ViewMode::Grid, "grid"),
+    (ViewMode::List, "list"),
 ];
 
 struct Screen {
@@ -33,7 +33,7 @@ struct Screen {
 
 impl Render for Screen {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let bar = (0..12_usize).map(|button| Button::new(("botao", button), "Exportar"));
+        let bar = (0..12_usize).map(|button| Button::new(("button", button), "Export"));
         div()
             .relative()
             .size_full()
@@ -59,7 +59,7 @@ impl Probe<'_> {
                 window.simulate_next_frame(cx);
                 window.refresh();
             })
-            .expect("a janela sem tela está aberta");
+            .expect("the headless window is open");
         start.elapsed()
     }
 
@@ -69,7 +69,7 @@ impl Probe<'_> {
 
     fn scroll(&mut self, name: &str, mosaic: &Entity<Mosaic>) {
         let mosaic = mosaic.clone();
-        self.measure_while_changing(&format!("{name}: rolando"), SCROLLING_FRAMES, move |cx| {
+        self.measure_while_changing(&format!("{name}: scrolling"), SCROLLING_FRAMES, move |cx| {
             cx.update(|cx| {
                 mosaic.update(cx, |mosaic, cx| {
                     mosaic.scroll_to(mosaic.scroll_offset() + SCROLL_STEP, cx);
@@ -97,7 +97,7 @@ impl Probe<'_> {
         timings.sort_by(f64::total_cmp);
         let last = timings.len() - 1;
         println!(
-            "{name}: {} quadros, meio {:.2} ms, pior {:.2} ms",
+            "{name}: {} frames, median {:.2} ms, worst {:.2} ms",
             timings.len(),
             timings[timings.len() / 2],
             timings[last]
@@ -115,7 +115,7 @@ fn read_setting(cx: &mut HeadlessAppContext) {
         set_motion(cx, Motion::Full);
     });
     let micros = start.elapsed().as_secs_f64() * 1e6 / f64::from(times);
-    println!("ler o ajuste do sistema: {micros:.2} µs por vez");
+    println!("reading the system setting: {micros:.2} µs each time");
 }
 
 pub(crate) fn memory() -> Option<f64> {
@@ -139,9 +139,9 @@ fn scroll_with_badges(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
                 mosaic.scroll_to(0.0, cx);
             });
         })
-        .expect("a janela sem tela está aberta");
+        .expect("the headless window is open");
     probe.cx.run_until_parked();
-    probe.scroll("mosaico com selos", mosaic);
+    probe.scroll("mosaic with badges", mosaic);
 }
 
 fn scroll_in_columns(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
@@ -152,9 +152,9 @@ fn scroll_in_columns(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
         });
     });
     probe.cx.run_until_parked();
-    probe.scroll("lista com quatro colunas", mosaic);
+    probe.scroll("list with four columns", mosaic);
     println!(
-        "lista com quatro colunas: {:.1} MB",
+        "list with four columns: {:.1} MB",
         memory().unwrap_or_default()
     );
 }
@@ -170,7 +170,7 @@ fn scroll_each_view(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
             _ => ViewMode::List,
         };
         let (swapped_mosaic, mut use_this) = (mosaic.clone(), false);
-        probe.measure_while_changing(&format!("{name}: troca de vista"), VIEW_SWAPS, move |cx| {
+        probe.measure_while_changing(&format!("{name}: view switch"), VIEW_SWAPS, move |cx| {
             use_this = !use_this;
             let new = if use_this { view } else { other };
             cx.update(|cx| swapped_mosaic.update(cx, |mosaic, cx| mosaic.set_view(new, cx)));
@@ -178,7 +178,7 @@ fn scroll_each_view(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
         probe.scroll(name, mosaic);
         let count = probe.cx.update(|cx| mosaic.read(cx).count());
         println!(
-            "{name}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
+            "{name}: {:.1} MB, {} items on screen, {} thumbnails open",
             memory().unwrap_or_default(),
             count.visible,
             count.in_memory
@@ -189,7 +189,7 @@ fn scroll_each_view(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
 pub(crate) fn run_timings() {
     let mut cx = headless_context();
     cx.update(|cx| {
-        init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+        init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
         set_motion(cx, Motion::Full);
     });
     let mut kept = None;
@@ -201,22 +201,22 @@ pub(crate) fn run_timings() {
             let screen = cx.new(|_| Screen { mosaic });
             cx.new(|cx| Stage::new(screen, window, cx))
         })
-        .expect("a janela sem tela abre");
-    let mosaic = kept.expect("o mosaico foi montado");
+        .expect("the headless window opens");
+    let mosaic = kept.expect("the mosaic was built");
     cx.run_until_parked();
     let mut probe = Probe {
         cx: &mut cx,
         window: window.into(),
     };
     read_setting(probe.cx);
-    probe.measure("chegada das fotos", 40);
-    probe.measure("parada, redesenhando", 60);
+    probe.measure("arrival of the photos", 40);
+    probe.measure("idle, redrawing", 60);
     probe.cx.update(|cx| set_color_mode(cx, ColorMode::Dark));
-    probe.measure("anoitecer na janela inteira", 36);
+    probe.measure("Nightfall across the whole window", 36);
     probe.cx.update(|cx| {
         mosaic.update(cx, |mosaic, cx| mosaic.set_view(ViewMode::List, cx));
     });
-    probe.measure("formação, com o cálculo de 100 mil itens", 30);
+    probe.measure("Formation, computing 100,000 items", 30);
     scroll_each_view(&mut probe, &mosaic);
     scroll_with_badges(&mut probe, &mosaic);
     scroll_in_columns(&mut probe, &mosaic);

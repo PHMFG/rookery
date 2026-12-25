@@ -10,14 +10,14 @@ use crate::AUTHOR;
 
 pub(crate) const BACKUP: Subcommand = Subcommand {
     name: "backup",
-    summary: "Copia a biblioteca inteira para outra pasta. Funciona com os apps abertos",
+    summary: "Copies the whole library to another folder. Works with the apps open",
     arguments: &[Argument {
-        name: "destino",
+        name: "destination",
         required: true,
-        summary: "Uma pasta vazia ou que ainda não existe",
+        summary: "An empty folder or one that does not exist yet",
     }],
     options: &[CommandOption::DRY_RUN],
-    examples: &["rookery backup /Volumes/Disco/copia-de-dezembro"],
+    examples: &["rookery backup /Volumes/Disk/december-backup"],
     run: run_backup,
 };
 
@@ -26,10 +26,10 @@ fn run_backup(invocation: &Invocation) -> Result<Reply, Failure> {
     let effect = invocation.effect();
     let library =
         Library::open(invocation.library()?, Author::maintenance(AUTHOR))?.with_effect(effect);
-    let copied = library.back_up_to(&destination, &invocation.progress("Copiando"))?;
+    let copied = library.back_up_to(&destination, &invocation.progress("Copying"))?;
     let verb = match effect {
-        Effect::Apply => "Copiei",
-        Effect::DryRun => "Copiaria",
+        Effect::Apply => "Copied",
+        Effect::DryRun => "Would copy",
     };
     let warnings = format_warnings(&copied);
     let reply = Reply::ok(
@@ -42,8 +42,8 @@ fn run_backup(invocation: &Invocation) -> Result<Reply, Failure> {
             "altered": copied.altered,
         }),
         format!(
-            "{verb} o banco e {} ({}) para {}{warnings}",
-            pluralize(copied.originals, "arquivo", "arquivos"),
+            "{verb} the database and {} ({}) to {}{warnings}",
+            pluralize(copied.originals, "file", "files"),
             format_bytes(copied.bytes),
             destination.display()
         ),
@@ -59,13 +59,13 @@ pub(crate) fn format_warnings(copied: &CopySummary) -> String {
     let warnings = [
         (
             copied.missing,
-            "arquivo já não estava",
-            "arquivos já não estavam",
+            "file was already missing",
+            "files were already missing",
         ),
         (
             copied.altered,
-            "arquivo estava alterado",
-            "arquivos estavam alterados",
+            "file had been changed",
+            "files had been changed",
         ),
     ];
     warnings
@@ -73,7 +73,7 @@ pub(crate) fn format_warnings(copied: &CopySummary) -> String {
         .filter(|(count, ..)| *count > 0)
         .map(|(count, one, many)| {
             format!(
-                "\n{} no lugar de origem. Veja com `rookery check`",
+                "\n{} at the source. See with `rookery check`",
                 pluralize(count, one, many)
             )
         })

@@ -7,7 +7,7 @@ use crate::problems::{format_groups, group, to_json};
 
 pub(crate) const REPAIR: Subcommand = Subcommand {
     name: "repair",
-    summary: "Conserta o que a conferência achou, com uma cópia do banco antes. Pede os apps fechados",
+    summary: "Repairs what the check found, after backing up the database. Needs the apps closed",
     arguments: &[],
     options: &[CommandOption::DRY_RUN],
     examples: &["rookery repair --dry-run", "rookery repair"],
@@ -20,7 +20,7 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
         &invocation.library()?,
         Author::maintenance(AUTHOR),
         effect,
-        &invocation.progress("Consertando"),
+        &invocation.progress("Repairing"),
     )?;
     let repairable = group(
         report
@@ -50,11 +50,11 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
     });
     let mut parts = Vec::new();
     if repairable.is_empty() {
-        parts.push("Nada para consertar.".to_owned());
+        parts.push("Nothing to repair.".to_owned());
     } else {
         let title = match effect {
-            Effect::DryRun => "O conserto faria isto:",
-            Effect::Apply => "Consertado:",
+            Effect::DryRun => "The repair would do this:",
+            Effect::Apply => "Repaired:",
         };
         parts.push(format!("{title}\n\n{}", format_groups(&repairable)));
     }
@@ -62,28 +62,28 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
         parts.push(format_recovery(recovery, effect)?);
     }
     if let Some(backup) = &report.backup {
-        parts.push(format!("O banco de antes está em {}", backup.display()));
+        parts.push(format!("The previous database is in {}", backup.display()));
     }
     if let Some(thumbnails) = &report.set_aside_thumbnails {
         parts.push(format!(
-            "As miniaturas danificadas ficaram guardadas, porque pode faltar o original de alguma foto:\n  {}",
+            "The damaged thumbnails were kept, because the original of a photo may be missing:\n  {}",
             thumbnails.display()
         ));
     }
     if let Some(rescued) = &report.rescued_thumbnails {
         parts.push(format!(
-            "{}, porque pode ser a única imagem de uma foto:\n  {}",
+            "{}:\n  {}",
             pluralize(
                 rescued.count,
-                "miniatura sem original ficou guardada",
-                "miniaturas sem original ficaram guardadas"
+                "thumbnail without an original was kept, because it may be the only image of a photo",
+                "thumbnails without an original were kept, because each may be the only image of a photo"
             ),
             rescued.folder.display()
         ));
     }
     if !lost.is_empty() {
         parts.push(format!(
-            "Sem volta sem uma cópia:\n\n{}\n\nSe você tem uma: rookery restore <cópia>",
+            "Cannot come back without a backup:\n\n{}\n\nIf you have one: rookery restore <backup>",
             format_groups(&lost)
         ));
     }
@@ -94,7 +94,7 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
             .map(|path| path.display().to_string())
             .collect();
         parts.push(format!(
-            "Não consegui ler ou tirar, e ficou onde estava:\n\n{}\n\nVeja a permissão desses arquivos e rode de novo",
+            "Could not read or remove these, so they stayed where they were:\n\n{}\n\nCheck the permissions of these files and run the repair again",
             paths.join("\n")
         ));
     }
@@ -120,20 +120,20 @@ fn recovery_to_json(recovery: &Recovery) -> Result<Value, Failure> {
 }
 
 fn format_recovery(recovery: &Recovery, effect: Effect) -> Result<String, Failure> {
-    let nothing_returns = "pastas, etiquetas e nomes não voltam. Os arquivos que ainda estão na \
-                      biblioteca entram na pasta Recuperados";
+    let nothing_returns = "folders, tags, and names do not come back. The files still in the \
+                      library go into the Recuperados folder";
     Ok(match recovery {
         Recovery::Backup(backup) => format!(
-            "O banco {} à cópia de {}, com {}:\n  {}",
+            "The database {} to the backup from {}, with {}:\n  {}",
             match effect {
-                Effect::DryRun => "voltaria",
-                Effect::Apply => "voltou",
+                Effect::DryRun => "would go back",
+                Effect::Apply => "went back",
             },
             format_day(backup.created_at)?,
-            pluralize(backup.items, "item", "itens"),
+            pluralize(backup.items, "item", "items"),
             backup.path.display(),
         ),
-        Recovery::EmptyBackup(_) => format!("Todas as cópias estão vazias: {nothing_returns}"),
-        Recovery::NewDatabase => format!("Não há cópia que dê para abrir: {nothing_returns}"),
+        Recovery::EmptyBackup(_) => format!("All backups are empty: {nothing_returns}"),
+        Recovery::NewDatabase => format!("No backup can be opened: {nothing_returns}"),
     })
 }

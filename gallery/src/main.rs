@@ -15,8 +15,8 @@ use rookery_cli::create_sample;
 use rookery_store::{Author, Error, Library};
 use window::View;
 
-const USAGE: &str = "uso: galeria [--measure | --create-only | --components | --motions | --image] [--dark] [--items N] [--folder CAMINHO]";
-const NAME: &str = "galeria";
+const USAGE: &str = "usage: gallery [--measure | --create-only | --components | --motions | --image] [--dark] [--items N] [--folder PATH]";
+const NAME: &str = "gallery";
 const ITEMS: usize = 100_000;
 
 pub(crate) struct Invocation {
@@ -65,7 +65,7 @@ fn prepare(invocation: &Invocation) -> Result<(), Error> {
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Invocation> {
     let mut invocation = Invocation {
-        folder: std::env::temp_dir().join("rookery-gallery/biblioteca"),
+        folder: std::env::temp_dir().join("rookery-gallery/library"),
         items: ITEMS,
         measure: false,
         create_only: false,
@@ -129,8 +129,8 @@ mod tests {
     #[test]
     fn the_thirty_two_motions_of_the_book_are_in_the_gallery() {
         let book = include_str!("../../docs/DESIGN.md");
-        let (_, motions) = book.split_once("### Gesto: varrer").unwrap();
-        let (motions, _) = motions.split_once("### Regras").unwrap();
+        let (_, motions) = book.split_once("### Family: sweep").unwrap();
+        let (motions, _) = motions.split_once("### Rules").unwrap();
         let in_book: BTreeSet<&str> = motions
             .lines()
             .filter_map(|line| line.strip_prefix("**")?.split_once(".**"))
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn unknown_argument_shows_the_usage() {
-        assert!(parse(words("--medri")).is_none());
-        assert!(parse(words("--items muitos")).is_none());
+        assert!(parse(words("--mesure")).is_none());
+        assert!(parse(words("--items many")).is_none());
     }
 }

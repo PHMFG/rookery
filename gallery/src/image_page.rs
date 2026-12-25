@@ -38,7 +38,7 @@ impl ImagePage {
                     .collect()
             });
             let ratio = PICTURE_SIZE.1 as f32 / PICTURE_SIZE.0 as f32;
-            let photo = Photo::new("tuiuiu-no-ninho.png", HILL, Bounds::default(), ratio);
+            let photo = Photo::new("jabiru-on-the-nest.png", HILL, Bounds::default(), ratio);
             let (width, height) = PICTURE_SIZE;
             viewer.show(photo, move || Some(landscape(width, height).into()), cx);
             viewer
@@ -82,9 +82,9 @@ fn color_at(x: f32, y: f32) -> Color {
 
 fn marker(number: usize, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
-    let name = format!("Anotação {number}");
+    let name = format!("Annotation {number}");
     div()
-        .id(("anotacao", number))
+        .id(("annotation", number))
         .role(Role::Button)
         .aria_label(name.clone())
         .tooltip(Tooltip::new(name).on_hover())
@@ -104,14 +104,15 @@ fn marker(number: usize, cx: &App) -> impl IntoElement {
 impl Render for ImagePage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let message = if self.annotating {
-            "Clique no lugar da anotação."
+            "Click where the annotation goes."
         } else {
-            "Pinça, clique duplo, ⌘0 e ⌘9 mudam o zoom."
+            "Pinch, double-click, ⌘0, and ⌘9 change the zoom."
         };
-        let annotate = Button::new("anotar", "Anotar").on_click(cx.listener(|image, _, _, cx| {
-            image.annotating = true;
-            cx.notify();
-        }));
+        let annotate =
+            Button::new("annotate", "Annotate").on_click(cx.listener(|image, _, _, cx| {
+                image.annotating = true;
+                cx.notify();
+            }));
         div()
             .size_full()
             .flex()

@@ -43,14 +43,14 @@ impl Invocation {
             let value = match (option.value, inline_value) {
                 (None, None) => String::new(),
                 (None, Some(_)) => {
-                    return Err(usage_error(subcommand, format!("--{name} não leva valor")));
+                    return Err(usage_error(
+                        subcommand,
+                        format!("--{name} does not take a value"),
+                    ));
                 }
                 (Some(_), Some(value)) => value,
                 (Some(value_name), None) => args.next().ok_or_else(|| {
-                    usage_error(
-                        subcommand,
-                        format!("falta <{value_name}> depois de --{name}"),
-                    )
+                    usage_error(subcommand, format!("missing <{value_name}> after --{name}"))
                 })?,
             };
             invocation.options.insert(option.name, value);
@@ -66,7 +66,7 @@ impl Invocation {
         if let Some(extra) = self.arguments.get(subcommand.arguments.len()) {
             return Err(usage_error(
                 subcommand,
-                format!("não sei o que fazer com \"{extra}\""),
+                format!("unexpected argument \"{extra}\""),
             ));
         }
         let missing = subcommand
@@ -77,7 +77,7 @@ impl Invocation {
         match missing {
             Some(argument) => Err(usage_error(
                 subcommand,
-                format!("falta <{}>", argument.name),
+                format!("missing <{}>", argument.name),
             )),
             None => Ok(()),
         }
@@ -100,8 +100,8 @@ impl Invocation {
             arg.parse().map_err(|_| {
                 Failure::new(
                     Code::UsageError,
-                    format!("--{option} precisa de um número, e veio \"{arg}\""),
-                    format!("use, por exemplo, --{option} {fallback}"),
+                    format!("--{option} needs a number, not \"{arg}\""),
+                    format!("use, for example, --{option} {fallback}"),
                 )
             })
         })
@@ -123,8 +123,8 @@ impl Invocation {
             .ok_or_else(|| {
                 Failure::new(
                     Code::LibraryNotFound,
-                    "não sei onde está a biblioteca",
-                    "diga a pasta com --library <pasta>",
+                    "the location of the library is unknown",
+                    "give the folder with --library <folder>",
                 )
             })
     }
@@ -144,7 +144,7 @@ impl Invocation {
             if finished || last_shown.elapsed() >= PROGRESS_INTERVAL {
                 *last_shown = Instant::now();
                 let line_end = if finished { "\r\x1b[K" } else { "" };
-                let _ = write!(stderr(), "\r{activity} {done} de {total}{line_end}");
+                let _ = write!(stderr(), "\r{activity} {done} of {total}{line_end}");
             }
         }
     }
@@ -156,13 +156,13 @@ fn find_option(subcommand: &Subcommand, name: &str) -> Result<&'static CommandOp
         .iter()
         .chain(&GLOBAL_OPTIONS)
         .find(|option| option.name == name)
-        .ok_or_else(|| usage_error(subcommand, format!("a opção --{name} não existe")))
+        .ok_or_else(|| usage_error(subcommand, format!("the option --{name} does not exist")))
 }
 
 fn usage_error(subcommand: &Subcommand, message: String) -> Failure {
     Failure::new(
         Code::UsageError,
         message,
-        format!("veja as opções com `{} --help`", subcommand.name),
+        format!("see the options with `{} --help`", subcommand.name),
     )
 }

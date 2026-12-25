@@ -62,7 +62,7 @@ fn click(
     cx: &mut VisualTestContext,
 ) {
     let photo = cx.update(|_, cx| screen.read(cx).mosaic.read(cx).photo(photo));
-    let center = photo.expect("a foto está na tela").origin().center();
+    let center = photo.expect("the photo is on screen").origin().center();
     cx.simulate_mouse_down(center, button, modifiers);
     cx.simulate_mouse_up(center, button, modifiers);
     cx.run_until_parked();
@@ -71,7 +71,7 @@ fn click(
 #[gpui::test]
 fn menu_applies_to_the_photo_under_the_mouse_or_to_all_selected_ones(cx: &mut TestAppContext) {
     cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))
-        .expect("as fontes vêm no pacote");
+        .expect("the fonts come with the package");
     let (screen, cx) = cx.add_window_view(|_, cx| Screen::new(cx));
     cx.run_until_parked();
     let plain = Modifiers::default();

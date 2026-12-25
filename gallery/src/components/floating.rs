@@ -20,26 +20,25 @@ pub(super) struct Floating {
 
 impl Floating {
     pub fn new(notices: Entity<Notices>, cx: &mut Context<Self>) -> Self {
-        let name =
-            cx.new(|cx| TextField::new("Nome da pasta", cx).placeholder("Nome da pasta", cx));
+        let name = cx.new(|cx| TextField::new("Folder name", cx).placeholder("Folder name", cx));
         let first_focus = name.focus_handle(cx);
         Self {
-            menu: cx.new(|cx| PopupMenu::new("Ações", entries(), cx)),
-            tooltip: cx.new(|_| Tooltip::new("Buscar").shortcut("⌘F")),
+            menu: cx.new(|cx| PopupMenu::new("Actions", entries(), cx)),
+            tooltip: cx.new(|_| Tooltip::new("Search").shortcut("⌘F")),
             create: cx.new(|cx| {
                 Dialog::new(
-                    "Criar uma pasta?",
-                    "Ela aparece na barra lateral.",
-                    "Criar",
+                    "Create a folder?",
+                    "It appears in the sidebar.",
+                    "Create",
                     cx,
                 )
                 .content(name, Some(first_focus))
             }),
             delete: cx.new(|cx| {
                 Dialog::new(
-                    "Apagar 3 itens para sempre?",
-                    "Não dá para desfazer.",
-                    "Apagar",
+                    "Delete 3 items permanently?",
+                    "You cannot undo this.",
+                    "Delete",
                     cx,
                 )
                 .intent(Intent::Destructive)
@@ -59,8 +58,8 @@ impl Floating {
                 .into_any_element()
         };
         vec![
-            open("criar", "Com campo", &self.create),
-            open("apagar", "Que apaga", &self.delete),
+            open("create", "With a field", &self.create),
+            open("delete", "That deletes", &self.delete),
         ]
     }
 
@@ -75,19 +74,19 @@ impl Floating {
         };
         vec![
             show(
-                "desfazer",
-                "Com desfazer",
-                Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {}),
+                "undo",
+                "With Undo",
+                Notice::new("3 items moved to Trash.").offer("Undo", |_, _| {}),
             ),
             show(
-                "andamento",
-                "Em andamento",
-                Notice::progress("Importando 120 de 300.", 0.4),
+                "progress",
+                "In progress",
+                Notice::progress("Importing 120 of 300.", 0.4),
             ),
             show(
-                "erro",
-                "De erro",
-                Notice::error("O disco está cheio. Libere espaço e tente de novo."),
+                "error",
+                "Error",
+                Notice::error("The disk is full. Free up space and try again."),
             ),
         ]
     }
@@ -96,28 +95,25 @@ impl Floating {
 fn entries() -> Vec<MenuEntry> {
     let act = |_: &mut Window, _: &mut App| {};
     vec![
-        MenuCommand::new("Abrir")
-            .shortcut("↩")
-            .on_choose(act)
-            .into(),
-        MenuCommand::new("Favorito")
+        MenuCommand::new("Open").shortcut("↩").on_choose(act).into(),
+        MenuCommand::new("Favorite")
             .checked(State::Active)
             .on_choose(act)
             .into(),
-        MenuCommand::new("Mover para")
+        MenuCommand::new("Move to")
             .icon(Icon::Folder)
             .submenu([
-                MenuEntry::Group("Recentes".into()),
-                MenuCommand::new("Viagens").on_choose(act).into(),
+                MenuEntry::Group("Recent".into()),
+                MenuCommand::new("Trips").on_choose(act).into(),
                 MenuCommand::new("Pantanal").on_choose(act).into(),
             ])
             .into(),
-        MenuCommand::new("Exportar")
+        MenuCommand::new("Export")
             .icon(Icon::Export)
-            .disabled("O arquivo ainda está chegando")
+            .disabled("The file is still arriving")
             .into(),
         MenuEntry::Divider,
-        MenuCommand::new("Apagar")
+        MenuCommand::new("Delete")
             .icon(Icon::Trash)
             .shortcut("⌫")
             .intent(Intent::Destructive)
@@ -128,23 +124,23 @@ fn entries() -> Vec<MenuEntry> {
 
 impl Render for Floating {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let trigger = Button::new("menu", "Abrir menu").on_click(PopupMenu::toggler(&self.menu));
+        let trigger = Button::new("menu", "Open menu").on_click(PopupMenu::toggler(&self.menu));
         group(vec![
             row(
                 "Menu",
                 vec![MenuAnchor::new(trigger, &self.menu).into_any_element()],
             ),
-            row("Dica", vec![self.tooltip.clone().into_any_element()]),
+            row("Tooltip", vec![self.tooltip.clone().into_any_element()]),
             row(
-                "Superfície flutuante",
+                "Floating surface",
                 vec![
                     FloatingSurface::new()
-                        .child(Label::new("Qualquer conteúdo", text::BODY_MEDIUM))
+                        .child(Label::new("Any content", text::BODY_MEDIUM))
                         .into_any_element(),
                 ],
             ),
-            row("Diálogo", self.dialogs()),
-            row("Aviso", self.notice_buttons()),
+            row("Dialog", self.dialogs()),
+            row("Notice", self.notice_buttons()),
         ])
     }
 }

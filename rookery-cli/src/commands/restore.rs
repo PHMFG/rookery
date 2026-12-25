@@ -10,16 +10,16 @@ use super::backup::format_warnings;
 
 pub(crate) const RESTORE: Subcommand = Subcommand {
     name: "restore",
-    summary: "Volta a biblioteca a uma cópia. O banco atual é guardado antes, e nenhum arquivo é apagado",
+    summary: "Restores the library from a backup. The current database is saved first, and no file is deleted",
     arguments: &[Argument {
-        name: "cópia",
+        name: "backup",
         required: true,
-        summary: "A pasta feita pelo backup, ou um banco da pasta copias",
+        summary: "The folder made by backup, or a database from the copias folder",
     }],
     options: &[CommandOption::DRY_RUN],
     examples: &[
-        "rookery restore /Volumes/Disco/copia-de-dezembro --dry-run",
-        "rookery restore ~/Biblioteca/copias/dia-2026-12-21.db",
+        "rookery restore /Volumes/Disk/december-backup --dry-run",
+        "rookery restore ~/my-library/copias/dia-2026-12-21.db",
     ],
     run: run_restore,
 };
@@ -31,11 +31,11 @@ fn run_restore(invocation: &Invocation) -> Result<Reply, Failure> {
         &invocation.library()?,
         &backup,
         effect,
-        &invocation.progress("Restaurando"),
+        &invocation.progress("Restoring"),
     )?;
     let verb = match effect {
-        Effect::Apply => "Voltei",
-        Effect::DryRun => "Voltaria",
+        Effect::Apply => "Restored",
+        Effect::DryRun => "Would restore",
     };
     let warnings = format_warnings(&copied);
     let reply = Reply::ok(
@@ -48,9 +48,9 @@ fn run_restore(invocation: &Invocation) -> Result<Reply, Failure> {
             "altered": copied.altered,
         }),
         format!(
-            "{verb} à cópia {}, com {} ({}) que a biblioteca não tinha.{warnings}\nConfira com `rookery check`",
+            "{verb} the backup {}, with {} ({}) that the library did not have.{warnings}\nCheck with `rookery check`",
             backup.display(),
-            pluralize(copied.originals, "arquivo", "arquivos"),
+            pluralize(copied.originals, "file", "files"),
             format_bytes(copied.bytes),
         ),
     );

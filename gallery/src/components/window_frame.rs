@@ -14,7 +14,7 @@ pub(crate) struct Example {
 impl Example {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            search_box: cx.new(|cx| SearchBox::new("Buscar", cx)),
+            search_box: cx.new(|cx| SearchBox::new("Search", cx)),
             overlay: Overlay::Nothing,
             sidebar: ColumnState::Open,
             details: ColumnState::Open,
@@ -43,9 +43,9 @@ impl Render for Example {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let example = cx.entity();
         let breakpoint = Breakpoint::from_width(window.viewport_size().width);
-        let mut plate = Plate::new("galeria")
-            .action(IconButton::new("nova", Icon::Plus, "Novo").on(Host::Plate));
-        let sidebar_button = IconButton::new("barra", Icon::Sidebar, "Barra lateral").on_click(
+        let mut plate =
+            Plate::new("gallery").action(IconButton::new("new", Icon::Plus, "New").on(Host::Plate));
+        let sidebar_button = IconButton::new("sidebar", Icon::Sidebar, "Sidebar").on_click(
             cx.listener(move |example, _, _, cx| {
                 if breakpoint < Breakpoint::Medium {
                     example.show(Overlay::Sidebar, cx);
@@ -67,21 +67,21 @@ impl Render for Example {
             .justify_center()
             .child(EmptyState::new(
                 Icon::Mosaic,
-                "Aqui vai o conteúdo",
-                "A moldura muda sozinha com a largura da janela.",
+                "Content goes here",
+                "The window frame changes with the width of the window.",
             ));
         let mut window_frame = WindowFrame::new(plate, content)
             .overlay(self.overlay)
             .sidebar_column(self.sidebar)
             .inspector_column(self.details)
-            .in_sidebar(GroupTitle::new("Biblioteca").on(Host::Chrome))
+            .in_sidebar(GroupTitle::new("Library").on(Host::Chrome))
             .in_sidebar(
-                NavItem::new("tudo", Icon::Library, "Tudo")
+                NavItem::new("all", Icon::Library, "All")
                     .count("300")
                     .state(State::Active),
             )
-            .in_sidebar(NavItem::new("entrada", Icon::Inbox, "Entrada").count("8"))
-            .inspector(PropertyRow::new("formato", "Formato", "JPG"))
+            .in_sidebar(NavItem::new("inbox", Icon::Inbox, "Inbox").count("8"))
+            .inspector(PropertyRow::new("format", "Format", "JPG"))
             .on_collapse(move |_, cx| {
                 example.update(cx, |example, cx| example.show(Overlay::Nothing, cx));
             });
@@ -90,7 +90,7 @@ impl Render for Example {
         }
         window_frame = window_frame.tool(self.search_box.clone());
         window_frame.tool(
-            IconButton::new("detalhes", Icon::Info, "Detalhes").on_click(cx.listener(
+            IconButton::new("details", Icon::Info, "Details").on_click(cx.listener(
                 move |example, _, _, cx| {
                     if breakpoint < Breakpoint::Wide {
                         example.show(Overlay::Inspector, cx);

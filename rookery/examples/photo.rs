@@ -1,5 +1,5 @@
 #[path = "album.rs"]
-#[expect(dead_code, reason = "a foto não passa pela janela do album")]
+#[expect(dead_code, reason = "the photo does not go through the album window")]
 mod album;
 
 use std::error::Error;
@@ -39,7 +39,7 @@ fn capture(library: PathBuf, photos: PathBuf, output: &str) -> Result<(), Box<dy
             album::root(library, photos, window, cx)
         })?
         .into();
-    for (mode, name) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
+    for (mode, name) in [(ColorMode::Light, "light"), (ColorMode::Dark, "dark")] {
         cx.update(|cx| set_color_mode(cx, mode));
         settle(window, &mut cx)?;
         cx.capture_screenshot(window)?
@@ -51,7 +51,7 @@ fn capture(library: PathBuf, photos: PathBuf, output: &str) -> Result<(), Box<dy
 fn main() -> Result<(), Box<dyn Error>> {
     let paths: Vec<String> = std::env::args().skip(1).collect();
     let [library, photos, output] = paths.as_slice() else {
-        return Err("use: foto BIBLIOTECA FOTOS SAIDA".into());
+        return Err("usage: photo LIBRARY PHOTOS OUTPUT".into());
     };
     capture(library.into(), photos.into(), output)
 }
