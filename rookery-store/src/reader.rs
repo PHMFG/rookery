@@ -184,7 +184,7 @@ impl Reader {
     pub fn count(&self, query: &Query) -> Result<usize, Error> {
         let sql_query = query.translate();
         let sql = format!(
-            "SELECT count(*) FROM item JOIN conteudo USING (impressao) WHERE {}",
+            "SELECT count(*) FROM item JOIN content USING (fingerprint) WHERE {}",
             sql_query.where_clause
         );
         let total = self
@@ -216,7 +216,7 @@ impl Reader {
     pub fn item_ids(&self, query: &Query) -> Result<Vec<ItemId>, Error> {
         let sql_query = query.translate();
         let sql = format!(
-            "SELECT item.id FROM item JOIN conteudo USING (impressao) WHERE {} ORDER BY {}",
+            "SELECT item.id FROM item JOIN content USING (fingerprint) WHERE {} ORDER BY {}",
             sql_query.where_clause, sql_query.order_by
         );
         let mut search = self.connection.prepare_cached(&sql)?;
@@ -230,7 +230,7 @@ impl Reader {
         let mut found = None;
         self.entries(
             "item.id = ?",
-            "item.ordem",
+            "item.sequence",
             vec![Value::Blob(item.bytes().to_vec())],
             |entry| found = Some(entry),
         )?;
@@ -241,8 +241,8 @@ impl Reader {
         let mut present_items = Vec::with_capacity(items.len());
         for item in items {
             self.entries(
-                "item.id = ? AND item.lixeira_em IS NULL",
-                "item.ordem",
+                "item.id = ? AND item.trashed_at IS NULL",
+                "item.sequence",
                 vec![Value::Blob(item.bytes().to_vec())],
                 |entry| present_items.push((*item, entry)),
             )?;
@@ -254,8 +254,8 @@ impl Reader {
         let data = self
             .connection
             .prepare_cached(
-                "SELECT dados FROM miniaturas.miniatura
-                 WHERE impressao = (SELECT impressao FROM item WHERE ordem = ?1)",
+                "SELECT data FROM thumbnails.thumbnail
+                 WHERE fingerprint = (SELECT fingerprint FROM item WHERE sequence = ?1)",
             )?
             .query_row(params![sequence], |row| row.get(0))
             .optional()?;
@@ -264,7 +264,7 @@ impl Reader {
 
     pub fn item_id(&self, sequence: Sequence) -> Result<ItemId, Error> {
         self.connection
-            .prepare_cached("SELECT id FROM item WHERE ordem = ?1")?
+            .prepare_cached("SELECT id FROM item WHERE sequence = ?1")?
             .query_row([sequence], |row| row.get(0))
             .optional()?
             .ok_or(Error::ItemNotFound)
@@ -278,25 +278,25 @@ impl Reader {
         let mut details = self
             .connection
             .prepare_cached(
-                "SELECT item.id, item.ordem, nome, nota, avaliacao, endereco, tipo, extensao,
-                        situacao, bytes, largura, altura, guardado_em, origem, lixeira_em, impressao,
-                        (SELECT count(*) FROM item_versao WHERE item = item.ordem)
-                 FROM item JOIN conteudo USING (impressao) WHERE id = ?1",
+                "SELECT item.id, item.sequence, name, note, rating, source_url, kind, extension,
+                        condition, bytes, width, height, added_at, origin, trashed_at, fingerprint,
+                        (SELECT count(*) FROM item_version WHERE item = item.sequence)
+                 FROM item JOIN content USING (fingerprint) WHERE id = ?1",
             )?
             .query_row([item], |row| self.read_details(row))
             .optional()?
             .ok_or(Error::ItemNotFound)?;
         details.colors = self.colors(item)?;
         details.tags = self.list(
-            "SELECT etiqueta.nome FROM etiqueta
-             JOIN item_etiqueta ON item_etiqueta.etiqueta = etiqueta.id
-             WHERE item_etiqueta.item = ?1 ORDER BY chave",
+            "SELECT tag.name FROM tag
+             JOIN item_tag ON item_tag.tag = tag.id
+             WHERE item_tag.item = ?1 ORDER BY key",
             details.sequence,
             |row| row.get(0),
         )?;
         details.folders = self.list(
-            "SELECT pasta.id FROM pasta JOIN item_pasta ON item_pasta.pasta = pasta.id
-             WHERE item_pasta.item = ?1 AND pasta.lixeira_em IS NULL ORDER BY pasta.nome",
+            "SELECT folder.id FROM folder JOIN item_folder ON item_folder.folder = folder.id
+             WHERE item_folder.item = ?1 AND folder.trashed_at IS NULL ORDER BY folder.name",
             details.sequence,
             |row| row.get(0),
         )?;
@@ -307,7 +307,7 @@ impl Reader {
 
     pub fn usages(&self, item: ItemId) -> Result<Vec<Usage>, Error> {
         self.list(
-            "SELECT app, documento FROM uso WHERE item = ?1 ORDER BY app, documento",
+            "SELECT app, document FROM usage WHERE item = ?1 ORDER BY app, document",
             item,
             |row| {
                 Ok(Usage {
@@ -320,10 +320,10 @@ impl Reader {
 
     pub fn folders(&self) -> Result<Vec<Folder>, Error> {
         self.list(
-            "SELECT id, mae, nome,
-                    (SELECT count(*) FROM item_pasta JOIN item ON item.ordem = item_pasta.item
-                     WHERE item_pasta.pasta = pasta.id AND item.lixeira_em IS NULL)
-             FROM pasta WHERE lixeira_em IS NULL AND ?1 ORDER BY nome COLLATE alfabetica, id",
+            "SELECT id, parent, name,
+                    (SELECT count(*) FROM item_folder JOIN item ON item.sequence = item_folder.item
+                     WHERE item_folder.folder = folder.id AND item.trashed_at IS NULL)
+             FROM folder WHERE trashed_at IS NULL AND ?1 ORDER BY name COLLATE alphabetical, id",
             true,
             |row| {
                 Ok(Folder {
@@ -344,8 +344,8 @@ impl Reader {
         let folder = self
             .connection
             .prepare_cached(
-                "SELECT id FROM pasta WHERE mae IS ?1 AND nome = ?2 AND lixeira_em IS NULL
-                 ORDER BY criada_em, id LIMIT 1",
+                "SELECT id FROM folder WHERE parent IS ?1 AND name = ?2 AND trashed_at IS NULL
+                 ORDER BY created_at, id LIMIT 1",
             )?
             .query_row(params![parent, tidy(name)], |row| row.get(0))
             .optional()?;
@@ -354,12 +354,12 @@ impl Reader {
 
     pub fn tags(&self) -> Result<Vec<Tag>, Error> {
         self.list(
-            "SELECT id, nome,
-                    (SELECT count(*) FROM item_etiqueta JOIN item ON item.ordem = item_etiqueta.item
-                     WHERE item_etiqueta.etiqueta = etiqueta.id AND item.lixeira_em IS NULL)
-             FROM etiqueta
-             WHERE EXISTS (SELECT 1 FROM item_etiqueta WHERE etiqueta = etiqueta.id) AND ?1
-             ORDER BY chave",
+            "SELECT id, name,
+                    (SELECT count(*) FROM item_tag JOIN item ON item.sequence = item_tag.item
+                     WHERE item_tag.tag = tag.id AND item.trashed_at IS NULL)
+             FROM tag
+             WHERE EXISTS (SELECT 1 FROM item_tag WHERE tag = tag.id) AND ?1
+             ORDER BY key",
             true,
             |row| {
                 Ok(Tag {
@@ -373,8 +373,8 @@ impl Reader {
 
     pub fn saved_queries(&self) -> Result<Vec<SavedQuery>, Error> {
         let rows: Vec<(QueryId, String, String)> = self.list(
-            "SELECT id, nome, consulta FROM consulta_salva
-             WHERE lixeira_em IS NULL AND ?1 ORDER BY nome COLLATE alfabetica, id",
+            "SELECT id, name, query FROM saved_query
+             WHERE trashed_at IS NULL AND ?1 ORDER BY name COLLATE alphabetical, id",
             true,
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
@@ -390,7 +390,7 @@ impl Reader {
     pub fn data(&self, app: &str, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let value = self
             .connection
-            .prepare_cached("SELECT valor FROM dado WHERE app = ?1 AND chave = ?2")?
+            .prepare_cached("SELECT value FROM app_data WHERE app = ?1 AND key = ?2")?
             .query_row([app, key], |row| row.get(0))
             .optional()?;
         Ok(value)
@@ -398,10 +398,10 @@ impl Reader {
 
     pub fn history(&self, limit: usize) -> Result<Vec<Operation>, Error> {
         let mut search = self.connection.prepare_cached(
-            "SELECT numero, app, porta, gesto, em, desfeita,
-                    (SELECT count(DISTINCT item) FROM mudanca
-                     WHERE operacao = operacao.numero AND acao <> 5)
-             FROM operacao ORDER BY numero DESC",
+            "SELECT number, app, channel, kind, at, undone,
+                    (SELECT count(DISTINCT item) FROM change
+                     WHERE operation = operation.number AND kind <> 5)
+             FROM operation ORDER BY number DESC",
         )?;
         let known = search.query_map([], |row| {
             let Some(kind) = OperationKind::from_code(row.get(3)?) else {
@@ -426,7 +426,7 @@ impl Reader {
 
     pub fn changes_since(&self, number: u64) -> Result<Vec<Change>, Error> {
         let rows: Vec<(u64, ItemId, u8)> = self.list(
-            "SELECT numero, item, acao FROM mudanca WHERE numero > ?1 ORDER BY numero",
+            "SELECT number, item, kind FROM change WHERE number > ?1 ORDER BY number",
             number,
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
@@ -446,7 +446,7 @@ impl Reader {
     pub fn last_change(&self) -> Result<u64, Error> {
         let number =
             self.connection
-                .query_row("SELECT ifnull(max(numero), 0) FROM mudanca", [], |row| {
+                .query_row("SELECT ifnull(max(number), 0) FROM change", [], |row| {
                     row.get(0)
                 })?;
         Ok(number)
@@ -460,8 +460,8 @@ impl Reader {
         mut receive: impl FnMut(ItemEntry),
     ) -> Result<(), Error> {
         let sql = format!(
-            "SELECT item.ordem, largura, altura, conteudo.cor, tipo, situacao
-             FROM item JOIN conteudo USING (impressao) WHERE {where_clause} ORDER BY {order_by}"
+            "SELECT item.sequence, width, height, content.color, kind, condition
+             FROM item JOIN content USING (fingerprint) WHERE {where_clause} ORDER BY {order_by}"
         );
         let mut search = self.connection.prepare_cached(&sql)?;
         let mut rows = search.query(params_from_iter(values))?;
@@ -473,8 +473,8 @@ impl Reader {
 
     fn colors(&self, item: ItemId) -> Result<Vec<Tone>, Error> {
         self.list(
-            "SELECT cor, parte FROM cor
-             WHERE impressao = (SELECT impressao FROM item WHERE id = ?1) ORDER BY posicao",
+            "SELECT color, share FROM color
+             WHERE fingerprint = (SELECT fingerprint FROM item WHERE id = ?1) ORDER BY position",
             item,
             |row| {
                 Ok(Tone {
@@ -537,7 +537,7 @@ pub(crate) fn entry_from_row(row: &Row<'_>) -> rusqlite::Result<ItemEntry> {
 }
 
 pub(crate) fn library_id(connection: &Connection) -> Result<LibraryId, Error> {
-    let id = connection.query_row("SELECT id FROM biblioteca", [], |row| row.get(0))?;
+    let id = connection.query_row("SELECT id FROM library", [], |row| row.get(0))?;
     Ok(id)
 }
 
@@ -548,7 +548,7 @@ pub(crate) fn original_path_of(
 ) -> Result<PathBuf, Error> {
     connection
         .prepare_cached(
-            "SELECT impressao, extensao FROM item JOIN conteudo USING (impressao) WHERE id = ?1",
+            "SELECT fingerprint, extension FROM item JOIN content USING (fingerprint) WHERE id = ?1",
         )?
         .query_row([item], |row| {
             let extension: String = row.get(1)?;

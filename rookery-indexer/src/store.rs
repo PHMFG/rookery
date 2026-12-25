@@ -47,7 +47,7 @@ impl VectorStore for SqliteVectors {
     fn read_all(&self, receive: &mut dyn FnMut(Slot, Vector)) -> Result<(), Failure> {
         let mut statement = self
             .connection
-            .prepare("SELECT item, parte, numeros FROM vetor WHERE receita = ?1")?;
+            .prepare("SELECT item, part, numbers FROM vector WHERE recipe = ?1")?;
         let mut rows = statement.query([RECIPE])?;
         while let Some(row) = rows.next()? {
             let slot = Slot {
@@ -63,7 +63,7 @@ impl VectorStore for SqliteVectors {
         let bytes = self
             .connection
             .prepare_cached(
-                "SELECT numeros FROM vetor WHERE item = ?1 AND parte = ?2 AND receita = ?3",
+                "SELECT numbers FROM vector WHERE item = ?1 AND part = ?2 AND recipe = ?3",
             )?
             .query_row(
                 params![slot.item.bytes(), slot.part.code(), RECIPE],
@@ -77,7 +77,7 @@ impl VectorStore for SqliteVectors {
         Ok(self
             .connection
             .prepare_cached(
-                "SELECT resumo FROM vetor WHERE item = ?1 AND parte = ?2 AND receita = ?3",
+                "SELECT digest FROM vector WHERE item = ?1 AND part = ?2 AND recipe = ?3",
             )?
             .query_row(
                 params![slot.item.bytes(), slot.part.code(), RECIPE],
@@ -94,7 +94,7 @@ impl VectorStore for SqliteVectors {
     ) -> Result<(), Failure> {
         self.connection
             .prepare_cached(
-                "INSERT OR REPLACE INTO vetor (item, parte, receita, resumo, numeros)
+                "INSERT OR REPLACE INTO vector (item, part, recipe, digest, numbers)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
             )?
             .execute(params![
@@ -113,7 +113,7 @@ impl VectorStore for SqliteVectors {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         for slot in slots {
             transaction
-                .prepare_cached("DELETE FROM vetor WHERE item = ?1 AND parte = ?2")?
+                .prepare_cached("DELETE FROM vector WHERE item = ?1 AND part = ?2")?
                 .execute(params![slot.item.bytes(), slot.part.code()])?;
         }
         transaction.commit()?;
@@ -122,7 +122,7 @@ impl VectorStore for SqliteVectors {
 }
 
 pub(crate) fn connect(library: &Path) -> Result<Connection, Failure> {
-    let mut connection = Connection::open(library.join("vetores.db"))?;
+    let mut connection = Connection::open(library.join("vectors.db"))?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
     connection.execute_batch(
         "PRAGMA journal_mode = WAL;
@@ -139,30 +139,30 @@ fn prepare_tables(connection: &mut Connection) -> Result<(), Failure> {
     let version: u32 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version != SCHEMA_VERSION {
         transaction.execute_batch(&format!(
-            "DROP TABLE IF EXISTS vetor;
-             DROP TABLE IF EXISTS pendente;
-             DROP TABLE IF EXISTS danificado;
-             CREATE TABLE vetor (
+            "DROP TABLE IF EXISTS vector;
+             DROP TABLE IF EXISTS pending;
+             DROP TABLE IF EXISTS damaged;
+             CREATE TABLE vector (
                  item BLOB NOT NULL,
-                 parte INTEGER NOT NULL,
-                 receita INTEGER NOT NULL,
-                 resumo BLOB NOT NULL,
-                 numeros BLOB NOT NULL,
-                 PRIMARY KEY (item, parte)
+                 part INTEGER NOT NULL,
+                 recipe INTEGER NOT NULL,
+                 digest BLOB NOT NULL,
+                 numbers BLOB NOT NULL,
+                 PRIMARY KEY (item, part)
              ) STRICT;
-             CREATE TABLE pendente (
-                 numero INTEGER PRIMARY KEY AUTOINCREMENT,
+             CREATE TABLE pending (
+                 number INTEGER PRIMARY KEY AUTOINCREMENT,
                  item BLOB NOT NULL,
-                 parte INTEGER NOT NULL,
-                 conteudo TEXT NOT NULL,
-                 tentativas INTEGER NOT NULL DEFAULT 0,
-                 UNIQUE (item, parte)
+                 part INTEGER NOT NULL,
+                 content TEXT NOT NULL,
+                 attempts INTEGER NOT NULL DEFAULT 0,
+                 UNIQUE (item, part)
              ) STRICT;
-             CREATE TABLE danificado (
+             CREATE TABLE damaged (
                  item BLOB NOT NULL,
-                 parte INTEGER NOT NULL,
-                 motivo TEXT NOT NULL,
-                 PRIMARY KEY (item, parte)
+                 part INTEGER NOT NULL,
+                 reason TEXT NOT NULL,
+                 PRIMARY KEY (item, part)
              ) STRICT;
              PRAGMA user_version = {SCHEMA_VERSION};"
         ))?;
@@ -239,7 +239,7 @@ mod tests {
         vectors.write(slot, [0; 32], &vector(0.1)).unwrap();
         vectors
             .connection
-            .execute("UPDATE vetor SET receita = 0", [])
+            .execute("UPDATE vector SET recipe = 0", [])
             .unwrap();
         assert!(slots(&vectors).is_empty());
         assert_eq!(vectors.read(slot).unwrap(), None);
@@ -248,9 +248,9 @@ mod tests {
     #[test]
     fn a_database_in_an_old_format_is_rebuilt() {
         let folder = tempfile::tempdir().unwrap();
-        Connection::open(folder.path().join("vetores.db"))
+        Connection::open(folder.path().join("vectors.db"))
             .unwrap()
-            .execute_batch("CREATE TABLE vetor (item BLOB PRIMARY KEY, receita, numeros)")
+            .execute_batch("CREATE TABLE vector (item BLOB PRIMARY KEY, recipe, numbers)")
             .unwrap();
         let mut vectors = SqliteVectors::open(folder.path()).unwrap();
         vectors.write(appearance(1), [0; 32], &vector(0.1)).unwrap();

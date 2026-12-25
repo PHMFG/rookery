@@ -17,14 +17,14 @@ const SHORT_TIMEOUT: Duration = Duration::from_millis(150);
 const PAUSE: Duration = Duration::from_millis(5);
 const SEARCH_ENGINE: &str = "fts5";
 
-const THUMBNAIL_TABLE: &str = "CREATE TABLE IF NOT EXISTS miniaturas.miniatura (
-     impressao BLOB PRIMARY KEY NOT NULL,
-     dados BLOB NOT NULL
+const THUMBNAIL_TABLE: &str = "CREATE TABLE IF NOT EXISTS thumbnails.thumbnail (
+     fingerprint BLOB PRIMARY KEY NOT NULL,
+     data BLOB NOT NULL
  ) STRICT";
 
-pub(crate) const SIGNATURE_TABLE: &str = "CREATE TABLE IF NOT EXISTS miniaturas.assinatura (
-     impressao BLOB PRIMARY KEY NOT NULL REFERENCES miniatura (impressao) ON DELETE CASCADE,
-     dados BLOB NOT NULL
+pub(crate) const SIGNATURE_TABLE: &str = "CREATE TABLE IF NOT EXISTS thumbnails.signature (
+     fingerprint BLOB PRIMARY KEY NOT NULL REFERENCES thumbnail (fingerprint) ON DELETE CASCADE,
+     data BLOB NOT NULL
  ) STRICT, WITHOUT ROWID";
 
 pub(crate) type UseLock = Arc<File>;
@@ -34,7 +34,7 @@ pub(crate) fn database_path(folder: &Path) -> PathBuf {
 }
 
 pub(crate) fn thumbnails_path(folder: &Path) -> PathBuf {
-    folder.join("miniaturas.db")
+    folder.join("thumbnails.db")
 }
 
 pub(crate) fn open_for_writing(folder: &Path) -> Result<Connection, Error> {
@@ -57,7 +57,7 @@ pub(crate) fn open_for_reading(folder: &Path) -> Result<Connection, Error> {
     }
     connection.execute_batch(
         "PRAGMA main.cache_size = -512;
-         PRAGMA miniaturas.cache_size = -256;
+         PRAGMA thumbnails.cache_size = -256;
          PRAGMA query_only = ON;",
     )?;
     Ok(connection)
@@ -173,7 +173,7 @@ pub(crate) fn is_busy(cause: &rusqlite::Error) -> bool {
 pub(crate) fn prepare_thumbnails(connection: &Connection) -> Result<(), Error> {
     connection.execute_batch(
         "PRAGMA main.journal_mode = WAL;
-         PRAGMA miniaturas.journal_mode = WAL;",
+         PRAGMA thumbnails.journal_mode = WAL;",
     )?;
     connection.execute_batch(THUMBNAIL_TABLE)?;
     match connection.execute_batch(SIGNATURE_TABLE) {
@@ -244,35 +244,35 @@ pub(crate) fn as_milliseconds(when: SystemTime) -> i64 {
 
 pub(crate) fn register_functions(connection: &Connection) -> Result<(), Error> {
     let pure = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
-    connection.create_scalar_function("simplificar", 1, pure, |arguments| {
+    connection.create_scalar_function("fold_text", 1, pure, |arguments| {
         Ok(fold_text(&arguments.get::<String>(0)?))
     })?;
-    connection.create_scalar_function("tipo_da_extensao", 1, pure, |arguments| {
+    connection.create_scalar_function("kind_from_extension", 1, pure, |arguments| {
         Ok(FileKind::from_extension(&arguments.get::<String>(0)?).code())
     })?;
-    connection.create_collation("alfabetica", compare_names)?;
+    connection.create_collation("alphabetical", compare_names)?;
     Ok(())
 }
 
 fn configure(connection: &Connection, thumbnails: &str) -> Result<(), Error> {
     connection.busy_timeout(TIMEOUT)?;
     register_functions(connection)?;
-    connection.execute("ATTACH DATABASE ?1 AS miniaturas", [thumbnails])?;
+    connection.execute("ATTACH DATABASE ?1 AS thumbnails", [thumbnails])?;
     connection.execute_batch(
         "PRAGMA main.synchronous = NORMAL;
-         PRAGMA miniaturas.synchronous = NORMAL;
+         PRAGMA thumbnails.synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
          PRAGMA main.cache_size = -2048;
-         PRAGMA miniaturas.cache_size = -1024;
+         PRAGMA thumbnails.cache_size = -1024;
          PRAGMA mmap_size = 0;",
     )?;
     Ok(())
 }
 
 pub(crate) fn use_lock_path(folder: &Path) -> PathBuf {
-    folder.join("uso.lock")
+    folder.join("use.lock")
 }
 
 fn opening_lock_path(folder: &Path) -> PathBuf {
-    folder.join("abertura.lock")
+    folder.join("opening.lock")
 }

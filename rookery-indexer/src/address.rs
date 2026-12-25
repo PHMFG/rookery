@@ -6,9 +6,9 @@ const MAX_ADDRESS: usize = 103;
 
 pub(crate) fn candidates(library: &Path) -> io::Result<Vec<PathBuf>> {
     let library = library.canonicalize()?;
-    let temporary = format!("rookery-indexador-{:016x}.sock", hash(&library));
+    let temporary = format!("rookery-indexer-{:016x}.sock", hash(&library));
     let mut candidates = vec![
-        library.join("indexador.sock"),
+        library.join("indexer.sock"),
         std::env::temp_dir().join(temporary),
     ];
     candidates.retain(|address| address.as_os_str().len() <= MAX_ADDRESS);

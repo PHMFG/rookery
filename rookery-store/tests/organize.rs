@@ -34,7 +34,7 @@ fn an_item_sits_in_several_folders_without_being_copied() {
             .iter()
             .all(|folder| folder.items == 1)
     );
-    assert_eq!(common::files(&inside.path().join("originais")).len(), 1);
+    assert_eq!(common::files(&inside.path().join("originals")).len(), 1);
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn history_fills_the_limit_when_there_are_operations_from_a_newer_version() {
     }
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
-        .execute("UPDATE operacao SET gesto = 200 WHERE numero > 2", [])
+        .execute("UPDATE operation SET kind = 200 WHERE number > 2", [])
         .unwrap();
     let reader = library.reader().unwrap();
     let operations = |limit| -> Vec<OperationKind> {

@@ -84,7 +84,7 @@ fn check_warns_of_a_backup_from_another_library_without_calling_it_a_problem() {
     assert_eq!(warning["path"], backup.to_str().unwrap());
     assert_eq!(warning["items"], 1);
     let day = warning["date"].as_str().unwrap();
-    assert!(backup.ends_with(format!("dia-{day}.db")), "{day}");
+    assert!(backup.ends_with(format!("day-{day}.db")), "{day}");
 
     let output = text(&home.run(&["check"]).stdout);
     for snippet in ["All good", day, "1 item", "rookery restore"] {
@@ -106,7 +106,7 @@ fn check_says_all_is_well_and_finds_what_went_missing() {
     assert_eq!((code, &healthy["ok"]), (0, &Value::Bool(true)));
     assert_eq!(healthy["format"], 1);
     assert_eq!(healthy["data"]["items"], 1);
-    fs::remove_dir_all(home.library().join("originais")).unwrap();
+    fs::remove_dir_all(home.library().join("originals")).unwrap();
     let (code, missing) = home.json(&["check", "--quick"]);
     assert_eq!((code, &missing["code"]), (1, &"problems_found".into()));
     assert_eq!(missing["data"]["problems"][0]["code"], "file_missing");
@@ -119,7 +119,7 @@ fn repair_does_a_dry_run_fixes_and_keeps_a_backup() {
     let home = Home::fresh();
     let database = Connection::open(home.library().join("rookery.db")).unwrap();
     database
-        .execute("INSERT INTO busca (busca) VALUES ('delete-all')", [])
+        .execute("INSERT INTO search_index (search_index) VALUES ('delete-all')", [])
         .unwrap();
     drop(database);
     let (code, plan) = home.json(&["repair", "--dry-run"]);
@@ -151,20 +151,20 @@ fn repair_says_which_backup_was_restored_and_when_nothing_comes_back() {
     );
     let done = output(&["repair"]);
     let day = backup.file_stem().unwrap().to_str().unwrap();
-    let day = day.trim_start_matches("dia-");
+    let day = day.trim_start_matches("day-");
     let phrase = format!("The database went back to the backup from {day}, with 1 item:");
     assert!(done.contains(&phrase), "{done}");
     assert_eq!(home.json(&["repair"]).1["data"]["restored"], Value::Null);
 
     fs::remove_file(&database).unwrap();
-    fs::write(home.library().join("miniaturas.db"), [9; 20_000]).unwrap();
+    fs::write(home.library().join("thumbnails.db"), [9; 20_000]).unwrap();
     let (_, report) = home.json(&["repair"]);
     let thumbnails = report["data"]["thumbnails_backup"].as_str().unwrap();
     assert_eq!(fs::read(thumbnails).unwrap(), [9; 20_000]);
 
-    Connection::open(home.library().join("miniaturas.db"))
+    Connection::open(home.library().join("thumbnails.db"))
         .and_then(|connection| {
-            let insert_orphan = "INSERT INTO miniatura VALUES (zeroblob(32), x'FFD8FF')";
+            let insert_orphan = "INSERT INTO thumbnail VALUES (zeroblob(32), x'FFD8FF')";
             connection.execute(insert_orphan, [])
         })
         .unwrap();
@@ -179,7 +179,7 @@ fn repair_says_which_backup_was_restored_and_when_nothing_comes_back() {
         (&recovery["from"], &recovery["items"]),
         (&"copy".into(), &1.into())
     );
-    fs::remove_dir_all(home.library().join("copias")).unwrap();
+    fs::remove_dir_all(home.library().join("backups")).unwrap();
     let done = output(&["repair"]);
     assert!(done.contains("No backup can be opened"), "{done}");
 }
@@ -206,7 +206,7 @@ fn backup_and_restore_bring_the_lost_file_back() {
     assert_eq!(home.json(&["backup", destination]).0, 0);
     let (code, occupied) = home.json(&["backup", destination]);
     assert_eq!((code, &occupied["code"]), (10, &"conflict".into()));
-    fs::remove_dir_all(home.library().join("originais")).unwrap();
+    fs::remove_dir_all(home.library().join("originals")).unwrap();
     let (_, plan) = home.json(&["restore", destination, "--dry-run"]);
     assert_eq!(plan["data"]["files"], 1);
     assert_eq!(home.json(&["check"]).0, 1);

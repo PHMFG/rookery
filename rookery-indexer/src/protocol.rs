@@ -13,22 +13,14 @@ const MAX_MESSAGE: u32 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
-    #[serde(rename = "Imagem")]
     Image(PathBuf),
-    #[serde(rename = "Texto")]
     Text {
-        #[serde(rename = "titulo")]
         title: Option<String>,
-        #[serde(rename = "texto")]
         text: String,
     },
-    #[serde(rename = "Documento")]
     Document {
-        #[serde(rename = "titulo")]
         title: Option<String>,
-        #[serde(rename = "texto")]
         text: String,
-        #[serde(rename = "arquivo")]
         file: PathBuf,
     },
 }
@@ -72,113 +64,77 @@ impl Content {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewItem {
     pub item: ItemKey,
-    #[serde(rename = "conteudo")]
     pub content: Content,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Candidates {
-    #[serde(rename = "EmTudo")]
     All,
-    #[serde(rename = "Entre")]
     Only(Vec<ItemKey>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Match {
     pub item: ItemKey,
-    #[serde(rename = "semelhanca")]
     pub similarity: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DamagedItem {
     pub item: ItemKey,
-    #[serde(rename = "motivo")]
     pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexStatus {
-    #[serde(rename = "prontos")]
     pub ready: usize,
-    #[serde(rename = "na_fila")]
     pub queued: usize,
-    #[serde(rename = "danificados")]
     pub damaged: Vec<DamagedItem>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Request {
-    #[serde(rename = "Aquecer")]
     WarmUp,
-    #[serde(rename = "LerFrase")]
     EmbedPhrase(String),
-    #[serde(rename = "LerConteudo")]
     EmbedContent(Content),
-    #[serde(rename = "LerGuardado")]
     ReadStored(ItemKey),
-    #[serde(rename = "Pesquisar")]
     Search {
-        #[serde(rename = "frase")]
         phrase: String,
-        #[serde(rename = "quantos")]
         limit: usize,
-        #[serde(rename = "onde")]
         candidates: Candidates,
     },
-    #[serde(rename = "Proximos")]
     Nearest {
-        #[serde(rename = "vetor")]
         vector: Vector,
-        #[serde(rename = "quantos")]
         limit: usize,
-        #[serde(rename = "onde")]
         candidates: Candidates,
     },
-    #[serde(rename = "Indexar")]
     Index(Vec<NewItem>),
-    #[serde(rename = "Esquecer")]
     Forget(Vec<ItemKey>),
-    #[serde(rename = "EsquecerDescricao")]
     ForgetDescription(Vec<ItemKey>),
-    #[serde(rename = "Faltam")]
     Missing(Vec<ItemKey>),
-    #[serde(rename = "Situacao")]
     IndexStatus,
-    #[serde(rename = "ConferirModelo")]
     VerifyModel,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Reply {
-    #[serde(rename = "Feito")]
     Done,
-    #[serde(rename = "Vetor")]
     Vector(Vector),
-    #[serde(rename = "Guardado")]
     Stored(Option<Vector>),
-    #[serde(rename = "Achados")]
     Matches(Vec<Match>),
-    #[serde(rename = "Itens")]
     Items(Vec<ItemKey>),
-    #[serde(rename = "Situacao")]
     IndexStatus(IndexStatus),
-    #[serde(rename = "Falha")]
     Failure(Failure),
 }
 
 #[derive(Serialize, Deserialize)]
 struct Envelope<T> {
-    #[serde(rename = "versao")]
     version: u32,
-    #[serde(rename = "corpo")]
     body: T,
 }
 
 #[derive(Deserialize)]
 struct VersionOnly {
-    #[serde(rename = "versao")]
     version: u32,
 }
 

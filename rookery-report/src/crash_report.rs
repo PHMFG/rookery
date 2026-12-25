@@ -14,27 +14,21 @@ static CRASHES: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppIdentity {
     pub app: String,
-    #[serde(rename = "versao")]
     pub version: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrashReport {
     pub app: String,
-    #[serde(rename = "versao")]
     pub version: String,
-    #[serde(rename = "em")]
     pub at: i64,
-    #[serde(rename = "arquivo")]
     pub file: String,
-    #[serde(rename = "linha")]
     pub line: u32,
-    #[serde(rename = "funcoes")]
     pub functions: Vec<String>,
 }
 
 pub fn user_folder() -> Option<PathBuf> {
-    env::home_dir().map(|home| home.join("Library/Application Support/Rookery/quedas"))
+    env::home_dir().map(|home| home.join("Library/Application Support/Rookery/crashes"))
 }
 
 pub fn read_reports(folder: &Path) -> Vec<CrashReport> {

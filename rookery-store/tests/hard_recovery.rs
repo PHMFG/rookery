@@ -101,13 +101,13 @@ fn a_damaged_database_is_set_aside_with_what_was_still_in_the_journal() {
     assert!(!journal.is_empty());
     fs::write(crash.join("rookery.db"), [3; 60_000]).unwrap();
     run_repair(&crash).unwrap();
-    let leftover = files(&crash.join("copias"))
+    let leftover = files(&crash.join("backups"))
         .into_iter()
         .any(|path| fs::read(path).unwrap() == journal);
     assert!(
         leftover,
         "the journal with the latest changes was deleted with no copy: {:?}",
-        files(&crash.join("copias"))
+        files(&crash.join("backups"))
     );
 }
 
@@ -124,9 +124,9 @@ fn with_photo() -> TempDir {
 }
 
 fn thumbnail_count(root: &Path) -> u32 {
-    Connection::open(root.join("miniaturas.db"))
+    Connection::open(root.join("thumbnails.db"))
         .and_then(|connection| {
-            connection.query_row("SELECT count(*) FROM miniatura", [], |row| row.get(0))
+            connection.query_row("SELECT count(*) FROM thumbnail", [], |row| row.get(0))
         })
         .expect("the thumbnails can be read")
 }
@@ -137,7 +137,7 @@ fn a_damaged_database_and_damaged_thumbnails_are_repaired_in_one_go() {
         let inside = with_photo();
         let root = inside.path();
         make_database_unreadable(root);
-        let thumbnails = root.join("miniaturas.db");
+        let thumbnails = root.join("thumbnails.db");
         let mut content = fs::read(&thumbnails).unwrap();
         content[bytes..].fill(9);
         fs::write(&thumbnails, content).unwrap();
@@ -154,15 +154,15 @@ fn database_repair_does_not_rebuild_intact_thumbnails() {
     let root = inside.path();
     open(root).back_up_today().unwrap();
     let run_sql = |sql: &str| {
-        Connection::open(root.join("miniaturas.db"))
+        Connection::open(root.join("thumbnails.db"))
             .unwrap()
             .execute(sql, [])
             .unwrap()
     };
-    run_sql("UPDATE miniatura SET dados = x'0102'");
+    run_sql("UPDATE thumbnail SET data = x'0102'");
     make_database_unreadable(root);
     run_repair(root).unwrap();
-    assert_eq!(run_sql("DELETE FROM miniatura WHERE dados = x'0102'"), 1);
+    assert_eq!(run_sql("DELETE FROM thumbnail WHERE data = x'0102'"), 1);
 }
 
 fn copy_folder(from: &Path, to: &Path) {
@@ -183,7 +183,7 @@ fn a_damaged_database_repair_that_fails_midway_does_not_swap_the_database() {
     let inside = folder();
     organized(inside.path());
     open(inside.path()).back_up_today().unwrap();
-    let closed = text(&inside.path().join("originais"), "closed.txt", "closed");
+    let closed = text(&inside.path().join("originals"), "closed.txt", "closed");
     fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
     let garbage = vec![3; 60_000];
     fs::write(inside.path().join("rookery.db"), &garbage).unwrap();
@@ -242,8 +242,8 @@ fn a_failed_restore_leaves_app_data_as_it_was() {
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
     fs::write(&settings, "new").unwrap();
-    let _ = fs::remove_dir_all(inside.path().join("copias"));
-    fs::write(inside.path().join("copias"), "not a folder").unwrap();
+    let _ = fs::remove_dir_all(inside.path().join("backups"));
+    fs::write(inside.path().join("backups"), "not a folder").unwrap();
     let reply = restore(inside.path(), &backup, Effect::Apply, &|_, _| {});
     assert!(reply.is_err());
     assert_eq!(fs::read_to_string(&settings).unwrap(), "new", "{reply:?}");
@@ -319,7 +319,7 @@ fn a_daily_backup_requested_by_two_apps_at_once_succeeds_in_both() {
     drop(library);
     let failures: Vec<String> = (0..20)
         .flat_map(|_| {
-            for backup in files(&inside.path().join("copias")) {
+            for backup in files(&inside.path().join("backups")) {
                 fs::remove_file(backup).unwrap();
             }
             let apps = [open(inside.path()), open(inside.path())];
@@ -349,7 +349,7 @@ fn a_daily_backup_contested_by_two_apps_stays_whole() {
     }
     drop(library);
     for round in 0..25 {
-        for backup in files(&inside.path().join("copias")) {
+        for backup in files(&inside.path().join("backups")) {
             fs::remove_file(backup).unwrap();
         }
         let apps: Vec<_> = (0..3).map(|_| open(inside.path())).collect();
@@ -495,7 +495,7 @@ fn while_another_program_uses<T>(path: &Path, run: impl FnOnce() -> T) -> T {
     other_program
         .execute_batch(
             "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;
-             UPDATE miniatura SET dados = dados; COMMIT;",
+             UPDATE thumbnail SET data = data; COMMIT;",
         )
         .expect("the test sets up what it needs");
     let reply = run();
@@ -504,7 +504,7 @@ fn while_another_program_uses<T>(path: &Path, run: impl FnOnce() -> T) -> T {
 }
 
 fn set_aside_files(root: &Path) -> Vec<PathBuf> {
-    let mut backups = files(&root.join("copias"));
+    let mut backups = files(&root.join("backups"));
     backups.sort();
     backups
 }
@@ -518,7 +518,7 @@ fn thumbnails_that_cannot_be_read_right_now_are_not_damaged() {
         if bad_database {
             make_database_unreadable(root);
         }
-        let thumbnails = root.join("miniaturas.db");
+        let thumbnails = root.join("thumbnails.db");
         let database = fs::read(root.join("rookery.db")).unwrap();
         let backups = set_aside_files(root);
         let busy = while_another_program_uses(&thumbnails, || run_repair(root).map(drop));
@@ -544,7 +544,7 @@ fn thumbnails_that_cannot_be_read_right_now_are_not_damaged() {
 fn opening_does_not_delete_thumbnails_that_cannot_be_read_right_now() {
     let inside = with_photo();
     let root = inside.path().to_path_buf();
-    let thumbnails = root.join("miniaturas.db");
+    let thumbnails = root.join("thumbnails.db");
     let enter = || Library::open(&root, Author::screen("test")).map(drop);
     let forbidden = without_read_permission(&thumbnails, enter);
     assert!(
@@ -573,10 +573,10 @@ fn damaged_thumbnails_are_set_aside_when_an_original_is_missing() {
         let inside = with_photo();
         let root = inside.path();
         if missing {
-            fs::remove_dir_all(root.join("originais")).unwrap();
+            fs::remove_dir_all(root.join("originals")).unwrap();
         }
         let garbage = vec![9; 20_000];
-        fs::write(root.join("miniaturas.db"), &garbage).unwrap();
+        fs::write(root.join("thumbnails.db"), &garbage).unwrap();
         run_repair(root).unwrap();
         let aside = set_aside_files(root)
             .iter()

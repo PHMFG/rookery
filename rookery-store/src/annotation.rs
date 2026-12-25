@@ -48,9 +48,9 @@ pub struct Annotation {
 impl Reader {
     pub fn annotations(&self, item: ItemId) -> Result<Vec<Annotation>, Error> {
         self.list(
-            "SELECT anotacao.id, x, y, texto, criada_em
-             FROM anotacao JOIN item ON item.ordem = anotacao.item
-             WHERE item.id = ?1 ORDER BY criada_em, anotacao.id",
+            "SELECT annotation.id, x, y, text, created_at
+             FROM annotation JOIN item ON item.sequence = annotation.item
+             WHERE item.id = ?1 ORDER BY created_at, annotation.id",
             item,
             |row| {
                 Ok(Annotation {
@@ -80,8 +80,8 @@ impl Library {
             let rows = record
                 .transaction
                 .prepare_cached(
-                    "INSERT INTO anotacao (id, item, x, y, texto, simples, criada_em)
-                     SELECT ?2, ordem, ?3, ?4, ?5, ?6, ?7 FROM item WHERE id = ?1",
+                    "INSERT INTO annotation (id, item, x, y, text, folded, created_at)
+                     SELECT ?2, sequence, ?3, ?4, ?5, ?6, ?7 FROM item WHERE id = ?1",
                 )?
                 .execute(params![
                     item, annotation, point.x, point.y, text, folded, record.now
@@ -98,7 +98,7 @@ impl Library {
             edit(
                 record,
                 annotation,
-                "UPDATE anotacao SET texto = ?2, simples = ?3 WHERE id = ?1",
+                "UPDATE annotation SET text = ?2, folded = ?3 WHERE id = ?1",
                 params![annotation, text, folded],
             )
         })
@@ -109,7 +109,7 @@ impl Library {
             edit(
                 record,
                 annotation,
-                "UPDATE anotacao SET x = ?2, y = ?3 WHERE id = ?1",
+                "UPDATE annotation SET x = ?2, y = ?3 WHERE id = ?1",
                 params![annotation, point.x, point.y],
             )
         })
@@ -120,7 +120,7 @@ impl Library {
             edit(
                 record,
                 annotation,
-                "DELETE FROM anotacao WHERE id = ?1",
+                "DELETE FROM annotation WHERE id = ?1",
                 params![annotation],
             )
         })
@@ -145,8 +145,8 @@ fn edit(
     let item: Option<ItemId> = record
         .transaction
         .prepare_cached(
-            "SELECT item.id FROM anotacao JOIN item ON item.ordem = anotacao.item
-             WHERE anotacao.id = ?1",
+            "SELECT item.id FROM annotation JOIN item ON item.sequence = annotation.item
+             WHERE annotation.id = ?1",
         )?
         .query_row([annotation], |row| row.get(0))
         .optional()?;
@@ -157,21 +157,21 @@ fn edit(
 
 pub(crate) fn copy_annotations(record: &Record<'_>, from: ItemId, to: ItemId) -> Result<(), Error> {
     let mut read = record.transaction.prepare_cached(
-        "SELECT anotacao.id FROM anotacao JOIN item ON item.ordem = anotacao.item
+        "SELECT annotation.id FROM annotation JOIN item ON item.sequence = annotation.item
          WHERE item.id = ?1 AND NOT EXISTS (
-             SELECT 1 FROM anotacao AS igual
-             WHERE igual.item = (SELECT ordem FROM item WHERE id = ?2)
-               AND igual.x = anotacao.x AND igual.y = anotacao.y
-               AND igual.texto = anotacao.texto)
-         ORDER BY criada_em, anotacao.id",
+             SELECT 1 FROM annotation AS same
+             WHERE same.item = (SELECT sequence FROM item WHERE id = ?2)
+               AND same.x = annotation.x AND same.y = annotation.y
+               AND same.text = annotation.text)
+         ORDER BY created_at, annotation.id",
     )?;
     let missing: Vec<AnnotationId> = read
         .query_map(params![from, to], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let mut copy = record.transaction.prepare_cached(
-        "INSERT INTO anotacao (id, item, x, y, texto, simples, criada_em)
-         SELECT ?2, (SELECT ordem FROM item WHERE id = ?3), x, y, texto, simples, criada_em
-         FROM anotacao WHERE id = ?1",
+        "INSERT INTO annotation (id, item, x, y, text, folded, created_at)
+         SELECT ?2, (SELECT sequence FROM item WHERE id = ?3), x, y, text, folded, created_at
+         FROM annotation WHERE id = ?1",
     )?;
     for annotation in missing {
         copy.execute(params![annotation, AnnotationId::new(), to])?;

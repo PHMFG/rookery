@@ -61,8 +61,8 @@ impl Reader {
         let mut items = Vec::new();
         for fingerprint in contents {
             self.entries(
-                "item.impressao = ? AND item.lixeira_em IS NULL",
-                "item.ordem",
+                "item.fingerprint = ? AND item.trashed_at IS NULL",
+                "item.sequence",
                 vec![Value::Blob(fingerprint.bytes().to_vec())],
                 |entry| items.push(entry),
             )?;
@@ -85,8 +85,8 @@ fn pixel_count(item: &ItemEntry) -> u32 {
 fn with_more_than_one_item(connection: &Connection) -> Result<Vec<Fingerprint>, Error> {
     let fingerprints = connection
         .prepare_cached(
-            "SELECT impressao FROM item WHERE lixeira_em IS NULL
-             GROUP BY impressao HAVING count(*) > 1",
+            "SELECT fingerprint FROM item WHERE trashed_at IS NULL
+             GROUP BY fingerprint HAVING count(*) > 1",
         )?
         .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
@@ -189,18 +189,18 @@ impl Candidate {
 
 fn has_signatures(connection: &Connection) -> rusqlite::Result<bool> {
     connection
-        .prepare_cached("SELECT 1 FROM miniaturas.sqlite_schema WHERE name = 'assinatura'")?
+        .prepare_cached("SELECT 1 FROM thumbnails.sqlite_schema WHERE name = 'signature'")?
         .exists([])
 }
 
 fn read_candidates(connection: &Connection) -> Result<Vec<Candidate>, Error> {
     let mut candidates: Vec<Candidate> = connection
         .prepare_cached(
-            "SELECT impressao, largura, altura, assinatura.dados
-             FROM conteudo JOIN miniaturas.assinatura USING (impressao)
-             WHERE tipo = ?1 AND largura > 0 AND altura > 0
+            "SELECT fingerprint, width, height, signature.data
+             FROM content JOIN thumbnails.signature USING (fingerprint)
+             WHERE kind = ?1 AND width > 0 AND height > 0
                AND EXISTS (SELECT 1 FROM item
-                           WHERE item.impressao = conteudo.impressao AND lixeira_em IS NULL)",
+                           WHERE item.fingerprint = content.fingerprint AND trashed_at IS NULL)",
         )?
         .query_map([FileKind::Image.code()], |row| {
             let (width, height): (u32, u32) = (row.get(1)?, row.get(2)?);
@@ -218,7 +218,7 @@ fn read_candidates(connection: &Connection) -> Result<Vec<Candidate>, Error> {
 
 fn read_signature(connection: &Connection, fingerprint: Fingerprint) -> Result<Signature, Error> {
     let signature = connection
-        .prepare_cached("SELECT dados FROM miniaturas.assinatura WHERE impressao = ?1")?
+        .prepare_cached("SELECT data FROM thumbnails.signature WHERE fingerprint = ?1")?
         .query_row([fingerprint], |row| row.get(0))?;
     Ok(signature)
 }
@@ -257,9 +257,9 @@ impl Library {
         let missing = self
             .connection
             .prepare(
-                "SELECT impressao FROM conteudo JOIN miniaturas.miniatura USING (impressao)
-                 WHERE tipo = ?1
-                   AND impressao NOT IN (SELECT impressao FROM miniaturas.assinatura)",
+                "SELECT fingerprint FROM content JOIN thumbnails.thumbnail USING (fingerprint)
+                 WHERE kind = ?1
+                   AND fingerprint NOT IN (SELECT fingerprint FROM thumbnails.signature)",
             )?
             .query_map([FileKind::Image.code()], |row| row.get(0))?
             .collect::<Result<_, _>>()?;
@@ -272,7 +272,7 @@ impl Library {
     ) -> Result<Vec<(Fingerprint, Vec<u8>)>, Error> {
         let mut read = self
             .connection
-            .prepare_cached("SELECT dados FROM miniaturas.miniatura WHERE impressao = ?1")?;
+            .prepare_cached("SELECT data FROM thumbnails.thumbnail WHERE fingerprint = ?1")?;
         let mut thumbnails = Vec::with_capacity(fingerprints.len());
         for fingerprint in fingerprints {
             let data = read.query_row([fingerprint], |row| row.get(0)).optional()?;
@@ -289,8 +289,8 @@ impl Library {
                     record
                         .transaction
                         .prepare_cached(
-                            "UPDATE item SET lixeira_em = ?2
-                             WHERE id = ?1 AND lixeira_em IS NULL",
+                            "UPDATE item SET trashed_at = ?2
+                             WHERE id = ?1 AND trashed_at IS NULL",
                         )?
                         .execute(params![removed, record.now])?,
                 )?;
@@ -311,29 +311,29 @@ impl Library {
 }
 
 const MERGE_STATEMENTS: [&str; 3] = [
-    "INSERT OR IGNORE INTO item_pasta (item, pasta)
-     SELECT (SELECT ordem FROM item WHERE id = ?1), pasta FROM item_pasta
-     WHERE item = (SELECT ordem FROM item WHERE id = ?2)",
-    "INSERT OR IGNORE INTO item_etiqueta (item, etiqueta)
-     SELECT (SELECT ordem FROM item WHERE id = ?1), etiqueta FROM item_etiqueta
-     WHERE item = (SELECT ordem FROM item WHERE id = ?2)",
+    "INSERT OR IGNORE INTO item_folder (item, folder)
+     SELECT (SELECT sequence FROM item WHERE id = ?1), folder FROM item_folder
+     WHERE item = (SELECT sequence FROM item WHERE id = ?2)",
+    "INSERT OR IGNORE INTO item_tag (item, tag)
+     SELECT (SELECT sequence FROM item WHERE id = ?1), tag FROM item_tag
+     WHERE item = (SELECT sequence FROM item WHERE id = ?2)",
     "UPDATE item SET
-         avaliacao = max(item.avaliacao, outro.avaliacao),
-         endereco = CASE item.endereco WHEN '' THEN outro.endereco ELSE item.endereco END
-     FROM item AS outro WHERE item.id = ?1 AND outro.id = ?2",
+         rating = max(item.rating, other.rating),
+         source_url = CASE item.source_url WHEN '' THEN other.source_url ELSE item.source_url END
+     FROM item AS other WHERE item.id = ?1 AND other.id = ?2",
 ];
 
 fn combine_notes(record: &Record<'_>, kept: ItemId, removed: ItemId) -> Result<(), Error> {
     let (one, other): (String, String) = record
         .transaction
         .prepare_cached(
-            "SELECT fica.nota, sai.nota FROM item AS fica, item AS sai
-             WHERE fica.id = ?1 AND sai.id = ?2",
+            "SELECT keeper.note, leaver.note FROM item AS keeper, item AS leaver
+             WHERE keeper.id = ?1 AND leaver.id = ?2",
         )?
         .query_row(params![kept, removed], |row| Ok((row.get(0)?, row.get(1)?)))?;
     record
         .transaction
-        .prepare_cached("UPDATE item SET nota = ?2 WHERE id = ?1")?
+        .prepare_cached("UPDATE item SET note = ?2 WHERE id = ?1")?
         .execute(params![kept, combined_note(one, other)])?;
     Ok(())
 }
@@ -356,7 +356,7 @@ fn contains_block(note: &str, block: &str) -> bool {
 fn require_outside_trash(record: &Record<'_>, item: ItemId) -> Result<(), Error> {
     let present = record
         .transaction
-        .prepare_cached("SELECT 1 FROM item WHERE id = ?1 AND lixeira_em IS NULL")?
+        .prepare_cached("SELECT 1 FROM item WHERE id = ?1 AND trashed_at IS NULL")?
         .exists([item])?;
     require(usize::from(present))
 }
@@ -371,8 +371,8 @@ pub(crate) fn write_signature(
     }
     connection
         .prepare_cached(
-            "INSERT OR IGNORE INTO miniaturas.assinatura (impressao, dados)
-             SELECT impressao, ?2 FROM miniaturas.miniatura WHERE impressao = ?1",
+            "INSERT OR IGNORE INTO thumbnails.signature (fingerprint, data)
+             SELECT fingerprint, ?2 FROM thumbnails.thumbnail WHERE fingerprint = ?1",
         )?
         .execute(params![fingerprint, signature])?;
     Ok(())

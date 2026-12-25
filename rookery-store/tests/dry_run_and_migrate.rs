@@ -40,21 +40,21 @@ fn version_1_library(root: &Path, names: &[&str]) {
     let connection =
         Connection::open(root.join("rookery.db")).expect("the test sets up what it needs");
     if !connection
-        .table_exists(None, "versao")
+        .table_exists(None, "version")
         .expect("the test sets up what it needs")
     {
         connection
             .execute_batch(VERSION_1)
             .expect("the test sets up what it needs");
         connection
-            .execute("INSERT INTO versao VALUES (1, 1)", [])
+            .execute("INSERT INTO version VALUES (1, 1)", [])
             .expect("the test sets up what it needs");
-        Connection::open(root.join("miniaturas.db"))
+        Connection::open(root.join("thumbnails.db"))
             .expect("the test sets up what it needs")
             .execute_batch(
-                "CREATE TABLE miniatura (
-                     impressao BLOB PRIMARY KEY NOT NULL,
-                     dados BLOB NOT NULL
+                "CREATE TABLE thumbnail (
+                     fingerprint BLOB PRIMARY KEY NOT NULL,
+                     data BLOB NOT NULL
                  ) STRICT",
             )
             .expect("the test sets up what it needs");
@@ -62,18 +62,18 @@ fn version_1_library(root: &Path, names: &[&str]) {
     for name in names {
         let fingerprint = *blake3::hash(name.as_bytes()).as_bytes();
         let json = blake3::hash(name.as_bytes()).to_hex().to_string();
-        let subfolder = root.join("originais").join(&json[..2]);
+        let subfolder = root.join("originals").join(&json[..2]);
         fs::create_dir_all(&subfolder).expect("the test sets up what it needs");
         text(&subfolder, &format!("{json}.txt"), name);
         connection
             .execute(
-                "INSERT INTO conteudo VALUES (?1, 'txt', ?2, 0, 0, 0)",
+                "INSERT INTO content VALUES (?1, 'txt', ?2, 0, 0, 0)",
                 rusqlite::params![fingerprint, name.len()],
             )
             .expect("the test sets up what it needs");
         connection
             .execute(
-                "INSERT INTO item (id, impressao, nome, origem, guardado_em)
+                "INSERT INTO item (id, fingerprint, name, origin, added_at)
                  VALUES (randomblob(16), ?1, ?2, 'antigo', 1)",
                 rusqlite::params![fingerprint, name],
             )
@@ -84,7 +84,7 @@ fn version_1_library(root: &Path, names: &[&str]) {
 fn version(path: &Path) -> u32 {
     Connection::open(path)
         .expect("the test sets up what it needs")
-        .query_row("SELECT atual FROM versao", [], |row| row.get(0))
+        .query_row("SELECT current FROM version", [], |row| row.get(0))
         .expect("the test sets up what it needs")
 }
 
@@ -140,7 +140,7 @@ fn dry_run_of_restore_and_repair_creates_and_changes_no_file() {
     add_text(&mut library, "a.txt", "one");
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
-    text(&inside.path().join("originais"), "loose.txt", "lost");
+    text(&inside.path().join("originals"), "loose.txt", "lost");
     let before = snapshot(inside.path());
     restore(inside.path(), &backup, Effect::DryRun, &|_, _| {}).unwrap();
     repair(
@@ -177,7 +177,7 @@ fn version_1_migrates_keeps_a_backup_and_leaves_everything_in_order() {
         .count(&rookery_store::Query::default().with(Rule::Text("passaro".into())))
         .unwrap();
     assert_eq!((reader.total().unwrap(), matches), (2, 1));
-    assert_eq!(version(&inside.path().join("copias/rookery-v1.db")), 1);
+    assert_eq!(version(&inside.path().join("backups/rookery-v1.db")), 1);
     drop((library, reader));
     let report =
         rookery_store::check(inside.path(), rookery_store::CheckDepth::Full, &|_, _| {}).unwrap();
@@ -196,7 +196,7 @@ fn the_backup_taken_before_migrating_has_what_the_library_had_then() {
     for _ in 0..3 {
         assert!(Library::open(inside.path(), Author::screen("test")).is_err());
     }
-    let backups = || common::files(&inside.path().join("copias"));
+    let backups = || common::files(&inside.path().join("backups"));
     assert_eq!(
         backups().len(),
         1,
@@ -230,7 +230,7 @@ fn an_old_app_does_not_write_to_a_library_that_became_too_new_while_it_was_open(
     let source = text(outside.path(), "b.txt", "two");
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
-        .execute_batch("UPDATE versao SET atual = 9, minima = 9")
+        .execute_batch("UPDATE version SET current = 9, minimum = 9")
         .unwrap();
     let before = names(inside.path());
     assert!(library.rename(item, "x").is_err());
@@ -247,7 +247,7 @@ fn an_old_app_does_not_write_to_a_library_that_became_too_new_while_it_was_open(
 fn reading_still_works_when_the_thumbnail_database_was_deleted() {
     let inside = folder();
     add_text(&mut open(inside.path()), "a.txt", "one");
-    fs::remove_file(inside.path().join("miniaturas.db")).unwrap();
+    fs::remove_file(inside.path().join("thumbnails.db")).unwrap();
     let reply = Reader::open(inside.path()).map(|reader| reader.total().unwrap());
     assert!(matches!(reply, Ok(1)), "{reply:?}");
 }

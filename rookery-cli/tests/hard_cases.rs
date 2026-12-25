@@ -29,13 +29,13 @@ fn dry_run_does_not_upgrade_the_library_format() {
         .execute_batch(include_str!("../../rookery-store/src/migrations/1.sql"))
         .unwrap();
     database
-        .execute("INSERT INTO versao VALUES (1, 1)", [])
+        .execute("INSERT INTO version VALUES (1, 1)", [])
         .unwrap();
     let folder = root.to_string_lossy().into_owned();
     let destination = home.path().join("backup").to_string_lossy().into_owned();
     let version = || -> u32 {
         database
-            .query_row("SELECT atual FROM versao", [], |row| row.get(0))
+            .query_row("SELECT current FROM version", [], |row| row.get(0))
             .unwrap()
     };
     for arguments in [

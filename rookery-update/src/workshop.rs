@@ -30,7 +30,7 @@ impl Workshop {
     }
 
     pub fn archive(&self) -> PathBuf {
-        self.folder.join("pacote.zip")
+        self.folder.join("package.zip")
     }
 
     pub fn extracted(&self) -> PathBuf {
@@ -62,7 +62,7 @@ pub(crate) fn remove_if_present(folder: &Path) -> Result<(), Error> {
 fn beside(app: &Path) -> PathBuf {
     let mut name = OsString::from(".");
     name.push(app.file_stem().unwrap_or(OsStr::new("app")));
-    name.push(".atualizacao");
+    name.push(".update");
     app.with_file_name(name)
 }
 

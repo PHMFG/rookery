@@ -99,7 +99,7 @@ fn photos_added_by_an_old_version_are_included_in_the_duplicate_search() {
 #[test]
 fn an_old_version_library_accepts_an_annotation_and_keeps_a_backup_first() {
     for_each_of(published_in_format_2(), |folder, mut library| {
-        assert!(folder.join("copias/rookery-v2.db").is_file());
+        assert!(folder.join("backups/rookery-v2.db").is_file());
         let reader = library.reader().unwrap();
         let item = reader.item_ids(&Query::default()).unwrap()[0];
         let middle = Spot::new(0.5, 0.5).unwrap();
@@ -140,17 +140,17 @@ fn emptied_as_another(database: &Path) {
         .and_then(|connection| {
             connection.execute_batch(
                 "PRAGMA foreign_keys = OFF;
-                 DELETE FROM item_pasta; DELETE FROM item_etiqueta; DELETE FROM item;
-                 DELETE FROM pasta; DELETE FROM etiqueta; DELETE FROM consulta_salva;
-                 DELETE FROM dado; DELETE FROM conteudo;
-                 UPDATE biblioteca SET id = randomblob(16);",
+                 DELETE FROM item_folder; DELETE FROM item_tag; DELETE FROM item;
+                 DELETE FROM folder; DELETE FROM tag; DELETE FROM saved_query;
+                 DELETE FROM app_data; DELETE FROM content;
+                 UPDATE library SET id = randomblob(16);",
             )
         })
         .expect("the test sets up what it needs");
 }
 
 fn format_2_backups(root: &Path) -> Vec<PathBuf> {
-    let mut backups = files(&root.join("copias"));
+    let mut backups = files(&root.join("backups"));
     backups.retain(|backup| backup.to_string_lossy().contains("rookery-v2"));
     backups
 }
@@ -165,7 +165,7 @@ fn the_pre_upgrade_backup_is_never_replaced_by_another() {
         fs::copy(root.join("rookery.db"), &old_database).unwrap();
         emptied_as_another(&old_database);
         drop(open(root));
-        let first = root.join("copias/rookery-v2.db");
+        let first = root.join("backups/rookery-v2.db");
         let before = fs::read(&first).unwrap();
         for _ in 0..2 {
             restore(root, &old_database, Effect::Apply, &|_, _| {}).unwrap();
@@ -187,8 +187,8 @@ fn an_old_version_that_restarted_empty_goes_back_to_the_backup_with_content() {
         copy(&published, root);
         let folders = |root: &Path| Reader::open(root).and_then(|reader| reader.folders());
         let old = root.join("rookery.db");
-        let added = root.join("copias/dia-2026-11-30.db");
-        fs::create_dir_all(root.join("copias")).unwrap();
+        let added = root.join("backups/dia-2026-11-30.db");
+        fs::create_dir_all(root.join("backups")).unwrap();
         fs::copy(&old, &added).unwrap();
         emptied_as_another(&old);
         let report = check(root, CheckDepth::Full, &|_, _| {}).unwrap();

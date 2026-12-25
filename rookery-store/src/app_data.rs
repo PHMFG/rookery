@@ -11,8 +11,8 @@ impl Library {
     pub fn set_data(&mut self, key: &str, value: &[u8]) -> Result<(), Error> {
         self.write_app_data(|transaction, app| {
             transaction.execute(
-                "INSERT INTO dado (app, chave, valor) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (app, chave) DO UPDATE SET valor = excluded.valor",
+                "INSERT INTO app_data (app, key, value) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (app, key) DO UPDATE SET value = excluded.value",
                 params![app, key, value],
             )?;
             Ok(())
@@ -21,7 +21,7 @@ impl Library {
 
     pub fn delete_data(&mut self, key: &str) -> Result<(), Error> {
         self.write_app_data(|transaction, app| {
-            transaction.execute("DELETE FROM dado WHERE app = ?1 AND chave = ?2", [app, key])?;
+            transaction.execute("DELETE FROM app_data WHERE app = ?1 AND key = ?2", [app, key])?;
             Ok(())
         })
     }
@@ -29,11 +29,11 @@ impl Library {
     pub fn set_usages(&mut self, document: &str, items: &[ItemId]) -> Result<(), Error> {
         self.write_app_data(|transaction, app| {
             transaction.execute(
-                "DELETE FROM uso WHERE app = ?1 AND documento = ?2",
+                "DELETE FROM usage WHERE app = ?1 AND document = ?2",
                 [app, document],
             )?;
             let mut insert = transaction.prepare_cached(
-                "INSERT OR IGNORE INTO uso (item, app, documento) VALUES (?1, ?2, ?3)",
+                "INSERT OR IGNORE INTO usage (item, app, document) VALUES (?1, ?2, ?3)",
             )?;
             for item in items {
                 insert.execute(params![item, app, document])?;

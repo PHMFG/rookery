@@ -219,7 +219,7 @@ fn a_corrupted_state_does_not_stop_the_check() {
     let workbench = Workbench::new();
     workbench.publish_version(NEW_VERSION);
     fs::create_dir_all(workbench.state_dir()).unwrap();
-    fs::write(workbench.state_dir().join("atualizacao.json"), b"{\"proc").unwrap();
+    fs::write(workbench.state_dir().join("update.json"), b"{\"proc").unwrap();
     assert_eq!(workbench.release().version(), NEW_VERSION);
 }
 

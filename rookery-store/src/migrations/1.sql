@@ -1,34 +1,34 @@
-CREATE TABLE versao (
-    atual INTEGER NOT NULL,
-    minima INTEGER NOT NULL
+CREATE TABLE version (
+    current INTEGER NOT NULL,
+    minimum INTEGER NOT NULL
 ) STRICT;
 
-CREATE TABLE conteudo (
-    impressao BLOB PRIMARY KEY NOT NULL,
-    extensao TEXT NOT NULL,
+CREATE TABLE content (
+    fingerprint BLOB PRIMARY KEY NOT NULL,
+    extension TEXT NOT NULL,
     bytes INTEGER NOT NULL,
-    largura INTEGER NOT NULL,
-    altura INTEGER NOT NULL,
-    cor INTEGER NOT NULL
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    color INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE item (
-    ordem INTEGER PRIMARY KEY,
+    sequence INTEGER PRIMARY KEY,
     id BLOB NOT NULL UNIQUE,
-    impressao BLOB NOT NULL REFERENCES conteudo (impressao),
-    nome TEXT NOT NULL,
-    origem TEXT NOT NULL,
-    guardado_em INTEGER NOT NULL,
-    lixeira_em INTEGER
+    fingerprint BLOB NOT NULL REFERENCES content (fingerprint),
+    name TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    trashed_at INTEGER
 ) STRICT;
 
-CREATE INDEX item_por_impressao ON item (impressao);
+CREATE INDEX item_by_fingerprint ON item (fingerprint);
 
-CREATE INDEX item_na_lixeira ON item (lixeira_em) WHERE lixeira_em IS NOT NULL;
+CREATE INDEX item_in_trash ON item (trashed_at) WHERE trashed_at IS NOT NULL;
 
-CREATE TABLE mudanca (
-    numero INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE change (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
     item BLOB NOT NULL,
-    acao INTEGER NOT NULL,
-    em INTEGER NOT NULL
+    kind INTEGER NOT NULL,
+    at INTEGER NOT NULL
 ) STRICT;

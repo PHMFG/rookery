@@ -8,7 +8,7 @@ use rookery_update::{MANIFEST_NAME, SIGNATURE_NAME, describe, package};
 
 use crate::TaskResult;
 
-const KEY_FILE_NAME: &str = "atualizacao.key";
+const KEY_FILE_NAME: &str = "update.key";
 const OWNER_ONLY: u32 = 0o600;
 
 pub(crate) fn create_key(arguments: &[String]) -> TaskResult<()> {

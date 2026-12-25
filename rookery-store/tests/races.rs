@@ -162,7 +162,7 @@ fn repairing_while_apps_open_and_close_loses_nothing() {
         }
         scope.spawn(|| {
             while Instant::now() < end {
-                text(&inside.path().join("originais"), "loose.txt", "loose");
+                text(&inside.path().join("originals"), "loose.txt", "loose");
                 match repair(
                     inside.path(),
                     Author::maintenance("rookery"),
@@ -224,7 +224,7 @@ fn run_role(root: &Path, role: &str) {
         "repair" => loop {
             for number in 0..3 {
                 text(
-                    &database.join("originais"),
+                    &database.join("originals"),
                     &format!("loose {number}.txt"),
                     &format!("loose {number}").repeat(2_000),
                 );
@@ -353,7 +353,7 @@ fn requesting_undo_twice_at_once_does_not_leave_the_operation_stuck() {
     for number in 0..400 {
         screen.rename(item, &format!("name {number}")).unwrap();
         let operation: i64 = database
-            .query_row("SELECT max(numero) FROM operacao", [], |row| row.get(0))
+            .query_row("SELECT max(number) FROM operation", [], |row| row.get(0))
             .unwrap();
         thread::scope(|scope| {
             scope.spawn(|| screen.undo());
@@ -361,7 +361,7 @@ fn requesting_undo_twice_at_once_does_not_leave_the_operation_stuck() {
         });
         let undone: i64 = database
             .query_row(
-                "SELECT desfeita FROM operacao WHERE numero = ?1",
+                "SELECT undone FROM operation WHERE number = ?1",
                 [operation],
                 |row| row.get(0),
             )

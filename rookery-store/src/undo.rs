@@ -20,14 +20,14 @@ impl Direction {
     const fn target(self) -> &'static str {
         match self {
             Self::Undo => {
-                "SELECT numero, gesto FROM operacao
-                 WHERE app = ?1 AND desfeita = 0 AND gesto <> ?2
-                 ORDER BY numero DESC LIMIT 1"
+                "SELECT number, kind FROM operation
+                 WHERE app = ?1 AND undone = 0 AND kind <> ?2
+                 ORDER BY number DESC LIMIT 1"
             }
             Self::Redo => {
-                "SELECT numero, gesto FROM operacao
-                 WHERE app = ?1 AND desfeita = 1 AND gesto <> ?2
-                 ORDER BY numero LIMIT 1"
+                "SELECT number, kind FROM operation
+                 WHERE app = ?1 AND undone = 1 AND kind <> ?2
+                 ORDER BY number LIMIT 1"
             }
         }
     }
@@ -78,7 +78,7 @@ impl Library {
         };
         transaction.execute_batch("RELEASE virada")?;
         transaction.execute(
-            "UPDATE operacao SET desfeita = ?2 WHERE numero = ?1",
+            "UPDATE operation SET undone = ?2 WHERE number = ?1",
             params![number, state.code()],
         )?;
         self.effect.finish(transaction)?;
@@ -114,7 +114,7 @@ fn reverse_operation(
     }
     let transaction = record.transaction;
     let stored_changes: Option<Vec<u8>> = transaction.query_row(
-        "SELECT mudancas FROM operacao WHERE numero = ?1",
+        "SELECT changes FROM operation WHERE number = ?1",
         [record.operation],
         |row| row.get(0),
     )?;
@@ -161,8 +161,8 @@ fn reverse_additions(record: &Record<'_>, direction: Direction) -> Result<(), Er
     let in_place: bool = record.transaction.query_row(
         &format!(
             "SELECT NOT EXISTS (
-                 SELECT 1 FROM (SELECT DISTINCT item FROM mudanca WHERE operacao = ?1) AS guardado
-                 LEFT JOIN item ON item.id = guardado.item AND item.lixeira_em IS {expected}
+                 SELECT 1 FROM (SELECT DISTINCT item FROM change WHERE operation = ?1) AS added
+                 LEFT JOIN item ON item.id = added.item AND item.trashed_at IS {expected}
                  WHERE item.id IS NULL
              )"
         ),
@@ -175,7 +175,7 @@ fn reverse_additions(record: &Record<'_>, direction: Direction) -> Result<(), Er
     require_untouched_items(record)?;
     let mut swap = record
         .transaction
-        .prepare_cached("UPDATE item SET lixeira_em = ?2 WHERE id = ?1")?;
+        .prepare_cached("UPDATE item SET trashed_at = ?2 WHERE id = ?1")?;
     for item in operation_items(record.transaction, record.operation)? {
         swap.execute(params![item, trash])?;
         record.log_change(item, change_kind)?;
@@ -185,17 +185,17 @@ fn reverse_additions(record: &Record<'_>, direction: Direction) -> Result<(), Er
 
 fn require_untouched_items(record: &Record<'_>) -> Result<(), Error> {
     let touched: bool = record.transaction.query_row(
-        "WITH meu (item) AS (SELECT item FROM mudanca WHERE operacao = ?1 AND acao <> ?2)
+        "WITH mine (item) AS (SELECT item FROM change WHERE operation = ?1 AND kind <> ?2)
          SELECT EXISTS (
-             SELECT 1 FROM mudanca JOIN operacao ON operacao.numero = mudanca.operacao
-             WHERE operacao.numero > ?1 AND operacao.desfeita IN (0, 2)
-               AND mudanca.item IN (SELECT item FROM meu)
+             SELECT 1 FROM change JOIN operation ON operation.number = change.operation
+             WHERE operation.number > ?1 AND operation.undone IN (0, 2)
+               AND change.item IN (SELECT item FROM mine)
          ) OR EXISTS (
-             SELECT 1 FROM mudanca JOIN operacao ON operacao.numero = mudanca.operacao
-             WHERE mudanca.numero > (SELECT max(numero) FROM mudanca WHERE operacao = ?1)
-               AND operacao.numero < ?1
-               AND operacao.app <> (SELECT app FROM operacao WHERE numero = ?1)
-               AND mudanca.item IN (SELECT item FROM meu)
+             SELECT 1 FROM change JOIN operation ON operation.number = change.operation
+             WHERE change.number > (SELECT max(number) FROM change WHERE operation = ?1)
+               AND operation.number < ?1
+               AND operation.app <> (SELECT app FROM operation WHERE number = ?1)
+               AND change.item IN (SELECT item FROM mine)
          )",
         params![record.operation, ChangeKind::Organized.code()],
         |row| row.get(0),
@@ -209,8 +209,8 @@ fn require_untouched_items(record: &Record<'_>) -> Result<(), Error> {
 
 fn operation_items(transaction: &Transaction<'_>, number: i64) -> Result<Vec<ItemId>, Error> {
     let mut query = transaction.prepare(
-        "SELECT DISTINCT mudanca.item FROM mudanca JOIN item ON item.id = mudanca.item
-         WHERE operacao = ?1",
+        "SELECT DISTINCT change.item FROM change JOIN item ON item.id = change.item
+         WHERE operation = ?1",
     )?;
     let items = query
         .query_map([number], |row| row.get(0))?
@@ -221,8 +221,8 @@ fn operation_items(transaction: &Transaction<'_>, number: i64) -> Result<Vec<Ite
 fn require_unchanged(record: &Record<'_>, rows: &[ChangedRow]) -> Result<(), Error> {
     let mine = TouchedRows::of(rows);
     let mut after = record.transaction.prepare(
-        "SELECT mudancas FROM operacao
-         WHERE numero > ?1 AND desfeita IN (0, 2) AND mudancas IS NOT NULL",
+        "SELECT changes FROM operation
+         WHERE number > ?1 AND undone IN (0, 2) AND changes IS NOT NULL",
     )?;
     let mut after = after.query([record.operation])?;
     while let Some(other) = after.next()? {
@@ -236,10 +236,10 @@ fn require_unchanged(record: &Record<'_>, rows: &[ChangedRow]) -> Result<(), Err
 
 fn require_empty_folders(transaction: &Transaction<'_>, rows: &[ChangedRow]) -> Result<(), Error> {
     let mut busy = transaction.prepare_cached(
-        "SELECT 1 WHERE EXISTS (SELECT 1 FROM item_pasta WHERE pasta = ?1)
-                     OR EXISTS (SELECT 1 FROM pasta WHERE mae = ?1)",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM item_folder WHERE folder = ?1)
+                     OR EXISTS (SELECT 1 FROM folder WHERE parent = ?1)",
     )?;
-    for folder in inserted_rows(rows, "pasta") {
+    for folder in inserted_rows(rows, "folder") {
         if busy.exists([folder])? {
             return Err(Error::ChangedSince);
         }
@@ -249,13 +249,13 @@ fn require_empty_folders(transaction: &Transaction<'_>, rows: &[ChangedRow]) -> 
 
 fn require_whole_tree(transaction: &Transaction<'_>) -> Result<(), Error> {
     let any_lost: bool = transaction.query_row(
-        "WITH RECURSIVE alcance (id) AS (
-             SELECT id FROM pasta WHERE mae IS NULL AND lixeira_em IS NULL
-             UNION SELECT pasta.id FROM pasta JOIN alcance ON pasta.mae = alcance.id
-             WHERE pasta.lixeira_em IS NULL
+        "WITH RECURSIVE reachable (id) AS (
+             SELECT id FROM folder WHERE parent IS NULL AND trashed_at IS NULL
+             UNION SELECT folder.id FROM folder JOIN reachable ON folder.parent = reachable.id
+             WHERE folder.trashed_at IS NULL
          )
          SELECT EXISTS (
-             SELECT 1 FROM pasta WHERE lixeira_em IS NULL AND id NOT IN (SELECT id FROM alcance)
+             SELECT 1 FROM folder WHERE trashed_at IS NULL AND id NOT IN (SELECT id FROM reachable)
          )",
         [],
         |row| row.get(0),
@@ -276,16 +276,16 @@ impl ForeignTags {
     fn split_off(transaction: &Transaction<'_>, rows: &[ChangedRow]) -> Result<Self, Error> {
         let mine: HashSet<(i64, Vec<u8>)> = rows
             .iter()
-            .filter(|row| row.table == "item_etiqueta")
+            .filter(|row| row.table == "item_tag")
             .filter_map(ChangedRow::link)
             .collect();
         let mut foreign_tags = Self {
             tags: Vec::new(),
             links: Vec::new(),
         };
-        for tag in inserted_rows(rows, "etiqueta") {
+        for tag in inserted_rows(rows, "tag") {
             let links = transaction
-                .prepare_cached("SELECT item, etiqueta FROM item_etiqueta WHERE etiqueta = ?1")?
+                .prepare_cached("SELECT item, tag FROM item_tag WHERE tag = ?1")?
                 .query_map([&tag], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
             let from_others: Vec<_> = links
@@ -297,7 +297,7 @@ impl ForeignTags {
             }
             foreign_tags.links.extend(from_others);
             foreign_tags.tags.push(transaction.query_row(
-                "SELECT id, chave, nome FROM etiqueta WHERE id = ?1",
+                "SELECT id, key, name FROM tag WHERE id = ?1",
                 [&tag],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?);
@@ -308,13 +308,13 @@ impl ForeignTags {
     fn give_back(&self, transaction: &Transaction<'_>) -> Result<(), Error> {
         for (id, key, name) in &self.tags {
             transaction.execute(
-                "INSERT INTO etiqueta (id, chave, nome) VALUES (?1, ?2, ?3)",
+                "INSERT INTO tag (id, key, name) VALUES (?1, ?2, ?3)",
                 params![id, key, name],
             )?;
         }
         for (item, tag) in &self.links {
             transaction.execute(
-                "INSERT INTO item_etiqueta (item, etiqueta) VALUES (?1, ?2)",
+                "INSERT INTO item_tag (item, tag) VALUES (?1, ?2)",
                 params![item, tag],
             )?;
         }
@@ -325,12 +325,12 @@ impl ForeignTags {
 fn items_of_tags(transaction: &Transaction<'_>, rows: &[ChangedRow]) -> Result<Vec<ItemId>, Error> {
     let tags: HashSet<Vec<u8>> = rows
         .iter()
-        .filter(|row| row.table == "etiqueta")
+        .filter(|row| row.table == "tag")
         .filter_map(ChangedRow::id_blob)
         .collect();
     let mut query = transaction.prepare_cached(
-        "SELECT id FROM item JOIN item_etiqueta ON item_etiqueta.item = item.ordem
-         WHERE item_etiqueta.etiqueta = ?1",
+        "SELECT id FROM item JOIN item_tag ON item_tag.item = item.sequence
+         WHERE item_tag.tag = ?1",
     )?;
     let mut items = Vec::new();
     for tag in tags {
@@ -362,7 +362,7 @@ fn decide(conflict: ConflictType, change: &ChangesetItem) -> ConflictAction {
             .is_ok_and(|operation| operation.code() == Action::SQLITE_DELETE),
         ConflictType::SQLITE_CHANGESET_CONFLICT => change
             .op()
-            .is_ok_and(|operation| operation.table_name() == "etiqueta"),
+            .is_ok_and(|operation| operation.table_name() == "tag"),
         _ => false,
     };
     if can_proceed {

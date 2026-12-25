@@ -48,11 +48,11 @@ impl Queue {
             let encoded = serde_json::to_string(content)
                 .map_err(|cause| Failure::Request(cause.to_string()))?;
             transaction
-                .prepare_cached("DELETE FROM danificado WHERE item = ?1 AND parte = ?2")?
+                .prepare_cached("DELETE FROM damaged WHERE item = ?1 AND part = ?2")?
                 .execute(params![item.bytes(), part])?;
             transaction
                 .prepare_cached(
-                    "INSERT OR REPLACE INTO pendente (item, parte, conteudo) VALUES (?1, ?2, ?3)",
+                    "INSERT OR REPLACE INTO pending (item, part, content) VALUES (?1, ?2, ?3)",
                 )?
                 .execute(params![item.bytes(), part, encoded])?;
         }
@@ -76,7 +76,7 @@ impl Queue {
             }
             self.connection
                 .prepare_cached(
-                    "UPDATE pendente SET tentativas = tentativas + 1 WHERE numero = ?1",
+                    "UPDATE pending SET attempts = attempts + 1 WHERE number = ?1",
                 )?
                 .execute([pending.number])?;
             self.leased.push(Leased {
@@ -90,8 +90,8 @@ impl Queue {
 
     fn first_free(&self) -> Result<Option<(Pending, u32)>, Failure> {
         let mut statement = self.connection.prepare_cached(
-            "SELECT numero, item, conteudo, tentativas
-             FROM pendente ORDER BY numero DESC LIMIT ?1",
+            "SELECT number, item, content, attempts
+             FROM pending ORDER BY number DESC LIMIT ?1",
         )?;
         for row in statement.query_map([self.leased.len() + 1], read_row)? {
             let (pending, attempts) = row?;
@@ -122,7 +122,7 @@ impl Queue {
     pub fn put_back(&mut self, pending: &Pending) -> Result<(), Failure> {
         self.release(pending);
         self.connection
-            .prepare_cached("UPDATE pendente SET tentativas = tentativas - 1 WHERE numero = ?1")?
+            .prepare_cached("UPDATE pending SET attempts = attempts - 1 WHERE number = ?1")?
             .execute([pending.number])?;
         Ok(())
     }
@@ -130,7 +130,7 @@ impl Queue {
     pub fn is_still_waiting(&self, pending: &Pending) -> Result<bool, Failure> {
         let found = self
             .connection
-            .prepare_cached("SELECT 1 FROM pendente WHERE numero = ?1")?
+            .prepare_cached("SELECT 1 FROM pending WHERE number = ?1")?
             .query_row([pending.number], |_| Ok(()))
             .optional()?;
         Ok(found.is_some())
@@ -139,7 +139,7 @@ impl Queue {
     pub fn complete(&mut self, pending: &Pending) -> Result<(), Failure> {
         self.release(pending);
         self.connection
-            .prepare_cached("DELETE FROM pendente WHERE numero = ?1")?
+            .prepare_cached("DELETE FROM pending WHERE number = ?1")?
             .execute([pending.number])?;
         Ok(())
     }
@@ -150,10 +150,10 @@ impl Queue {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let removed =
-            transaction.execute("DELETE FROM pendente WHERE numero = ?1", [pending.number])?;
+            transaction.execute("DELETE FROM pending WHERE number = ?1", [pending.number])?;
         if removed > 0 {
             transaction.execute(
-                "INSERT OR REPLACE INTO danificado (item, parte, motivo) VALUES (?1, ?2, ?3)",
+                "INSERT OR REPLACE INTO damaged (item, part, reason) VALUES (?1, ?2, ?3)",
                 params![pending.item.bytes(), pending.content.part().code(), reason],
             )?;
         }
@@ -167,8 +167,8 @@ impl Queue {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         for slot in slots {
             for sql in [
-                "DELETE FROM pendente WHERE item = ?1 AND parte = ?2",
-                "DELETE FROM danificado WHERE item = ?1 AND parte = ?2",
+                "DELETE FROM pending WHERE item = ?1 AND part = ?2",
+                "DELETE FROM damaged WHERE item = ?1 AND part = ?2",
             ] {
                 transaction
                     .prepare_cached(sql)?
@@ -183,8 +183,8 @@ impl Queue {
         let found = self
             .connection
             .prepare_cached(
-                "SELECT 1 FROM pendente WHERE item = ?1
-                 UNION ALL SELECT 1 FROM danificado WHERE item = ?1",
+                "SELECT 1 FROM pending WHERE item = ?1
+                 UNION ALL SELECT 1 FROM damaged WHERE item = ?1",
             )?
             .query_row([item.bytes()], |_| Ok(()))
             .optional()?;
@@ -194,13 +194,13 @@ impl Queue {
     pub fn size(&self) -> Result<usize, Failure> {
         Ok(self
             .connection
-            .query_row("SELECT count(*) FROM pendente", [], |row| row.get(0))?)
+            .query_row("SELECT count(*) FROM pending", [], |row| row.get(0))?)
     }
 
     pub fn damaged(&self) -> Result<Vec<DamagedItem>, Failure> {
         let mut statement = self
             .connection
-            .prepare_cached("SELECT item, motivo FROM danificado ORDER BY item")?;
+            .prepare_cached("SELECT item, reason FROM damaged ORDER BY item")?;
         let damaged = statement
             .query_map([], |row| {
                 Ok(DamagedItem {

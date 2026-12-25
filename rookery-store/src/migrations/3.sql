@@ -1,11 +1,11 @@
-CREATE TABLE anotacao (
+CREATE TABLE annotation (
     id BLOB PRIMARY KEY NOT NULL,
-    item INTEGER NOT NULL REFERENCES item (ordem) ON DELETE CASCADE,
+    item INTEGER NOT NULL REFERENCES item (sequence) ON DELETE CASCADE,
     x INTEGER NOT NULL CHECK (x BETWEEN 0 AND 1000000),
     y INTEGER NOT NULL CHECK (y BETWEEN 0 AND 1000000),
-    texto TEXT NOT NULL,
-    simples TEXT NOT NULL,
-    criada_em INTEGER NOT NULL
+    text TEXT NOT NULL,
+    folded TEXT NOT NULL,
+    created_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX anotacao_por_item ON anotacao (item);
+CREATE INDEX annotation_by_item ON annotation (item);

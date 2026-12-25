@@ -122,7 +122,7 @@ fn an_original_with_an_uppercase_name_is_not_deleted_by_repair() {
     assert!(
         original.is_file(),
         "before: {before:?}\nrepair: {reply:?}\nleft: {:?}",
-        files(&inside.path().join("originais"))
+        files(&inside.path().join("originals"))
     );
 }
 
@@ -131,7 +131,7 @@ fn a_symlink_out_of_the_library_does_not_make_repair_delete_outside_files() {
     let (outside, inside) = (folder(), folder());
     let meu = text(outside.path(), "thesis.txt", "not part of the library");
     add_text(&mut open(inside.path()), "a.txt", "one");
-    symlink(outside.path(), inside.path().join("originais/shortcut")).unwrap();
+    symlink(outside.path(), inside.path().join("originals/shortcut")).unwrap();
     let reply = repair_all(inside.path());
     assert!(meu.is_file(), "{reply:?}");
 }
@@ -144,7 +144,7 @@ fn a_symlink_to_the_folder_itself_does_not_make_repair_delete_the_originals() {
     let original = library.original_path(item).unwrap();
     drop(library);
     let subfolder = original.parent().unwrap();
-    symlink(subfolder, inside.path().join("originais/shortcut")).unwrap();
+    symlink(subfolder, inside.path().join("originals/shortcut")).unwrap();
     let reply = repair_all(inside.path());
     assert!(original.is_file(), "{reply:?}");
 }
@@ -153,8 +153,8 @@ fn a_symlink_to_the_folder_itself_does_not_make_repair_delete_the_originals() {
 fn a_broken_symlink_does_not_block_the_rest_of_the_repair() {
     let inside = folder();
     add_text(&mut open(inside.path()), "a.txt", "one");
-    symlink("/does/not/exist", inside.path().join("originais/broken")).unwrap();
-    text(&inside.path().join("originais"), "loose.txt", "save-me");
+    symlink("/does/not/exist", inside.path().join("originals/broken")).unwrap();
+    text(&inside.path().join("originals"), "loose.txt", "save-me");
     let reply = repair_all(inside.path());
     assert!(reply.is_ok(), "{reply:?}");
 }
@@ -163,9 +163,9 @@ fn a_broken_symlink_does_not_block_the_rest_of_the_repair() {
 fn a_file_without_permission_does_not_block_the_rest_of_the_repair() {
     let inside = folder();
     add_text(&mut open(inside.path()), "a.txt", "one");
-    let closed = text(&inside.path().join("originais"), "closed.txt", "closed");
+    let closed = text(&inside.path().join("originals"), "closed.txt", "closed");
     fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
-    text(&inside.path().join("originais"), "loose.txt", "save-me");
+    text(&inside.path().join("originals"), "loose.txt", "save-me");
     let reply = repair_all(inside.path());
     assert!(reply.is_ok(), "{reply:?}");
 }
@@ -179,7 +179,7 @@ fn repairing_twice_settles_when_the_original_changed_and_a_good_copy_was_left_ar
     drop(library);
     corrupt(&original, "wrong content");
     text(
-        &inside.path().join("originais"),
+        &inside.path().join("originals"),
         "loose.txt",
         "right content",
     );
@@ -200,7 +200,7 @@ fn a_file_locked_in_finder_gets_into_the_library() {
     let mut library = open(inside.path());
     let reply = library.add(&source);
     run("/usr/bin/chflags", &["nouchg"], &source);
-    let stuck_files = files(&inside.path().join("originais"));
+    let stuck_files = files(&inside.path().join("originals"));
     for stuck in &stuck_files {
         run("/usr/bin/chflags", &["nouchg"], stuck);
     }
@@ -215,7 +215,7 @@ fn trying_to_add_a_protected_file_does_not_block_repair() {
     let added = open(inside.path()).add(&source).map(drop);
     run("/usr/bin/chflags", &["nouchg"], &source);
     let reply = repair_all(inside.path());
-    for stuck in files(&inside.path().join("originais")) {
+    for stuck in files(&inside.path().join("originals")) {
         run("/usr/bin/chflags", &["nouchg"], &stuck);
     }
     assert!(reply.is_ok(), "add: {added:?}\nrepair: {reply:?}");
@@ -233,7 +233,7 @@ fn an_added_protected_file_can_still_leave_the_library() {
         library.move_to_trash(&[added.item()])?;
         library.empty_trash(std::time::Duration::ZERO)
     });
-    let stuck_files = files(&inside.path().join("originais"));
+    let stuck_files = files(&inside.path().join("originals"));
     for stuck in &stuck_files {
         run("/bin/chmod", &["-N"], stuck);
     }
@@ -257,7 +257,7 @@ fn an_odd_source_is_refused_without_leaving_a_trace() {
     ] {
         assert!(library.add(source).is_err(), "{source:?}");
     }
-    assert!(files(&inside.path().join("originais")).is_empty());
+    assert!(files(&inside.path().join("originals")).is_empty());
     assert_eq!(library.reader().unwrap().total().unwrap(), 0);
 }
 

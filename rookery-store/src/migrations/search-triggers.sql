@@ -1,12 +1,12 @@
-CREATE TRIGGER texto_entrou AFTER INSERT ON texto BEGIN
-    INSERT INTO busca (rowid, conteudo) VALUES (new.item, new.conteudo);
+CREATE TRIGGER search_text_added AFTER INSERT ON search_text BEGIN
+    INSERT INTO search_index (rowid, content) VALUES (new.item, new.content);
 END;
 
-CREATE TRIGGER texto_saiu AFTER DELETE ON texto BEGIN
-    INSERT INTO busca (busca, rowid, conteudo) VALUES ('delete', old.item, old.conteudo);
+CREATE TRIGGER search_text_removed AFTER DELETE ON search_text BEGIN
+    INSERT INTO search_index (search_index, rowid, content) VALUES ('delete', old.item, old.content);
 END;
 
-CREATE TRIGGER texto_mudou AFTER UPDATE ON texto BEGIN
-    INSERT INTO busca (busca, rowid, conteudo) VALUES ('delete', old.item, old.conteudo);
-    INSERT INTO busca (rowid, conteudo) VALUES (new.item, new.conteudo);
+CREATE TRIGGER search_text_changed AFTER UPDATE ON search_text BEGIN
+    INSERT INTO search_index (search_index, rowid, content) VALUES ('delete', old.item, old.content);
+    INSERT INTO search_index (rowid, content) VALUES (new.item, new.content);
 END;

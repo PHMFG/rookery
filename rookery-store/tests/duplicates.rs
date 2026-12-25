@@ -436,9 +436,9 @@ fn without_signatures_only_identical_ones_show_up_until_prepared() {
     add_text(&mut library, "a.txt", "same");
     add_text(&mut library, "b.txt", "same");
     drop(library);
-    Connection::open(inside.path().join("miniaturas.db"))
+    Connection::open(inside.path().join("thumbnails.db"))
         .unwrap()
-        .execute_batch("DROP TABLE assinatura")
+        .execute_batch("DROP TABLE signature")
         .unwrap();
     let reader = Reader::open(inside.path()).unwrap();
     let identical_only = groups(&reader);
@@ -458,8 +458,8 @@ fn corrupt_a_free_page(thumbnails: &Path) {
     let database = Connection::open(thumbnails).expect("the thumbnail database opens");
     database
         .execute_batch(
-            "DROP TABLE assinatura;
-             CREATE TABLE sobra (dados BLOB);
+            "DROP TABLE signature;
+             CREATE TABLE sobra (data BLOB);
              INSERT INTO sobra VALUES (zeroblob(40000));
              DROP TABLE sobra;
              PRAGMA wal_checkpoint(TRUNCATE);",
@@ -491,7 +491,7 @@ fn thumbnails_with_a_corrupted_free_page_do_not_block_opening_or_adding() {
     LARGE.add(&mut library, "large.jpg");
     let equal = ["a.txt", "b.txt"].map(|name| add_text(&mut library, name, "same"));
     drop(library);
-    corrupt_a_free_page(&inside.path().join("miniaturas.db"));
+    corrupt_a_free_page(&inside.path().join("thumbnails.db"));
 
     let mut library = open(inside.path());
     let reader = library.reader().unwrap();
@@ -528,9 +528,9 @@ fn the_signature_follows_the_thumbnail() {
     let mut library = open(inside.path());
     let item = LARGE.add(&mut library, "large.jpg");
     let signatures = || -> usize {
-        Connection::open(inside.path().join("miniaturas.db"))
+        Connection::open(inside.path().join("thumbnails.db"))
             .unwrap()
-            .query_row("SELECT count(*) FROM assinatura", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM signature", [], |row| row.get(0))
             .unwrap()
     };
     assert_eq!(signatures(), 1);

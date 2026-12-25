@@ -40,9 +40,9 @@ fn age_trash(root: &std::path::Path, days: i64) {
     Connection::open(root.join("rookery.db"))
         .expect("the test sets up what it needs")
         .execute_batch(&format!(
-            "UPDATE item SET lixeira_em = lixeira_em - {offset};
-             UPDATE pasta SET lixeira_em = lixeira_em - {offset};
-             UPDATE operacao SET em = em - {offset};"
+            "UPDATE item SET trashed_at = trashed_at - {offset};
+             UPDATE folder SET trashed_at = trashed_at - {offset};
+             UPDATE operation SET at = at - {offset};"
         ))
         .expect("the test sets up what it needs");
 }
@@ -231,7 +231,7 @@ fn undoing_the_repair_does_not_let_a_recovered_item_be_deleted_without_the_trash
     let inside = folder();
     drop(two_apps(inside.path()));
     let name = blake3::hash(b"only one in the world").to_hex().to_string();
-    let subfolder = inside.path().join("originais").join(&name[..2]);
+    let subfolder = inside.path().join("originals").join(&name[..2]);
     std::fs::create_dir_all(&subfolder).unwrap();
     let lost = text(&subfolder, &format!("{name}.txt"), "only one in the world");
     repair(
@@ -335,7 +335,7 @@ fn a_dry_run_content_replacement_reports_that_the_file_left() {
     let item = add_text(&mut first, "a.txt", "one");
     let source = text(outside.path(), "b.txt", "two");
     let prepared = Library::prepare(inside.path(), &source).unwrap();
-    for original in common::files(&inside.path().join("originais")) {
+    for original in common::files(&inside.path().join("originals")) {
         if std::fs::read_to_string(&original).unwrap() == "two" {
             std::fs::remove_file(original).unwrap();
         }

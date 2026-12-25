@@ -1,169 +1,169 @@
-CREATE TABLE biblioteca (
+CREATE TABLE library (
     id BLOB PRIMARY KEY NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-INSERT INTO biblioteca (id) VALUES (randomblob(16));
+INSERT INTO library (id) VALUES (randomblob(16));
 
-ALTER TABLE conteudo ADD COLUMN tipo INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE conteudo ADD COLUMN situacao INTEGER NOT NULL DEFAULT 0;
-UPDATE conteudo SET tipo = tipo_da_extensao(extensao);
-UPDATE conteudo SET situacao = CASE
-    WHEN largura > 0 THEN 0
-    WHEN extensao IN ('jpg', 'jpeg', 'png', 'webp', 'gif') THEN 2
+ALTER TABLE content ADD COLUMN kind INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE content ADD COLUMN condition INTEGER NOT NULL DEFAULT 0;
+UPDATE content SET kind = kind_from_extension(extension);
+UPDATE content SET condition = CASE
+    WHEN width > 0 THEN 0
+    WHEN extension IN ('jpg', 'jpeg', 'png', 'webp', 'gif') THEN 2
     ELSE 1
 END;
 
-CREATE TABLE a_apagar (
-    impressao BLOB PRIMARY KEY NOT NULL,
-    extensao TEXT NOT NULL
+CREATE TABLE to_delete (
+    fingerprint BLOB PRIMARY KEY NOT NULL,
+    extension TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE cor (
-    impressao BLOB NOT NULL REFERENCES conteudo (impressao) ON DELETE CASCADE,
-    posicao INTEGER NOT NULL,
-    cor INTEGER NOT NULL,
-    parte INTEGER NOT NULL,
-    luz INTEGER NOT NULL,
-    verde_vermelho INTEGER NOT NULL,
-    azul_amarelo INTEGER NOT NULL,
-    PRIMARY KEY (impressao, posicao)
+CREATE TABLE color (
+    fingerprint BLOB NOT NULL REFERENCES content (fingerprint) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    color INTEGER NOT NULL,
+    share INTEGER NOT NULL,
+    lightness INTEGER NOT NULL,
+    green_red INTEGER NOT NULL,
+    blue_yellow INTEGER NOT NULL,
+    PRIMARY KEY (fingerprint, position)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE app (
-    nome TEXT PRIMARY KEY NOT NULL,
-    formato INTEGER NOT NULL,
-    visto_em INTEGER NOT NULL
+    name TEXT PRIMARY KEY NOT NULL,
+    format INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE item_novo (
-    ordem INTEGER PRIMARY KEY AUTOINCREMENT,
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
     id BLOB NOT NULL UNIQUE,
-    impressao BLOB NOT NULL REFERENCES conteudo (impressao),
-    nome TEXT NOT NULL,
-    origem TEXT NOT NULL,
-    guardado_em INTEGER NOT NULL,
-    lixeira_em INTEGER,
-    nota TEXT NOT NULL DEFAULT '',
-    avaliacao INTEGER NOT NULL DEFAULT 0,
-    endereco TEXT NOT NULL DEFAULT ''
+    fingerprint BLOB NOT NULL REFERENCES content (fingerprint),
+    name TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    trashed_at INTEGER,
+    note TEXT NOT NULL DEFAULT '',
+    rating INTEGER NOT NULL DEFAULT 0,
+    source_url TEXT NOT NULL DEFAULT ''
 ) STRICT;
 
-INSERT INTO item_novo (ordem, id, impressao, nome, origem, guardado_em, lixeira_em)
-SELECT ordem, id, impressao, nome, origem, guardado_em, lixeira_em FROM item ORDER BY ordem;
+INSERT INTO item_novo (sequence, id, fingerprint, name, origin, added_at, trashed_at)
+SELECT sequence, id, fingerprint, name, origin, added_at, trashed_at FROM item ORDER BY sequence;
 
 DROP TABLE item;
 
 ALTER TABLE item_novo RENAME TO item;
 
-CREATE INDEX item_por_impressao ON item (impressao);
+CREATE INDEX item_by_fingerprint ON item (fingerprint);
 
-CREATE INDEX item_na_lixeira ON item (lixeira_em) WHERE lixeira_em IS NOT NULL;
+CREATE INDEX item_in_trash ON item (trashed_at) WHERE trashed_at IS NOT NULL;
 
-CREATE TABLE pasta (
+CREATE TABLE folder (
     id BLOB PRIMARY KEY NOT NULL,
-    mae BLOB REFERENCES pasta (id),
-    nome TEXT NOT NULL,
-    criada_em INTEGER NOT NULL,
-    lixeira_em INTEGER
+    parent BLOB REFERENCES folder (id),
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    trashed_at INTEGER
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX pasta_por_mae ON pasta (mae);
+CREATE INDEX folder_by_parent ON folder (parent);
 
-CREATE TABLE etiqueta (
+CREATE TABLE tag (
     id BLOB PRIMARY KEY NOT NULL,
-    chave TEXT NOT NULL UNIQUE,
-    nome TEXT NOT NULL
+    key TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE item_pasta (
-    item INTEGER NOT NULL REFERENCES item (ordem) ON DELETE CASCADE,
-    pasta BLOB NOT NULL REFERENCES pasta (id) ON DELETE CASCADE,
-    PRIMARY KEY (item, pasta)
+CREATE TABLE item_folder (
+    item INTEGER NOT NULL REFERENCES item (sequence) ON DELETE CASCADE,
+    folder BLOB NOT NULL REFERENCES folder (id) ON DELETE CASCADE,
+    PRIMARY KEY (item, folder)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX item_pasta_por_pasta ON item_pasta (pasta, item);
+CREATE INDEX item_folder_by_folder ON item_folder (folder, item);
 
-CREATE TABLE item_etiqueta (
-    item INTEGER NOT NULL REFERENCES item (ordem) ON DELETE CASCADE,
-    etiqueta BLOB NOT NULL REFERENCES etiqueta (id) ON DELETE CASCADE,
-    PRIMARY KEY (item, etiqueta)
+CREATE TABLE item_tag (
+    item INTEGER NOT NULL REFERENCES item (sequence) ON DELETE CASCADE,
+    tag BLOB NOT NULL REFERENCES tag (id) ON DELETE CASCADE,
+    PRIMARY KEY (item, tag)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX item_etiqueta_por_etiqueta ON item_etiqueta (etiqueta, item);
+CREATE INDEX item_tag_by_tag ON item_tag (tag, item);
 
-CREATE TABLE item_versao (
-    item INTEGER NOT NULL REFERENCES item (ordem) ON DELETE CASCADE,
-    impressao BLOB NOT NULL REFERENCES conteudo (impressao),
-    trocada_em INTEGER NOT NULL,
-    PRIMARY KEY (item, impressao, trocada_em)
+CREATE TABLE item_version (
+    item INTEGER NOT NULL REFERENCES item (sequence) ON DELETE CASCADE,
+    fingerprint BLOB NOT NULL REFERENCES content (fingerprint),
+    replaced_at INTEGER NOT NULL,
+    PRIMARY KEY (item, fingerprint, replaced_at)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX item_versao_por_impressao ON item_versao (impressao);
+CREATE INDEX item_version_by_fingerprint ON item_version (fingerprint);
 
-CREATE TABLE consulta_salva (
+CREATE TABLE saved_query (
     id BLOB PRIMARY KEY NOT NULL,
-    nome TEXT NOT NULL,
-    consulta TEXT NOT NULL,
-    lixeira_em INTEGER
+    name TEXT NOT NULL,
+    query TEXT NOT NULL,
+    trashed_at INTEGER
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE uso (
+CREATE TABLE usage (
     item BLOB NOT NULL,
     app TEXT NOT NULL,
-    documento TEXT NOT NULL,
-    PRIMARY KEY (item, app, documento)
+    document TEXT NOT NULL,
+    PRIMARY KEY (item, app, document)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX uso_por_documento ON uso (app, documento);
+CREATE INDEX usage_by_document ON usage (app, document);
 
-CREATE TABLE dado (
+CREATE TABLE app_data (
     app TEXT NOT NULL,
-    chave TEXT NOT NULL,
-    valor BLOB NOT NULL,
-    PRIMARY KEY (app, chave)
+    key TEXT NOT NULL,
+    value BLOB NOT NULL,
+    PRIMARY KEY (app, key)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE operacao (
-    numero INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE operation (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
     app TEXT NOT NULL,
-    porta INTEGER NOT NULL,
-    gesto INTEGER NOT NULL,
-    em INTEGER NOT NULL,
-    desfeita INTEGER NOT NULL DEFAULT 0,
-    mudancas BLOB
+    channel INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    undone INTEGER NOT NULL DEFAULT 0,
+    changes BLOB
 ) STRICT;
 
-CREATE INDEX operacao_por_app ON operacao (app, numero);
+CREATE INDEX operation_by_app ON operation (app, number);
 
-CREATE INDEX operacao_desfeita ON operacao (app, numero) WHERE desfeita = 1;
+CREATE INDEX operation_undone ON operation (app, number) WHERE undone = 1;
 
-ALTER TABLE mudanca ADD COLUMN operacao INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE change ADD COLUMN operation INTEGER NOT NULL DEFAULT 0;
 
-CREATE INDEX mudanca_por_operacao ON mudanca (operacao);
+CREATE INDEX change_by_operation ON change (operation);
 
-CREATE TABLE texto (
-    item INTEGER PRIMARY KEY REFERENCES item (ordem) ON DELETE CASCADE,
-    conteudo TEXT NOT NULL
+CREATE TABLE search_text (
+    item INTEGER PRIMARY KEY REFERENCES item (sequence) ON DELETE CASCADE,
+    content TEXT NOT NULL
 ) STRICT;
 
-CREATE VIRTUAL TABLE busca USING fts5 (
-    conteudo,
-    content = 'texto',
+CREATE VIRTUAL TABLE search_index USING fts5 (
+    content,
+    content = 'search_text',
     content_rowid = 'item',
     tokenize = 'trigram'
 );
 
-CREATE TRIGGER texto_entrou AFTER INSERT ON texto BEGIN
-    INSERT INTO busca (rowid, conteudo) VALUES (new.item, new.conteudo);
+CREATE TRIGGER search_text_added AFTER INSERT ON search_text BEGIN
+    INSERT INTO search_index (rowid, content) VALUES (new.item, new.content);
 END;
 
-CREATE TRIGGER texto_saiu AFTER DELETE ON texto BEGIN
-    INSERT INTO busca (busca, rowid, conteudo) VALUES ('delete', old.item, old.conteudo);
+CREATE TRIGGER search_text_removed AFTER DELETE ON search_text BEGIN
+    INSERT INTO search_index (search_index, rowid, content) VALUES ('delete', old.item, old.content);
 END;
 
-CREATE TRIGGER texto_mudou AFTER UPDATE ON texto BEGIN
-    INSERT INTO busca (busca, rowid, conteudo) VALUES ('delete', old.item, old.conteudo);
-    INSERT INTO busca (rowid, conteudo) VALUES (new.item, new.conteudo);
+CREATE TRIGGER search_text_changed AFTER UPDATE ON search_text BEGIN
+    INSERT INTO search_index (search_index, rowid, content) VALUES ('delete', old.item, old.content);
+    INSERT INTO search_index (rowid, content) VALUES (new.item, new.content);
 END;
 
-INSERT INTO texto (item, conteudo) SELECT ordem, simplificar(nome || char(10) || char(10)) FROM item;
+INSERT INTO search_text (item, content) SELECT sequence, fold_text(name || char(10) || char(10)) FROM item;

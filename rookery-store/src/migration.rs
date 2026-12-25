@@ -98,9 +98,9 @@ fn apply(
     let present = format(&transaction)?.current;
     for migration in migrations.iter().filter(|new| new.version > present) {
         transaction.execute_batch(migration.sql)?;
-        transaction.execute("DELETE FROM versao", [])?;
+        transaction.execute("DELETE FROM version", [])?;
         transaction.execute(
-            "INSERT INTO versao (atual, minima) VALUES (?1, ?2)",
+            "INSERT INTO version (current, minimum) VALUES (?1, ?2)",
             [migration.version, migration.minimum],
         )?;
     }
@@ -113,11 +113,11 @@ fn format(connection: &Connection) -> Result<Format, Error> {
         current: 0,
         minimum: 0,
     };
-    if !connection.table_exists(Some("main"), "versao")? {
+    if !connection.table_exists(Some("main"), "version")? {
         return Ok(NONE);
     }
     let format = connection
-        .query_row("SELECT atual, minima FROM versao", [], |row| {
+        .query_row("SELECT current, minimum FROM version", [], |row| {
             Ok(Format {
                 current: row.get(0)?,
                 minimum: row.get(1)?,
@@ -182,13 +182,13 @@ mod tests {
         ] {
             connection
                 .execute(
-                    "INSERT INTO conteudo VALUES (?1, ?2, 10, ?3, ?3, 0)",
+                    "INSERT INTO content VALUES (?1, ?2, 10, ?3, ?3, 0)",
                     params![fingerprint, extension, width],
                 )
                 .unwrap();
             connection
                 .execute(
-                    "INSERT INTO item (id, impressao, nome, origem, guardado_em)
+                    "INSERT INTO item (id, fingerprint, name, origin, added_at)
                      VALUES (?1, ?1, 'Pássaro.' || ?2, 'teste', 1)",
                     params![fingerprint, extension],
                 )
@@ -196,7 +196,7 @@ mod tests {
         }
         update(&mut connection, folder.path()).unwrap();
         let mut query = connection
-            .prepare("SELECT extensao, tipo, situacao FROM conteudo ORDER BY extensao")
+            .prepare("SELECT extension, kind, condition FROM content ORDER BY extension")
             .unwrap();
         let rows: Vec<(String, u8, u8)> = query
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
@@ -213,7 +213,7 @@ mod tests {
         );
         let matches: u32 = connection
             .query_row(
-                "SELECT count(*) FROM busca WHERE busca MATCH '\"passaro\"'",
+                "SELECT count(*) FROM search_index WHERE search_index MATCH '\"passaro\"'",
                 [],
                 |row| row.get(0),
             )
@@ -232,7 +232,7 @@ mod tests {
         let mut connection = database(folder.path(), &MIGRATIONS);
         apply(&mut connection, folder.path(), &with(ADDITIVE)).unwrap();
         assert_eq!(versions(&connection), (4, 2));
-        let backup = Connection::open(folder.path().join("copias/rookery-v3.db")).unwrap();
+        let backup = Connection::open(folder.path().join("backups/rookery-v3.db")).unwrap();
         assert_eq!(versions(&backup), (3, 2));
     }
 
