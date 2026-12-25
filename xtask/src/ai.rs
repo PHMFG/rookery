@@ -38,7 +38,7 @@ pub fn require() -> TaskResult<()> {
     for generated in generated_files()? {
         if fs::read_to_string(root().join(&generated.path)).unwrap_or_default() != generated.text {
             return Err(format!(
-                "{}: os guias ou o código mudaram. Rode: cargo xtask ai",
+                "{}: the guides or the code changed. Run: cargo xtask ai",
                 generated.path
             )
             .into());
@@ -94,16 +94,16 @@ fn skill() -> TaskResult<String> {
         2,
     );
     Ok(template
-        .replace("{{endereco}}", &guides_on_github(VERSION))
-        .replace("{{pasta}}", folders.guides)
-        .replace("{{referencia}}", folders.reference)
-        .replace("{{versao}}", VERSION)
-        .replace("{{guias}}", guide_table()?.trim_end())
-        .replace("{{comecar}}", start.trim_end()))
+        .replace("{{address}}", &guides_on_github(VERSION))
+        .replace("{{folder}}", folders.guides)
+        .replace("{{reference}}", folders.reference)
+        .replace("{{version}}", VERSION)
+        .replace("{{guides}}", guide_table()?.trim_end())
+        .replace("{{start}}", start.trim_end()))
 }
 
 fn guide_table() -> TaskResult<String> {
-    let mut table = "| Guia | O que tem |\n| :- | :- |\n".to_owned();
+    let mut table = "| Guide | What is in it |\n| :- | :- |\n".to_owned();
     for guide in iter::once(&COMPLETE).chain(GROUPS.iter().flat_map(|group| group.guides)) {
         table.push_str(&format!("| `{}.md` | {} |\n", guide.file, guide.summary()?));
     }
@@ -113,13 +113,13 @@ fn guide_table() -> TaskResult<String> {
 fn index() -> TaskResult<String> {
     let start = MAIN.text()?;
     let mut index = format!(
-        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em inglês. Só para macOS. Estes guias são da versão {VERSION}.\n\n## Começar\n\n",
+        "# rookery\n\n> {}\n\nComponents and functions have English names. macOS only. These guides are for version {VERSION}.\n\n## Get started\n\n",
         first_paragraph(&start)
     );
     index.push_str(&index_line(&MAIN)?);
     index.push_str(&index_line(&COMPLETE)?);
     index.push_str(&format!(
-        "- [Skill]({SITE}/SKILL.md): O mesmo começo, em um arquivo para agentes que leem skills\n"
+        "- [Skill]({SITE}/SKILL.md): The same start, in one file for agents that read skills\n"
     ));
     for group in &GROUPS {
         index.push_str(&format!("\n## {}\n\n", group.name));
@@ -132,7 +132,7 @@ fn index() -> TaskResult<String> {
 
 fn index_line(guide: &Guide) -> TaskResult<String> {
     Ok(format!(
-        "- [{}]({SITE}/guias/{}.md): {}\n",
+        "- [{}]({SITE}/guides/{}.md): {}\n",
         guide.name,
         guide.file,
         guide.summary()?
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn skill_sends_nobody_to_main() {
-        let skill = skill().expect("a skill se monta");
+        let skill = skill().expect("the skill builds");
         assert!(!skill.contains("/tree/main/"));
         assert!(!skill.contains("{{"));
     }

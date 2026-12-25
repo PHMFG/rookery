@@ -20,8 +20,8 @@ pub fn format_day(milliseconds: i64) -> Result<String, Error> {
 impl Period {
     pub fn parse(written: &str) -> Result<Option<Self>, Error> {
         let (day, size) = match written {
-            "hoje" | "today" => ("now".to_owned(), "+1 day"),
-            "ontem" | "yesterday" => ("now-1".to_owned(), "+1 day"),
+            "today" => ("now".to_owned(), "+1 day"),
+            "yesterday" => ("now-1".to_owned(), "+1 day"),
             _ => match written.len() {
                 4 => (format!("{written}-01-01"), "+1 year"),
                 7 => (format!("{written}-01"), "+1 month"),
@@ -78,15 +78,24 @@ mod tests {
 
     #[test]
     fn today_and_yesterday_meet() {
-        let today = Period::parse("hoje").unwrap().unwrap();
-        let yesterday = Period::parse("ontem").unwrap().unwrap();
+        let today = Period::parse("today").unwrap().unwrap();
+        let yesterday = Period::parse("yesterday").unwrap().unwrap();
         assert_eq!(yesterday.end + 1, today.start);
         assert!((23 * HOUR..=25 * HOUR).contains(&(today.end - today.start + 1)));
     }
 
     #[test]
     fn a_nonexistent_date_does_not_become_another() {
-        for written in ["2026-02-30", "2026-13", "abcd", "amanhã", "22/12/2026", ""] {
+        for written in [
+            "2026-02-30",
+            "2026-13",
+            "abcd",
+            "tomorrow",
+            "hoje",
+            "ontem",
+            "22/12/2026",
+            "",
+        ] {
             assert_eq!(Period::parse(written).unwrap(), None, "{written}");
         }
     }

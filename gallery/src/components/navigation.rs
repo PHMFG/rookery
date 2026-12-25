@@ -13,9 +13,9 @@ pub(super) struct Navigation {
 }
 
 const ITEMS: [(&str, Icon, &str, SidebarLevel); 4] = [
-    ("Biblioteca", Icon::Library, "12.480", SidebarLevel::First),
-    ("Entrada", Icon::Inbox, "8", SidebarLevel::First),
-    ("Viagens", Icon::Folder, "312", SidebarLevel::First),
+    ("Library", Icon::Library, "12,480", SidebarLevel::First),
+    ("Inbox", Icon::Inbox, "8", SidebarLevel::First),
+    ("Trips", Icon::Folder, "312", SidebarLevel::First),
     ("Pantanal", Icon::Folder, "96", SidebarLevel::Second),
 ];
 
@@ -42,16 +42,16 @@ impl Navigation {
             .flex()
             .flex_col()
             .gap(px(space::S2))
-            .child(GroupTitle::new("Pastas").on(rookery_ui::Host::Chrome))
+            .child(GroupTitle::new("Folders").on(rookery_ui::Host::Chrome))
             .children(items);
         with_width(chrome)
     }
 
     fn tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        Tabs::new("abas", "Partes do item", self.tab)
-            .tab("Geral")
-            .tab("Notas")
-            .tab("Histórico")
+        Tabs::new("tabs", "Parts of the item", self.tab)
+            .tab("General")
+            .tab("Notes")
+            .tab("History")
             .on_choose(cx.processor(|navigation, new, _, cx| {
                 navigation.tab = new;
                 cx.notify();
@@ -62,12 +62,12 @@ impl Navigation {
 
 fn breadcrumbs() -> Vec<AnyElement> {
     vec![
-        Breadcrumbs::new("curta", "Pantanal")
-            .ancestor("Viagens", |_, _| {})
+        Breadcrumbs::new("short", "Pantanal")
+            .ancestor("Trips", |_, _| {})
             .into_any_element(),
-        Breadcrumbs::new("longa", "Aves")
-            .ancestor("Biblioteca", |_, _| {})
-            .ancestor("Viagens", |_, _| {})
+        Breadcrumbs::new("long", "Birds")
+            .ancestor("Library", |_, _| {})
+            .ancestor("Trips", |_, _| {})
             .ancestor("Pantanal", |_, _| {})
             .into_any_element(),
     ]
@@ -76,9 +76,9 @@ fn breadcrumbs() -> Vec<AnyElement> {
 impl Render for Navigation {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         group(vec![
-            row("Item de navegação", vec![self.sidebar(cx)]),
-            row("Aba", vec![self.tabs(cx)]),
-            row("Trilha", breadcrumbs()),
+            row("Navigation item", vec![self.sidebar(cx)]),
+            row("Tab", vec![self.tabs(cx)]),
+            row("Breadcrumbs", breadcrumbs()),
         ])
     }
 }

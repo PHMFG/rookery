@@ -11,75 +11,75 @@ pub(crate) struct ProblemKind {
 
 const DATABASE: ProblemKind = ProblemKind {
     code: "database_damaged",
-    one: "banco danificado",
-    many: "bancos danificados",
-    repair: "volta à cópia mais nova com conteúdo e recupera os arquivos que faltarem nela",
+    one: "damaged database",
+    many: "damaged databases",
+    repair: "goes back to the newest backup with content and recovers the files missing from it",
 };
 const RESTARTED: ProblemKind = ProblemKind {
     code: "library_restarted",
-    one: "biblioteca recomeçou vazia, e a organização antiga está em uma cópia",
-    many: "bibliotecas recomeçaram vazias, e a organização antiga está em uma cópia",
-    repair: "volta à cópia; o banco vazio fica guardado",
+    one: "library started over empty, and the old organization is in a backup",
+    many: "libraries started over empty, and the old organization is in a backup",
+    repair: "goes back to the backup; the empty database is kept",
 };
 const OLD_FORMAT: ProblemKind = ProblemKind {
     code: "old_format",
-    one: "biblioteca em um formato antigo",
-    many: "bibliotecas em um formato antigo",
-    repair: "atualiza o formato, com uma cópia antes",
+    one: "library in an old format",
+    many: "libraries in an old format",
+    repair: "updates the format, with a backup first",
 };
 const MISSING: ProblemKind = ProblemKind {
     code: "file_missing",
-    one: "arquivo sumiu",
-    many: "arquivos sumiram",
-    repair: "marca os itens; só uma cópia traz o arquivo de volta",
+    one: "file is missing",
+    many: "files are missing",
+    repair: "marks the items; only a backup brings the file back",
 };
 const ALTERED: ProblemKind = ProblemKind {
     code: "file_changed",
-    one: "arquivo foi alterado ou está danificado",
-    many: "arquivos foram alterados ou estão danificados",
-    repair: "marca os itens; só uma cópia traz o arquivo de volta",
+    one: "file was changed or is damaged",
+    many: "files were changed or are damaged",
+    repair: "marks the items; only a backup brings the file back",
 };
 const RETURNED: ProblemKind = ProblemKind {
     code: "file_returned",
-    one: "arquivo marcado já voltou",
-    many: "arquivos marcados já voltaram",
-    repair: "tira a marca",
+    one: "marked file is back",
+    many: "marked files are back",
+    repair: "removes the mark",
 };
 const UNREGISTERED: ProblemKind = ProblemKind {
     code: "file_unregistered",
-    one: "arquivo está na pasta sem registro",
-    many: "arquivos estão na pasta sem registro",
-    repair: "registra na pasta Recuperados",
+    one: "file is in the folder but not in the library",
+    many: "files are in the folder but not in the library",
+    repair: "adds to the Recuperados folder",
 };
 const PARTIAL: ProblemKind = ProblemKind {
     code: "partial_copy",
-    one: "cópia ficou pela metade",
-    many: "cópias ficaram pela metade",
-    repair: "apaga o pedaço; o arquivo de origem não é tocado",
+    one: "copy was left half done",
+    many: "copies were left half done",
+    repair: "deletes the partial copy; the source file is not touched",
 };
 const THUMBNAILS: ProblemKind = ProblemKind {
     code: "thumbnails_damaged",
-    one: "banco de miniaturas danificado",
-    many: "bancos de miniaturas danificados",
-    repair: "refaz a partir dos arquivos",
+    one: "damaged thumbnail database",
+    many: "damaged thumbnail databases",
+    repair: "rebuilds from the files",
 };
 const MISSING_THUMBNAIL: ProblemKind = ProblemKind {
     code: "thumbnail_missing",
-    one: "imagem está sem miniatura",
-    many: "imagens estão sem miniatura",
-    repair: "refaz a partir dos arquivos",
+    one: "image has no thumbnail",
+    many: "images have no thumbnail",
+    repair: "rebuilds from the files",
 };
 const UNUSED_THUMBNAIL: ProblemKind = ProblemKind {
     code: "thumbnail_unused",
-    one: "miniatura não tem dono",
-    many: "miniaturas não têm dono",
-    repair: "apaga a miniatura",
+    one: "thumbnail belongs to no item",
+    many: "thumbnails belong to no item",
+    repair: "deletes the thumbnail",
 };
 const STALE_INDEX: ProblemKind = ProblemKind {
     code: "index_outdated",
-    one: "índice da pesquisa está atrasado",
-    many: "índices da pesquisa estão atrasados",
-    repair: "refaz o índice",
+    one: "search index is out of date",
+    many: "search indexes are out of date",
+    repair: "rebuilds the index",
 };
 
 const fn problem_kind(problem: &Problem) -> &'static ProblemKind {

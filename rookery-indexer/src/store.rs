@@ -184,14 +184,14 @@ mod tests {
 
     fn vector(seed: f32) -> Vector {
         let numbers: Vec<f32> = (0..DIMENSIONS).map(|i| (i as f32 * seed).sin()).collect();
-        Vector::new(&numbers).expect("a onda é um vetor válido")
+        Vector::new(&numbers).expect("the wave is a valid vector")
     }
 
     fn slots(vectors: &SqliteVectors) -> Vec<Slot> {
         let mut slots = Vec::new();
         vectors
             .read_all(&mut |slot, _| slots.push(slot))
-            .expect("o banco de teste pode ser lido");
+            .expect("the test database can be read");
         slots
     }
 

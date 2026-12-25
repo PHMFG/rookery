@@ -29,9 +29,9 @@ impl Choices {
 
     fn buttons() -> Vec<AnyElement> {
         let emphases = [
-            ("primario", "Importar", Emphasis::Primary),
-            ("secundario", "Exportar", Emphasis::Secondary),
-            ("fantasma", "Cancelar", Emphasis::Ghost),
+            ("primary", "Import", Emphasis::Primary),
+            ("secondary", "Export", Emphasis::Secondary),
+            ("ghost", "Cancel", Emphasis::Ghost),
         ];
         let mut buttons: Vec<AnyElement> = emphases
             .into_iter()
@@ -39,14 +39,14 @@ impl Choices {
             .map(IntoElement::into_any_element)
             .collect();
         buttons.push(
-            Button::new("grande", "Nova pasta")
+            Button::new("large", "New folder")
                 .emphasis(Emphasis::Primary)
                 .size(ButtonSize::Large)
                 .icon(Icon::Plus)
                 .into_any_element(),
         );
         buttons.push(
-            Button::new("parado", "Apagar")
+            Button::new("disabled", "Delete")
                 .icon(Icon::Trash)
                 .disabled(REASON)
                 .into_any_element(),
@@ -57,17 +57,17 @@ impl Choices {
     fn icon_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let favorite = self.favorite;
         vec![
-            IconButton::new("ajustes", Icon::Sliders, "Ajustes")
+            IconButton::new("settings", Icon::Sliders, "Settings")
                 .shortcut("⌘,")
                 .into_any_element(),
-            IconButton::new("favorito", Icon::Star, "Favorito")
+            IconButton::new("favorite", Icon::Star, "Favorite")
                 .state(favorite)
                 .on_click(cx.listener(|choices, _, _, cx| {
                     choices.favorite = State::from(choices.favorite == State::Normal);
                     cx.notify();
                 }))
                 .into_any_element(),
-            IconButton::new("lixeira", Icon::Trash, "Apagar")
+            IconButton::new("trash", Icon::Trash, "Delete")
                 .disabled(REASON)
                 .into_any_element(),
         ]
@@ -75,15 +75,15 @@ impl Choices {
 
     fn switches(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
-            Switch::new("interruptor", "Som", self.switch_state)
+            Switch::new("switch", "Sound", self.switch_state)
                 .on_toggle(cx.processor(Self::set_switch))
                 .into_any_element(),
-            Switch::new("outro", "Avisos", self.switch_state.toggled())
+            Switch::new("other", "Notices", self.switch_state.toggled())
                 .on_toggle(cx.processor(|choices, new: SwitchState, window, cx| {
                     choices.set_switch(new.toggled(), window, cx);
                 }))
                 .into_any_element(),
-            Switch::new("parado", "Rede", SwitchState::Off)
+            Switch::new("disabled", "Network", SwitchState::Off)
                 .disabled(REASON)
                 .into_any_element(),
         ]
@@ -101,11 +101,11 @@ impl Choices {
                 .enumerate()
                 .map(|(index, check_state)| {
                     let name = SharedString::from(format!("{check_state:?}"));
-                    Checkbox::new(("marca", index), name, check_state).into_any_element()
+                    Checkbox::new(("checkbox", index), name, check_state).into_any_element()
                 })
                 .collect();
         checkboxes.push(
-            Checkbox::new("viva", "Clique para mudar", self.check_state)
+            Checkbox::new("live", "Click to change", self.check_state)
                 .on_toggle(cx.processor(|choices, new, _, cx| {
                     choices.check_state = new;
                     cx.notify();
@@ -116,37 +116,32 @@ impl Choices {
     }
 
     fn slider(&self, cx: &mut Context<Self>) -> Slider {
-        Slider::new(
-            "tamanho",
-            "Tamanho das miniaturas",
-            self.size,
-            120.0..=320.0,
-        )
-        .step(10.0)
-        .describe(|points| format!("{points:.0} pontos"))
-        .on_change(cx.processor(|choices, new, _, cx| {
-            choices.size = new;
-            cx.notify();
-        }))
+        Slider::new("size", "Thumbnail size", self.size, 120.0..=320.0)
+            .step(10.0)
+            .describe(|points| format!("{points:.0} points"))
+            .on_change(cx.processor(|choices, new, _, cx| {
+                choices.size = new;
+                cx.notify();
+            }))
     }
 
     fn meters(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         vec![
-            Meter::new("nota", "Nota", self.rating)
+            Meter::new("rating", "Rating", self.rating)
                 .on_change(cx.processor(|choices, new, _, cx| {
                     choices.rating = new;
                     cx.notify();
                 }))
                 .into_any_element(),
-            Meter::new("semelhanca", "Semelhança", 4).into_any_element(),
+            Meter::new("similarity", "Similarity", 4).into_any_element(),
         ]
     }
 
     fn segmented_control(&self, cx: &mut Context<Self>) -> AnyElement {
-        SegmentedControl::new("vista", "Vista", self.view)
-            .option_with_icon(Icon::Mosaic, "Mosaico")
-            .option_with_icon(Icon::Grid, "Grade")
-            .option_with_icon(Icon::List, "Lista")
+        SegmentedControl::new("view", "View", self.view)
+            .option_with_icon(Icon::Mosaic, "Mosaic")
+            .option_with_icon(Icon::Grid, "Grid")
+            .option_with_icon(Icon::List, "List")
             .on_choose(cx.processor(|choices, new, _, cx| {
                 choices.view = new;
                 cx.notify();
@@ -157,18 +152,18 @@ impl Choices {
 
 impl Render for Choices {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let setting = SettingRow::new("ajuste", "Som ao importar", self.switch_state)
-            .help("Toca quando termina.")
+        let setting = SettingRow::new("setting", "Sound on import", self.switch_state)
+            .help("Plays when it finishes.")
             .on_toggle(cx.processor(Self::set_switch));
         group(vec![
-            row("Botão", Self::buttons()),
-            row("Botão de ícone", self.icon_buttons(cx)),
-            row("Segmentado", vec![self.segmented_control(cx)]),
-            row("Deslizante", vec![with_width(self.slider(cx))]),
-            row("Medidor", self.meters(cx)),
-            row("Interruptor", self.switches(cx)),
-            row("Marca de seleção", self.checkboxes(cx)),
-            row("Linha de ajuste", vec![with_width(setting)]),
+            row("Button", Self::buttons()),
+            row("Icon button", self.icon_buttons(cx)),
+            row("Segmented control", vec![self.segmented_control(cx)]),
+            row("Slider", vec![with_width(self.slider(cx))]),
+            row("Meter", self.meters(cx)),
+            row("Switch", self.switches(cx)),
+            row("Checkbox", self.checkboxes(cx)),
+            row("Setting row", vec![with_width(setting)]),
         ])
     }
 }

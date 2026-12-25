@@ -140,7 +140,7 @@ impl RenderOnce for PlaceholderCard {
         let spoken = self.phrase.clone();
         let phrase = self.phrase.filter(|_| patience == Patience::Explain);
         div()
-            .id(part(&self.id, "cartao"))
+            .id(part(&self.id, "card"))
             .when_some(spoken, |card, phrase| {
                 card.role(Role::Status).aria_label(phrase)
             })
@@ -214,7 +214,7 @@ impl RenderOnce for PlaceholderGrid {
         );
         let explains = patience == Patience::Explain;
         div()
-            .id("grade-em-espera")
+            .id("waiting-grid")
             .role(Role::Status)
             .aria_label(self.phrase.clone())
             .relative()

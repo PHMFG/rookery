@@ -1,54 +1,54 @@
-<img src="docs/brand/capa.png" alt="rookery: Componentes e assets para apps em Rust" width="100%">
+<img src="docs/brand/capa.png" alt="rookery: Components and assets for Rust apps" width="100%">
 
-**O Rookery é a base em Rust dos apps by ph.** Ele guarda cada arquivo uma vez só, encontra depois e traz as peças da interface. É escrito uma vez, e o que melhora aqui melhora em todos os apps.
+**Rookery is the Rust base of the by ph apps.** It keeps each file only once, finds it later, and brings the interface components. It is written once, and what gets better here gets better in every app.
 
-Rook é a gralha e também a torre do xadrez. Rookery é a colônia onde as gralhas fazem ninho juntas.
+A rook is a bird in the crow family and also the chess piece. A rookery is the colony where rooks nest together.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/biblioteca-escuro.svg"><img src="docs/brand/icons/biblioteca-claro.svg" width="20" height="20" alt=""></picture>&nbsp; O que ele faz
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/biblioteca-escuro.svg"><img src="docs/brand/icons/biblioteca-claro.svg" width="20" height="20" alt=""></picture>&nbsp; What it does
 
-| Parte | O que faz |
+| Part | What it does |
 | :- | :- |
-| **Guarda** | O original nunca é alterado, o repetido não ocupa espaço de novo e tudo o que você faz pode ser desfeito |
-| **Encontra** | Por texto, por filtros e por significado. Tudo no seu computador |
-| **Desenha** | Botões, janelas e mosaico iguais em todos os apps. O Rookery dá a forma, e o app dá a cor |
-| **Avisa** | O que um app grava aparece no outro, sem exportar nada |
-| **Cuida** | Confere, conserta, copia e restaura a biblioteca com um comando |
-| **Atualiza** | O app avisa, baixa, confere e troca pela versão nova com um botão |
+| **Keeps** | The original is never changed, a duplicate takes no extra space, and everything you do can be undone |
+| **Finds** | By text, by filters, and by meaning. All on your computer |
+| **Draws** | The same buttons, windows, and mosaic in every app. Rookery gives the shape, and the app gives the color |
+| **Notifies** | What one app writes shows up in the other, with nothing to export |
+| **Looks after** | Checks, repairs, backs up, and restores the library with one command |
+| **Updates** | The app tells you, downloads, verifies, and switches to the new version with one button |
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/blocos-escuro.svg"><img src="docs/brand/icons/blocos-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Os pacotes
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/blocos-escuro.svg"><img src="docs/brand/icons/blocos-claro.svg" width="20" height="20" alt=""></picture>&nbsp; The packages
 
-| Pacote | O que faz |
+| Package | What it does |
 | :- | :- |
-| [`rookery`](docs/public/rookery.md) | Reúne todos em uma dependência só, com cada parte ligada por nome |
-| [`rookery-tokens`](docs/public/tokens.md) | Cores, raios, espaços e tempos |
-| [`rookery-ui`](docs/public/ui.md) | As peças da interface e o mosaico |
-| [`rookery-store`](docs/public/store.md) | Guarda, organiza, desfaz, avisa, copia e conserta |
-| [`rookery-preview`](docs/public/preview.md) | Abre foto, vídeo, modelo 3D, PDF e fonte como imagem |
-| [`rookery-macos`](docs/public/macos.md) | O único pacote que chama o macOS direto |
-| [`rookery-search`](docs/public/search.md) | Entende a busca e junta palavras, filtros e significado |
-| [`rookery-indexer`](docs/public/indexer.md) | O programa à parte que lê o significado das imagens |
-| [`rookery-update`](docs/public/update.md) | A atualização com um botão |
-| [`rookery-report`](docs/public/report.md) | O relato de quedas, que fica no seu Mac |
-| [`rookery-cli`](docs/public/cli.md) | A linha de comando de manutenção e a base das outras |
-| [`gallery`](docs/public/gallery.md) | Um app mínimo, para ver as peças e medir memória |
+| [`rookery`](docs/public/rookery.md) | Brings them all together in a single dependency, with each part turned on by name |
+| [`rookery-tokens`](docs/public/tokens.md) | Colors, radii, spacing, and timing |
+| [`rookery-ui`](docs/public/ui.md) | The interface components and the mosaic |
+| [`rookery-store`](docs/public/store.md) | Adds, organizes, undoes, notifies, backs up, and repairs |
+| [`rookery-preview`](docs/public/preview.md) | Opens photos, videos, 3D models, PDFs, and fonts as images |
+| [`rookery-macos`](docs/public/macos.md) | The only package that calls macOS directly |
+| [`rookery-search`](docs/public/search.md) | Understands the search and combines words, filters, and meaning |
+| [`rookery-indexer`](docs/public/indexer.md) | The separate program that reads the meaning of images |
+| [`rookery-update`](docs/public/update.md) | One-button updating |
+| [`rookery-report`](docs/public/report.md) | Crash reports, which stay on your Mac |
+| [`rookery-cli`](docs/public/cli.md) | The maintenance command line and the base for the others |
+| [`gallery`](docs/public/gallery.md) | A minimal app, to see the components and measure memory |
 
-A interface não conhece os dados, e os dados não conhecem a interface. Quem une os dois é o app.
+The interface does not know the data, and the data does not know the interface. The app is what joins the two.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/tarefa-escuro.svg"><img src="docs/brand/icons/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/tarefa-escuro.svg"><img src="docs/brand/icons/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Status
 
-A versão 0.2.0 está pronta para os apps usarem. Ela corrige falhas da 0.1.1 que podiam apagar miniaturas e cópias da biblioteca, acerta a cor das fotos do iPhone e traz anotações, busca por repetidos e imagem com zoom. O guia de [`rookery`](docs/public/rookery.md) mostra como começar um, há [um app completo](docs/public/example.md) para partir dele, e [Testar a tela](docs/public/testing.md) ensina a testar sem abrir janela.
+Version 0.2.0 is ready for apps to use. It fixes faults in 0.1.1 that could delete thumbnails and library backups, gets the color of iPhone photos right, and brings annotations, a search for duplicates, and a zoomable image. The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
 
-Em um M5 Pro, com 100 mil itens, a janela abre com as miniaturas em menos de meio segundo e tudo se move a 120 quadros por segundo. Parada, ela usa perto de 80 MB; rolando, até 170 MB, e a maior parte é da placa de vídeo.
+On an M5 Pro, with 100,000 items, the window opens with its thumbnails in less than half a second and everything moves at 120 frames per second. At rest, it uses close to 80 MB. While scrolling, up to 170 MB, and most of that belongs to the graphics card.
 
-O que ainda falta:
+What is still missing:
 
-- Prévia de WebM, MKV, FBX e GLB compactado. Esses arquivos entram na biblioteca e são achados pelo nome, sem imagem.
-- A atualização com um app aprovado pela Apple. Até lá, ela foi testada com um servidor de mentira.
-- A leitura das imagens leva perto de 0,4 segundo por foto, em segundo plano. Uma biblioteca de 100 mil fotos leva horas na primeira vez.
+- Previews of WebM, MKV, FBX, and compressed GLB. These files go into the library and are found by name, without an image.
+- Updating with an app approved by Apple. Until then, it has been tested with a stand-in server.
+- Reading the images takes close to 0.4 seconds per photo, in the background. A library of 100,000 photos takes hours the first time.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/codigo-escuro.svg"><img src="docs/brand/icons/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Rodar no seu Mac
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/codigo-escuro.svg"><img src="docs/brand/icons/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Run it on your Mac
 
-Você precisa do [Rust](https://rustup.rs) e do Xcode. A versão certa do Rust é baixada sozinha.
+You need [Rust](https://rustup.rs) and Xcode. The right version of Rust is downloaded automatically.
 
 ```bash
 git clone https://github.com/PHMFG/rookery
@@ -58,56 +58,56 @@ git clone https://github.com/PHMFG/rookery
 cd rookery && git config core.hooksPath .githooks && cargo xtask verify
 ```
 
-Para ver as peças com 100 mil imagens de teste:
+To see the components with 100,000 test images:
 
 ```bash
 cargo run --release -p gallery
 ```
 
-Para criar uma biblioteca de teste e conferir se está tudo bem com ela:
+To create a test library and check that everything is all right with it:
 
 ```bash
-cargo run --release -p rookery-cli -- sample /tmp/biblioteca-de-teste
+cargo run --release -p rookery-cli -- sample /tmp/test-library
 ```
 
 ```bash
-cargo run --release -p rookery-cli -- check --library /tmp/biblioteca-de-teste
+cargo run --release -p rookery-cli -- check --library /tmp/test-library
 ```
 
-Para medir memória e velocidade no seu Mac:
+To measure memory and speed on your Mac:
 
 ```bash
 cargo xtask measure
 ```
 
-Para montar o site da documentação, com `brew install mdbook` feito antes:
+To build the documentation site, after running `brew install mdbook`:
 
 ```bash
 cargo xtask site
 ```
 
-Ele sai em `target/site/livro/index.html`. O [`SKILL.md`](docs/ai/SKILL.md) ensina um agente de IA a montar um app com o Rookery, a partir dos mesmos guias.
+It comes out in `target/site/livro/index.html`. [`SKILL.md`](docs/ai/SKILL.md) teaches an AI agent to build an app with Rookery, from the same guides.
 
-O livro de regras da interface está em [docs/DESIGN.md](docs/DESIGN.md), e o motivo de cada pacote de fora, em [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+The rule book of the interface is in [docs/DESIGN.md](docs/DESIGN.md), and the reason for each outside package is in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/cor-escuro.svg"><img src="docs/brand/icons/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; A marca
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/cor-escuro.svg"><img src="docs/brand/icons/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; The brand
 
-A torre só existe em preto ou em branco. As cores são chapadas, sem gradiente, e uma cor vira outra em células quadradas.
+The rook exists only in black or in white. The colors are flat, with no gradient, and one color turns into another in square cells.
 
-<img src="docs/brand/paleta.png" alt="Preto #131313, branco #FFFFFF e cinza #EFEFEF" width="432">
+<img src="docs/brand/paleta.png" alt="Black #131313, white #FFFFFF, and gray #EFEFEF" width="432">
 
-Os apps feitos com ele levam o selo:
+Apps made with it carry the badge:
 
-<img src="docs/brand/feito-com-rookery.svg" alt="feito com rookery" width="209">
+<img src="docs/brand/feito-com-rookery.svg" alt="made with rookery" width="209">
 
-## A família
+## The family
 
-<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/brand/capa.png" alt="rookery"></a><br>A base em Rust</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/brand/family/magpie.png" alt="magpie"></a><br>Guarda e acha as suas referências</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/brand/family/weaver.png" alt="weaver"></a><br>Notas que você tece do seu jeito</td></tr></table>
+<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/brand/capa.png" alt="rookery"></a><br>The Rust base</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/brand/family/magpie.png" alt="magpie"></a><br>Keeps and finds your references</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/brand/family/weaver.png" alt="weaver"></a><br>Notes you weave your own way</td></tr></table>
 
-## Licença
+## License
 
-O código pode ser usado com a licença [MIT](LICENSE-MIT) ou com a [Apache 2.0](LICENSE-APACHE), à sua escolha. O que você enviar para cá entra com as mesmas duas.
+You can use the code under the [MIT](LICENSE-MIT) license or the [Apache 2.0](LICENSE-APACHE) license, whichever you choose. What you send here comes in under the same two.
 
-A marca não entra nas licenças: o nome by ph, os nomes e os símbolos dos apps, as aves e as capas continuam reservados.
+The brand is not covered by the licenses: the name by ph, the names and symbols of the apps, the birds, and the covers remain reserved.
 
-Os ícones partem do [Pixelarticons](https://pixelarticons.com), de Gerrit Halfmann, licença MIT. A letra é a [Sora](https://github.com/sora-xor/sora-font), licença OFL. As fotos dos exemplos são do [iNaturalist](https://www.inaturalist.org), licença CC0. Os avisos e a origem de cada foto estão em [third-party/](third-party/).
+The icons are based on [Pixelarticons](https://pixelarticons.com), by Gerrit Halfmann, MIT license. The typeface is [Sora](https://github.com/sora-xor/sora-font), OFL license. The photos in the examples come from [iNaturalist](https://www.inaturalist.org), CC0 license. The notices and the origin of each photo are in [third-party/](third-party/).

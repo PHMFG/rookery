@@ -39,11 +39,11 @@ pub(crate) enum View {
 }
 
 const VIEWS: [(View, &str); 5] = [
-    (View::Mosaic, "Mosaico"),
-    (View::Components, "Peças"),
-    (View::Motions, "Movimentos"),
-    (View::Image, "Imagem"),
-    (View::WindowFrame, "Moldura"),
+    (View::Mosaic, "Mosaic"),
+    (View::Components, "Components"),
+    (View::Motions, "Motions"),
+    (View::Image, "Image"),
+    (View::WindowFrame, "Window frame"),
 ];
 
 pub(crate) struct Gallery {
@@ -77,7 +77,7 @@ pub(crate) fn open(invocation: Invocation, opened_at: Instant) {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(area)),
             titlebar: Some(TitlebarOptions {
-                title: Some("galeria".into()),
+                title: Some("gallery".into()),
                 ..TitlebarOptions::default()
             }),
             ..WindowOptions::default()
@@ -108,14 +108,17 @@ impl Gallery {
         let mosaic = cx.new(|cx| {
             let mut mosaic = Mosaic::new(Arc::new(NoItems), cx)
                 .with_actions(move |index, cx| vec![star(&gallery, index, cx)]);
-            mosaic.show_columns([ListColumn::new("Medidas", DIMENSIONS_WIDTH).number()], cx);
+            mosaic.show_columns(
+                [ListColumn::new("Dimensions", DIMENSIONS_WIDTH).number()],
+                cx,
+            );
             mosaic
         });
         cx.observe(&mosaic, |_, _, cx| cx.notify()).detach();
         if invocation.measure {
             measurement::init(mosaic.clone(), opened_at, window, cx);
         }
-        let search_box = cx.new(|cx| SearchBox::new("gato tipo:imagem estrelas:5", cx));
+        let search_box = cx.new(|cx| SearchBox::new("cat type:image stars:5", cx));
         cx.subscribe_in(
             &search_box,
             window,
@@ -136,7 +139,7 @@ impl Gallery {
             image_page: None,
             example: None,
             favorites: HashSet::new(),
-            status: "Abrindo".into(),
+            status: "Opening".into(),
             nothing_found: false,
         };
         gallery.show(invocation.view, window, cx);
@@ -212,8 +215,8 @@ impl Gallery {
                 .justify_center()
                 .child(EmptyState::new(
                     Icon::Search,
-                    "Nada encontrado",
-                    "Tente uma palavra mais curta ou apague um filtro.",
+                    "Nothing found",
+                    "Try a shorter word or remove a filter.",
                 ))
         });
         div()
@@ -232,7 +235,7 @@ impl Gallery {
         VIEWS
             .iter()
             .fold(
-                Tabs::new("vistas", "Vistas da galeria", selected),
+                Tabs::new("views", "Gallery views", selected),
                 |tabs, (_, name)| tabs.tab(*name),
             )
             .on_choose(cx.processor(|gallery, index: usize, window, cx| {
@@ -249,17 +252,12 @@ impl Gallery {
             (mosaic.view(), mosaic.column_width())
         };
         let mosaic = self.mosaic.clone();
-        let size_slider = Slider::new(
-            "tamanho",
-            "Tamanho das miniaturas",
-            column_width,
-            120.0..=320.0,
-        )
-        .step(10.0)
-        .describe(|points| format!("{points:.0} pontos"))
-        .on_change(move |new, _, cx| {
-            mosaic.update(cx, |mosaic, cx| mosaic.set_column_width(new, cx));
-        });
+        let size_slider = Slider::new("size", "Thumbnail size", column_width, 120.0..=320.0)
+            .step(10.0)
+            .describe(|points| format!("{points:.0} points"))
+            .on_change(move |new, _, cx| {
+                mosaic.update(cx, |mosaic, cx| mosaic.set_column_width(new, cx));
+            });
         let mosaic = self.mosaic.clone();
         let views = [
             rookery_ui::ViewMode::Mosaic,
@@ -267,10 +265,10 @@ impl Gallery {
             rookery_ui::ViewMode::List,
         ];
         let selected = views.iter().position(|other| *other == view);
-        let switcher = SegmentedControl::new("vista", "Vista", selected.unwrap_or_default())
-            .option_with_icon(Icon::Mosaic, "Mosaico")
-            .option_with_icon(Icon::Grid, "Grade")
-            .option_with_icon(Icon::List, "Lista")
+        let switcher = SegmentedControl::new("view", "View", selected.unwrap_or_default())
+            .option_with_icon(Icon::Mosaic, "Mosaic")
+            .option_with_icon(Icon::Grid, "Grid")
+            .option_with_icon(Icon::List, "List")
             .on_choose(move |new, _, cx| {
                 mosaic.update(cx, |mosaic, cx| mosaic.set_view(views[new], cx));
             });
@@ -292,7 +290,7 @@ impl Gallery {
         match shelf {
             Ok(shelf) => {
                 self.favorites.clear();
-                self.status = pluralize(shelf.total(), "item", "itens").into();
+                self.status = pluralize(shelf.total(), "item", "items").into();
                 self.nothing_found = shelf.total() == 0;
                 self.mosaic.update(cx, |mosaic, cx| {
                     mosaic.set_source(Arc::new(shelf), window, cx);
@@ -314,7 +312,7 @@ fn star(gallery: &WeakEntity<Gallery>, index: usize, cx: &App) -> IconButton {
         State::Normal
     };
     let gallery = gallery.clone();
-    IconButton::new("favorito", Icon::Star, "Favorito")
+    IconButton::new("favorite", Icon::Star, "Favorite")
         .state(state)
         .sparkle()
         .on_click(move |_, _, cx| {
@@ -372,8 +370,8 @@ impl Render for Gallery {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (label, next) = match theme.mode {
-            ColorMode::Light => ("Escuro", ColorMode::Dark),
-            ColorMode::Dark => ("Claro", ColorMode::Light),
+            ColorMode::Light => ("Dark", ColorMode::Dark),
+            ColorMode::Dark => ("Light", ColorMode::Light),
         };
         div()
             .relative()
@@ -395,7 +393,7 @@ impl Render for Gallery {
                     .children(self.mosaic_tools(cx))
                     .child(self.tabs(cx))
                     .child(
-                        Button::new("modo", label)
+                        Button::new("mode", label)
                             .on_click(move |_, _, cx| set_color_mode(cx, next)),
                     ),
             )

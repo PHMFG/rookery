@@ -9,8 +9,8 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoPreview(cause) => write!(f, "o macOS não fez a prévia: {cause}"),
-            Self::TimedOut => write!(f, "o macOS demorou demais para fazer a prévia"),
+            Self::NoPreview(cause) => write!(f, "macOS did not make the preview: {cause}"),
+            Self::TimedOut => write!(f, "macOS took too long to make the preview"),
         }
     }
 }

@@ -10,42 +10,42 @@ const ROUNDS: u32 = 15;
 fn main() -> Result<(), Error> {
     let folder = std::env::args().nth(1).unwrap_or_default();
     let start = Instant::now();
-    let mut library = Library::open(&folder, Author::terminal("tempos"))?;
-    write("abrir", start.elapsed());
+    let mut library = Library::open(&folder, Author::terminal("timings"))?;
+    write("open", start.elapsed());
     let reader = library.reader()?;
-    println!("{} itens", reader.total()?);
+    println!("{} items", reader.total()?);
     let items = reader.item_ids(&Query::default())?;
     let prepare = Instant::now();
     if reader.tags()?.is_empty() {
         let done_count = library.rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})?;
         write(
-            &format!("refazer {done_count} miniaturas"),
+            &format!("rebuild {done_count} thumbnails"),
             prepare.elapsed(),
         );
         for (number, part) in items.chunks(items.len() / 20 + 1).enumerate() {
             let start = Instant::now();
-            library.add_tags(part, &[&format!("etiqueta {number}"), "todas"])?;
-            write(&format!("etiquetar {} itens", part.len()), start.elapsed());
+            library.add_tags(part, &[&format!("tag {number}"), "all"])?;
+            write(&format!("tag {} items", part.len()), start.elapsed());
         }
     }
     let note = Rating::new(4).unwrap_or(Rating::MAX);
     library.set_rating(&items[..items.len() / 10], note)?;
     let undo = Instant::now();
     library.undo()?;
-    write("desfazer 10 mil avaliações", undo.elapsed());
+    write("undo 10,000 ratings", undo.elapsed());
     library.redo()?;
     measure_new_names(&mut library, &items[..items.len() / 10])?;
     let reader = library.reader()?;
     let cases = [
-        ("tudo", vec![]),
-        ("texto: 04", vec![Rule::Text("04".into())]),
-        ("texto: 042", vec![Rule::Text("042".into())]),
-        ("texto: etiqueta", vec![Rule::Text("etiqueta".into())]),
-        ("texto: jpg 12", vec![Rule::Text("jpg 12".into())]),
-        ("etiqueta", vec![Rule::Tag("etiqueta 3".into())]),
-        ("cor", vec![Rule::NearColor([30, 60, 220])]),
+        ("everything", vec![]),
+        ("text: 04", vec![Rule::Text("04".into())]),
+        ("text: 042", vec![Rule::Text("042".into())]),
+        ("text: tag", vec![Rule::Text("tag".into())]),
+        ("text: jpg 12", vec![Rule::Text("jpg 12".into())]),
+        ("tag", vec![Rule::Tag("tag 3".into())]),
+        ("color", vec![Rule::NearColor([30, 60, 220])]),
         (
-            "tipo, cor, avaliação e texto",
+            "kind, color, rating, and text",
             vec![
                 Rule::FileKind(FileKind::Image),
                 Rule::NearColor([30, 60, 220]),
@@ -80,7 +80,7 @@ fn main() -> Result<(), Error> {
         let start = Instant::now();
         let report = check(folder.as_ref(), depth, &|_, _| {})?;
         write(
-            &format!("conferir {depth:?}, {} problemas", report.problems.len()),
+            &format!("check {depth:?}, {} problems", report.problems.len()),
             start.elapsed(),
         );
     }
@@ -91,14 +91,14 @@ fn measure_new_names(library: &mut Library, items: &[ItemId]) -> Result<(), Erro
     let names: Vec<_> = items
         .iter()
         .zip(1..)
-        .map(|(item, number)| (*item, format!("Viagem {number:05}.jpg")))
+        .map(|(item, number)| (*item, format!("Trip {number:05}.jpg")))
         .collect();
     let rename = Instant::now();
     library.rename_many(&names)?;
-    write(&format!("renomear {} itens", names.len()), rename.elapsed());
+    write(&format!("rename {} items", names.len()), rename.elapsed());
     let undo = Instant::now();
     library.undo()?;
-    write(&format!("desfazer {} nomes", names.len()), undo.elapsed());
+    write(&format!("undo {} names", names.len()), undo.elapsed());
     Ok(())
 }
 

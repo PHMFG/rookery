@@ -8,9 +8,9 @@ use std::time::Duration;
 use rookery_indexer::{DIMENSIONS, DecodedImage, Embedder, Failure, Vector, run_program};
 
 const MEANINGS: [&[&str]; 3] = [
-    &["gato", "gatos", "felino"],
-    &["carro", "carros", "automóvel"],
-    &["praia", "mar", "areia"],
+    &["cat", "cats", "feline"],
+    &["car", "cars", "automobile"],
+    &["beach", "sea", "sand"],
 ];
 
 fn main() -> ExitCode {
@@ -18,7 +18,7 @@ fn main() -> ExitCode {
         if !folder.exists() {
             return Err(Failure::ModelMissing);
         }
-        record(&folder.join("aberturas"))?;
+        record(&folder.join("openings"))?;
         Ok(Box::new(FakeEmbedder {
             folder: folder.to_path_buf(),
         }))
@@ -32,8 +32,8 @@ struct FakeEmbedder {
 impl Embedder for FakeEmbedder {
     fn embed_phrase(&self, phrase: &str) -> Result<Vector, Failure> {
         match phrase {
-            "derrubar" => std::process::exit(9),
-            "travar" => thread::sleep(Duration::from_secs(3600)),
+            "crash" => std::process::exit(9),
+            "hang" => thread::sleep(Duration::from_secs(3600)),
             _ => {}
         }
         Ok(vector(phrase))
@@ -46,7 +46,7 @@ impl Embedder for FakeEmbedder {
         pause: &mut dyn FnMut(),
     ) -> Result<Vector, Failure> {
         self.take_time(pause)?;
-        if text == "derrubar" {
+        if text == "crash" {
             std::process::exit(9);
         }
         Ok(vector(&format!("{} {text}", title.unwrap_or_default())))
@@ -64,19 +64,19 @@ impl Embedder for FakeEmbedder {
         };
         let [red, green, blue] = [0, 1, 2].map(average);
         Ok(if red > green && red > blue {
-            vector("carro")
+            vector("car")
         } else if blue > green {
-            vector("praia")
+            vector("beach")
         } else {
-            vector("gato")
+            vector("cat")
         })
     }
 }
 
 impl FakeEmbedder {
     fn take_time(&self, pause: &mut dyn FnMut()) -> Result<(), Failure> {
-        record(&self.folder.join("leituras"))?;
-        let steps = fs::read_to_string(self.folder.join("passos"))
+        record(&self.folder.join("reads"))?;
+        let steps = fs::read_to_string(self.folder.join("steps"))
             .ok()
             .and_then(|steps| steps.trim().parse().ok())
             .unwrap_or(0);
@@ -107,5 +107,5 @@ fn vector(text: &str) -> Vector {
         });
         numbers[slot] += 1.0;
     }
-    Vector::new(&numbers).expect("os números do leitor falso são finitos")
+    Vector::new(&numbers).expect("the numbers from the fake embedder are finite")
 }

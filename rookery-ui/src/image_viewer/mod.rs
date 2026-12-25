@@ -477,9 +477,9 @@ impl Render for ImageViewer {
             (_, true) => CursorStyle::OpenHand,
             (_, false) => CursorStyle::Arrow,
         };
-        let description = self.zoom().map(|zoom| format!("Zoom de {}", percent(zoom)));
+        let description = self.zoom().map(|zoom| format!("Zoom {}", percent(zoom)));
         div()
-            .id("visor")
+            .id("viewer")
             .role(Role::Image)
             .aria_label(name)
             .aria_description(description.unwrap_or_default())
@@ -511,10 +511,10 @@ mod tests {
 
     fn open_viewer(cx: &mut TestAppContext) -> (Entity<ImageViewer>, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("as fontes vêm no pacote");
+            .expect("the fonts come with the package");
         let (viewer, cx) = cx.add_window_view(|_, cx| {
             let mut viewer = ImageViewer::new(cx);
-            let photo = Photo::new("prova", neutral::N300, Bounds::default(), 0.75);
+            let photo = Photo::new("sample", neutral::N300, Bounds::default(), 0.75);
             let open = || Some(DynamicImage::new_rgb8(WIDTH, HEIGHT));
             viewer.show(photo, open, cx);
             viewer
@@ -552,7 +552,7 @@ mod tests {
         let departed = viewer.read_with(cx, |viewer, _| {
             viewer.blocks.is_empty() && viewer.to_release.is_empty()
         });
-        assert!(departed, "os blocos saem no mesmo quadro");
+        assert!(departed, "the blocks leave in the same frame");
         rest(cx);
         assert!(only_base_shows(&viewer, cx));
     }
@@ -582,7 +582,7 @@ mod tests {
             cx.run_until_parked();
             more = more.max(viewer.read_with(cx, |viewer, _| viewer.blocks.len()));
         }
-        assert!((20..=60).contains(&more), "{more} blocos");
+        assert!((20..=60).contains(&more), "{more} blocks");
     }
 
     #[gpui::test]
@@ -596,12 +596,12 @@ mod tests {
                     viewer.prepare_frame(area, window, cx)
                 })
             })
-            .expect("a imagem já apareceu")
+            .expect("the image has already appeared")
         };
         let (viewer, cx) = open_viewer(cx);
         for transparent in [false, true] {
             viewer.update(cx, |viewer, cx| {
-                let photo = Photo::new("prova", neutral::N300, Bounds::default(), 0.75);
+                let photo = Photo::new("sample", neutral::N300, Bounds::default(), 0.75);
                 let open = move || {
                     Some(if transparent {
                         DynamicImage::new_rgba8(WIDTH, HEIGHT)

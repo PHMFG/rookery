@@ -180,7 +180,7 @@ fn shortest_column(columns: &mut [ColumnState]) -> &mut ColumnState {
     columns
         .iter_mut()
         .min_by(|a, b| a.end.total_cmp(&b.end))
-        .expect("sempre há pelo menos uma coluna")
+        .expect("there is always at least one column")
 }
 
 #[cfg(test)]

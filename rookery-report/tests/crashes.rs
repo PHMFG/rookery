@@ -8,19 +8,16 @@ fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
     let folder = tempfile::tempdir().unwrap();
     let crashes: PathBuf = folder.path().join("quedas");
     let identity = AppIdentity {
-        app: "galeria".into(),
+        app: "gallery".into(),
         version: "0.1.0".into(),
     };
     install(identity, crashes.clone());
     assert_eq!(catch_panic(|| 7), Some(7));
-    assert_eq!(
-        catch_panic(|| -> u8 { unreachable!("imagem quebrada") }),
-        None
-    );
+    assert_eq!(catch_panic(|| -> u8 { unreachable!("broken image") }), None);
     assert!(read_reports(&crashes).is_empty());
     for secret in 0..12 {
         let crash = thread::spawn(move || {
-            assert!(secret > 99, "abrindo carta-de-amor-{secret}.pdf");
+            assert!(secret > 99, "opening love-letter-{secret}.pdf");
         });
         assert!(crash.join().is_err());
     }
@@ -29,7 +26,7 @@ fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
     let crash_report = &crash_reports[0];
     assert_eq!(
         (crash_report.app.as_str(), crash_report.version.as_str()),
-        ("galeria", "0.1.0")
+        ("gallery", "0.1.0")
     );
     assert!(crash_report.file.ends_with("tests/crashes.rs"));
     assert!(crash_report.line > 0);
@@ -40,5 +37,5 @@ fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
             .any(|name| name.contains("crash_becomes_a_report"))
     );
     let contents = format!("{crash_reports:?}");
-    assert!(!contents.contains("carta-de-amor") && !contents.contains("/Users/"));
+    assert!(!contents.contains("love-letter") && !contents.contains("/Users/"));
 }

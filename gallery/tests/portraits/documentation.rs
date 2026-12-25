@@ -28,13 +28,13 @@ const SUBJECTS: [(&str, &[Subject]); 5] = [
 
 pub(crate) fn illustrate() {
     let folder = Path::new(FOLDER);
-    fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
+    fs::create_dir_all(folder).expect("the images folder is writable");
     if std::env::var("STRIP").is_err() {
         illustrate_components(folder);
         illustrate_example(folder);
     }
     strips::animate(&folder.join("movimentos"));
-    println!("imagens em {}", folder.display());
+    println!("images in {}", folder.display());
 }
 
 fn illustrate_components(folder: &Path) {
@@ -95,11 +95,11 @@ fn illustrate_one(
 }
 
 fn illustrate_example(folder: &Path) {
-    let temporary = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-    let photos = temporary.path().join("fotos");
+    let temporary = tempfile::tempdir().expect("the temporary folder is writable");
+    let photos = temporary.path().join("photos");
     save_birds(&photos);
     let paths: &'static (PathBuf, PathBuf) =
-        Box::leak(Box::new((temporary.path().join("biblioteca"), photos)));
+        Box::leak(Box::new((temporary.path().join("library"), photos)));
     for (image, suffix) in capture((1040.0, 640.0), move |window, cx| {
         album::root(paths.0.clone(), paths.1.clone(), window, cx).into()
     }) {
@@ -108,11 +108,12 @@ fn illustrate_example(folder: &Path) {
 }
 
 fn save_birds(photos: &Path) {
-    fs::create_dir(photos).expect("a pasta temporária aceita escrita");
+    fs::create_dir(photos).expect("the temporary folder is writable");
     let birds = Birds::new(0..PHOTOS);
     for index in 0..PHOTOS {
-        let photo = birds.thumbnail(index).expect("a foto vem com a galeria");
-        fs::write(photos.join(birds.name(index)), photo)
-            .expect("a pasta temporária aceita escrita");
+        let photo = birds
+            .thumbnail(index)
+            .expect("the photo comes with the gallery");
+        fs::write(photos.join(birds.name(index)), photo).expect("the temporary folder is writable");
     }
 }

@@ -67,7 +67,7 @@ impl RenderOnce for Meter {
                 theme.background.control_hover
             };
             div()
-                .id(("celula", usize::from(cell)))
+                .id(("cell", usize::from(cell)))
                 .py(px((size::MIN_TARGET - SIDE) / 2.0))
                 .pr(px(space::S2))
                 .child(
@@ -84,7 +84,7 @@ impl RenderOnce for Meter {
         });
         let cells: Vec<_> = cells.collect();
         let base = div().flex().flex_none().children(cells);
-        let value = format!("{filled} de {CELLS}");
+        let value = format!("{filled} of {CELLS}");
         let Some(action) = action else {
             return base
                 .id(self.id)

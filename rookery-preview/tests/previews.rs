@@ -10,12 +10,12 @@ use tempfile::TempDir;
 const SIDE: u32 = 256;
 
 fn folder() -> TempDir {
-    tempfile::tempdir().expect("a pasta temporária abre")
+    tempfile::tempdir().expect("the temporary folder opens")
 }
 
 fn save(folder: &Path, name: &str, data: &[u8]) -> PathBuf {
     let path = folder.join(name);
-    fs::write(&path, data).expect("o arquivo de teste é gravado");
+    fs::write(&path, data).expect("the test file is written");
     path
 }
 
@@ -23,7 +23,7 @@ fn texture(color: [u8; 3]) -> Vec<u8> {
     let mut data = std::io::Cursor::new(Vec::new());
     DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb(color)))
         .write_to(&mut data, ImageFormat::Png)
-        .expect("a textura de teste é escrita");
+        .expect("the test texture is written");
     data.into_inner()
 }
 
@@ -92,7 +92,7 @@ impl Model {
         text.resize(text.len().next_multiple_of(4), b' ');
         let mut binary = self.binary.clone();
         binary.resize(binary.len().next_multiple_of(4), 0);
-        let size = |bytes: usize| u32::try_from(bytes).expect("o modelo de teste é pequeno");
+        let size = |bytes: usize| u32::try_from(bytes).expect("the test model is small");
         let mut glb = b"glTF".to_vec();
         glb.extend(2_u32.to_le_bytes());
         glb.extend(size(12 + 8 + text.len() + 8 + binary.len()).to_le_bytes());
@@ -144,7 +144,7 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
     let folder = folder();
     let whole = Model::square([1, 2, 3]).to_glb();
     for end in (0..whole.len()).step_by(97) {
-        let path = save(folder.path(), "cortado.glb", &whole[..end]);
+        let path = save(folder.path(), "cut.glb", &whole[..end]);
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{end}");
     }
     let corruptions: [(&str, Value); 9] = [
@@ -167,7 +167,7 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
                 model.description.pointer_mut(parent).unwrap()[name] = value;
             }
         }
-        let path = save(folder.path(), "estragado.glb", &model.to_glb());
+        let path = save(folder.path(), "corrupt.glb", &model.to_glb());
         assert_eq!(
             open(&path, SIDE).err(),
             Some(Failure::NoPreview),
@@ -179,12 +179,12 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
 #[test]
 fn iphone_photo_opens_with_its_real_dimensions() {
     let folder = folder();
-    let png = folder.path().join("foto.png");
+    let png = folder.path().join("photo.png");
     RgbImage::from_pixel(1200, 400, Rgb([30, 180, 60]))
         .save(&png)
         .unwrap();
     for extension in ["heic", "tiff", "bmp"] {
-        let photo = folder.path().join(format!("foto.{extension}"));
+        let photo = folder.path().join(format!("photo.{extension}"));
         let output = Command::new("/usr/bin/sips")
             .args(["-s", "format", extension])
             .arg(&png)
@@ -213,17 +213,17 @@ fn video_shows_a_frame_with_its_dimensions() {
 #[test]
 fn corrupt_common_image_is_damaged_and_file_without_an_image_has_no_preview() {
     let folder = folder();
-    let broken = save(folder.path(), "quebrada.png", b"\x89PNG\r\n\x1a\n nada");
+    let broken = save(folder.path(), "broken.png", b"\x89PNG\r\n\x1a\n nothing");
     assert!(matches!(open(&broken, SIDE), Err(Failure::Damaged(_))));
     for name in [
-        "notas.txt",
-        "som.mp3",
-        "sem extensão",
-        "filme.webm",
-        "falso.heic",
-        "falso.pdf",
+        "notes.txt",
+        "sound.mp3",
+        "no extension",
+        "movie.webm",
+        "fake.heic",
+        "fake.pdf",
     ] {
-        let path = save(folder.path(), name, b"nada que se veja");
+        let path = save(folder.path(), name, b"nothing to see");
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{name}");
     }
     let unnamed = save(folder.path(), "download", &texture([1, 2, 3]));

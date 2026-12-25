@@ -22,7 +22,7 @@ fn main() {
     if std::env::args().any(|argument| argument == CHECK_FLAG) {
         return check();
     }
-    println!("para conferir o tema do sistema: cargo test -p gallery --test theme -- {CHECK_FLAG}");
+    println!("to check the system theme: cargo test -p gallery --test theme -- {CHECK_FLAG}");
 }
 
 fn check() {
@@ -41,17 +41,17 @@ fn check() {
 
 fn check_without_choosing_an_appearance(cx: &mut App) {
     let from_mac = cx.window_appearance();
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     assert_eq!(cx.window_appearance(), from_mac, "init");
     for mode in [ColorMode::Dark, ColorMode::Light] {
         set_color_mode(cx, mode);
         assert_eq!(
             cx.window_appearance(),
             from_mac,
-            "set_color_mode com {mode:?}"
+            "set_color_mode with {mode:?}"
         );
     }
-    println!("sem escolher um aspecto, a janela continua com a aparência do macOS");
+    println!("without choosing an appearance, the window keeps the macOS appearance");
 }
 
 async fn follow(cx: &mut AsyncApp) {
@@ -61,7 +61,7 @@ async fn follow(cx: &mut AsyncApp) {
         ..WindowOptions::default()
     };
     let from_mac = cx.update(|cx| mode(cx));
-    println!("o macOS está em {from_mac:?}");
+    println!("macOS is in {from_mac:?}");
     let window = cx
         .update(|cx| {
             cx.open_window(hidden, |window, cx| {
@@ -70,8 +70,8 @@ async fn follow(cx: &mut AsyncApp) {
             })
         })
         .await
-        .expect("a janela escondida abre");
-    checked("a janela abriu", from_mac, cx);
+        .expect("the hidden window opens");
+    checked("the window opened", from_mac, cx);
     for appearance in [
         WindowAppearance::Dark,
         WindowAppearance::Light,
@@ -82,19 +82,23 @@ async fn follow(cx: &mut AsyncApp) {
             WindowAppearance::Dark => ColorMode::Dark,
             _ => ColorMode::Light,
         };
-        checked("o macOS trocou", expected, cx);
+        checked("macOS switched", expected, cx);
     }
     window
         .update(cx, |_, _, cx| set_color_mode(cx, ColorMode::Dark))
-        .expect("a janela continua aberta");
+        .expect("the window is still open");
     change_system_appearance(WindowAppearance::Light, cx).await;
-    checked("o macOS trocou, com o modo fixo", ColorMode::Dark, cx);
+    checked("macOS switched, with a fixed mode", ColorMode::Dark, cx);
     window
         .update(cx, |_, _, cx| set_appearance(cx, Appearance::System))
-        .expect("a janela continua aberta");
-    checked("de volta ao do sistema, na hora", from_mac, cx);
+        .expect("the window is still open");
+    checked("back to the system one, right away", from_mac, cx);
     cx.background_executor().timer(UNTIL_MACOS_NOTIFIES).await;
-    checked("de volta ao do sistema, depois do aviso", from_mac, cx);
+    checked(
+        "back to the system one, after the notification",
+        from_mac,
+        cx,
+    );
 }
 
 async fn change_system_appearance(appearance: WindowAppearance, cx: &mut AsyncApp) {

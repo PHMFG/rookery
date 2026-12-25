@@ -1,54 +1,54 @@
-Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta.
+A whole app in one file: it adds a folder of photos, searches, shows the mosaic, opens the preview, and moves to Trash with a way back.
 
 ```bash
-cargo run -p rookery --example album -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS
+cargo run -p rookery --example album -- LIBRARY_FOLDER PHOTO_FOLDER
 ```
 
-A primeira pasta é criada se não existir. A segunda só é lida.
+The first folder is created if it does not exist. The second is only read.
 
-# O que cada parte faz
+# What each part does
 
-| Parte | O que mostra |
+| Part | What it shows |
 | :- | :- |
-| `PhotoList` | Como os itens da biblioteca viram o `TileSource` que o mosaico pede |
-| `add_folder` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `in_parallel`, do guia `store.md` |
-| `PhotoList::selection_of` | Como a escolha da pessoa continua quando a lista é lida de novo |
-| `enlarge` | Como abrir o arquivo original e passar a imagem para a tela |
-| `Screen::load` | Como ler o banco sem travar a tela |
-| `Screen::write` | Como mudar o banco pela tela, uma gravação de cada vez |
-| `Screen::offer_undo` | Como o "Desfazer" do aviso traz de volta os itens certos |
-| `Screen::content` | O que aparece quando nada foi achado ou algo deu errado |
-| `Screen::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
-| `open` | Como começar no tema do macOS e trocar junto com ele |
-| `window_options` | A barra de título que combina com a `WindowFrame` |
-| `set_up_menu` | O menu do app e ⌘Q, que `init` não liga |
+| `PhotoList` | How the library items become the `TileSource` that the mosaic asks for |
+| `add_folder` | How to add files, only the first time: adding the same file again creates another item, and the reply is `Added::Duplicate`. `Error::LibraryNotFound`, before creating, says that this is the first time. Counting the items does not work, because the count leaves out the Trash. Neither does the history: it leaves out what a newer version wrote. For many files, use `in_parallel`, from the `store.md` guide |
+| `PhotoList::selection_of` | How the person's selection stays when the list is read again |
+| `enlarge` | How to open the original file and pass the image to the screen |
+| `Screen::load` | How to read the database without freezing the screen |
+| `Screen::write` | How to change the database from the screen, one write at a time |
+| `Screen::offer_undo` | How the "Undo" of the notice puts back the right items |
+| `Screen::content` | What appears when nothing was found or something went wrong |
+| `Screen::render` | The window frame, the search, the buttons, and what sits on top: the preview and the notices |
+| `open` | How to start in the macOS theme and change along with it |
+| `window_options` | The title bar that fits the `WindowFrame` |
+| `set_up_menu` | The app menu and ⌘Q, which `init` does not set up |
 
-# Ler fora da linha que desenha a tela
+# Read off the thread that draws the screen
 
-Disco, banco e imagem nunca rodam na linha que desenha. O caminho é sempre o mesmo:
+Disk, database, and images never run on the thread that draws. The path is always the same:
 
-1. `cx.background_spawn` faz o trabalho demorado em outra linha.
-2. `cx.spawn_in` espera a resposta sem travar a tela.
-3. `screen.update_in` entrega a resposta à tela, com a janela na mão. Se a janela já fechou, devolve erro, e não há nada a fazer.
+1. `cx.background_spawn` does the slow work on another thread.
+2. `cx.spawn_in` waits for the answer without freezing the screen.
+3. `screen.update_in` hands the answer to the screen, with the window in hand. If the window has already closed, it returns an error, and there is nothing to do.
 
-A `Task` fica guardada na tela, em `read_task`. Quando a pessoa escreve mais uma letra, a `Task` nova toma o lugar da antiga, e a antiga é cancelada. Uma `Task` que ninguém guarda também é cancelada: guarde, ou chame `detach`.
+The screen keeps the `Task` in `read_task`. When the person types one more letter, the new `Task` takes the place of the old one, and the old one is canceled. A `Task` that nothing keeps is also canceled: keep it, or call `detach`.
 
-# Não perder o foco nem a escolha
+# Keep the focus and the selection
 
-- **Foco:** um atalho como ⌘F só chega à tela se algo dela estiver em foco. Quando o botão em foco some ou é desativado, o foco vai embora com ele, e os atalhos param sem erro. `cx.on_focus_lost` devolve o foco à tela.
-- **Escolha:** `set_source` limpa a seleção, porque as posições mudaram. O exemplo guarda a `Sequence` das escolhidas, acha onde elas estão na lista nova e chama `set_selection`. Sem isso, a pessoa escolhe de novo a cada mudança.
+- **Focus:** a shortcut such as ⌘F only reaches the screen if something in it has the focus. When the focused button disappears or is disabled, the focus goes with it, and the shortcuts stop without an error. `cx.on_focus_lost` gives the focus back to the screen.
+- **Selection:** `set_source` clears the selection, because the positions have changed. The example keeps the `Sequence` of each selected item, finds where those items are in the new list, and calls `set_selection`. Without this, the person has to select again after each change.
 
-# Gravar
+# Write
 
-A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `write` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Library`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
+A read can be canceled, because the next one brings everything again. A write cannot: if the new `Task` took the place of the old one, the earlier change would be lost. That is why `write` keeps the previous `Task` and waits for it before starting. Each write opens the `Library`, changes it, and closes it, so that another app can write too. When it finishes, the screen reads again.
 
-Fechar a janela cancela as gravações que ainda estavam na fila. A que já começou termina inteira.
+Closing the window cancels the writes still waiting in line. A write that has already started runs to the end.
 
-O "Desfazer" de um aviso chama a função contrária com os mesmos itens, como `restore_from_trash`. `Library::undo` não serve ali: ele volta a última operação do app, que pode já ser outra quando a pessoa clica.
+The "Undo" of a notice calls the opposite function with the same items, such as `restore_from_trash`. `Library::undo` does not work there: it undoes the app's last operation, which may already be a different one when the person clicks.
 
-# Acompanhar outro programa
+# Follow another program
 
-Outro app ou a linha de comando podem mudar a biblioteca com a janela aberta. O `Watcher` dorme até alguém gravar, em outra linha, e então a tela lê de novo:
+Another app or the command line can change the library while the window is open. The `Watcher` sleeps on another thread until someone writes, and then the screen reads again:
 
 ```no_run
 use std::path::PathBuf;
@@ -57,53 +57,53 @@ use std::time::Duration;
 use gpui::{AppContext, Context, Window};
 use rookery::store::Reader;
 
-const LIMITE_DA_ESPERA: Duration = Duration::from_secs(60);
+const WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-struct Tela;
+struct Screen;
 
-impl Tela {
-    fn acompanhar(pasta: PathBuf, janela: &mut Window, cx: &mut Context<Self>) {
-        let abrindo = cx.background_spawn(async move { Reader::open(pasta)?.watcher() });
-        cx.spawn_in(janela, async move |tela, cx| {
-            let mut vigia = abrindo.await;
-            while let Ok(mut acordado) = vigia {
-                let espera = cx.background_spawn(async move {
-                    let mudou = acordado.wait(LIMITE_DA_ESPERA);
-                    (mudou, acordado)
+impl Screen {
+    fn follow(folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let opening = cx.background_spawn(async move { Reader::open(folder)?.watcher() });
+        cx.spawn_in(window, async move |screen, cx| {
+            let mut watcher = opening.await;
+            while let Ok(mut awake) = watcher {
+                let waiting = cx.background_spawn(async move {
+                    let changed = awake.wait(WAIT_LIMIT);
+                    (changed, awake)
                 });
-                let (mudou, de_volta) = espera.await;
-                let na_tela = tela.update_in(cx, |tela, janela, cx| {
-                    if matches!(mudou, Ok(true)) {
-                        tela.reler(janela, cx);
+                let (changed, returned) = waiting.await;
+                let on_screen = screen.update_in(cx, |screen, window, cx| {
+                    if matches!(changed, Ok(true)) {
+                        screen.reload(window, cx);
                     }
                 });
-                if na_tela.is_err() {
+                if on_screen.is_err() {
                     return;
                 }
-                vigia = mudou.map(|_| de_volta);
+                watcher = changed.map(|_| returned);
             }
         })
         .detach();
     }
 
-    fn reler(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    fn reload(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 }
 ```
 
-Chame `acompanhar` só quando a biblioteca já existir, como depois da primeira leitura que deu certo. Antes disso, `Reader::open` falha, e o laço termina sem avisar.
+Call `follow` only when the library already exists, such as after the first read that worked. Before that, `Reader::open` fails, and the loop ends without saying so.
 
-Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Watcher`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testing.md` tem esse teste. O código abaixo não usa o `Watcher`.
+Several changes in a row wake the screen only once. What the app itself writes also wakes it. In screen tests, do not start the `Watcher`: everything there runs on a single thread, and its wait freezes the test. Change the library from outside and trigger the read some other way, such as typing in the search. The `testing.md` guide has this test. The code below does not use the `Watcher`.
 
-# Três conversões
+# Three conversions
 
-- **Da `ItemEntry` para o `Tile`:** a medida vem em `u16`, e a cor, em `[u8; 3]`. Um item sem imagem tem medida zero, e o mosaico precisa de alguma: o exemplo usa um quadrado cinza.
-- **Do item para a legenda:** a `ItemEntry` não traz o nome, para ser pequena. `find_with_names` lê a lista e os nomes juntos, e os dois seguem a mesma ordem. O mosaico pede o nome na linha que desenha, então ele já precisa estar na memória. Não leia uma `ItemDetails` por item: com 100 mil, elas ocupam 70 MB e levam segundos, contra 5 MB dos nomes.
-- **Da `Sequence` para o identificador:** as funções que mudam a biblioteca pedem o `ItemId`. O exemplo só pergunta por ele na hora de gravar, na outra linha. Com a biblioteca aberta, a `Sequence` de um item não muda nem passa para outro. Para guardar em um arquivo ou em outro app, use o `ItemId`.
-- **Do `Drawing` para a tela:** a GPUI pede os pontos em azul, verde e vermelho, e a imagem vem em vermelho, verde e azul. Sem a troca, as cores saem erradas e nenhum erro aparece. O `Frame` vem do pacote `image`, que precisa estar no `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
+- **From `ItemEntry` to `Tile`:** the dimensions come as `u16`, and the color as `[u8; 3]`. An item without an image has zero size, and the mosaic needs some size: the example uses a gray square.
+- **From item to caption:** `ItemEntry` does not carry the name, to stay small. `find_with_names` reads the list and the names together, and both follow the same order. The mosaic asks for the name on the thread that draws, so the name has to be in memory already. Do not read one `ItemDetails` per item: with 100,000 items, they take 70 MB and several seconds, against 5 MB for the names.
+- **From `Sequence` to identifier:** the functions that change the library ask for the `ItemId`. The example only asks for it at write time, on the other thread. While the library is open, the `Sequence` of an item does not change and does not move to another item. To save a reference in a file or in another app, use the `ItemId`.
+- **From `Drawing` to screen:** GPUI asks for pixels in blue, green, and red, and the image comes in red, green, and blue. Without the swap, the colors come out wrong and no error appears. `Frame` comes from the `image` crate, which has to be in `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
-# O código
+# The code
 
-O arquivo é `rookery/examples/album.rs`. Os testes guardam, procuram, mandam para a lixeira e trazem de volta. O guia `testing.md` mostra como.
+The file is `rookery/examples/album.rs`. The tests add, search, move to Trash, and put back. The `testing.md` guide shows how.
 
 ```no_run
 use std::collections::HashSet;
@@ -252,19 +252,19 @@ struct Screen {
 
 impl Screen {
     fn new(folder: PathBuf, photos: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search_box = cx.new(|cx| SearchBox::new("Buscar nas fotos", cx));
+        let search_box = cx.new(|cx| SearchBox::new("Search your photos", cx));
         cx.subscribe_in(
             &search_box,
             window,
-            |screen, _, procurou: &Searched, window, cx| {
-                screen.search(procurou.text.to_string(), window, cx);
+            |screen, _, searched: &Searched, window, cx| {
+                screen.search(searched.text.to_string(), window, cx);
             },
         )
         .detach();
         let mosaic = cx.new(|cx| {
             let mut mosaic = Mosaic::new(Arc::new(NoneYet), cx);
             mosaic.show_captions(Captions::Visible, cx);
-            mosaic.show_waiting("Abrindo a biblioteca", cx);
+            mosaic.show_waiting("Opening the library", cx);
             mosaic
         });
         cx.subscribe_in(
@@ -374,11 +374,11 @@ impl Screen {
 
     fn offer_undo(&mut self, photos: Vec<Sequence>, window: &mut Window, cx: &mut Context<Self>) {
         let message = match photos.len() {
-            1 => "1 foto na lixeira.".to_owned(),
-            many => format!("{many} fotos na lixeira."),
+            1 => "1 photo moved to Trash.".to_owned(),
+            many => format!("{many} photos moved to Trash."),
         };
         let screen = cx.weak_entity();
-        let notice = Notice::new(message).offer("Desfazer", move |window, cx| {
+        let notice = Notice::new(message).offer("Undo", move |window, cx| {
             let photos = photos.clone();
             let _screen_closed = screen.update(cx, |screen, cx| {
                 screen.write(
@@ -463,8 +463,7 @@ impl Screen {
         }
         match &self.list {
             Some(list) if list.photos.is_empty() => {
-                EmptyState::new(Icon::Search, "Nenhuma foto", "Escreva outra palavra.")
-                    .into_any_element()
+                EmptyState::new(Icon::Search, "No photos", "Type another word.").into_any_element()
             }
             _ => self.mosaic.clone().into_any_element(),
         }
@@ -475,26 +474,27 @@ impl Render for Screen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let added = self.list.as_ref().map_or(0, |list| list.added);
         let (label, other_mode) = match cx.theme().mode {
-            ColorMode::Light => ("Tema escuro", ColorMode::Dark),
-            ColorMode::Dark => ("Tema claro", ColorMode::Light),
+            ColorMode::Light => ("Dark theme", ColorMode::Dark),
+            ColorMode::Dark => ("Light theme", ColorMode::Light),
         };
-        let trash_button = IconButton::new("lixeira", Icon::Trash, "Mandar para a lixeira");
+        let trash_button = IconButton::new("trash", Icon::Trash, "Move to Trash");
         let trash_button = if self.mosaic.read(cx).selection().is_empty() {
-            trash_button.disabled("Escolha uma foto antes.")
+            trash_button.disabled("Select a photo first.")
         } else {
             trash_button
                 .on_click(cx.listener(|screen, _, window, cx| screen.move_to_trash(window, cx)))
         };
         let window_frame = WindowFrame::new(Plate::new("album"), self.content())
             .in_sidebar(
-                NavItem::new("tudo", Icon::Library, "Tudo")
+                NavItem::new("all", Icon::Library, "All")
                     .count(added.to_string())
                     .state(State::Active),
             )
             .tool(self.search_box.clone())
             .tool(trash_button)
             .tool(
-                Button::new("tema", label).on_click(move |_, _, cx| set_color_mode(cx, other_mode)),
+                Button::new("theme", label)
+                    .on_click(move |_, _, cx| set_color_mode(cx, other_mode)),
             );
         div()
             .relative()
@@ -551,11 +551,11 @@ fn window_options() -> WindowOptions {
 fn set_up_menu(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-    cx.set_menus([Menu::new("album").items([MenuItem::action("Encerrar o album", Quit)])]);
+    cx.set_menus([Menu::new("album").items([MenuItem::action("Quit album", Quit)])]);
 }
 
 pub fn open(library: PathBuf, photos: PathBuf, cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     set_up_menu(cx);
     let opening = cx.open_window(window_options(), |window, cx| {
@@ -578,7 +578,7 @@ pub fn open(library: PathBuf, photos: PathBuf, cx: &mut App) {
 fn main() {
     let mut paths = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(library), Some(photos)) = (paths.next(), paths.next()) else {
-        return eprintln!("use: album BIBLIOTECA FOTOS");
+        return eprintln!("usage: album LIBRARY PHOTOS");
     };
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)

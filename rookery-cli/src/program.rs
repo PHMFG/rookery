@@ -6,18 +6,18 @@ use crate::{Code, Failure, Invocation, Reply};
 pub(crate) const GLOBAL_OPTIONS: [CommandOption; 3] = [
     CommandOption {
         name: "library",
-        value: Some("pasta"),
-        summary: "A biblioteca a usar, se não for a de sempre",
+        value: Some("folder"),
+        summary: "The library to use, if not the usual one",
     },
     CommandOption {
         name: "json",
         value: None,
-        summary: "Responde em JSON, em um formato que não muda",
+        summary: "Replies in JSON, in a format that does not change",
     },
     CommandOption {
         name: "help",
         value: None,
-        summary: "Mostra a ajuda, com exemplos",
+        summary: "Shows help, with examples",
     },
 ];
 
@@ -53,7 +53,7 @@ impl CommandOption {
     pub const DRY_RUN: Self = Self {
         name: "dry-run",
         value: None,
-        summary: "Mostra o que faria, sem mudar nada",
+        summary: "Shows what it would do, without changing anything",
     };
 }
 
@@ -141,8 +141,8 @@ impl Program {
                     .collect();
                 Failure::new(
                     Code::UsageError,
-                    format!("o comando \"{name}\" não existe"),
-                    format!("use um destes: {}", names.join(", ")),
+                    format!("the command \"{name}\" does not exist"),
+                    format!("use one of these: {}", names.join(", ")),
                 )
             })
     }

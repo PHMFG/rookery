@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{#if (eq path "index.md")}}rookery{{else}}{{ chapter_title }} · rookery{{/if}}</title>
+<meta name="description" content="The Rust base of the by ph apps: it keeps files, finds them later, and brings the interface components.">
+{{#if base_url}}<base href="{{ base_url }}">{{/if}}
+<link rel="icon" href="{{ path_to_root }}icon.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="{{ path_to_root }}llms.txt" title="llms.txt">
+<script>
+const saved = (() => { try { return localStorage.getItem('theme') } catch { return null } })();
+document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+window.search = {};
+window.ROOT_PATH = '{{ path_to_root }}';
+window.SEARCH_INDEX = '{{ resource "searchindex.js" }}';
+</script>
+{{#each additional_css}}
+<link rel="stylesheet" href="{{ resource this }}">
+{{/each}}
+<script defer src="{{ resource "highlight.js" }}"></script>
+{{#each additional_js}}
+<script defer src="{{ resource this }}"></script>
+{{/each}}
+</head>
+<body>
+[[icons]]
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="window">
+<nav class="sidebar" id="sidebar" aria-label="Guides">
+<a class="brand" href="{{ path_to_root }}index.html"><svg viewBox="0 0 5 5" aria-hidden="true"><path d="M0 0h1v1h1V0h1v1h1V0h1v2H4v2h1v1H0V4h1V2H0z"/></svg>rookery</a>
+[[menu]]
+</nav>
+<div class="veil"></div>
+<div class="panel">
+<div class="toolbar">
+<button class="icon sweep open-menu" type="button" aria-label="Guides" aria-controls="sidebar" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#icon-barra"/></svg></button>
+<label class="search"><svg class="i" aria-hidden="true"><use href="#icon-buscar"/></svg><input type="text" placeholder="Search the guides" aria-label="Search the guides" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+<div class="results" hidden><div class="sheet" id="search-results" role="listbox" aria-label="Search results"></div></div>
+<span class="spacer"></span>
+<a class="icon sweep source" href="https://github.com/PHMFG/rookery" data-tooltip="Code on GitHub" aria-label="Code on GitHub"><svg class="i" aria-hidden="true"><use href="#icon-codigo"/></svg></a>
+<button class="icon sweep" type="button" id="theme-toggle" data-tooltip="Switch theme" aria-label="Switch theme"><svg class="i in-light" aria-hidden="true"><use href="#icon-lua"/></svg><svg class="i in-dark" aria-hidden="true"><use href="#icon-sol"/></svg></button>
+</div>
+<div class="scroller" tabindex="-1">
+<main class="page" id="main-content">
+{{{ content }}}
+</main>
+</div>
+</div>
+<aside class="on-this-page" aria-label="On this page" hidden></aside>
+</div>
+<div class="announcer" aria-live="polite"></div>
+</body>
+</html>

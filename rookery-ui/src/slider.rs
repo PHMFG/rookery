@@ -182,7 +182,7 @@ impl RenderOnce for Slider {
         let (value, scale) = (self.value, self.scale);
         let fraction = scale.fraction(value);
         let spoken = SharedString::from((self.describe)(value));
-        let hand = window.use_keyed_state(part(&self.id, "mao"), cx, |_, _| Hand::default());
+        let hand = window.use_keyed_state(part(&self.id, "hand"), cx, |_, _| Hand::default());
         let dragging = *hand.read(cx) == Hand::Dragging;
         let action = self.on_change.filter(|_| self.availability.is_enabled());
         let track = div()

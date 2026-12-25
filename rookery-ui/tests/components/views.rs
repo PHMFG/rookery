@@ -47,13 +47,13 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, &mut VisualTestConte
         kept = Some(mosaic.clone());
         Box::new(move |_, _| {
             div()
-                .debug_selector(|| "mosaico".into())
+                .debug_selector(|| "mosaic".into())
                 .w(px(600.0))
                 .h(px(400.0))
                 .child(mosaic.clone())
         })
     });
-    (kept.expect("o mosaico foi montado"), cx)
+    (kept.expect("the mosaic was built"), cx)
 }
 
 fn change(
@@ -91,11 +91,11 @@ fn switching_views_many_times_keeps_the_selection_and_the_scroll_point(cx: &mut 
         let visible = in_view(&mosaic, cx);
         assert!(
             visible.iter().any(|(index, _)| *index == first),
-            "{view:?} perdeu o item {first}"
+            "{view:?} lost item {first}"
         );
         let scroll = cx.update(|_, cx| mosaic.read(cx).scroll_offset());
         if *view == ViewMode::Mosaic {
-            assert!((scroll - 3_000_007.0).abs() < 0.01, "parou em {scroll}");
+            assert!((scroll - 3_000_007.0).abs() < 0.01, "stopped at {scroll}");
         }
     }
     assert_eq!(
@@ -167,9 +167,9 @@ fn in_grid_every_tile_has_the_same_size_and_there_are_no_holes(cx: &mut TestAppC
         let consecutive = (first..)
             .zip(&visible)
             .all(|(expected, (index, _))| expected == *index);
-        assert!(consecutive, "faltou item em {position}: {visible:?}");
+        assert!(consecutive, "missing item at {position}: {visible:?}");
         let last = visible[visible.len() - 1];
-        let screen_bottom = place(cx, "mosaico").bottom();
+        let screen_bottom = place(cx, "mosaic").bottom();
         assert!(last.0 == TOTAL - 1 || last.1.bottom() + GAP >= screen_bottom);
     }
 }
@@ -185,7 +185,7 @@ fn in_grid_arrows_move_by_row_and_by_column(cx: &mut TestAppContext) {
         cx.update(|_, cx| mosaic.read(cx).selection().indices().collect::<Vec<_>>())
     };
     assert_eq!(selected(cx), [6]);
-    let second = place(cx, "mosaico").origin + point(px(300.0), px(100.0));
+    let second = place(cx, "mosaic").origin + point(px(300.0), px(100.0));
     change(&mosaic, cx, |mosaic, cx| mosaic.scroll_to(0.0, cx));
     cx.simulate_click(second, Modifiers::default());
     assert_eq!(selected(cx), [1]);
@@ -249,7 +249,7 @@ fn in_grid_space_opens_the_tile_preview_and_closing_returns_focus(cx: &mut TestA
     press_key(cx, "home right down space");
     assert_eq!(requests.events(), ["4"]);
     cx.update(|window, cx| {
-        let photo = mosaic.read(cx).photo(4).expect("o quadro está na tela");
+        let photo = mosaic.read(cx).photo(4).expect("the tile is on screen");
         assert_eq!(photo.origin().size.width, photo.origin().size.height);
         preview.update(cx, |preview, cx| preview.open(photo, window, cx));
         assert!(!mosaic.focus_handle(cx).is_focused(window));

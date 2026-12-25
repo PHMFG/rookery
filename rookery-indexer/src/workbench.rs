@@ -208,10 +208,10 @@ mod tests {
                 item: [1; 16].into(),
                 content: crate::Content::Image("/a.png".into()),
             },
-            input: ModelInput::Phrase("depois".into()),
+            input: ModelInput::Phrase("later".into()),
             work: workbench.start(),
         });
-        let _receiver = workbench.request(ModelInput::Phrase("antes".into()));
+        let _receiver = workbench.request(ModelInput::Phrase("earlier".into()));
         assert!(matches!(workbench.next_task(), Task::Urgent(_)));
         assert!(matches!(workbench.next_task(), Task::Prepared(_)));
     }

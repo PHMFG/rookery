@@ -1,16 +1,16 @@
-As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app.
+The interface components and the mosaic. This package doesn't read any database or disk: the app hands it the data.
 
-# Começar
+# Get started
 
-`init` guarda as fontes, os atalhos e as cores do app. Chame uma vez, antes de abrir a janela. As cores vêm da `Brand`, e as peças nunca escrevem uma cor na tela.
+`init` sets up the app's fonts, shortcuts, and colors. Call it once, before you open the window. Colors come from the `Brand`, and components never hard-code a color.
 
 ```no_run
 use gpui::App;
 use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{Glyph, init, set_glyph, set_color_mode};
 
-fn abrir(cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+fn open(cx: &mut App) {
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_glyph(
         cx,
         Glyph::new([0b10001, 0b01010, 0b00100, 0b01010, 0b10001]),
@@ -19,9 +19,9 @@ fn abrir(cx: &mut App) {
 }
 ```
 
-# Claro e escuro
+# Light and dark
 
-`init` recebe um modo fixo. Para seguir o macOS, escolha `Appearance::System` antes de abrir a janela e chame `follow_system` em cada janela que o app abrir:
+`init` takes a fixed mode. To follow macOS, choose `Appearance::System` before you open the window, and call `follow_system` in each window the app opens:
 
 ```no_run
 use gpui::{App, AppContext, Context, IntoElement, Render, Window, WindowOptions};
@@ -30,69 +30,69 @@ use rookery_ui::{
     Appearance, Stage, SegmentedControl, follow_system, init, set_appearance,
 };
 
-const ASPECTOS: [(&str, Appearance); 3] = [
-    ("Automático", Appearance::System),
-    ("Claro", Appearance::Light),
-    ("Escuro", Appearance::Dark),
+const APPEARANCES: [(&str, Appearance); 3] = [
+    ("System", Appearance::System),
+    ("Light", Appearance::Light),
+    ("Dark", Appearance::Dark),
 ];
 
-struct Tela {
-    aspecto: usize,
+struct Screen {
+    appearance: usize,
 }
 
-impl Render for Tela {
+impl Render for Screen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let escolher = cx.processor(|tela: &mut Self, escolhido: usize, _, cx| {
-            tela.aspecto = escolhido;
-            set_appearance(cx, ASPECTOS[escolhido].1);
+        let choose = cx.processor(|screen: &mut Self, chosen: usize, _, cx| {
+            screen.appearance = chosen;
+            set_appearance(cx, APPEARANCES[chosen].1);
             cx.notify();
         });
-        ASPECTOS
+        APPEARANCES
             .into_iter()
-            .fold(SegmentedControl::new("tema", "Tema", self.aspecto), |tema, (nome, _)| {
-                tema.option(nome)
+            .fold(SegmentedControl::new("theme", "Theme", self.appearance), |theme, (name, _)| {
+                theme.option(name)
             })
-            .on_choose(escolher)
+            .on_choose(choose)
     }
 }
 
-fn abrir(aspecto: usize, cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
-    set_appearance(cx, ASPECTOS[aspecto].1);
-    cx.open_window(WindowOptions::default(), move |janela, cx| {
-        follow_system(janela, cx);
-        let tela = cx.new(|_| Tela { aspecto });
-        cx.new(|cx| Stage::new(tela, janela, cx))
+fn open(appearance: usize, cx: &mut App) {
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
+    set_appearance(cx, APPEARANCES[appearance].1);
+    cx.open_window(WindowOptions::default(), move |window, cx| {
+        follow_system(window, cx);
+        let screen = cx.new(|_| Screen { appearance });
+        cx.new(|cx| Stage::new(screen, window, cx))
     })
     .detach();
 }
 ```
 
-- **Sem piscar:** `set_appearance` antes de `open_window` faz a janela já nascer no modo certo.
-- **Na hora:** quando o macOS troca, o app troca também, sem reiniciar. Se ele estiver na frente e a tela estiver em um `Stage`, a troca é o Anoitecer. Atrás de outro app, a cor muda de uma vez.
-- **Escolha da pessoa:** `Appearance::Light` e `Appearance::Dark` valem até a próxima escolha, mesmo que o macOS troque. Depois do primeiro `set_appearance`, `set_color_mode` faz o mesmo com um `ColorMode`. O Rookery não guarda a escolha: grave no app e passe de novo ao abrir.
-- **Sem `follow_system`:** o app abre no modo do macOS e não muda mais. Em um modo fixo, a chamada não faz nada, então pode ficar sempre.
-- **O que é do macOS:** depois de `set_appearance`, a borda da janela e os painéis de abrir e guardar seguem o modo do app.
-- **App que já seguia o macOS por conta própria:** com `observe_window_appearance` e `set_color_mode`, ele continua funcionando. Para passar para o `Appearance`, tire esse código e ponha as duas chamadas do exemplo. Não use os dois juntos: o `set_color_mode` do código antigo contaria como escolha da pessoa, e o app pararia no modo atual.
+- **No flash:** calling `set_appearance` before `open_window` makes the window appear in the right mode from the start.
+- **Right away:** when macOS switches, the app switches too, without restarting. If the app is in front and the screen is inside a `Stage`, the change plays the Nightfall motion. Behind another app, the color changes at once.
+- **The person's choice:** `Appearance::Light` and `Appearance::Dark` last until the next choice, even if macOS switches. After the first `set_appearance`, `set_color_mode` does the same with a `ColorMode`. Rookery doesn't store the choice: save it in the app and pass it again at launch.
+- **Without `follow_system`:** the app opens in the macOS mode and doesn't change again. In a fixed mode, the call does nothing, so you can always leave it in.
+- **What belongs to macOS:** after `set_appearance`, the window border and the open and save panels follow the app's mode.
+- **An app that already followed macOS on its own:** with `observe_window_appearance` and `set_color_mode`, it keeps working. To move to `Appearance`, remove that code and add the two calls from the example. Don't use both together: the `set_color_mode` in the old code would count as the person's choice, and the app would stay in the current mode.
 
-# Dois jeitos de usar
+# Two ways to use components
 
-- **Peça simples:** você cria a cada desenho e passa o estado. O app guarda o valor e troca quando a peça avisa. São `Button`, `IconButton`, `Switch`, `SettingRow`, `Checkbox`, `SegmentedControl`, `Tabs`, `Slider`, `Meter`, `ColorSwatch`, `Palette`, `TagChip`, `NavItem`, `PropertyRow`, `Breadcrumbs`, `ProgressBar`, `ScrollBar`, `PlaceholderCard`, `ItemCard`, `DropArea`, `EmptyState`, `WindowFrame`, `Plate`, `Backdrop`, `Branch`, `AnimatedList`, `Label`, `Divider`, `GroupTitle` e `FloatingSurface`.
-- **Peça que lembra:** você cria uma vez com `cx.new` e guarda a `Entity`. Ela avisa por evento. São `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Notices`, `Preview`, `ImageViewer`, `Stage` e `Mosaic`.
+- **Simple component:** you create it on every render and pass it the state. The app keeps the value and changes it when the component says so. These are `Button`, `IconButton`, `Switch`, `SettingRow`, `Checkbox`, `SegmentedControl`, `Tabs`, `Slider`, `Meter`, `ColorSwatch`, `Palette`, `TagChip`, `NavItem`, `PropertyRow`, `Breadcrumbs`, `ProgressBar`, `ScrollBar`, `PlaceholderCard`, `ItemCard`, `DropArea`, `EmptyState`, `WindowFrame`, `Plate`, `Backdrop`, `Branch`, `AnimatedList`, `Label`, `Divider`, `GroupTitle`, and `FloatingSurface`.
+- **Component that remembers:** you create it once with `cx.new` and keep the `Entity`. It reports through events. These are `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Notices`, `Preview`, `ImageViewer`, `Stage`, and `Mosaic`.
 
-O aviso de uma peça chega fora da tela. Para mudar a tela dentro dele, use um destes, conforme o que o aviso entrega:
+A component's callback runs outside your view. To change the view from inside it, use one of these, depending on what the callback receives:
 
-| O aviso recebe | Exemplo | Use |
+| The callback receives | Example | Use |
 | :- | :- | :- |
-| Uma referência, a janela e o contexto | `on_click`, `on_drop`, `on_receive` | `cx.listener(\|tela, evento, janela, cx\| ...)` |
-| Um valor, a janela e o contexto | `on_toggle`, `on_change` | `cx.processor(\|tela, value, janela, cx\| ...)` |
-| Só a janela e o contexto | `offer`, `on_collapse`, `on_remove` | `cx.weak_entity()` antes, e `tela.update(cx, ...)` dentro |
+| A reference, the window, and the context | `on_click`, `on_drop`, `on_receive` | `cx.listener(\|screen, event, window, cx\| ...)` |
+| A value, the window, and the context | `on_toggle`, `on_change` | `cx.processor(\|screen, value, window, cx\| ...)` |
+| Only the window and the context | `offer`, `on_collapse`, `on_remove` | `cx.weak_entity()` first, and `screen.update(cx, ...)` inside |
 
-Toda peça que responde a uma ação tem papel e nome para o leitor de tela, entra na ordem do Tab e mostra o anel quando o foco chega pelo teclado. Uma peça desativada pede o motivo, que aparece na dica.
+Every component that responds to an action has a role and a name for the screen reader, takes part in the Tab order, and shows the focus ring when focus arrives from the keyboard. A disabled component asks for the reason, which appears in its tooltip.
 
-`theme`, da característica `ThemeExt`, entrega as cores do modo atual em qualquer `App` ou `Context`, e `to_hsla` converte uma `Color` para a tela. São para o app desenhar algo dele sem escrever cor.
+`theme`, from the `ThemeExt` trait, gives you the colors of the current mode in any `App` or `Context`, and `to_hsla` converts a `Color` for the screen. Use them when the app draws something of its own without hard-coding a color.
 
-# Botões e escolhas
+# Buttons and choices
 
 ```no_run
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, Window, div};
@@ -100,41 +100,41 @@ use rookery_ui::{
     Button, IconButton, SwitchState, Emphasis, State, Icon, SettingRow, SegmentedControl,
 };
 
-struct Ajustes {
-    som: SwitchState,
-    vista: usize,
-    favorito: State,
+struct Settings {
+    sound: SwitchState,
+    view: usize,
+    favorite: State,
 }
 
-impl Render for Ajustes {
+impl Render for Settings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .child(
-                Button::new("importar", "Importar")
+                Button::new("import", "Import")
                     .emphasis(Emphasis::Primary)
                     .icon(Icon::Import)
                     .on_click(|_, _, _| {}),
             )
-            .child(Button::new("exportar", "Exportar").disabled("Escolha um item antes"))
+            .child(Button::new("export", "Export").disabled("Select an item first"))
             .child(
-                IconButton::new("favorito", Icon::Star, "Favorito")
+                IconButton::new("favorite", Icon::Star, "Favorite")
                     .shortcut("⌘D")
-                    .state(self.favorito),
+                    .state(self.favorite),
             )
             .child(
-                SettingRow::new("som", "Som ao importar", self.som)
-                    .help("Toca quando termina.")
-                    .on_toggle(cx.processor(|ajustes, nova, _, cx| {
-                        ajustes.som = nova;
+                SettingRow::new("sound", "Sound on import", self.sound)
+                    .help("Plays when the import finishes.")
+                    .on_toggle(cx.processor(|settings, new_state, _, cx| {
+                        settings.sound = new_state;
                         cx.notify();
                     })),
             )
             .child(
-                SegmentedControl::new("vista", "Vista", self.vista)
-                    .option_with_icon(Icon::Mosaic, "Mosaico")
-                    .option_with_icon(Icon::List, "Lista")
-                    .on_choose(cx.processor(|ajustes, nova, _, cx| {
-                        ajustes.vista = nova;
+                SegmentedControl::new("view", "View", self.view)
+                    .option_with_icon(Icon::Mosaic, "Mosaic")
+                    .option_with_icon(Icon::List, "List")
+                    .on_choose(cx.processor(|settings, chosen, _, cx| {
+                        settings.view = chosen;
                         cx.notify();
                     })),
             )
@@ -142,94 +142,94 @@ impl Render for Ajustes {
 }
 ```
 
-`SegmentedControl` recebe cada `option`, e `Tabs`, cada `tab`. Os dois são uma parada só do Tab, e as setas trocam a escolha. `Switch` é a chave sozinha, e `Checkbox` é a caixa com três estados: vazia, parcial e marcada, que avisa por `on_toggle`. `SwitchState::toggled` e `CheckState::next` dizem o valor depois do clique.
+`SegmentedControl` takes each `option`, and `Tabs` takes each `tab`. Both are a single Tab stop, and the arrow keys change the choice. `Switch` is the switch on its own, and `Checkbox` is the box with three states (empty, partial, and checked), which reports through `on_toggle`. `SwitchState::toggled` and `CheckState::next` give the value after a click.
 
-| Para mudar | Função |
+| To change | Function |
 | :- | :- |
-| O botão grande ou comum | `Button::size` |
-| O ícone preenchido, para um estado ligado | `Icon::filled` |
-| A explicação ao parar o mouse em algo do app | `Tooltip::on_hover`, com `Tooltip::delay` no `tooltip_show_delay` |
-| Uma etiqueta que a pessoa tira | `TagChip::on_remove` |
-| O caminho até a pasta atual | `Breadcrumbs::ancestor`, uma vez para cada pasta |
+| Large or regular button | `Button::size` |
+| Filled icon, for a state that's on | `Icon::filled` |
+| Explanation shown when the pointer rests on something of the app's | `Tooltip::on_hover`, with `Tooltip::delay` set to `tooltip_show_delay` |
+| A tag the person can remove | `TagChip::on_remove` |
+| The path to the current folder | `Breadcrumbs::ancestor`, once for each folder |
 
-`Slider` segue a mão, sem animação. `step` diz de quanto em quanto ele anda, `describe` escreve o valor para a dica e para o leitor de tela, e `on_change` avisa durante o arraste. As setas andam um passo, com shift dez, e Home e End vão às pontas. `Meter` tem cinco células e serve para a nota e para a semelhança: com `on_change`, clique, setas e números mudam o valor; sem ele, só mostra.
+`Slider` follows the hand, with no animation. `step` sets how much it moves at a time, `describe` writes the value for the tooltip and the screen reader, and `on_change` reports during the drag. The arrow keys move one step, ten with Shift, and Home and End go to the ends. `Meter` has five cells and works for ratings and similarity: with `on_change`, clicks, arrow keys, and number keys change the value; without it, the meter only shows it.
 
 ```no_run
 use gpui::{IntoElement, ParentElement, div};
 use rookery_tokens::Color;
 use rookery_ui::{ColorSwatch, Slider, Meter, Palette};
 
-fn detalhes(colunas: f32, nota: u8) -> impl IntoElement {
+fn details(columns: f32, rating: u8) -> impl IntoElement {
     div()
         .child(
-            Slider::new("colunas", "Tamanho das miniaturas", colunas, 120.0..=320.0)
+            Slider::new("columns", "Thumbnail size", columns, 120.0..=320.0)
                 .step(10.0)
-                .describe(|pontos| format!("{pontos:.0} pontos"))
-                .on_change(|novo, _, _| println!("{novo}")),
+                .describe(|points| format!("{points:.0} points"))
+                .on_change(|value, _, _| println!("{value}")),
         )
-        .child(Meter::new("nota", "Nota", nota).on_change(|nova, _, _| println!("{nova}")))
-        .child(Palette::new("paleta", [Color::hex(0x3A5F8A), Color::hex(0xE8D5B0)]))
-        .child(ColorSwatch::new("fundo", Color::hex(0x3A5F8A)))
+        .child(Meter::new("rating", "Rating", rating).on_change(|value, _, _| println!("{value}")))
+        .child(Palette::new("palette", [Color::hex(0x3A5F8A), Color::hex(0xE8D5B0)]))
+        .child(ColorSwatch::new("background", Color::hex(0x3A5F8A)))
 }
 ```
 
-Clicar em uma cor da `Palette` ou na `ColorSwatch` copia o código dela.
+Clicking a color in the `Palette` or on the `ColorSwatch` copies its code.
 
-# Texto
+# Text
 
-`TextField` cuida de cursor, seleção com mouse e teclado, acentos por composição, copiar, recortar, colar, desfazer e refazer. Texto colado com várias linhas vira uma linha só. O nome do `TextField` é para o leitor de tela e não aparece: escreva o rótulo ao lado, ou use `placeholder`. `set_text` não avisa com `Changed`. O erro de `show_error` fica até o app passar `None`.
+`TextField` handles the cursor, selection with the mouse and keyboard, accented characters through composition, copy, cut, paste, undo, and redo. Pasted text with several lines becomes a single line. The name of a `TextField` is for the screen reader and isn't shown: write the label next to it, or use `placeholder`. `set_text` doesn't send `Changed`. The error from `show_error` stays until the app passes `None`.
 
 ```no_run
 use gpui::{AppContext, Context, Entity, Window};
 use rookery_ui::{SearchBox, TextField, NumberField, TextFieldEvent, SearchBoxMode, Searched, Select};
 
-struct Formulario {
-    nome: Entity<TextField>,
-    colunas: Entity<NumberField>,
-    busca: Entity<SearchBox>,
-    ordem: Entity<Select>,
+struct Form {
+    name: Entity<TextField>,
+    columns: Entity<NumberField>,
+    search: Entity<SearchBox>,
+    order: Entity<Select>,
 }
 
-impl Formulario {
-    fn novo(janela: &mut Window, cx: &mut Context<Self>) -> Self {
-        let nome = cx.new(|cx| TextField::new("Nome", cx).placeholder("Nome da pasta", cx));
-        cx.subscribe(&nome, |_, nome, evento, cx| {
-            if matches!(evento, TextFieldEvent::Confirmed) && nome.read(cx).text(cx).is_empty() {
-                nome.update(cx, |nome, cx| {
-                    nome.show_error(Some("Escreva um nome.".into()), cx);
+impl Form {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| TextField::new("Name", cx).placeholder("Folder name", cx));
+        cx.subscribe(&name, |_, name, event, cx| {
+            if matches!(event, TextFieldEvent::Confirmed) && name.read(cx).text(cx).is_empty() {
+                name.update(cx, |name, cx| {
+                    name.show_error(Some("Enter a name.".into()), cx);
                 });
             }
         })
         .detach();
-        let busca = cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx));
-        cx.subscribe(&busca, |_, _, procurou: &Searched, _| match procurou.mode {
-            SearchBoxMode::Text => println!("palavras: {}", procurou.text),
-            SearchBoxMode::Smart => println!("sentido: {}", procurou.text),
+        let search = cx.new(|cx| SearchBox::new("Search the library", cx));
+        cx.subscribe(&search, |_, _, searched: &Searched, _| match searched.mode {
+            SearchBoxMode::Text => println!("words: {}", searched.text),
+            SearchBoxMode::Smart => println!("meaning: {}", searched.text),
         })
         .detach();
         Self {
-            nome,
-            colunas: cx.new(|cx| NumberField::new("Colunas", 4, 1..=9, janela, cx)),
-            busca,
-            ordem: cx.new(|cx| Select::new("Ordem", ["Nome", "Data"], cx)),
+            name,
+            columns: cx.new(|cx| NumberField::new("Columns", 4, 1..=9, window, cx)),
+            search,
+            order: cx.new(|cx| Select::new("Sort by", ["Name", "Date"], cx)),
         }
     }
 }
 ```
 
-`NumberField` avisa com `NumberChanged`, e `Select` avisa com `Chosen`.
+`NumberField` reports with `NumberChanged`, and `Select` reports with `Chosen`.
 
-| Para mudar ou ler | Função |
+| To change or read | Function |
 | :- | :- |
-| O texto do campo | `TextField::with_text` ao criar, `set_text` depois |
-| Tudo escolhido, pronto para escrever por cima | `select_all` |
-| O número | `number`, `set_number` |
-| A opção do seletor | `chosen`, `choose` |
-| Desligar e dizer o motivo | `disable`, `enable` |
+| The field's text | `TextField::with_text` when you create it, `set_text` afterward |
+| Everything selected, ready to type over | `select_all` |
+| The number | `number`, `set_number` |
+| The option of the select | `chosen`, `choose` |
+| Turn off and give the reason | `disable`, `enable` |
 
-`TextArea` é o campo de várias linhas, com as mesmas funções do `TextField`. Enter quebra a linha, ⌘Enter confirma, e as setas sobem e descem pela tela. Ela cresce com o texto entre o mínimo e o máximo de `rows`; depois disso, rola.
+`TextArea` is the field with several lines, with the same functions as `TextField`. Return starts a new line, ⌘Return confirms, and the arrow keys move up and down the lines on screen. It grows with the text between the minimum and maximum of `rows`; past that, it scrolls.
 
-`SuggestField` é o `TextField` com uma lista embaixo. A pessoa escreve sem perder o cursor, e pode escolher o que já existe ou confirmar um texto novo. Use quando há opções demais para um `Select`, como cidades ou assuntos.
+`SuggestField` is a `TextField` with a list below it. The person types without losing the cursor, and can choose something that already exists or confirm new text. Use it when there are too many options for a `Select`, such as cities or subjects.
 
 ```no_run
 use std::sync::Arc;
@@ -237,68 +237,68 @@ use std::sync::Arc;
 use gpui::{AppContext, Context, Entity, Window};
 use rookery_ui::{SuggestField, SuggestFieldEvent, SuggestionQuery, Suggestion};
 
-struct Cidade {
-    chave: u32,
-    nome: String,
-    visitas: u64,
+struct City {
+    key: u32,
+    name: String,
+    visits: u64,
 }
 
-struct Roteiro {
-    destino: Entity<SuggestField<u32>>,
-    cidades: Arc<[Cidade]>,
+struct Itinerary {
+    destination: Entity<SuggestField<u32>>,
+    cities: Arc<[City]>,
 }
 
-impl Roteiro {
-    fn novo(cidades: Arc<[Cidade]>, janela: &mut Window, cx: &mut Context<Self>) -> Self {
-        let destino = cx.new(|cx| SuggestField::new("Destino", janela, cx));
-        cx.subscribe(&destino, |roteiro, _, evento, cx| match evento {
-            SuggestFieldEvent::Changed(pedido) => roteiro.procurar(pedido.clone(), cx),
-            SuggestFieldEvent::Chosen(chave) => println!("cidade {chave}"),
-            SuggestFieldEvent::Confirmed(nome) => println!("cidade nova: {nome}"),
+impl Itinerary {
+    fn new(cities: Arc<[City]>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let destination = cx.new(|cx| SuggestField::new("Destination", window, cx));
+        cx.subscribe(&destination, |itinerary, _, event, cx| match event {
+            SuggestFieldEvent::Changed(query) => itinerary.look_up(query.clone(), cx),
+            SuggestFieldEvent::Chosen(key) => println!("city {key}"),
+            SuggestFieldEvent::Confirmed(name) => println!("new city: {name}"),
         })
         .detach();
-        Self { destino, cidades }
+        Self { destination, cities }
     }
 
-    fn procurar(&mut self, pedido: SuggestionQuery, cx: &mut Context<Self>) {
-        let (cidades, procurado) = (self.cidades.clone(), pedido.clone());
-        let busca = cx.background_spawn(async move { parecidas(&cidades, procurado.text()) });
-        cx.spawn(async move |roteiro, cx| {
-            let achadas = busca.await;
-            roteiro.update(cx, |roteiro, cx| {
-                roteiro
-                    .destino
-                    .update(cx, |destino, cx| destino.suggest(&pedido, achadas, cx));
+    fn look_up(&mut self, query: SuggestionQuery, cx: &mut Context<Self>) {
+        let (cities, wanted) = (self.cities.clone(), query.clone());
+        let search = cx.background_spawn(async move { matching(&cities, wanted.text()) });
+        cx.spawn(async move |itinerary, cx| {
+            let found = search.await;
+            itinerary.update(cx, |itinerary, cx| {
+                itinerary
+                    .destination
+                    .update(cx, |destination, cx| destination.suggest(&query, found, cx));
             })
         })
         .detach();
     }
 }
 
-fn parecidas(cidades: &[Cidade], texto: &str) -> Vec<Suggestion<u32>> {
-    let texto = texto.trim().to_lowercase();
-    cidades
+fn matching(cities: &[City], text: &str) -> Vec<Suggestion<u32>> {
+    let text = text.trim().to_lowercase();
+    cities
         .iter()
-        .filter(|cidade| !texto.is_empty() && cidade.nome.to_lowercase().starts_with(&texto))
-        .map(|cidade| Suggestion::new(cidade.chave, cidade.nome.clone()).number(cidade.visitas))
+        .filter(|city| !text.is_empty() && city.name.to_lowercase().starts_with(&text))
+        .map(|city| Suggestion::new(city.key, city.name.clone()).number(city.visits))
         .collect()
 }
 ```
 
-- **Responda a todo `Changed`,** mesmo sem nada achado. Até a resposta chegar, a lista mostra as opções de antes. Uma lista vazia fecha.
-- **Resposta atrasada:** devolva as opções com o `SuggestionQuery` que chegou. A peça recusa sozinha a resposta de um texto antigo, e a que chega depois de Esc.
-- **Ordem:** a lista mostra as opções na ordem em que você entrega, oito por vez.
-- **Chave:** é o seu identificador da opção, e volta em `Chosen`. Se a lista mudar enquanto a pessoa escolhe, o destaque e o clique continuam na mesma opção.
-- **Depois de escolher,** o nome da opção fica no campo. Para juntar várias, chame `set_text("")` ao receber `Chosen` e mostre as escolhidas em uma `AnimatedList` de `TagChip`.
-- **Teclado:** ↑ e ↓ andam na lista, Enter escolhe, Esc fecha só a lista. Sem opção em destaque, Enter confirma o texto escrito.
+- **Answer every `Changed`,** even when you find nothing. Until the answer arrives, the list shows the previous options. An empty list closes it.
+- **Late answer:** return the options with the `SuggestionQuery` you received. The component rejects on its own the answer to old text, and any answer that arrives after Esc.
+- **Order:** the list shows the options in the order you give them, eight at a time.
+- **Key:** it's your identifier for the option, and it comes back in `Chosen`. If the list changes while the person is choosing, the highlight and the click stay on the same option.
+- **After choosing,** the option's name stays in the field. To collect several, call `set_text("")` when you receive `Chosen`, and show the chosen ones in an `AnimatedList` of `TagChip`.
+- **Keyboard:** ↑ and ↓ move through the list, Return chooses, and Esc closes only the list. With no option highlighted, Return confirms the typed text.
 
-`Label` é o texto que não se edita. `truncated` tira o fim quando não cabe, `truncated_middle` guarda o fim do nome, `silent` tira o texto do leitor de tela, para um rótulo que a peça ao lado já diz, `color` troca a cor, como em `color(cx.theme().text.weak)`, e `id` serve quando dois textos iguais ficam lado a lado.
+`Label` is text that can't be edited. `truncated` cuts off the end when it doesn't fit, `truncated_middle` keeps the end of the name, `silent` hides the text from the screen reader, for a label that the component next to it already says, `color` changes the color, as in `color(cx.theme().text.weak)`, and `id` helps when two identical texts sit side by side.
 
-A `SearchBox` de texto avisa a cada letra. A inteligente espera a pessoa parar de escrever. O botão que troca entre as duas aparece sempre: sem o modelo instalado, trate os dois modos como texto.
+The text `SearchBox` reports on every letter. The smart one waits for the person to stop typing. The button that switches between the two always shows: without the model installed, treat both modes as text.
 
-O atalho ⌘F só funciona se a tela responder à ação `actions::Find` com `SearchBox::focus`. Um atalho chega a quem tem o foco. Para ele valer logo ao abrir, crie um `cx.focus_handle()`, ponha na raiz da tela com `track_focus` e dê o foco a ele ao abrir a janela, como no guia `example.md`.
+The ⌘F shortcut works only if the screen responds to the `actions::Find` action with `SearchBox::focus`. A shortcut goes to whatever has focus. For it to work as soon as the app opens, create a `cx.focus_handle()`, attach it to the root of the screen with `track_focus`, and give it focus when you open the window, as in the `example.md` guide.
 
-# O que flutua
+# What floats
 
 ```no_run
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Window, div};
@@ -307,84 +307,84 @@ use rookery_ui::{
     Intent, DialogAnswer,
 };
 
-struct Barra {
+struct Toolbar {
     menu: Entity<PopupMenu>,
-    apagar: Entity<Dialog>,
-    avisos: Entity<Notices>,
+    delete: Entity<Dialog>,
+    notices: Entity<Notices>,
 }
 
-impl Barra {
-    fn nova(janela: &mut Window, cx: &mut Context<Self>) -> Self {
-        let apagar = cx.new(|cx| {
-            Dialog::new("Apagar 3 itens?", "Não dá para desfazer.", "Apagar", cx)
+impl Toolbar {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let delete = cx.new(|cx| {
+            Dialog::new("Delete 3 items?", "You can’t undo this.", "Delete", cx)
                 .intent(Intent::Destructive)
         });
-        cx.subscribe_in(&apagar, janela, |barra, _, resposta, janela, cx| {
-            if matches!(resposta, DialogAnswer::Confirmed) {
-                let aviso = Notice::new("3 itens apagados.").offer("Desfazer", |_, _| {});
-                barra
-                    .avisos
-                    .update(cx, |avisos, cx| avisos.show(aviso, janela, cx));
+        cx.subscribe_in(&delete, window, |toolbar, _, answer, window, cx| {
+            if matches!(answer, DialogAnswer::Confirmed) {
+                let notice = Notice::new("3 items deleted.").offer("Undo", |_, _| {});
+                toolbar
+                    .notices
+                    .update(cx, |notices, cx| notices.show(notice, window, cx));
             }
         })
         .detach();
-        let pedir = apagar.clone();
-        let entradas: [MenuEntry; 3] = [
-            MenuCommand::new("Mover para")
-                .submenu([MenuCommand::new("Viagens").on_choose(|_, _| {}).into()])
+        let ask = delete.clone();
+        let entries: [MenuEntry; 3] = [
+            MenuCommand::new("Move to")
+                .submenu([MenuCommand::new("Trips").on_choose(|_, _| {}).into()])
                 .into(),
             MenuEntry::Divider,
-            MenuCommand::new("Apagar")
+            MenuCommand::new("Delete")
                 .icon(Icon::Trash)
                 .intent(Intent::Destructive)
-                .on_choose(move |janela, cx| {
-                    pedir.update(cx, |dialogo, cx| dialogo.open(janela, cx));
+                .on_choose(move |window, cx| {
+                    ask.update(cx, |dialog, cx| dialog.open(window, cx));
                 })
                 .into(),
         ];
         Self {
-            menu: cx.new(|cx| PopupMenu::new("Ações do item", entradas, cx)),
-            apagar,
-            avisos: cx.new(Notices::new),
+            menu: cx.new(|cx| PopupMenu::new("Item actions", entries, cx)),
+            delete,
+            notices: cx.new(Notices::new),
         }
     }
 }
 
-impl Render for Barra {
+impl Render for Toolbar {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let gatilho = IconButton::new("mais", Icon::Options, "Mais ações")
+        let trigger = IconButton::new("more", Icon::Options, "More actions")
             .on_click(PopupMenu::toggler(&self.menu));
         div()
-            .child(MenuAnchor::new(gatilho, &self.menu))
-            .child(self.apagar.clone())
-            .child(self.avisos.clone())
+            .child(MenuAnchor::new(trigger, &self.menu))
+            .child(self.delete.clone())
+            .child(self.notices.clone())
     }
 }
 ```
 
-- **Menu:** `checked` põe o sinal de escolhido, e `set_entries` muda a lista. Setas andam, Enter escolhe, a primeira letra leva ao item, Esc fecha um nível de cada vez. `PopupMenu::open_at` abre em um ponto, para o botão direito. Ao fechar, `is_open` já responde `false`, o foco volta e a ação roda na hora; só a imagem demora um terço de segundo para se desfazer, sem receber clique nem tecla. Por isso, deixe a `Entity<PopupMenu>` sempre na tela, e não só enquanto `is_open` for verdadeiro.
-- **Diálogo:** prende o foco enquanto está aberto e devolve ao fechar. Com `Intent::Destructive`, começa no Cancelar, e Enter em um campo não confirma. `Dialog::content` recebe um campo.
-- **Pergunta que muda:** o texto do `Dialog` não troca depois de criado. Para "Apagar 3 itens?" com o número certo, crie o diálogo na hora de perguntar.
-- **Desfazer no aviso:** chame a função contrária com os mesmos itens, como mostra o guia `example.md`. Voltar "a última mudança" pode voltar outra, feita depois.
-- **Aviso:** o comum some em 5 segundos, e o que oferece uma ação, em 10. O tempo para com o mouse em cima ou o foco dentro. `Notice::progress` fica até o app trocar ou chamar `close`. O leitor de tela diz cada aviso uma vez, com o nome da ação oferecida. Do andamento, ele diz só o primeiro passo. `Notice::error` interrompe a fala que estiver no meio.
+- **Menu:** `checked` adds the checkmark, and `set_entries` changes the list. The arrow keys move, Return chooses, the first letter jumps to the item, and Esc closes one level at a time. `PopupMenu::open_at` opens at a point, for right-click. When the menu closes, `is_open` already returns `false`, focus comes back, and the action runs at once; only the picture takes a third of a second to dissolve, without receiving clicks or keys. So keep the `Entity<PopupMenu>` on screen at all times, not only while `is_open` is true.
+- **Dialog:** it holds focus while it's open and gives it back when it closes. With `Intent::Destructive`, it starts on Cancel, and Return in a field doesn't confirm. `Dialog::content` takes a field.
+- **A question that changes:** the text of a `Dialog` doesn't change after you create it. For "Delete 3 items?" with the right number, create the dialog at the moment you ask.
+- **Undo in a notice:** call the opposite function with the same items, as the `example.md` guide shows. Undoing "the last change" may undo another one, made later.
+- **Notice:** a regular one goes away after 5 seconds, and one that offers an action, after 10. The time stops while the pointer is over it or focus is inside it. `Notice::progress` stays until the app replaces it or calls `close`. The screen reader reads each notice once, with the name of the action it offers. For progress, it reads only the first step. `Notice::error` interrupts whatever is being spoken.
 
-# Teclas prontas
+# Built-in keys
 
-`init` liga estas teclas. Cada uma chega como uma ação do módulo `actions` a quem tem o foco e, se ninguém responder, sobe até a raiz da tela. Para tratar uma no app, use `on_action` em um elemento que tenha o foco dentro dele.
+`init` binds these keys. Each one arrives as an action from the `actions` module at whatever has focus and, if nothing responds, travels up to the root of the screen. To handle one in your app, use `on_action` on an element that has the focus inside it.
 
-| Ação | Tecla | Quem já responde |
+| Action | Key | What already responds |
 | :- | :- | :- |
-| `Close` | Esc | `PopupMenu`, `Dialog`, `Preview`, `Select`, `SearchBox`, a `WindowFrame` com algo por cima, o `SuggestField` com a lista aberta, e o `Mosaic` com itens escolhidos |
-| `Find` | ⌘F | Ninguém: o app chama `SearchBox::focus` |
-| `FocusNext`, `FocusPrevious` | Tab, shift Tab | O Rookery, que leva o foco à peça seguinte ou à anterior |
-| `Confirm` | Enter no `TextField`, ⌘Enter na `TextArea` | O campo, que avisa com `TextFieldEvent::Confirmed`, e o `Dialog` em volta dele. No `SuggestField`, o aviso é `SuggestFieldEvent::Confirmed`; com uma opção em destaque, o Enter só escolhe a opção, e o `Dialog` não confirma |
-| `SelectAll` | ⌘A em um campo ou no mosaico | O campo ou o mosaico |
-| `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V em um campo | O campo |
-| `Undo`, `Redo` | ⌘Z, shift ⌘Z em um campo | O campo |
+| `Close` | Esc | `PopupMenu`, `Dialog`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
+| `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
+| `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
+| `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
+| `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
+| `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
+| `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
 
-Fora de um campo, as teclas das três últimas linhas ficam livres para o app ligar às ações dele, menos o ⌘A no mosaico.
+Outside a field, the keys in the last three rows are free for the app to bind to its own actions, except ⌘A in the mosaic.
 
-# Moldura da janela
+# Window frame
 
 ```no_run
 use gpui::{IntoElement, div};
@@ -392,25 +392,25 @@ use rookery_ui::{
     IconButton, State, Icon, NavItem, WindowFrame, Host, Plate, Overlay, PropertyRow,
 };
 
-fn janela(por_cima: Overlay) -> impl IntoElement {
-    let placa = Plate::new("exemplo")
-        .action(IconButton::new("novo", Icon::Plus, "Novo").on(Host::Plate));
-    WindowFrame::new(placa, div())
+fn window(over: Overlay) -> impl IntoElement {
+    let plate = Plate::new("example")
+        .action(IconButton::new("new", Icon::Plus, "New").on(Host::Plate));
+    WindowFrame::new(plate, div())
         .in_sidebar(
-            NavItem::new("tudo", Icon::Library, "Tudo")
+            NavItem::new("all", Icon::Library, "All")
                 .count("300")
                 .state(State::Active)
-                .on_receive(|itens, _, _| println!("{} itens", itens.0.len())),
+                .on_receive(|items, _, _| println!("{} items", items.0.len())),
         )
-        .inspector(PropertyRow::new("formato", "Formato", "PNG"))
-        .overlay(por_cima)
+        .inspector(PropertyRow::new("format", "Format", "PNG"))
+        .overlay(over)
         .on_collapse(|_, _| {})
 }
 ```
 
-`action` põe os botões da placa embaixo, na linha do nome. `in_corner` põe um no canto de cima, na linha dos três botões da janela, que é o lugar de recolher a barra. Na janela compacta, a placa tem uma linha só, e o botão do canto fica no fim dela.
+`action` puts the plate's buttons at the bottom, on the name's line. `in_corner` puts one in the top corner, on the line of the three window buttons, which is where the button that collapses the sidebar goes. In a compact window, the plate has a single line, and the corner button sits at the end of it.
 
-Quando a barra se recolhe, a placa vai junto, e o botão some com ela. Enquanto a placa não aparece, mostre o mesmo botão nas ferramentas. O que ele muda depende da largura: em janela estreita ou compacta, `overlay`; nas outras, `sidebar_column`.
+When the sidebar collapses, the plate goes with it, and the button disappears too. While the plate isn't showing, show the same button in the tools. What it changes depends on the width: in a narrow or compact window, `overlay`; in the others, `sidebar_column`.
 
 ```no_run
 use gpui::{
@@ -421,43 +421,43 @@ use rookery_ui::{
     IconButton, ColumnState, Icon, NavItem, WindowFrame, Host, Plate, Overlay, Breakpoint, actions,
 };
 
-struct Tela {
-    foco: FocusHandle,
-    lateral: ColumnState,
-    por_cima: Overlay,
+struct Screen {
+    focus: FocusHandle,
+    sidebar: ColumnState,
+    overlay: Overlay,
 }
 
-impl Tela {
-    fn nova(janela: &mut Window, cx: &mut Context<Self>) -> Self {
-        let foco = cx.focus_handle();
-        foco.focus(janela, cx);
-        cx.on_focus_lost(janela, |tela, janela, cx| tela.foco.focus(janela, cx))
+impl Screen {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        cx.on_focus_lost(window, |screen, window, cx| screen.focus.focus(window, cx))
             .detach();
         Self {
-            foco,
-            lateral: ColumnState::Open,
-            por_cima: Overlay::Nothing,
+            focus,
+            sidebar: ColumnState::Open,
+            overlay: Overlay::Nothing,
         }
     }
 
-    fn placa_a_vista(&self, quebra: Breakpoint) -> bool {
-        match quebra {
+    fn plate_is_visible(&self, breakpoint: Breakpoint) -> bool {
+        match breakpoint {
             Breakpoint::Compact => true,
-            Breakpoint::Narrow => self.por_cima == Overlay::Sidebar,
-            Breakpoint::Medium | Breakpoint::Wide => self.lateral == ColumnState::Open,
+            Breakpoint::Narrow => self.overlay == Overlay::Sidebar,
+            Breakpoint::Medium | Breakpoint::Wide => self.sidebar == ColumnState::Open,
         }
     }
 
-    fn recolher(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        match Breakpoint::from_width(janela.viewport_size().width) {
+    fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match Breakpoint::from_width(window.viewport_size().width) {
             Breakpoint::Compact | Breakpoint::Narrow => {
-                self.por_cima = match self.por_cima {
+                self.overlay = match self.overlay {
                     Overlay::Sidebar => Overlay::Nothing,
                     Overlay::Nothing | Overlay::Inspector => Overlay::Sidebar,
                 };
             }
             Breakpoint::Medium | Breakpoint::Wide => {
-                self.lateral = match self.lateral {
+                self.sidebar = match self.sidebar {
                     ColumnState::Open => ColumnState::Collapsed,
                     ColumnState::Collapsed => ColumnState::Open,
                 };
@@ -466,51 +466,51 @@ impl Tela {
         cx.notify();
     }
 
-    fn fechar(&mut self, cx: &mut Context<Self>) {
-        self.por_cima = Overlay::Nothing;
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.overlay = Overlay::Nothing;
         cx.notify();
     }
 }
 
-impl Render for Tela {
-    fn render(&mut self, janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quebra = Breakpoint::from_width(janela.viewport_size().width);
-        let botao = IconButton::new("barra", Icon::Sidebar, "Barra lateral")
-            .on_click(cx.listener(|tela, _, janela, cx| tela.recolher(janela, cx)));
-        let placa = Plate::new("exemplo");
-        let moldura = if self.placa_a_vista(quebra) {
-            WindowFrame::new(placa.in_corner(botao.on(Host::Plate)), div())
+impl Render for Screen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let button = IconButton::new("sidebar", Icon::Sidebar, "Sidebar")
+            .on_click(cx.listener(|screen, _, window, cx| screen.toggle_sidebar(window, cx)));
+        let plate = Plate::new("example");
+        let frame = if self.plate_is_visible(breakpoint) {
+            WindowFrame::new(plate.in_corner(button.on(Host::Plate)), div())
         } else {
-            WindowFrame::new(placa, div()).tool(botao)
+            WindowFrame::new(plate, div()).tool(button)
         };
-        let tela = cx.weak_entity();
-        let moldura = moldura
-            .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo"))
-            .sidebar_column(self.lateral)
-            .overlay(self.por_cima)
+        let screen = cx.weak_entity();
+        let frame = frame
+            .in_sidebar(NavItem::new("all", Icon::Library, "All"))
+            .sidebar_column(self.sidebar)
+            .overlay(self.overlay)
             .on_collapse(move |_, cx| {
-                let _a_tela_fechou = tela.update(cx, |tela, cx| tela.fechar(cx));
+                let _screen_may_be_gone = screen.update(cx, |screen, cx| screen.close(cx));
             });
         div()
             .size_full()
-            .track_focus(&self.foco)
-            .on_action(cx.listener(|tela, _: &actions::Close, _, cx| tela.fechar(cx)))
-            .child(moldura)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|screen, _: &actions::Close, _, cx| screen.close(cx)))
+            .child(frame)
     }
 }
 ```
 
-Hoje, quem abre a barra pelo teclado perde o foco, porque o botão muda de lugar, e o Esc não chega à `WindowFrame`. Por isso o exemplo faz duas coisas: devolve o foco à raiz com `on_focus_lost` e trata `actions::Close` ali. Uma sem a outra não basta.
+Today, whoever opens the sidebar from the keyboard loses focus, because the button moves, and Esc doesn't reach the `WindowFrame`. That's why the example does two things: it returns focus to the root with `on_focus_lost` and handles `actions::Close` there. One without the other isn't enough.
 
-A moldura guarda o lugar dos três botões da janela, e eles ficam por cima da placa. Para isso, a barra de título precisa ser transparente. Com `WindowOptions::default()`, aparece a barra do macOS e sobra um buraco:
+The frame leaves room for the three window buttons, and they sit on top of the plate. For that, the title bar has to be transparent. With `WindowOptions::default()`, the macOS title bar appears and leaves a gap:
 
 ```no_run
 use gpui::{TitlebarOptions, WindowOptions, point, px};
 
-fn opcoes_da_janela() -> WindowOptions {
+fn window_options() -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
-            title: Some("exemplo".into()),
+            title: Some("example".into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(16.0), px(15.0))),
         }),
@@ -519,17 +519,17 @@ fn opcoes_da_janela() -> WindowOptions {
 }
 ```
 
-Com um botão no canto da placa, use 19 no lugar de 15: o meio dos botões da janela fica na altura do meio dele.
+With a button in the plate's corner, use 19 instead of 15: the middle of the window buttons lines up with the middle of that button.
 
-`sidebar_column` e `inspector_column` recebem uma `ColumnState`, aberta ou recolhida, para um botão do app esconder a coluna em janela larga. A borda do painel desliza até o novo lugar. `Branch` guarda as pastas de dentro: com a `Fold` aberta, elas descem abaixo da pasta, e com ela fechada, somem.
+`sidebar_column` and `inspector_column` take a `ColumnState`, open or collapsed, so that a button in the app can hide the column in a wide window. The edge of the panel slides to its new place. `Branch` holds the folders inside another one: with the `Fold` open, they come down below the folder, and with it closed, they disappear.
 
-`in_sidebar` e `tool` somam: chame uma vez para cada peça. `inspector` guarda só a última chamada: junte tudo em um `div`. `tool` põe a busca e os botões no topo do painel, e `level` recua uma pasta dentro da outra. São dois recuos: a partir do terceiro nível, as pastas ficam alinhadas com as do segundo.
+`in_sidebar` and `tool` add up: call them once for each component. `inspector` keeps only the last call: put everything together in a `div`. `tool` puts the search and the buttons at the top of the panel, and `level` indents one folder inside another. There are two indents: from the third level on, folders line up with those of the second.
 
-A moldura pinta o próprio fundo, e a janela é arrastada pela `Plate`. Ela se arruma pela largura da janela. Abaixo de 1120, o inspetor sai. Abaixo de 800, a barra também. Abaixo de 560, a placa vai para o topo. O que saiu volta por cima do painel com `overlay`, que recebe `Overlay::Sidebar`, `Overlay::Inspector` ou `Overlay::Nothing`, e Esc ou um clique fora chama `on_collapse`. `Breakpoint::from_width` recebe a largura da janela e responde `Compact`, `Narrow`, `Medium` ou `Wide`.
+The frame paints its own background, and the window is dragged by the `Plate`. It arranges itself by the width of the window. Below 1120, the inspector goes away. Below 800, the sidebar does too. Below 560, the plate moves to the top. What went away comes back over the panel with `overlay`, which takes `Overlay::Sidebar`, `Overlay::Inspector`, or `Overlay::Nothing`, and Esc or a click outside calls `on_collapse`. `Breakpoint::from_width` takes the width of the window and returns `Compact`, `Narrow`, `Medium`, or `Wide`.
 
-# Mosaico
+# Mosaic
 
-O mosaico pede as imagens por um `TileSource`. A leitura roda fora da linha que desenha a tela, e só ficam na memória as imagens da tela e as que estão por perto: meia tela do lado para onde a pessoa rola, e bem menos do outro. Com a rolagem parada, sobram as da tela e um terço de tela para cada lado.
+The mosaic asks for images through a `TileSource`. Reading happens off the thread that draws the screen, and only the images on screen and those nearby stay in memory: half a screen on the side the person is scrolling toward, and much less on the other. When scrolling stops, what remains are the images on screen and a third of a screen on each side.
 
 ```no_run
 use std::sync::Arc;
@@ -538,14 +538,14 @@ use gpui::{AppContext, Context, Entity, SharedString};
 use rookery_tokens::Color;
 use rookery_ui::{TileSource, MosaicEvent, Mosaic, Tile};
 
-struct Fotos;
+struct Photos;
 
-impl TileSource for Fotos {
+impl TileSource for Photos {
     fn total(&self) -> usize {
         300
     }
 
-    fn tile(&self, _indice: usize) -> Tile {
+    fn tile(&self, _index: usize) -> Tile {
         Tile {
             width: 4.0,
             height: 3.0,
@@ -553,52 +553,52 @@ impl TileSource for Fotos {
         }
     }
 
-    fn thumbnail(&self, _indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
         None
     }
 
-    fn name(&self, indice: usize) -> String {
-        format!("Foto {}", indice + 1)
+    fn name(&self, index: usize) -> String {
+        format!("Photo {}", index + 1)
     }
 }
 
-struct Biblioteca {
-    mosaico: Entity<Mosaic>,
+struct Library {
+    mosaic: Entity<Mosaic>,
 }
 
-impl Biblioteca {
-    fn nova(cx: &mut Context<Self>) -> Self {
-        let mosaico = cx.new(|cx| Mosaic::new(Arc::new(Fotos), cx));
-        cx.subscribe(&mosaico, |_, mosaico, evento, cx| match evento {
+impl Library {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let mosaic = cx.new(|cx| Mosaic::new(Arc::new(Photos), cx));
+        cx.subscribe(&mosaic, |_, mosaic, event, cx| match event {
             MosaicEvent::SelectionChanged => {
-                println!("{} escolhidos", mosaico.read(cx).selection().len());
+                println!("{} selected", mosaic.read(cx).selection().len());
             }
-            MosaicEvent::Opened(indice) => println!("abrir {indice}"),
-            MosaicEvent::PreviewRequested(indice) => println!("prévia de {indice}"),
-            MosaicEvent::MenuRequested(_) => println!("menu do item"),
+            MosaicEvent::Opened(index) => println!("open {index}"),
+            MosaicEvent::PreviewRequested(index) => println!("preview of {index}"),
+            MosaicEvent::MenuRequested(_) => println!("item menu"),
         })
         .detach();
-        Self { mosaico }
+        Self { mosaic }
     }
 }
 ```
 
-- **Escolher:** clique, ⌘ soma ou tira, shift estende, ⌘A pega tudo, Esc limpa. O botão direito escolhe a foto embaixo do mouse antes de avisar com `MenuRequested`, a não ser que ela já esteja entre as escolhidas: aí o menu vale para todas. Arrastar a partir de um vão desenha um retângulo que escolhe tudo o que toca, e passar da borda rola a tela. A `Selection` guarda faixas, então escolher 100 mil itens não pesa.
-- **Teclado:** o mosaico é uma parada só do Tab. Setas andam, Home e End vão às pontas, Enter abre, Espaço pede a prévia. Dois cliques também abrem.
-- **Arrastar:** dentro do app, quem recebe trata `DraggedItems`, como o `NavItem::on_receive`. Para soltar em outro app, `Mosaic::drag_files` diz os caminhos.
-- **Vista:** `set_view` recebe uma `ViewMode`. `Mosaic` guarda a proporção de cada foto, `Grid` põe todas em quadros iguais e `List` dá uma linha a cada item. Na grade, a foto não é deformada: o que passa do quadro é cortado, com o centro à mostra. A troca mantém a seleção e o ponto da rolagem, e voltar para a vista de antes volta ao mesmo lugar. Para lembrar a vista de cada pasta, guarde o que `view` responde. `show_captions` recebe uma `Captions`, `Visible` ou `Hidden`, e põe o nome e o `TileSource::format` embaixo de cada foto. A pinça e `set_column_width` mudam o tamanho das miniaturas, e `column_width` diz o atual.
-- **Selo:** `TileSource::badge` escreve sobre a foto o que a pessoa precisa saber antes de abrir, como "3D" ou a duração de um vídeo. O leitor de tela lê o selo depois do nome. Na lista, ele não aparece.
-- **Ações:** `with_actions` põe botões no canto da foto, como mostra o exemplo abaixo.
-- **Dados na lista:** `show_columns` recebe as colunas que o app escolheu, na ordem. `TileSource::data` diz o texto de cada uma, pela posição da coluna. O exemplo está abaixo.
-- **Trocar com movimento:** `rearrange` recebe a lista nova e uma função que diz onde cada item estava; os cartões deslizam até o lugar. `remove` recebe os excluídos e a lista sem eles: as fotos se desfazem e os vizinhos fecham o espaço. `highlight_matches` serve à pesquisa inteligente: cobre de cinza o que não combina e só depois rearruma. Nas três, a lista nova vale na hora, e o clique acerta o item certo durante o movimento. `rearrange` e `remove` mantêm a rolagem, e `highlight_matches` volta ao começo.
-- **Esperar:** `show_waiting` mostra cartões vazios no lugar até a próxima `set_source`, e a frase aparece depois de cinco segundos.
-- **Abrir:** `photo` entrega a `Photo` de um item que está na tela, com o lugar dela em `origin`, para a `Preview` e para `fly_to`. Depois de trocar a lista, ela só volta a responder quando a tela redesenhar: para usar a `Photo` de um item que vai sair, peça antes.
-- **Trocar o que aparece:** `set_source` recebe a lista em um `Arc`, a janela e o contexto, mostra a lista nova, limpa a seleção e mantém a rolagem. Ao mudar de pasta, chame também `scroll_to(0.0)`. `rearrange`, `remove` e `highlight_matches` também limpam a seleção, e as quatro avisam com `SelectionChanged`. Para começar antes de ter o que mostrar, crie o mosaico com um `TileSource` de total zero e chame `show_waiting`. Para guardar a escolha, monte a `Selection` com as posições novas e passe por `set_selection`.
-- **Posição:** `reveal` traz um item para a tela. `scroll_offset`, `max_scroll` e `scroll_to` tratam a posição em pontos.
-- **Colunas:** `set_column_width` muda a largura mínima, de 120 a 320.
-- **Nome:** o leitor de tela lê `TileSource::name`. Sem ele, lê a posição do item.
+- **Select:** click, ⌘ adds or removes, Shift extends, ⌘A selects everything, and Esc clears. Right-click selects the photo under the pointer before it reports `MenuRequested`, unless the photo is already among the selected ones: then the menu applies to all of them. Dragging from a gap draws a rectangle that selects everything it touches, and dragging past the edge scrolls the screen. `Selection` stores ranges, so selecting 100,000 items costs little.
+- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview. A double-click also opens.
+- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`. To drop on another app, `Mosaic::drag_files` gives the paths.
+- **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point, and going back to the previous view returns to the same place. To remember the view of each folder, store what `view` returns. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
+- **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
+- **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.
+- **Data in the list:** `show_columns` takes the columns the app chose, in order. `TileSource::data` gives the text of each one, by the column's position. The example is below.
+- **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top.
+- **Wait:** `show_waiting` shows empty cards in place until the next `set_source`, and the message appears after five seconds.
+- **Open:** `photo` returns the `Photo` of an item that's on screen, with its place in `origin`, for `Preview` and for `fly_to`. After you change the list, it answers again only when the screen redraws: to use the `Photo` of an item that's about to leave, ask for it first.
+- **Change what appears:** `set_source` takes the list in an `Arc`, the window, and the context, shows the new list, clears the selection, and keeps the scroll position. When you change folders, also call `scroll_to(0.0)`. `rearrange`, `remove`, and `highlight_matches` also clear the selection, and all four report `SelectionChanged`. To start before you have anything to show, create the mosaic with a `TileSource` whose total is zero and call `show_waiting`. To keep the selection, build the `Selection` with the new positions and pass it to `set_selection`.
+- **Position:** `reveal` brings an item onto the screen. `scroll_offset`, `max_scroll`, and `scroll_to` work with the position in points.
+- **Columns:** `set_column_width` changes the minimum width, from 120 to 320.
+- **Name:** the screen reader reads `TileSource::name`. Without it, it reads the position of the item.
 
-As ações de um item aparecem com o mouse sobre ele ou, pelo teclado, no item em foco. O mosaico chama a função de novo a cada desenho, então o botão mostra o estado do momento. Ela recebe a posição do item na lista, e a posição muda quando a lista muda. Por isso o exemplo guarda o número de cada foto e só usa a posição para achá-lo:
+The actions of an item appear when the pointer is over it or, from the keyboard, on the item in focus. The mosaic calls the function again on every render, so the button shows the current state. The function receives the position of the item in the list, and the position changes when the list changes. That's why the example keeps the number of each photo and uses the position only to find it:
 
 ```no_run
 use std::collections::HashSet;
@@ -611,75 +611,75 @@ use rookery_ui::{
 
 struct Album {
     menu: Entity<PopupMenu>,
-    mosaico: Entity<Mosaic>,
+    mosaic: Entity<Mosaic>,
 }
 
 impl Album {
-    fn novo(
-        fotos: Arc<dyn TileSource>,
-        numeros: Entity<Vec<u32>>,
-        janela: &mut Window,
+    fn new(
+        photos: Arc<dyn TileSource>,
+        numbers: Entity<Vec<u32>>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let favoritos = cx.new(|_| HashSet::new());
-        let alvo = cx.new(|_| Vec::new());
-        let apagadas = alvo.clone();
-        let apagar = MenuCommand::new("Apagar").on_choose(move |_, cx| {
-            println!("apagar as fotos {:?}", apagadas.read(cx));
+        let favorites = cx.new(|_| HashSet::new());
+        let target = cx.new(|_| Vec::new());
+        let to_delete = target.clone();
+        let delete = MenuCommand::new("Delete").on_choose(move |_, cx| {
+            println!("delete photos {:?}", to_delete.read(cx));
         });
-        let menu = cx.new(|cx| PopupMenu::new("Ações do item", [apagar.into()], cx));
-        let (marcados, opcoes) = (favoritos.clone(), menu.clone());
-        let (na_lista, clicada) = (numeros.clone(), alvo.clone());
-        let mosaico = cx.new(|cx| {
-            Mosaic::new(fotos, cx).with_actions(move |indice, cx| {
-                let Some(foto) = na_lista.read(cx).get(indice).copied() else {
+        let menu = cx.new(|cx| PopupMenu::new("Item actions", [delete.into()], cx));
+        let (marked, options) = (favorites.clone(), menu.clone());
+        let (listed, clicked) = (numbers.clone(), target.clone());
+        let mosaic = cx.new(|cx| {
+            Mosaic::new(photos, cx).with_actions(move |index, cx| {
+                let Some(photo) = listed.read(cx).get(index).copied() else {
                     return Vec::new();
                 };
-                let estado = if marcados.read(cx).contains(&foto) {
+                let state = if marked.read(cx).contains(&photo) {
                     State::Active
                 } else {
                     State::Normal
                 };
-                let (marcados, opcoes, clicada) = (marcados.clone(), opcoes.clone(), clicada.clone());
+                let (marked, options, clicked) = (marked.clone(), options.clone(), clicked.clone());
                 vec![
-                    IconButton::new("favorito", Icon::Star, "Favorito")
-                        .state(estado)
+                    IconButton::new("favorite", Icon::Star, "Favorite")
+                        .state(state)
                         .on_click(move |_, _, cx| {
-                            marcados.update(cx, |marcados, cx| {
-                                if !marcados.remove(&foto) {
-                                    marcados.insert(foto);
+                            marked.update(cx, |marked, cx| {
+                                if !marked.remove(&photo) {
+                                    marked.insert(photo);
                                 }
                                 cx.notify();
                             });
                         }),
-                    IconButton::new("mais", Icon::Options, "Mais ações").on_click(
-                        move |clique, janela, cx| {
-                            let ponto = clique.position();
-                            clicada.update(cx, |alvo, _| *alvo = vec![foto]);
-                            opcoes.update(cx, |menu, cx| menu.open_at(ponto, janela, cx));
+                    IconButton::new("more", Icon::Options, "More actions").on_click(
+                        move |click, window, cx| {
+                            let point = click.position();
+                            clicked.update(cx, |target, _| *target = vec![photo]);
+                            options.update(cx, |menu, cx| menu.open_at(point, window, cx));
                         },
                     ),
                 ]
             })
         });
-        cx.observe(&favoritos, |album, _, cx| {
-            album.mosaico.update(cx, |_, cx| cx.notify());
+        cx.observe(&favorites, |album, _, cx| {
+            album.mosaic.update(cx, |_, cx| cx.notify());
         })
         .detach();
-        cx.subscribe_in(&mosaico, janela, move |album, mosaico, evento, janela, cx| {
-            if let MosaicEvent::MenuRequested(ponto) = evento {
-                let numeros = numeros.read(cx);
-                let escolhidas = mosaico.read(cx).selection().indices();
-                let escolhidas = escolhidas.filter_map(|indice| numeros.get(indice).copied());
-                let escolhidas = escolhidas.collect();
-                alvo.update(cx, |alvo, _| *alvo = escolhidas);
+        cx.subscribe_in(&mosaic, window, move |album, mosaic, event, window, cx| {
+            if let MosaicEvent::MenuRequested(point) = event {
+                let numbers = numbers.read(cx);
+                let selected = mosaic.read(cx).selection().indices();
+                let selected = selected.filter_map(|index| numbers.get(index).copied());
+                let selected = selected.collect();
+                target.update(cx, |target, _| *target = selected);
                 album
                     .menu
-                    .update(cx, |menu, cx| menu.open_at(*ponto, janela, cx));
+                    .update(cx, |menu, cx| menu.open_at(*point, window, cx));
             }
         })
         .detach();
-        Self { menu, mosaico }
+        Self { menu, mosaic }
     }
 }
 
@@ -687,22 +687,22 @@ impl Render for Album {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .child(self.mosaico.clone())
+            .child(self.mosaic.clone())
             .child(self.menu.clone())
     }
 }
 ```
 
-- Clicar em uma ação não escolhe nem abre o item. Se ela abrir um menu, diga ao menu qual é o item, como faz "Mais ações". A seleção pode ser outra.
-- O segundo clique de um clique duplo só vale para o item do primeiro. Quem clica duas vezes em "Apagar" não apaga o item que tomou o lugar.
-- Ao trocar a lista, troque também os números. Um clique que começou na lista antiga não faz nada na nova.
-- Tab leva do item às ações dele, e shift Tab volta. Ao fechar o menu ou o diálogo que a ação abriu, o teclado volta para ela. Se o item saiu, volta para o mosaico.
-- As ações somem durante a rolagem e não aparecem na lista. Deixe no menu do botão direito tudo o que elas fazem.
-- Hoje nenhuma tecla abre o menu do botão direito. Para quem usa o teclado, deixe à vista um botão como "Mais ações": o Tab chega nele, e Enter abre o menu. Na lista, ponha esse botão nas ferramentas da `WindowFrame`.
-- Quando a ação muda algo que o botão mostra, avise o mosaico com `cx.notify()`, para ele desenhar de novo.
-- Cabem dois ou três botões. Se faltar largura, eles descem para baixo do selo.
+- Clicking an action doesn't select or open the item. If it opens a menu, tell the menu which item it is, as "More actions" does. The selection may be a different one.
+- The second click of a double-click counts only for the item of the first. Someone who double-clicks "Delete" doesn't delete the item that took its place.
+- When you change the list, change the numbers too. A click that started on the old list does nothing on the new one.
+- Tab moves from the item to its actions, and Shift-Tab goes back. When the menu or dialog that the action opened closes, the keyboard focus returns to the action. If the item is gone, it returns to the mosaic.
+- Actions disappear while scrolling and don't appear in the list. Put everything they do in the right-click menu.
+- Today no key opens the right-click menu. For people who use the keyboard, keep a button such as "More actions" visible: Tab reaches it, and Return opens the menu. In the list, put that button in the tools of the `WindowFrame`.
+- When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
+- Two or three buttons fit. If there isn't enough width, they move down below the badge.
 
-Para a lista mostrar os dados dos itens em colunas:
+To make the list show the items' data in columns:
 
 ```no_run
 use std::sync::Arc;
@@ -711,14 +711,14 @@ use gpui::Context;
 use rookery_tokens::Color;
 use rookery_ui::{TileSource, ListColumn, Mosaic, Tile, ViewMode};
 
-struct Fotos;
+struct Photos;
 
-impl TileSource for Fotos {
+impl TileSource for Photos {
     fn total(&self) -> usize {
         300
     }
 
-    fn tile(&self, _indice: usize) -> Tile {
+    fn tile(&self, _index: usize) -> Tile {
         Tile {
             width: 4.0,
             height: 3.0,
@@ -726,12 +726,12 @@ impl TileSource for Fotos {
         }
     }
 
-    fn thumbnail(&self, _indice: usize) -> Option<Vec<u8>> {
+    fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
         None
     }
 
-    fn data(&self, _indice: usize, coluna: usize) -> String {
-        match coluna {
+    fn data(&self, _index: usize, column: usize) -> String {
+        match column {
             0 => "PNG".to_owned(),
             1 => "4032 × 3024".to_owned(),
             _ => String::new(),
@@ -739,35 +739,35 @@ impl TileSource for Fotos {
     }
 }
 
-fn lista(cx: &mut Context<Mosaic>) -> Mosaic {
-    let mut mosaico = Mosaic::new(Arc::new(Fotos), cx);
-    mosaico.show_columns(
+fn list(cx: &mut Context<Mosaic>) -> Mosaic {
+    let mut mosaic = Mosaic::new(Arc::new(Photos), cx);
+    mosaic.show_columns(
         [
-            ListColumn::new("Formato", 56.0),
-            ListColumn::new("Medidas", 88.0).number(),
+            ListColumn::new("Format", 56.0),
+            ListColumn::new("Dimensions", 88.0).number(),
         ],
         cx,
     );
-    mosaico.set_view(ViewMode::List, cx);
-    mosaico
+    mosaic.set_view(ViewMode::List, cx);
+    mosaic
 }
 ```
 
-- A coluna do nome vem sempre primeiro e fica com a largura que sobra. As outras têm a largura pedida, em pontos.
-- `number` encosta o texto na direita, para comparar tamanhos e medidas.
-- Quando não cabem todas, as últimas saem primeiro. Ponha as mais importantes no começo.
-- O leitor de tela lê o nome da coluna antes de cada dado. Um dado vazio não é lido. A coluna que não coube é lida.
-- `data` roda a cada desenho, uma vez por célula à vista. Com um leitor de tela ligado, roda também nas colunas que não couberam. Deixe o texto pronto antes, sem ler o disco ali.
-- O tamanho do arquivo só vem na `ItemDetails`, um item de cada vez. Hoje não há leitura em lote, como a dos nomes. Para uma coluna de tamanho, leia as fichas fora da linha que desenha a tela e guarde os textos.
-- Com colunas, o `TileSource::format` não aparece sozinho. Sem elas, a lista mostra o nome e o formato.
+- The name column always comes first and takes the remaining width. The others have the width you ask for, in points.
+- `number` aligns the text to the right, to compare sizes and dimensions.
+- When not all of them fit, the last ones go first. Put the most important ones at the start.
+- The screen reader reads the column name before each value. An empty value isn't read. A column that didn't fit is read.
+- `data` runs on every render, once for each visible cell. With a screen reader on, it also runs for the columns that didn't fit. Have the text ready beforehand, without reading the disk there.
+- The file size comes only in `ItemDetails`, one item at a time. Today there's no batch read, like the one for names. For a size column, read the details off the thread that draws the screen and keep the text.
+- With columns, `TileSource::format` doesn't appear on its own. Without them, the list shows the name and the format.
 
-`Selection` nasce com `none`, `only` ou `from_range`, muda com `add_range` e `remove`, e se lê com `len`, `contains`, `indices` e `ranges`.
+A `Selection` is created with `none`, `only`, or `from_range`, changes with `add_range` and `remove`, and is read with `len`, `contains`, `indices`, and `ranges`.
 
-`TileLayout::compute` arruma os quadros em colunas sem abrir janela, e `in_range` diz o que aparece entre duas alturas. Servem para testar e para montar outra lista com o mesmo desenho.
+`TileLayout::compute` arranges the tiles in columns without opening a window, and `in_range` says what appears between two heights. They're useful for testing and for building another list with the same layout.
 
-# Imagem com zoom
+# Zoomable image
 
-A `Preview` mostra uma foto por cima da tela e fecha. O `ImageViewer` fica dentro da tela, ocupa o espaço que o app der e serve para olhar de perto: mostra a imagem inteira e aproxima até cada ponto dela ocupar um ponto da tela, sem borrar.
+`Preview` shows a photo over the screen and closes. `ImageViewer` sits inside the screen, fills the space the app gives it, and is for looking up close: it shows the whole image and zooms in until each of its pixels takes up one pixel on the screen, without blurring.
 
 ```no_run
 use std::path::PathBuf;
@@ -775,65 +775,65 @@ use std::path::PathBuf;
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
 use rookery_ui::{Button, ViewerEvent, Photo, ImagePoint, Attached, ImageViewer};
 
-struct Aberta {
-    visor: Entity<ImageViewer>,
-    anotando: bool,
+struct OpenPhoto {
+    viewer: Entity<ImageViewer>,
+    annotating: bool,
 }
 
-impl Aberta {
-    fn nova(foto: Photo, caminho: PathBuf, cx: &mut Context<Self>) -> Self {
-        let notas = cx.new(|_| vec![(ImagePoint { x: 0.5, y: 0.25 }, "O bico é azul")]);
-        let presas = notas.clone();
-        let visor = cx.new(|cx| {
-            let mut visor = ImageViewer::new(cx).attach(move |cx| {
-                let notas = presas.read(cx).iter().enumerate();
-                notas
-                    .map(|(indice, (ponto, texto))| {
-                        let texto = *texto;
-                        let marca = Button::new(("nota", indice), format!("{}", indice + 1))
-                            .on_click(move |_, _, _| println!("{texto}"));
-                        Attached::new(*ponto, marca)
+impl OpenPhoto {
+    fn new(photo: Photo, path: PathBuf, cx: &mut Context<Self>) -> Self {
+        let notes = cx.new(|_| vec![(ImagePoint { x: 0.5, y: 0.25 }, "The beak is blue")]);
+        let attached = notes.clone();
+        let viewer = cx.new(|cx| {
+            let mut viewer = ImageViewer::new(cx).attach(move |cx| {
+                let notes = attached.read(cx).iter().enumerate();
+                notes
+                    .map(|(index, (point, text))| {
+                        let text = *text;
+                        let marker = Button::new(("note", index), format!("{}", index + 1))
+                            .on_click(move |_, _, _| println!("{text}"));
+                        Attached::new(*point, marker)
                     })
                     .collect()
             });
-            let abrir = move || Some(rookery_preview::open(&caminho, 2048).ok()?.image);
-            visor.show(foto, abrir, cx);
-            visor
+            let load = move || Some(rookery_preview::open(&path, 2048).ok()?.image);
+            viewer.show(photo, load, cx);
+            viewer
         });
-        cx.observe(&visor, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&visor, move |aberta, visor, evento, cx| match evento {
-            ViewerEvent::Clicked(ponto) => {
-                if std::mem::take(&mut aberta.anotando) {
-                    notas.update(cx, |notas, _| notas.push((*ponto, "Nota nova")));
-                    visor.update(cx, |_, cx| cx.notify());
+        cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&viewer, move |open_photo, viewer, event, cx| match event {
+            ViewerEvent::Clicked(point) => {
+                if std::mem::take(&mut open_photo.annotating) {
+                    notes.update(cx, |notes, _| notes.push((*point, "New note")));
+                    viewer.update(cx, |_, cx| cx.notify());
                 }
             }
-            ViewerEvent::FailedToOpen => println!("a imagem não abriu"),
+            ViewerEvent::FailedToOpen => println!("the image didn’t open"),
         })
         .detach();
         Self {
-            visor,
-            anotando: false,
+            viewer,
+            annotating: false,
         }
     }
 }
 
-impl Render for Aberta {
+impl Render for OpenPhoto {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let anotar = Button::new("anotar", "Anotar")
-            .on_click(cx.listener(|aberta, _, _, _| aberta.anotando = true));
+        let annotate = Button::new("annotate", "Annotate")
+            .on_click(cx.listener(|open_photo, _, _, _| open_photo.annotating = true));
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(anotar)
-            .child(div().w(px(96.0)).child(ImageViewer::zoom_slider(&self.visor, cx)))
-            .child(div().flex_1().min_h_0().child(self.visor.clone()))
+            .child(annotate)
+            .child(div().w(px(96.0)).child(ImageViewer::zoom_slider(&self.viewer, cx)))
+            .child(div().flex_1().min_h_0().child(self.viewer.clone()))
     }
 }
 ```
 
-Para abrir no `ImageViewer` uma foto do mosaico, dê a ele a `Photo` do item e o foco, e devolva o foco ao fechar:
+To open a photo from the mosaic in `ImageViewer`, give it the item's `Photo` and the focus, and return the focus when you close it:
 
 ```no_run
 use std::path::PathBuf;
@@ -846,132 +846,132 @@ use rookery_tokens::space;
 use rookery_ui::{MosaicEvent, Mosaic, ImageViewer, actions};
 
 struct Album {
-    mosaico: Entity<Mosaic>,
-    visor: Entity<ImageViewer>,
-    arquivos: Vec<PathBuf>,
-    aberta: bool,
+    mosaic: Entity<Mosaic>,
+    viewer: Entity<ImageViewer>,
+    files: Vec<PathBuf>,
+    is_open: bool,
 }
 
 impl Album {
-    fn novo(
-        mosaico: Entity<Mosaic>,
-        arquivos: Vec<PathBuf>,
-        janela: &mut Window,
+    fn new(
+        mosaic: Entity<Mosaic>,
+        files: Vec<PathBuf>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.subscribe_in(&mosaico, janela, |album, _, evento, janela, cx| {
-            if let MosaicEvent::Opened(indice) = evento {
-                album.abrir(*indice, janela, cx);
+        cx.subscribe_in(&mosaic, window, |album, _, event, window, cx| {
+            if let MosaicEvent::Opened(index) = event {
+                album.open(*index, window, cx);
             }
         })
         .detach();
         Self {
-            mosaico,
-            visor: cx.new(ImageViewer::new),
-            arquivos,
-            aberta: false,
+            mosaic,
+            viewer: cx.new(ImageViewer::new),
+            files,
+            is_open: false,
         }
     }
 
-    fn abrir(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
-        let Some(foto) = self.mosaico.read(cx).photo(indice) else {
+    fn open(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(photo) = self.mosaic.read(cx).photo(index) else {
             return;
         };
-        let Some(arquivo) = self.arquivos.get(indice).cloned() else {
+        let Some(file) = self.files.get(index).cloned() else {
             return;
         };
-        let ler = move || Some(rookery_preview::open(&arquivo, 2048).ok()?.image);
-        self.visor
-            .update(cx, |visor, cx| visor.show(foto, ler, cx));
-        self.visor.focus_handle(cx).focus(janela, cx);
-        self.aberta = true;
+        let load = move || Some(rookery_preview::open(&file, 2048).ok()?.image);
+        self.viewer
+            .update(cx, |viewer, cx| viewer.show(photo, load, cx));
+        self.viewer.focus_handle(cx).focus(window, cx);
+        self.is_open = true;
         cx.notify();
     }
 
-    fn fechar(&mut self, janela: &mut Window, cx: &mut Context<Self>) {
-        self.visor.update(cx, |visor, cx| visor.clear(cx));
-        self.mosaico.focus_handle(cx).focus(janela, cx);
-        self.aberta = false;
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.viewer.update(cx, |viewer, cx| viewer.clear(cx));
+        self.mosaic.focus_handle(cx).focus(window, cx);
+        self.is_open = false;
         cx.notify();
     }
 }
 
 impl Render for Album {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.aberta {
-            return div().size_full().child(self.mosaico.clone());
+        if !self.is_open {
+            return div().size_full().child(self.mosaic.clone());
         }
         div()
             .size_full()
             .p(px(space::S16))
-            .on_action(cx.listener(|album, _: &actions::Close, janela, cx| album.fechar(janela, cx)))
-            .child(self.visor.clone())
+            .on_action(cx.listener(|album, _: &actions::Close, window, cx| album.close(window, cx)))
+            .child(self.viewer.clone())
     }
 }
 ```
 
-- **Abrir:** `show` recebe a `Photo`, que aparece na hora, e uma função que abre a imagem. A `Photo` pode vir de `Mosaic::photo`, com a miniatura. A função roda fora da linha que desenha a tela, então pode ler o disco. O visor lê uma imagem por vez. Quem passa depressa por várias espera só a que já estava sendo lida, e as do meio são puladas. Não espere a rede dentro da função: enquanto ela não responde, nenhuma outra imagem abre.
-- **Foto girada:** a câmera grava a foto deitada e anota a rotação no arquivo. O `rookery_preview::open` já entrega a imagem de pé. O `image::open` ignora a rotação.
-- **Tamanho real:** é o da imagem que a função entregar. Uma cópia reduzida fica borrada de perto, e o visor não tem como avisar. O `rookery_preview::open` entrega JPEG, PNG, WebP e GIF inteiros. HEIC, TIFF, PSD, AVIF e BMP passam pelo macOS e só saem reduzidos: com 2048 de lado abrem, com 4096 devolvem `Failure::NoPreview`.
-- **Memória:** a função roda de novo quando o zoom pede mais detalhe do que a tela inteira mostrava. Com a imagem inteira na tela, o visor guarda só uma cópia reduzida. De perto, guarda também a imagem aberta: 3 bytes por ponto, ou 4 se ela tiver transparência. Uma foto de 24 milhões de pontos ocupa 72 MB enquanto o zoom estiver ativo, e sai da memória dois segundos depois que ele deixa de precisar dela.
-- **Tamanho:** a imagem é desenhada em blocos, e só os que aparecem vão para a placa de vídeo. Uma imagem maior que o limite da placa, de 16.384 pontos de lado, funciona igual.
-- **Zoom:** `zoom` responde 1 no tamanho real, e `None` enquanto a imagem não abriu. Ele vai da imagem inteira até quatro vezes o tamanho real. A imagem menor que o espaço aparece ampliada até caber, mesmo que passe de quatro vezes, e o menor zoom dela é o tamanho real. `set_zoom` muda pelo centro, `fit` volta ao começo, e `ImageViewer::zoom_slider` monta o `Slider` já ligado ao visor. Para o deslizante acompanhar a pinça, observe o visor, como no exemplo.
-- **Mouse e trackpad:** a pinça e ⌘ com a rolagem aproximam no lugar do mouse. A rolagem e o arrasto movem. O clique duplo alterna entre a imagem inteira e o tamanho real.
-- **Teclado:** `+` e `-` mudam o zoom, `0` vai ao tamanho real e `9` mostra a imagem inteira, com ou sem ⌘. As setas movem a imagem, e com shift movem mais. Quando a imagem cabe na tela, o visor não usa as setas: elas chegam ao app, que pode passar para a próxima.
-- **Prender a um ponto:** `attach` recebe a função que devolve o que fica por cima da imagem, cada peça com um `ImagePoint`. O ponto vai de 0 a 1 na largura e na altura, então vale para qualquer zoom e qualquer cópia da imagem. A peça fica com o meio nesse ponto, não muda de tamanho e é desenhada no mesmo quadro que a imagem. Dê a ela um nome para o leitor de tela. Quando o que está preso mudar, avise o visor com `cx.notify()`.
-- **Achar o ponto:** `ViewerEvent::Clicked` traz o ponto do clique. O primeiro clique de um clique duplo também o envia, porque o visor não espera para saber se vem outro. Se o clique criar algo, peça a intenção antes, como o botão Anotar do exemplo. `on_image` recebe um lugar da janela e diz o ponto da imagem, ou `None` fora dela. `on_screen` faz o contrário.
-- **Trocar e fechar:** outro `show` troca a imagem e volta à inteira. `clear` esvazia o visor e solta a memória. Se o arquivo mudar no disco, chame `show` de novo.
-- **Margem:** dentro do painel da `WindowFrame`, deixe 16 em volta, como no exemplo. Encostado na borda, o visor deixa pontas nos cantos de baixo, porque o painel é mais redondo que ele.
-- **Fundo:** os cantos são arredondados com a cor do painel. Se o visor ficar sobre outra cor, diga qual com `with_background(|theme| theme.background.inset)`.
+- **Open:** `show` takes the `Photo`, which appears right away, and a function that opens the image. The `Photo` can come from `Mosaic::photo`, with the thumbnail. The function runs off the thread that draws the screen, so it can read the disk. The viewer reads one image at a time. Someone who moves quickly through several waits only for the one that was already being read, and the ones in between are skipped. Don't wait for the network inside the function: until it returns, no other image opens.
+- **Rotated photo:** the camera saves the photo lying on its side and records the rotation in the file. `rookery_preview::open` already returns the image upright. `image::open` ignores the rotation.
+- **Actual size:** it's the size of the image the function returns. A reduced copy looks blurry up close, and the viewer has no way to warn about it. `rookery_preview::open` returns JPEG, PNG, WebP, and GIF at full size. HEIC, TIFF, PSD, AVIF, and BMP go through macOS and only come out reduced: with 2048 on a side they open, with 4096 they return `Failure::NoPreview`.
+- **Memory:** the function runs again when zoom asks for more detail than the whole screen was showing. With the whole image on screen, the viewer keeps only a reduced copy. Up close, it also keeps the opened image: 3 bytes per pixel, or 4 if it has transparency. A photo of 24 million pixels takes 72 MB while the zoom is active, and leaves memory two seconds after the zoom stops needing it.
+- **Size:** the image is drawn in blocks, and only those that show go to the graphics card. An image larger than the card's limit, 16,384 pixels on a side, works the same.
+- **Zoom:** `zoom` returns 1 at actual size, and `None` while the image hasn't opened. It goes from the whole image up to four times actual size. An image smaller than the space appears enlarged until it fits, even past four times, and its smallest zoom is actual size. `set_zoom` changes it around the center, `fit` goes back to the start, and `ImageViewer::zoom_slider` builds a `Slider` already connected to the viewer. For the slider to follow a pinch, observe the viewer, as in the example.
+- **Mouse and trackpad:** pinching, and ⌘ with scrolling, zoom in where the pointer is. Scrolling and dragging move the image. A double-click switches between the whole image and actual size.
+- **Keyboard:** `+` and `-` change the zoom, `0` goes to actual size, and `9` shows the whole image, with or without ⌘. The arrow keys move the image, and with Shift they move it farther. When the image fits on screen, the viewer doesn't use the arrow keys: they reach the app, which can move to the next one.
+- **Attach to a point:** `attach` takes the function that returns what goes on top of the image, each component with an `ImagePoint`. The point goes from 0 to 1 across the width and the height, so it holds at any zoom and for any copy of the image. The component stays centered on that point, doesn't change size, and is drawn in the same frame as the image. Give it a name for the screen reader. When what's attached changes, tell the viewer with `cx.notify()`.
+- **Find the point:** `ViewerEvent::Clicked` carries the point of the click. The first click of a double-click sends it too, because the viewer doesn't wait to see whether another one is coming. If the click creates something, ask for the intent first, like the Annotate button in the example. `on_image` takes a place in the window and returns the point of the image, or `None` outside it. `on_screen` does the opposite.
+- **Replace and close:** another `show` replaces the image and goes back to the whole one. `clear` empties the viewer and frees the memory. If the file changes on disk, call `show` again.
+- **Margin:** inside the panel of the `WindowFrame`, leave 16 around it, as in the example. Against the edge, the viewer leaves tips showing in the bottom corners, because the panel is rounder than it is.
+- **Background:** the corners are rounded with the color of the panel. If the viewer sits on another color, say which one with `with_background(|theme| theme.background.inset)`.
 
-# Rolagem e espera
+# Scrolling and waiting
 
-`ScrollBar` fica por cima do conteúdo e some parada, salvo se o macOS pedir para mostrar sempre. `from_handle` acompanha uma `ScrollHandle` da GPUI. Para uma rolagem própria, `new` recebe a `ScrollMetrics`, e `on_scroll` diz para onde ir. Ponha a barra em um elemento com `relative`.
+`ScrollBar` sits on top of the content and disappears when scrolling stops, unless macOS asks to always show it. `from_handle` follows a GPUI `ScrollHandle`. For a scroll of your own, `new` takes the `ScrollMetrics`, and `on_scroll` says where to go. Put the bar in an element with `relative`.
 
-`PlaceholderCard` guarda o lugar do que ainda não chegou, na altura final. Ele só aparece depois de meio segundo, respira junto com os vizinhos e, depois de cinco segundos, mostra a frase de `describe`.
+`PlaceholderCard` holds the place of what hasn't arrived yet, at the final height. It appears only after half a second, breathes along with its neighbors, and, after five seconds, shows the message from `describe`.
 
-# Arquivos que chegam
+# Incoming files
 
 ```no_run
 use gpui::{IntoElement, ParentElement};
 use rookery_ui::{DropArea, Button, Icon, EmptyState};
 
-fn vazio() -> impl IntoElement {
-    DropArea::new("soltar", "Soltar arquivos")
-        .on_drop(|caminhos, _, _| println!("{} arquivos", caminhos.len()))
+fn empty() -> impl IntoElement {
+    DropArea::new("drop", "Drop files")
+        .on_drop(|paths, _, _| println!("{} files", paths.len()))
         .child(
-            EmptyState::new(Icon::Import, "Nada aqui ainda", "Solte um arquivo.")
-                .action(Button::new("escolher", "Escolher pasta")),
+            EmptyState::new(Icon::Import, "Nothing here yet", "Drop a file.")
+                .action(Button::new("choose", "Choose folder")),
         )
 }
 ```
 
-`ItemCard` mostra um item fora do mosaico, com nome, formato, selo e ações. Um clique escolhe, dois chamam `on_open`, e as ações aparecem com o mouse ou com o foco.
+`ItemCard` shows an item outside the mosaic, with name, format, badge, and actions. One click selects, two call `on_open`, and the actions appear with the pointer or with focus.
 
-# Movimento
+# Motion
 
-Cada peça já traz o movimento dela: o botão responde ao mouse em células, o interruptor desliza, o menu se abre a partir do botão e se desfaz de volta até ele. O app não liga nada. O comando roda na hora do clique, e o movimento vem depois.
+Each component already comes with its motion: the button responds to the pointer in cells, the switch slides, and the menu opens from the button and dissolves back into it. The app doesn't turn anything on. The command runs at the moment of the click, and the motion comes after.
 
-`set_motion`, chamado depois de `init`, diz quem manda: `Motion::System`, que é o começo, segue o ajuste "Reduzir movimento" do macOS; `Full` e `Reduced` valem sempre. Reduzido, tudo troca de uma vez e nada se perde. Sem movimento em curso, nenhum quadro novo é pedido.
+`set_motion`, called after `init`, says who decides: `Motion::System`, which is the default, follows the "Reduce motion" setting of macOS; `Full` and `Reduced` always apply. When reduced, everything changes at once and nothing is lost. With no motion in progress, no new frame is requested.
 
-| Movimento | Como o app participa |
+| Motion | How the app takes part |
 | :- | :- |
-| Chegada | Ponha a foto em `PhotoReveal::new` com `LoadState::Loading` e troque para `LoadState::Ready` quando ela chegar. `order` faz os cartões abrirem em fila, e `radius` acompanha a moldura |
-| Brilho | `IconButton::sparkle`, na estrela de favorito |
-| Alerta | `show_error`, no `TextField` e no `Select` |
-| Ninho | `DropArea::accept` recusa o arquivo que o app não abre: a borda não muda e o cursor avisa |
-| Desdobrar | `FloatingSurface::unfold`, em uma superfície do app. As outras já se abrem sozinhas |
-| Asa e Ramo | `WindowFrame::sidebar_column`, `WindowFrame::inspector_column` e `Branch` |
-| Desfiar | `Mosaic::remove`. Para etiquetas, linhas e blocos, ponha cada um em uma `AnimatedList` com `child`: quem sai da lista se desfaz, e os vizinhos fecham o espaço. `gap` é a distância entre eles |
-| Formação e Farejar | `Mosaic::set_view`, `Mosaic::rearrange` e `Mosaic::highlight_matches` |
-| Mergulho | `Preview::open` com uma `Photo`. `with_image` ou `set_image` põe a foto inteira no lugar da miniatura, `is_open` diz se ela está na tela, e `PreviewClosed` avisa quando a pessoa fecha |
-| Migração | `fly_to` leva as células da foto até o `NavItem` com o mesmo identificador. A contagem dele só muda quando elas pousam |
-| Anoitecer | `set_color_mode`, com a tela dentro de um `Stage` |
-| Revoada | `set_brand`, que troca as cores e o glifo da `Plate` |
+| Arrival | Put the photo in `PhotoReveal::new` with `LoadState::Loading` and change to `LoadState::Ready` when it arrives. `order` makes the cards open one after another, and `radius` matches the frame |
+| Sparkle | `IconButton::sparkle`, on the favorite star |
+| Warning | `show_error`, on `TextField` and `Select` |
+| Nest | `DropArea::accept` refuses a file that the app doesn't open: the border doesn't change and the pointer says so |
+| Unfold | `FloatingSurface::unfold`, on a surface of the app's. The others already open on their own |
+| Wing and Branch | `WindowFrame::sidebar_column`, `WindowFrame::inspector_column`, and `Branch` |
+| Unravel | `Mosaic::remove`. For tags, rows, and blocks, put each one in an `AnimatedList` with `child`: whatever leaves the list dissolves, and the neighbors close the gap. `gap` is the distance between them |
+| Formation and Sniff | `Mosaic::set_view`, `Mosaic::rearrange`, and `Mosaic::highlight_matches` |
+| Dive | `Preview::open` with a `Photo`. `with_image` or `set_image` puts the full photo in place of the thumbnail, `is_open` says whether it's on screen, and `PreviewClosed` reports when the person closes it |
+| Migration | `fly_to` carries the cells of the photo to the `NavItem` with the same identifier. Its count changes only when they land |
+| Nightfall | `set_color_mode`, with the screen inside a `Stage` |
+| Glyph flight | `set_brand`, which changes the colors and the glyph of the `Plate` |
 
-## O palco
+## The stage
 
-`Stage` é a raiz da janela. Ele desenha o tema antigo e o novo ao mesmo tempo enquanto a frente passa, e as células que voam por cima de tudo. Sem ele, o tema troca de uma vez e a pasta só acende. Com um leitor de tela ligado, o tema também troca de uma vez. Todo fundo do app que acompanha o tema usa `Backdrop`, e não uma cor fixa.
+`Stage` is the root of the window. It draws the old theme and the new one at the same time while the front passes, along with the cells that fly over everything. Without it, the theme changes at once and the folder only lights up. With a screen reader on, the theme also changes at once. Every background of the app that follows the theme uses `Backdrop`, not a fixed color.
 
 ```no_run
 use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
@@ -980,84 +980,84 @@ use rookery_ui::{
     Backdrop, ThemeExt, PreviewClosed, Mosaic, Stage, Preview, fly_to, set_color_mode,
 };
 
-struct Tela {
-    mosaico: Entity<Mosaic>,
-    previa: Entity<Preview>,
+struct Screen {
+    mosaic: Entity<Mosaic>,
+    preview: Entity<Preview>,
 }
 
-impl Tela {
-    fn nova(mosaico: Entity<Mosaic>, cx: &mut Context<Self>) -> Self {
-        let previa = cx.new(Preview::new);
-        cx.subscribe(&previa, |_, _, _: &PreviewClosed, _| println!("fechou")).detach();
-        Self { mosaico, previa }
+impl Screen {
+    fn new(mosaic: Entity<Mosaic>, cx: &mut Context<Self>) -> Self {
+        let preview = cx.new(Preview::new);
+        cx.subscribe(&preview, |_, _, _: &PreviewClosed, _| println!("closed")).detach();
+        Self { mosaic, preview }
     }
 
-    fn abrir(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
-        if let Some(foto) = self.mosaico.read(cx).photo(indice) {
-            self.previa.update(cx, |previa, cx| previa.open(foto, janela, cx));
+    fn open(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(photo) = self.mosaic.read(cx).photo(index) {
+            self.preview.update(cx, |preview, cx| preview.open(photo, window, cx));
         }
     }
 
-    fn mover(&mut self, indice: usize, janela: &mut Window, cx: &mut Context<Self>) {
-        if let Some(foto) = self.mosaico.read(cx).photo(indice) {
-            fly_to(foto.origin(), "viagens", [foto.color(); 3], janela, cx);
+    fn move_to_trips(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(photo) = self.mosaic.read(cx).photo(index) {
+            fly_to(photo.origin(), "trips", [photo.color(); 3], window, cx);
         }
     }
 }
 
-impl Render for Tela {
+impl Render for Screen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
-            .child(Backdrop::new(|tema| tema.background.panel).radius(radius::PANEL))
-            .child(self.mosaico.clone())
-            .child(self.previa.clone())
+            .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+            .child(self.mosaic.clone())
+            .child(self.preview.clone())
     }
 }
 
-fn raiz(tela: Entity<Tela>, janela: &mut Window, cx: &mut Context<Stage>) -> Stage {
+fn root(screen: Entity<Screen>, window: &mut Window, cx: &mut Context<Stage>) -> Stage {
     if cx.theme().mode == ColorMode::Light {
         set_color_mode(cx, ColorMode::Dark);
     }
-    Stage::new(tela, janela, cx)
+    Stage::new(screen, window, cx)
 }
 ```
 
-## Peças que são só movimento
+## Motion-only components
 
-| Peça | O que faz |
+| Component | What it does |
 | :- | :- |
-| `Weave` | Um bloco novo nasce de fios que se cruzam. Embrulhe só o bloco novo: ele anima quando aparece na tela |
-| `Connector` | Uma linha liga dois pontos do elemento em volta. `on_touch` avisa quando ela chega, e `color` muda a cor |
-| `Arc` | Quatro faixas de cor sobem pela base da janela. Só no claro |
-| `Reveal` | O desenho da marca aparece aos poucos, a partir do `Side` dito em `head`, com uma frase embaixo |
-| `Murmuration` | Um bando voa enquanto a imagem não fica pronta. Um por vez na tela |
-| `Brood` | Os filhos saem do lugar do primeiro e pousam em colunas |
-| `SoundBars` | Barras que seguem o volume do som. Com `Playback::Paused`, a onda fica fixa, e `time` escreve o tempo ao lado |
-| `TypingDots` | Três peças pulam enquanto uma resposta não começa |
+| `Weave` | A new block is born from threads that cross. Wrap only the new block: it animates when it appears on screen |
+| `Connector` | A line connects two points of the surrounding element. `on_touch` reports when it gets there, and `color` changes the color |
+| `Arc` | Four bands of color rise from the base of the window. Light mode only |
+| `Reveal` | The brand's drawing appears little by little, starting from the `Side` given in `head`, with a line of text below |
+| `Murmuration` | A flock flies while the image isn't ready. One at a time on screen |
+| `Brood` | The children leave the place of the first one and land in columns |
+| `SoundBars` | Bars that follow the volume of the sound. With `Playback::Paused`, the wave stays still, and `time` writes the time next to it |
+| `TypingDots` | Three pieces hop while a reply hasn't started |
 
 ```no_run
 use gpui::{IntoElement, ParentElement, Styled, div, point, px};
 use rookery_tokens::neutral;
 use rookery_ui::{LoadState, SoundBars, Fold, Axis, AnimatedList, Connector, Murmuration, Branch, Playback, Weave, TypingDots};
 
-fn exemplos(volumes: Vec<f32>) -> impl IntoElement {
-    let etiquetas = ["azul", "aves"].into_iter().fold(
-        AnimatedList::new("etiquetas", Axis::Horizontal),
-        |fila, nome| fila.child(nome, neutral::N100, div().child(nome)),
+fn examples(volumes: Vec<f32>) -> impl IntoElement {
+    let tags = ["blue", "birds"].into_iter().fold(
+        AnimatedList::new("tags", Axis::Horizontal),
+        |row, name| row.child(name, neutral::N100, div().child(name)),
     );
     div()
         .relative()
-        .child(etiquetas)
-        .child(Branch::new("pastas", Fold::Open).child(div().child("Pantanal")))
-        .child(Weave::new("bloco", div().child("Escreva aqui")))
+        .child(tags)
+        .child(Branch::new("folders", Fold::Open).child(div().child("Pantanal")))
+        .child(Weave::new("block", div().child("Write here")))
         .child(
-            Connector::new("ligacao", point(px(0.0), px(0.0)), point(px(200.0), px(80.0)))
-                .on_touch(|_, _| println!("ligadas")),
+            Connector::new("link", point(px(0.0), px(0.0)), point(px(200.0), px(80.0)))
+                .on_touch(|_, _| println!("connected")),
         )
-        .child(Murmuration::new("imagem", LoadState::Loading, "Passo 9 de 12", div()))
-        .child(SoundBars::new("som", "Canto da gralha", Playback::Playing, volumes).time("0:42"))
-        .child(TypingDots::new("resposta", "Pensando", [neutral::N300, neutral::N450, neutral::N700]))
+        .child(Murmuration::new("image", LoadState::Loading, "Step 9 of 12", div()))
+        .child(SoundBars::new("sound", "Jay song", Playback::Playing, volumes).time("0:42"))
+        .child(TypingDots::new("reply", "Thinking", [neutral::N300, neutral::N450, neutral::N700]))
 }
 ```

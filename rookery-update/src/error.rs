@@ -60,20 +60,22 @@ impl Error {
     pub fn next_step(&self) -> &'static str {
         match self {
             Self::InvalidUrl(_) | Self::InvalidVersion(_) | Self::InvalidKey => {
-                "Baixe o app de novo na página dele."
+                "Download the app again from its page."
             }
-            Self::NotInsideApp => "Abra o app pelo ícone e tente de novo.",
-            Self::TempFolder => "Feche o app, arraste-o para a pasta Aplicativos e abra de novo.",
-            Self::AppMoved | Self::DidNotReopen(_) => "Feche o app e abra de novo.",
-            Self::AlreadyRunning => "Espere a outra janela terminar.",
-            Self::Canceled => "Nada mudou. Atualize quando quiser.",
+            Self::NotInsideApp => "Open the app from its icon and try again.",
+            Self::TempFolder => {
+                "Close the app, drag it to the Applications folder, and open it again."
+            }
+            Self::AppMoved | Self::DidNotReopen(_) => "Close the app and open it again.",
+            Self::AlreadyRunning => "Wait for the other window to finish.",
+            Self::Canceled => "Nothing changed. Update whenever you want.",
             Self::NoResponse(_) | Self::DownloadCutShort { .. } => {
-                "Nada mudou. Confira a internet e tente de novo."
+                "Nothing changed. Check your internet connection and try again."
             }
             Self::Rejected { .. }
             | Self::ResponseTooLarge { .. }
             | Self::UnreadableManifest(_)
-            | Self::Program { .. } => "Nada mudou. Tente de novo mais tarde.",
+            | Self::Program { .. } => "Nothing changed. Try again later.",
             Self::InvalidSignature
             | Self::VersionMismatch { .. }
             | Self::TamperedPackage
@@ -81,10 +83,10 @@ impl Error {
             | Self::DifferentApp { .. }
             | Self::DifferentDeveloper(_)
             | Self::BrokenSeal(_) => {
-                "Nada mudou, e o arquivo não foi instalado. Tente de novo mais tarde e, se continuar, avise quem faz o app."
+                "Nothing changed, and the file was not installed. Try again later, and if it keeps happening, tell the app's developer."
             }
             Self::DiskWithoutSwap => {
-                "Mova o app para a pasta Aplicativos deste Mac e tente de novo."
+                "Move the app to the Applications folder on this Mac and try again."
             }
             Self::File { cause, .. } => disk_next_step(cause.kind()),
         }
@@ -94,12 +96,10 @@ impl Error {
 fn disk_next_step(kind: ErrorKind) -> &'static str {
     match kind {
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-            "Mova o app para uma pasta que você possa mudar, ou peça a quem administra este Mac."
+            "Move the app to a folder you can change, or ask the person who manages this Mac."
         }
-        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
-            "Libere espaço no disco e tente de novo."
-        }
-        _ => "Tente de novo. Se continuar, reinicie o Mac.",
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "Free up disk space and try again.",
+        _ => "Try again. If it keeps happening, restart your Mac.",
     }
 }
 
@@ -107,67 +107,79 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidUrl(text) => {
-                write!(f, "o endereço de atualização não serve: {text}")
+                write!(f, "the update address is not valid: {text}")
             }
             Self::InvalidVersion(text) => {
-                write!(f, "a versão não está no formato 1.2.3: {text}")
+                write!(f, "the version is not in the 1.2.3 format: {text}")
             }
-            Self::InvalidKey => write!(f, "a chave pública de atualização não serve"),
-            Self::NotInsideApp => write!(f, "este programa não está dentro de um .app"),
+            Self::InvalidKey => write!(f, "the public update key is not valid"),
+            Self::NotInsideApp => write!(f, "this program is not inside an .app"),
             Self::TempFolder => write!(
                 f,
-                "o macOS abriu o app em uma pasta provisória, onde ele não pode ser trocado"
+                "macOS opened the app in a temporary folder, where it cannot be replaced"
             ),
-            Self::AppMoved => write!(f, "o app mudou de lugar depois de aberto"),
-            Self::AlreadyRunning => write!(f, "já existe uma atualização em andamento"),
-            Self::Canceled => write!(f, "a atualização foi cancelada"),
+            Self::AppMoved => write!(f, "the app was moved after it was opened"),
+            Self::AlreadyRunning => write!(f, "an update is already in progress"),
+            Self::Canceled => write!(f, "the update was canceled"),
             Self::NoResponse(cause) => {
-                write!(f, "o servidor de atualização não respondeu: {cause}")
+                write!(f, "the update server did not respond: {cause}")
             }
             Self::Rejected { code } => {
-                write!(f, "o servidor de atualização respondeu com o erro {code}")
+                write!(f, "the update server responded with error {code}")
             }
             Self::ResponseTooLarge { limit } => {
-                write!(f, "o servidor mandou mais que os {limit} bytes esperados")
+                write!(f, "the server sent more than the expected {limit} bytes")
             }
             Self::UnreadableManifest(cause) => {
-                write!(f, "não foi possível ler o que o servidor publicou: {cause}")
+                write!(f, "could not read what the server published: {cause}")
             }
             Self::InvalidSignature => {
-                write!(f, "a assinatura da versão nova não é de quem faz o app")
+                write!(
+                    f,
+                    "the signature on the new version is not from the app's developer"
+                )
             }
             Self::VersionMismatch { expected, received } => {
-                write!(f, "a versão anunciada é {expected}, mas veio a {received}")
+                write!(
+                    f,
+                    "the announced version is {expected}, but {received} arrived"
+                )
             }
             Self::DownloadCutShort { received, expected } => write!(
                 f,
-                "o download parou no meio: {received} de {expected} bytes"
+                "the download stopped partway: {received} of {expected} bytes"
             ),
             Self::TamperedPackage => {
-                write!(f, "o arquivo baixado não é o que foi publicado")
+                write!(f, "the downloaded file is not the one that was published")
             }
             Self::InvalidPackage(cause) => {
-                write!(f, "o arquivo baixado não tem um app inteiro: {cause}")
+                write!(
+                    f,
+                    "the downloaded file does not contain a complete app: {cause}"
+                )
             }
             Self::DifferentApp { expected, received } => {
-                write!(f, "o arquivo é de outro app: {received}, e não {expected}")
+                write!(
+                    f,
+                    "the file belongs to another app: {received}, not {expected}"
+                )
             }
             Self::DifferentDeveloper(team) => write!(
                 f,
-                "a versão nova não foi assinada pela mesma equipe da atual ({team})"
+                "the new version was not signed by the same team as the current one ({team})"
             ),
             Self::BrokenSeal(cause) => {
-                write!(f, "o macOS não abriria a versão nova: {cause}")
+                write!(f, "macOS would not open the new version: {cause}")
             }
             Self::DiskWithoutSwap => write!(
                 f,
-                "o disco onde o app está não permite trocar a versão com segurança"
+                "the disk that holds the app does not allow replacing the version safely"
             ),
             Self::DidNotReopen(cause) => write!(
                 f,
-                "a versão nova já está instalada, mas o app não conseguiu reabrir sozinho: {cause}"
+                "the new version is already installed, but the app could not reopen by itself: {cause}"
             ),
-            Self::Program { name, cause } => write!(f, "o {name} do macOS falhou: {cause}"),
+            Self::Program { name, cause } => write!(f, "the macOS {name} command failed: {cause}"),
             Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
         }
     }

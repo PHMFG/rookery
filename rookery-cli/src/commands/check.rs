@@ -6,19 +6,19 @@ use crate::problems::{each_to_json, format_groups, group, to_json};
 
 pub(crate) const CHECK: Subcommand = Subcommand {
     name: "check",
-    summary: "Diz se está tudo bem com a biblioteca. Não muda nada e funciona com os apps abertos",
+    summary: "Says whether the library is all right. Changes nothing and works with the apps open",
     arguments: &[],
     options: &[CommandOption {
         name: "quick",
         value: None,
-        summary: "Confere só o tamanho dos arquivos, sem ler o conteúdo",
+        summary: "Checks only the size of the files, without reading their content",
     }],
     examples: &["rookery check", "rookery check --quick --json"],
     run: run_check,
 };
 
-const HOW_TO_SWITCH: &str = "\nPara trocar a atual por ela: rookery restore <cópia>. \
-                           O banco atual é guardado antes.";
+const HOW_TO_SWITCH: &str = "\nTo replace the current one with it: rookery restore <backup>. \
+                           The current database is saved first.";
 
 fn run_check(invocation: &Invocation) -> Result<Reply, Failure> {
     let depth = if invocation.has("quick") {
@@ -27,7 +27,7 @@ fn run_check(invocation: &Invocation) -> Result<Reply, Failure> {
         CheckDepth::Full
     };
     let folder = invocation.library()?;
-    let report = check(&folder, depth, &invocation.progress("Conferindo"))?;
+    let report = check(&folder, depth, &invocation.progress("Checking"))?;
     let backup = Reader::open(&folder)
         .and_then(|reader| reader.backup_from_another_library())
         .unwrap_or_default();
@@ -51,26 +51,22 @@ fn run_check(invocation: &Invocation) -> Result<Reply, Failure> {
     if report.is_ok() {
         return Ok(Reply::ok(
             data,
-            format!("Tudo bem. {} conferidos.{warning}", format_totals(&report)),
+            format!("All good. Checked {}.{warning}", format_totals(&report)),
         ));
     }
     let next_step = if report.problems.iter().any(Problem::is_repairable) {
-        "Para ver o que o conserto faria: rookery repair --dry-run"
+        "To see what the repair would do: rookery repair --dry-run"
     } else {
-        "O que falta só volta de uma cópia: rookery restore <cópia>"
+        "What is missing only comes back from a backup: rookery restore <backup>"
     };
     let wait_hint = if report.problems.contains(&Problem::DamagedDatabase) {
-        "Se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira de novo.\n"
+        "If the folder is still being copied or synced, wait for it to finish and check again.\n"
     } else {
         ""
     };
     let text = format!(
-        "{} em {}.\n\n{}\n\n{wait_hint}{next_step}{warning}",
-        pluralize(
-            report.problems.len(),
-            "problema encontrado",
-            "problemas encontrados"
-        ),
+        "{} in {}.\n\n{}\n\n{wait_hint}{next_step}{warning}",
+        pluralize(report.problems.len(), "problem found", "problems found"),
         format_totals(&report),
         format_groups(&groups),
     );
@@ -87,17 +83,17 @@ fn backup_to_json(backup: &DatabaseBackup) -> Result<Value, Failure> {
 
 fn warn_about_backup(backup: &DatabaseBackup) -> Result<String, Failure> {
     Ok(format!(
-        "\n\nAviso: aqui há uma cópia de outra biblioteca, de {}, com {}:\n  {}",
+        "\n\nWarning: there is a backup of another library here, from {}, with {}:\n  {}",
         format_day(backup.created_at)?,
-        pluralize(backup.items, "item", "itens"),
+        pluralize(backup.items, "item", "items"),
         backup.path.display(),
     ))
 }
 
 fn format_totals(report: &CheckReport) -> String {
     format!(
-        "{} e {}",
-        pluralize(report.items, "item", "itens"),
-        pluralize(report.originals, "arquivo", "arquivos")
+        "{} and {}",
+        pluralize(report.items, "item", "items"),
+        pluralize(report.originals, "file", "files")
     )
 }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use rookery_indexer::{DIMENSIONS, DecodedImage, Embedder, Model, Vector};
 
-const USAGE: &str = "use: centrar PASTA_DO_MODELO PASTA_DE_IMAGENS_VARIADAS";
+const USAGE: &str = "usage: make_centers MODEL_FOLDER MIXED_IMAGE_FOLDER";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|path| model.embed_image(&DecodedImage::open(path)?, &mut || {}))
         .collect::<Result<Vec<_>, _>>()?;
     println!(
-        "{} frases, {} textos, {} imagens",
+        "{} phrases, {} texts, {} images",
         phrases.len(),
         texts.len(),
         images.len()

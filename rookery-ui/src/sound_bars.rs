@@ -134,7 +134,7 @@ impl SoundBars {
 impl RenderOnce for SoundBars {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let chorus = window.use_keyed_state(part(&self.id, "coro"), cx, |_, _| Chorus::default());
+        let chorus = window.use_keyed_state(part(&self.id, "chorus"), cx, |_, _| Chorus::default());
         let fixed = self.playback == Playback::Paused || still(cx);
         let volumes = self.volumes;
         let width = volumes.len() as f32 * (cell::MOTION + space::S2);
@@ -154,8 +154,8 @@ impl RenderOnce for SoundBars {
         );
         let spoken = self.time.clone().unwrap_or_else(|| {
             match self.playback {
-                Playback::Playing => "tocando",
-                Playback::Paused => "parado",
+                Playback::Playing => "playing",
+                Playback::Paused => "paused",
             }
             .into()
         });

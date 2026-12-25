@@ -56,7 +56,7 @@ impl Vocabulary {
                 .ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("o vocabulário não tem {piece:?}"),
+                        format!("the vocabulary has no {piece:?}"),
                     )
                 })
         };
@@ -209,33 +209,33 @@ mod tests {
             .chain((0..=u8::MAX).map(|byte| format!("<0x{byte:02X}>")))
             .collect::<Vec<_>>();
         pieces.extend(
-            ["g", "a", "t", "o", "▁", "ga", "to", "gato", "at", "▁gato"].map(str::to_owned),
+            ["b", "o", "a", "t", "▁", "bo", "at", "boat", "oa", "▁boat"].map(str::to_owned),
         );
         let vocab: HashMap<_, _> = pieces.iter().zip(0_u32..).collect();
         let merges = [
-            ["g", "a"],
-            ["t", "o"],
+            ["b", "o"],
             ["a", "t"],
-            ["ga", "to"],
-            ["▁", "gato"],
+            ["o", "a"],
+            ["bo", "at"],
+            ["▁", "boat"],
         ];
         let file = serde_json::json!({ "model": { "vocab": vocab, "merges": merges } });
         Vocabulary::parse(&file.to_string()).unwrap()
     }
 
     fn code(piece: &str) -> u32 {
-        let pieces = ["g", "a", "t", "o", "▁", "ga", "to", "gato", "at", "▁gato"];
+        let pieces = ["b", "o", "a", "t", "▁", "bo", "at", "boat", "oa", "▁boat"];
         let position = pieces
             .iter()
             .position(|other| *other == piece)
-            .expect("o pedaço existe no vocabulário de teste");
+            .expect("the piece exists in the test vocabulary");
         3 + 256 + position as u32
     }
 
     #[test]
     fn the_merge_listed_first_wins() {
-        let tokens = vocabulary().tokenize("gato gato", 64);
-        assert_eq!(tokens, [2, code("gato"), code("▁gato"), 1]);
+        let tokens = vocabulary().tokenize("boat boat", 64);
+        assert_eq!(tokens, [2, code("boat"), code("▁boat"), 1]);
     }
 
     #[test]

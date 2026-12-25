@@ -74,7 +74,7 @@ mod tests {
     #[test]
     fn path_from_the_build_machine_does_not_appear() {
         assert_eq!(
-            shorten("/Users/alguem/projetos/rookery-ui/src/button.rs"),
+            shorten("/Users/someone/projects/rookery-ui/src/button.rs"),
             "rookery-ui/src/button.rs"
         );
         assert_eq!(shorten("src/button.rs"), "src/button.rs");
@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn backtrace_becomes_only_names_from_the_crash_on() {
-        let backtrace = "   0: std::backtrace::Backtrace::create\n             at /Users/alguem/a.rs:1\n   1: core::panicking::panic_fmt\n   2: app::abrir\n             at ./src/main.rs:9:5\n   3: app::main\n";
-        assert_eq!(functions(backtrace), ["app::abrir", "app::main"]);
+        let backtrace = "   0: std::backtrace::Backtrace::create\n             at /Users/someone/a.rs:1\n   1: core::panicking::panic_fmt\n   2: app::open\n             at ./src/main.rs:9:5\n   3: app::main\n";
+        assert_eq!(functions(backtrace), ["app::open", "app::main"]);
     }
 }

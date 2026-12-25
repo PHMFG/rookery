@@ -114,7 +114,7 @@ fn name_github_keeps(archive: &Path) -> Result<String, Error> {
         Ok(name)
     } else {
         Err(Error::InvalidPackage(format!(
-            "o nome {name} só pode ter letras sem acento, números, ponto e hífen"
+            "the name {name} can only contain unaccented letters, numbers, periods, and hyphens"
         )))
     }
 }
@@ -123,5 +123,5 @@ fn file_name_text(path: &Path) -> Result<String, Error> {
     path.file_name()
         .and_then(|name| name.to_str())
         .map(str::to_owned)
-        .ok_or_else(|| Error::InvalidPackage(format!("nome ilegível em {}", path.display())))
+        .ok_or_else(|| Error::InvalidPackage(format!("unreadable name in {}", path.display())))
 }

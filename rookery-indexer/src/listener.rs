@@ -99,9 +99,9 @@ mod tests {
     fn a_file_with_the_socket_name_is_never_deleted() {
         let folder = tempfile::tempdir().unwrap();
         let document = folder.path().join("indexador.sock");
-        fs::write(&document, "importante").unwrap();
+        fs::write(&document, "important").unwrap();
         let listener = Listener::open(folder.path()).unwrap().unwrap();
         assert!(listener.address.starts_with(std::env::temp_dir()));
-        assert_eq!(fs::read_to_string(&document).unwrap(), "importante");
+        assert_eq!(fs::read_to_string(&document).unwrap(), "important");
     }
 }

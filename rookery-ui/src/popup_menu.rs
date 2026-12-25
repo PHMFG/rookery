@@ -538,7 +538,7 @@ impl PopupMenu {
             .on_key_down(cx.listener(Self::press_key))
             .on_action(cx.listener(Self::on_close))
             .child(place.mark())
-            .child(Scrollable::new("itens", shown_entries).with_handle(&place.scroll))
+            .child(Scrollable::new("items", shown_entries).with_handle(&place.scroll))
     }
 
     fn place(&self, level: Level) -> Option<ScreenPlace> {
@@ -706,7 +706,7 @@ impl RenderOnce for Scrollable {
         let handle = self
             .handle
             .unwrap_or_else(|| scroll_handle(self.id.into(), window, cx));
-        let bar = ScrollBar::from_handle("rolagem", &handle);
+        let bar = ScrollBar::from_handle("scroll", &handle);
         div()
             .relative()
             .flex()
@@ -753,7 +753,7 @@ pub(crate) fn silent_row(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let background = Background::new(
-        "fundo".into(),
+        "background".into(),
         radius::CONTROL,
         Tones {
             rest: None,
@@ -863,7 +863,7 @@ mod tests {
     fn highlight_is_visible_and_the_text_is_legible_in_both_modes(cx: &mut TestAppContext) {
         for mode in [ColorMode::Light, ColorMode::Dark] {
             cx.update(|cx| {
-                crate::init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+                crate::init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
                 let (theme, tone) = (cx.theme(), highlight_color(cx));
                 assert!(tone.contrast(theme.background.floating) > 1.25);
                 for text in [theme.text.strong, theme.text.medium, theme.signal.error] {

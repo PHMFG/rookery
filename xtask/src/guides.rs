@@ -19,12 +19,12 @@ pub struct Guide {
 
 pub const MAIN: Guide = Guide {
     file: "rookery",
-    name: "Começar um app",
+    name: "Start an app",
 };
 
 pub const COMPLETE: Guide = Guide {
     file: "example",
-    name: "Um app completo",
+    name: "A complete app",
 };
 
 pub const GROUPS: [Group; 3] = [
@@ -33,36 +33,36 @@ pub const GROUPS: [Group; 3] = [
         guides: &[
             Guide {
                 file: "ui",
-                name: "Peças",
+                name: "Components",
             },
             Guide {
                 file: "tokens",
-                name: "Cores e medidas",
+                name: "Colors and sizes",
             },
             Guide {
                 file: "gallery",
-                name: "Galeria",
+                name: "Gallery",
             },
         ],
     },
     Group {
-        name: "Biblioteca",
+        name: "Library",
         guides: &[
             Guide {
                 file: "store",
-                name: "Guardar",
+                name: "Store",
             },
             Guide {
                 file: "search",
-                name: "Procurar",
+                name: "Search",
             },
             Guide {
                 file: "indexer",
-                name: "Significado",
+                name: "Meaning",
             },
             Guide {
                 file: "preview",
-                name: "Prévias",
+                name: "Previews",
             },
         ],
     },
@@ -73,11 +73,11 @@ pub const GROUPS: [Group; 3] = [
             TESTING,
             Guide {
                 file: "update",
-                name: "Atualização",
+                name: "Updates",
             },
             Guide {
                 file: "report",
-                name: "Relato de quedas",
+                name: "Crash reports",
             },
             Guide {
                 file: "macos",
@@ -100,12 +100,12 @@ impl Guide {
 
 const TESTING: Guide = Guide {
     file: "testing",
-    name: "Testar a tela",
+    name: "Testing",
 };
 
 const TERMINAL: Guide = Guide {
     file: "cli",
-    name: "Linha de comando",
+    name: "Command line",
 };
 
 const EXAMPLES: [(&Guide, &str); 6] = [
@@ -124,7 +124,7 @@ pub fn require_examples() -> TaskResult<()> {
             .contains(&fs::read_to_string(root().join(file))?)
         {
             return Err(format!(
-                "{FOLDER}/{}.md: o código do guia não é o de {file}",
+                "{FOLDER}/{}.md: the code in the guide is not the code of {file}",
                 guide.file
             )
             .into());
@@ -144,7 +144,9 @@ pub fn require_all() -> TaskResult<()> {
         let path = entry?.path();
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         if path.extension().is_some_and(|end| end == "md") && !listed.contains(&&*name) {
-            return Err(format!("{FOLDER}/{name}.md: falta na lista de guias do xtask").into());
+            return Err(
+                format!("{FOLDER}/{name}.md: missing from the xtask list of guides").into(),
+            );
         }
     }
     Ok(())
@@ -238,12 +240,12 @@ mod tests {
     use super::*;
 
     const GUIDE: &str =
-        "Guarda.\n\n# Abrir\n\n```no_run\n# use a::B;\nabrir();\n```\n\n```bash\n# cargo\n```\n";
+        "Adds.\n\n# Open\n\n```no_run\n# use a::B;\nopen();\n```\n\n```bash\n# cargo\n```\n";
 
     #[test]
     fn only_the_heading_is_demoted_and_the_hidden_line_stays() {
         let text = demote_headings(GUIDE, 2);
-        assert!(text.contains("\n### Abrir\n"));
+        assert!(text.contains("\n### Open\n"));
         assert!(text.contains("\n# use a::B;\n"));
     }
 
@@ -267,6 +269,6 @@ mod tests {
 
     #[test]
     fn summary_is_the_first_paragraph() {
-        assert_eq!(first_paragraph(GUIDE), "Guarda.");
+        assert_eq!(first_paragraph(GUIDE), "Adds.");
     }
 }

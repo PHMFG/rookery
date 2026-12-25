@@ -13,7 +13,7 @@ use crate::icon_button::IconButton;
 use crate::popup_menu::{MenuAnchor, MenuCommand, MenuEntry, PopupMenu};
 
 const VISIBLE_LEVELS: usize = 3;
-const MENU_NAME: &str = "Níveis do meio";
+const MENU_NAME: &str = "Middle levels";
 
 type OnGo = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -63,7 +63,7 @@ fn previous(index: usize, level: Level, window: &mut Window, cx: &mut App) -> An
     let theme = cx.theme();
     let go = level.go;
     ControlParts::new(
-        ("nivel", index),
+        ("level", index),
         Role::Link,
         level.name.clone(),
         radius::CONTROL,
@@ -101,7 +101,7 @@ fn middle_menu(
         MenuEntry::from(MenuCommand::new(level.name).on_choose(move |window, cx| go(window, cx)))
     });
     menu.update(cx, |menu, _| menu.replace_entries(entries));
-    let trigger = IconButton::new("niveis-do-meio", Icon::Options, MENU_NAME)
+    let trigger = IconButton::new("middle-levels", Icon::Options, MENU_NAME)
         .on_click(PopupMenu::toggler(&menu));
     MenuAnchor::new(trigger, &menu).into_any_element()
 }
@@ -122,7 +122,7 @@ impl RenderOnce for Breadcrumbs {
         div()
             .id(self.id)
             .role(Role::Navigation)
-            .aria_label("Caminho")
+            .aria_label("Path")
             .flex()
             .items_center()
             .min_w_0()
@@ -132,7 +132,7 @@ impl RenderOnce for Breadcrumbs {
             }))
             .child(
                 with_style(div(), text::LABEL_MEDIUM)
-                    .id("atual")
+                    .id("current")
                     .role(Role::Label)
                     .aria_label(self.current.clone())
                     .min_w_0()

@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn damaged_data_does_not_crash_the_app() {
-        assert!(open(b"isto nao e uma imagem").is_none());
+        assert!(open(b"this is not an image").is_none());
     }
 
     #[test]

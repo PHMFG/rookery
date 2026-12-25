@@ -25,7 +25,7 @@ const TABLES: [(&str, &str); 8] = [
     ("consulta_salva", "hex(id)"),
     ("anotacao", "hex(id)"),
 ];
-const NAMES: [&str; 6] = ["céu", "Ceu", "mar", "praia azul", "rua", "gato"];
+const NAMES: [&str; 6] = ["céu", "Ceu", "sea", "blue beach", "street", "cat"];
 
 type RowKey = (&'static str, String, String);
 type Snapshot = BTreeMap<RowKey, Value>;
@@ -46,7 +46,7 @@ impl RandomSource {
 
     fn point(&mut self) -> Spot {
         let mut side = || self.below(1001) as f32 / 1000.0;
-        Spot::new(side(), side()).expect("o ponto cai na imagem")
+        Spot::new(side(), side()).expect("the spot falls on the image")
     }
 
     fn pick_some<T: Copy>(&mut self, list: &[T]) -> Vec<T> {
@@ -67,20 +67,21 @@ fn take_snapshot(connection: &Connection) -> Snapshot {
     for (table, key) in TABLES {
         let mut query = connection
             .prepare(&format!("SELECT {key} || '', * FROM {table}"))
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
         let columns: Vec<String> = query.column_names().map(str::to_owned).collect();
-        let mut thread_count = query.query([]).expect("o teste prepara o que precisa");
-        while let Some(thread_index) = thread_count.next().expect("o teste prepara o que precisa") {
+        let mut thread_count = query.query([]).expect("the test sets up what it needs");
+        while let Some(thread_index) = thread_count.next().expect("the test sets up what it needs")
+        {
             for (position, column) in columns.iter().enumerate().skip(1) {
                 snapshot.insert(
                     (
                         table,
-                        thread_index.get(0).expect("o teste prepara o que precisa"),
+                        thread_index.get(0).expect("the test sets up what it needs"),
                         column.clone(),
                     ),
                     thread_index
                         .get(position)
-                        .expect("o teste prepara o que precisa"),
+                        .expect("the test sets up what it needs"),
                 );
             }
         }
@@ -91,11 +92,11 @@ fn take_snapshot(connection: &Connection) -> Snapshot {
 fn search_texts(connection: &Connection) -> Vec<(i64, String)> {
     connection
         .prepare("SELECT item, conteudo FROM texto ORDER BY item")
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .query_map([], |thread_index| {
             Ok((thread_index.get(0)?, thread_index.get(1)?))
         })
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .map(Result::unwrap)
         .collect()
 }
@@ -107,73 +108,81 @@ fn edit(
 ) -> Result<&'static str, (&'static str, Error)> {
     let items = random.pick_some(&world.items);
     let item = items[0];
-    let name = random.one(&NAMES).expect("o teste prepara o que precisa");
-    let other_name = random.one(&NAMES).expect("o teste prepara o que precisa");
+    let name = random.one(&NAMES).expect("the test sets up what it needs");
+    let other_name = random.one(&NAMES).expect("the test sets up what it needs");
     let folder = random.one(&world.folders);
     let parent = random.one(&world.folders).filter(|_| random.below(4) > 0);
     let (kind, reply) = match (random.below(26), folder) {
-        (0, _) => ("renomear", library.rename(item, name)),
-        (1, _) => ("anotar", library.set_note(item, other_name)),
+        (0, _) => ("rename", library.rename(item, name)),
+        (1, _) => ("set note", library.set_note(item, other_name)),
         (2, _) => {
-            let stars = Rating::new(random.below(6) as u8).expect("o teste prepara o que precisa");
-            ("avaliar", library.set_rating(&items, stars))
+            let stars = Rating::new(random.below(6) as u8).expect("the test sets up what it needs");
+            ("rate", library.set_rating(&items, stars))
         }
-        (3 | 4, _) => ("etiquetar", library.add_tags(&items, &[name, other_name])),
-        (5 | 6, _) => ("tirar etiqueta", library.remove_tag(&items, name)),
-        (7, _) => ("renomear etiqueta", library.rename_tag(name, other_name)),
-        (8, _) => ("mandar para a lixeira", library.move_to_trash(&items[..1])),
-        (9 | 10, _) => ("trazer da lixeira", library.restore_from_trash(&items[..1])),
+        (3 | 4, _) => ("tag", library.add_tags(&items, &[name, other_name])),
+        (5 | 6, _) => ("remove tag", library.remove_tag(&items, name)),
+        (7, _) => ("rename tag", library.rename_tag(name, other_name)),
+        (8, _) => ("move to Trash", library.move_to_trash(&items[..1])),
+        (9 | 10, _) => ("put back", library.restore_from_trash(&items[..1])),
         (11, _) => {
             let new = random.below(world.contents.len());
             (
-                "trocar conteúdo",
+                "replace content",
                 library.replace_content(item, &world.contents[new]),
             )
         }
         (12, _) => {
             let reply = library.save_query(name, &Query::default());
-            ("salvar consulta", reply.map(|id| world.queries.push(id)))
+            ("save search", reply.map(|id| world.queries.push(id)))
         }
         (13, _) if !world.queries.is_empty() => {
             let query = random
                 .one(&world.queries)
-                .expect("o teste prepara o que precisa");
-            ("apagar consulta", library.delete_query(query))
+                .expect("the test sets up what it needs");
+            ("delete search", library.delete_query(query))
         }
-        (14, Some(folder)) => ("mover pasta", library.move_folder(folder, parent)),
-        (15, Some(folder)) => ("apagar pasta", library.delete_folder(folder)),
-        (16, Some(folder)) => ("trazer pasta", library.restore_folder(folder)),
-        (17, Some(folder)) => ("pôr na pasta", library.add_to_folder(&items, folder)),
-        (18, Some(folder)) => ("tirar da pasta", library.remove_from_folder(&items, folder)),
+        (14, Some(folder)) => ("move folder", library.move_folder(folder, parent)),
+        (15, Some(folder)) => ("delete folder", library.delete_folder(folder)),
+        (16, Some(folder)) => ("put back folder", library.restore_folder(folder)),
+        (17, Some(folder)) => ("add to folder", library.add_to_folder(&items, folder)),
+        (18, Some(folder)) => (
+            "remove from folder",
+            library.remove_from_folder(&items, folder),
+        ),
         (19, _) => {
             let names: Vec<_> = items.iter().copied().zip([name, other_name]).collect();
-            ("renomear vários", library.rename_many(&names))
+            ("rename many", library.rename_many(&names))
         }
         (20, _) => {
-            let removed = random.one(&world.items).expect("há itens");
-            ("juntar", library.merge_duplicates(item, &[removed]))
+            let removed = random.one(&world.items).expect("there are items");
+            ("merge", library.merge_duplicates(item, &[removed]))
         }
         (21 | 22, _) => {
             let reply = library.create_annotation(item, random.point(), name);
-            ("criar anotação", reply.map(|id| world.annotations.push(id)))
+            (
+                "create annotation",
+                reply.map(|id| world.annotations.push(id)),
+            )
         }
         (23..=25, _) if !world.annotations.is_empty() => {
-            let annotation = random.one(&world.annotations).expect("há anotações");
+            let annotation = random
+                .one(&world.annotations)
+                .expect("there are annotations");
             match random.below(3) {
                 0 => (
-                    "mudar anotação",
+                    "edit annotation",
                     library.edit_annotation(annotation, other_name),
                 ),
                 1 => (
-                    "mover anotação",
+                    "move annotation",
                     library.move_annotation(annotation, random.point()),
                 ),
-                _ => ("apagar anotação", library.delete_annotation(annotation)),
+                _ => ("delete annotation", library.delete_annotation(annotation)),
             }
         }
         _ => {
             let reply = library.create_folder(name, parent);
-            ("criar pasta", reply.map(|id| world.folders.push(id)))
+            ("create folder", reply.map(|id| world.folders.push(id)))
         }
     };
     reply.map(|()| kind).map_err(|error| (kind, error))
@@ -190,8 +199,8 @@ fn world(root: &Path, library: &mut Library) -> World {
         annotations: Vec::new(),
         contents: (0..4)
             .map(|number| {
-                let source = text(outside.path(), "novo.txt", &format!("versão {number}"));
-                Library::prepare(root, &source).expect("o teste prepara o que precisa")
+                let source = text(outside.path(), "new.txt", &format!("version {number}"));
+                Library::prepare(root, &source).expect("the test sets up what it needs")
             })
             .collect(),
     }
@@ -199,7 +208,7 @@ fn world(root: &Path, library: &mut Library) -> World {
 
 fn problems(root: &Path) -> Vec<Problem> {
     check(root, CheckDepth::Full, &|_, _| {})
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .problems
         .into_iter()
         .filter(|problem| !matches!(problem, Problem::UnregisteredFile { .. }))
@@ -254,7 +263,7 @@ fn a_single_app_undoes_everything_redoes_everything_and_undoes_again() {
     on_many_threads(60, |seed| {
         let inside = folder();
         let mut random = RandomSource(seed);
-        let mut library = open_as(inside.path(), Author::screen("primeiro"));
+        let mut library = open_as(inside.path(), Author::screen("first"));
         let mut world = world(inside.path(), &mut library);
         let database = Connection::open(inside.path().join("rookery.db")).unwrap();
         let start = (take_snapshot(&database), search_texts(&database));
@@ -271,7 +280,7 @@ fn a_single_app_undoes_everything_redoes_everything_and_undoes_again() {
                     assert!(!matches!(error, Error::Database(_)), "{kind}: {error:?}");
                     assert!(
                         take_snapshot(&database) == before,
-                        "{kind} falhou e mudou algo"
+                        "{kind} failed and changed something"
                     );
                 }
             }
@@ -283,7 +292,7 @@ fn a_single_app_undoes_everything_redoes_everything_and_undoes_again() {
                     check_state(
                         &database,
                         &stages[position],
-                        "desfazer",
+                        "undo",
                         operations[position],
                         done,
                     );
@@ -294,7 +303,7 @@ fn a_single_app_undoes_everything_redoes_everything_and_undoes_again() {
                     check_state(
                         &database,
                         &stages[position],
-                        "refazer",
+                        "redo",
                         operations[position - 1],
                         done,
                     );
@@ -304,23 +313,19 @@ fn a_single_app_undoes_everything_redoes_everything_and_undoes_again() {
         for _ in 0..2 {
             for position in (0..operations.len()).rev() {
                 let reply = library.undo();
-                assert!(
-                    reply.is_ok(),
-                    "desfazer {}: {reply:?}",
-                    operations[position]
-                );
+                assert!(reply.is_ok(), "undo {}: {reply:?}", operations[position]);
                 assert!(
                     (take_snapshot(&database), search_texts(&database)) == stages[position],
-                    "desfazer {}",
+                    "undo {}",
                     operations[position]
                 );
             }
             for position in 0..operations.len() {
                 let reply = library.redo();
-                assert!(reply.is_ok(), "refazer {}: {reply:?}", operations[position]);
+                assert!(reply.is_ok(), "redo {}: {reply:?}", operations[position]);
                 assert!(
                     (take_snapshot(&database), search_texts(&database)) == stages[position + 1],
-                    "refazer {}",
+                    "redo {}",
                     operations[position]
                 );
             }
@@ -339,8 +344,8 @@ fn undo_between_two_apps_does_not_change_a_value_only_the_other_wrote() {
         let inside = folder();
         let mut random = RandomSource(seed);
         let mut apps = [
-            open_as(inside.path(), Author::screen("primeiro")),
-            open_as(inside.path(), Author::screen("segundo")),
+            open_as(inside.path(), Author::screen("first")),
+            open_as(inside.path(), Author::screen("second")),
         ];
         let mut world = world(inside.path(), &mut apps[0]);
         let database = Connection::open(inside.path().join("rookery.db")).unwrap();
@@ -355,8 +360,8 @@ fn undo_between_two_apps_does_not_change_a_value_only_the_other_wrote() {
         for _ in 0..80 {
             let turn = random.below(2);
             let recovery = match random.below(5) {
-                0 => Some(("desfazer", apps[turn].undo())),
-                1 => Some(("refazer", apps[turn].redo())),
+                0 => Some(("undo", apps[turn].undo())),
+                1 => Some(("redo", apps[turn].redo())),
                 _ => {
                     let _ = edit(&mut apps[turn], &mut random, &mut world);
                     None
@@ -381,14 +386,15 @@ fn undo_between_two_apps_does_not_change_a_value_only_the_other_wrote() {
                 Some((direction, Ok(kind))) => {
                     done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     for column in by_other {
-                        let missing = format!("{direction} {kind:?} mudou {column} do outro");
+                        let missing =
+                            format!("{direction} {kind:?} changed the other app's {column}");
                         *gaps.lock().unwrap().entry(missing).or_default() += 1;
                     }
                 }
                 Some((direction, Err(error))) => {
                     assert!(
                         changed.is_empty(),
-                        "{direction} falhou com {error:?} e mudou algo"
+                        "{direction} failed with {error:?} and changed something"
                     );
                 }
                 None => {}
@@ -405,23 +411,23 @@ fn undo_between_two_apps_does_not_change_a_value_only_the_other_wrote() {
         drop((apps, database));
         let problems = problems(inside.path());
         if !problems.is_empty() {
-            let missing = format!("exame no fim: {problems:?}");
+            let missing = format!("check at the end: {problems:?}");
             *gaps.lock().unwrap().entry(missing).or_default() += 1;
         }
     });
     let gaps = gaps.into_inner().unwrap();
-    assert!(gaps.is_empty(), "em {done:?} voltas: {gaps:#?}");
+    assert!(gaps.is_empty(), "in {done:?} rounds: {gaps:#?}");
 }
 
 fn lost_folders(database: &Connection) -> Vec<String> {
     let pragmas = [
         (
-            "pasta viva dentro de pasta na lixeira",
+            "live folder inside a folder in the Trash",
             "SELECT count(*) FROM pasta JOIN pasta AS mae ON mae.id = pasta.mae
              WHERE pasta.lixeira_em IS NULL AND mae.lixeira_em IS NOT NULL",
         ),
         (
-            "pastas em ciclo",
+            "folders in a cycle",
             "WITH RECURSIVE alcance (id) AS (
                  SELECT id FROM pasta WHERE mae IS NULL
                  UNION SELECT pasta.id FROM pasta JOIN alcance ON pasta.mae = alcance.id
@@ -434,7 +440,7 @@ fn lost_folders(database: &Connection) -> Vec<String> {
         .filter(|(_, sql)| {
             database
                 .query_row(sql, [], |thread_index| thread_index.get::<_, u32>(0))
-                .expect("o teste prepara o que precisa")
+                .expect("the test sets up what it needs")
                 > 0
         })
         .map(|(missing, _)| missing.to_owned())
@@ -447,8 +453,8 @@ fn without_undo_no_folder_is_lost() {
         let inside = folder();
         let mut random = RandomSource(seed);
         let mut apps = [
-            open_as(inside.path(), Author::screen("primeiro")),
-            open_as(inside.path(), Author::screen("segundo")),
+            open_as(inside.path(), Author::screen("first")),
+            open_as(inside.path(), Author::screen("second")),
         ];
         let mut world = world(inside.path(), &mut apps[0]);
         let database = Connection::open(inside.path().join("rookery.db")).unwrap();
@@ -467,9 +473,9 @@ fn random_dry_runs_do_not_change_the_database_and_reply_like_real_writes() {
     on_many_threads(60, |seed| {
         let inside = folder();
         let mut random = RandomSource(seed);
-        let mut library = open_as(inside.path(), Author::screen("primeiro"));
+        let mut library = open_as(inside.path(), Author::screen("first"));
         let mut dry_run =
-            open_as(inside.path(), Author::screen("primeiro")).with_effect(Effect::DryRun);
+            open_as(inside.path(), Author::screen("first")).with_effect(Effect::DryRun);
         let mut world = world(inside.path(), &mut library);
         let stuck_files: Vec<ItemId> = library
             .add_prepared(&world.contents)

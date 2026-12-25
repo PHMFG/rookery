@@ -9,7 +9,7 @@ use super::arrangement::{NAME_INDENT, ViewMode};
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::size;
 
-const NAME_HEADER: &str = "Nome";
+const NAME_HEADER: &str = "Name";
 pub(super) const GAP: f32 = space::S16;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,9 +169,9 @@ mod tests {
     #[test]
     fn without_enough_width_the_last_columns_go_first() {
         let columns = [
-            ListColumn::new("Formato", 60.0),
-            ListColumn::new("Medidas", 100.0),
-            ListColumn::new("Tamanho", 80.0).number(),
+            ListColumn::new("Format", 60.0),
+            ListColumn::new("Dimensions", 100.0),
+            ListColumn::new("Size", 80.0).number(),
         ];
         let fixed = NAME_INDENT + space::S8 + size::LIST_NAME_WIDTH;
         let all = fixed + 3.0 * GAP + 240.0;

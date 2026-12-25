@@ -217,7 +217,7 @@ mod tests {
                 (state >> 40) as f32 / (1_u32 << 23) as f32 - 1.0
             })
             .collect();
-        Vector::new(&numbers).expect("números sorteados formam um vetor")
+        Vector::new(&numbers).expect("random numbers make a vector")
     }
 
     fn item(number: u32) -> ItemKey {
@@ -237,8 +237,8 @@ mod tests {
                 .map(|number| (appearance(number), ([0; 32], random_vector(number + 1))))
                 .collect(),
         );
-        let queue = Queue::open(folder).expect("a fila de teste abre");
-        Collection::with_store(Box::new(store), queue).expect("a memória pode ser lida")
+        let queue = Queue::open(folder).expect("the test queue opens");
+        Collection::with_store(Box::new(store), queue).expect("the memory can be read")
     }
 
     fn text(number: u32) -> NewItem {
@@ -246,7 +246,7 @@ mod tests {
             item: item(number),
             content: Content::Text {
                 title: None,
-                text: "gato".into(),
+                text: "cat".into(),
             },
         }
     }
@@ -322,7 +322,7 @@ mod tests {
         let mut collection = collection(folder.path(), 2);
         collection.enqueue(&[text(7), text(8)]).unwrap();
         let bad = collection.next_in_queue().unwrap().unwrap();
-        collection.reject(&bad, "danificado").unwrap();
+        collection.reject(&bad, "damaged").unwrap();
         let items = [0, 1, 7, 8, 9].map(item).to_vec();
         assert_eq!(collection.missing(items).unwrap(), [item(9)]);
     }
@@ -362,7 +362,7 @@ mod tests {
         let changed = NewItem {
             content: Content::Text {
                 title: None,
-                text: "gato preto".into(),
+                text: "black cat".into(),
             },
             ..text(1)
         };

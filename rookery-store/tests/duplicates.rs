@@ -47,29 +47,29 @@ impl Camera {
         let mut data = Vec::new();
         self.frame_shot()
             .write_with_encoder(JpegEncoder::new_with_quality(&mut data, 70))
-            .expect("a foto de teste é escrita");
-        fs::write(path, data).expect("a pasta temporária aceita escrita");
+            .expect("the test photo is written");
+        fs::write(path, data).expect("the temporary folder accepts writing");
         path.to_path_buf()
     }
 
     fn photograph_in_display_p3(&self, path: &Path) -> PathBuf {
-        let profile = fs::read(MACOS_DISPLAY_P3).expect("o macOS traz o perfil");
+        let profile = fs::read(MACOS_DISPLAY_P3).expect("macOS ships the profile");
         let mut data = Vec::new();
         let mut encoder = JpegEncoder::new_with_quality(&mut data, 90);
         encoder
             .set_icc_profile(profile)
-            .expect("o JPEG aceita perfil");
+            .expect("JPEG accepts a profile");
         self.frame_shot()
             .write_with_encoder(encoder)
-            .expect("a foto de teste é escrita");
-        fs::write(path, data).expect("a pasta temporária aceita escrita");
+            .expect("the test photo is written");
+        fs::write(path, data).expect("the temporary folder accepts writing");
         path.to_path_buf()
     }
 
     fn add(&self, library: &mut Library, name: &str) -> ItemId {
         let outside = folder();
         let photo = self.photograph(&outside.path().join(name));
-        library.add(&photo).expect("a foto entra").item()
+        library.add(&photo).expect("the photo is added").item()
     }
 }
 
@@ -81,20 +81,20 @@ fn as_heic(photo: &Path) -> PathBuf {
         .arg("--out")
         .arg(&destination)
         .output()
-        .expect("o macOS traz o sips");
+        .expect("macOS ships sips");
     assert!(output.status.success(), "{output:?}");
     destination
 }
 
 fn groups(reader: &Reader) -> Vec<(Similarity, Vec<ItemId>)> {
-    let groups = reader.duplicates().expect("a biblioteca abre");
+    let groups = reader.duplicates().expect("the library opens");
     groups
         .into_iter()
         .map(|group| {
             let items = group.items.iter().map(|entry| {
                 reader
                     .item_id(entry.sequence)
-                    .expect("o item do grupo existe")
+                    .expect("the group item exists")
             });
             (group.similarity, items.collect())
         })
@@ -105,7 +105,7 @@ fn details(library: &Library, item: ItemId) -> ItemDetails {
     library
         .reader()
         .and_then(|reader| reader.details(item))
-        .expect("o item existe")
+        .expect("the item exists")
 }
 
 #[test]
@@ -117,8 +117,8 @@ fn the_same_photo_in_two_sizes_lands_in_the_same_group() {
         height: 240,
         ..LARGE
     };
-    let small = small.add(&mut library, "pequena.jpg");
-    let large = LARGE.add(&mut library, "grande.jpg");
+    let small = small.add(&mut library, "small.jpg");
+    let large = LARGE.add(&mut library, "large.jpg");
     let reader = library.reader().unwrap();
     assert_eq!(groups(&reader), [(Similarity::Similar, vec![large, small])]);
 }
@@ -137,8 +137,9 @@ fn an_iphone_photo_in_heic_and_in_jpeg_lands_in_the_same_group() {
         height: 300,
         ..colorful
     }
-    .photograph_in_display_p3(&outside.path().join("enviada.jpg"));
-    let items = [heic, smaller].map(|photo| library.add(&photo).expect("a foto entra").item());
+    .photograph_in_display_p3(&outside.path().join("sent.jpg"));
+    let items =
+        [heic, smaller].map(|photo| library.add(&photo).expect("the photo is added").item());
     assert_eq!(
         groups(&library.reader().unwrap()),
         [(Similarity::Similar, items.to_vec())]
@@ -177,14 +178,14 @@ fn another_photo_of_the_same_scene_is_not_the_same_photo() {
 fn the_same_file_twice_is_two_items_and_one_original() {
     let (inside, outside) = (folder(), folder());
     let mut library = open(inside.path());
-    let note = text(outside.path(), "nota.txt", "igual");
+    let note = text(outside.path(), "note.txt", "same");
     let Added::New(first) = library.add(&note).unwrap() else {
-        unreachable!("a biblioteca estava vazia")
+        unreachable!("the library was empty")
     };
     let Added::Duplicate(second) = library.add(&note).unwrap() else {
-        unreachable!("o arquivo já estava na biblioteca")
+        unreachable!("the file was already in the library")
     };
-    add_text(&mut library, "outra.txt", "diferente");
+    add_text(&mut library, "other.txt", "different");
     let reader = library.reader().unwrap();
     assert_eq!(
         groups(&reader),
@@ -208,9 +209,9 @@ fn at_the_same_size_the_oldest_item_comes_first() {
             height: 300,
             ..LARGE
         }
-        .add(&mut library, "pequena.jpg");
+        .add(&mut library, "small.jpg");
         let mut items = cameras
-            .map(|camera| camera.add(&mut library, "grande.jpg"))
+            .map(|camera| camera.add(&mut library, "large.jpg"))
             .to_vec();
         items.push(small);
         assert_eq!(
@@ -225,15 +226,15 @@ fn what_is_in_the_trash_does_not_count_as_duplicate() {
     let inside = folder();
     let mut library = open(inside.path());
     let backups = [
-        add_text(&mut library, "a.txt", "igual"),
-        add_text(&mut library, "b.txt", "igual"),
-        LARGE.add(&mut library, "grande.jpg"),
+        add_text(&mut library, "a.txt", "same"),
+        add_text(&mut library, "b.txt", "same"),
+        LARGE.add(&mut library, "large.jpg"),
         Camera {
             width: 400,
             height: 300,
             ..LARGE
         }
-        .add(&mut library, "media.jpg"),
+        .add(&mut library, "medium.jpg"),
     ];
     let reader = library.reader().unwrap();
     assert_eq!(groups(&reader).len(), 2);
@@ -245,19 +246,19 @@ fn what_is_in_the_trash_does_not_count_as_duplicate() {
 fn merging_combines_the_organization_and_one_undo_reverts_it() {
     let inside = folder();
     let mut library = open(inside.path());
-    let kept = add_text(&mut library, "a.txt", "igual");
-    let removed = add_text(&mut library, "b.txt", "igual");
-    let beach = library.create_folder("Praia", None).unwrap();
-    let trip = library.create_folder("Viagem", None).unwrap();
+    let kept = add_text(&mut library, "a.txt", "same");
+    let removed = add_text(&mut library, "b.txt", "same");
+    let beach = library.create_folder("Beach", None).unwrap();
+    let trip = library.create_folder("Trip", None).unwrap();
     library.add_to_folder(&[kept, removed], beach).unwrap();
     library.add_to_folder(&[removed], trip).unwrap();
-    library.add_tags(&[kept], &["mar"]).unwrap();
-    library.add_tags(&[removed], &["mar", "sol"]).unwrap();
-    library.set_note(kept, "de manhã").unwrap();
-    library.set_note(removed, "com a família").unwrap();
+    library.add_tags(&[kept], &["sea"]).unwrap();
+    library.add_tags(&[removed], &["sea", "sun"]).unwrap();
+    library.set_note(kept, "in the morning").unwrap();
+    library.set_note(removed, "with the family").unwrap();
     library.set_rating(&[removed], Rating::MAX).unwrap();
     library
-        .set_source_url(removed, "https://exemplo.com")
+        .set_source_url(removed, "https://example.com")
         .unwrap();
     let before = (details(&library, kept), details(&library, removed));
 
@@ -265,10 +266,10 @@ fn merging_combines_the_organization_and_one_undo_reverts_it() {
     let merged = details(&library, kept);
     assert_eq!(merged.name, "a.txt");
     assert_eq!(merged.folders, [beach, trip]);
-    assert_eq!(merged.tags, ["mar", "sol"]);
-    assert_eq!(merged.note, "de manhã\n\ncom a família");
+    assert_eq!(merged.tags, ["sea", "sun"]);
+    assert_eq!(merged.note, "in the morning\n\nwith the family");
     assert_eq!(merged.rating, Rating::MAX);
-    assert_eq!(merged.source_url, "https://exemplo.com");
+    assert_eq!(merged.source_url, "https://example.com");
     assert!(merged.trashed_at.is_none());
     assert!(details(&library, removed).trashed_at.is_some());
     assert_eq!(groups(&library.reader().unwrap()), []);
@@ -287,39 +288,39 @@ fn merging_again_does_not_repeat_the_note() {
     let inside = folder();
     let mut library = open(inside.path());
     let items: Vec<_> = ["a.txt", "b.txt", "c.txt"]
-        .map(|name| add_text(&mut library, name, "igual"))
+        .map(|name| add_text(&mut library, name, "same"))
         .into();
     for item in &items[1..] {
-        library.set_note(*item, "mesma nota").unwrap();
+        library.set_note(*item, "same note").unwrap();
     }
     library.merge_duplicates(items[0], &items).unwrap();
-    assert_eq!(details(&library, items[0]).note, "mesma nota");
+    assert_eq!(details(&library, items[0]).note, "same note");
 }
 
 #[test]
 fn a_note_that_is_only_a_piece_of_the_other_is_not_lost() {
     for (kept, removed, merged) in [
         (
-            "Não usar na capa",
-            "usar na capa",
-            "Não usar na capa\n\nusar na capa",
+            "Do not use on the cover",
+            "use on the cover",
+            "Do not use on the cover\n\nuse on the cover",
         ),
         (
-            "usar na capa",
-            "Não usar na capa",
-            "usar na capa\n\nNão usar na capa",
+            "use on the cover",
+            "Do not use on the cover",
+            "use on the cover\n\nDo not use on the cover",
         ),
-        ("mar\n\nsol", "sol", "mar\n\nsol"),
-        ("sol", "mar\n\nsol", "mar\n\nsol"),
-        ("mar\n\nsol\n\nlua", "mar\n\nsol", "mar\n\nsol\n\nlua"),
-        ("", "mar", "mar"),
-        ("mar", "", "mar"),
+        ("sea\n\nsun", "sun", "sea\n\nsun"),
+        ("sun", "sea\n\nsun", "sea\n\nsun"),
+        ("sea\n\nsun\n\nmoon", "sea\n\nsun", "sea\n\nsun\n\nmoon"),
+        ("", "sea", "sea"),
+        ("sea", "", "sea"),
         ("", "", ""),
     ] {
         let inside = folder();
         let mut library = open(inside.path());
         let items = [("a.txt", kept), ("b.txt", removed)].map(|(name, note)| {
-            let item = add_text(&mut library, name, "igual");
+            let item = add_text(&mut library, name, "same");
             library.set_note(item, note).unwrap();
             item
         });
@@ -335,9 +336,9 @@ fn a_note_that_is_only_a_piece_of_the_other_is_not_lost() {
 }
 
 fn two_apps_and_two_identical_items(inside: &Path) -> (Library, Library, [ItemId; 2]) {
-    let mut one = open_as(inside, Author::screen("um"));
-    let two = open_as(inside, Author::screen("dois"));
-    let items = ["a.txt", "b.txt"].map(|name| add_text(&mut one, name, "igual"));
+    let mut one = open_as(inside, Author::screen("one"));
+    let two = open_as(inside, Author::screen("two"));
+    let items = ["a.txt", "b.txt"].map(|name| add_text(&mut one, name, "same"));
     (one, two, items)
 }
 
@@ -345,12 +346,12 @@ fn two_apps_and_two_identical_items(inside: &Path) -> (Library, Library, [ItemId
 fn redo_does_not_merge_over_what_another_app_wrote() {
     type Edit = fn(&mut Library, ItemId) -> Result<(), Error>;
     let edits: [Edit; 5] = [
-        |library, item| library.add_tags(&[item], &["mar"]),
-        |library, item| library.set_note(item, "do outro app"),
+        |library, item| library.add_tags(&[item], &["sea"]),
+        |library, item| library.set_note(item, "from the other app"),
         |library, item| library.set_rating(&[item], Rating::MAX),
-        |library, item| library.set_source_url(item, "https://exemplo.com"),
+        |library, item| library.set_source_url(item, "https://example.com"),
         |library, item| {
-            let beach = library.create_folder("Praia", None)?;
+            let beach = library.create_folder("Beach", None)?;
             library.add_to_folder(&[item], beach)
         },
     ];
@@ -373,13 +374,13 @@ fn redo_does_not_merge_over_what_another_app_wrote() {
 fn redo_does_not_merge_over_what_another_app_brought_back() {
     let inside = folder();
     let (mut one, mut two, items) = two_apps_and_two_identical_items(inside.path());
-    two.add_tags(&items[1..], &["mar"]).unwrap();
+    two.add_tags(&items[1..], &["sea"]).unwrap();
     two.undo().unwrap();
     one.merge_duplicates(items[0], &items).unwrap();
     one.undo().unwrap();
     two.redo().unwrap();
     assert!(matches!(one.redo(), Err(Error::ChangedSince)));
-    assert_eq!(details(&one, items[1]).tags, ["mar"]);
+    assert_eq!(details(&one, items[1]).tags, ["sea"]);
     assert!(details(&one, items[1]).trashed_at.is_none());
 }
 
@@ -387,18 +388,18 @@ fn redo_does_not_merge_over_what_another_app_brought_back() {
 fn redo_merges_when_the_other_app_touched_something_else() {
     let inside = folder();
     let (mut one, mut two, items) = two_apps_and_two_identical_items(inside.path());
-    let foreign = add_text(&mut one, "c.txt", "outro");
-    one.add_tags(&items[1..], &["sol"]).unwrap();
+    let foreign = add_text(&mut one, "c.txt", "other");
+    one.add_tags(&items[1..], &["sun"]).unwrap();
     one.merge_duplicates(items[0], &items).unwrap();
     one.undo().unwrap();
     one.undo().unwrap();
-    two.add_tags(&[foreign], &["mar"]).unwrap();
-    two.create_folder("Praia", None).unwrap();
-    two.set_note(items[0], "engano").unwrap();
+    two.add_tags(&[foreign], &["sea"]).unwrap();
+    two.create_folder("Beach", None).unwrap();
+    two.set_note(items[0], "mistake").unwrap();
     two.undo().unwrap();
     assert_eq!(one.redo().unwrap(), OperationKind::AddTags);
     assert_eq!(one.redo().unwrap(), OperationKind::Merge);
-    assert_eq!(details(&one, items[0]).tags, ["sol"]);
+    assert_eq!(details(&one, items[0]).tags, ["sun"]);
     assert!(details(&one, items[1]).trashed_at.is_some());
 }
 
@@ -407,9 +408,9 @@ fn nothing_is_merged_if_one_of_the_items_is_already_in_the_trash() {
     let inside = folder();
     let mut library = open(inside.path());
     let items: Vec<_> = ["a.txt", "b.txt", "c.txt"]
-        .map(|name| add_text(&mut library, name, "igual"))
+        .map(|name| add_text(&mut library, name, "same"))
         .into();
-    library.add_tags(&items[1..2], &["mar"]).unwrap();
+    library.add_tags(&items[1..2], &["sea"]).unwrap();
     library.move_to_trash(&items[2..]).unwrap();
     for (kept, leave) in [(items[0], &items[1..]), (items[2], &items[..1])] {
         assert!(matches!(
@@ -425,15 +426,15 @@ fn nothing_is_merged_if_one_of_the_items_is_already_in_the_trash() {
 fn without_signatures_only_identical_ones_show_up_until_prepared() {
     let inside = folder();
     let mut library = open(inside.path());
-    LARGE.add(&mut library, "grande.jpg");
+    LARGE.add(&mut library, "large.jpg");
     let small = Camera {
         width: 400,
         height: 300,
         ..LARGE
     };
-    small.add(&mut library, "pequena.jpg");
-    add_text(&mut library, "a.txt", "igual");
-    add_text(&mut library, "b.txt", "igual");
+    small.add(&mut library, "small.jpg");
+    add_text(&mut library, "a.txt", "same");
+    add_text(&mut library, "b.txt", "same");
     drop(library);
     Connection::open(inside.path().join("miniaturas.db"))
         .unwrap()
@@ -454,7 +455,7 @@ fn without_signatures_only_identical_ones_show_up_until_prepared() {
 }
 
 fn corrupt_a_free_page(thumbnails: &Path) {
-    let database = Connection::open(thumbnails).expect("o banco das miniaturas abre");
+    let database = Connection::open(thumbnails).expect("the thumbnail database opens");
     database
         .execute_batch(
             "DROP TABLE assinatura;
@@ -463,9 +464,9 @@ fn corrupt_a_free_page(thumbnails: &Path) {
              DROP TABLE sobra;
              PRAGMA wal_checkpoint(TRUNCATE);",
         )
-        .expect("o banco das miniaturas aceita escrita");
+        .expect("the thumbnail database accepts writing");
     drop(database);
-    let mut data = fs::read(thumbnails).expect("o arquivo existe");
+    let mut data = fs::read(thumbnails).expect("the file exists");
     let number = |position: usize| {
         u32::from_be_bytes([
             data[position],
@@ -478,17 +479,17 @@ fn corrupt_a_free_page(thumbnails: &Path) {
         usize::from(u16::from_be_bytes([data[16], data[17]])),
         number(32),
     );
-    assert!(free > 0, "há uma página livre");
+    assert!(free > 0, "there is a free page");
     data[(free - 1) * size..free * size].fill(0xEE);
-    fs::write(thumbnails, data).expect("a pasta temporária aceita escrita");
+    fs::write(thumbnails, data).expect("the temporary folder accepts writing");
 }
 
 #[test]
 fn thumbnails_with_a_corrupted_free_page_do_not_block_opening_or_adding() {
     let inside = folder();
     let mut library = open(inside.path());
-    LARGE.add(&mut library, "grande.jpg");
-    let equal = ["a.txt", "b.txt"].map(|name| add_text(&mut library, name, "igual"));
+    LARGE.add(&mut library, "large.jpg");
+    let equal = ["a.txt", "b.txt"].map(|name| add_text(&mut library, name, "same"));
     drop(library);
     corrupt_a_free_page(&inside.path().join("miniaturas.db"));
 
@@ -509,13 +510,13 @@ fn thumbnails_with_a_corrupted_free_page_do_not_block_opening_or_adding() {
         height: 30,
         ..LARGE
     }
-    .add(&mut library, "nova.jpg");
+    .add(&mut library, "new.jpg");
     assert_eq!(reader.total().unwrap(), 4);
 
     drop((reader, library));
     let report = check(inside.path(), CheckDepth::Quick, NO_PROGRESS).unwrap();
     assert_eq!(report.problems, [Problem::DamagedThumbnails]);
-    let maintenance = Author::maintenance("teste");
+    let maintenance = Author::maintenance("test");
     repair(inside.path(), maintenance, Effect::Apply, NO_PROGRESS).unwrap();
     let mut library = open(inside.path());
     assert_eq!(library.prepare_duplicates(NO_PROGRESS).unwrap(), 0);
@@ -525,7 +526,7 @@ fn thumbnails_with_a_corrupted_free_page_do_not_block_opening_or_adding() {
 fn the_signature_follows_the_thumbnail() {
     let inside = folder();
     let mut library = open(inside.path());
-    let item = LARGE.add(&mut library, "grande.jpg");
+    let item = LARGE.add(&mut library, "large.jpg");
     let signatures = || -> usize {
         Connection::open(inside.path().join("miniaturas.db"))
             .unwrap()

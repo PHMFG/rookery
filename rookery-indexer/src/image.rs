@@ -81,7 +81,7 @@ mod tests {
     fn a_very_thin_image_still_has_whole_blocks() {
         for (width, height) in [(1, 1), (10_000, 1), (1, 10_000), (1, 279), (65_535, 20)] {
             let (w, h) = fitted_size(width, height);
-            assert!(w > 0 && h > 0, "{width}x{height} virou {w}x{h}");
+            assert!(w > 0 && h > 0, "{width}x{height} became {w}x{h}");
             assert_eq!((w % BLOCK_SIDE, h % BLOCK_SIDE), (0, 0));
             assert!(w * h <= MAX_BLOCKS * BLOCK_SIDE * BLOCK_SIDE);
         }
@@ -90,14 +90,14 @@ mod tests {
     #[test]
     fn a_file_that_is_not_an_image_is_unreadable() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("quebrada.png");
-        std::fs::write(&path, b"\x89PNG\r\n\x1a\n quebrada").unwrap();
+        let path = folder.path().join("broken.png");
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n broken").unwrap();
         assert!(matches!(
             DecodedImage::open(&path),
             Err(Failure::Unreadable(_))
         ));
         assert!(matches!(
-            DecodedImage::open(&folder.path().join("nenhuma.png")),
+            DecodedImage::open(&folder.path().join("none.png")),
             Err(Failure::Unreadable(_))
         ));
     }

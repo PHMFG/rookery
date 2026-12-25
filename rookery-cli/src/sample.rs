@@ -10,16 +10,16 @@ const SIDE: u32 = 640;
 const SHUFFLE_STEP: usize = 1_009;
 const BATCH_SIZE: usize = 5_000;
 const SUBJECTS: [&str; 10] = [
-    "gato", "praia", "rua", "cartaz", "casa", "pássaro", "prato", "tecido", "céu", "letra",
+    "cat", "beach", "street", "poster", "house", "bird", "plate", "fabric", "sky", "letter",
 ];
 const QUALIFIERS: [&str; 7] = [
-    "azul",
-    "antigo",
-    "de manhã",
-    "à noite",
-    "em pé",
-    "de perto",
-    "ao sol",
+    "blue",
+    "old",
+    "in the morning",
+    "at night",
+    "upright",
+    "close up",
+    "in the sun",
 ];
 
 pub fn create_sample(
@@ -68,7 +68,7 @@ fn draw_all(
     count: usize,
     progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Vec<PreparedFile>, Error> {
-    let scratch_dir = std::env::temp_dir().join(format!("rookery-amostra-{}", std::process::id()));
+    let scratch_dir = std::env::temp_dir().join(format!("rookery-sample-{}", std::process::id()));
     fs::create_dir_all(&scratch_dir).map_err(error_at(&scratch_dir))?;
     let numbers: Vec<usize> = (0..count).collect();
     let prepared = rookery_store::in_parallel(&numbers, progress, |number| {

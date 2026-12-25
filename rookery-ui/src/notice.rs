@@ -253,7 +253,7 @@ impl Notices {
         };
         let spoken = notice.clone();
         drawing(notice, cx)
-            .id("aviso")
+            .id("notice")
             .role(role)
             .aria_label(notice.phrase.clone())
             .when(announcement == Announcement::Unannounced, |card| {
@@ -262,7 +262,7 @@ impl Notices {
             .occlude()
             .on_hover(cx.listener(Self::set_hovered))
             .children(notice.offer.clone().map(|offer| {
-                Button::new("oferta", offer.label)
+                Button::new("offer", offer.label)
                     .emphasis(Emphasis::Ghost)
                     .focus(&self.offer_focus)
                     .on_click(cx.listener(move |notices, _, window, cx| {
@@ -272,11 +272,11 @@ impl Notices {
     }
 
     fn leaving_card(notice: &Notice, cx: &App) -> impl IntoElement + use<> {
-        drawing(notice, cx).id("saindo").children(
+        drawing(notice, cx).id("leaving").children(
             notice
                 .offer
                 .clone()
-                .map(|offer| Button::new("oferta", offer.label).emphasis(Emphasis::Ghost)),
+                .map(|offer| Button::new("offer", offer.label).emphasis(Emphasis::Ghost)),
         )
     }
 }
@@ -306,7 +306,7 @@ fn drawing(notice: &Notice, cx: &App) -> Div {
         .child(div().min_w_0().truncate().child(notice.phrase.clone()))
         .map(|card| match notice.tone {
             Tone::Progress(fraction) => card.child(ProgressBar::new(
-                "andamento",
+                "progress",
                 notice.phrase.clone(),
                 fraction,
             )),
@@ -336,9 +336,9 @@ mod tests {
     #[test]
     fn only_an_error_interrupts_the_screen_reader() {
         for (notice, urgency) in [
-            (Notice::new("Item apagado"), Live::Polite),
-            (Notice::progress("Guardando", 0.5), Live::Polite),
-            (Notice::error("O disco está cheio"), Live::Assertive),
+            (Notice::new("Item deleted"), Live::Polite),
+            (Notice::progress("Adding", 0.5), Live::Polite),
+            (Notice::error("The disk is full"), Live::Assertive),
         ] {
             let mut node = Node::new(Role::Status);
             notice.describe_node(&mut node);
@@ -348,9 +348,9 @@ mod tests {
 
     #[test]
     fn the_offer_comes_after_the_phrase_with_a_single_period() {
-        for phrase in ["3 itens apagados", "3 itens apagados."] {
-            let notice = Notice::new(phrase).offer("Desfazer", |_, _| {});
-            assert_eq!(notice.spelled_out(), "3 itens apagados. Desfazer");
+        for phrase in ["3 items deleted", "3 items deleted."] {
+            let notice = Notice::new(phrase).offer("Undo", |_, _| {});
+            assert_eq!(notice.spelled_out(), "3 items deleted. Undo");
         }
     }
 }

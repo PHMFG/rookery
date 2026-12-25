@@ -8,7 +8,7 @@ use crate::preview::file_url;
 
 #[expect(
     unsafe_code,
-    reason = "o leitor de PDF do macOS só tem chamadas de Objective-C"
+    reason = "the macOS PDF reader only has Objective-C calls"
 )]
 pub fn pdf_text(source: &Path, max_chars: usize) -> Option<String> {
     autoreleasepool(|_| {

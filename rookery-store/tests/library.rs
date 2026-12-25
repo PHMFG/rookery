@@ -12,7 +12,7 @@ use rookery_store::{
 #[test]
 fn the_original_stays_identical_to_what_came_in() {
     let (outside, inside) = (folder(), folder());
-    let source = image(outside.path(), "gato.PNG", [200, 40, 10]);
+    let source = image(outside.path(), "cat.PNG", [200, 40, 10]);
     let mut library = open(inside.path());
     let added = library.add(&source).unwrap();
     let original = library.original_path(added.item()).unwrap();
@@ -84,8 +84,8 @@ fn the_thumbnail_of_a_transparent_image_stays_transparent() {
 #[test]
 fn a_damaged_file_gets_in_without_a_thumbnail() {
     let (outside, inside) = (folder(), folder());
-    let source = outside.path().join("quebrada.jpg");
-    fs::write(&source, b"isto nao e uma imagem").unwrap();
+    let source = outside.path().join("broken.jpg");
+    fs::write(&source, b"this is not an image").unwrap();
     let mut library = open(inside.path());
     library.add(&source).unwrap();
     let reader = library.reader().unwrap();
@@ -97,7 +97,9 @@ fn a_damaged_file_gets_in_without_a_thumbnail() {
 fn a_file_that_does_not_exist_leaves_no_trace() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
-    let error = library.add(&outside.path().join("sumiu.png")).unwrap_err();
+    let error = library
+        .add(&outside.path().join("vanished.png"))
+        .unwrap_err();
     assert!(matches!(error, Error::File { .. }));
     assert!(files(&inside.path().join("originais")).is_empty());
     assert!(
@@ -163,7 +165,7 @@ fn a_sideways_phone_photo_shows_upright() {
         b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
     ];
     let (outside, inside) = (folder(), folder());
-    let source = outside.path().join("foto.jpg");
+    let source = outside.path().join("photo.jpg");
     let mut encoder = JpegEncoder::new(fs::File::create(&source).unwrap());
     encoder
         .set_exif_metadata(ROTATE_90_DEGREES.to_vec())
@@ -180,9 +182,9 @@ fn a_sideways_phone_photo_shows_upright() {
 #[test]
 fn opening_a_folder_that_vanished_does_not_create_another_library() {
     let outside = folder();
-    let vanished = outside.path().join("disco/biblioteca");
+    let vanished = outside.path().join("disk/library");
     for reply in [
-        Library::open(&vanished, Author::screen("teste")).map(drop),
+        Library::open(&vanished, Author::screen("test")).map(drop),
         Reader::open(&vanished).map(drop),
     ] {
         assert!(matches!(reply, Err(Error::LibraryNotFound { .. })));
@@ -193,8 +195,8 @@ fn opening_a_folder_that_vanished_does_not_create_another_library() {
 #[test]
 fn a_library_is_not_created_among_other_files() {
     let busy = folder();
-    text(busy.path(), "tese.txt", "importante");
-    let reply = Library::open_or_create(busy.path(), Author::screen("teste"));
+    text(busy.path(), "thesis.txt", "important");
+    let reply = Library::open_or_create(busy.path(), Author::screen("test"));
     assert!(matches!(reply, Err(Error::FolderNotEmpty { .. })));
     assert_eq!(files(busy.path()).len(), 1);
 }
@@ -210,27 +212,27 @@ fn each_format_gets_in_with_the_right_kind_and_condition() {
             Condition::Intact,
         ),
         (
-            text(outside.path(), "b.jpg", "quebrada"),
+            text(outside.path(), "b.jpg", "broken"),
             FileKind::Image,
             Condition::Damaged,
         ),
         (
-            text(outside.path(), "c.heic", "sem leitor"),
+            text(outside.path(), "c.heic", "no reader"),
             FileKind::Image,
             Condition::NoPreview,
         ),
         (
-            text(outside.path(), "d.mp4", "filme"),
+            text(outside.path(), "d.mp4", "film"),
             FileKind::Video,
             Condition::NoPreview,
         ),
         (
-            text(outside.path(), "e.glb", "modelo"),
+            text(outside.path(), "e.glb", "model"),
             FileKind::Model3d,
             Condition::NoPreview,
         ),
         (
-            text(outside.path(), "f", "sem nome"),
+            text(outside.path(), "f", "no name"),
             FileKind::Other,
             Condition::NoPreview,
         ),
@@ -251,8 +253,8 @@ fn each_format_gets_in_with_the_right_kind_and_condition() {
 fn same_content_under_another_extension_takes_a_single_file() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
-    let jpg = text(outside.path(), "a.jpg", "igual");
-    let jpeg = text(outside.path(), "b.jpeg", "igual");
+    let jpg = text(outside.path(), "a.jpg", "same");
+    let jpeg = text(outside.path(), "b.jpeg", "same");
     library.add(&jpg).unwrap();
     let item = library.add(&jpeg).unwrap().item();
     assert_eq!(files(&inside.path().join("originais")).len(), 1);
@@ -278,7 +280,7 @@ fn an_original_deleted_between_preparing_and_adding_is_refused() {
 #[test]
 fn corrupted_thumbnails_do_not_block_opening() {
     let inside = folder();
-    add_text(&mut open(inside.path()), "a.txt", "um");
+    add_text(&mut open(inside.path()), "a.txt", "one");
     fs::write(inside.path().join("miniaturas.db"), [7; 9000]).unwrap();
     assert_eq!(open(inside.path()).reader().unwrap().total().unwrap(), 1);
 }

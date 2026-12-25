@@ -38,8 +38,8 @@ mod tests {
     #[test]
     fn different_paths_to_the_same_folder_give_the_same_address() {
         let folder = tempfile::tempdir().unwrap();
-        let shortcut = folder.path().join("atalho");
-        let library = folder.path().join("biblioteca");
+        let shortcut = folder.path().join("shortcut");
+        let library = folder.path().join("library");
         fs::create_dir(&library).unwrap();
         std::os::unix::fs::symlink(&library, &shortcut).unwrap();
         assert_eq!(
@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn a_too_long_address_is_not_offered() {
         let folder = tempfile::tempdir().unwrap();
-        let long = folder.path().join("comprida".repeat(20));
+        let long = folder.path().join("longname".repeat(20));
         fs::create_dir(&long).unwrap();
         let candidates = candidates(&long).unwrap();
         assert_eq!(candidates.len(), 1);

@@ -4,7 +4,7 @@ use rookery_tokens::{
 use serde_json::Value;
 
 fn source() -> Value {
-    serde_json::from_str(include_str!("../../docs/tokens.json")).expect("tokens.json é válido")
+    serde_json::from_str(include_str!("../../docs/tokens.json")).expect("tokens.json is valid")
 }
 
 fn color(source: &Value, path: &str) -> Color {
@@ -13,8 +13,8 @@ fn color(source: &Value, path: &str) -> Color {
         let target = reference.trim_matches(['{', '}']).replace('.', "/");
         return color(source, &target);
     }
-    let hex = value["hex"].as_str().expect("cor tem hex");
-    let base = Color::hex(u32::from_str_radix(&hex[1..], 16).expect("hex válido"));
+    let hex = value["hex"].as_str().expect("color has hex");
+    let base = Color::hex(u32::from_str_radix(&hex[1..], 16).expect("valid hex"));
     match value["alpha"].as_f64() {
         Some(alpha) => base.with_opacity((alpha * 100.0).round() as u8),
         None => base,
@@ -185,7 +185,7 @@ fn text_on_background_exceeds_4_5_contrast_in_both_modes() {
             for text in [theme.text.strong, theme.text.medium, theme.text.weak] {
                 assert!(
                     text.contrast(background) >= 4.5,
-                    "{mode:?} {text:?} em {background:?}"
+                    "{mode:?} {text:?} on {background:?}"
                 );
             }
         }
@@ -198,12 +198,12 @@ fn accent_stands_out_against_the_panel_in_both_modes() {
         let theme = Theme::new(&Brand::NEUTRAL, mode);
         assert!(
             theme.accent.contrast(theme.background.panel) >= 3.0,
-            "o destaque some no painel, no modo {mode:?}"
+            "the accent disappears into the panel in {mode:?} mode"
         );
         for background in [theme.accent, theme.accent_hover] {
             assert!(
                 theme.on_accent.contrast(background) >= 4.5,
-                "não dá para ler o que fica sobre o destaque, no modo {mode:?}"
+                "text on the accent color cannot be read in {mode:?} mode"
             );
         }
     }

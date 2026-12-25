@@ -135,7 +135,7 @@ pub(crate) fn frame(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let base = div()
-        .id("caixa")
+        .id("box")
         .relative()
         .flex()
         .items_center()

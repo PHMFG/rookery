@@ -66,8 +66,8 @@ fn with_details_source(
             let mut mosaic = Mosaic::new(Arc::new(details), cx);
             mosaic.show_columns(
                 [
-                    ListColumn::new("Formato", 80.0),
-                    ListColumn::new("Tamanho", 80.0).number(),
+                    ListColumn::new("Format", 80.0),
+                    ListColumn::new("Size", 80.0).number(),
                 ],
                 cx,
             );
@@ -78,13 +78,13 @@ fn with_details_source(
         kept = Some(mosaic.clone());
         Box::new(move |_, _| {
             div()
-                .debug_selector(|| "mosaico".into())
+                .debug_selector(|| "mosaic".into())
                 .w(px(600.0))
                 .h(px(400.0))
                 .child(mosaic.clone())
         })
     });
-    (kept.expect("o mosaico foi montado"), cx)
+    (kept.expect("the mosaic was built"), cx)
 }
 
 fn change(
@@ -97,7 +97,7 @@ fn change(
 }
 
 fn in_header(cx: &mut VisualTestContext) -> Point<Pixels> {
-    place(cx, "mosaico").origin + point(px(100.0), HEADER / 2.0)
+    place(cx, "mosaic").origin + point(px(100.0), HEADER / 2.0)
 }
 
 fn selected(mosaic: &Entity<Mosaic>, cx: &mut VisualTestContext) -> Vec<usize> {
@@ -107,15 +107,15 @@ fn selected(mosaic: &Entity<Mosaic>, cx: &mut VisualTestContext) -> Vec<usize> {
 #[gpui::test]
 fn the_rows_start_and_end_outside_the_header(cx: &mut TestAppContext) {
     let (mosaic, cx) = as_list(cx);
-    let area = place(cx, "mosaico");
+    let area = place(cx, "mosaic");
     let first = cx.update(|_, cx| mosaic.read(cx).photo(0));
-    let first = first.expect("a primeira linha está na tela").origin();
+    let first = first.expect("the first row is on screen").origin();
     assert_eq!(first.center().y, area.top() + HEADER + px(18.0));
     change(&mosaic, cx, |mosaic, cx| {
         mosaic.scroll_to(f64::MAX, cx);
     });
     let last = cx.update(|_, cx| mosaic.read(cx).photo(TOTAL - 1));
-    let last = last.expect("a última linha está na tela").origin();
+    let last = last.expect("the last row is on screen").origin();
     assert!(last.bottom() <= area.bottom());
 }
 
@@ -139,11 +139,11 @@ fn screen_reader_says_each_value_with_the_column_name(cx: &mut TestAppContext) {
     let (mosaic, cx) = as_list(cx);
     let before = tree(cx);
     let description = |name: &str| before.node("ListBoxOption", name).description().to_owned();
-    assert_eq!(description("Item 3"), "Formato: PNG, Tamanho: 2 KB");
+    assert_eq!(description("Item 3"), "Format: PNG, Size: 2 KB");
     assert_eq!(
         description("Item 2"),
-        "Formato: PNG",
-        "dado vazio não é dito"
+        "Format: PNG",
+        "empty data is not spoken"
     );
     change(&mosaic, cx, |mosaic, cx| {
         mosaic.show_columns([], cx);
@@ -165,8 +165,8 @@ fn the_key_takes_the_row_below_the_header(cx: &mut TestAppContext) {
     press_key(cx, "up up up up");
     assert_eq!(selected(&mosaic, cx), [196]);
     let photo = cx.update(|_, cx| mosaic.read(cx).photo(196));
-    let photo = photo.expect("a linha em foco está na tela").origin();
-    assert!(photo.top() >= place(cx, "mosaico").top() + HEADER);
+    let photo = photo.expect("the focused row is on screen").origin();
+    assert!(photo.top() >= place(cx, "mosaic").top() + HEADER);
 }
 
 #[gpui::test]
@@ -178,7 +178,7 @@ fn each_value_is_requested_once_per_frame(cx: &mut TestAppContext) {
     let (mosaic, cx) = with_details_source(cx, details);
     let per_row = |is_wide: f32, cx: &mut VisualTestContext| {
         change(&mosaic, cx, |mosaic, cx| {
-            let columns = [("Formato", 80.0), ("Tamanho", is_wide)];
+            let columns = [("Format", 80.0), ("Size", is_wide)];
             let columns = columns.map(|(name, width)| ListColumn::new(name, width));
             mosaic.show_columns(columns, cx);
         });
@@ -188,12 +188,12 @@ fn each_value_is_requested_once_per_frame(cx: &mut TestAppContext) {
         requests.load(Ordering::Relaxed) as f32 / rows as f32
     };
     assert_eq!(per_row(80.0, cx), 2.0);
-    assert_eq!(per_row(4000.0, cx), 1.0, "a segunda não coube");
+    assert_eq!(per_row(4000.0, cx), 1.0, "the second one did not fit");
     cx.simulate_accessibility_activation();
     assert_eq!(per_row(4000.0, cx), 2.0);
     let tree = tree(cx);
     let item = tree.node("ListBoxOption", "Item 3");
-    assert_eq!(item.description(), "Formato: PNG, Tamanho: 2 KB");
+    assert_eq!(item.description(), "Format: PNG, Size: 2 KB");
 }
 
 #[gpui::test]
@@ -211,14 +211,14 @@ fn removing_the_columns_at_the_end_of_the_list_does_not_go_past_the_end(cx: &mut
 #[gpui::test]
 fn with_the_header_the_rectangle_selects_the_rows_it_touches(cx: &mut TestAppContext) {
     let (mosaic, cx) = as_list(cx);
-    let corner = place(cx, "mosaico").origin;
+    let corner = place(cx, "mosaic").origin;
     for first in [1, 101] {
         change(&mosaic, cx, |mosaic, cx| {
             mosaic.scroll_to((first - 1) as f64 * ROW_HEIGHT, cx);
         });
         let in_row = |index: usize, x: f32, cx: &mut VisualTestContext| {
             let photo = cx.update(|_, cx| mosaic.read(cx).photo(index));
-            let photo = photo.expect("a linha está na tela").origin();
+            let photo = photo.expect("the row is on screen").origin();
             point(corner.x + px(x), photo.center().y)
         };
         let (from, to) = (in_row(first, 5.0, cx), in_row(first + 2, 300.0, cx));

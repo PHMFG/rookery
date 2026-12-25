@@ -69,13 +69,13 @@ mod tests {
     #[test]
     fn a_github_repository_becomes_the_releases_url() {
         for text in [
-            "https://github.com/dono/projeto",
-            "https://github.com/dono/projeto/",
-            "https://github.com/dono/projeto.git",
+            "https://github.com/owner/project",
+            "https://github.com/owner/project/",
+            "https://github.com/owner/project.git",
         ] {
             assert_eq!(
                 Address::parse(text).unwrap().releases_url(),
-                "https://api.github.com/repos/dono/projeto/releases?per_page=100"
+                "https://api.github.com/repos/owner/project/releases?per_page=100"
             );
         }
     }
@@ -85,27 +85,27 @@ mod tests {
         assert!(Address::parse("http://127.0.0.1:8080").is_ok());
         for text in [
             "",
-            "dono/projeto",
-            "http://github.com/dono/projeto",
-            "http://exemplo.com:80",
-            "http://127.0.0.1:80@exemplo.com",
-            "http://127.0.0.1.exemplo.com:80",
-            "https://exemplo.com/dono/projeto",
-            "https://github.com/dono",
-            "https://github.com/dono/projeto/releases",
-            "https://github.com/../projeto",
-            "https://github.com/dono/projeto?x=1",
+            "owner/project",
+            "http://github.com/owner/project",
+            "http://example.com:80",
+            "http://127.0.0.1:80@example.com",
+            "http://127.0.0.1.example.com:80",
+            "https://example.com/owner/project",
+            "https://github.com/owner",
+            "https://github.com/owner/project/releases",
+            "https://github.com/../project",
+            "https://github.com/owner/project?x=1",
         ] {
-            assert!(Address::parse(text).is_err(), "aceitou {text}");
+            assert!(Address::parse(text).is_err(), "accepted {text}");
         }
     }
 
     #[test]
     fn a_file_published_somewhere_else_is_rejected() {
-        let github = Address::parse("https://github.com/dono/projeto").unwrap();
-        assert!(github.accepts("https://github.com/dono/projeto/releases/download/v1/a.zip"));
-        assert!(!github.accepts("https://github.com.exemplo.com/a.zip"));
-        assert!(!github.accepts("http://github.com/dono/projeto/a.zip"));
+        let github = Address::parse("https://github.com/owner/project").unwrap();
+        assert!(github.accepts("https://github.com/owner/project/releases/download/v1/a.zip"));
+        assert!(!github.accepts("https://github.com.example.com/a.zip"));
+        assert!(!github.accepts("http://github.com/owner/project/a.zip"));
         let local = Address::parse("http://127.0.0.1:80").unwrap();
         assert!(local.accepts("http://127.0.0.1:80/a.zip"));
         assert!(!local.accepts("http://127.0.0.1:8080/a.zip"));

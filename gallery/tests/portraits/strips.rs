@@ -34,7 +34,7 @@ impl Camera<'_> {
             .update_window(self.window, |_, window, cx| {
                 window.dispatch_event(event.to_platform_input(), cx);
             })
-            .expect("a janela sem tela está aberta");
+            .expect("the headless window is open");
         self.cx.run_until_parked();
     }
 
@@ -94,7 +94,7 @@ impl Camera<'_> {
                 .update_window(self.window, |_, window, cx| {
                     window.dispatch_keystroke(key, cx);
                 })
-                .expect("a janela sem tela está aberta");
+                .expect("the headless window is open");
             self.cx.run_until_parked();
         }
     }
@@ -105,7 +105,7 @@ impl Camera<'_> {
             .update_window(self.window, |_, window, cx| {
                 actor.update(cx, |actor, cx| actor.repeat(window, cx));
             })
-            .expect("a janela sem tela está aberta");
+            .expect("the headless window is open");
         self.cx.run_until_parked();
     }
 
@@ -122,7 +122,7 @@ impl Camera<'_> {
                 .update_window(self.window, |_, window, cx| {
                     window.simulate_next_frame(cx);
                 })
-                .expect("a janela sem tela está aberta");
+                .expect("the headless window is open");
             self.cx.run_until_parked();
         }
     }
@@ -130,7 +130,7 @@ impl Camera<'_> {
     fn capture(&mut self) -> RgbaImage {
         self.cx
             .capture_screenshot(self.window)
-            .expect("a placa de vídeo desenha")
+            .expect("the GPU draws")
     }
 }
 
@@ -148,7 +148,7 @@ fn stitch(frames: &[RgbaImage]) -> RgbaImage {
 
 fn prepare(cx: &mut HeadlessAppContext, scene: &'static Scene) -> (AnyWindowHandle, Entity<Demo>) {
     let mut actor = None;
-    let width = if scene.name == "Asa" {
+    let width = if scene.name == "Wing" {
         WIDTH_WITH_SIDEBAR
     } else {
         WIDTH + 2.0 * MARGIN
@@ -162,9 +162,9 @@ fn prepare(cx: &mut HeadlessAppContext, scene: &'static Scene) -> (AnyWindowHand
             let sheet = cx.new(|_| Sheet { demo });
             cx.new(|cx| Stage::new(sheet, window, cx))
         })
-        .expect("a janela sem tela abre");
+        .expect("the headless window opens");
     cx.run_until_parked();
-    (window.into(), actor.expect("a cena foi montada"))
+    (window.into(), actor.expect("the scene was built"))
 }
 
 struct Sheet {
@@ -191,9 +191,9 @@ fn film(
     let scene = SCENES
         .iter()
         .find(|scene| scene.name == clip.scene)
-        .expect("a cena está na galeria");
+        .expect("the scene is in the gallery");
     cx.update(|cx| {
-        init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+        init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
         set_motion(cx, Motion::Full);
     });
     let (window, actor) = prepare(cx, scene);
@@ -224,7 +224,7 @@ fn record_strip(clip: &MotionClip, folder: &Path) {
         let frames = film(&mut cx, clip, mode, clip.beats.iter().copied());
         stitch(&frames)
             .save(folder.join(format!("{}-{suffix}.png", clip.file)))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
 }
 
@@ -243,7 +243,7 @@ fn stage_only(frame: &RgbaImage) -> RgbaImage {
 }
 
 pub(crate) fn animate(folder: &Path) {
-    std::fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
+    std::fs::create_dir_all(folder).expect("the images folder is writable");
     let only = std::env::var("STRIP").unwrap_or_default();
     let whole_clips = CLIPS
         .iter()
@@ -271,8 +271,8 @@ pub(crate) fn animate(folder: &Path) {
 }
 
 pub(crate) fn take_strips(folder: &Path) {
-    let folder = folder.join("tiras");
-    std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
+    let folder = folder.join("strips");
+    std::fs::create_dir_all(&folder).expect("the temporary folder is writable");
     let only = std::env::var("STRIP").unwrap_or_default();
     for clip in CLIPS {
         if clip.file.contains(&only) {
@@ -317,14 +317,14 @@ fn drag_selected(camera: &mut Camera) {
 
 fn drag_file(camera: &mut Camera) {
     let position = point(px(170.0), px(100.0));
-    let paths = ExternalPaths([PathBuf::from("gralha.png")].into_iter().collect());
+    let paths = ExternalPaths([PathBuf::from("azure-jay.png")].into_iter().collect());
     camera.send(FileDropEvent::Entered { position, paths });
     camera.send(FileDropEvent::Pending { position });
 }
 
 const CLIPS: &[MotionClip] = &[
     clip(
-        "Varredura",
+        "Sweep",
         "01-varredura",
         |camera| {
             camera.move_to(104.0, 86.0);
@@ -332,36 +332,41 @@ const CLIPS: &[MotionClip] = &[
         },
         &[0, 1, 3, 5, 9],
     ),
-    clip("Rastro", "02-rastro", repeat, &[0, 3, 6, 9, 12, 14]),
-    clip("Chegada", "03-chegada", repeat, &[1, 14, 20, 26, 34, 50]),
+    clip("Trail", "02-rastro", repeat, &[0, 3, 6, 9, 12, 14]),
+    clip("Arrival", "03-chegada", repeat, &[1, 14, 20, 26, 34, 50]),
     clip(
-        "Farejar",
+        "Sniff",
         "04-farejar-busca",
         |camera| {
             camera.click(334.0, 38.0);
             camera.wait(12);
             camera.click(150.0, 38.0);
-            camera.type_text("ave azul");
+            camera.type_text("blue bird");
             camera.wait(9);
         },
         &[0, 4, 8, 12, 16, 22],
     ),
-    clip("Farejar", "04-farejar", repeat, &[0, 3, 7, 14, 26]),
+    clip("Sniff", "04-farejar", repeat, &[0, 3, 7, 14, 26]),
     clip(
-        "Desfiar",
+        "Unravel",
         "05-desfiar",
         repeat,
         &[0, 12, 18, 23, 28, 33, 40],
     ),
-    clip("Voo medido", "06-voo-medido", repeat, &[0, 3, 7, 12, 18]),
-    clip("Anoitecer", "07-anoitecer", repeat, &[0, 8, 14, 18, 24, 36]),
-    clip("Asa", "08-asa", repeat, &[0, 2, 4, 6, 10]),
-    clip("Tecer", "09-tecer", repeat, &[1, 5, 10, 16, 21, 26, 32]),
-    clip("Fio", "10-fio", repeat, &[2, 8, 12, 16, 25]),
-    clip("Arco", "11-arco", repeat, &[2, 8, 16, 28, 44, 64]),
-    clip("Abertura", "12-abertura", repeat, &[2, 20, 28, 36, 44, 64]),
     clip(
-        "Bicada",
+        "Measured flight",
+        "06-voo-medido",
+        repeat,
+        &[0, 3, 7, 12, 18],
+    ),
+    clip("Nightfall", "07-anoitecer", repeat, &[0, 8, 14, 18, 24, 36]),
+    clip("Wing", "08-asa", repeat, &[0, 2, 4, 6, 10]),
+    clip("Weave", "09-tecer", repeat, &[1, 5, 10, 16, 21, 26, 32]),
+    clip("Thread", "10-fio", repeat, &[2, 8, 12, 16, 25]),
+    clip("Arc", "11-arco", repeat, &[2, 8, 16, 28, 44, 64]),
+    clip("Reveal", "12-abertura", repeat, &[2, 20, 28, 36, 44, 64]),
+    clip(
+        "Peck",
         "13-bicada",
         |camera| {
             camera.move_to(150.0, 72.0);
@@ -371,13 +376,13 @@ const CLIPS: &[MotionClip] = &[
         &[0, 1, 2, 4, 7, 13],
     ),
     clip(
-        "Desdobrar",
+        "Unfold",
         "14-desdobrar",
         |camera| camera.click(60.0, 30.0),
         &[0, 1, 3, 5, 8, 16],
     ),
     clip(
-        "Desdobrar",
+        "Unfold",
         "14-desdobrar-saida",
         |camera| {
             camera.click(60.0, 30.0);
@@ -388,25 +393,30 @@ const CLIPS: &[MotionClip] = &[
         },
         &[0, 1, 2, 3, 4, 9],
     ),
-    clip("Brilho", "15-brilho", repeat, &[0, 4, 7, 12, 18, 25]),
+    clip("Sparkle", "15-brilho", repeat, &[0, 4, 7, 12, 18, 25]),
     clip(
-        "Eco",
+        "Echo",
         "16-eco",
         |camera| camera.click(184.0, 80.0),
         &[0, 3, 6, 10, 16, 25],
     ),
-    clip("Pouso", "17-pouso", repeat, &[0, 2, 4, 7, 14]),
-    clip("Alerta", "18-alerta", repeat, &[0, 2, 4, 7, 14]),
-    clip("Ninho", "19-ninho", drag_file, &[0, 2, 5, 14]),
+    clip("Landing", "17-pouso", repeat, &[0, 2, 4, 7, 14]),
+    clip("Warning", "18-alerta", repeat, &[0, 2, 4, 7, 14]),
+    clip("Nest", "19-ninho", drag_file, &[0, 2, 5, 14]),
     clip(
-        "Migração",
+        "Migration",
         "20-migracao",
         repeat,
         &[0, 8, 14, 20, 28, 37, 44],
     ),
-    clip("Revoada", "21-revoada", repeat, &[0, 6, 12, 18, 24, 30, 36]),
     clip(
-        "Murmúrio",
+        "Glyph flight",
+        "21-revoada",
+        repeat,
+        &[0, 6, 12, 18, 24, 30, 36],
+    ),
+    clip(
+        "Murmuration",
         "22-murmurio",
         |camera| {
             camera.wait(20);
@@ -414,7 +424,7 @@ const CLIPS: &[MotionClip] = &[
         &[0, 14, 28, 42, 60],
     ),
     clip(
-        "Murmúrio",
+        "Murmuration",
         "22-murmurio-fim",
         |camera| {
             camera.wait(40);
@@ -422,11 +432,11 @@ const CLIPS: &[MotionClip] = &[
         },
         &[0, 2, 5, 9, 25],
     ),
-    clip("Salto", "23-salto", repeat, &[0, 2, 4, 7, 10, 14]),
-    clip("Ramo", "24-ramo", repeat, &[1, 2, 4, 6, 9, 14]),
-    clip("Formação", "25-formacao", repeat, &[0, 2, 5, 8, 14, 26]),
+    clip("Leap", "23-salto", repeat, &[0, 2, 4, 7, 10, 14]),
+    clip("Branch", "24-ramo", repeat, &[1, 2, 4, 6, 9, 14]),
+    clip("Formation", "25-formacao", repeat, &[0, 2, 5, 8, 14, 26]),
     clip(
-        "Mergulho",
+        "Dive",
         "26-mergulho",
         |camera| {
             camera.click(60.0, 60.0);
@@ -434,10 +444,10 @@ const CLIPS: &[MotionClip] = &[
         },
         &[0, 2, 4, 7, 12],
     ),
-    clip("Bando", "27-bando", drag_selected, &[0, 2, 5, 9, 13, 24]),
-    clip("Poleiro", "28-poleiro", repeat, &[0, 2, 4, 6, 10]),
+    clip("Flock", "27-bando", drag_selected, &[0, 2, 5, 9, 13, 24]),
+    clip("Perch", "28-poleiro", repeat, &[0, 2, 4, 6, 10]),
     clip(
-        "Poleiro",
+        "Perch",
         "28-poleiro-saida",
         |camera| {
             camera.repeat();
@@ -446,13 +456,13 @@ const CLIPS: &[MotionClip] = &[
         },
         &[0, 4, 7, 9, 11],
     ),
-    clip("Ninhada", "29-ninhada", repeat, &[1, 3, 5, 8, 15]),
+    clip("Brood", "29-ninhada", repeat, &[1, 3, 5, 8, 15]),
     clip(
-        "Respirar",
+        "Breathe",
         "30-respirar",
         |camera| camera.wait(24),
         &[34, 38, 42, 46, 52],
     ),
-    clip("Canto", "31-canto", |camera| camera.wait(12), &[0, 3, 6, 9]),
-    clip("Trinado", "32-trinado", nothing, &[4, 12, 20, 32, 40, 68]),
+    clip("Song", "31-canto", |camera| camera.wait(12), &[0, 3, 6, 9]),
+    clip("Trill", "32-trinado", nothing, &[4, 12, 20, 32, 40, 68]),
 ];

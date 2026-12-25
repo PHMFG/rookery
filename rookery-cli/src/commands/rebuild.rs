@@ -8,11 +8,11 @@ use crate::AUTHOR;
 
 pub(crate) const REBUILD: Subcommand = Subcommand {
     name: "rebuild",
-    summary: "Refaz as miniaturas e o índice da pesquisa a partir dos arquivos",
+    summary: "Rebuilds the thumbnails and the search index from the files",
     arguments: &[Argument {
-        name: "parte",
+        name: "part",
         required: false,
-        summary: "thumbnails ou index. Sem nada, refaz os dois",
+        summary: "thumbnails or index. With neither, rebuilds both",
     }],
     options: &[CommandOption::DRY_RUN],
     examples: &["rookery rebuild", "rookery rebuild index"],
@@ -27,8 +27,8 @@ fn run_rebuild(invocation: &Invocation) -> Result<Reply, Failure> {
         Some(other) => {
             return Err(Failure::new(
                 Code::UsageError,
-                format!("não sei refazer \"{other}\""),
-                "use thumbnails, index ou nada, para os dois",
+                format!("cannot rebuild \"{other}\""),
+                "use thumbnails, index, or nothing for both",
             ));
         }
     };
@@ -39,21 +39,21 @@ fn run_rebuild(invocation: &Invocation) -> Result<Reply, Failure> {
         .then(|| {
             library.rebuild_thumbnails(
                 ThumbnailScope::All,
-                &invocation.progress("Refazendo miniaturas"),
+                &invocation.progress("Rebuilding thumbnails"),
             )
         })
         .transpose()?;
     let index = index.then(|| library.rebuild_text_index()).transpose()?;
     let done: Vec<String> = [
-        thumbnails.map(|thumbnail_count| pluralize(thumbnail_count, "miniatura", "miniaturas")),
-        index.map(|count| format!("o índice de {}", pluralize(count, "item", "itens"))),
+        thumbnails.map(|thumbnail_count| pluralize(thumbnail_count, "thumbnail", "thumbnails")),
+        index.map(|count| format!("the index of {}", pluralize(count, "item", "items"))),
     ]
     .into_iter()
     .flatten()
     .collect();
     let verb = match effect {
-        Effect::Apply => "Refiz",
-        Effect::DryRun => "Refaria",
+        Effect::Apply => "Rebuilt",
+        Effect::DryRun => "Would rebuild",
     };
     Ok(Reply::ok(
         json!({
@@ -61,6 +61,6 @@ fn run_rebuild(invocation: &Invocation) -> Result<Reply, Failure> {
             "thumbnails": thumbnails,
             "indexed_items": index,
         }),
-        format!("{verb} {}.", done.join(" e ")),
+        format!("{verb} {}.", done.join(" and ")),
     ))
 }

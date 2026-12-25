@@ -15,7 +15,7 @@ pub(crate) fn deserialize<'de, const N: usize, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<[u8; N], D::Error> {
     decode(&String::deserialize(deserializer)?)
-        .ok_or_else(|| D::Error::custom(format!("faltam {N} bytes em hexadecimal")))
+        .ok_or_else(|| D::Error::custom(format!("expected {N} bytes in hexadecimal")))
 }
 
 fn decode<const N: usize>(text: &str) -> Option<[u8; N]> {

@@ -95,7 +95,7 @@ mod tests {
     }
 
     fn chosen(releases: Vec<GithubRelease>, current: &str) -> Option<String> {
-        let current = Version::parse(current).expect("a versão do teste é válida");
+        let current = Version::parse(current).expect("the test version is valid");
         newest(releases, &current).map(|candidate| candidate.version.to_string())
     }
 
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn the_final_version_is_offered_to_prerelease_users() {
         let published = vec![complete_release("v1.0.0")];
-        assert_eq!(chosen(published, "1.0.0-teste.3").as_deref(), Some("1.0.0"));
+        assert_eq!(chosen(published, "1.0.0-test.3").as_deref(), Some("1.0.0"));
     }
 
     #[test]
@@ -148,7 +148,7 @@ mod tests {
         let published = vec![
             incomplete,
             complete_release("v2.0.0"),
-            complete_release("semana-boa"),
+            complete_release("good-week"),
         ];
         assert_eq!(chosen(published, "1.0.0").as_deref(), Some("2.0.0"));
     }

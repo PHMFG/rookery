@@ -100,7 +100,7 @@ fn shown_count(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<SharedString> {
-    let kept = window.use_keyed_state(part(id, "contagem"), cx, |_, _| new.clone());
+    let kept = window.use_keyed_state(part(id, "count"), cx, |_, _| new.clone());
     if landing != Landing::StillInFlight && *kept.read(cx) != new {
         kept.update(cx, |kept, _| *kept = new);
     }
@@ -145,7 +145,7 @@ impl RenderOnce for NavItem {
                 peck: Some(theme.chrome.background),
             }
         };
-        let nest = Nest::of(part(&self.id, "ninho"), window, cx);
+        let nest = Nest::of(part(&self.id, "nest"), window, cx);
         let landing = landing_of(&self.id, window, cx);
         let count = shown_count(&self.id, self.count, landing, window, cx);
         let (place, folder) = (mark_place(self.id.clone()), self.id.clone());

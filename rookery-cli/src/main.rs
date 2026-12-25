@@ -12,7 +12,7 @@ const AUTHOR: &str = "rookery";
 const ROOKERY: Program = Program {
     name: "rookery",
     version: VERSION,
-    summary: "Cuida da biblioteca: confere, conserta, copia e restaura.",
+    summary: "Looks after the library: checks, repairs, backs up, and restores.",
     commands: &[
         commands::check::CHECK,
         commands::status::STATUS,

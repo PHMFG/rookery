@@ -33,13 +33,13 @@ impl PropertyRow {
 impl RenderOnce for PropertyRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let copy = CopyFeedback::of(part(&self.id, "copia"), window, cx);
+        let copy = CopyFeedback::of(part(&self.id, "copy"), window, cx);
         let feedback = feedback(&copy, theme.accent_text, window, cx);
         let value = self.value.clone();
         let button = ControlParts::new(
             self.id,
             Role::Button,
-            format!("Copiar {}", self.name),
+            format!("Copy {}", self.name),
             radius::CELL,
         )
         .build(div(), &Availability::Enabled, window, cx)

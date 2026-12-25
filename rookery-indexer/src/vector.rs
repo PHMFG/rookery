@@ -53,7 +53,7 @@ impl Vector {
 
 impl fmt::Debug for Vector {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Vetor({:?}…)", &self.0[..4])
+        write!(f, "Vector({:?}…)", &self.0[..4])
     }
 }
 

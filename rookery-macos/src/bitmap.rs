@@ -19,7 +19,7 @@ pub struct Bitmap {
 impl Bitmap {
     #[expect(
         unsafe_code,
-        reason = "o macOS pinta em uma memória nossa, do tamanho exato que o pedido descreve"
+        reason = "macOS paints into memory we own, of the exact size the request describes"
     )]
     pub(crate) fn in_srgb(image: &CGImage) -> Option<Self> {
         let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));

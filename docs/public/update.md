@@ -1,6 +1,6 @@
-Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova.
+Looks for a new version of the app on GitHub, downloads it, checks who signed it, swaps the `.app`, and opens the new version.
 
-Cada app informa o endereço, a própria versão e a chave pública, mais a pasta onde o pacote guarda o que precisa lembrar.
+Each app provides the address, its own version, and the public key, plus the folder where the package keeps what it needs to remember.
 
 ```no_run
 use std::ops::ControlFlow;
@@ -8,85 +8,85 @@ use std::time::SystemTime;
 
 use rookery_update::{UpdateSettings, UpdateStage, Updater, Error, Trigger, UpdateCheck};
 
-fn ao_abrir() -> Result<(), Error> {
-    let ajustes = UpdateSettings {
-        url: "https://github.com/dono/projeto",
+fn on_launch() -> Result<(), Error> {
+    let settings = UpdateSettings {
+        url: "https://github.com/owner/project",
         version: env!("CARGO_PKG_VERSION"),
         key: option_env!("CHAVE_DE_ATUALIZACAO").unwrap_or_default(),
     };
-    let atualizador = Updater::new(&ajustes, "/pasta/do/app/atualizacao")?;
-    let _pagina_que_estava_aberta = atualizador.take_message()?;
-    atualizador.remove_leftovers()?;
+    let updater = Updater::new(&settings, "/path/to/app/update")?;
+    let _page_that_was_open = updater.take_message()?;
+    updater.remove_leftovers()?;
 
-    if let UpdateCheck::New(novidade) = atualizador.find(Trigger::OnLaunch, SystemTime::now())? {
-        println!("{}: {}", novidade.version(), novidade.release_notes());
-        let pronta = atualizador.download(&novidade, |andamento| {
-            if let UpdateStage::Downloading { received: recebidos, total } = andamento {
-                println!("{recebidos} de {total}");
+    if let UpdateCheck::New(release) = updater.find(Trigger::OnLaunch, SystemTime::now())? {
+        println!("{}: {}", release.version(), release.release_notes());
+        let downloaded = updater.download(&release, |stage| {
+            if let UpdateStage::Downloading { received, total } = stage {
+                println!("{received} of {total}");
             }
             ControlFlow::Continue(())
         })?;
-        pronta.swap()?.reopen("pagina:42")?;
+        downloaded.swap()?.reopen("page:42")?;
     }
     Ok(())
 }
 ```
 
-Todas as funções esperam o disco ou a internet. Chame em segundo plano, nunca na linha que desenha a tela. O pacote não conhece a interface.
+Every function waits for the disk or the internet. Call them in the background, never on the thread that draws the screen. The package knows nothing about the interface.
 
-## O que o app faz
+## What the app does
 
-| Quando | O que chamar |
+| When | What to call |
 | :- | :- |
-| Ao abrir | `take_message`, para voltar à página de antes. Depois `remove_leftovers` e `find(Trigger::OnLaunch, …)` |
-| A cada meia hora, com o app aberto | `find(Trigger::Scheduled, …)`. O pacote só usa a internet se a última procura tiver 23 horas |
-| Clique em "Depois" | `postpone`. O aviso não volta até o dia virar no relógio da pessoa |
-| Clique em "Atualizar e reabrir" | `download`, gravar o que a pessoa estava escrevendo, `swap`, `reopen` e fechar o app |
+| On launch | `take_message`, to go back to the previous page. Then `remove_leftovers` and `find(Trigger::OnLaunch, …)` |
+| Every half hour, with the app open | `find(Trigger::Scheduled, …)`. The package only uses the internet if the last check was at least 23 hours ago |
+| A click on "Later" | `postpone`. The notice does not come back until the next day on the person's clock |
+| A click on "Update and reopen" | `download`, save what the person was writing, `swap`, `reopen`, and quit the app |
 
-A novidade que `find` entrega diz a versão em `version`, o que mudou em `release_notes` e quantos bytes vão ser baixados em `size`.
+The release that `find` returns gives the version in `version`, what changed in `release_notes`, and how many bytes will be downloaded in `size`.
 
-`reopen` só agenda. A versão nova abre quando o app atual fechar, de qualquer jeito que ele feche.
+`reopen` only schedules the reopening. The new version opens when the current app quits, however it quits.
 
-`find` responde `NoResponse` quando não há internet, e isso não é um erro. Se ela devolver `Err`, registre no diagnóstico e não mostre à pessoa. Um `Err` de `download`, `swap` ou `reopen` aparece na tela: o texto do erro diz o que aconteceu, e `next_step` diz o próximo passo.
+`find` answers `NoResponse` when there is no internet, and that is not an error. If it returns `Err`, log it for diagnosis and do not show it to the person. An `Err` from `download`, `swap`, or `reopen` appears on screen: the error text says what happened, and `next_step` says what to do next.
 
-Para cancelar, devolva `ControlFlow::Break(())` no acompanhamento. Se a internet tiver parado, o cancelamento leva até 10 segundos.
+To cancel, return `ControlFlow::Break(())` from the progress callback. If the internet connection has stalled, canceling takes up to 10 seconds.
 
-## O que é conferido
+## What is checked
 
-1. O anúncio foi assinado com a chave do app. Sem isso, nada do que ele diz é usado.
-2. A versão do anúncio é a da etiqueta do GitHub e é maior que a atual. Uma versão antiga, mesmo assinada, é recusada.
-3. O arquivo tem o tamanho e a impressão digital que o anúncio diz.
-4. O `.zip` tem só um `.app`, sem caminho nem atalho que saia dele.
-5. O app novo tem o mesmo identificador do atual e a versão anunciada.
-6. Se o app atual tem assinatura da Apple, o novo tem que estar inteiro e ser da mesma equipe.
+1. The manifest was signed with the app's key. Without that, nothing it says is used.
+2. The version in the manifest is the one in the GitHub tag and is higher than the current one. An old version, even if signed, is refused.
+3. The file has the size and the fingerprint that the manifest states.
+4. The `.zip` has only one `.app`, with no path or link that leads outside it.
+5. The new app has the same identifier as the current one and the announced version.
+6. If the current app has an Apple signature, the new one must be intact and come from the same team.
 
-Rascunhos e versões de teste são ignorados, tanto pela marca do GitHub quanto pelo número, como `1.0.0-beta.1`.
+Drafts and prereleases are ignored, both by the GitHub flag and by the number, such as `1.0.0-beta.1`.
 
-## A troca
+## The swap
 
-A versão nova é montada em uma pasta escondida ao lado do app e gravada no disco. Então as duas trocam de lugar em uma operação só do macOS. Se o Mac desligar no meio, no lugar do app está a versão antiga ou a nova, inteira. A antiga só é apagada por `remove_leftovers`, na abertura seguinte.
+The new version is assembled in a hidden folder next to the app and written to disk. Then the two trade places in a single macOS operation. If the Mac shuts down partway, what is in the app's place is either the old version or the new one, whole. The old one is only deleted by `remove_leftovers`, on the next launch.
 
-Isso só existe em discos APFS, o padrão do Mac. Em outro formato, o pacote recusa a troca e não muda nada.
+This only exists on APFS disks, the Mac default. On another format, the package refuses the swap and changes nothing.
 
-## Preparar uma versão
+## Prepare a release
 
-Uma vez, gere o par de chaves em uma pasta fora de qualquer repositório:
-
-```bash
-cargo xtask key PASTA
-```
-
-- A **chave privada** fica protegida por senha. Guarde a chave e a senha em **dois lugares**. Se elas se perderem, os apps instalados não aceitam mais versões novas.
-- A **chave pública** entra na montagem do app. No exemplo acima, ela vem da variável `CHAVE_DE_ATUALIZACAO`, para não ficar no repositório.
-
-A cada versão, com o `.app` já assinado e aprovado pela Apple:
+Generate the key pair once, in a folder outside any repository:
 
 ```bash
-cargo xtask sign Exemplo.app PASTA/atualizacao.key novidades.md PASTA_NOVA
+cargo xtask key FOLDER
 ```
 
-O comando cria o `.zip`, o anúncio `atualizacao.json` e a assinatura `atualizacao.json.minisig`. Antes de assinar, ele abre o `.zip` com as mesmas regras do app.
+- The **private key** is protected by a password. Keep the key and the password in **two places**. If they are lost, installed apps no longer accept new versions.
+- The **public key** goes into the app build. In the example above, it comes from the `CHAVE_DE_ATUALIZACAO` variable, so that it does not stay in the repository.
 
-O comando usa duas funções deste pacote, que também servem para outra ferramenta de publicação: `package` faz o `.zip`, e `describe` escreve o anúncio que vai ser assinado. `Updater::for_app` aponta para um `.app` que não é o que está rodando, para testar a troca.
+For each version, with the `.app` already signed and notarized by Apple:
 
-Ponha os três arquivos na publicação do GitHub, com a etiqueta `v` mais a versão, como `v0.4.1`. Enquanto faltar o anúncio ou a assinatura, os apps continuam vendo a versão anterior. Um arquivo publicado nunca é trocado: se algo deu errado, publique a versão seguinte.
+```bash
+cargo xtask sign Example.app FOLDER/atualizacao.key release-notes.md NEW_FOLDER
+```
+
+The command creates the `.zip`, the manifest `atualizacao.json`, and the signature `atualizacao.json.minisig`. Before signing, it opens the `.zip` with the same rules as the app.
+
+The command uses two functions of this package, which also serve another publishing tool: `package` makes the `.zip`, and `describe` writes the manifest that will be signed. `Updater::for_app` points to an `.app` other than the one running, to test the swap.
+
+Put the three files in the GitHub release, with the tag `v` plus the version, such as `v0.4.1`. While the manifest or the signature is missing, apps keep seeing the previous version. A published file is never replaced: if something went wrong, publish the next version.

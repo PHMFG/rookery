@@ -1,6 +1,6 @@
-Os nomes e os tipos de `rookery::store`, tirados do código. O guia `store.md` explica como usar.
+The names and types of `rookery::store`, taken from the code. The `store.md` guide explains how to use them.
 
-Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
+In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,15 @@ pub struct Annotation {
     pub text: String,
     pub created_at: i64,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AnnotationId(Uuid);
+impl AnnotationId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for AnnotationId {}
+impl FromStr for AnnotationId {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppVisit {
@@ -201,6 +210,15 @@ pub struct Folder {
     pub items: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct FolderId(Uuid);
+impl FolderId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for FolderId {}
+impl FromStr for FolderId {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Format {
     pub current: u32,
@@ -242,6 +260,15 @@ pub struct ItemEntry {
     pub kind: FileKind,
     pub condition: Condition,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ItemId(Uuid);
+impl ItemId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for ItemId {}
+impl FromStr for ItemId {}
 
 impl Library {
     pub fn create_annotation(&mut self, item: ItemId, point: Spot, text: &str) -> Result<AnnotationId, Error>;
@@ -311,6 +338,15 @@ impl Library {
     pub fn undo(&mut self) -> Result<OperationKind, Error>;
     pub fn redo(&mut self) -> Result<OperationKind, Error>;
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LibraryId(Uuid);
+impl LibraryId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for LibraryId {}
+impl FromStr for LibraryId {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryLocation {
@@ -442,6 +478,15 @@ pub struct Query {
 impl Query {
     pub fn with(mut self, rule: Rule) -> Self;
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct QueryId(Uuid);
+impl QueryId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for QueryId {}
+impl FromStr for QueryId {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Rating(u8);
@@ -624,6 +669,15 @@ pub struct Tag {
     pub name: String,
     pub items: usize,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct TagId(Uuid);
+impl TagId {
+    pub const fn bytes(self) -> [u8; 16];
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self;
+}
+impl fmt::Display for TagId {}
+impl FromStr for TagId {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThumbnailScope {

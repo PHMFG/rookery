@@ -6,28 +6,28 @@ use rookery_search::parse;
 use rookery_store::{Error, ItemDetails, ItemId, Library, Reader};
 use serde_json::{Value, json};
 
-const APP: &str = "estante";
+const APP: &str = "shelf";
 const SELECTION: &str = "selecao";
 
 const SEARCH: Subcommand = Subcommand {
     name: "search",
-    summary: "Procura por palavras e filtros",
+    summary: "Searches by words and filters",
     arguments: &[Argument {
-        name: "busca",
+        name: "query",
         required: true,
-        summary: "Palavras e filtros, entre aspas",
+        summary: "Words and filters, in quotes",
     }],
     options: &[],
-    examples: &["estante search \"gato tipo:imagem\""],
+    examples: &["shelf search \"cat type:image\""],
     run: run_search,
 };
 
 const SELECTED: Subcommand = Subcommand {
     name: "selected",
-    summary: "Mostra o que está escolhido na janela do app",
+    summary: "Shows what is selected in the app window",
     arguments: &[],
     options: &[],
-    examples: &["estante selected --json"],
+    examples: &["shelf selected --json"],
     run: run_selected,
 };
 
@@ -44,7 +44,7 @@ pub fn matches(library: &Path, query: &str) -> Result<Vec<ItemDetails>, Failure>
     let reader = Reader::open(library)?;
     let query = parse(query, &reader.folders()?)?;
     if let Some(warning) = query.notices.first() {
-        let message = format!("não entendi {}", warning.source);
+        let message = format!("did not understand {}", warning.source);
         return Err(Failure::new(Code::UsageError, message, warning.hint));
     }
     reader
@@ -82,7 +82,7 @@ pub fn to_json(details: &ItemDetails) -> Value {
 
 fn reply(all_details: &[ItemDetails]) -> Reply {
     let items: Vec<Value> = all_details.iter().map(to_json).collect();
-    let mut lines = vec![pluralize(all_details.len(), "item", "itens")];
+    let mut lines = vec![pluralize(all_details.len(), "item", "items")];
     lines.extend(all_details.iter().map(|details| details.name.clone()));
     Reply::ok(json!({ "items": items }), lines.join("\n"))
 }
@@ -91,7 +91,7 @@ fn main() -> ExitCode {
     let program = Program {
         name: APP,
         version: env!("CARGO_PKG_VERSION"),
-        summary: "Procura na biblioteca.",
+        summary: "Searches the library.",
         commands: &[SEARCH, SELECTED],
     };
     program.run(std::env::args().skip(1))

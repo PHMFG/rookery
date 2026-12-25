@@ -1,39 +1,39 @@
-Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte.
+Opens almost any file as an image: photos, video, 3D models, PDF, and fonts.
 
 ```no_run
 use rookery_preview::{Failure, open};
 
-match open("cadeira.glb".as_ref(), 1024) {
-    Ok(desenho) => println!("{} × {}", desenho.width, desenho.height),
-    Err(Failure::NoPreview) => println!("este tipo não tem imagem"),
-    Err(Failure::Damaged(causa)) => println!("{causa}"),
+match open("chair.glb".as_ref(), 1024) {
+    Ok(drawing) => println!("{} × {}", drawing.width, drawing.height),
+    Err(Failure::NoPreview) => println!("this kind has no image"),
+    Err(Failure::Damaged(cause)) => println!("{cause}"),
 }
 ```
 
-| Arquivo | Quem desenha |
+| File | Who draws it |
 | :- | :- |
-| JPEG, PNG, WebP, GIF | O Rookery, no tamanho original |
-| GLB, glTF | O Rookery: o modelo com a textura, visto de lado e de cima, com fundo transparente |
-| HEIC, AVIF, TIFF, PSD, SVG, RAW, JPEG XL, BMP | O macOS |
-| MP4, MOV, M4V | O macOS, com um quadro do vídeo |
-| PDF, DOCX, XLSX, PPTX, Pages, Numbers, Keynote, RTF | O macOS, com a primeira página |
-| TTF, OTF, OBJ, STL, PLY, USDZ | O macOS |
+| JPEG, PNG, WebP, GIF | Rookery, at the original size |
+| GLB, glTF | Rookery: the model with its texture, seen from the side and from above, with a transparent background |
+| HEIC, AVIF, TIFF, PSD, SVG, RAW, JPEG XL, BMP | macOS |
+| MP4, MOV, M4V | macOS, with a frame of the video |
+| PDF, DOCX, XLSX, PPTX, Pages, Numbers, Keynote, RTF | macOS, with the first page |
+| TTF, OTF, OBJ, STL, PLY, USDZ | macOS |
 
-O segundo valor de `open` é o maior lado da imagem, para o que é desenhado na hora. `Drawing` traz a imagem e a medida de verdade da foto ou do vídeo, que pode ser maior.
+The second argument of `open` is the longest side of the image, for the files that are drawn when you open them. `Drawing` carries the image and the true dimensions of the photo or video, which can be larger.
 
-`Drawing::image` está sempre em sRGB. Uma foto do iPhone, que vem em Display P3, é convertida ao abrir, e o mesmo vale para Adobe RGB, ROMM RGB e os perfis de cinza. Uma cor que o sRGB não alcança vira a mais próxima. Uma imagem em sRGB ou sem perfil sai com os pontos do arquivo, sem conversão. Um perfil que não dá para ler, ou que não combina com a imagem, é deixado de lado, e a imagem abre mesmo assim.
+`Drawing::image` is always in sRGB. A photo from an iPhone, which comes in Display P3, is converted when opened, and the same goes for Adobe RGB, ROMM RGB, and the gray profiles. A color that sRGB cannot reach becomes the closest one. An image in sRGB or with no profile comes out with the pixels of the file, without conversion. A profile that cannot be read, or that does not match the image, is set aside, and the image opens anyway.
 
-A biblioteca já usa este pacote para as miniaturas, e o indexador, para ler o que o arquivo mostra. Um app o chama para mostrar um item grande.
+The library already uses this package for thumbnails, and the indexer uses it to read what a file shows. An app calls it to show an item large.
 
-`Drawing::image` é uma `DynamicImage`, do pacote `image`. A `Preview` da interface pede uma `RenderImage`, da GPUI, com o vermelho e o azul trocados de lugar. A função `enlarge`, no guia `example.md`, faz a passagem inteira.
+`Drawing::image` is a `DynamicImage`, from the `image` package. The `Preview` component of the interface asks for a `RenderImage`, from GPUI, with red and blue swapped. The `enlarge` function, in the guide `example.md`, does the whole conversion.
 
-# O que fica sem prévia
+# What has no preview
 
-- WebM, MKV e AVI, que o macOS não abre.
-- FBX e 3MF.
-- GLB compactado com Draco ou meshopt, e glTF com partes em outros arquivos.
-- Um arquivo que demora mais de 20 segundos.
+- WebM, MKV, and AVI, which macOS does not open.
+- FBX and 3MF.
+- GLB compressed with Draco or meshopt, and glTF with parts in other files.
+- A file that takes more than 20 seconds.
 
-Esses entram na biblioteca do mesmo jeito e são achados pelo nome, pela etiqueta e pela nota.
+These still go into the library and are found by name, tag, and note.
 
-Para ver uma prévia: `cargo run --release -p rookery-preview --example draw -- PASTA_DE_SAIDA ARQUIVOS`.
+To see a preview: `cargo run --release -p rookery-preview --example draw -- OUTPUT_FOLDER FILES`.

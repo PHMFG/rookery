@@ -110,7 +110,7 @@ pub(crate) fn feedback(
         on_next_frame(window);
     }
     let tooltip = suspend(
-        fade_in(bubble("Copiado".into(), None, Unfold::ready(), cx), arrival),
+        fade_in(bubble("Copied".into(), None, Unfold::ready(), cx), arrival),
         Placement::Below,
         Layer::Notice,
     );

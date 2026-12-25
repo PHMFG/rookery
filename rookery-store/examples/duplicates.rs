@@ -6,15 +6,13 @@ use std::time::Instant;
 use rookery_store::{Author, Library, Similarity};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let folder = std::env::args()
-        .nth(1)
-        .ok_or("diga a pasta da biblioteca")?;
-    let mut library = Library::open(&folder, Author::terminal("repetidos"))?;
+    let folder = std::env::args().nth(1).ok_or("give the library folder")?;
+    let mut library = Library::open(&folder, Author::terminal("duplicates"))?;
     let start = Instant::now();
     let done_count = library.prepare_duplicates(&|_, _| {})?;
-    println!("{done_count} assinaturas em {:?}", start.elapsed());
+    println!("{done_count} signatures in {:?}", start.elapsed());
     let reader = library.reader()?;
-    println!("{} itens, {}", reader.total()?, memory()?);
+    println!("{} items, {}", reader.total()?, memory()?);
     for _ in 0..3 {
         let start = Instant::now();
         let groups = black_box(reader.duplicates()?);
@@ -24,7 +22,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .filter(|group| group.similarity == Similarity::Similar)
             .count();
         println!(
-            "{similar} grupos de parecidos e {} de iguais em {time:?}, {}",
+            "{similar} similar groups and {} identical groups in {time:?}, {}",
             groups.len() - similar,
             memory()?
         );

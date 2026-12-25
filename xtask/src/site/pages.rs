@@ -10,23 +10,23 @@ use crate::{TaskResult, reference, root};
 
 const HOME: Guide = Guide {
     file: "index",
-    name: "Início",
+    name: "Home",
 };
 const START: Guide = Guide {
-    file: "comecar",
+    file: "start",
     name: MAIN.name,
 };
 const WITH_AI: Guide = Guide {
-    file: "ia",
-    name: "Use com IA",
+    file: "ai",
+    name: "Use with AI",
 };
 const MOTIONS: Guide = Guide {
-    file: "movimentos",
-    name: "Movimentos",
+    file: "motions",
+    name: "Motions",
 };
-const PARTS_HEADING: &str = "As partes";
-const COVER: &str = "<figure class=\"foto capa\"><img src=\"imagens/capa.png\" width=\"1280\" \
-                    height=\"640\" alt=\"rookery: Componentes e assets para apps em Rust\"></figure>";
+const PARTS_HEADING: &str = "The parts";
+const COVER: &str = "<figure class=\"photo cover\"><img src=\"images/cover.png\" width=\"1280\" \
+                    height=\"640\" alt=\"rookery: Components and assets for Rust apps\"></figure>";
 
 pub struct Page {
     pub file: String,
@@ -47,11 +47,11 @@ pub fn order() -> Vec<Guide> {
 pub fn icon(file: &str) -> &'static str {
     match file {
         "index" => "inicio",
-        "comecar" => "codigo",
+        "start" => "codigo",
         "example" => "navegador",
-        "ia" => "robo",
+        "ai" => "robo",
         "ui" => "blocos",
-        "movimentos" => "tocar",
+        "motions" => "tocar",
         "tokens" => "cor",
         "gallery" => "mosaico",
         "store" => "biblioteca",
@@ -84,13 +84,13 @@ pub fn all() -> TaskResult<Vec<Page>> {
         },
         Page {
             file: "index.md".into(),
-            text: site_page("inicio")?,
+            text: site_page("home")?,
         },
     ];
     for guide in order().iter().skip(1) {
         let text = match guide.file {
-            "ia" | "movimentos" => site_page(guide.file)?,
-            "comecar" => guide_page(guide, &start()?, false)?,
+            "ai" | "motions" => site_page(guide.file)?,
+            "start" => guide_page(guide, &start()?, false)?,
             file => guide_page(guide, &guide.text()?, has_names(file))?,
         };
         pages.push(Page {
@@ -101,7 +101,7 @@ pub fn all() -> TaskResult<Vec<Page>> {
     for reference in &references {
         pages.push(Page {
             text: names_page(reference),
-            file: format!("referencia/{}", reference.file),
+            file: format!("reference/{}", reference.file),
         });
     }
     check_figures(&pages)?;
@@ -109,14 +109,14 @@ pub fn all() -> TaskResult<Vec<Page>> {
 }
 
 fn table_of_contents(references: &[reference::Reference]) -> String {
-    let mut table_of_contents = "# Sumário\n\n".to_owned();
+    let mut table_of_contents = "# Summary\n\n".to_owned();
     for guide in order() {
         table_of_contents.push_str(&format!("- [{}]({}.md)\n", guide.name, guide.file));
     }
     for reference in references {
         let package = reference.file.trim_end_matches(".md");
         table_of_contents.push_str(&format!(
-            "- [Nomes e tipos: {package}](referencia/{})\n",
+            "- [Names and types: {package}](reference/{})\n",
             reference.file
         ));
     }
@@ -127,7 +127,7 @@ fn start() -> TaskResult<String> {
     let text = MAIN.text()?;
     let (parts, section) = text
         .split_once(&format!("\n# {}\n", MAIN.name))
-        .ok_or("rookery.md: falta a parte Começar um app")?;
+        .ok_or("rookery.md: the section Start an app is missing")?;
     Ok(format!(
         "{}\n\n# {PARTS_HEADING}\n\n{parts}",
         section.trim()
@@ -139,8 +139,8 @@ fn guide_page(guide: &Guide, text: &str, has_names: bool) -> TaskResult<String> 
     let text = with_figures(guide.file, &with_links(&text, ""))?;
     let (summary, rest) = text.split_once("\n\n").unwrap_or((&text, ""));
     let names = if has_names {
-        let link = format!("referencia/{}.html", guide.file);
-        buttons(&[("comum", "codigo", &link, "Nomes e tipos")])
+        let link = format!("reference/{}.html", guide.file);
+        buttons(&[("plain", "codigo", &link, "Names and types")])
     } else {
         String::new()
     };
@@ -154,7 +154,7 @@ fn guide_page(guide: &Guide, text: &str, has_names: bool) -> TaskResult<String> 
 fn names_page(reference: &reference::Reference) -> String {
     let package = reference.file.trim_end_matches(".md");
     format!(
-        "# nomes e tipos: {package}\n\n{}",
+        "# names and types: {package}\n\n{}",
         with_links(&reference.text, "../")
     )
 }
@@ -233,11 +233,10 @@ fn check_figures(pages: &[Page]) -> TaskResult<()> {
             .iter()
             .find(|page| page.file == format!("{}.md", figure.guide));
         for (name, _) in figure.images {
-            let is_placed =
-                page.is_some_and(|page| page.text.contains(&format!("imagens/{name}-")));
+            let is_placed = page.is_some_and(|page| page.text.contains(&format!("images/{name}-")));
             if !is_placed {
                 return Err(format!(
-                    "{}.md: não há a parte \"{}\" para a imagem {name}",
+                    "{}.md: there is no section \"{}\" for the image {name}",
                     figure.guide, figure.section
                 )
                 .into());
@@ -253,14 +252,14 @@ fn neighbors(file: &str) -> String {
         return String::new();
     };
     let drawing = |name: &str| {
-        format!("<svg class=\"i\" aria-hidden=\"true\"><use href=\"#icone-{name}\"/></svg>")
+        format!("<svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-{name}\"/></svg>")
     };
     let previous = position.checked_sub(1).map(|previous| &order[previous]);
     let next = order.get(position + 1);
     let mut links = String::new();
     if let Some(guide) = previous {
         links.push_str(&format!(
-            "<a class=\"botao varre\" rel=\"prev\" href=\"{}.html\">{}{}</a>",
+            "<a class=\"button sweep\" rel=\"prev\" href=\"{}.html\">{}{}</a>",
             guide.file,
             drawing("esquerda"),
             guide.name
@@ -268,13 +267,13 @@ fn neighbors(file: &str) -> String {
     }
     if let Some(guide) = next {
         links.push_str(&format!(
-            "<a class=\"botao varre fim\" rel=\"next\" href=\"{}.html\">{}{}</a>",
+            "<a class=\"button sweep end\" rel=\"next\" href=\"{}.html\">{}{}</a>",
             guide.file,
             guide.name,
             drawing("direita")
         ));
     }
-    format!("<nav class=\"vizinhas\" aria-label=\"Páginas vizinhas\">{links}</nav>")
+    format!("<nav class=\"neighbors\" aria-label=\"Neighboring pages\">{links}</nav>")
 }
 
 fn buttons(buttons: &[(&str, &str, &str, &str)]) -> String {
@@ -282,12 +281,12 @@ fn buttons(buttons: &[(&str, &str, &str, &str)]) -> String {
         .iter()
         .map(|(emphasis, icon, url, name)| {
             format!(
-                "<a class=\"botao varre {emphasis}\" href=\"{url}\">\
-                 <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icone-{icon}\"/></svg>{name}</a>"
+                "<a class=\"button sweep {emphasis}\" href=\"{url}\">\
+                 <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-{icon}\"/></svg>{name}</a>"
             )
         })
         .collect();
-    format!("<div class=\"botoes\">{}</div>", written.concat())
+    format!("<div class=\"buttons\">{}</div>", written.concat())
 }
 
 fn site_page(name: &str) -> TaskResult<String> {
@@ -295,7 +294,7 @@ fn site_page(name: &str) -> TaskResult<String> {
     let text = fs::read_to_string(&path)
         .map_err(|error| format!("{}: {error}", path.display()))?
         .replace("[[site]]", SITE)
-        .replace("[[versao]]", VERSION);
+        .replace("[[version]]", VERSION);
     let mut output = Vec::new();
     for block in text.split("\n\n") {
         output.push(replace_directives(block.trim_end())?);
@@ -318,36 +317,36 @@ fn replace_directives(block: &str) -> TaskResult<String> {
     let replacements = replacements?;
     let wrap = |class: &str| format!("<div class=\"{class}\">{}</div>", replacements.concat());
     Ok(match directives[0].split(' ').next() {
-        Some("botao") => wrap("botoes"),
-        Some("movimento") => wrap("movimentos"),
+        Some("button") => wrap("buttons"),
+        Some("motion") => wrap("motions"),
         _ => replacements.concat(),
     })
 }
 
 fn replace(directive: &str) -> TaskResult<String> {
     let (name, rest) = directive.split_once(' ').unwrap_or((directive, ""));
-    let wrong = || format!("{SITE_SOURCES}: não entendi [[{directive}]]");
+    let wrong = || format!("{SITE_SOURCES}: did not understand [[{directive}]]");
     match name {
-        "capa" => Ok(COVER.to_owned()),
-        "cartao" => Ok("<section class=\"cartao\">".to_owned()),
-        "fim" => Ok("</section>".to_owned()),
-        "copiar" => skill_buttons(),
-        "foto" => {
+        "cover" => Ok(COVER.to_owned()),
+        "card" => Ok("<section class=\"card\">".to_owned()),
+        "end" => Ok("</section>".to_owned()),
+        "copy" => skill_buttons(),
+        "photo" => {
             let (file, description) = rest.split_once(' ').ok_or_else(wrong)?;
             photo(file, description)
         }
-        "movimento" => {
+        "motion" => {
             let (file, rest) = rest.split_once(' ').ok_or_else(wrong)?;
             let (name, phrase) = rest.split_once(": ").ok_or_else(wrong)?;
             motion(file, name, phrase)
         }
-        "botao" => {
+        "button" => {
             let parts: Vec<&str> = rest.splitn(4, ' ').collect();
             let [emphasis, icon, url, name] = parts[..] else {
                 return Err(wrong().into());
             };
             Ok(buttons(&[(emphasis, icon, url, name)])
-                .replace("<div class=\"botoes\">", "")
+                .replace("<div class=\"buttons\">", "")
                 .replace("</div>", ""))
         }
         _ => Err(wrong().into()),
@@ -357,14 +356,14 @@ fn replace(directive: &str) -> TaskResult<String> {
 fn skill_buttons() -> TaskResult<String> {
     let skill = fs::read_to_string(root().join(ai::FOLDER).join("SKILL.md"))?;
     if skill.contains("</script") {
-        return Err("SKILL.md: não pode ter </script".into());
+        return Err("SKILL.md: it cannot contain </script".into());
     }
     Ok(format!(
-        "<div class=\"botoes\"><button class=\"botao varre primario\" type=\"button\" \
-         id=\"copiar-skill\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#icone-copiar\"/></svg>\
-         <span>Copiar a skill</span></button><a class=\"botao varre\" href=\"SKILL.md\" download=\"SKILL.md\">\
-         <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icone-importar\"/></svg>Baixar o SKILL.md</a>\
-         </div>\n\n<script type=\"text/plain\" id=\"texto-da-skill\">\n{skill}</script>"
+        "<div class=\"buttons\"><button class=\"button sweep primary\" type=\"button\" \
+         id=\"copy-skill\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-copiar\"/></svg>\
+         <span>Copy the skill</span></button><a class=\"button sweep\" href=\"SKILL.md\" download=\"SKILL.md\">\
+         <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-importar\"/></svg>Download SKILL.md</a>\
+         </div>\n\n<script type=\"text/plain\" id=\"skill-text\">\n{skill}</script>"
     ))
 }
 
@@ -384,27 +383,27 @@ mod tests {
 
     #[test]
     fn only_the_first_letter_of_the_title_is_lowercased() {
-        assert_eq!(title("Um app completo"), "um app completo");
+        assert_eq!(title("A complete app"), "a complete app");
         assert_eq!(title("macOS"), "macOS");
     }
 
     #[test]
     fn guide_name_becomes_a_link_only_outside_code() {
-        let text = "Leia `store.md` e `rookery.md`.\n\n```rust\n`store.md`\n```\n";
+        let text = "Read `store.md` and `rookery.md`.\n\n```rust\n`store.md`\n```\n";
         assert_eq!(
             with_links(text, "../"),
-            "Leia [Guardar](../store.md) e [Começar um app](../comecar.md).\n\n```rust\n`store.md`\n```\n"
+            "Read [Store](../store.md) and [Start an app](../start.md).\n\n```rust\n`store.md`\n```\n"
         );
     }
 
     #[test]
     fn guide_that_already_starts_at_the_second_level_is_not_demoted_again() {
-        assert_eq!(levels("Texto.\n\n## Parte\n\n```rust\n# use a;\n```\n"), 0);
-        assert_eq!(levels("Texto.\n\n# Parte\n"), 1);
+        assert_eq!(levels("Text.\n\n## Part\n\n```rust\n# use a;\n```\n"), 0);
+        assert_eq!(levels("Text.\n\n# Part\n"), 1);
     }
 
     #[test]
     fn unknown_directive_is_refused() {
-        assert!(replace_directives("[[bolo de cenoura]]").is_err());
+        assert!(replace_directives("[[carrot cake]]").is_err());
     }
 }

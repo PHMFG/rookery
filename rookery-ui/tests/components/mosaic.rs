@@ -47,7 +47,7 @@ impl TileSource for Squares {
     }
 
     fn name(&self, index: usize) -> String {
-        format!("foto {index}")
+        format!("photo {index}")
     }
 }
 
@@ -59,8 +59,8 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
         let mosaic = cx.new(|cx| Mosaic::new(Arc::new(Squares), cx));
         cx.subscribe(&mosaic, move |_, event, _| match event {
             MosaicEvent::SelectionChanged => {}
-            MosaicEvent::Opened(index) => log.annotate(format!("abriu {index}")),
-            MosaicEvent::PreviewRequested(index) => log.annotate(format!("prévia {index}")),
+            MosaicEvent::Opened(index) => log.annotate(format!("opened {index}")),
+            MosaicEvent::PreviewRequested(index) => log.annotate(format!("preview {index}")),
             MosaicEvent::MenuRequested(_) => log.annotate("menu"),
         })
         .detach();
@@ -72,27 +72,27 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
                 .flex()
                 .child(
                     div()
-                        .debug_selector(|| "mosaico".into())
+                        .debug_selector(|| "mosaic".into())
                         .w(px(600.0))
                         .h(px(400.0))
                         .child(mosaic.clone()),
                 )
                 .child(
                     div()
-                        .debug_selector(|| "pasta".into())
+                        .debug_selector(|| "folder".into())
                         .size(px(100.0))
                         .on_drop(move |items: &DraggedItems, _, _| {
-                            floating.annotate(format!("soltou {}", items.0.len()));
+                            floating.annotate(format!("dropped {}", items.0.len()));
                         }),
                 )
         })
     });
-    (kept.expect("o mosaico foi montado"), events, cx)
+    (kept.expect("the mosaic was built"), events, cx)
 }
 
 fn item(cx: &mut VisualTestContext, column: u8, row: u8) -> Point<Pixels> {
     let middle = |position: u8| px(12.0 + 92.0 + STEP * f32::from(position));
-    place(cx, "mosaico").origin + point(middle(column), middle(row))
+    place(cx, "mosaic").origin + point(middle(column), middle(row))
 }
 
 fn click_on(cx: &mut VisualTestContext, column: u8, row: u8, keys: Modifiers) {
@@ -123,7 +123,7 @@ fn click_selects_cmd_adds_and_removes_and_shift_extends(cx: &mut TestAppContext)
 fn clicking_the_gap_clears_the_selection(cx: &mut TestAppContext) {
     let (mosaic, _, cx) = with_mosaic(cx);
     click_on(cx, 0, 0, NO_MODIFIERS);
-    let gap = place(cx, "mosaico").origin + point(px(4.0), px(4.0));
+    let gap = place(cx, "mosaic").origin + point(px(4.0), px(4.0));
     cx.simulate_click(gap, CMD);
     assert_eq!(selected(&mosaic, cx), [0]);
     cx.simulate_click(gap, NO_MODIFIERS);
@@ -163,7 +163,7 @@ fn the_screen_follows_the_focused_item(cx: &mut TestAppContext) {
 fn enter_and_double_click_open_and_space_asks_for_the_preview(cx: &mut TestAppContext) {
     let (_, events, cx) = with_mosaic(cx);
     press_key(cx, "right right enter space");
-    assert_eq!(events.events(), ["abriu 1", "prévia 1"]);
+    assert_eq!(events.events(), ["opened 1", "preview 1"]);
     let position = item(cx, 2, 1);
     cx.simulate_click(position, NO_MODIFIERS);
     cx.simulate_event(MouseDownEvent {
@@ -173,7 +173,7 @@ fn enter_and_double_click_open_and_space_asks_for_the_preview(cx: &mut TestAppCo
         click_count: 2,
         first_mouse: false,
     });
-    assert_eq!(events.events(), ["abriu 1", "prévia 1", "abriu 5"]);
+    assert_eq!(events.events(), ["opened 1", "preview 1", "opened 5"]);
 }
 
 #[gpui::test]
@@ -194,7 +194,7 @@ fn dragging_a_selected_item_takes_all_and_keeps_the_selection(cx: &mut TestAppCo
     let (mosaic, events, cx) = with_mosaic(cx);
     click_on(cx, 0, 0, NO_MODIFIERS);
     click_on(cx, 2, 0, SHIFT);
-    let (start, end) = (item(cx, 1, 0), place(cx, "pasta").center());
+    let (start, end) = (item(cx, 1, 0), place(cx, "folder").center());
     cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_move(
         start + point(px(9.0), px(0.0)),
@@ -203,7 +203,7 @@ fn dragging_a_selected_item_takes_all_and_keeps_the_selection(cx: &mut TestAppCo
     );
     cx.simulate_mouse_move(end, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_up(end, MouseButton::Left, NO_MODIFIERS);
-    assert_eq!(events.events(), ["soltou 3"]);
+    assert_eq!(events.events(), ["dropped 3"]);
     assert_eq!(selected(&mosaic, cx), [0, 1, 2]);
 }
 
@@ -211,7 +211,7 @@ fn dragging_a_selected_item_takes_all_and_keeps_the_selection(cx: &mut TestAppCo
 fn dragging_an_unselected_item_takes_only_it(cx: &mut TestAppContext) {
     let (mosaic, events, cx) = with_mosaic(cx);
     click_on(cx, 0, 0, NO_MODIFIERS);
-    let (start, end) = (item(cx, 1, 1), place(cx, "pasta").center());
+    let (start, end) = (item(cx, 1, 1), place(cx, "folder").center());
     cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_move(
         start + point(px(9.0), px(0.0)),
@@ -220,7 +220,7 @@ fn dragging_an_unselected_item_takes_only_it(cx: &mut TestAppContext) {
     );
     cx.simulate_mouse_move(end, MouseButton::Left, NO_MODIFIERS);
     cx.simulate_mouse_up(end, MouseButton::Left, NO_MODIFIERS);
-    assert_eq!(events.events(), ["soltou 1"]);
+    assert_eq!(events.events(), ["dropped 1"]);
     assert_eq!(selected(&mosaic, cx), [4]);
 }
 
@@ -238,17 +238,17 @@ fn screen_reader_gets_only_the_items_in_view(cx: &mut TestAppContext) {
     let (_, _, cx) = with_mosaic(cx);
     press_key(cx, "right right");
     let tree = tree(cx);
-    tree.node("ListBox", "Itens");
+    tree.node("ListBox", "Items");
     let items = tree
         .nodes()
         .iter()
         .filter(|node| node.role() == "ListBoxOption")
         .count();
     assert_eq!(items, 6);
-    assert_eq!(tree.focused_name(), "foto 1");
-    assert!(tree.node("ListBoxOption", "foto 1").selected());
-    assert!(!tree.node("ListBoxOption", "foto 0").selected());
-    assert!(tree.node("ListBoxOption", "foto 0").accepts("Click"));
+    assert_eq!(tree.focused_name(), "photo 1");
+    assert!(tree.node("ListBoxOption", "photo 1").selected());
+    assert!(!tree.node("ListBoxOption", "photo 0").selected());
+    assert!(tree.node("ListBoxOption", "photo 0").accepts("Click"));
 }
 
 #[gpui::test]
@@ -260,5 +260,5 @@ fn replacing_the_selection_from_outside_moves_focus_to_the_first(cx: &mut TestAp
         });
     });
     press_key(cx, "enter");
-    assert_eq!(events.events(), ["abriu 3"]);
+    assert_eq!(events.events(), ["opened 3"]);
 }

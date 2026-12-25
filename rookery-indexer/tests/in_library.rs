@@ -25,12 +25,12 @@ struct Scene {
 
 impl Scene {
     fn new() -> Self {
-        let root = tempfile::tempdir().expect("a pasta é criada");
-        let folder = root.path().join("biblioteca");
-        let model = root.path().join("modelo");
-        fs::create_dir(&model).expect("o modelo de teste é criado");
-        let library = Library::open_or_create(&folder, Author::screen("teste"))
-            .expect("a biblioteca é criada");
+        let root = tempfile::tempdir().expect("the folder is created");
+        let folder = root.path().join("library");
+        let model = root.path().join("model");
+        fs::create_dir(&model).expect("the test model is created");
+        let library = Library::open_or_create(&folder, Author::screen("test"))
+            .expect("the library is created");
         let index = Client::new(&folder, &model)
             .with_program(PROGRAM)
             .with_idle_timeout(Duration::from_secs(5));
@@ -42,35 +42,35 @@ impl Scene {
     }
 
     fn model(&self) -> PathBuf {
-        self.root.path().join("modelo")
+        self.root.path().join("model")
     }
 
     fn photo(&mut self, name: &str, color: [u8; 3], width: u32) -> ItemId {
         let source = self.root.path().join(name);
         RgbImage::from_pixel(width, 48, Rgb(color))
             .save(&source)
-            .expect("a imagem é escrita");
+            .expect("the image is written");
         self.library
             .add(&source)
-            .expect("a imagem é guardada")
+            .expect("the image is added")
             .item()
     }
 
     fn reader(&self) -> Reader {
-        self.library.reader().expect("a leitura abre")
+        self.library.reader().expect("the reader opens")
     }
 
     fn bring_up_to_date(&self) {
-        bring_up_to_date(&self.reader(), &self.index, None).expect("o índice recebe os itens");
+        bring_up_to_date(&self.reader(), &self.index, None).expect("the index receives the items");
         let deadline = Instant::now() + PATIENCE;
-        while self.index.status().expect("o programa responde").queued > 0 {
-            assert!(Instant::now() < deadline, "a fila demorou demais");
+        while self.index.status().expect("the program responds").queued > 0 {
+            assert!(Instant::now() < deadline, "the queue took too long");
             thread::sleep(Duration::from_millis(10));
         }
     }
 
     fn search(&self, query: &str) -> SearchResults {
-        let query = parse(query, &[]).expect("a busca é lida");
+        let query = parse(query, &[]).expect("the query is parsed");
         search(
             &self.reader(),
             &self.index,
@@ -80,19 +80,19 @@ impl Scene {
                 ..Search::default()
             },
         )
-        .expect("a busca responde")
+        .expect("the search responds")
     }
 
     fn items(&self, matches: &[SearchMatch]) -> Vec<ItemId> {
         let reader = self.reader();
         matches
             .iter()
-            .map(|hit| reader.item_id(hit.entry.sequence).expect("o item existe"))
+            .map(|hit| reader.item_id(hit.entry.sequence).expect("the item exists"))
             .collect()
     }
 
     fn reads(&self) -> usize {
-        fs::read_to_string(self.model().join("leituras"))
+        fs::read_to_string(self.model().join("reads"))
             .unwrap_or_default()
             .lines()
             .count()
@@ -105,18 +105,18 @@ fn a_photo_without_a_name_is_found_by_what_it_shows() {
     let cat = scene.photo("IMG_0042.png", GREEN, 64);
     let car = scene.photo("IMG_0043.png", RED, 64);
     scene.bring_up_to_date();
-    assert_eq!(scene.items(&scene.search("gatos").matches), [cat]);
-    assert_eq!(scene.items(&scene.search("automóvel").matches), [car]);
-    let cars_only = scene.search("gatos -formato:png");
+    assert_eq!(scene.items(&scene.search("cats").matches), [cat]);
+    assert_eq!(scene.items(&scene.search("automobile").matches), [car]);
+    let cars_only = scene.search("cats -format:png");
     assert!(cars_only.matches.is_empty());
 }
 
 #[test]
 fn similar_uses_what_was_already_read() {
     let mut scene = Scene::new();
-    let cat = scene.photo("um.png", GREEN, 64);
-    let other_cat = scene.photo("dois.png", GREEN, 80);
-    scene.photo("carro.png", RED, 64);
+    let cat = scene.photo("one.png", GREEN, 64);
+    let other_cat = scene.photo("two.png", GREEN, 80);
+    scene.photo("car.png", RED, 64);
     scene.bring_up_to_date();
     let before = scene.reads();
     let results = similar(&scene.reader(), &scene.index, cat, &Search::default()).unwrap();
@@ -127,9 +127,9 @@ fn similar_uses_what_was_already_read() {
 #[test]
 fn similar_reads_on_the_spot_an_item_not_yet_in_the_index() {
     let mut scene = Scene::new();
-    let cat = scene.photo("um.png", GREEN, 64);
+    let cat = scene.photo("one.png", GREEN, 64);
     scene.bring_up_to_date();
-    let new = scene.photo("dois.png", GREEN, 80);
+    let new = scene.photo("two.png", GREEN, 80);
     let results = similar(&scene.reader(), &scene.index, new, &Search::default()).unwrap();
     assert_eq!(scene.items(&results.matches), [cat]);
 }
@@ -137,9 +137,9 @@ fn similar_reads_on_the_spot_an_item_not_yet_in_the_index() {
 #[test]
 fn without_the_model_the_absence_is_reported_and_text_search_still_works() {
     let mut scene = Scene::new();
-    let cat = scene.photo("gatos.png", GREEN, 64);
+    let cat = scene.photo("cats.png", GREEN, 64);
     fs::remove_dir(scene.model()).unwrap();
-    let results = scene.search("gatos");
+    let results = scene.search("cats");
     assert!(matches!(
         results.semantic_unavailable,
         Some(Unavailable::ModelMissing)

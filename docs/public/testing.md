@@ -1,6 +1,6 @@
-Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto.
+How to test an app without opening a window: press the keys, read what is on screen, and take a picture.
 
-O código que compila ainda pode estar errado na tela. Escreva um teste para cada coisa que a pessoa faz e olhe uma foto de cada tela, no claro e no escuro.
+Code that compiles can still be wrong on screen. Write a test for each thing the person does and look at a picture of each screen, in light and dark.
 
 ```toml
 [dev-dependencies]
@@ -11,45 +11,48 @@ serde_json = "1"
 tempfile = "3"
 ```
 
-# Apertar teclas e ler a tela
+# Press keys and read the screen
 
-Toda peça do Rookery tem papel e nome para o leitor de tela. O teste acha as peças do mesmo jeito, pelo nome, e não por posição. Cinco cuidados que não dão erro quando faltam:
+Every Rookery component has a role and a name for the screen reader. A test finds components the same way, by name, not by position. Five things to take care of, none of which raises an error when missing:
 
-- **Janela ativa:** sem `activate_window`, o Tab não anda.
-- **Leitor de tela:** sem `simulate_accessibility_activation`, `debug_a11y_tree_json` não devolve nada.
-- **Soltar a tecla:** Enter só aciona um botão quando a tecla sobe. `simulate_keystrokes` só aperta, então mande também o `KeyUpEvent`.
-- **Tempo:** a janela de teste não desenha sozinha. `advance_clock` anda o relógio, e `refresh` pede o quadro seguinte.
-- **Disco:** `allow_parking` deixa o teste esperar pelo trabalho das outras linhas.
+- **Active window:** without `activate_window`, Tab does not move.
+- **Screen reader:** without `simulate_accessibility_activation`, `debug_a11y_tree_json` returns nothing.
+- **Releasing the key:** Return only presses a button when the key goes up. `simulate_keystrokes` only presses it down, so send the `KeyUpEvent` too.
+- **Time:** the test window does not draw on its own. `advance_clock` moves the clock, and `refresh` asks for the next frame.
+- **Disk:** `allow_parking` lets the test wait for work on other threads.
 
-O papel vem em inglês:
+The role comes in English:
 
-| Peça | Papel |
+| Component | Role |
 | :- | :- |
 | `Button`, `IconButton`, `NavItem` | `Button` |
 | `TextField`, `TextArea`, `NumberField` | `TextInput`, `MultilineTextInput`, `NumberInput` |
-| `SearchBox` | `SearchInput`, com o nome "Buscar" |
-| `SegmentedControl` | `RadioGroup`, com um `RadioButton` por opção |
+| `SearchBox` | `SearchInput`, named "Search" |
+| `SegmentedControl` | `RadioGroup`, with one `RadioButton` per option |
 | `Switch`, `Checkbox` | `Switch`, `CheckBox` |
 | `Slider` | `Slider` |
-| `Mosaic` | `ListBox`, com o nome "Itens", e um `ListBoxOption` por item à vista |
-| `PopupMenu` | `PopupMenu`, com um `MenuItem` por entrada |
-| `Dialog`, `Preview` | `Dialog`. O diálogo de apagar é `AlertDialog` |
-| `Notice` | `Status`. O de erro é `Alert` |
+| `Mosaic` | `ListBox`, named "Items", and one `ListBoxOption` per visible item |
+| `PopupMenu` | `PopupMenu`, with one `MenuItem` per entry |
+| `Dialog`, `Preview` | `Dialog`. The delete dialog is `AlertDialog` |
+| `Notice` | `Status`. An error notice is `Alert` |
 | `ImageViewer` | `Image` |
 | `Plate` | `Banner` |
-| `WindowFrame` | `Navigation` na barra, `Toolbar` nas ferramentas, `Main` no painel, `Complementary` no inspetor |
+| `WindowFrame` | `Navigation` for the sidebar, `Toolbar` for the tools, `Main` for the panel, `Complementary` for the inspector |
 
-Um texto solto, como os do `EmptyState`, é `Label`, e o que está escrito vem em `value`, não em `label`.
+Loose text, such as the text of an `EmptyState`, is a `Label`, and what is written comes in `value`, not in `label`.
 
-A árvore não vem na ordem da tela. `position_in_set` diz a posição de um item no mosaico ou de uma opção no `SegmentedControl` e nas `Tabs`, a partir de 1. No exemplo, `nomes` usa esse número para pôr em ordem.
+The tree does not come in screen order. `position_in_set` gives the position of an item in the mosaic, or of an option in a `SegmentedControl` or in `Tabs`, starting at 1. In the example, `names` uses this number to sort them.
 
-Clicar com o mouse na `Plate` derruba o teste, porque a GPUI não imita o arrasto da janela. A janela de teste também está sempre no claro, e o teste não consegue trocar a aparência do macOS. Teste a abertura e a escolha da pessoa, com `set_appearance` ou `set_color_mode`, e veja a troca do macOS com o app aberto.
+A mouse click on the `Plate` crashes the test, because GPUI does not imitate dragging the window. The test window is also always light, and a test cannot change the macOS appearance. Test the launch and the person's choice with `set_appearance` or `set_color_mode`, and check the macOS switch with the app open.
 
-Este é `rookery/tests/screen.rs`, que testa o app do guia `example.md`:
+This is `rookery/tests/screen.rs`, which tests the app of the `example.md` guide:
 
 ```rust,ignore
 #[path = "../examples/album.rs"]
-#[expect(dead_code, reason = "o teste abre a janela sem passar pelo main")]
+#[expect(
+    dead_code,
+    reason = "the test opens the window without going through main"
+)]
 mod album;
 
 use std::path::{Path, PathBuf};
@@ -81,8 +84,8 @@ impl Harness {
         let json = self
             .cx
             .update(|window, _| window.debug_a11y_tree_json())
-            .expect("o leitor de tela está ligado");
-        serde_json::from_str(&json).expect("a GPUI escreve JSON")
+            .expect("the screen reader is on");
+        serde_json::from_str(&json).expect("GPUI writes JSON")
     }
 
     fn names(&mut self, role: &str) -> Vec<String> {
@@ -111,7 +114,7 @@ impl Harness {
         let mut stops = 0;
         while self.focused_name().as_deref() != Some(name) {
             stops += 1;
-            assert!(stops < MAX_TAB_STOPS, "o Tab não chegou em {name}");
+            assert!(stops < MAX_TAB_STOPS, "Tab did not reach {name}");
             self.press_key("tab");
         }
     }
@@ -119,14 +122,14 @@ impl Harness {
     fn press_key(&mut self, key: &'static str) {
         self.cx.simulate_keystrokes(key);
         self.cx.simulate_event(KeyUpEvent {
-            keystroke: Keystroke::parse(key).expect("a tecla existe"),
+            keystroke: Keystroke::parse(key).expect("the key exists"),
         });
     }
 
     fn wait_for(&mut self, what: &str, is_ready: impl Fn(&mut Self) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
         while !is_ready(self) {
-            assert!(Instant::now() < deadline, "demorou: {what}");
+            assert!(Instant::now() < deadline, "took too long: {what}");
             std::thread::sleep(Duration::from_millis(5));
             self.cx.executor().advance_clock(Duration::from_millis(100));
             self.cx.update(|window, _| window.refresh());
@@ -134,19 +137,19 @@ impl Harness {
     }
 
     fn wait_for_photos(&mut self, count: usize) {
-        self.wait_for("as fotos", |harness| {
+        self.wait_for("the photos", |harness| {
             harness.names("ListBoxOption").len() == count
         });
     }
 }
 
 fn album_with_two_photos(cx: &mut TestAppContext, folder: &Path) -> (Harness, PathBuf) {
-    let (library, photos) = (folder.join("biblioteca"), folder.join("fotos"));
-    std::fs::create_dir(&photos).expect("a pasta temporária aceita escrita");
-    for (name, color) in [("gralha", [58, 95, 138]), ("pega", [176, 138, 60])] {
+    let (library, photos) = (folder.join("library"), folder.join("photos"));
+    std::fs::create_dir(&photos).expect("the temporary folder is writable");
+    for (name, color) in [("jay", [58, 95, 138]), ("kiskadee", [176, 138, 60])] {
         RgbImage::from_pixel(64, 48, Rgb(color))
             .save(photos.join(format!("{name}.png")))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
     cx.executor().allow_parking();
     cx.update(|cx| album::open(library.clone(), photos, cx));
@@ -156,90 +159,90 @@ fn album_with_two_photos(cx: &mut TestAppContext, folder: &Path) -> (Harness, Pa
 }
 
 fn rate_from_outside(library: &Path) {
-    let reader = Reader::open(library).expect("o album criou a biblioteca");
+    let reader = Reader::open(library).expect("the album created the library");
     let items = reader
         .item_ids(&Query::default())
-        .expect("a biblioteca abre");
+        .expect("the library opens");
     Library::open(library, Author::screen("album"))
         .and_then(|mut library| library.set_rating(&items, Rating::MAX))
-        .expect("a nota é gravada");
+        .expect("the rating is saved");
 }
 
 #[gpui::test]
 fn search_leaves_only_what_matches(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
-    harness.cx.simulate_input("gralha");
+    harness.tab_to("Search");
+    harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
 }
 
 #[gpui::test]
 fn undo_restores_from_trash_even_with_another_change_in_between(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, library) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
     rate_from_outside(&library);
-    harness.tab_to("Desfazer");
+    harness.tab_to("Undo");
     harness.press_key("enter");
     harness.wait_for_photos(2);
 }
 
 #[gpui::test]
 fn search_shortcut_works_after_moving_to_trash(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
     harness.press_key("cmd-f");
-    assert_eq!(harness.focused_name().as_deref(), Some("Buscar"));
+    assert_eq!(harness.focused_name().as_deref(), Some("Search"));
 }
 
 #[gpui::test]
 fn selection_survives_when_the_list_is_read_again(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
-    harness.cx.simulate_input("gralha");
+    harness.tab_to("Search");
+    harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.press_key("cmd-a");
     harness.press_key("backspace");
     harness.wait_for_photos(2);
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
-    assert_eq!(harness.names("ListBoxOption"), ["pega.png"]);
+    assert_eq!(harness.names("ListBoxOption"), ["kiskadee.png"]);
 }
 
 #[gpui::test]
 fn screen_shows_what_another_program_wrote(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, library) = album_with_two_photos(cx, folder.path());
     let items = Reader::open(&library)
         .and_then(|reader| reader.item_ids(&Query::default()))
-        .expect("a biblioteca abre");
-    Library::open(&library, Author::terminal("outro"))
+        .expect("the library opens");
+    Library::open(&library, Author::terminal("other"))
         .and_then(|mut other| other.move_to_trash(&items[..1]))
-        .expect("o outro programa grava");
-    harness.tab_to("Buscar");
+        .expect("the other program writes");
+    harness.tab_to("Search");
     harness.cx.simulate_input("png");
     harness.wait_for_photos(1);
 }
 ```
 
-# Clicar em uma foto
+# Click a photo
 
-O item do mosaico não é um botão: para clicar nele, pergunte ao mosaico onde está a foto. `Mosaic::photo` responde só para as que estão na tela. Este é `rookery/tests/right_click.rs`:
+A mosaic item is not a button: to click it, ask the mosaic where the photo is. `Mosaic::photo` only answers for the photos on screen. This is `rookery/tests/right_click.rs`:
 
 ```rust,ignore
 use std::sync::Arc;
@@ -306,7 +309,7 @@ fn click(
     cx: &mut VisualTestContext,
 ) {
     let photo = cx.update(|_, cx| screen.read(cx).mosaic.read(cx).photo(photo));
-    let center = photo.expect("a foto está na tela").origin().center();
+    let center = photo.expect("the photo is on screen").origin().center();
     cx.simulate_mouse_down(center, button, modifiers);
     cx.simulate_mouse_up(center, button, modifiers);
     cx.run_until_parked();
@@ -315,7 +318,7 @@ fn click(
 #[gpui::test]
 fn menu_applies_to_the_photo_under_the_mouse_or_to_all_selected_ones(cx: &mut TestAppContext) {
     cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))
-        .expect("as fontes vêm no pacote");
+        .expect("the fonts come with the package");
     let (screen, cx) = cx.add_window_view(|_, cx| Screen::new(cx));
     cx.run_until_parked();
     let plain = Modifiers::default();
@@ -331,15 +334,15 @@ fn menu_applies_to_the_photo_under_the_mouse_or_to_all_selected_ones(cx: &mut Te
 }
 ```
 
-# Tirar uma foto
+# Take a picture
 
-A foto sai da placa de vídeo do Mac, sem janela, com as letras e as cores de verdade. Ela não mostra os três botões da janela, que são do macOS.
+The picture comes from the Mac's graphics card, without a window, with the real letters and colors. It does not show the three window buttons, which belong to macOS.
 
-Este é `rookery/examples/photo.rs`:
+This is `rookery/examples/photo.rs`:
 
 ```rust,ignore
 #[path = "album.rs"]
-#[expect(dead_code, reason = "a foto não passa pela janela do album")]
+#[expect(dead_code, reason = "the photo does not go through the album window")]
 mod album;
 
 use std::error::Error;
@@ -379,7 +382,7 @@ fn capture(library: PathBuf, photos: PathBuf, output: &str) -> Result<(), Box<dy
             album::root(library, photos, window, cx)
         })?
         .into();
-    for (mode, name) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
+    for (mode, name) in [(ColorMode::Light, "light"), (ColorMode::Dark, "dark")] {
         cx.update(|cx| set_color_mode(cx, mode));
         settle(window, &mut cx)?;
         cx.capture_screenshot(window)?
@@ -391,16 +394,16 @@ fn capture(library: PathBuf, photos: PathBuf, output: &str) -> Result<(), Box<dy
 fn main() -> Result<(), Box<dyn Error>> {
     let paths: Vec<String> = std::env::args().skip(1).collect();
     let [library, photos, output] = paths.as_slice() else {
-        return Err("use: foto BIBLIOTECA FOTOS SAIDA".into());
+        return Err("usage: photo LIBRARY PHOTOS OUTPUT".into());
     };
     capture(library.into(), photos.into(), output)
 }
 ```
 
 ```bash
-cargo run -p rookery --example photo -- PASTA_DA_BIBLIOTECA PASTA_DE_FOTOS SAIDA
+cargo run -p rookery --example photo -- LIBRARY_FOLDER PHOTO_FOLDER OUTPUT
 ```
 
-`Motion::Reduced` faz cada mudança aparecer de uma vez, e a foto não pega nada pelo caminho. Chame `set_motion` depois de `init`.
+`Motion::Reduced` makes each change appear at once, so the picture does not catch anything halfway. Call `set_motion` after `init`.
 
-A foto pede a linha principal do programa. Por isso ela é um exemplo com `main`, e não um `#[test]`.
+The picture needs the program's main thread. That is why it is an example with `main`, not a `#[test]`.

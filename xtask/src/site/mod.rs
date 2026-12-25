@@ -18,7 +18,7 @@ const FONTS: [(&str, &str); 3] = [
     ("rookery-ui/fonts", "Sora-SemiBold.ttf"),
     ("third-party", "LICENSE-sora.txt"),
 ];
-const THEME_FILES: [&str; 3] = ["estilo.css", "movimento.js", "site.js"];
+const THEME_FILES: [&str; 3] = ["style.css", "motion.js", "site.js"];
 const UNUSED: [&str; 10] = [
     "book-",
     "clipboard-",
@@ -33,7 +33,7 @@ const UNUSED: [&str; 10] = [
 ];
 const BOOK: &str = r#"[book]
 title = "rookery"
-language = "pt-BR"
+language = "en"
 src = "src"
 
 [build]
@@ -41,9 +41,9 @@ build-dir = "livro"
 create-missing = false
 
 [output.html]
-theme = "tema"
-additional-css = ["tema/cores.css", "tema/estilo.css"]
-additional-js = ["tema/movimento.js", "tema/site.js"]
+theme = "theme"
+additional-css = ["theme/colors.css", "theme/style.css"]
+additional-js = ["theme/motion.js", "theme/site.js"]
 site-url = "/rookery/"
 no-section-label = true
 smart-punctuation = false
@@ -66,7 +66,7 @@ pub fn build() -> TaskResult<()> {
         write(&destination.join("src").join(page.file), &page.text)?;
     }
     copy_non_text(&destination.join("src"))?;
-    write_theme(&destination.join("tema"))?;
+    write_theme(&destination.join("theme"))?;
     run_mdbook(&destination)?;
     let book = destination.join("livro");
     remove_unused(&book)?;
@@ -103,17 +103,17 @@ fn copy(source: &Path, destination: &Path) -> TaskResult<()> {
 }
 
 fn copy_non_text(pages: &Path) -> TaskResult<()> {
-    copy(&root().join(IMAGES), &pages.join("imagens"))?;
-    copy(&root().join(COVER), &pages.join("imagens/capa.png"))?;
+    copy(&root().join(IMAGES), &pages.join("images"))?;
+    copy(&root().join(COVER), &pages.join("images/cover.png"))?;
     copy(
-        &root().join(SITE_SOURCES).join("icone.svg"),
-        &pages.join("icone.svg"),
+        &root().join(SITE_SOURCES).join("icon.svg"),
+        &pages.join("icon.svg"),
     )?;
-    fs::create_dir_all(pages.join("fontes"))?;
+    fs::create_dir_all(pages.join("typefaces"))?;
     for (folder, name) in FONTS {
         copy(
             &root().join(folder).join(name),
-            &pages.join("fontes").join(name),
+            &pages.join("typefaces").join(name),
         )?;
     }
     Ok(())
@@ -121,7 +121,7 @@ fn copy_non_text(pages: &Path) -> TaskResult<()> {
 
 fn write_theme(theme: &Path) -> TaskResult<()> {
     write(&theme.join("index.hbs"), &appearance::page_template()?)?;
-    write(&theme.join("cores.css"), &appearance::colors())?;
+    write(&theme.join("colors.css"), &appearance::colors())?;
     for name in THEME_FILES {
         copy(&root().join(SITE_SOURCES).join(name), &theme.join(name))?;
     }
@@ -134,7 +134,7 @@ fn run_mdbook(destination: &Path) -> TaskResult<()> {
         .arg(destination)
         .output()
         .map_err(|error| {
-            format!("mdbook: {error}. Para instalar: cargo install mdbook --version 0.5.4 --locked")
+            format!("mdbook: {error}. To install it: cargo install mdbook --version 0.5.4 --locked")
         })?;
     let written = String::from_utf8_lossy(&output.stderr).into_owned();
     if output.status.success() && !written.contains("WARN") && !written.contains("ERROR") {
@@ -172,17 +172,17 @@ fn deliver_to_agents(book: &Path) -> TaskResult<()> {
         &root().join(ai::FOLDER).join("llms.txt"),
         &book.join("llms.txt"),
     )?;
-    let ai_page = book.join("ia.html");
+    let ai_page = book.join("ai.html");
     let page = fs::read_to_string(&ai_page)?.replace("\"SKILL.html\"", "\"SKILL.md\"");
     write(&ai_page, &page)?;
     let guides = GROUPS.iter().flat_map(|group| group.guides);
     for guide in guides.chain([&MAIN, &COMPLETE]) {
         let text = with_language_named(&with_hidden_lines_shown(&guide.text()?));
-        let path = book.join("guias").join(format!("{}.md", guide.file));
+        let path = book.join("guides").join(format!("{}.md", guide.file));
         write(&path, &text)?;
     }
     for reference in reference::all()? {
-        let path = book.join("guias/referencia").join(reference.file);
+        let path = book.join("guides/reference").join(reference.file);
         write(&path, &reference.text)?;
     }
     Ok(())

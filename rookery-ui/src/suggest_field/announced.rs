@@ -24,7 +24,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             .map(|index| announced_option(list, index, highlighted == Some(index), cx))
             .collect();
         let frame = div()
-            .id("lista")
+            .id("list")
             .role(Role::ListBox)
             .aria_label(self.name.clone())
             .relative()
@@ -32,7 +32,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             .h(visible + px(2.0 * MARGIN))
             .children(options);
         let count = div()
-            .id("quantas")
+            .id("count")
             .role(Role::Status)
             .aria_value(count_label(list.options.len()))
             .a11y_synthetic_children(|tree| tree.parent_node().set_live(Live::Polite));
@@ -47,15 +47,15 @@ fn announced_option<C: Clone + PartialEq + 'static>(
     cx: &mut Context<SuggestField<C>>,
 ) -> Stateful<Div> {
     let option = &list.options[index];
-    let place = format!("{} de {}", index + 1, list.options.len());
+    let place = format!("{} of {}", index + 1, list.options.len());
     let description = match option.number {
-        Some(number) => format!("{number}, opção {place}"),
-        None => format!("opção {place}"),
+        Some(number) => format!("{number}, option {place}"),
+        None => format!("option {place}"),
     };
     let key = option.key.clone();
     let element = cx.weak_entity();
     div()
-        .id(("opcao", index))
+        .id(("option", index))
         .role(Role::ListBoxOption)
         .aria_label(option.name.clone())
         .aria_description(description)

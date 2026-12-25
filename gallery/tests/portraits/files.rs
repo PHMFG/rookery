@@ -14,7 +14,7 @@ const TIMES_SMALLER: usize = 2;
 const CENTISECONDS_PER_THREE_BEATS: usize = 10;
 
 fn create(file: &Path) -> BufWriter<File> {
-    BufWriter::new(File::create(file).expect("a pasta das imagens aceita escrita"))
+    BufWriter::new(File::create(file).expect("the images folder is writable"))
 }
 
 pub(crate) fn save_image(image: &RgbaImage, folder: &Path, name: &str) {
@@ -27,7 +27,7 @@ pub(crate) fn save_image(image: &RgbaImage, folder: &Path, name: &str) {
     };
     let _was_missing = fs::remove_file(folder.join(format!("{name}.{other_extension}")));
     fs::write(folder.join(format!("{name}.{extension}")), data)
-        .expect("a pasta das imagens aceita escrita");
+        .expect("the images folder is writable");
 }
 
 fn to_png(image: &RgbImage) -> Vec<u8> {
@@ -36,7 +36,7 @@ fn to_png(image: &RgbImage) -> Vec<u8> {
         PngEncoder::new_with_quality(&mut data, CompressionType::Best, FilterType::Adaptive);
     image
         .write_with_encoder(encoder)
-        .expect("a imagem cabe em PNG");
+        .expect("the image fits in PNG");
     data
 }
 
@@ -44,7 +44,7 @@ fn to_jpg(image: &RgbImage) -> Vec<u8> {
     let mut data = Vec::new();
     image
         .write_with_encoder(JpegEncoder::new_with_quality(&mut data, QUALITY))
-        .expect("a imagem cabe em JPEG");
+        .expect("the image fits in JPEG");
     data
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn save_gif(frames: &[RgbaImage], file: &Path) {
     let (width, height) = frames[0].dimensions();
     let (width, height) = (width as u16, height as u16);
     let mut encoder =
-        Encoder::new(create(file), width, height, &[]).expect("a pasta das imagens aceita escrita");
+        Encoder::new(create(file), width, height, &[]).expect("the images folder is writable");
     let mut before = None;
     for equal in frames.chunk_by(|one, other| one == other) {
         let frame = &equal[0];
@@ -64,7 +64,7 @@ pub(crate) fn save_gif(frames: &[RgbaImage], file: &Path) {
         };
         encoder
             .write_frame(&gif_frame)
-            .expect("o quadro cabe em GIF");
+            .expect("the frame fits in GIF");
         before = Some(frame);
     }
 }

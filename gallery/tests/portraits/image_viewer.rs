@@ -15,8 +15,8 @@ use crate::{Background, MODES, TIME_VIEWER_FLAG, headless_context};
 pub(crate) const ZOOMS: [(&str, Option<f32>); 2] = [("visor", None), ("visor-de-perto", Some(1.0))];
 const SCREEN: (f32, f32) = (672.0, 480.0);
 const WINDOW: (f32, f32) = (1280.0, 800.0);
-const PHOTO: &str = "ROOKERY_FOTO";
-const PHOTO_PATH: &str = "ROOKERY_CAMINHO_DA_FOTO";
+const PHOTO: &str = "ROOKERY_PHOTO";
+const PHOTO_PATH: &str = "ROOKERY_PHOTO_PATH";
 
 struct PhotoFile {
     name: &'static str,
@@ -26,12 +26,12 @@ struct PhotoFile {
 
 const PHOTOS: [PhotoFile; 2] = [
     PhotoFile {
-        name: "24 milhões de pontos",
+        name: "24 million pixels",
         width: 6000,
         height: 4000,
     },
     PhotoFile {
-        name: "108 milhões de pontos",
+        name: "108 million pixels",
         width: 18_000,
         height: 6000,
     },
@@ -57,7 +57,7 @@ pub(crate) fn capture(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
                         content: image_page.into(),
                     })
                 })
-                .expect("a janela sem tela abre");
+                .expect("the headless window opens");
             cx.run_until_parked();
             if let (Some(zoom), Some(image_page)) = (zoom, kept) {
                 cx.update(|cx| {
@@ -66,9 +66,7 @@ pub(crate) fn capture(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
                 });
                 cx.run_until_parked();
             }
-            let snapshot = cx
-                .capture_screenshot(window.into())
-                .expect("a placa de vídeo desenha");
+            let snapshot = cx.capture_screenshot(window.into()).expect("the GPU draws");
             (snapshot, suffix)
         })
         .collect()
@@ -76,7 +74,7 @@ pub(crate) fn capture(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
 
 fn prepare(cx: &mut HeadlessAppContext, mode: ColorMode) {
     cx.update(|cx| {
-        init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+        init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
         set_motion(cx, Motion::Reduced);
     });
 }
@@ -89,7 +87,7 @@ fn encoded(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
     let mut data = Cursor::new(Vec::new());
     RgbImage::from_fn(width, height, pixel)
         .write_to(&mut data, format)
-        .expect("a imagem é gravada na memória");
+        .expect("the image is written to memory");
     data.into_inner()
 }
 
@@ -104,7 +102,7 @@ fn open_viewer(
             window.activate_window();
             let viewer = cx.new(|cx| {
                 let mut viewer = ImageViewer::new(cx);
-                let photo = Photo::new("prova", neutral::N300, Bounds::default(), ratio);
+                let photo = Photo::new("sample", neutral::N300, Bounds::default(), ratio);
                 viewer.show(photo, open, cx);
                 viewer
             });
@@ -113,8 +111,8 @@ fn open_viewer(
                 content: viewer.into(),
             })
         })
-        .expect("a janela sem tela abre");
-    (kept.expect("o visor foi montado"), window.into())
+        .expect("the headless window opens");
+    (kept.expect("the viewer was built"), window.into())
 }
 
 fn change(
@@ -134,17 +132,17 @@ fn in_megabytes() -> f64 {
 
 pub(crate) fn run_timings() {
     if let Ok(which) = std::env::var(PHOTO) {
-        let which: usize = which.parse().expect("a foto é um número");
+        let which: usize = which.parse().expect("the photo is a number");
         return measure(&PHOTOS[which]);
     }
     compare_with_original();
     check_transparency();
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-    let program = std::env::current_exe().expect("o programa sabe onde está");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
+    let program = std::env::current_exe().expect("the program knows where it is");
     for (which, photo) in PHOTOS.iter().enumerate() {
         let path = folder.path().join(format!("{which}.jpg"));
         let data = encoded(photo.width, photo.height, ImageFormat::Jpeg);
-        fs::write(&path, data).expect("a pasta temporária aceita escrita");
+        fs::write(&path, data).expect("the temporary folder is writable");
         let output = Command::new(&program)
             .arg(TIME_VIEWER_FLAG)
             .env(PHOTO, which.to_string())
@@ -160,36 +158,36 @@ pub(crate) fn run_timings() {
 
 fn measure(photo: &PhotoFile) {
     let name = photo.name;
-    let path = std::env::var(PHOTO_PATH).expect("quem chama diz onde está a foto");
+    let path = std::env::var(PHOTO_PATH).expect("the caller says where the photo is");
     let mut cx = headless_context();
     prepare(&mut cx, ColorMode::Light);
     let ratio = photo.height as f32 / photo.width as f32;
     let (viewer, window) = open_viewer(&mut cx, ratio, move || image::open(&path).ok());
-    println!("{name}: {:.1} MB antes de abrir", in_megabytes());
+    println!("{name}: {:.1} MB before opening", in_megabytes());
     let open_ms = change(&mut cx, &viewer, |_, cx| cx.notify());
     println!(
-        "{name}: abre em {open_ms:.0} ms, {:.1} MB com a imagem inteira na tela",
+        "{name}: opens in {open_ms:.0} ms, {:.1} MB with the whole image on screen",
         in_megabytes()
     );
     cx.advance_clock(EVICTION_DELAY);
     cx.run_until_parked();
-    println!("{name}: {:.1} MB com a imagem parada", in_megabytes());
+    println!("{name}: {:.1} MB with the image at rest", in_megabytes());
     let sharp_ms = change(&mut cx, &viewer, |viewer, cx| viewer.set_zoom(1.0, cx));
     println!(
-        "{name}: nítida em {sharp_ms:.0} ms, {:.1} MB no tamanho real",
+        "{name}: sharp in {sharp_ms:.0} ms, {:.1} MB at actual size",
         in_megabytes()
     );
     let mut probe = Probe {
         cx: &mut cx,
         window,
     };
-    drag(&mut probe, &format!("{name}: arrastando"));
-    println!("{name}: {:.1} MB depois de arrastar", in_megabytes());
-    zoom_repeatedly(&mut probe, &viewer, &format!("{name}: aproximando"));
+    drag(&mut probe, &format!("{name}: dragging"));
+    println!("{name}: {:.1} MB after dragging", in_megabytes());
+    zoom_repeatedly(&mut probe, &viewer, &format!("{name}: zooming"));
     change(&mut cx, &viewer, ImageViewer::fit);
     cx.advance_clock(EVICTION_DELAY);
     cx.run_until_parked();
-    println!("{name}: {:.1} MB de volta à imagem inteira", in_megabytes());
+    println!("{name}: {:.1} MB back to the whole image", in_megabytes());
 }
 
 fn drag(probe: &mut Probe, name: &str) {
@@ -222,7 +220,7 @@ fn scroll(
     cx.update_window(window, |_, window, cx| {
         window.dispatch_event(gpui::InputEvent::to_platform_input(event), cx);
     })
-    .expect("a janela sem tela está aberta");
+    .expect("the headless window is open");
 }
 
 fn zoom_repeatedly(probe: &mut Probe, viewer: &Entity<ImageViewer>, name: &str) {
@@ -237,7 +235,7 @@ fn zoom_repeatedly(probe: &mut Probe, viewer: &Entity<ImageViewer>, name: &str) 
         };
         cx.update(|cx| {
             viewer.update(cx, |viewer, cx| {
-                let zoom = viewer.zoom().expect("a imagem já abriu");
+                let zoom = viewer.zoom().expect("the image is already open");
                 viewer.set_zoom(zoom * factor, cx);
             });
         });
@@ -260,10 +258,8 @@ fn compare_with_original() {
         cx.run_until_parked();
         let corner = ImagePoint { x: 0.0, y: 0.0 };
         let origin = cx.update(|cx| viewer.read(cx).on_screen(corner));
-        let origin = origin.expect("o visor já foi desenhado") * -2.0;
-        let snapshot = cx
-            .capture_screenshot(window)
-            .expect("a placa de vídeo desenha");
+        let origin = origin.expect("the viewer was already drawn") * -2.0;
+        let snapshot = cx.capture_screenshot(window).expect("the GPU draws");
         let start = (f32::from(origin.x) as u32, f32::from(origin.y) as u32);
         println!("{}", difference(&snapshot, start));
     }
@@ -288,8 +284,8 @@ fn difference(snapshot: &RgbaImage, (column, row): (u32, u32)) -> String {
         largest = largest.max(deviation);
     }
     format!(
-        "tamanho real a partir de ({column}, {row}): {different} de {checked_count} pontos \
-         diferentes do original, maior desvio {largest}"
+        "actual size from ({column}, {row}): {different} of {checked_count} pixels \
+         differ from the original, largest deviation {largest}"
     )
 }
 
@@ -314,9 +310,7 @@ fn check_transparency() {
         if let Some(zoom) = zoom {
             change(&mut cx, &viewer, |viewer, cx| viewer.set_zoom(zoom, cx));
         }
-        let snapshot = cx
-            .capture_screenshot(window)
-            .expect("a placa de vídeo desenha");
+        let snapshot = cx.capture_screenshot(window).expect("the GPU draws");
         println!("{}", blend(&snapshot, zoom));
     }
 }
@@ -329,7 +323,7 @@ fn blend(snapshot: &RgbaImage, zoom: Option<f32>) -> String {
     let background = pixels
         .iter()
         .max_by_key(|pixel| pixel[2])
-        .expect("há pontos");
+        .expect("there are pixels");
     let off_by = |pixel: &[u8; 4]| {
         let amount = f32::from(background[2] - pixel[2]) / f32::from(background[2] - BAND_COLOR[2]);
         (0..3)
@@ -351,6 +345,6 @@ fn blend(snapshot: &RgbaImage, zoom: Option<f32>) -> String {
     tones.sort_unstable();
     let tone = tones.get(tones.len() / 2);
     format!(
-        "transparência em {zoom:?}: maior desvio da mistura {largest:.1}, azul no meio-tom {tone:?}"
+        "transparency at {zoom:?}: largest blend deviation {largest:.1}, blue in the midtone {tone:?}"
     )
 }

@@ -915,10 +915,11 @@ mod tests {
 
     fn focused(cx: &mut TestAppContext) -> (Entity<Editor>, &mut VisualTestContext) {
         cx.update(|cx| {
-            crate::init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+            crate::init(cx, Brand::NEUTRAL, ColorMode::Light)
+                .expect("the fonts come with the package");
         });
         cx.add_window_view(|window, cx| {
-            let editor = Editor::new("Nome".into(), Role::TextInput, cx);
+            let editor = Editor::new("Name".into(), Role::TextInput, cx);
             editor.focus.focus(window, cx);
             editor
         })
@@ -960,10 +961,10 @@ mod tests {
         cx.simulate_input("ab");
         editor.update_in(cx, |editor, window, cx| {
             let area = editor.drawing.as_ref().map(|drawing| drawing.area);
-            let area = area.expect("a linha já foi desenhada");
+            let area = area.expect("the line has already been drawn");
             let letter = editor
                 .bounds_for_range(1..2, area, window, cx)
-                .expect("a letra tem lugar");
+                .expect("the letter has a place");
             assert!(letter.left() > area.left());
             assert!(letter.size.width > Pixels::ZERO);
             let found = editor.character_index_for_point(letter.origin, window, cx);

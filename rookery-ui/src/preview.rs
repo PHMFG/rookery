@@ -268,7 +268,7 @@ impl Render for Preview {
             return root.child(suspend(returning, screen, Layer::Dialog));
         }
         let veil = div()
-            .id("previa")
+            .id("preview")
             .role(Role::Dialog)
             .aria_label(dive.photo.name.clone())
             .a11y_synthetic_children(|tree| tree.parent_node().set_modal())
@@ -302,7 +302,7 @@ mod tests {
     fn dive(start: Instant) -> Dive {
         let origin = Bounds::new(point(px(20.0), px(40.0)), size(px(100.0), px(75.0)));
         Dive {
-            photo: Photo::new("gralha", neutral::N300, origin, 0.75),
+            photo: Photo::new("toucan", neutral::N300, origin, 0.75),
             heading: Heading::Opening,
             departure: 0.0,
             slide: Some(Slide::new(duration::SLIDE, start)),

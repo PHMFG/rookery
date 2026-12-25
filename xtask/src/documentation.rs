@@ -26,7 +26,7 @@ pub fn require() -> TaskResult<()> {
                 package_functions(&package)?
                     .into_iter()
                     .filter(|function| !mentions(&written, function))
-                    .map(|function| format!("{guide_path}: falta a função {function}")),
+                    .map(|function| format!("{guide_path}: missing the function {function}")),
             );
         }
     }
@@ -35,7 +35,7 @@ pub fn require() -> TaskResult<()> {
         dependencies(&fs::read_to_string(root().join("Cargo.toml"))?)
             .into_iter()
             .filter(|name| !written.contains(&format!("`{name}`")))
-            .map(|name| format!("{DEPENDENCIES}: falta dizer por que {name} é usada")),
+            .map(|name| format!("{DEPENDENCIES}: missing why {name} is used")),
     );
     if problems.is_empty() {
         Ok(())
@@ -166,21 +166,21 @@ mod tests {
     #[test]
     fn counts_only_what_users_of_the_package_can_reach() {
         let public_names =
-            exported_names("mod a;\npub use a::{Caixa, abrir};\npub use b::Contrato;\n");
-        let code = "pub fn abrir() {}\npub fn escondida() {}\n\
-                      impl<'a> Caixa<'a> {\n    pub const fn lado(&self) {}\n    fn dentro() {}\n}\n\
-                      impl Clone for Caixa {\n    fn clone() {}\n}\n\
-                      impl Outra {\n    pub fn longe() {}\n}\n\
-                      pub trait Contrato {\n    fn cumprir(&self);\n}\n\
-                      #[cfg(test)]\nmod testes {\n    pub fn abrir() {}\n}\n";
+            exported_names("mod a;\npub use a::{Card, open};\npub use b::Contract;\n");
+        let code = "pub fn open() {}\npub fn hidden() {}\n\
+                      impl<'a> Card<'a> {\n    pub const fn side(&self) {}\n    fn inside() {}\n}\n\
+                      impl Clone for Card {\n    fn clone() {}\n}\n\
+                      impl Other {\n    pub fn far() {}\n}\n\
+                      pub trait Contract {\n    fn fulfill(&self);\n}\n\
+                      #[cfg(test)]\nmod tests {\n    pub fn open() {}\n}\n";
         let functions: Vec<_> = public_functions(code, &public_names).into_iter().collect();
-        assert_eq!(functions, ["abrir", "cumprir", "lado"]);
+        assert_eq!(functions, ["fulfill", "open", "side"]);
     }
 
     #[test]
     fn a_mention_requires_the_whole_word() {
-        assert!(mentions("use `abrir` primeiro", "abrir"));
-        assert!(!mentions("use `reabrir` primeiro", "abrir"));
+        assert!(mentions("use `open` first", "open"));
+        assert!(!mentions("use `reopen` first", "open"));
     }
 
     #[test]

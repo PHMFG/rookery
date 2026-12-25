@@ -14,9 +14,9 @@ const BUTTON_ICONS: [&str; 11] = [
 ];
 
 pub fn page_template() -> TaskResult<String> {
-    let template = fs::read_to_string(root().join(SITE_SOURCES).join("pagina.hbs"))?;
+    let template = fs::read_to_string(root().join(SITE_SOURCES).join("page.hbs"))?;
     Ok(template
-        .replace("[[icones]]", &icons()?)
+        .replace("[[icons]]", &icons()?)
         .replace("[[menu]]", &menu()))
 }
 
@@ -34,7 +34,7 @@ fn icons() -> TaskResult<String> {
 
 fn symbol(name: &str) -> TaskResult<String> {
     let file = format!("{name}.svg");
-    let site_path = root().join(SITE_SOURCES).join("icones").join(&file);
+    let site_path = root().join(SITE_SOURCES).join("icons").join(&file);
     let path = if site_path.is_file() {
         site_path
     } else {
@@ -46,10 +46,10 @@ fn symbol(name: &str) -> TaskResult<String> {
         let (_, rest) = drawing.split_once(start)?;
         Some(rest.split_once(end)?.0.to_owned())
     };
-    let view_box = between("viewBox=\"", "\"").ok_or("ícone sem viewBox")?;
-    let path_data = between("<path", "</svg>").ok_or("ícone sem desenho")?;
+    let view_box = between("viewBox=\"", "\"").ok_or("icon without viewBox")?;
+    let path_data = between("<path", "</svg>").ok_or("icon without a drawing")?;
     Ok(format!(
-        "<symbol id=\"icone-{name}\" viewBox=\"{view_box}\"><path{path_data}</symbol>"
+        "<symbol id=\"icon-{name}\" viewBox=\"{view_box}\"><path{path_data}</symbol>"
     ))
 }
 
@@ -62,13 +62,13 @@ fn menu() -> String {
                 .first()
                 .is_some_and(|guide| guide.file == page.file)
         }) {
-            menu.push_str(&format!("<div class=\"grupo\">{}</div>\n", group.name));
+            menu.push_str(&format!("<div class=\"group\">{}</div>\n", group.name));
         }
         let file = page.file;
         menu.push_str(&format!(
-            "<a class=\"item varre\" href=\"{{{{ path_to_root }}}}{file}.html\"\
+            "<a class=\"item sweep\" href=\"{{{{ path_to_root }}}}{file}.html\"\
              {{{{#if (eq path \"{file}.md\")}}}} aria-current=\"page\"{{{{/if}}}}>\
-             <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icone-{}\"/></svg>{}</a>\n",
+             <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-{}\"/></svg>{}</a>\n",
             icon(file),
             page.name
         ));
@@ -80,7 +80,7 @@ pub fn colors() -> String {
     let light = Theme::new(&Brand::NEUTRAL, ColorMode::Light);
     let dark = Theme::new(&Brand::NEUTRAL, ColorMode::Dark);
     format!(
-        ":root{{{};color-scheme:light}}\n:root[data-tema=escuro]{{{};color-scheme:dark}}\n",
+        ":root{{{};color-scheme:light}}\n:root[data-theme=dark]{{{};color-scheme:dark}}\n",
         variables(
             &light,
             neutral::N300,
@@ -97,31 +97,31 @@ fn variables(theme: &Theme, hover_border: Color, chrome: Color, active: Color) -
         ColorMode::Dark => neutral::N0,
     };
     let colors = [
-        ("painel", theme.background.panel),
-        ("recuo", theme.background.inset),
-        ("controle", theme.background.control),
-        ("controle-hover", theme.background.control_hover),
-        ("flutuante", theme.background.floating),
-        ("inverso", theme.background.inverse),
-        ("veu", theme.background.veil),
-        ("forte", theme.text.strong),
-        ("medio", theme.text.medium),
-        ("fraco", theme.text.weak),
-        ("texto-inverso", theme.text.inverse),
-        ("sutil", theme.border.subtle),
-        ("borda-forte", theme.border.strong),
-        ("borda-hover", hover_border),
-        ("acento", theme.accent),
-        ("acento-hover", theme.accent_hover),
-        ("sobre-acento", theme.on_accent),
-        ("placa", theme.accent),
-        ("placa-texto", theme.on_accent),
-        ("chassi", chrome),
-        ("chassi-texto", theme.chrome.text),
-        ("chassi-medio", theme.chrome.text_medium),
-        ("chassi-hover", theme.chrome.hover),
-        ("ativo", active),
-        ("ativo-texto", active_text),
+        ("panel", theme.background.panel),
+        ("inset", theme.background.inset),
+        ("control", theme.background.control),
+        ("control-hover", theme.background.control_hover),
+        ("floating", theme.background.floating),
+        ("inverse", theme.background.inverse),
+        ("veil", theme.background.veil),
+        ("strong", theme.text.strong),
+        ("medium", theme.text.medium),
+        ("weak", theme.text.weak),
+        ("text-inverse", theme.text.inverse),
+        ("subtle", theme.border.subtle),
+        ("border-strong", theme.border.strong),
+        ("border-hover", hover_border),
+        ("accent", theme.accent),
+        ("accent-hover", theme.accent_hover),
+        ("on-accent", theme.on_accent),
+        ("plate", theme.accent),
+        ("plate-text", theme.on_accent),
+        ("chrome", chrome),
+        ("chrome-text", theme.chrome.text),
+        ("chrome-medium", theme.chrome.text_medium),
+        ("chrome-hover", theme.chrome.hover),
+        ("active", active),
+        ("active-text", active_text),
     ];
     let declarations: Vec<String> = colors
         .into_iter()
@@ -139,14 +139,14 @@ mod tests {
         let dark = Theme::new(&Brand::NEUTRAL, ColorMode::Dark);
         let lightness = |color: Color| Color::hex(0).contrast(color);
         assert!(lightness(neutral::N775) > lightness(dark.background.panel));
-        assert!(colors().contains("--chassi:#2c2c2cff"));
+        assert!(colors().contains("--chrome:#2c2c2cff"));
     }
 
     #[test]
     fn theme_is_saved_before_the_transition_the_browser_may_skip() {
         let code = include_str!("../../../docs/site/site.js");
-        let save_position = code.find("lembrar('tema', novo)");
-        let transition_position = code.find("anoitecer(");
+        let save_position = code.find("remember('theme', next)");
+        let transition_position = code.find("nightfall(");
         assert!(save_position.is_some() && transition_position.is_some());
         assert!(save_position < transition_position);
     }

@@ -53,7 +53,7 @@ impl ParentElement for DropArea {
 impl RenderOnce for DropArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let nest = Nest::of(part(&self.id, "ninho"), window, cx);
+        let nest = Nest::of(part(&self.id, "nest"), window, cx);
         let border = Edge {
             radius: radius::PANEL,
             dashed: Some(theme.border.strong),

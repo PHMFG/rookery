@@ -13,16 +13,17 @@ use rookery_store::{
 };
 
 fn set_mode(path: &Path, mode: u32) {
-    fs::set_permissions(path, Permissions::from_mode(mode)).expect("o teste prepara o que precisa");
+    fs::set_permissions(path, Permissions::from_mode(mode))
+        .expect("the test sets up what it needs");
 }
 
 #[test]
 fn an_odd_database_of_an_app_does_not_block_backing_up_the_files() {
     let (inside, outside) = (folder(), folder());
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
-    text(&library.app_folder().unwrap(), "cache.db", "não é SQLite");
-    let reply = library.back_up_to(&outside.path().join("copia"), &|_, _| {});
+    add_text(&mut library, "a.txt", "one");
+    text(&library.app_folder().unwrap(), "cache.db", "not SQLite");
+    let reply = library.back_up_to(&outside.path().join("backup"), &|_, _| {});
     assert!(reply.is_ok(), "{reply:?}");
 }
 
@@ -30,19 +31,19 @@ fn an_odd_database_of_an_app_does_not_block_backing_up_the_files() {
 fn an_apps_socket_does_not_block_backing_up_the_files() {
     let (inside, outside) = (folder(), folder());
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     let socket = library.app_folder().unwrap().join("x.sock");
     let _bound = UnixDatagram::bind(socket).unwrap();
-    let reply = library.back_up_to(&outside.path().join("copia"), &|_, _| {});
+    let reply = library.back_up_to(&outside.path().join("backup"), &|_, _| {});
     assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
 fn a_backup_already_opened_and_on_a_read_only_disk_still_restores() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
     assert_eq!(open(&backup).reader().unwrap().total().unwrap(), 1);
@@ -55,12 +56,12 @@ fn a_backup_already_opened_and_on_a_read_only_disk_still_restores() {
 #[test]
 fn a_full_backup_does_not_take_a_damaged_original_without_saying() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.txt", "conteúdo certo");
+    let item = add_text(&mut library, "a.txt", "right content");
     let original = library.original_path(item).unwrap();
     set_mode(&original, 0o644);
-    fs::write(&original, "conteúdo ruim!").unwrap();
+    fs::write(&original, "wrong content").unwrap();
     let copied = library.back_up_to(&backup, &|_, _| {}).unwrap();
     assert_ne!((copied.originals, copied.missing), (1, 0));
 }
@@ -70,7 +71,7 @@ fn what_was_permanently_deleted_does_not_come_back_in_repair_when_cleanup_fails_
     let inside = folder();
     let mut library = open(inside.path());
     let items: Vec<_> = (0..6)
-        .map(|number| add_text(&mut library, "a.txt", &format!("segredo {number}")))
+        .map(|number| add_text(&mut library, "a.txt", &format!("secret {number}")))
         .collect();
     let stuck = library.original_path(items[0]).unwrap();
     let stuck = stuck.parent().unwrap();
@@ -83,7 +84,7 @@ fn what_was_permanently_deleted_does_not_come_back_in_repair_when_cleanup_fails_
     drop(library);
     repair(
         inside.path(),
-        Author::maintenance("teste"),
+        Author::maintenance("test"),
         Effect::Apply,
         &|_, _| {},
     )
@@ -92,7 +93,7 @@ fn what_was_permanently_deleted_does_not_come_back_in_repair_when_cleanup_fails_
     assert_eq!(
         (left_over, returned),
         (0, 0),
-        "{first:?} e depois {second:?}"
+        "{first:?} and then {second:?}"
     );
 }
 
@@ -113,14 +114,14 @@ fn thumbnails_corrupted_in_the_middle_do_not_block_adding() {
     database.write_all(&[9; 60_000]).unwrap();
     drop(database);
     let mut library = open(inside.path());
-    let reply = library.add(&image(outside.path(), "nova.png", [250, 1, 1]));
+    let reply = library.add(&image(outside.path(), "new.png", [250, 1, 1]));
     assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
 fn the_kind_follows_the_item_name_and_not_that_of_whoever_added_it_first() {
     let (outside, inside) = (folder(), folder());
-    let photo = image(outside.path(), "foto.png", [1, 2, 3]);
+    let photo = image(outside.path(), "photo.png", [1, 2, 3]);
     let unnamed = outside.path().join("download");
     fs::copy(&photo, &unnamed).unwrap();
     let mut library = open(inside.path());
@@ -131,24 +132,27 @@ fn the_kind_follows_the_item_name_and_not_that_of_whoever_added_it_first() {
         .unwrap()
         .count(&Query::default().with(Rule::FileKind(FileKind::Image)))
         .unwrap();
-    assert!(found_count >= 1, "foto.png não aparece em tipo:imagem");
+    assert!(
+        found_count >= 1,
+        "photo.png does not show up under type:image"
+    );
 }
 
 #[test]
 fn each_app_has_its_own_folder_even_with_similar_names() {
     let inside = folder();
-    let folders: Vec<_> = ["Meu App", "Meu_App", "meu_app"]
+    let folders: Vec<_> = ["My App", "My_App", "my_app"]
         .iter()
         .map(|app| {
             let path = open_as(inside.path(), Author::screen(*app))
                 .app_folder()
                 .unwrap();
-            fs::write(path.join("quem.txt"), app).unwrap();
+            fs::write(path.join("who.txt"), app).unwrap();
             path
         })
         .collect();
-    for (path, app) in folders.iter().zip(["Meu App", "Meu_App", "meu_app"]) {
-        assert_eq!(fs::read_to_string(path.join("quem.txt")).unwrap(), app);
+    for (path, app) in folders.iter().zip(["My App", "My_App", "my_app"]) {
+        assert_eq!(fs::read_to_string(path.join("who.txt")).unwrap(), app);
     }
 }
 
@@ -157,7 +161,7 @@ fn replacing_the_content_back_within_the_same_millisecond_works() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     let item = add_text(&mut library, "a.txt", "zero");
-    let versions = ["um", "dois"].map(|name| {
+    let versions = ["one", "two"].map(|name| {
         let source = text(outside.path(), name, name);
         rookery_store::Library::prepare(inside.path(), &source).unwrap()
     });
@@ -167,7 +171,7 @@ fn replacing_the_content_back_within_the_same_millisecond_works() {
         .collect();
     assert!(
         failures.is_empty(),
-        "{} de 600: {}",
+        "{} of 600: {}",
         failures.len(),
         failures[0]
     );
@@ -177,8 +181,8 @@ fn replacing_the_content_back_within_the_same_millisecond_works() {
 fn quick_and_full_checks_agree_on_a_healthy_library_with_odd_names() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
-    for name in ["a.txt", ".oculto", "sem", "É.PNG", "x.tar.gz", "vazio.txt"] {
-        let content = if name.starts_with("vazio") { "" } else { name };
+    for name in ["a.txt", ".hidden", "bare", "É.PNG", "x.tar.gz", "empty.txt"] {
+        let content = if name.starts_with("empty") { "" } else { name };
         library.add(&text(outside.path(), name, content)).unwrap();
     }
     drop(library);
@@ -193,6 +197,6 @@ fn a_watcher_can_wait_without_a_deadline() {
     let inside = folder();
     let mut library = open(inside.path());
     let mut watcher = library.reader().unwrap().watcher().unwrap();
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     assert!(watcher.wait(Duration::MAX).unwrap());
 }

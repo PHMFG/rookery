@@ -13,16 +13,16 @@ const CLIENTS: usize = 3;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(3);
 const BETWEEN_REQUESTS: Duration = Duration::from_millis(37);
 const PHRASES: [&str; 8] = [
-    "gatos",
-    "um carro na rua",
-    "receita de bolo de chocolate",
-    "praia com coqueiros no fim da tarde",
-    "programação em rust",
-    "cachorro correndo na grama",
-    "cartaz de feira de livros",
-    "ideias para a sala de casa",
+    "cats",
+    "a car on the street",
+    "chocolate cake recipe",
+    "beach with palm trees in the late afternoon",
+    "programming in rust",
+    "dog running on the grass",
+    "book fair poster",
+    "ideas for the living room",
 ];
-const TEXT: &str = "O gato dorme no sofá enquanto a chuva cai lá fora. ";
+const TEXT: &str = "The cat sleeps on the sofa while the rain falls outside. ";
 
 type MeasureResult<T> = Result<T, Box<dyn Error>>;
 
@@ -30,7 +30,7 @@ fn main() -> MeasureResult<()> {
     let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
     let model = arguments
         .next()
-        .ok_or("use: medir PASTA_DO_MODELO [PASTA_DE_IMAGENS]")?;
+        .ok_or("usage: measure MODEL_FOLDER [IMAGE_FOLDER]")?;
     let images = arguments.next().map(list).transpose()?.unwrap_or_default();
     let folder = tempfile::tempdir()?;
     let library = folder.path().canonicalize()?;
@@ -42,59 +42,54 @@ fn main() -> MeasureResult<()> {
 
     fill(&client(), &library)?;
     wait_until_closed(&library)?;
-    println!("{VECTORS} vetores na biblioteca");
+    println!("{VECTORS} vectors in the library");
 
     open_with_many(&client)?;
-    println!("programas abertos: {}", processes(&library)?.len());
-    println!("memória com o modelo: {}", memory(&library)?);
+    println!("running programs: {}", processes(&library)?.len());
+    println!("memory with the model: {}", memory(&library)?);
 
     let client = client();
-    measure_requests("pesquisa inteira", 20, &PHRASES, |phrase| {
+    measure_requests("full search", 20, &PHRASES, |phrase| {
         client.search(phrase, 50, Candidates::All)?;
         Ok(())
     })?;
     let half: Vec<ItemKey> = (0..VECTORS / 2)
         .map(|number| ItemKey::from(u128::from(number).to_be_bytes()))
         .collect();
-    measure_requests("pesquisa dentro de metade", 10, &PHRASES, |phrase| {
+    measure_requests("search within half", 10, &PHRASES, |phrase| {
         client.search(phrase, 50, Candidates::Only(half.clone()))?;
         Ok(())
     })?;
-    measure_requests("vetor da frase", 20, &PHRASES, |phrase| {
+    measure_requests("phrase vector", 20, &PHRASES, |phrase| {
         client.phrase_vector(phrase)?;
         Ok(())
     })?;
-    measure_requests(
-        "vetor de um texto comprido",
-        5,
-        &[TEXT.repeat(200)],
-        |text| {
-            client.content_vector(Content::Text {
-                title: None,
-                text: text.clone(),
-            })?;
-            Ok(())
-        },
-    )?;
-    println!("memória depois dos textos: {}", memory(&library)?);
+    measure_requests("long text vector", 5, &[TEXT.repeat(200)], |text| {
+        client.content_vector(Content::Text {
+            title: None,
+            text: text.clone(),
+        })?;
+        Ok(())
+    })?;
+    println!("memory after the texts: {}", memory(&library)?);
 
     if !images.is_empty() {
-        measure_requests("vetor da imagem", 5, &images, |image| {
+        measure_requests("image vector", 5, &images, |image| {
             client.content_vector(Content::Image(image.clone()))?;
             Ok(())
         })?;
-        println!("memória depois das imagens: {}", memory(&library)?);
+        println!("memory after the images: {}", memory(&library)?);
         measure_with_full_queue(&client, &images)?;
-        println!("memória depois da fila: {}", memory(&library)?);
+        println!("memory after the queue: {}", memory(&library)?);
     }
 
-    measure_requests("conferir a soma do modelo", 1, &[()], |()| {
+    measure_requests("model checksum check", 1, &[()], |()| {
         Ok(client.verify_model()?)
     })?;
     let closing_started = Instant::now();
     wait_until_closed(&library)?;
     println!(
-        "fechou sozinho {:.1?} depois do último pedido",
+        "closed by itself {:.1?} after the last request",
         closing_started.elapsed()
     );
     Ok(())
@@ -129,7 +124,7 @@ fn open_with_many(client: &(impl Fn() -> Client + Sync)) -> MeasureResult<()> {
     let start = Instant::now();
     let replies: Vec<_> = thread::scope(|threads| {
         let threads: Vec<_> = (0..CLIENTS)
-            .map(|_| threads.spawn(|| client().search("gatos", 50, Candidates::All)))
+            .map(|_| threads.spawn(|| client().search("cats", 50, Candidates::All)))
             .collect();
         threads
             .into_iter()
@@ -137,10 +132,10 @@ fn open_with_many(client: &(impl Fn() -> Client + Sync)) -> MeasureResult<()> {
             .collect()
     });
     for reply in replies {
-        reply.map_err(|_| "um cliente caiu")??;
+        reply.map_err(|_| "a client crashed")??;
     }
     println!(
-        "{CLIENTS} clientes, do programa fechado à primeira resposta: {:.0?}",
+        "{CLIENTS} clients, from a closed program to the first reply: {:.0?}",
         start.elapsed()
     );
     Ok(())
@@ -157,7 +152,7 @@ fn measure_with_full_queue(client: &Client, images: &[PathBuf]) -> MeasureResult
         .collect();
     let start = Instant::now();
     client.index(&new_items)?;
-    measure_requests("pesquisa com a fila cheia", 10, &PHRASES, |phrase| {
+    measure_requests("search with a full queue", 10, &PHRASES, |phrase| {
         client.search(phrase, 50, Candidates::All)?;
         Ok(())
     })?;
@@ -165,7 +160,7 @@ fn measure_with_full_queue(client: &Client, images: &[PathBuf]) -> MeasureResult
         thread::sleep(Duration::from_millis(20));
     }
     let each = start.elapsed() / u32::try_from(new_items.len())?;
-    println!("indexar imagens: {each:.0?} cada");
+    println!("indexing images: {each:.0?} each");
     Ok(())
 }
 
@@ -185,7 +180,7 @@ fn measure_requests<T>(
     timings.sort_unstable();
     let percentile = |part: usize| timings[(timings.len() * part / 100).min(timings.len() - 1)];
     println!(
-        "{name}: metade em {:.1?}, 95% em {:.1?}, pior {:.1?} ({} pedidos)",
+        "{name}: half within {:.1?}, 95% within {:.1?}, worst {:.1?} ({} requests)",
         percentile(50),
         percentile(95),
         percentile(100),
@@ -229,7 +224,7 @@ fn processes(library: &Path) -> MeasureResult<Vec<String>> {
 
 fn memory(library: &Path) -> MeasureResult<String> {
     let processes = processes(library)?;
-    let process = processes.first().ok_or("o programa não está aberto")?;
+    let process = processes.first().ok_or("the program is not running")?;
     let output = Command::new("footprint").args(["-p", process]).output()?;
     let report = String::from_utf8(output.stdout)?;
     let measurements: Vec<_> = report

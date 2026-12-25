@@ -122,16 +122,16 @@ struct Scene {
 
 impl Scene {
     fn new() -> Self {
-        let root = tempfile::tempdir().expect("a pasta é criada");
+        let root = tempfile::tempdir().expect("the folder is created");
         let mut library =
-            Library::open_or_create(root.path().join("biblioteca"), Author::screen("teste"))
-                .expect("a biblioteca é criada");
-        let named_cat = photo(&mut library, root.path(), "gato na rua.png", 10);
+            Library::open_or_create(root.path().join("library"), Author::screen("test"))
+                .expect("the library is created");
+        let named_cat = photo(&mut library, root.path(), "cat in the street.png", 10);
         let dsc = photo(&mut library, root.path(), "DSC_0042.png", 90);
-        let beach = photo(&mut library, root.path(), "praia.png", 170);
-        let source = root.path().join("receita.txt");
-        std::fs::write(&source, "bolo").expect("o arquivo é escrito");
-        let note = library.add(&source).expect("o arquivo é guardado").item();
+        let beach = photo(&mut library, root.path(), "beach.png", 170);
+        let source = root.path().join("recipe.txt");
+        std::fs::write(&source, "cake").expect("the file is written");
+        let note = library.add(&source).expect("the file is added").item();
         let index = FakeIndex::default();
         index.set_similarity(named_cat, 0.9);
         index.set_similarity(dsc, 0.8);
@@ -149,20 +149,21 @@ impl Scene {
     }
 
     fn reader(&self) -> Reader {
-        self.library.reader().expect("a leitura abre")
+        self.library.reader().expect("the reader opens")
     }
 
     fn search(&self, query: &str, mode: SearchMode) -> SearchResults {
         let reader = self.reader();
-        let query = parse(query, &[]).expect("a busca é lida");
-        search(&reader, &self.index, &query, &Search { mode, ..OPTIONS }).expect("a busca responde")
+        let query = parse(query, &[]).expect("the search is parsed");
+        search(&reader, &self.index, &query, &Search { mode, ..OPTIONS })
+            .expect("the search answers")
     }
 
     fn items(&self, matches: &[rookery_search::SearchMatch]) -> Vec<ItemId> {
         let reader = self.reader();
         matches
             .iter()
-            .map(|hit| reader.item_id(hit.entry.sequence).expect("o item existe"))
+            .map(|hit| reader.item_id(hit.entry.sequence).expect("the item exists"))
             .collect()
     }
 }
@@ -171,14 +172,14 @@ fn photo(library: &mut Library, root: &Path, name: &str, tone: u8) -> ItemId {
     let source = root.join(name);
     RgbImage::from_pixel(30, 20, Rgb([tone, 80, 120]))
         .save(&source)
-        .expect("a imagem é escrita");
-    library.add(&source).expect("a imagem é guardada").item()
+        .expect("the image is written");
+    library.add(&source).expect("the image is added").item()
 }
 
 #[test]
 fn meaning_finds_what_the_name_does_not_say_without_repeating_what_it_did() {
     let scene = Scene::new();
-    let everything = scene.search("gato", SearchMode::Everything);
+    let everything = scene.search("cat", SearchMode::Everything);
     assert_eq!(
         scene.items(&everything.matches),
         [scene.named_cat, scene.photo]
@@ -186,9 +187,9 @@ fn meaning_finds_what_the_name_does_not_say_without_repeating_what_it_did() {
     assert_eq!(scene.items(&everything.less_similar), [scene.beach]);
     assert_eq!(everything.matches[0].similarity, None);
     assert_eq!(everything.matches[1].similarity, Some(0.8));
-    let text = scene.search("gato", SearchMode::Text);
+    let text = scene.search("cat", SearchMode::Text);
     assert_eq!(scene.items(&text.matches), [scene.named_cat]);
-    let meaning = scene.search("gato", SearchMode::Meaning);
+    let meaning = scene.search("cat", SearchMode::Meaning);
     assert_eq!(
         scene.items(&meaning.matches),
         [scene.named_cat, scene.photo]
@@ -202,21 +203,21 @@ fn what_is_not_in_the_library_is_not_passed_off_as_found() {
     for item in [scene.named_cat, scene.photo, scene.beach, scene.note] {
         scene.index.set_similarity(item, 0.12);
     }
-    let results = scene.search("foguete", SearchMode::Everything);
+    let results = scene.search("rocket", SearchMode::Everything);
     assert!(results.matches.is_empty() && results.less_similar.is_empty());
 }
 
 #[test]
 fn filters_and_trash_also_apply_to_meaning_search() {
     let mut scene = Scene::new();
-    scene.library.add_tags(&[scene.photo], &["casa"]).unwrap();
-    let filtered = scene.search("gato tag:casa", SearchMode::Everything);
+    scene.library.add_tags(&[scene.photo], &["home"]).unwrap();
+    let filtered = scene.search("cat tag:home", SearchMode::Everything);
     assert_eq!(scene.items(&filtered.matches), [scene.photo]);
     assert!(filtered.less_similar.is_empty());
-    let without = scene.search("gato -tag:casa", SearchMode::Everything);
+    let without = scene.search("cat -tag:home", SearchMode::Everything);
     assert_eq!(scene.items(&without.matches), [scene.named_cat]);
     scene.library.move_to_trash(&[scene.photo]).unwrap();
-    let after = scene.search("gato", SearchMode::Meaning);
+    let after = scene.search("cat", SearchMode::Meaning);
     assert_eq!(scene.items(&after.matches), [scene.named_cat]);
 }
 
@@ -225,14 +226,14 @@ fn without_the_model_text_and_filters_still_work_and_the_absence_is_reported() {
     let mut scene = Scene::new();
     scene.index.model_missing = true;
     for mode in [SearchMode::Everything, SearchMode::Meaning] {
-        let results = scene.search("gato", mode);
+        let results = scene.search("cat", mode);
         assert_eq!(scene.items(&results.matches), [scene.named_cat]);
         assert!(matches!(
             results.semantic_unavailable,
             Some(Unavailable::ModelMissing)
         ));
     }
-    for query in ["gato", "tipo:imagem", ""] {
+    for query in ["cat", "type:image", ""] {
         assert!(
             scene
                 .search(query, SearchMode::Text)
@@ -242,7 +243,7 @@ fn without_the_model_text_and_filters_still_work_and_the_absence_is_reported() {
     }
     assert_eq!(
         scene
-            .search("tipo:imagem", SearchMode::Everything)
+            .search("type:image", SearchMode::Everything)
             .matches
             .len(),
         3
@@ -262,13 +263,13 @@ fn the_explanation_says_where_the_match_came_from() {
     let mut scene = Scene::new();
     scene
         .library
-        .add_tags(&[scene.beach], &["Gatos do mar"])
+        .add_tags(&[scene.beach], &["Sea cats"])
         .unwrap();
-    scene.library.set_note(scene.note, "para o gato").unwrap();
-    let query = parse("GATO", &[]).unwrap();
+    scene.library.set_note(scene.note, "for the cat").unwrap();
+    let query = parse("CAT", &[]).unwrap();
     let reason = |item| match_reason(&scene.reader().details(item).unwrap(), &query);
     assert_eq!(reason(scene.named_cat), MatchReason::Name);
-    assert_eq!(reason(scene.beach), MatchReason::Tag("Gatos do mar".into()));
+    assert_eq!(reason(scene.beach), MatchReason::Tag("Sea cats".into()));
     assert_eq!(reason(scene.note), MatchReason::Note);
     assert_eq!(reason(scene.photo), MatchReason::Content);
 }
@@ -279,12 +280,12 @@ fn a_word_found_only_in_the_annotation_brings_up_the_photo_and_explains_why() {
     let corner = Spot::new(0.9, 0.1).unwrap();
     scene
         .library
-        .create_annotation(scene.photo, corner, "Aqui aparece a gralha")
+        .create_annotation(scene.photo, corner, "The jay shows up here")
         .unwrap();
-    let matches = scene.search("gralha", SearchMode::Text).matches;
+    let matches = scene.search("jay", SearchMode::Text).matches;
     assert_eq!(scene.items(&matches), [scene.photo]);
     let details = scene.reader().details(scene.photo).unwrap();
-    let query = parse("GRALHA", &[]).unwrap();
+    let query = parse("JAY", &[]).unwrap();
     assert_eq!(match_reason(&details, &query), MatchReason::Annotation);
 }
 
@@ -300,24 +301,21 @@ fn the_index_stays_up_to_date_reading_only_what_changed() {
     assert_eq!(sent, 4);
     assert_eq!(sync(&scene, None), (until, 0));
     assert_eq!(sync(&scene, Some(until)), (until, 0));
-    scene.library.rename(scene.photo, "gata.png").unwrap();
+    scene.library.rename(scene.photo, "kitten.png").unwrap();
     let (until, sent) = sync(&scene, Some(until));
     assert_eq!(sent, 0);
-    scene
-        .library
-        .rename(scene.note, "Bolo de fubá.txt")
-        .unwrap();
+    scene.library.rename(scene.note, "Fubá cake.txt").unwrap();
     let (until, sent) = sync(&scene, Some(until));
     assert_eq!(sent, 1);
     assert_eq!(
         scene.index.read.borrow()[&scene.note.bytes()],
         [Reading::Text {
-            title: "Bolo de fubá".into(),
+            title: "Fubá cake".into(),
             text: String::new(),
             file: Some(scene.reader().original_path(scene.note).unwrap()),
         }]
     );
-    let replacement = scene.root.path().join("nova.png");
+    let replacement = scene.root.path().join("new.png");
     RgbImage::from_pixel(8, 8, Rgb([1, 2, 3]))
         .save(&replacement)
         .unwrap();
@@ -346,7 +344,7 @@ fn a_tag_on_a_photo_sends_only_the_description_and_removing_the_tag_forgets_it()
     scene.index.sent.set(0);
     scene
         .library
-        .add_tags(&[scene.photo], &["bicho de estimação"])
+        .add_tags(&[scene.photo], &["café pet"])
         .unwrap();
     let until = bring_up_to_date(&scene.reader(), &scene.index, Some(until)).unwrap();
     assert_eq!(scene.index.sent.get(), 1);
@@ -354,13 +352,13 @@ fn a_tag_on_a_photo_sends_only_the_description_and_removing_the_tag_forgets_it()
         parts(&scene)[1],
         Reading::Text {
             title: "DSC_0042".into(),
-            text: "bicho de estimação".into(),
+            text: "café pet".into(),
             file: None,
         }
     );
     scene
         .library
-        .remove_tag(&[scene.photo], "bicho de estimação")
+        .remove_tag(&[scene.photo], "café pet")
         .unwrap();
     bring_up_to_date(&scene.reader(), &scene.index, Some(until)).unwrap();
     assert!(matches!(parts(&scene)[..], [Reading::Image(_)]));

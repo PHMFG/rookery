@@ -112,7 +112,7 @@ mod tests {
     fn all_leave_the_card_and_land_near_the_folder() {
         let flight = flight(Instant::now());
         for number in 0..CELLS {
-            let exit = flight.place(number, 0.0).expect("ainda não chegou");
+            let exit = flight.place(number, 0.0).expect("has not arrived yet");
             let landing_point = point(px(exit.x), px(exit.y));
             assert!(flight.origin.contains(&landing_point), "{number}");
             assert!(flight.place(number, 1.0).is_none());
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn path_is_an_arc_above_the_straight_line() {
         let flight = flight(Instant::now());
-        let middle = flight.place(0, TIME_IN_AIR * 0.45).expect("está no ar");
+        let middle = flight.place(0, TIME_IN_AIR * 0.45).expect("is in the air");
         assert!(middle.y < 200.0);
     }
 

@@ -63,7 +63,7 @@ impl Queue {
     pub fn next(&mut self) -> Result<Option<Pending>, Failure> {
         while let Some((pending, attempts)) = self.first_free()? {
             if attempts >= MAX_ATTEMPTS {
-                self.reject(&pending, "a leitura parou no meio várias vezes")?;
+                self.reject(&pending, "reading stopped partway several times")?;
                 continue;
             }
             let company = if attempts == 0 {
@@ -222,7 +222,7 @@ fn check_path(content: &Content) -> Result<(), Failure> {
         Ok(())
     } else {
         Err(Failure::Request(format!(
-            "{} não é um caminho completo",
+            "{} is not a full path",
             path.display()
         )))
     }
@@ -255,17 +255,17 @@ mod tests {
     }
 
     fn queue(folder: &Path, count: u8) -> Queue {
-        let mut queue = Queue::open(folder).expect("a fila de teste abre");
+        let mut queue = Queue::open(folder).expect("the test queue opens");
         queue
             .push(&(1..=count).map(new_item).collect::<Vec<_>>())
-            .expect("a fila de teste recebe itens");
+            .expect("the test queue takes items");
         queue
     }
 
     fn next(queue: &mut Queue) -> Option<ItemKey> {
         queue
             .next()
-            .expect("a fila de teste pode ser lida")
+            .expect("the test queue can be read")
             .map(|pending| pending.item)
     }
 
@@ -320,7 +320,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut queue = queue(folder.path(), 1);
         let old = queue.next().unwrap().unwrap();
-        queue.reject(&old, "danificado").unwrap();
+        queue.reject(&old, "damaged").unwrap();
         queue.push(&[new_item(1)]).unwrap();
         let recent = queue.next().unwrap().unwrap();
         assert!(queue.damaged().unwrap().is_empty());
@@ -333,7 +333,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut queue = queue(folder.path(), 0);
         let relative = NewItem {
-            content: Content::Image("gato.png".into()),
+            content: Content::Image("cat.png".into()),
             ..new_item(1)
         };
         assert!(matches!(queue.push(&[relative]), Err(Failure::Request(_))));

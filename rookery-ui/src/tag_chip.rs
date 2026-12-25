@@ -104,9 +104,9 @@ impl RenderOnce for TagChip {
         let name = self.name.clone();
         let close = self.on_remove.clone().map(|remove| {
             ControlParts::new(
-                "fechar",
+                "close",
                 Role::Button,
-                format!("Tirar {}", self.name),
+                format!("Remove {}", self.name),
                 radius::CELL,
             )
             .build(div(), &Availability::Enabled, window, cx)

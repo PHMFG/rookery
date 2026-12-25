@@ -17,12 +17,12 @@ use rookery_ui::{
 use super::photos::{Birds, COLORS, FlyingBird, Photo};
 use super::{Demo, Scene, Trigger};
 
-const SWEEP: &str = "varrer";
-const RADIATE: &str = "irradiar";
-const OUTLINE: &str = "contornar";
-const FLY: &str = "voar";
-const WALK: &str = "andar";
-const REPEAT: &str = "repetir";
+const SWEEP: &str = "sweep";
+const RADIATE: &str = "radiate";
+const OUTLINE: &str = "outline";
+const FLY: &str = "fly";
+const WALK: &str = "walk";
+const REPEAT: &str = "repeat";
 
 const PHOTOS: usize = 18;
 const BARS: usize = 28;
@@ -74,133 +74,145 @@ const fn scene(
 
 pub(crate) const SCENES: &[Scene] = &[
     scene(
-        "Varredura",
+        "Sweep",
         SWEEP,
-        Trigger::Hand("Passe o mouse"),
+        Trigger::Hand("Move the mouse over it"),
         nothing,
         buttons,
     ),
-    scene("Rastro", SWEEP, Trigger::Button(toggle), nothing, trail),
-    scene("Chegada", SWEEP, Trigger::Button(load), nothing, arrival),
+    scene("Trail", SWEEP, Trigger::Button(toggle), nothing, trail),
+    scene("Arrival", SWEEP, Trigger::Button(load), nothing, arrival),
     scene(
-        "Farejar",
+        "Sniff",
         SWEEP,
         Trigger::Button(sniff),
         with_search_box,
         sniff_view,
     ),
     scene(
-        "Desfiar",
+        "Unravel",
         SWEEP,
         Trigger::Button(unravel),
         with_mosaic,
         unravel_view,
     ),
     scene(
-        "Voo medido",
+        "Measured flight",
         SWEEP,
         Trigger::Button(nothing),
         nothing,
         measured_flight,
     ),
     scene(
-        "Anoitecer",
+        "Nightfall",
         SWEEP,
         Trigger::Button(fall_night),
         nothing,
         nightfall,
     ),
-    scene("Asa", SWEEP, Trigger::Button(toggle), nothing, wing),
-    scene("Tecer", SWEEP, Trigger::Button(nothing), nothing, weave),
-    scene("Fio", SWEEP, Trigger::Button(turn_off), nothing, thread),
-    scene("Arco", SWEEP, Trigger::Button(nothing), nothing, arc),
-    scene("Abertura", SWEEP, Trigger::Button(nothing), nothing, reveal),
-    scene("Bicada", RADIATE, Trigger::Hand("Clique"), nothing, buttons),
+    scene("Wing", SWEEP, Trigger::Button(toggle), nothing, wing),
+    scene("Weave", SWEEP, Trigger::Button(nothing), nothing, weave),
+    scene("Thread", SWEEP, Trigger::Button(turn_off), nothing, thread),
+    scene("Arc", SWEEP, Trigger::Button(nothing), nothing, arc),
+    scene("Reveal", SWEEP, Trigger::Button(nothing), nothing, reveal),
+    scene("Peck", RADIATE, Trigger::Hand("Click"), nothing, buttons),
     scene(
-        "Desdobrar",
+        "Unfold",
         RADIATE,
-        Trigger::Hand("Clique no botão"),
+        Trigger::Hand("Click the button"),
         with_menu,
         unfold,
     ),
-    scene("Brilho", RADIATE, Trigger::Button(toggle), nothing, sparkle),
     scene(
-        "Eco",
+        "Sparkle",
         RADIATE,
-        Trigger::Hand("Clique em uma cor"),
+        Trigger::Button(toggle),
+        nothing,
+        sparkle,
+    ),
+    scene(
+        "Echo",
+        RADIATE,
+        Trigger::Hand("Click a color"),
         nothing,
         echo,
     ),
-    scene("Pouso", OUTLINE, Trigger::Button(toggle), nothing, landing),
     scene(
-        "Alerta",
+        "Landing",
+        OUTLINE,
+        Trigger::Button(toggle),
+        nothing,
+        landing,
+    ),
+    scene(
+        "Warning",
         OUTLINE,
         Trigger::Button(warn),
         with_text_field,
         warning,
     ),
+    scene("Nest", OUTLINE, Trigger::Hand("Drag a file"), nothing, nest),
     scene(
-        "Ninho",
-        OUTLINE,
-        Trigger::Hand("Arraste um arquivo"),
-        nothing,
-        nest,
-    ),
-    scene(
-        "Migração",
+        "Migration",
         FLY,
         Trigger::Button(fly),
         with_mosaic,
         migration,
     ),
     scene(
-        "Revoada",
+        "Glyph flight",
         FLY,
         Trigger::Button(fly_again),
         nothing,
         glyph_flight,
     ),
     scene(
-        "Murmúrio",
+        "Murmuration",
         FLY,
         Trigger::Button(generate),
         generate,
         murmuration,
     ),
-    scene("Salto", WALK, Trigger::Button(nothing), nothing, leap),
-    scene("Ramo", WALK, Trigger::Button(toggle), nothing, branch),
-    scene("Formação", WALK, Trigger::Button(form), with_mosaic, mosaic),
+    scene("Leap", WALK, Trigger::Button(nothing), nothing, leap),
+    scene("Branch", WALK, Trigger::Button(toggle), nothing, branch),
     scene(
-        "Mergulho",
+        "Formation",
         WALK,
-        Trigger::Hand("Clique duas vezes"),
+        Trigger::Button(form),
+        with_mosaic,
+        mosaic,
+    ),
+    scene(
+        "Dive",
+        WALK,
+        Trigger::Hand("Double-click"),
         with_preview,
         dive,
     ),
     scene(
-        "Bando",
+        "Flock",
         WALK,
-        Trigger::Hand("Arraste os escolhidos"),
+        Trigger::Hand("Drag the selected ones"),
         with_selected,
         mosaic,
     ),
+    scene("Perch", WALK, Trigger::Button(notify), with_notices, perch),
+    scene("Brood", WALK, Trigger::Button(nothing), nothing, brood),
     scene(
-        "Poleiro",
-        WALK,
-        Trigger::Button(notify),
-        with_notices,
-        perch,
-    ),
-    scene("Ninhada", WALK, Trigger::Button(nothing), nothing, brood),
-    scene(
-        "Respirar",
+        "Breathe",
         REPEAT,
-        Trigger::Hand("Não para"),
+        Trigger::Hand("Never stops"),
         nothing,
         breathe,
     ),
-    scene("Canto", REPEAT, Trigger::Hand("Não para"), sing, song),
-    scene("Trinado", REPEAT, Trigger::Hand("Não para"), nothing, trill),
+    scene("Song", REPEAT, Trigger::Hand("Never stops"), sing, song),
+    scene(
+        "Trill",
+        REPEAT,
+        Trigger::Hand("Never stops"),
+        nothing,
+        trill,
+    ),
 ];
 
 fn centered(component: impl IntoElement) -> AnyElement {
@@ -231,11 +243,11 @@ fn in_column(components: Vec<AnyElement>) -> AnyElement {
 
 fn buttons(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     in_column(vec![
-        Button::new("primario", "Importar arquivos")
+        Button::new("primary", "Import files")
             .emphasis(Emphasis::Primary)
             .into_any_element(),
-        Button::new("secundario", "Exportar arquivos").into_any_element(),
-        IconButton::new("ajustes", Icon::Sliders, "Ajustes").into_any_element(),
+        Button::new("secondary", "Export files").into_any_element(),
+        IconButton::new("settings", Icon::Sliders, "Settings").into_any_element(),
     ])
 }
 
@@ -249,8 +261,8 @@ fn switch_state(on: bool) -> SwitchState {
 
 fn trail(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     centered(
-        SettingRow::new("som", "Som ao importar", switch_state(demo.on))
-            .help("Toca quando termina.")
+        SettingRow::new("sound", "Sound on import", switch_state(demo.on))
+            .help("Plays when it finishes.")
             .on_toggle(cx.processor(|demo, new, _, cx| {
                 demo.on = new == SwitchState::On;
                 cx.notify();
@@ -270,7 +282,7 @@ fn arrival(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement 
     let cards = (0..6).map(|which| {
         div().w(px(92.0)).child(
             PhotoReveal::new(
-                ("foto", which),
+                ("photo", which),
                 Photo::color(which),
                 load,
                 Photo::new(which, 72.0),
@@ -299,12 +311,12 @@ fn with_mosaic(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 
 fn with_search_box(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
     with_mosaic(demo, window, cx);
-    let search_box = cx.new(|cx| SearchBox::new("Buscar pelo sentido", cx));
+    let search_box = cx.new(|cx| SearchBox::new("Search by meaning", cx));
     cx.subscribe_in(
         &search_box,
         window,
-        |demo, _, procurou: &Searched, window, cx| {
-            if procurou.mode == SearchBoxMode::Smart && !procurou.text.is_empty() {
+        |demo, _, searched: &Searched, window, cx| {
+            if searched.mode == SearchBoxMode::Smart && !searched.text.is_empty() {
                 demo.on = false;
                 sniff(demo, window, cx);
             }
@@ -374,14 +386,14 @@ fn unravel(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 
 fn unravel_view(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     let theme = cx.theme();
-    let names = ["azul", "aves", "Pantanal", "manhã", "ninho"];
+    let names = ["blue", "birds", "Pantanal", "morning", "nest"];
     let round = demo.round;
     let tags = names
         .into_iter()
         .enumerate()
         .filter(|(index, _)| *index != 1 || round.is_multiple_of(2))
         .fold(
-            AnimatedList::new("etiquetas", Axis::Horizontal),
+            AnimatedList::new("tags", Axis::Horizontal),
             |list, (_, name)| list.child(name, theme.background.control, TagChip::new(name, name)),
         );
     div()
@@ -401,7 +413,7 @@ fn unravel_view(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyEl
 fn measured_flight(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let steps = [0.1, 0.45, 0.7, 1.0];
     let fraction = steps[demo.round % steps.len()];
-    centered(ProgressBar::new("progresso", "Importando", fraction))
+    centered(ProgressBar::new("progress", "Importing", fraction))
 }
 
 fn fall_night(_: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
@@ -414,9 +426,13 @@ fn fall_night(_: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 
 fn nightfall(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     in_column(vec![
-        Label::new("A cor nova sobe pela janela inteira.", text::BODY_MEDIUM).into_any_element(),
-        Button::new("botao", "Exportar arquivos").into_any_element(),
-        ProgressBar::new("progresso", "Exemplo", 0.6).into_any_element(),
+        Label::new(
+            "The new color rises up the whole window.",
+            text::BODY_MEDIUM,
+        )
+        .into_any_element(),
+        Button::new("button", "Export files").into_any_element(),
+        ProgressBar::new("progress", "Example", 0.6).into_any_element(),
     ])
 }
 
@@ -438,9 +454,9 @@ fn wing(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
         .gap(px(space::S8))
         .p(px(space::S8))
         .children(cards.take(2));
-    WindowFrame::new(Plate::new("galeria"), panel)
-        .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo").state(State::Active))
-        .in_sidebar(NavItem::new("entrada", Icon::Inbox, "Entrada"))
+    WindowFrame::new(Plate::new("gallery"), panel)
+        .in_sidebar(NavItem::new("all", Icon::Library, "All").state(State::Active))
+        .in_sidebar(NavItem::new("inbox", Icon::Inbox, "Inbox"))
         .sidebar_column(column)
         .into_any_element()
 }
@@ -449,12 +465,12 @@ fn weave(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let block = div()
         .w(px(280.0))
         .p(px(space::S16))
-        .child(Label::new("Um bloco novo na página.", text::BODY_LARGE))
+        .child(Label::new("A new block on the page.", text::BODY_LARGE))
         .child(Label::new(
-            "O texto entra depois da trama.",
+            "The text comes in after the weave.",
             text::BODY_MEDIUM,
         ));
-    centered(Weave::new(("bloco", demo.round), block).radius(radius::FLOATING))
+    centered(Weave::new(("block", demo.round), block).radius(radius::FLOATING))
 }
 
 fn turn_off(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) {
@@ -485,7 +501,7 @@ fn note(name: &'static str, lit: bool, cx: &SceneContext) -> gpui::Div {
 fn thread(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     let demo_handle = cx.entity();
     let connector = Connector::new(
-        ("fio", demo.round),
+        ("thread", demo.round),
         point(px(120.0), px(48.0)),
         point(px(222.0), px(154.0)),
     )
@@ -499,9 +515,9 @@ fn thread(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
         .relative()
         .size_full()
         .child(connector)
-        .child(note("Gralha", true, cx).left(px(24.0)).top(px(24.0)))
+        .child(note("Azure jay", true, cx).left(px(24.0)).top(px(24.0)))
         .child(
-            note("Araucária", demo.on, cx)
+            note("Araucaria", demo.on, cx)
                 .left(px(226.0))
                 .top(px(132.0)),
         )
@@ -519,7 +535,7 @@ fn arc(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
         .relative()
         .size_full()
         .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
-        .child(Arc::new(("arco", demo.round), bands))
+        .child(Arc::new(("arc", demo.round), bands))
         .into_any_element()
 }
 
@@ -533,9 +549,9 @@ fn reveal(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
         .size_full()
         .overflow_hidden()
         .child(div().size_full().text_size(px(20.0)).child(Reveal::new(
-            ("abertura", demo.round),
+            ("reveal", demo.round),
             bird,
-            "oi",
+            "hi",
         )))
         .into_any_element()
 }
@@ -544,31 +560,28 @@ fn with_menu(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
     with_mosaic(demo, window, cx);
     let act = |_: &mut Window, _: &mut gpui::App| {};
     let entries: [MenuEntry; 5] = [
-        MenuCommand::new("Abrir")
-            .shortcut("↩")
-            .on_choose(act)
-            .into(),
-        MenuCommand::new("Copiar")
+        MenuCommand::new("Open").shortcut("↩").on_choose(act).into(),
+        MenuCommand::new("Copy")
             .shortcut("⌘C")
             .on_choose(act)
             .into(),
-        MenuCommand::new("Mover para")
+        MenuCommand::new("Move to")
             .icon(Icon::Folder)
             .on_choose(act)
             .into(),
         MenuEntry::Divider,
-        MenuCommand::new("Apagar")
+        MenuCommand::new("Delete")
             .icon(Icon::Trash)
             .intent(rookery_ui::Intent::Destructive)
             .on_choose(act)
             .into(),
     ];
-    demo.actors.menu = Some(cx.new(|cx| PopupMenu::new("Ações", entries, cx)));
+    demo.actors.menu = Some(cx.new(|cx| PopupMenu::new("Actions", entries, cx)));
 }
 
 fn unfold(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let menu = demo.actors.menu.iter().map(|menu| {
-        let trigger = Button::new("abrir", "Abrir menu").on_click(PopupMenu::toggler(menu));
+        let trigger = Button::new("open", "Open menu").on_click(PopupMenu::toggler(menu));
         MenuAnchor::new(trigger, menu)
     });
     div()
@@ -594,7 +607,7 @@ fn unfold(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
 
 fn sparkle(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     centered(
-        IconButton::new("favorito", Icon::Star, "Favorito")
+        IconButton::new("favorite", Icon::Star, "Favorite")
             .state(State::from(demo.on))
             .sparkle()
             .on_click(cx.listener(|demo, _, _, cx| {
@@ -606,16 +619,16 @@ fn sparkle(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement
 
 fn echo(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     in_column(vec![
-        ColorSwatch::new("amostra", COLORS[1]).into_any_element(),
-        Palette::new("paleta", COLORS).into_any_element(),
-        PropertyRow::new("medidas", "Medidas", "4032 × 3024").into_any_element(),
+        ColorSwatch::new("swatch", COLORS[1]).into_any_element(),
+        Palette::new("palette", COLORS).into_any_element(),
+        PropertyRow::new("dimensions", "Dimensions", "4032 × 3024").into_any_element(),
     ])
 }
 
 fn landing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     centered(
         div().w(px(180.0)).child(
-            ItemCard::new("cartao", "gralha-azul.jpg", "JPG", Photo::new(0, 120.0))
+            ItemCard::new("card", "azure-jay.jpg", "JPG", Photo::new(0, 120.0))
                 .state(State::from(demo.on))
                 .on_choose(cx.listener(|demo, _, _, cx| {
                     demo.on = !demo.on;
@@ -626,15 +639,14 @@ fn landing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement
 }
 
 fn with_text_field(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
-    demo.actors.field =
-        Some(cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Viagens", cx)));
+    demo.actors.field = Some(cx.new(|cx| TextField::new("Folder name", cx).with_text("Trips", cx)));
 }
 
 fn warn(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
     if let Some(field) = &demo.actors.field {
         field.update(cx, |field, cx| {
             field.show_error(None, cx);
-            field.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
+            field.show_error(Some("A folder with this name already exists.".into()), cx);
         });
     }
 }
@@ -653,12 +665,12 @@ fn nest(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
         .size_full()
         .p(px(space::S8))
         .child(
-            DropArea::new("area", "Soltar arquivos")
+            DropArea::new("area", "Drop files")
                 .on_drop(|_, _, _| {})
                 .child(EmptyState::new(
                     Icon::Import,
-                    "Nenhum arquivo ainda",
-                    "Solte um arquivo aqui.",
+                    "No files yet",
+                    "Drop a file here.",
                 )),
         )
         .into_any_element()
@@ -668,7 +680,7 @@ fn fly(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
     let mosaic = demo.actors.mosaic.clone();
     if let Some(photo) = mosaic.and_then(|mosaic| mosaic.read(cx).photo(1)) {
         let colors = [photo.color(), COLORS[3], COLORS[5]];
-        fly_to(photo.origin(), "pasta-de-viagens", colors, window, cx);
+        fly_to(photo.origin(), "trips-folder", colors, window, cx);
     }
 }
 
@@ -685,7 +697,7 @@ fn migration(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyEleme
                 .p(px(space::S8))
                 .rounded_l(px(radius::FLOATING))
                 .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
-                .child(NavItem::new("pasta-de-viagens", Icon::Folder, "Viagens").count(count)),
+                .child(NavItem::new("trips-folder", Icon::Folder, "Trips").count(count)),
         )
         .child(
             div()
@@ -706,7 +718,7 @@ fn fly_again(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 }
 
 fn glyph_flight(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
-    let name = if demo.on { "outro" } else { "galeria" };
+    let name = if demo.on { "other" } else { "gallery" };
     centered(div().w(px(184.0)).child(Plate::new(name)))
 }
 
@@ -722,12 +734,7 @@ fn murmuration(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElem
     div()
         .size_full()
         .overflow_hidden()
-        .child(Murmuration::new(
-            "imagem",
-            demo.load,
-            "Passo 9 de 12",
-            image,
-        ))
+        .child(Murmuration::new("image", demo.load, "Step 9 of 12", image))
         .into_any_element()
 }
 
@@ -738,16 +745,16 @@ fn leap(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     };
     let selected = [0, 2, 1][demo.round % 3];
     in_column(vec![
-        SegmentedControl::new("vista", "Vista", selected)
-            .option_with_icon(Icon::Mosaic, "Mosaico")
-            .option_with_icon(Icon::Grid, "Grade")
-            .option_with_icon(Icon::List, "Lista")
+        SegmentedControl::new("view", "View", selected)
+            .option_with_icon(Icon::Mosaic, "Mosaic")
+            .option_with_icon(Icon::Grid, "Grid")
+            .option_with_icon(Icon::List, "List")
             .on_choose(cx.processor(choose))
             .into_any_element(),
-        Tabs::new("abas", "Partes do item", selected)
-            .tab("Geral")
-            .tab("Notas")
-            .tab("Histórico")
+        Tabs::new("tabs", "Parts of the item", selected)
+            .tab("General")
+            .tab("Notes")
+            .tab("History")
             .on_choose(cx.processor(choose))
             .into_any_element(),
     ])
@@ -756,7 +763,7 @@ fn leap(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
 fn branch(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     let fold = if demo.on { Fold::Open } else { Fold::Closed };
     let child = |index: usize, name: &'static str| {
-        NavItem::new(("filha", index), Icon::Folder, name).level(SidebarLevel::Second)
+        NavItem::new(("child", index), Icon::Folder, name).level(SidebarLevel::Second)
     };
     div()
         .size_full()
@@ -767,7 +774,7 @@ fn branch(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
         .flex_col()
         .gap(px(space::S2))
         .child(
-            NavItem::new("viagens", Icon::Folder, "Viagens")
+            NavItem::new("trips", Icon::Folder, "Trips")
                 .count("312")
                 .on_click(cx.listener(|demo, _, _, cx| {
                     demo.on = !demo.on;
@@ -775,12 +782,12 @@ fn branch(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
                 })),
         )
         .child(
-            Branch::new("filhas", fold)
+            Branch::new("children", fold)
                 .child(child(0, "Pantanal"))
-                .child(child(1, "Serra"))
-                .child(child(2, "Litoral")),
+                .child(child(1, "Mountains"))
+                .child(child(2, "Coast")),
         )
-        .child(NavItem::new("trabalho", Icon::Folder, "Trabalho").count("96"))
+        .child(NavItem::new("work", Icon::Folder, "Work").count("96"))
         .into_any_element()
 }
 
@@ -837,7 +844,7 @@ fn notify(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
             if notices.is_open() {
                 notices.close(window, cx);
             } else {
-                let notice = Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {});
+                let notice = Notice::new("3 items moved to Trash.").offer("Undo", |_, _| {});
                 notices.show(notice, window, cx);
             }
         });
@@ -857,15 +864,15 @@ fn brood(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     centered(
         div()
             .w(px(280.0))
-            .child(Brood::new(("ninhada", demo.round), 2).children(children)),
+            .child(Brood::new(("brood", demo.round), 2).children(children)),
     )
 }
 
 fn breathe(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let cards = (0..3_usize).map(|which| {
         div().flex_1().child(
-            PlaceholderCard::new(("espera", which), 120.0).describe(if which == 1 {
-                "Procurando"
+            PlaceholderCard::new(("waiting", which), 120.0).describe(if which == 1 {
+                "Searching"
             } else {
                 ""
             }),
@@ -909,10 +916,10 @@ fn volumes(step: usize) -> Vec<f32> {
 fn song(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let volumes = demo.volumes.clone();
     in_column(vec![
-        SoundBars::new("tocando", "Canto da gralha", Playback::Playing, volumes)
+        SoundBars::new("playing", "Azure jay song", Playback::Playing, volumes)
             .time("0:42")
             .into_any_element(),
-        SoundBars::new("parado", "Canto parado", Playback::Paused, self::volumes(3))
+        SoundBars::new("paused", "Paused song", Playback::Paused, self::volumes(3))
             .time("1:20")
             .into_any_element(),
     ])
@@ -920,8 +927,8 @@ fn song(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
 
 fn trill(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     centered(TypingDots::new(
-        "pensando",
-        "Pensando",
+        "thinking",
+        "Thinking",
         [COLORS[0], COLORS[3], COLORS[4]],
     ))
 }

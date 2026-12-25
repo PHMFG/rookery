@@ -1,81 +1,81 @@
 ---
 name: rookery
-description: Monta apps em Rust para macOS com o Rookery, a base com janela, peças de interface, mosaico, biblioteca de arquivos, pesquisa, linha de comando e atualização. Use quando o projeto depende do pacote `rookery`, ou quando pedirem um app, uma tela ou uma CLI feita com o Rookery.
+description: Builds Rust apps for macOS with Rookery, the base with window, interface components, mosaic, file library, search, command line, and updates. Use it when the project depends on the `rookery` package, or when asked for an app, a screen, or a CLI made with Rookery.
 ---
 
-# Montar um app com o Rookery
+# Build an app with Rookery
 
-O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em inglês: `Button`, `TextField`, `on_click`.
+Rookery is a Rust library, for macOS only, built on GPUI. Components and functions have English names: `Button`, `TextField`, `on_click`.
 
-Esta skill é da versão 0.2.0 do Rookery. Se o app usa outra, valem os guias que vêm com a dependência dele.
+This skill is for version 0.2.0 of Rookery. If the app uses another one, follow the guides that come with its dependency.
 
-## Como trabalhar
+## How to work
 
-1. Crie os arquivos de "Começar um app", mais abaixo, e rode `cargo check`. A primeira vez demora alguns minutos.
-2. Ache a pasta dos guias. Eles vêm junto com a dependência, na mesma versão que o app usa:
+1. Create the files from "Start an app", further down, and run `cargo check`. The first time takes a few minutes.
+2. Find the guides folder. The guides come with the dependency, at the same version the app uses:
 
    ```bash
    cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
    ```
 
-3. Leia `example.md` inteiro. É um app completo, com leitura e gravação fora da linha da tela, busca, mosaico, prévia e lixeira. Parta dele quando o pedido for parecido.
-4. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo.
-5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e traz os nomes públicos com os tipos. Não invente nome de função.
-6. Rode `cargo check` a cada parte pronta, e não só no fim.
-7. Teste o que a pessoa faz na tela e olhe uma foto de cada tela, no claro e no escuro. Compilar não prova que a tela está certa. O guia `testing.md` traz o código pronto.
+3. Read all of `example.md`. It is a complete app, with reading and writing off the screen thread, search, mosaic, preview, and Trash. Start from it when the request is similar.
+4. Before you use a part, read all of its guide, in the table below.
+5. To check a name, a type, or the variants of an `enum`, open the file in `referencia/` with the same name as the guide, such as `referencia/ui.md`. It is generated from the code and lists the public names with their types. Do not invent function names.
+6. Run `cargo check` after each finished part, not only at the end.
+7. Test what the person does on screen, and look at a picture of each screen, in light and dark. Compiling does not prove that the screen is right. The `testing.md` guide has the code ready.
 
-Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica.
+Without the downloaded dependency, read the same guides at https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica.
 
-## Os guias
+## The guides
 
-| Guia | O que tem |
+| Guide | What is in it |
 | :- | :- |
-| `example.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta. |
-| `ui.md` | As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app. |
-| `tokens.md` | Cores, raios, espaços, tempos e estilos de texto da família by ph. |
-| `gallery.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
-| `store.md` | Guarda os arquivos da biblioteca, organiza, procura, desfaz, copia, confere e conserta. |
-| `search.md` | Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado. |
-| `indexer.md` | Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`. |
-| `preview.md` | Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte. |
-| `cli.md` | O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca. |
-| `testing.md` | Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto. |
-| `update.md` | Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova. |
-| `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
-| `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
+| `example.md` | A whole app in one file: it adds a folder of photos, searches, shows the mosaic, opens the preview, and moves to Trash with a way back. |
+| `ui.md` | The interface components and the mosaic. This package doesn't read any database or disk: the app hands it the data. |
+| `tokens.md` | Colors, radii, spacing, timing, and text styles of the by ph family. |
+| `gallery.md` | Shows the Rookery components working together and measures memory and speed. |
+| `store.md` | Stores, organizes, searches, backs up, checks, and repairs the files of a library, with undo. |
+| `search.md` | Understands what a person types in the search field and combines words, filters, and meaning. |
+| `indexer.md` | Search by meaning: "cats" finds the photo of a cat named `IMG_0042.png`. |
+| `preview.md` | Opens almost any file as an image: photos, video, 3D models, PDF, and fonts. |
+| `cli.md` | What the apps' command line tools have in common, and the `rookery` program, which takes care of the library. |
+| `testing.md` | How to test an app without opening a window: press the keys, read what is on screen, and take a picture. |
+| `update.md` | Looks for a new version of the app on GitHub, downloads it, checks who signed it, swaps the `.app`, and opens the new version. |
+| `report.md` | Records, on the Mac itself, where an app crashed. Nothing is sent. |
+| `macos.md` | The only package that calls macOS itself with `unsafe`. Everything that needs it stays here, so it is easy to review. The other packages forbid `unsafe`. |
 
-Nos guias, cada pacote aparece com o próprio nome. No app, tudo vem por `rookery`: `rookery_ui::Button` vira `rookery::ui::Button`, e `rookery_store::Library` vira `rookery::store::Library`.
+In the guides, each package appears under its own name. In the app, everything comes through `rookery`: `rookery_ui::Button` becomes `rookery::ui::Button`, and `rookery_store::Library` becomes `rookery::store::Library`.
 
-Nos exemplos, uma linha que começa com `# ` faz parte do código. Ao copiar, tire o `# `.
+In the examples, a line that starts with `# ` is part of the code. When you copy it, remove the `# `.
 
-## O pacote `rookery`
+## The `rookery` package
 
-A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+The base of the by ph apps, in a single dependency. Each part is turned on by name.
 
 ```toml
 [dependencies]
 rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0" }
 ```
 
-| Parte | O que traz |
+| Part | What it brings |
 | :- | :- |
-| `store` | A biblioteca: guarda, organiza, desfaz, copia e conserta |
-| `preview` | Qualquer arquivo como imagem, para mostrar um item grande |
-| `search` | A busca por palavras, filtros e significado, com o cliente do indexador. O modelo fica em um programa à parte, o `rookery-indexer` |
-| `ui` | As cores, as peças da interface e o mosaico |
-| `update` | A atualização com um botão |
-| `report` | O relato de quedas, só no Mac |
-| `cli` | O que as linhas de comando têm em comum, e as funções que escrevem número, tamanho e plural em português, que servem também na tela. Não vem ligada |
+| `store` | The library: adds, organizes, backs up, repairs, and undoes changes |
+| `preview` | Any file as an image, to show an item large |
+| `search` | Search by words, filters, and meaning, with the indexer client. The model lives in a separate program, `rookery-indexer` |
+| `ui` | The colors, the interface components, and the mosaic |
+| `update` | One-button updating |
+| `report` | Crash reports, kept only on the Mac |
+| `cli` | What command line tools have in common, and the functions that format numbers, sizes, and plurals, which also work on screen. Not turned on by default |
 
-Uma linha de comando não precisa da interface. Ela liga só o que usa:
+A command line tool does not need the interface. It turns on only what it uses:
 
 ```toml
 rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0", default-features = false, features = ["cli", "search"] }
 ```
 
-### Começar um app
+### Start an app
 
-Um app com janela pede três arquivos. O `rust-toolchain.toml` usa a mesma versão do Rust que esta base:
+An app with a window needs three files. `rust-toolchain.toml` uses the same Rust version as Rookery:
 
 ```toml
 [toolchain]
@@ -83,11 +83,11 @@ channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 ```
 
-O `Cargo.toml` traz o Rookery e a GPUI, na versão exata que ele usa. Duas versões da GPUI no mesmo app não conversam. O perfil de publicação também precisa ser repetido, porque o Cargo não herda o de uma dependência:
+`Cargo.toml` brings in Rookery and GPUI, at the exact version Rookery uses. Two versions of GPUI in the same app cannot work together. The release profile also has to be repeated, because Cargo does not inherit the one from a dependency:
 
 ```toml
 [package]
-name = "meu-app"
+name = "my-app"
 version = "0.1.0"
 edition = "2024"
 
@@ -102,7 +102,7 @@ codegen-units = 1
 strip = "debuginfo"
 ```
 
-E o `main.rs` liga as peças, abre a janela e põe o `Stage` na raiz:
+And `main.rs` sets up the components, opens the window, and puts the `Stage` at the root:
 
 ```rust
 use gpui::{
@@ -126,14 +126,14 @@ impl Render for Screen {
             .child(Backdrop::new(|theme| theme.background.panel))
             .child(EmptyState::new(
                 Icon::Import,
-                "Nada aqui ainda",
-                "Solte um arquivo.",
+                "Nothing here yet",
+                "Drop a file.",
             ))
     }
 }
 
 pub fn open(cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     let opening = cx.open_window(WindowOptions::default(), |window, cx| {
         follow_system(window, cx);
@@ -160,8 +160,8 @@ fn main() {
 }
 ```
 
-`open_window` devolve uma `Task`. Enquanto ela não termina, a janela ainda não existe: jogar a `Task` fora cancela o pedido, e o app abre sem janela e sem erro. Por isso o exemplo espera por ela dentro de `spawn`, e `detach` deixa a espera seguir sozinha.
+`open_window` returns a `Task`. Until it finishes, the window does not exist yet: dropping the `Task` cancels the request, and the app opens with no window and no error. That is why the example waits for it inside `spawn`, and `detach` lets the wait go on by itself.
 
-`QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
+`QuitMode::LastWindowClosed` quits the app along with the last window. Without it, the app stays open in the Dock, as is usual on macOS.
 
-Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `example.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.
+This example is in `rookery/examples/start.rs`, and a test checks that the window opens. The next step is the guide `example.md`: a whole app, with a library, search, mosaic, and preview.

@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(
             starts,
             [0, 3, 6, 9, 12, 15, 15, 15].map(Some),
-            "cada uma três batidas depois"
+            "each one three beats later"
         );
     }
 

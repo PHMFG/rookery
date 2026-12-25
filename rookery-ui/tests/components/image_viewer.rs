@@ -33,14 +33,14 @@ impl Probe<'_> {
 
     fn zoom(&mut self) -> f32 {
         let zoom = self.cx.update(|_, cx| self.viewer.read(cx).zoom());
-        zoom.expect("a imagem já abriu")
+        zoom.expect("the image has already opened")
     }
 
     fn on_screen(&mut self, point: ImagePoint) -> Point<Pixels> {
         let place = self
             .cx
             .update(|_, cx| self.viewer.read(cx).on_screen(point));
-        place.expect("o visor já foi desenhado")
+        place.expect("the viewer has already been drawn")
     }
 
     fn on_image(&mut self, point: Point<Pixels>) -> Option<ImagePoint> {
@@ -48,7 +48,7 @@ impl Probe<'_> {
     }
 
     fn area(&mut self) -> Bounds<Pixels> {
-        place(self.cx, "visor")
+        place(self.cx, "viewer")
     }
 
     fn open_count(&self) -> usize {
@@ -85,11 +85,11 @@ fn start_probe_with(
         let clicks = noted.clone();
         let viewer = cx.new(|cx| {
             let mut viewer = ImageViewer::new(cx).attach(move |_| {
-                let mark = Button::new("marca", "1").on_click(clicks.on_click("marca"));
-                let mark = div().debug_selector(|| "marca".into()).child(mark);
+                let mark = Button::new("mark", "1").on_click(clicks.on_click("mark"));
+                let mark = div().debug_selector(|| "mark".into()).child(mark);
                 vec![Attached::new(MARKED_POINT, mark)]
             });
-            let photo = Photo::new("gralha", neutral::N300, Bounds::default(), ratio);
+            let photo = Photo::new("toucan", neutral::N300, Bounds::default(), ratio);
             let open = move || {
                 counted.fetch_add(1, Ordering::Relaxed);
                 open()
@@ -100,9 +100,9 @@ fn start_probe_with(
         let event_log = noted.clone();
         cx.subscribe(&viewer, move |_, event, _| match event {
             ViewerEvent::Clicked(point) => {
-                event_log.annotate(format!("clicou {:.2} {:.2}", point.x, point.y));
+                event_log.annotate(format!("clicked {:.2} {:.2}", point.x, point.y));
             }
-            ViewerEvent::FailedToOpen => event_log.annotate("não abriu"),
+            ViewerEvent::FailedToOpen => event_log.annotate("did not open"),
         })
         .detach();
         viewer.focus_handle(cx).focus(window, cx);
@@ -110,18 +110,18 @@ fn start_probe_with(
         Box::new(move |_, _| {
             let keys = noted.clone();
             div()
-                .debug_selector(|| "visor".into())
+                .debug_selector(|| "viewer".into())
                 .w(px(600.0))
                 .h(px(400.0))
                 .on_key_down(move |event, _, _| {
-                    keys.annotate(format!("tecla {}", event.keystroke.key));
+                    keys.annotate(format!("key {}", event.keystroke.key));
                 })
                 .child(viewer.clone())
         })
     });
     cx.run_until_parked();
     Probe {
-        viewer: kept.expect("o visor foi montado"),
+        viewer: kept.expect("the viewer was built"),
         events,
         open_count,
         cx,
@@ -162,7 +162,7 @@ fn what_is_attached_to_a_point_stays_on_it_at_any_zoom(cx: &mut TestAppContext) 
         probe.cx.run_until_parked();
         let (spot, mark) = (
             probe.on_screen(MARKED_POINT),
-            place(probe.cx, "marca").center(),
+            place(probe.cx, "mark").center(),
         );
         assert!(area.contains(&spot) && near(spot, mark), "{spot:?}");
         zooms.push(probe.zoom());
@@ -173,14 +173,14 @@ fn what_is_attached_to_a_point_stays_on_it_at_any_zoom(cx: &mut TestAppContext) 
     let step = point(px(-30.0), px(10.0));
     probe.drag(area.center(), step);
     assert!(near(probe.on_screen(MARKED_POINT), before + step));
-    assert!(near(place(probe.cx, "marca").center(), before + step));
+    assert!(near(place(probe.cx, "mark").center(), before + step));
 }
 
 #[gpui::test]
 fn zooming_keeps_the_point_under_the_mouse_still(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 3000, 2000);
     let mouse = probe.area().origin + point(px(200.0), px(150.0));
-    let checked = probe.on_image(mouse).expect("o mouse está na imagem");
+    let checked = probe.on_image(mouse).expect("the mouse is on the image");
     probe.cx.simulate_event(PinchEvent {
         position: mouse,
         delta: 0.7,
@@ -215,7 +215,7 @@ fn a_click_reports_the_point_a_drag_is_not_a_click_and_a_double_click_toggles(
     let mut probe = start_probe(cx, 3000, 2000);
     let spot = probe.area().origin + point(px(150.0), px(100.0));
     click_at(probe.cx, spot, 1);
-    assert_eq!(probe.events.events(), ["clicou 0.25 0.25"]);
+    assert_eq!(probe.events.events(), ["clicked 0.25 0.25"]);
     click_at(probe.cx, spot, 2);
     assert_eq!(probe.zoom(), 1.0);
     let quarter = ImagePoint { x: 0.25, y: 0.25 };
@@ -231,11 +231,11 @@ fn a_click_reports_the_point_a_drag_is_not_a_click_and_a_double_click_toggles(
 fn clicking_something_pinned_neither_clicks_nor_drags_the_image(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 3000, 2000);
     press_key(probe.cx, "=");
-    click(probe.cx, "marca");
-    assert_eq!(probe.events.events(), ["marca"]);
+    click(probe.cx, "mark");
+    assert_eq!(probe.events.events(), ["mark"]);
     let (before, mark) = (
         probe.on_screen(MARKED_POINT),
-        place(probe.cx, "marca").center(),
+        place(probe.cx, "mark").center(),
     );
     probe.drag(mark, point(px(50.0), px(0.0)));
     assert_eq!(probe.on_screen(MARKED_POINT), before);
@@ -248,7 +248,7 @@ fn everything_works_from_the_keyboard_and_arrows_are_left_to_the_app_when_the_im
     let mut probe = start_probe(cx, 3000, 2000);
     let whole = probe.zoom();
     press_key(probe.cx, "right");
-    assert_eq!(probe.events.events(), ["tecla right"]);
+    assert_eq!(probe.events.events(), ["key right"]);
     press_key(probe.cx, "cmd-=");
     assert!(probe.zoom() > whole);
     let before = probe.on_screen(MARKED_POINT);
@@ -261,7 +261,7 @@ fn everything_works_from_the_keyboard_and_arrows_are_left_to_the_app_when_the_im
     press_key(probe.cx, "cmd-9");
     assert_eq!(probe.zoom(), whole);
     press_key(probe.cx, "space enter");
-    assert_eq!(probe.events.events()[1..], ["tecla space", "tecla enter"]);
+    assert_eq!(probe.events.events()[1..], ["key space", "key enter"]);
 }
 
 #[gpui::test]
@@ -274,19 +274,23 @@ fn the_full_image_is_only_reopened_when_the_zoom_asks(cx: &mut TestAppContext) {
     press_key(probe.cx, "right right = -");
     advance(probe.cx, LEAVES_MEMORY);
     press_key(probe.cx, "right 9 0 9 0 9 0 9");
-    assert_eq!(probe.open_count(), 2, "ainda está na memória");
+    assert_eq!(probe.open_count(), 2, "still in memory");
     advance(probe.cx, LEAVES_MEMORY);
     press_key(probe.cx, "0");
     assert_eq!(probe.open_count(), 3);
     let small = start_probe(cx, 1200, 800);
     press_key(small.cx, "0 = = 9");
-    assert_eq!(small.open_count(), 1, "a pequena já está inteira na tela");
+    assert_eq!(
+        small.open_count(),
+        1,
+        "the small one is already whole on screen"
+    );
 }
 
 #[gpui::test]
 fn image_that_fails_to_open_reports_it_and_shows_what_was_already_there(cx: &mut TestAppContext) {
     let mut probe = start_probe_with(cx, 0.5, || None);
-    assert_eq!(probe.events.events(), ["não abriu"]);
+    assert_eq!(probe.events.events(), ["did not open"]);
     assert_eq!(probe.cx.update(|_, cx| probe.viewer.read(cx).zoom()), None);
     let middle = ImagePoint { x: 0.5, y: 0.5 };
     let area = probe.area();
@@ -300,10 +304,10 @@ fn screen_reader_says_the_zoom_and_an_idle_screen_requests_no_frames(cx: &mut Te
     let mut probe = start_probe(cx, 3000, 2000);
     press_key(probe.cx, "0");
     let description = tree(probe.cx)
-        .node("Image", "gralha")
+        .node("Image", "toucan")
         .description()
         .to_owned();
-    assert_eq!(description, "Zoom de 100%");
+    assert_eq!(description, "Zoom 100%");
     assert_eq!(requested_frames(probe.cx), 0);
     probe.change(|viewer, cx| viewer.clear(cx));
     assert_eq!(probe.cx.update(|_, cx| probe.viewer.read(cx).zoom()), None);
@@ -314,14 +318,14 @@ fn changing_images_shows_the_whole_one_again(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 3000, 2000);
     press_key(probe.cx, "0 right");
     probe.change(|viewer, cx| {
-        let photo = Photo::new("tuiuiú", neutral::N300, Bounds::default(), 2.0);
+        let photo = Photo::new("piñata", neutral::N300, Bounds::default(), 2.0);
         viewer.show(photo, || Some(DynamicImage::new_rgba8(1000, 2000)), cx);
     });
     let (area, middle) = (probe.area(), ImagePoint { x: 0.5, y: 0.5 });
     assert!(near(probe.on_screen(middle), area.center()));
     let top = probe.on_screen(ImagePoint { x: 0.5, y: 0.0 });
     assert!((top.y - area.top()).abs() <= px(1.0));
-    assert!(tree(probe.cx).find("Image", "tuiuiú").is_some());
+    assert!(tree(probe.cx).find("Image", "piñata").is_some());
 }
 
 #[gpui::test]
@@ -330,7 +334,7 @@ fn slider_moves_along_with_the_zoom(cx: &mut TestAppContext) {
     let cx = build(cx, |_, cx| {
         let viewer = cx.new(|cx| {
             let mut viewer = ImageViewer::new(cx);
-            let photo = Photo::new("gralha", neutral::N300, Bounds::default(), 0.5);
+            let photo = Photo::new("toucan", neutral::N300, Bounds::default(), 0.5);
             viewer.show(photo, || Some(DynamicImage::new_rgb8(4000, 2000)), cx);
             viewer
         });
@@ -342,7 +346,7 @@ fn slider_moves_along_with_the_zoom(cx: &mut TestAppContext) {
                 .child(div().h(px(300.0)).child(viewer.clone()))
         })
     });
-    let viewer = kept.expect("o visor foi montado");
+    let viewer = kept.expect("the viewer was built");
     cx.run_until_parked();
     let value = |cx: &mut VisualTestContext| tree(cx).node("Slider", "Zoom").value().to_owned();
     let whole = value(cx);
@@ -375,14 +379,14 @@ fn pressing_and_releasing_before_the_next_frame_is_also_a_click(cx: &mut TestApp
         window.dispatch_event(mouse_up.to_platform_input(), cx);
     });
     probe.cx.run_until_parked();
-    assert_eq!(probe.events.events(), ["clicou 0.25 0.25"]);
+    assert_eq!(probe.events.events(), ["clicked 0.25 0.25"]);
 }
 
 #[gpui::test]
 fn flipping_quickly_through_images_reads_one_at_a_time_and_only_the_last(cx: &mut TestAppContext) {
     let probe = start_probe(cx, 3000, 2000);
     let read = Arc::new(Mutex::new(Vec::new()));
-    for name in ["primeira", "segunda", "terceira", "quarta"] {
+    for name in ["first", "second", "third", "fourth"] {
         let noted = Arc::clone(&read);
         probe.cx.update(|_, cx| {
             probe.viewer.update(cx, |viewer, cx| {
@@ -396,8 +400,8 @@ fn flipping_quickly_through_images_reads_one_at_a_time_and_only_the_last(cx: &mu
         });
     }
     probe.cx.run_until_parked();
-    assert_eq!(*read.lock().unwrap(), ["primeira", "quarta"]);
-    assert!(tree(probe.cx).find("Image", "quarta").is_some());
+    assert_eq!(*read.lock().unwrap(), ["first", "fourth"]);
+    assert!(tree(probe.cx).find("Image", "fourth").is_some());
     assert!(
         probe
             .cx

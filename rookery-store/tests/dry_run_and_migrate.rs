@@ -22,7 +22,7 @@ fn snapshot(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .map(|path| {
             (
                 path.clone(),
-                fs::read(path).expect("o teste prepara o que precisa"),
+                fs::read(path).expect("the test sets up what it needs"),
             )
         })
         .collect()
@@ -38,60 +38,60 @@ fn dry_run(root: &Path) -> Library {
 
 fn version_1_library(root: &Path, names: &[&str]) {
     let connection =
-        Connection::open(root.join("rookery.db")).expect("o teste prepara o que precisa");
+        Connection::open(root.join("rookery.db")).expect("the test sets up what it needs");
     if !connection
         .table_exists(None, "versao")
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
     {
         connection
             .execute_batch(VERSION_1)
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
         connection
             .execute("INSERT INTO versao VALUES (1, 1)", [])
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
         Connection::open(root.join("miniaturas.db"))
-            .expect("o teste prepara o que precisa")
+            .expect("the test sets up what it needs")
             .execute_batch(
                 "CREATE TABLE miniatura (
                      impressao BLOB PRIMARY KEY NOT NULL,
                      dados BLOB NOT NULL
                  ) STRICT",
             )
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
     }
     for name in names {
         let fingerprint = *blake3::hash(name.as_bytes()).as_bytes();
         let json = blake3::hash(name.as_bytes()).to_hex().to_string();
         let subfolder = root.join("originais").join(&json[..2]);
-        fs::create_dir_all(&subfolder).expect("o teste prepara o que precisa");
+        fs::create_dir_all(&subfolder).expect("the test sets up what it needs");
         text(&subfolder, &format!("{json}.txt"), name);
         connection
             .execute(
                 "INSERT INTO conteudo VALUES (?1, 'txt', ?2, 0, 0, 0)",
                 rusqlite::params![fingerprint, name.len()],
             )
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
         connection
             .execute(
                 "INSERT INTO item (id, impressao, nome, origem, guardado_em)
                  VALUES (randomblob(16), ?1, ?2, 'antigo', 1)",
                 rusqlite::params![fingerprint, name],
             )
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
     }
 }
 
 fn version(path: &Path) -> u32 {
     Connection::open(path)
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .query_row("SELECT atual FROM versao", [], |row| row.get(0))
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
 }
 
 #[test]
 fn dry_run_of_the_daily_backup_writes_nothing() {
     let inside = folder();
-    add_text(&mut open(inside.path()), "a.txt", "um");
+    add_text(&mut open(inside.path()), "a.txt", "one");
     let library = dry_run(inside.path());
     let before = names(inside.path());
     library.back_up_today().unwrap();
@@ -103,10 +103,10 @@ fn dry_run_of_thumbnails_gives_the_same_number_as_rebuilding() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     library
-        .add(&image(outside.path(), "boa.png", [1, 2, 3]))
+        .add(&image(outside.path(), "good.png", [1, 2, 3]))
         .unwrap();
     library
-        .add(&text(outside.path(), "quebrada.jpg", "não é imagem"))
+        .add(&text(outside.path(), "broken.jpg", "not an image"))
         .unwrap();
     let plan = dry_run(inside.path())
         .rebuild_thumbnails(ThumbnailScope::All, &|_, _| {})
@@ -122,11 +122,11 @@ fn dry_run_of_add_says_the_same_when_the_duplicate_original_is_gone() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     let item = library
-        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
+        .add(&text(outside.path(), "a.jpg", "the same photo"))
         .unwrap()
         .item();
     fs::remove_file(library.original_path(item).unwrap()).unwrap();
-    let other = text(outside.path(), "a.jpeg", "a mesma foto");
+    let other = text(outside.path(), "a.jpeg", "the same photo");
     let plan = dry_run(inside.path()).add(&other);
     let done = library.add(&other);
     assert_eq!(plan.is_ok(), done.is_ok(), "{plan:?} {done:?}");
@@ -135,17 +135,17 @@ fn dry_run_of_add_says_the_same_when_the_duplicate_original_is_gone() {
 #[test]
 fn dry_run_of_restore_and_repair_creates_and_changes_no_file() {
     let (outside, inside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
-    text(&inside.path().join("originais"), "largado.txt", "perdido");
+    text(&inside.path().join("originais"), "loose.txt", "lost");
     let before = snapshot(inside.path());
     restore(inside.path(), &backup, Effect::DryRun, &|_, _| {}).unwrap();
     repair(
         inside.path(),
-        Author::maintenance("teste"),
+        Author::maintenance("test"),
         Effect::DryRun,
         &|_, _| {},
     )
@@ -156,8 +156,8 @@ fn dry_run_of_restore_and_repair_creates_and_changes_no_file() {
 #[test]
 fn dry_run_on_an_old_library_does_not_change_the_format() {
     let inside = folder();
-    version_1_library(inside.path(), &["um"]);
-    let reply = Library::open(inside.path(), Author::maintenance("teste"))
+    version_1_library(inside.path(), &["one"]);
+    let reply = Library::open(inside.path(), Author::maintenance("test"))
         .map(|b| b.with_effect(Effect::DryRun));
     drop(reply);
     assert_eq!(version(&inside.path().join("rookery.db")), 1);
@@ -166,7 +166,7 @@ fn dry_run_on_an_old_library_does_not_change_the_format() {
 #[test]
 fn version_1_migrates_keeps_a_backup_and_leaves_everything_in_order() {
     let inside = folder();
-    version_1_library(inside.path(), &["Pássaro azul", "gato"]);
+    version_1_library(inside.path(), &["Pássaro blue", "cat"]);
     assert!(matches!(
         Reader::open(inside.path()).map(drop),
         Err(Error::OutdatedFormat { library: 1 })
@@ -188,26 +188,26 @@ fn version_1_migrates_keeps_a_backup_and_leaves_everything_in_order() {
 fn the_backup_taken_before_migrating_has_what_the_library_had_then() {
     let inside = folder();
     let database = inside.path().join("rookery.db");
-    version_1_library(inside.path(), &["um"]);
+    version_1_library(inside.path(), &["one"]);
     Connection::open(&database)
         .unwrap()
         .execute_batch("CREATE TABLE app (atrapalha)")
         .unwrap();
     for _ in 0..3 {
-        assert!(Library::open(inside.path(), Author::screen("teste")).is_err());
+        assert!(Library::open(inside.path(), Author::screen("test")).is_err());
     }
     let backups = || common::files(&inside.path().join("copias"));
     assert_eq!(
         backups().len(),
         1,
-        "tentar de novo não repete a mesma cópia"
+        "trying again does not repeat the same backup"
     );
     assert_eq!(version(&database), 1);
     Connection::open(&database)
         .unwrap()
         .execute_batch("DROP TABLE app")
         .unwrap();
-    version_1_library(inside.path(), &["dois", "três"]);
+    version_1_library(inside.path(), &["two", "three"]);
     open(inside.path());
     let mut added_items: Vec<u32> = backups()
         .iter()
@@ -219,15 +219,15 @@ fn the_backup_taken_before_migrating_has_what_the_library_had_then() {
         })
         .collect();
     added_items.sort_unstable();
-    assert_eq!(added_items, [1, 3], "a cópia de cada tentativa fica");
+    assert_eq!(added_items, [1, 3], "the backup from each attempt stays");
 }
 
 #[test]
 fn an_old_app_does_not_write_to_a_library_that_became_too_new_while_it_was_open() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.txt", "um");
-    let source = text(outside.path(), "b.txt", "dois");
+    let item = add_text(&mut library, "a.txt", "one");
+    let source = text(outside.path(), "b.txt", "two");
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute_batch("UPDATE versao SET atual = 9, minima = 9")
@@ -239,14 +239,14 @@ fn an_old_app_does_not_write_to_a_library_that_became_too_new_while_it_was_open(
     assert!(library.empty_trash(std::time::Duration::ZERO).is_err());
     assert!(library.rebuild_text_index().is_err());
     assert!(library.add(&source).is_err());
-    assert!(Library::open(inside.path(), Author::screen("teste")).is_err());
+    assert!(Library::open(inside.path(), Author::screen("test")).is_err());
     assert_eq!(names(inside.path()), before);
 }
 
 #[test]
 fn reading_still_works_when_the_thumbnail_database_was_deleted() {
     let inside = folder();
-    add_text(&mut open(inside.path()), "a.txt", "um");
+    add_text(&mut open(inside.path()), "a.txt", "one");
     fs::remove_file(inside.path().join("miniaturas.db")).unwrap();
     let reply = Reader::open(inside.path()).map(|reader| reader.total().unwrap());
     assert!(matches!(reply, Ok(1)), "{reply:?}");

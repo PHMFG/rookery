@@ -62,9 +62,7 @@ fn read_from_app(app: &Path, field: &str) -> Result<String, Error> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     } else {
-        Err(Error::InvalidPackage(format!(
-            "o Info.plist não tem {field}"
-        )))
+        Err(Error::InvalidPackage(format!("Info.plist has no {field}")))
     }
 }
 
@@ -153,7 +151,7 @@ mod tests {
     #[test]
     fn an_app_from_another_team_is_rejected() {
         let folder = tempfile::tempdir().unwrap();
-        let program = folder.path().join("programa");
+        let program = folder.path().join("program");
         std::fs::copy("/usr/bin/true", &program).unwrap();
         let signed = Command::new(CODESIGN)
             .args(["--force", "--sign", "-"])
@@ -170,7 +168,7 @@ mod tests {
 
     #[test]
     fn the_team_is_read_from_the_codesign_description() {
-        let text = "Identifier=com.exemplo.app\nAuthority=Apple Root CA\nTeamIdentifier=ABCDE12345\nSealed Resources version=2";
+        let text = "Identifier=com.example.app\nAuthority=Apple Root CA\nTeamIdentifier=ABCDE12345\nSealed Resources version=2";
         assert_eq!(Seal::parse(text), Seal::Team("ABCDE12345".to_owned()));
     }
 

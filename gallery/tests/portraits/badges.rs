@@ -11,12 +11,12 @@ struct Sealed {
 }
 
 const SCULPTURE: Sealed = Sealed {
-    file: "tuiuiu-no-ninho.glb",
+    file: "jabiru-on-the-nest.glb",
     format: "GLB",
     badge: "3D",
 };
 const VIDEO: Sealed = Sealed {
-    file: "beija-flor.mp4",
+    file: "swallow-tailed-hummingbird.mp4",
     format: "MP4",
     badge: "0:12",
 };
@@ -30,42 +30,42 @@ struct ItemDetails {
 const DETAILS: [ItemDetails; 6] = [
     ItemDetails {
         dimensions: "4032 × 3024",
-        size: "3,2 MB",
-        modified: "22 dez. 2026",
+        size: "3.2 MB",
+        modified: "Dec 22, 2026",
     },
     ItemDetails {
         dimensions: "",
-        size: "18,4 MB",
-        modified: "9 dez. 2026",
+        size: "18.4 MB",
+        modified: "Dec 9, 2026",
     },
     ItemDetails {
         dimensions: "2048 × 2048",
         size: "940 KB",
-        modified: "30 nov. 2026",
+        modified: "Nov 30, 2026",
     },
     ItemDetails {
         dimensions: "6000 × 3960",
-        size: "11,7 MB",
-        modified: "4 out. 2026",
+        size: "11.7 MB",
+        modified: "Oct 4, 2026",
     },
     ItemDetails {
         dimensions: "1080 × 1920",
         size: "126 MB",
-        modified: "17 ago. 2026",
+        modified: "Aug 17, 2026",
     },
     ItemDetails {
         dimensions: "800 × 640",
         size: "88 KB",
-        modified: "2 fev. 2026",
+        modified: "Feb 2, 2026",
     },
 ];
 
 pub(crate) fn columns() -> [ListColumn; 4] {
     [
-        ListColumn::new("Formato", 56.0),
-        ListColumn::new("Medidas", 88.0).number(),
-        ListColumn::new("Tamanho", 64.0).number(),
-        ListColumn::new("Mudou em", 88.0),
+        ListColumn::new("Format", 56.0),
+        ListColumn::new("Dimensions", 88.0).number(),
+        ListColumn::new("Size", 64.0).number(),
+        ListColumn::new("Modified", 88.0),
     ]
 }
 

@@ -6,7 +6,7 @@ use serde_json::json;
 
 pub(crate) const STATUS: Subcommand = Subcommand {
     name: "status",
-    summary: "Mostra onde está a biblioteca, o tamanho, a versão e quais apps conseguem abrir",
+    summary: "Shows where the library is, its size, its version, and which apps can open it",
     arguments: &[],
     options: &[],
     examples: &["rookery status", "rookery status --json"],
@@ -34,7 +34,7 @@ fn run_status(invocation: &Invocation) -> Result<Reply, Failure> {
         "apps": summary.apps.iter().map(app_to_json).collect::<Vec<_>>(),
     });
     let text = format!(
-        "Biblioteca em {}\n\n{}{}",
+        "Library in {}\n\n{}{}",
         reader.folder().display(),
         table(&rows(&summary, is_open)),
         apps(&summary.apps),
@@ -45,15 +45,15 @@ fn run_status(invocation: &Invocation) -> Result<Reply, Failure> {
 fn rows(summary: &Summary, is_open: bool) -> [(&'static str, String); 6] {
     [
         (
-            "Itens",
+            "Items",
             format!(
-                "{}, mais {} na lixeira",
+                "{}, plus {} in Trash",
                 format_number(summary.items),
                 format_number(summary.trashed)
             ),
         ),
         (
-            "Arquivos",
+            "Files",
             format!(
                 "{}, {}",
                 format_number(summary.originals),
@@ -61,32 +61,29 @@ fn rows(summary: &Summary, is_open: bool) -> [(&'static str, String); 6] {
             ),
         ),
         (
-            "Organização",
+            "Organization",
             format!(
-                "{} e {}",
-                pluralize(summary.folders, "pasta", "pastas"),
-                pluralize(summary.tags, "etiqueta", "etiquetas")
+                "{} and {}",
+                pluralize(summary.folders, "folder", "folders"),
+                pluralize(summary.tags, "tag", "tags")
             ),
         ),
         (
-            "Banco",
+            "Database",
             format!(
-                "{}, mais {} de miniaturas",
+                "{}, plus {} of thumbnails",
                 format_bytes(summary.database_bytes),
                 format_bytes(summary.thumbnail_bytes)
             ),
         ),
         (
-            "Formato",
+            "Format",
             format!(
-                "versão {}, abre em apps a partir da {}",
+                "version {}, opens in apps from version {} on",
                 summary.format.current, summary.format.minimum
             ),
         ),
-        (
-            "Em uso agora",
-            if is_open { "sim" } else { "não" }.to_owned(),
-        ),
+        ("In use now", if is_open { "yes" } else { "no" }.to_owned()),
     ]
 }
 
@@ -98,14 +95,14 @@ fn apps(visits: &[AppVisit]) -> String {
         .iter()
         .map(|visit| {
             let opens = if visit.can_open {
-                "consegue abrir"
+                "can open it"
             } else {
-                "precisa ser atualizado"
+                "needs an update"
             };
             (
                 visit.app.as_str(),
                 format!(
-                    "{opens}, usado em {}",
+                    "{opens}, last used on {}",
                     format_day(visit.seen_at).unwrap_or_default()
                 ),
             )

@@ -13,8 +13,8 @@ use rusqlite::Connection;
 fn published() -> Vec<PathBuf> {
     let stored = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/libraries");
     let mut folders: Vec<PathBuf> = fs::read_dir(stored)
-        .expect("as bibliotecas publicadas estão no repositório")
-        .map(|entry| entry.expect("a pasta pode ser lida").path())
+        .expect("the published libraries are in the repository")
+        .map(|entry| entry.expect("the folder can be read").path())
         .filter(|path| path.is_dir())
         .collect();
     folders.sort();
@@ -32,10 +32,11 @@ fn copy(source: &Path, destination: &Path) {
     for file in files(source) {
         let new = destination.join(
             file.strip_prefix(source)
-                .expect("o arquivo está dentro da origem"),
+                .expect("the file is inside the source"),
         );
-        fs::create_dir_all(new.parent().expect("o arquivo tem pasta")).expect("a pasta nasce");
-        fs::copy(&file, new).expect("o arquivo é copiado");
+        fs::create_dir_all(new.parent().expect("the file has a folder"))
+            .expect("the folder is created");
+        fs::copy(&file, new).expect("the file is copied");
     }
 }
 
@@ -102,8 +103,8 @@ fn an_old_version_library_accepts_an_annotation_and_keeps_a_backup_first() {
         let reader = library.reader().unwrap();
         let item = reader.item_ids(&Query::default()).unwrap()[0];
         let middle = Spot::new(0.5, 0.5).unwrap();
-        library.create_annotation(item, middle, "ninho").unwrap();
-        let nest = Query::default().with(Rule::Text("ninho".into()));
+        library.create_annotation(item, middle, "nest").unwrap();
+        let nest = Query::default().with(Rule::Text("nest".into()));
         assert_eq!(reader.item_ids(&nest).unwrap(), [item]);
     });
 }
@@ -125,7 +126,7 @@ fn an_annotation_from_a_published_version_stays_at_the_same_spot() {
 #[test]
 fn an_old_version_library_still_accepts_writes() {
     for_each_version(|_, mut library| {
-        let item = add_text(&mut library, "novo.txt", "novo");
+        let item = add_text(&mut library, "new.txt", "new");
         library.add_tags(&[item], &["Paraná"]).unwrap();
         library.undo().unwrap();
         let reader = library.reader().unwrap();
@@ -145,7 +146,7 @@ fn emptied_as_another(database: &Path) {
                  UPDATE biblioteca SET id = randomblob(16);",
             )
         })
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
 }
 
 fn format_2_backups(root: &Path) -> Vec<PathBuf> {
@@ -160,7 +161,7 @@ fn the_pre_upgrade_backup_is_never_replaced_by_another() {
         let inside = folder();
         let root = inside.path();
         copy(&published, root);
-        let old_database = root.join("velha.db");
+        let old_database = root.join("old.db");
         fs::copy(root.join("rookery.db"), &old_database).unwrap();
         emptied_as_another(&old_database);
         drop(open(root));
@@ -170,8 +171,11 @@ fn the_pre_upgrade_backup_is_never_replaced_by_another() {
             restore(root, &old_database, Effect::Apply, &|_, _| {}).unwrap();
             drop(open(root));
         }
-        assert!(fs::read(&first).unwrap() == before, "a cópia foi trocada");
-        assert!(format_2_backups(root).len() > 1, "a nova não foi feita");
+        assert!(
+            fs::read(&first).unwrap() == before,
+            "the backup was replaced"
+        );
+        assert!(format_2_backups(root).len() > 1, "the new one was not made");
     }
 }
 
@@ -194,13 +198,7 @@ fn an_old_version_that_restarted_empty_goes_back_to_the_backup_with_content() {
                 .contains(&Problem::OutdatedFormat { version: 2 })
         );
         assert_eq!(report.problems.len(), 2, "{:?}", report.problems);
-        repair(
-            root,
-            Author::maintenance("teste"),
-            Effect::Apply,
-            &|_, _| {},
-        )
-        .unwrap();
+        repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {}).unwrap();
         assert!(!folders(root).unwrap().is_empty());
         let after = check(root, CheckDepth::Full, &|_, _| {}).unwrap();
         assert!(after.is_ok(), "{:?}", after.problems);

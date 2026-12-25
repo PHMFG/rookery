@@ -21,7 +21,7 @@ use writing::Writing;
 
 const NAME_WIDTH: f32 = 136.0;
 const COMPONENT_WIDTH: f32 = 240.0;
-const REASON: &str = "Escolha um item antes";
+const REASON: &str = "Select an item first";
 
 #[derive(Clone, Copy)]
 pub(crate) enum Subject {
@@ -85,7 +85,7 @@ impl Render for Components {
             .size_full()
             .child(
                 div()
-                    .id("pecas")
+                    .id("components")
                     .size_full()
                     .overflow_y_scroll()
                     .p(px(space::S12))

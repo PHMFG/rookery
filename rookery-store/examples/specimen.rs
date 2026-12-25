@@ -13,12 +13,14 @@ const COLORS: [(&str, [u8; 3]); 4] = [
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let destination = std::env::args().nth(1).ok_or("diga a pasta de destino")?;
+    let destination = std::env::args()
+        .nth(1)
+        .ok_or("give the destination folder")?;
     let destination = Path::new(&destination);
     if destination.exists() {
-        return Err("a pasta de destino já existe".into());
+        return Err("the destination folder already exists".into());
     }
-    let workshop = destination.with_extension("oficina");
+    let workshop = destination.with_extension("workshop");
     fs::create_dir(&workshop)?;
     let assembled = build(destination, &workshop);
     fs::remove_dir_all(&workshop)?;
@@ -57,7 +59,7 @@ fn build(destination: &Path, workshop: &Path) -> Result<(), Box<dyn Error>> {
     library.set_data("largura", b"320")?;
     library.move_to_trash(&items[3..4])?;
     library.rename(items[1], "pinheiro.png")?;
-    let point = Spot::new(0.5, 0.25).ok_or("o ponto está dentro da imagem")?;
+    let point = Spot::new(0.5, 0.25).ok_or("the spot is inside the image")?;
     library.create_annotation(items[0], point, "O bico é azul")?;
     Ok(())
 }

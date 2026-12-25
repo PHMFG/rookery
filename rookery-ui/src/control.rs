@@ -116,7 +116,7 @@ impl ControlParts {
                     ..Tones::default()
                 },
             };
-            Background::new(part(&self.id, "fundo"), self.radius, tones)
+            Background::new(part(&self.id, "background"), self.radius, tones)
         });
         let element = base
             .relative()
@@ -158,7 +158,7 @@ pub(crate) fn with_min_target(element: Stateful<Div>, height: f32) -> Stateful<D
 
 pub(crate) fn handle(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
     window
-        .use_keyed_state(part(id, "foco"), cx, |_, cx| {
+        .use_keyed_state(part(id, "focus"), cx, |_, cx| {
             cx.focus_handle().tab_stop(true)
         })
         .read(cx)

@@ -163,7 +163,7 @@ impl Dialog {
             .justify_end()
             .gap(px(space::S8))
             .child(
-                Button::new("cancelar", "Cancelar")
+                Button::new("cancel", "Cancel")
                     .size(ButtonSize::Large)
                     .focus(&self.cancel_focus)
                     .on_click(cx.listener(|dialog, _, window, cx| {
@@ -171,7 +171,7 @@ impl Dialog {
                     })),
             )
             .child(
-                Button::new("confirmar", self.confirm.clone())
+                Button::new("confirm", self.confirm.clone())
                     .size(ButtonSize::Large)
                     .emphasis(Emphasis::Primary)
                     .focus(&self.confirm_focus)
@@ -197,7 +197,7 @@ impl Dialog {
         };
         unfold
             .open(Sheet::floating(radius::PANEL, cx), cx)
-            .id("dialogo")
+            .id("dialog")
             .role(role)
             .aria_label(self.question.clone())
             .aria_description(self.phrase.clone())

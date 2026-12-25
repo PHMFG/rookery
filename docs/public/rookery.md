@@ -1,29 +1,29 @@
-A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
+The base of the by ph apps, in a single dependency. Each part is turned on by name.
 
 ```toml
 [dependencies]
 rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0" }
 ```
 
-| Parte | O que traz |
+| Part | What it brings |
 | :- | :- |
-| `store` | A biblioteca: guarda, organiza, desfaz, copia e conserta |
-| `preview` | Qualquer arquivo como imagem, para mostrar um item grande |
-| `search` | A busca por palavras, filtros e significado, com o cliente do indexador. O modelo fica em um programa à parte, o `rookery-indexer` |
-| `ui` | As cores, as peças da interface e o mosaico |
-| `update` | A atualização com um botão |
-| `report` | O relato de quedas, só no Mac |
-| `cli` | O que as linhas de comando têm em comum, e as funções que escrevem número, tamanho e plural em português, que servem também na tela. Não vem ligada |
+| `store` | The library: adds, organizes, backs up, repairs, and undoes changes |
+| `preview` | Any file as an image, to show an item large |
+| `search` | Search by words, filters, and meaning, with the indexer client. The model lives in a separate program, `rookery-indexer` |
+| `ui` | The colors, the interface components, and the mosaic |
+| `update` | One-button updating |
+| `report` | Crash reports, kept only on the Mac |
+| `cli` | What command line tools have in common, and the functions that format numbers, sizes, and plurals, which also work on screen. Not turned on by default |
 
-Uma linha de comando não precisa da interface. Ela liga só o que usa:
+A command line tool does not need the interface. It turns on only what it uses:
 
 ```toml
 rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0", default-features = false, features = ["cli", "search"] }
 ```
 
-# Começar um app
+# Start an app
 
-Um app com janela pede três arquivos. O `rust-toolchain.toml` usa a mesma versão do Rust que esta base:
+An app with a window needs three files. `rust-toolchain.toml` uses the same Rust version as Rookery:
 
 ```toml
 [toolchain]
@@ -31,11 +31,11 @@ channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 ```
 
-O `Cargo.toml` traz o Rookery e a GPUI, na versão exata que ele usa. Duas versões da GPUI no mesmo app não conversam. O perfil de publicação também precisa ser repetido, porque o Cargo não herda o de uma dependência:
+`Cargo.toml` brings in Rookery and GPUI, at the exact version Rookery uses. Two versions of GPUI in the same app cannot work together. The release profile also has to be repeated, because Cargo does not inherit the one from a dependency:
 
 ```toml
 [package]
-name = "meu-app"
+name = "my-app"
 version = "0.1.0"
 edition = "2024"
 
@@ -50,7 +50,7 @@ codegen-units = 1
 strip = "debuginfo"
 ```
 
-E o `main.rs` liga as peças, abre a janela e põe o `Stage` na raiz:
+And `main.rs` sets up the components, opens the window, and puts the `Stage` at the root:
 
 ```no_run
 use gpui::{
@@ -74,14 +74,14 @@ impl Render for Screen {
             .child(Backdrop::new(|theme| theme.background.panel))
             .child(EmptyState::new(
                 Icon::Import,
-                "Nada aqui ainda",
-                "Solte um arquivo.",
+                "Nothing here yet",
+                "Drop a file.",
             ))
     }
 }
 
 pub fn open(cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     let opening = cx.open_window(WindowOptions::default(), |window, cx| {
         follow_system(window, cx);
@@ -108,8 +108,8 @@ fn main() {
 }
 ```
 
-`open_window` devolve uma `Task`. Enquanto ela não termina, a janela ainda não existe: jogar a `Task` fora cancela o pedido, e o app abre sem janela e sem erro. Por isso o exemplo espera por ela dentro de `spawn`, e `detach` deixa a espera seguir sozinha.
+`open_window` returns a `Task`. Until it finishes, the window does not exist yet: dropping the `Task` cancels the request, and the app opens with no window and no error. That is why the example waits for it inside `spawn`, and `detach` lets the wait go on by itself.
 
-`QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
+`QuitMode::LastWindowClosed` quits the app along with the last window. Without it, the app stays open in the Dock, as is usual on macOS.
 
-Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `example.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.
+This example is in `rookery/examples/start.rs`, and a test checks that the window opens. The next step is the guide `example.md`: a whole app, with a library, search, mosaic, and preview.

@@ -89,7 +89,7 @@ fn with_toggle(
 
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let track = Track::new(part(&self.id, "trilho"), self.state);
+        let track = Track::new(part(&self.id, "track"), self.state);
         let element = ControlParts::new(self.id, Role::Switch, self.name, radius::CONTROL)
             .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
             .build(div(), &self.availability, window, cx)
@@ -152,7 +152,7 @@ impl SettingRow {
 impl RenderOnce for SettingRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let track = Track::new(part(&self.id, "trilho"), self.state);
+        let track = Track::new(part(&self.id, "track"), self.state);
         let element = ControlParts::new(self.id, Role::Switch, self.label.clone(), radius::CONTROL)
             .build(div(), &self.availability, window, cx)
             .when_some(self.help.clone(), |element, help| {
@@ -256,7 +256,7 @@ impl RenderOnce for Checkbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let check_state = self.check_state;
         let enabled = self.availability.is_enabled();
-        let frame = Frame::new(part(&self.id, "caixa"), check_state);
+        let frame = Frame::new(part(&self.id, "box"), check_state);
         let element = ControlParts::new(self.id, Role::CheckBox, self.name, radius::CELL)
             .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
             .build(div(), &self.availability, window, cx)

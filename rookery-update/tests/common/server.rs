@@ -26,8 +26,8 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre neste Mac");
-        let port = listener.local_addr().expect("a porta foi aberta").port();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("there is a free port on this Mac");
+        let port = listener.local_addr().expect("the port was opened").port();
         let desk = Arc::new(Mutex::new(Desk::default()));
         let shared_desk = Arc::clone(&desk);
         thread::spawn(move || {
@@ -46,16 +46,13 @@ impl Server {
     pub fn set_response(&self, path: &str, response: Response) {
         self.desk
             .lock()
-            .expect("nenhum atendente caiu")
+            .expect("no handler crashed")
             .responses
             .insert(path.to_owned(), response);
     }
 
     pub fn request_count(&self) -> usize {
-        self.desk
-            .lock()
-            .expect("nenhum atendente caiu")
-            .request_count
+        self.desk.lock().expect("no handler crashed").request_count
     }
 }
 

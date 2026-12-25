@@ -54,7 +54,7 @@ mod tests {
             let lap = part as f32 / 84.0;
             for number in 0..BIRDS {
                 let (x, y) = bird(number, lap, 0.0);
-                assert!(x.abs() < 0.95 && y.abs() < 0.95, "{number} em {lap}");
+                assert!(x.abs() < 0.95 && y.abs() < 0.95, "{number} at {lap}");
             }
         }
     }

@@ -26,14 +26,14 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ModelMissing => write!(f, "o modelo de pesquisa não está instalado"),
-            Self::Model(cause) => write!(f, "o modelo de pesquisa falhou: {cause}"),
-            Self::Unreadable(cause) => write!(f, "o conteúdo não pôde ser lido: {cause}"),
-            Self::Database(cause) => write!(f, "o banco dos vetores falhou: {cause}"),
-            Self::Request(cause) => write!(f, "o pedido não foi entendido: {cause}"),
+            Self::ModelMissing => write!(f, "the search model is not installed"),
+            Self::Model(cause) => write!(f, "the search model failed: {cause}"),
+            Self::Unreadable(cause) => write!(f, "the content could not be read: {cause}"),
+            Self::Database(cause) => write!(f, "the vector database failed: {cause}"),
+            Self::Request(cause) => write!(f, "the request was not understood: {cause}"),
             Self::Version { program } => write!(
                 f,
-                "o programa de pesquisa aberto usa o protocolo {program}, diferente do deste app"
+                "the running search program uses protocol {program}, which differs from this app's"
             ),
         }
     }
@@ -61,10 +61,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Program(failure) => failure.fmt(f),
-            Self::Timeout => write!(f, "a pesquisa por significado não respondeu a tempo"),
-            Self::Stopped(cause) => write!(f, "o programa de pesquisa parou: {cause}"),
+            Self::Timeout => write!(f, "search by meaning did not respond in time"),
+            Self::Stopped(cause) => write!(f, "the search program stopped: {cause}"),
             Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
-            Self::Connection(cause) => write!(f, "a conversa com o programa falhou: {cause}"),
+            Self::Connection(cause) => write!(f, "communication with the program failed: {cause}"),
         }
     }
 }

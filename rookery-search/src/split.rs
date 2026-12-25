@@ -74,29 +74,26 @@ mod tests {
     #[test]
     fn quotes_group_and_the_minus_sign_negates() {
         assert_eq!(
-            summarize(r#"gato -tag:"arte de rua" "céu azul" -"não isto""#),
+            summarize(r#"cat -tag:"street art" "blue céu" -"not this""#),
             [
-                (false, None, "gato".into()),
-                (true, Some("tag".into()), "arte de rua".into()),
-                (false, None, "céu azul".into()),
-                (true, None, "não isto".into()),
+                (false, None, "cat".into()),
+                (true, Some("tag".into()), "street art".into()),
+                (false, None, "blue céu".into()),
+                (true, None, "not this".into()),
             ]
         );
     }
 
     #[test]
     fn curly_quotes_from_the_mac_work_the_same() {
-        assert_eq!(
-            summarize("tag:“arte de rua”"),
-            summarize(r#"tag:"arte de rua""#)
-        );
+        assert_eq!(summarize("tag:“céu art”"), summarize(r#"tag:"céu art""#));
     }
 
     #[test]
     fn half_typed_input_does_no_harm() {
         assert_eq!(summarize("  "), []);
         assert_eq!(summarize("-"), [(false, None, "-".into())]);
-        assert_eq!(summarize("\"gato pre"), [(false, None, "gato pre".into())]);
+        assert_eq!(summarize("\"cat pre"), [(false, None, "cat pre".into())]);
         assert_eq!(
             summarize("tag:"),
             [(false, Some("tag".into()), String::new())]

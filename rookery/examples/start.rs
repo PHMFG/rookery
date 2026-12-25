@@ -19,14 +19,14 @@ impl Render for Screen {
             .child(Backdrop::new(|theme| theme.background.panel))
             .child(EmptyState::new(
                 Icon::Import,
-                "Nada aqui ainda",
-                "Solte um arquivo.",
+                "Nothing here yet",
+                "Drop a file.",
             ))
     }
 }
 
 pub fn open(cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     let opening = cx.open_window(WindowOptions::default(), |window, cx| {
         follow_system(window, cx);

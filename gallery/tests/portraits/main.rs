@@ -1,5 +1,8 @@
 #[path = "../../../rookery/examples/album.rs"]
-#[expect(dead_code, reason = "o retrato monta a tela sem passar pelo main")]
+#[expect(
+    dead_code,
+    reason = "the portrait builds the screen without going through main"
+)]
 mod album;
 mod badges;
 #[path = "../../src/components/mod.rs"]
@@ -65,15 +68,15 @@ impl Render for Background {
 
 fn with_menu(window: &mut Window, cx: &mut App) -> AnyView {
     let entries: [MenuEntry; 4] = [
-        MenuCommand::new("Abrir").shortcut("↩").into(),
-        MenuCommand::new("Favorito").checked(State::Active).into(),
+        MenuCommand::new("Open").shortcut("↩").into(),
+        MenuCommand::new("Favorite").checked(State::Active).into(),
         MenuEntry::Divider,
-        MenuCommand::new("Apagar")
+        MenuCommand::new("Delete")
             .icon(Icon::Trash)
             .intent(Intent::Destructive)
             .into(),
     ];
-    let menu = cx.new(|cx| PopupMenu::new("Ações", entries, cx));
+    let menu = cx.new(|cx| PopupMenu::new("Actions", entries, cx));
     menu.update(cx, |menu, cx| menu.open(window, cx));
     let anchor = cx.new(|_| Anchor { menu: menu.clone() });
     anchor.into()
@@ -85,20 +88,21 @@ struct Anchor {
 
 impl Render for Anchor {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .p(px(space::S24))
-            .child(MenuAnchor::new(Button::new("acoes", "Ações"), &self.menu))
+        div().p(px(space::S24)).child(MenuAnchor::new(
+            Button::new("actions", "Actions"),
+            &self.menu,
+        ))
     }
 }
 
 fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
-    let name = cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Pantanal", cx));
+    let name = cx.new(|cx| TextField::new("Folder name", cx).with_text("Pantanal", cx));
     let first_focus = name.focus_handle(cx);
     let dialog = cx.new(|cx| {
         Dialog::new(
-            "Criar uma pasta?",
-            "Ela aparece na barra lateral.",
-            "Criar",
+            "Create a folder?",
+            "It appears in the sidebar.",
+            "Create",
             cx,
         )
         .content(name, Some(first_focus))
@@ -144,8 +148,8 @@ fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
     let mosaic = cx.new(|cx| {
         let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx).with_actions(|_, _| {
             vec![
-                IconButton::new("favorito", Icon::Star, "Favorito"),
-                IconButton::new("mais", Icon::Options, "Mais ações"),
+                IconButton::new("favorite", Icon::Star, "Favorite"),
+                IconButton::new("more", Icon::Options, "More actions"),
             ]
         });
         mosaic.show_captions(Captions::Visible, cx);
@@ -171,7 +175,7 @@ fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
 fn with_notice(window: &mut Window, cx: &mut App) -> AnyView {
     let notices = cx.new(Notices::new);
     notices.update(cx, |notices, cx| {
-        let notice = Notice::progress("Importando 120 de 300.", 0.4).offer("Parar", |_, _| {});
+        let notice = Notice::progress("Importing 120 of 300.", 0.4).offer("Stop", |_, _| {});
         notices.show(notice, window, cx);
     });
     notices.into()
@@ -193,7 +197,7 @@ fn save_portraits(
     for (image, suffix) in capture(size, build) {
         image
             .save(folder.join(format!("{name}-{suffix}.png")))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
 }
 
@@ -221,7 +225,7 @@ impl InputStep {
                 window.dispatch_event(PlatformInput::MouseMove(mouse_move), cx);
             }
             Self::PressKey(key) => {
-                let key = Keystroke::parse(key).expect("tecla conhecida");
+                let key = Keystroke::parse(key).expect("known key");
                 window.dispatch_keystroke(key, cx);
             }
         }
@@ -238,7 +242,7 @@ fn capture_after(
         .into_iter()
         .map(|(mode, suffix)| {
             cx.update(|cx| {
-                init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+                init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
                 set_motion(cx, Motion::Reduced);
             });
             let window = cx
@@ -246,18 +250,16 @@ fn capture_after(
                     let content = build(window, cx);
                     cx.new(|_| Background { content })
                 })
-                .expect("a janela sem tela abre");
+                .expect("the headless window opens");
             cx.run_until_parked();
             cx.advance_clock(UNTIL_TOOLTIP);
             cx.run_until_parked();
             for step in steps {
                 cx.update_window(window.into(), |_, window, cx| step.perform(window, cx))
-                    .expect("a janela sem tela está aberta");
+                    .expect("the headless window is open");
                 cx.run_until_parked();
             }
-            let image = cx
-                .capture_screenshot(window.into())
-                .expect("a placa de vídeo desenha");
+            let image = cx.capture_screenshot(window.into()).expect("the GPU draws");
             (image, suffix)
         })
         .collect()
@@ -275,11 +277,11 @@ fn main() {
     }
     if !std::env::args().any(|argument| argument == PORTRAITS_FLAG) {
         return println!(
-            "para ver as peças em imagem: cargo test --test portraits -- {PORTRAITS_FLAG}"
+            "to see the components as pictures: cargo test --test portraits -- {PORTRAITS_FLAG}"
         );
     }
-    let folder: PathBuf = std::env::temp_dir().join("rookery-gallery/retratos");
-    std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
+    let folder: PathBuf = std::env::temp_dir().join("rookery-gallery/portraits");
+    std::fs::create_dir_all(&folder).expect("the temporary folder is writable");
     save_portraits(&folder, "pecas", (1100.0, 2240.0), |window, cx| {
         cx.new(|cx| Components::new(Subject::ALL, window, cx))
             .into()
@@ -296,12 +298,12 @@ fn main() {
     for (image, suffix) in capture_after((320.0, 320.0), &TYPE_SA, with_suggestions) {
         image
             .save(folder.join(format!("sugestoes-{suffix}.png")))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
     for (image, suffix) in capture_after((640.0, 480.0), &OVER_JABIRU, with_badges) {
         image
             .save(folder.join(format!("selos-{suffix}.png")))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
     save_portraits(&folder, "grade", (640.0, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Grid)
@@ -320,9 +322,9 @@ fn main() {
         for (image, suffix) in image_viewer::capture(zoom) {
             image
                 .save(folder.join(format!("{name}-{suffix}.png")))
-                .expect("a pasta temporária aceita escrita");
+                .expect("the temporary folder is writable");
         }
     }
     strips::take_strips(&folder);
-    println!("retratos em {}", folder.display());
+    println!("portraits in {}", folder.display());
 }

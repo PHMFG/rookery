@@ -35,8 +35,8 @@ impl Moment {
 
     fn signal(self) -> &'static str {
         match self {
-            Self::Opening => "abrindo",
-            Self::Writing => "guardou",
+            Self::Opening => "opening",
+            Self::Writing => "added",
         }
     }
 }
@@ -48,15 +48,15 @@ fn child_that_writes_until_killed() {
     };
     let root = Path::new(&root);
     let mut output = std::io::stdout();
-    writeln!(output, "\nabrindo").unwrap();
-    let mut library = open_as(&root.join("biblioteca"), Author::screen("filho"));
+    writeln!(output, "\nopening").unwrap();
+    let mut library = open_as(&root.join("library"), Author::screen("child"));
     for number in 0..u64::MAX {
         let content = format!("{}-{number}", std::process::id()).repeat(20_000);
-        let source = text(root, "origem.txt", &content);
+        let source = text(root, "source.txt", &content);
         let item = library.add(&source).unwrap().item();
-        writeln!(output, "\nguardou {item}").unwrap();
-        library.add_tags(&[item], &["filho", "queda"]).unwrap();
-        writeln!(output, "\netiquetou {item}").unwrap();
+        writeln!(output, "\nadded {item}").unwrap();
+        library.add_tags(&[item], &["child", "crash"]).unwrap();
+        writeln!(output, "\ntagged {item}").unwrap();
     }
 }
 
@@ -75,29 +75,29 @@ fn force_quitting_during_a_write_neither_loses_nor_leaves_it_half_done() {
             .collect();
         tasks
             .into_iter()
-            .map(|task| task.join().expect("nenhuma biblioteca se perdeu"))
+            .map(|task| task.join().expect("no library was lost"))
             .sum()
     });
     assert!(
         added_items >= crashes / 2,
-        "só {added_items} gravações em {crashes} quedas"
+        "only {added_items} writes in {crashes} crashes"
     );
 }
 
 fn crash_repeatedly(crashes: usize, seed: usize) -> usize {
     let root = folder();
-    let library = root.path().join("biblioteca");
+    let library = root.path().join("library");
     let (mut added_items, mut tagged) = (HashSet::new(), HashSet::new());
     for crash in 0..crashes {
         let time = Duration::from_micros(((crash * 7_919 + seed * 104_729) % 40_000) as u64);
         for line in run_until_killed(root.path(), Moment::for_crash(crash + seed), time) {
             match line.split_once(' ') {
-                Some(("guardou", item)) => added_items.insert(
+                Some(("added", item)) => added_items.insert(
                     item.parse::<ItemId>()
-                        .expect("o teste prepara o que precisa"),
+                        .expect("the test sets up what it needs"),
                 ),
-                Some(("etiquetou", item)) => {
-                    tagged.insert(item.parse().expect("o teste prepara o que precisa"))
+                Some(("tagged", item)) => {
+                    tagged.insert(item.parse().expect("the test sets up what it needs"))
                 }
                 _ => false,
             };
@@ -105,7 +105,7 @@ fn crash_repeatedly(crashes: usize, seed: usize) -> usize {
         check_library(&library, &added_items, &tagged);
     }
     let report =
-        check(&library, CheckDepth::Full, &|_, _| {}).expect("o teste prepara o que precisa");
+        check(&library, CheckDepth::Full, &|_, _| {}).expect("the test sets up what it needs");
     assert!(
         report.problems.iter().all(|problem| matches!(
             problem,
@@ -115,7 +115,7 @@ fn crash_repeatedly(crashes: usize, seed: usize) -> usize {
         report.problems
     );
     println!(
-        "{crashes} quedas, {} gravações, {} cortadas no meio",
+        "{crashes} crashes, {} writes, {} cut off midway",
         added_items.len(),
         report.problems.len()
     );
@@ -123,14 +123,14 @@ fn crash_repeatedly(crashes: usize, seed: usize) -> usize {
 }
 
 fn run_until_killed(root: &Path, moment: Moment, after: Duration) -> Vec<String> {
-    let mut child = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
+    let mut child = Command::new(env::current_exe().expect("the test sets up what it needs"))
         .args(["--exact", "child_that_writes_until_killed", "--nocapture"])
         .env(CHILD_FOLDER, root)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .expect("o teste prepara o que precisa");
-    let output = BufReader::new(child.stdout.take().expect("o teste prepara o que precisa"));
+        .expect("the test sets up what it needs");
+    let output = BufReader::new(child.stdout.take().expect("the test sets up what it needs"));
     let (count, reports) = channel();
     let read = thread::spawn(move || {
         output
@@ -145,16 +145,18 @@ fn run_until_killed(root: &Path, moment: Moment, after: Duration) -> Vec<String>
     {
         let line = reports
             .recv_timeout(WAIT_LIMIT)
-            .expect("a biblioteca abre de novo depois de cada queda");
+            .expect("the library opens again after each crash");
         scope.push(line);
     }
     thread::sleep(after);
-    child.kill().expect("o teste prepara o que precisa");
-    child.wait().expect("o teste prepara o que precisa");
+    let ended = child.try_wait().expect("the test sets up what it needs");
+    assert_eq!(ended, None, "the child works until it is killed");
+    child.kill().expect("the test sets up what it needs");
+    child.wait().expect("the test sets up what it needs");
     scope.extend(reports);
     read.join()
-        .expect("o teste prepara o que precisa")
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs")
+        .expect("the test sets up what it needs");
     scope
 }
 
@@ -162,20 +164,22 @@ fn check_library(library: &Path, added_items: &HashSet<ItemId>, tagged: &HashSet
     if added_items.is_empty() {
         return;
     }
-    let reader = Reader::open(library).expect("o teste prepara o que precisa");
+    let reader = Reader::open(library).expect("the test sets up what it needs");
     let present_items: HashSet<ItemId> = reader
         .item_ids(&Default::default())
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .into_iter()
         .collect();
     assert!(added_items.is_subset(&present_items));
     for item in present_items {
-        let details = reader.details(item).expect("o teste prepara o que precisa");
+        let details = reader
+            .details(item)
+            .expect("the test sets up what it needs");
         assert_eq!(
             details
                 .original
                 .metadata()
-                .expect("o teste prepara o que precisa")
+                .expect("the test sets up what it needs")
                 .len(),
             details.bytes
         );

@@ -119,7 +119,7 @@ mod tests {
 
     fn generate_certificate(folder: &Path) {
         let request = "[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=localhost\n[e]\nsubjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\n";
-        std::fs::write(folder.join("pedido"), request).expect("o pedido é gravado");
+        std::fs::write(folder.join("request"), request).expect("the request is written");
         let output = Command::new("/usr/bin/openssl")
             .current_dir(folder)
             .args([
@@ -127,37 +127,39 @@ mod tests {
             ])
             .args([
                 "-config",
-                "pedido",
+                "request",
                 "-keyout",
-                "chave",
+                "key",
                 "-out",
-                "certificado",
+                "certificate",
             ])
             .output()
-            .expect("o openssl existe no macOS");
-        assert!(output.status.success(), "o openssl não gerou o certificado");
+            .expect("openssl exists on macOS");
+        assert!(
+            output.status.success(),
+            "openssl did not create the certificate"
+        );
     }
 
     fn encrypted_server(response: &'static str) -> Encrypted {
-        let folder = tempfile::tempdir().expect("a pasta temporária abre");
+        let folder = tempfile::tempdir().expect("the temporary folder opens");
         generate_certificate(folder.path());
-        let certificate = CertificateDer::from_pem_file(folder.path().join("certificado"))
-            .expect("o certificado é lido");
-        let key =
-            PrivateKeyDer::from_pem_file(folder.path().join("chave")).expect("a chave é lida");
+        let certificate = CertificateDer::from_pem_file(folder.path().join("certificate"))
+            .expect("the certificate is read");
+        let key = PrivateKeyDer::from_pem_file(folder.path().join("key")).expect("the key is read");
         let config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
             .with_safe_default_protocol_versions()
-            .expect("os protocolos padrão servem")
+            .expect("the default protocols work")
             .with_no_client_auth()
             .with_single_cert(vec![certificate.clone()], key)
-            .expect("o certificado combina com a chave");
+            .expect("the certificate matches the key");
         let config = Arc::new(config);
-        let listener = TcpListener::bind("127.0.0.1:0").expect("há uma porta livre");
-        let port = listener.local_addr().expect("a porta foi aberta").port();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("there is a free port");
+        let port = listener.local_addr().expect("the port was opened").port();
         thread::spawn(move || {
             for connection in listener.incoming().flatten() {
                 let session =
-                    ServerConnection::new(Arc::clone(&config)).expect("os ajustes servem");
+                    ServerConnection::new(Arc::clone(&config)).expect("the settings are valid");
                 let mut tls_stream = StreamOwned::new(session, connection);
                 let mut request = [0; 4096];
                 if tls_stream.read(&mut request).is_ok() {
@@ -179,14 +181,14 @@ mod tests {
 
     #[test]
     fn an_encrypted_connection_with_a_known_certificate_works() {
-        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
+        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\nhi");
         let network = Network::with(Protocol::HttpsOnly, &trusting_only(&server));
-        assert_eq!(network.fetch(&server.url, 10).unwrap(), b"oi");
+        assert_eq!(network.fetch(&server.url, 10).unwrap(), b"hi");
     }
 
     #[test]
     fn a_certificate_the_mac_does_not_know_is_rejected() {
-        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\noi");
+        let server = encrypted_server("HTTP/1.1 200 x\r\nContent-Length: 2\r\n\r\nhi");
         let network = Network::with(Protocol::HttpsOnly, &RootCerts::PlatformVerifier);
         let error = network.fetch(&server.url, 10).unwrap_err();
         assert!(matches!(error, Error::NoResponse(cause) if cause.contains("certificate")));

@@ -1,5 +1,8 @@
 #[path = "../examples/album.rs"]
-#[expect(dead_code, reason = "o teste abre a janela sem passar pelo main")]
+#[expect(
+    dead_code,
+    reason = "the test opens the window without going through main"
+)]
 mod album;
 
 use std::path::{Path, PathBuf};
@@ -31,8 +34,8 @@ impl Harness {
         let json = self
             .cx
             .update(|window, _| window.debug_a11y_tree_json())
-            .expect("o leitor de tela está ligado");
-        serde_json::from_str(&json).expect("a GPUI escreve JSON")
+            .expect("the screen reader is on");
+        serde_json::from_str(&json).expect("GPUI writes JSON")
     }
 
     fn names(&mut self, role: &str) -> Vec<String> {
@@ -61,7 +64,7 @@ impl Harness {
         let mut stops = 0;
         while self.focused_name().as_deref() != Some(name) {
             stops += 1;
-            assert!(stops < MAX_TAB_STOPS, "o Tab não chegou em {name}");
+            assert!(stops < MAX_TAB_STOPS, "Tab did not reach {name}");
             self.press_key("tab");
         }
     }
@@ -69,14 +72,14 @@ impl Harness {
     fn press_key(&mut self, key: &'static str) {
         self.cx.simulate_keystrokes(key);
         self.cx.simulate_event(KeyUpEvent {
-            keystroke: Keystroke::parse(key).expect("a tecla existe"),
+            keystroke: Keystroke::parse(key).expect("the key exists"),
         });
     }
 
     fn wait_for(&mut self, what: &str, is_ready: impl Fn(&mut Self) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
         while !is_ready(self) {
-            assert!(Instant::now() < deadline, "demorou: {what}");
+            assert!(Instant::now() < deadline, "took too long: {what}");
             std::thread::sleep(Duration::from_millis(5));
             self.cx.executor().advance_clock(Duration::from_millis(100));
             self.cx.update(|window, _| window.refresh());
@@ -84,19 +87,19 @@ impl Harness {
     }
 
     fn wait_for_photos(&mut self, count: usize) {
-        self.wait_for("as fotos", |harness| {
+        self.wait_for("the photos", |harness| {
             harness.names("ListBoxOption").len() == count
         });
     }
 }
 
 fn album_with_two_photos(cx: &mut TestAppContext, folder: &Path) -> (Harness, PathBuf) {
-    let (library, photos) = (folder.join("biblioteca"), folder.join("fotos"));
-    std::fs::create_dir(&photos).expect("a pasta temporária aceita escrita");
-    for (name, color) in [("gralha", [58, 95, 138]), ("pega", [176, 138, 60])] {
+    let (library, photos) = (folder.join("library"), folder.join("photos"));
+    std::fs::create_dir(&photos).expect("the temporary folder is writable");
+    for (name, color) in [("jay", [58, 95, 138]), ("kiskadee", [176, 138, 60])] {
         RgbImage::from_pixel(64, 48, Rgb(color))
             .save(photos.join(format!("{name}.png")))
-            .expect("a pasta temporária aceita escrita");
+            .expect("the temporary folder is writable");
     }
     cx.executor().allow_parking();
     cx.update(|cx| album::open(library.clone(), photos, cx));
@@ -106,82 +109,82 @@ fn album_with_two_photos(cx: &mut TestAppContext, folder: &Path) -> (Harness, Pa
 }
 
 fn rate_from_outside(library: &Path) {
-    let reader = Reader::open(library).expect("o album criou a biblioteca");
+    let reader = Reader::open(library).expect("the album created the library");
     let items = reader
         .item_ids(&Query::default())
-        .expect("a biblioteca abre");
+        .expect("the library opens");
     Library::open(library, Author::screen("album"))
         .and_then(|mut library| library.set_rating(&items, Rating::MAX))
-        .expect("a nota é gravada");
+        .expect("the rating is saved");
 }
 
 #[gpui::test]
 fn search_leaves_only_what_matches(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
-    harness.cx.simulate_input("gralha");
+    harness.tab_to("Search");
+    harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
 }
 
 #[gpui::test]
 fn undo_restores_from_trash_even_with_another_change_in_between(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, library) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
     rate_from_outside(&library);
-    harness.tab_to("Desfazer");
+    harness.tab_to("Undo");
     harness.press_key("enter");
     harness.wait_for_photos(2);
 }
 
 #[gpui::test]
 fn search_shortcut_works_after_moving_to_trash(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
     harness.press_key("cmd-f");
-    assert_eq!(harness.focused_name().as_deref(), Some("Buscar"));
+    assert_eq!(harness.focused_name().as_deref(), Some("Search"));
 }
 
 #[gpui::test]
 fn selection_survives_when_the_list_is_read_again(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
-    harness.cx.simulate_input("gralha");
+    harness.tab_to("Search");
+    harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.press_key("cmd-a");
     harness.press_key("backspace");
     harness.wait_for_photos(2);
-    harness.tab_to("Mandar para a lixeira");
+    harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
-    assert_eq!(harness.names("ListBoxOption"), ["pega.png"]);
+    assert_eq!(harness.names("ListBoxOption"), ["kiskadee.png"]);
 }
 
 #[gpui::test]
 fn screen_shows_what_another_program_wrote(cx: &mut TestAppContext) {
-    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, library) = album_with_two_photos(cx, folder.path());
     let items = Reader::open(&library)
         .and_then(|reader| reader.item_ids(&Query::default()))
-        .expect("a biblioteca abre");
-    Library::open(&library, Author::terminal("outro"))
+        .expect("the library opens");
+    Library::open(&library, Author::terminal("other"))
         .and_then(|mut other| other.move_to_trash(&items[..1]))
-        .expect("o outro programa grava");
-    harness.tab_to("Buscar");
+        .expect("the other program writes");
+    harness.tab_to("Search");
     harness.cx.simulate_input("png");
     harness.wait_for_photos(1);
 }
