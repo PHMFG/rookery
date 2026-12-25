@@ -131,7 +131,7 @@ mod tests {
             Fingerprint::from_name(&fingerprint.to_string()),
             Some(fingerprint)
         );
-        assert_eq!(Fingerprint::from_name("gato"), None);
+        assert_eq!(Fingerprint::from_name("cat"), None);
         assert_eq!(Fingerprint::from_name(&"z".repeat(64)), None);
     }
 }

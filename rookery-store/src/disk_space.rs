@@ -54,7 +54,7 @@ mod tests {
     fn a_full_disk_says_how_much_is_missing() {
         let error = check(HEADROOM, 10 * 1024 * 1024).unwrap_err();
         assert!(matches!(error, Error::DiskFull { missing } if missing == 10 * 1024 * 1024));
-        assert!(error.to_string().contains("faltam 10 MB"));
+        assert!(error.to_string().contains("needs 10 MB"));
     }
 
     #[test]

@@ -15,7 +15,7 @@ impl TryFrom<u8> for Rating {
     type Error = &'static str;
 
     fn try_from(stars: u8) -> Result<Self, Self::Error> {
-        Self::new(stars).ok_or("a avaliação vai de 0 a 5")
+        Self::new(stars).ok_or("the rating goes from 0 to 5")
     }
 }
 

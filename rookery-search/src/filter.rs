@@ -22,22 +22,19 @@ pub(crate) enum FilterKey {
 }
 
 const KEYS: [(FilterKey, &[&str]); 13] = [
-    (FilterKey::Kind, &["tipo", "type"]),
-    (FilterKey::Format, &["formato", "format", "ext"]),
-    (FilterKey::Tag, &["tag", "etiqueta"]),
-    (FilterKey::Folder, &["pasta", "folder"]),
-    (FilterKey::Color, &["cor", "color"]),
-    (
-        FilterKey::Rating,
-        &["avaliacao", "estrelas", "rating", "stars"],
-    ),
-    (FilterKey::Larger, &["maior", "larger"]),
-    (FilterKey::Smaller, &["menor", "smaller"]),
-    (FilterKey::Since, &["desde", "since"]),
-    (FilterKey::Until, &["ate", "until"]),
-    (FilterKey::Day, &["dia", "data", "date"]),
-    (FilterKey::Without, &["sem", "without"]),
-    (FilterKey::In, &["em", "in"]),
+    (FilterKey::Kind, &["type"]),
+    (FilterKey::Format, &["format", "ext"]),
+    (FilterKey::Tag, &["tag"]),
+    (FilterKey::Folder, &["folder"]),
+    (FilterKey::Color, &["color"]),
+    (FilterKey::Rating, &["rating", "stars"]),
+    (FilterKey::Larger, &["larger"]),
+    (FilterKey::Smaller, &["smaller"]),
+    (FilterKey::Since, &["since"]),
+    (FilterKey::Until, &["until"]),
+    (FilterKey::Day, &["date"]),
+    (FilterKey::Without, &["without"]),
+    (FilterKey::In, &["in"]),
 ];
 
 pub(crate) enum Understood {
@@ -83,13 +80,13 @@ impl FilterKey {
                 ));
             }
             Self::Without => match folded.as_str() {
-                "etiqueta" | "etiquetas" | "tag" | "tags" => Some(Rule::Untagged),
-                "pasta" | "pastas" | "folder" | "folders" => Some(Rule::Unfiled),
+                "tag" | "tags" => Some(Rule::Untagged),
+                "folder" | "folders" => Some(Rule::Unfiled),
                 _ => None,
             },
             Self::In => {
                 return Ok(match folded.as_str() {
-                    "lixeira" | "trash" => Understood::Place(Place::Trash),
+                    "trash" => Understood::Place(Place::Trash),
                     _ => Understood::Unknown(self.hint()),
                 });
             }
@@ -101,16 +98,18 @@ impl FilterKey {
 
     const fn hint(self) -> &'static str {
         match self {
-            Self::Kind => "use imagem, vídeo, áudio, fonte, 3d, documento ou outro",
-            Self::Format => "escreva a extensão, como formato:png",
-            Self::Tag => "escreva a etiqueta, como tag:rua",
-            Self::Folder => "essa pasta não existe na biblioteca",
-            Self::Color => "use o nome de uma cor ou um código, como cor:azul ou cor:#3366ff",
-            Self::Rating => "use um número de 1 a 5",
-            Self::Larger | Self::Smaller => "escreva um tamanho, como 2mb",
-            Self::Since | Self::Until | Self::Day => "use hoje, ontem, 2026, 2026-12 ou 2026-12-22",
-            Self::Without => "use sem:etiqueta ou sem:pasta",
-            Self::In => "use em:lixeira",
+            Self::Kind => "use image, video, audio, font, 3d, document, or other",
+            Self::Format => "type the extension, as in format:png",
+            Self::Tag => "type the tag, as in tag:street",
+            Self::Folder => "that folder does not exist in the library",
+            Self::Color => "use a color name or a code, as in color:blue or color:#3366ff",
+            Self::Rating => "use a number from 1 to 5",
+            Self::Larger | Self::Smaller => "type a size, as in 2mb",
+            Self::Since | Self::Until | Self::Day => {
+                "use today, yesterday, 2026, 2026-12, or 2026-12-22"
+            }
+            Self::Without => "use without:tag or without:folder",
+            Self::In => "use in:trash",
         }
     }
 }

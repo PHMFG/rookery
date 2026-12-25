@@ -11,20 +11,14 @@ use rusqlite::Connection;
 use tempfile::TempDir;
 
 fn repair_all(root: &Path) -> RepairReport {
-    repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    )
-    .expect("o conserto termina")
+    repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {}).expect("repair finishes")
 }
 
 fn add_photo(root: &Path) {
     let outside = folder();
     open(root)
-        .add(&image(outside.path(), "foto.png", [10, 20, 200]))
-        .expect("o teste prepara o que precisa");
+        .add(&image(outside.path(), "photo.png", [10, 20, 200]))
+        .expect("the test sets up what it needs");
 }
 
 fn with_photo() -> TempDir {
@@ -34,17 +28,17 @@ fn with_photo() -> TempDir {
 }
 
 fn make_database_unreadable(root: &Path) {
-    fs::write(root.join("rookery.db"), [3; 60_000]).expect("o teste prepara o que precisa");
+    fs::write(root.join("rookery.db"), [3; 60_000]).expect("the test sets up what it needs");
 }
 
 fn remove_originals(root: &Path) {
-    fs::remove_dir_all(root.join("originais")).expect("o teste prepara o que precisa");
+    fs::remove_dir_all(root.join("originais")).expect("the test sets up what it needs");
 }
 
 fn in_thumbnails(root: &Path, sql: &str) -> usize {
     Connection::open(root.join("miniaturas.db"))
         .and_then(|connection| connection.execute(sql, []))
-        .expect("as miniaturas aceitam a mudança")
+        .expect("the thumbnails accept the change")
 }
 
 fn images_in_backups(root: &Path) -> usize {
@@ -61,7 +55,7 @@ fn the_thumbnail_of_a_photo_without_original_is_kept_as_an_image() {
         let root = inside.path();
         if with_earlier_backup {
             let mut library = open(root);
-            library.create_folder("Viagem", None).unwrap();
+            library.create_folder("Trip", None).unwrap();
             library.back_up_today().unwrap();
         }
         add_photo(root);
@@ -71,7 +65,7 @@ fn the_thumbnail_of_a_photo_without_original_is_kept_as_an_image() {
         assert_eq!(images_in_backups(root), 1, "{with_earlier_backup}");
         assert!(check(root, CheckDepth::Full, &|_, _| {}).unwrap().is_ok());
         repair_all(root);
-        assert_eq!(images_in_backups(root), 1, "o segundo conserto apagou");
+        assert_eq!(images_in_backups(root), 1, "the second repair deleted it");
     }
 }
 

@@ -14,28 +14,28 @@ use rusqlite::Connection;
 use tempfile::TempDir;
 
 fn report(folder: &Path) -> CheckReport {
-    check(folder, CheckDepth::Full, &|_, _| {}).expect("o teste prepara o que precisa")
+    check(folder, CheckDepth::Full, &|_, _| {}).expect("the test sets up what it needs")
 }
 
 fn run_repair(folder: &Path, effect: Effect) -> RepairReport {
-    repair(folder, Author::maintenance("teste"), effect, &|_, _| {})
-        .expect("o teste prepara o que precisa")
+    repair(folder, Author::maintenance("test"), effect, &|_, _| {})
+        .expect("the test sets up what it needs")
 }
 
 fn database(folder: &Path) -> Connection {
-    Connection::open(folder.join("rookery.db")).expect("o teste prepara o que precisa")
+    Connection::open(folder.join("rookery.db")).expect("the test sets up what it needs")
 }
 
 fn make_writable(path: &Path) {
     let mut permissions = fs::metadata(path)
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .permissions();
     #[expect(
         clippy::permissions_set_readonly_false,
-        reason = "o teste estraga um arquivo de propósito"
+        reason = "the test damages a file on purpose"
     )]
     permissions.set_readonly(false);
-    fs::set_permissions(path, permissions).expect("o teste prepara o que precisa");
+    fs::set_permissions(path, permissions).expect("the test sets up what it needs");
 }
 
 struct Scene {
@@ -50,20 +50,20 @@ fn scene() -> Scene {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     let photo = library
-        .add(&image(outside.path(), "foto.png", [10, 20, 200]))
-        .expect("o teste prepara o que precisa")
+        .add(&image(outside.path(), "photo.png", [10, 20, 200]))
+        .expect("the test sets up what it needs")
         .item();
-    let note = add_text(&mut library, "nota.txt", "um dois três");
+    let note = add_text(&mut library, "note.txt", "one two three");
     library
         .add_tags(&[photo], &["céu"])
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     Scene {
         photo_original: library
             .original_path(photo)
-            .expect("o teste prepara o que precisa"),
+            .expect("the test sets up what it needs"),
         note_original: library
             .original_path(note)
-            .expect("o teste prepara o que precisa"),
+            .expect("the test sets up what it needs"),
         folder: inside,
         photo,
         note,
@@ -95,7 +95,7 @@ fn checking_works_with_the_library_open_and_repair_waits() {
     assert!(report(scene.folder.path()).is_ok());
     let reply = repair(
         scene.folder.path(),
-        Author::maintenance("teste"),
+        Author::maintenance("test"),
         Effect::Apply,
         &|_, _| {},
     );
@@ -105,66 +105,66 @@ fn checking_works_with_the_library_open_and_repair_waits() {
 fn corrupt(scene: &Scene, damage: &str) {
     let root = scene.folder.path();
     match damage {
-        "original sumiu" => {
-            fs::remove_file(&scene.note_original).expect("o teste prepara o que precisa")
+        "original vanished" => {
+            fs::remove_file(&scene.note_original).expect("the test sets up what it needs")
         }
-        "original mudou" => {
+        "original changed" => {
             make_writable(&scene.note_original);
-            fs::write(&scene.note_original, "um dois trÊs").expect("o teste prepara o que precisa");
+            fs::write(&scene.note_original, "one two threE")
+                .expect("the test sets up what it needs");
         }
-        "arquivo sem registro" => {
-            let name = blake3::hash(b"perdido").to_hex().to_string();
+        "unregistered file" => {
+            let name = blake3::hash(b"lost").to_hex().to_string();
             fs::create_dir_all(root.join("originais").join(&name[..2]))
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
             let path = root.join("originais").join(&name[..2]).join(name + ".txt");
-            fs::write(path, "perdido").expect("o teste prepara o que precisa");
+            fs::write(path, "lost").expect("the test sets up what it needs");
         }
-        "arquivo estranho" => {
-            text(&root.join("originais"), "largado aqui.txt", "estranho");
+        "stray file" => {
+            text(&root.join("originais"), "left here.txt", "stray");
         }
-        "copia pela metade" => {
-            text(&root.join("originais/.entrando"), "metade", "um do");
+        "half-done copy" => {
+            text(&root.join("originais/.entrando"), "half", "one tw");
         }
-        "miniatura sumiu" => {
+        "thumbnail vanished" => {
             Connection::open(root.join("miniaturas.db"))
-                .expect("o teste prepara o que precisa")
+                .expect("the test sets up what it needs")
                 .execute("DELETE FROM miniatura", [])
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "miniatura sem dono" => {
+        "orphan thumbnail" => {
             Connection::open(root.join("miniaturas.db"))
-                .expect("o teste prepara o que precisa")
+                .expect("the test sets up what it needs")
                 .execute("INSERT INTO miniatura VALUES (zeroblob(32), x'00')", [])
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "miniaturas ilegiveis" => {
-            fs::write(root.join("miniaturas.db"), [9; 5000]).expect("o teste prepara o que precisa")
-        }
-        "busca atrasada" => {
+        "unreadable thumbnails" => fs::write(root.join("miniaturas.db"), [9; 5000])
+            .expect("the test sets up what it needs"),
+        "stale search" => {
             database(root)
                 .execute("UPDATE item SET nome = 'outro nome.txt'", [])
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "indice quebrado" => {
+        "broken index" => {
             database(root)
                 .execute("INSERT INTO busca (busca) VALUES ('delete-all')", [])
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
         other => unreachable!("{other}"),
     }
 }
 
 const DAMAGES: [&str; 10] = [
-    "original sumiu",
-    "original mudou",
-    "arquivo sem registro",
-    "arquivo estranho",
-    "copia pela metade",
-    "miniatura sumiu",
-    "miniatura sem dono",
-    "miniaturas ilegiveis",
-    "busca atrasada",
-    "indice quebrado",
+    "original vanished",
+    "original changed",
+    "unregistered file",
+    "stray file",
+    "half-done copy",
+    "thumbnail vanished",
+    "orphan thumbnail",
+    "unreadable thumbnails",
+    "stale search",
+    "broken index",
 ];
 
 #[test]
@@ -177,7 +177,11 @@ fn each_damage_is_found_and_repairing_twice_gives_the_same_result() {
         assert_eq!(found.problems.len(), 1, "{damage}: {:?}", found.problems);
         let plan = run_repair(root, Effect::DryRun);
         assert_eq!(plan.check, found, "{damage}");
-        assert_eq!(report(root), found, "{damage}: simular mudou algo");
+        assert_eq!(
+            report(root),
+            found,
+            "{damage}: the dry run changed something"
+        );
         let done = run_repair(root, Effect::Apply);
         assert_eq!(done.check.problems, found.problems, "{damage}");
         assert!(done.backup.unwrap().is_file(), "{damage}");
@@ -204,7 +208,7 @@ fn all_damage_together_is_repaired_in_one_go() {
     for damage in DAMAGES {
         if !matches!(
             damage,
-            "original mudou" | "miniatura sumiu" | "miniatura sem dono"
+            "original changed" | "thumbnail vanished" | "orphan thumbnail"
         ) {
             corrupt(&scene, damage);
         }
@@ -248,8 +252,8 @@ fn an_original_that_returns_is_no_longer_marked() {
 fn a_repair_that_fails_midway_leaves_everything_as_it_was() {
     let scene = scene();
     let root = scene.folder.path();
-    corrupt(&scene, "original sumiu");
-    corrupt(&scene, "arquivo sem registro");
+    corrupt(&scene, "original vanished");
+    corrupt(&scene, "unregistered file");
     database(root)
         .execute_batch(
             "CREATE TRIGGER falhar BEFORE INSERT ON item BEGIN
@@ -258,12 +262,7 @@ fn a_repair_that_fails_midway_leaves_everything_as_it_was() {
         )
         .unwrap();
     let before = report(root);
-    let reply = repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    );
+    let reply = repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {});
     assert!(matches!(reply, Err(Error::Database(_))));
     assert_eq!(report(root), before);
 }
@@ -275,7 +274,7 @@ fn a_damaged_database_comes_back_from_the_daily_backup_and_recovers_what_came_la
     let mut library = open(root);
     assert!(library.back_up_today().unwrap().is_some());
     assert!(library.back_up_today().unwrap().is_none());
-    add_text(&mut library, "depois.txt", "entrou depois da cópia");
+    add_text(&mut library, "after.txt", "added after the backup");
     drop(library);
     fs::write(root.join("rookery.db"), [3; 60_000]).unwrap();
     assert_eq!(report(root).problems, [Problem::DamagedDatabase]);
@@ -300,14 +299,14 @@ fn a_damaged_database_with_no_backup_still_saves_the_files() {
 }
 
 fn empty_out(database: &Path) {
-    fs::write(database, []).expect("o teste prepara o que precisa");
+    fs::write(database, []).expect("the test sets up what it needs");
 }
 
 fn drop_all_tables(database: &Path) {
-    fs::remove_file(database).expect("o teste prepara o que precisa");
+    fs::remove_file(database).expect("the test sets up what it needs");
     Connection::open(database)
         .and_then(|connection| connection.pragma_update(None, "journal_mode", "WAL"))
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
 }
 
 #[test]
@@ -368,70 +367,72 @@ fn with_a_single_usage_sign(sign: &str) -> TempDir {
     let root = inside.path();
     let mut library = open(root);
     library
-        .create_folder("Viagem", None)
-        .expect("o teste prepara o que precisa");
+        .create_folder("Trip", None)
+        .expect("the test sets up what it needs");
     match sign {
-        "arquivo guardado" | "originais sem leitura" => {
-            add_text(&mut library, "a.txt", "um");
+        "added file" | "unreadable originals" => {
+            add_text(&mut library, "a.txt", "one");
         }
-        "copia do dia" => {
+        "daily backup" => {
             library
                 .back_up_today()
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "documento de um app" => {
-            let by_app = library.app_folder().expect("o teste prepara o que precisa");
-            text(&by_app, "pagina.md", "texto");
+        "app document" => {
+            let by_app = library
+                .app_folder()
+                .expect("the test sets up what it needs");
+            text(&by_app, "page.md", "text");
         }
         _ => {}
     }
     drop(library);
-    if !sign.starts_with("miniaturas") {
-        fs::remove_file(root.join("miniaturas.db")).expect("o teste prepara o que precisa");
+    if !sign.starts_with("thumbnails") {
+        fs::remove_file(root.join("miniaturas.db")).expect("the test sets up what it needs");
     }
     match sign {
-        "miniaturas ilegiveis" => {
+        "unreadable thumbnails" => {
             fs::write(root.join("miniaturas.db"), [3; 60_000])
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "originais sem leitura" => {
+        "unreadable originals" => {
             fs::set_permissions(root.join("originais"), Permissions::from_mode(0o000))
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "originais em um disco desligado" => {
-            symlink("/disco/desligado", root.join("originais"))
-                .expect("o teste prepara o que precisa");
+        "originals on an unplugged disk" => {
+            symlink("/unplugged/disk", root.join("originais"))
+                .expect("the test sets up what it needs");
         }
         _ => {}
     }
     match sign {
-        "banco sem a linha da versao" => database(root).execute_batch("DELETE FROM versao"),
-        "banco sem a tabela da versao" => database(root).execute_batch("DROP TABLE versao"),
+        "database without the version row" => database(root).execute_batch("DELETE FROM versao"),
+        "database without the version table" => database(root).execute_batch("DROP TABLE versao"),
         _ => {
             empty_out(&root.join("rookery.db"));
             Ok(())
         }
     }
-    .expect("o teste prepara o que precisa");
+    .expect("the test sets up what it needs");
     inside
 }
 
 const USAGE_SIGNS: [&str; 9] = [
-    "arquivo guardado",
-    "copia do dia",
-    "documento de um app",
-    "miniaturas com tabela",
-    "miniaturas ilegiveis",
-    "banco sem a linha da versao",
-    "banco sem a tabela da versao",
-    "originais sem leitura",
-    "originais em um disco desligado",
+    "added file",
+    "daily backup",
+    "app document",
+    "thumbnails with a table",
+    "unreadable thumbnails",
+    "database without the version row",
+    "database without the version table",
+    "unreadable originals",
+    "originals on an unplugged disk",
 ];
 
 fn restore_read_permission(originals: &Path) {
     if originals.is_dir() {
         fs::set_permissions(originals, Permissions::from_mode(0o755))
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
     }
 }
 
@@ -444,13 +445,16 @@ fn a_single_usage_sign_is_enough_for_a_lost_database_to_be_damage() {
         restore_read_permission(&inside.path().join("originais"));
         problems != [Problem::DamagedDatabase]
     });
-    assert!(silenced.is_empty(), "o exame não acusou: {silenced:?}");
+    assert!(
+        silenced.is_empty(),
+        "the check did not report: {silenced:?}"
+    );
 }
 
 #[test]
 fn a_lost_database_is_repairable_and_what_still_exists_comes_back() {
     for sign in USAGE_SIGNS {
-        if sign == "originais em um disco desligado" {
+        if sign == "originals on an unplugged disk" {
             continue;
         }
         let inside = with_a_single_usage_sign(sign);
@@ -461,8 +465,8 @@ fn a_lost_database_is_repairable_and_what_still_exists_comes_back() {
         let folders = Reader::open(root).unwrap().folders().unwrap();
         let names: Vec<_> = folders.iter().map(|folder| folder.name.as_str()).collect();
         let expected: &[&str] = match sign {
-            "copia do dia" => &["Viagem"],
-            "arquivo guardado" | "originais sem leitura" => &["Recuperados"],
+            "daily backup" => &["Trip"],
+            "added file" | "unreadable originals" => &["Recuperados"],
             _ => &[],
         };
         assert_eq!(names, expected, "{sign}");
@@ -474,14 +478,14 @@ fn a_full_backup_opens_on_its_own_and_brings_everything_back() {
     let scene = scene();
     let root = scene.folder.path();
     let outside = folder();
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(root);
-    let by_app = library.app_folder().unwrap().join("ajustes.json");
+    let by_app = library.app_folder().unwrap().join("settings.json");
     fs::write(&by_app, "{}").unwrap();
     let copied = library.back_up_to(&backup, &|_, _| {}).unwrap();
     assert_eq!((copied.originals, copied.missing), (2, 0));
     assert!(report(&backup).is_ok());
-    library.rename(scene.note, "mudou.txt").unwrap();
+    library.rename(scene.note, "changed.txt").unwrap();
     library.move_to_trash(&[scene.photo]).unwrap();
     library.empty_trash(Duration::ZERO).unwrap();
     assert!(matches!(
@@ -502,7 +506,7 @@ fn a_full_backup_opens_on_its_own_and_brings_everything_back() {
         .unwrap();
     assert!(report(root).is_ok());
     let reader = Reader::open(root).unwrap();
-    assert_eq!(reader.details(scene.note).unwrap().name, "nota.txt");
+    assert_eq!(reader.details(scene.note).unwrap().name, "note.txt");
     assert!(reader.original_path(scene.photo).unwrap().is_file());
     assert!(by_app.is_file());
 }
@@ -512,11 +516,11 @@ fn a_backup_does_not_go_inside_the_library_or_over_something_else() {
     let scene = scene();
     let library = open(scene.folder.path());
     assert!(matches!(
-        library.back_up_to(&scene.folder.path().join("copia"), &|_, _| {}),
+        library.back_up_to(&scene.folder.path().join("backup"), &|_, _| {}),
         Err(Error::BackupInsideLibrary)
     ));
     let busy = folder();
-    text(busy.path(), "tese.txt", "importante");
+    text(busy.path(), "thesis.txt", "important");
     assert!(matches!(
         library.back_up_to(busy.path(), &|_, _| {}),
         Err(Error::FolderNotEmpty { .. })
@@ -525,7 +529,7 @@ fn a_backup_does_not_go_inside_the_library_or_over_something_else() {
     assert!(matches!(
         restore(
             scene.folder.path(),
-            &busy.path().join("tese.txt"),
+            &busy.path().join("thesis.txt"),
             Effect::Apply,
             &|_, _| {}
         ),
@@ -538,8 +542,8 @@ fn a_backup_does_not_go_inside_the_library_or_over_something_else() {
 fn the_trash_spares_what_a_page_uses() {
     let scene = scene();
     let mut library = open(scene.folder.path());
-    library.set_usages("Viagem.md", &[scene.photo]).unwrap();
-    library.set_usages("Diário.md", &[scene.photo]).unwrap();
+    library.set_usages("Trip.md", &[scene.photo]).unwrap();
+    library.set_usages("Diary.md", &[scene.photo]).unwrap();
     assert_eq!(
         library.reader().unwrap().usages(scene.photo).unwrap().len(),
         2
@@ -554,8 +558,8 @@ fn the_trash_spares_what_a_page_uses() {
     );
     assert!(scene.photo_original.is_file());
     assert!(!scene.note_original.exists());
-    library.set_usages("Viagem.md", &[]).unwrap();
-    library.set_usages("Diário.md", &[]).unwrap();
+    library.set_usages("Trip.md", &[]).unwrap();
+    library.set_usages("Diary.md", &[]).unwrap();
     assert_eq!(library.empty_trash(Duration::ZERO).unwrap().items, 1);
     drop(library);
     assert!(report(scene.folder.path()).is_ok());
@@ -565,8 +569,8 @@ fn the_trash_spares_what_a_page_uses() {
 fn permanent_deletion_does_not_take_the_original_another_item_uses() {
     let inside = folder();
     let mut library = open(inside.path());
-    let one = add_text(&mut library, "a.txt", "igual");
-    let two = add_text(&mut library, "b.txt", "igual");
+    let one = add_text(&mut library, "a.txt", "same");
+    let two = add_text(&mut library, "b.txt", "same");
     library.move_to_trash(&[one]).unwrap();
     let cleanup = library.empty_trash(Duration::ZERO).unwrap();
     assert_eq!((cleanup.items, cleanup.originals), (1, 0));
@@ -589,8 +593,8 @@ fn dry_run_of_cleanup_says_the_same_and_deletes_nothing() {
 fn rebuilding_brings_thumbnails_and_search_back_from_the_files() {
     let scene = scene();
     let root = scene.folder.path();
-    corrupt(&scene, "miniatura sumiu");
-    corrupt(&scene, "indice quebrado");
+    corrupt(&scene, "thumbnail vanished");
+    corrupt(&scene, "broken index");
     let mut library = open(root);
     let done_count = library
         .rebuild_thumbnails(ThumbnailScope::Missing, &|_, _| {})
@@ -611,7 +615,7 @@ fn rebuilding_brings_thumbnails_and_search_back_from_the_files() {
 fn the_library_location_is_remembered() {
     let (settings, inside) = (folder(), folder());
     let library: Library = open(inside.path());
-    let settings = UserSettings::at(settings.path().join("novo"));
+    let settings = UserSettings::at(settings.path().join("new"));
     assert_eq!(settings.library(), None);
     settings.remember(library.id(), library.folder()).unwrap();
     let source_url = settings.library().unwrap();

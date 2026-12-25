@@ -12,24 +12,19 @@ use rookery_store::{
 };
 
 fn repair_all(root: &Path) -> Result<RepairReport, Error> {
-    repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    )
+    repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {})
 }
 
 fn problems(root: &Path) -> Vec<Problem> {
     check(root, CheckDepth::Full, &|_, _| {})
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .problems
 }
 
 fn corrupt(path: &Path, content: &str) {
     fs::set_permissions(path, Permissions::from_mode(0o644))
-        .expect("o teste prepara o que precisa");
-    fs::write(path, content).expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
+    fs::write(path, content).expect("the test sets up what it needs");
 }
 
 fn run(program: &str, arguments: &[&str], target: &Path) {
@@ -37,24 +32,24 @@ fn run(program: &str, arguments: &[&str], target: &Path) {
         .args(arguments)
         .arg(target)
         .output()
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
 fn adding_the_good_file_again_does_not_accept_the_damaged_one_in_its_place() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "tese.txt", "conteúdo certo");
+    let source = text(outside.path(), "thesis.txt", "right content");
     let mut library = open(inside.path());
     let first = library.add(&source).unwrap().item();
-    corrupt(&library.original_path(first).unwrap(), "lixo");
+    corrupt(&library.original_path(first).unwrap(), "junk");
     let reply = library.add(&source);
     let added = library
         .original_path(reply.as_ref().unwrap().item())
         .unwrap();
     assert_eq!(
         fs::read_to_string(added).unwrap(),
-        "conteúdo certo",
+        "right content",
         "{reply:?}"
     );
 }
@@ -64,11 +59,11 @@ fn a_lost_original_comes_back_when_the_same_content_is_added_under_another_exten
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     let first = library
-        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
+        .add(&text(outside.path(), "a.jpg", "the same photo"))
         .unwrap()
         .item();
     fs::remove_file(library.original_path(first).unwrap()).unwrap();
-    let reply = library.add(&text(outside.path(), "a.jpeg", "a mesma foto"));
+    let reply = library.add(&text(outside.path(), "a.jpeg", "the same photo"));
     assert!(reply.is_ok(), "{reply:?}");
 }
 
@@ -77,11 +72,11 @@ fn repair_uses_the_same_content_under_another_extension_to_replace_what_was_lost
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
     let item = library
-        .add(&text(outside.path(), "a.jpg", "a mesma foto"))
+        .add(&text(outside.path(), "a.jpg", "the same photo"))
         .unwrap()
         .item();
     fs::remove_file(library.original_path(item).unwrap()).unwrap();
-    let _ = library.add(&text(outside.path(), "a.jpeg", "a mesma foto"));
+    let _ = library.add(&text(outside.path(), "a.jpeg", "the same photo"));
     drop(library);
     let reply = repair_all(inside.path());
     assert!(reply.is_ok(), "{reply:?}");
@@ -97,7 +92,7 @@ fn repair_uses_the_same_content_under_another_extension_to_replace_what_was_lost
 #[test]
 fn an_item_replaced_by_adding_it_again_is_no_longer_listed_as_lost() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "a.txt", "volta");
+    let source = text(outside.path(), "a.txt", "back");
     let mut library = open(inside.path());
     let item = library.add(&source).unwrap().item();
     fs::remove_file(library.original_path(item).unwrap()).unwrap();
@@ -114,7 +109,7 @@ fn an_item_replaced_by_adding_it_again_is_no_longer_listed_as_lost() {
 fn an_original_with_an_uppercase_name_is_not_deleted_by_repair() {
     let inside = folder();
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.png", "único no mundo");
+    let item = add_text(&mut library, "a.png", "only one in the world");
     let original = library.original_path(item).unwrap();
     drop(library);
     let replaced = original.with_extension("PNG");
@@ -126,7 +121,7 @@ fn an_original_with_an_uppercase_name_is_not_deleted_by_repair() {
     let reply = repair_all(inside.path());
     assert!(
         original.is_file(),
-        "antes: {before:?}\nconserto: {reply:?}\nsobrou: {:?}",
+        "before: {before:?}\nrepair: {reply:?}\nleft: {:?}",
         files(&inside.path().join("originais"))
     );
 }
@@ -134,9 +129,9 @@ fn an_original_with_an_uppercase_name_is_not_deleted_by_repair() {
 #[test]
 fn a_symlink_out_of_the_library_does_not_make_repair_delete_outside_files() {
     let (outside, inside) = (folder(), folder());
-    let meu = text(outside.path(), "tese.txt", "não é da biblioteca");
-    add_text(&mut open(inside.path()), "a.txt", "um");
-    symlink(outside.path(), inside.path().join("originais/atalho")).unwrap();
+    let meu = text(outside.path(), "thesis.txt", "not part of the library");
+    add_text(&mut open(inside.path()), "a.txt", "one");
+    symlink(outside.path(), inside.path().join("originais/shortcut")).unwrap();
     let reply = repair_all(inside.path());
     assert!(meu.is_file(), "{reply:?}");
 }
@@ -145,11 +140,11 @@ fn a_symlink_out_of_the_library_does_not_make_repair_delete_outside_files() {
 fn a_symlink_to_the_folder_itself_does_not_make_repair_delete_the_originals() {
     let inside = folder();
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.txt", "único no mundo");
+    let item = add_text(&mut library, "a.txt", "only one in the world");
     let original = library.original_path(item).unwrap();
     drop(library);
     let subfolder = original.parent().unwrap();
-    symlink(subfolder, inside.path().join("originais/atalho")).unwrap();
+    symlink(subfolder, inside.path().join("originais/shortcut")).unwrap();
     let reply = repair_all(inside.path());
     assert!(original.is_file(), "{reply:?}");
 }
@@ -157,9 +152,9 @@ fn a_symlink_to_the_folder_itself_does_not_make_repair_delete_the_originals() {
 #[test]
 fn a_broken_symlink_does_not_block_the_rest_of_the_repair() {
     let inside = folder();
-    add_text(&mut open(inside.path()), "a.txt", "um");
-    symlink("/nao/existe", inside.path().join("originais/quebrado")).unwrap();
-    text(&inside.path().join("originais"), "largado.txt", "salve-me");
+    add_text(&mut open(inside.path()), "a.txt", "one");
+    symlink("/does/not/exist", inside.path().join("originais/broken")).unwrap();
+    text(&inside.path().join("originais"), "loose.txt", "save-me");
     let reply = repair_all(inside.path());
     assert!(reply.is_ok(), "{reply:?}");
 }
@@ -167,10 +162,10 @@ fn a_broken_symlink_does_not_block_the_rest_of_the_repair() {
 #[test]
 fn a_file_without_permission_does_not_block_the_rest_of_the_repair() {
     let inside = folder();
-    add_text(&mut open(inside.path()), "a.txt", "um");
-    let closed = text(&inside.path().join("originais"), "fechado.txt", "fechado");
+    add_text(&mut open(inside.path()), "a.txt", "one");
+    let closed = text(&inside.path().join("originais"), "closed.txt", "closed");
     fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
-    text(&inside.path().join("originais"), "largado.txt", "salve-me");
+    text(&inside.path().join("originais"), "loose.txt", "save-me");
     let reply = repair_all(inside.path());
     assert!(reply.is_ok(), "{reply:?}");
 }
@@ -179,28 +174,28 @@ fn a_file_without_permission_does_not_block_the_rest_of_the_repair() {
 fn repairing_twice_settles_when_the_original_changed_and_a_good_copy_was_left_around() {
     let inside = folder();
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.txt", "conteúdo certo");
+    let item = add_text(&mut library, "a.txt", "right content");
     let original = library.original_path(item).unwrap();
     drop(library);
-    corrupt(&original, "conteúdo ruim!");
+    corrupt(&original, "wrong content");
     text(
         &inside.path().join("originais"),
-        "largado.txt",
-        "conteúdo certo",
+        "loose.txt",
+        "right content",
     );
     repair_all(inside.path()).unwrap();
     let remain = problems(inside.path());
     assert!(
         !remain.iter().any(Problem::is_repairable),
-        "o conserto não acaba nunca: {remain:?}"
+        "the repair never finishes: {remain:?}"
     );
-    assert_eq!(fs::read_to_string(original).unwrap(), "conteúdo certo");
+    assert_eq!(fs::read_to_string(original).unwrap(), "right content");
 }
 
 #[test]
 fn a_file_locked_in_finder_gets_into_the_library() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "protegido.txt", "contrato");
+    let source = text(outside.path(), "protected.txt", "contract");
     run("/usr/bin/chflags", &["uchg"], &source);
     let mut library = open(inside.path());
     let reply = library.add(&source);
@@ -209,13 +204,13 @@ fn a_file_locked_in_finder_gets_into_the_library() {
     for stuck in &stuck_files {
         run("/usr/bin/chflags", &["nouchg"], stuck);
     }
-    assert!(reply.is_ok(), "{reply:?}, sobrou {stuck_files:?}");
+    assert!(reply.is_ok(), "{reply:?}, left {stuck_files:?}");
 }
 
 #[test]
 fn trying_to_add_a_protected_file_does_not_block_repair() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "protegido.txt", "contrato");
+    let source = text(outside.path(), "protected.txt", "contract");
     run("/usr/bin/chflags", &["uchg"], &source);
     let added = open(inside.path()).add(&source).map(drop);
     run("/usr/bin/chflags", &["nouchg"], &source);
@@ -223,13 +218,13 @@ fn trying_to_add_a_protected_file_does_not_block_repair() {
     for stuck in files(&inside.path().join("originais")) {
         run("/usr/bin/chflags", &["nouchg"], &stuck);
     }
-    assert!(reply.is_ok(), "guardar: {added:?}\nconserto: {reply:?}");
+    assert!(reply.is_ok(), "add: {added:?}\nrepair: {reply:?}");
 }
 
 #[test]
 fn an_added_protected_file_can_still_leave_the_library() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "protegido.txt", "contrato");
+    let source = text(outside.path(), "protected.txt", "contract");
     run("/bin/chmod", &["+a", "everyone deny delete,write"], &source);
     let mut library = open(inside.path());
     let added = library.add(&source);
@@ -242,17 +237,17 @@ fn an_added_protected_file_can_still_leave_the_library() {
     for stuck in &stuck_files {
         run("/bin/chmod", &["-N"], stuck);
     }
-    assert!(reply.is_ok(), "{reply:?}, sobrou {stuck_files:?}");
+    assert!(reply.is_ok(), "{reply:?}, left {stuck_files:?}");
 }
 
 #[test]
 fn an_odd_source_is_refused_without_leaving_a_trace() {
     let (outside, inside) = (folder(), folder());
     let mut library = open(inside.path());
-    let closed = text(outside.path(), "fechado.txt", "fechado");
+    let closed = text(outside.path(), "closed.txt", "closed");
     fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
-    let broken = outside.path().join("quebrado");
-    symlink("/nao/existe", &broken).unwrap();
+    let broken = outside.path().join("broken");
+    symlink("/does/not/exist", &broken).unwrap();
     for source in [
         closed.as_path(),
         &broken,
@@ -273,15 +268,15 @@ fn odd_names_get_in_and_are_found() {
     let long = "ã".repeat(120) + ".txt";
     for (number, name) in [
         "Ação: nº 1.txt",
-        ".escondido",
-        "sem extensão",
-        "ponto.",
+        ".hidden",
+        "no extension",
+        "dot.",
         "a.b.c.d",
-        "linha\nnova.txt",
-        "aspas \" e '.txt",
-        "100%_certo.txt",
+        "new\nline.txt",
+        "quotes \" and '.txt",
+        "100%_right.txt",
         "🐱🐶.txt",
-        "  espaços  .txt",
+        "  spaces  .txt",
         long.as_str(),
     ]
     .into_iter()
@@ -296,7 +291,7 @@ fn odd_names_get_in_and_are_found() {
             number.to_string()
         );
     }
-    let shortcut = outside.path().join("atalho.txt");
+    let shortcut = outside.path().join("shortcut.txt");
     symlink(outside.path().join("a.b.c.d"), &shortcut).unwrap();
     let item = library.add(&shortcut).unwrap().item();
     let original = library.original_path(item).unwrap();
@@ -308,7 +303,7 @@ fn odd_names_get_in_and_are_found() {
 #[test]
 fn a_file_that_grows_while_being_copied_gets_in_whole_or_not_at_all() {
     let (outside, inside) = (folder(), folder());
-    let source = outside.path().join("crescendo.log");
+    let source = outside.path().join("growing.log");
     fs::write(&source, [1; 1_000_000]).unwrap();
     let mut library: Library = open(inside.path());
     let stop = std::sync::atomic::AtomicBool::new(false);

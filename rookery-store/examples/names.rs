@@ -8,14 +8,12 @@ use rookery_store::{Error as StoreError, ItemEntry, Query, Reader, SortOrder};
 const ROUNDS: usize = 9;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let folder = std::env::args()
-        .nth(1)
-        .ok_or("diga a pasta da biblioteca")?;
+    let folder = std::env::args().nth(1).ok_or("give the library folder")?;
     match std::env::args().nth(2).as_deref() {
-        Some("lote") => measure_memory(&folder, |reader, entries| {
+        Some("batch") => measure_memory(&folder, |reader, entries| {
             Ok(reader.names(entries.iter().map(|entry| entry.sequence))?)
         }),
-        Some("fichas") => measure_memory(&folder, |reader, entries| {
+        Some("details") => measure_memory(&folder, |reader, entries| {
             entries
                 .iter()
                 .map(|entry| Ok(reader.details(reader.item_id(entry.sequence)?)?))
@@ -33,9 +31,9 @@ fn measure_time(folder: &str) -> Result<(), StoreError> {
             ..Query::default()
         };
         let entries = reader.find(&query)?;
-        println!("{} itens, {sort:?}", entries.len());
-        write("procurar", || reader.find(&query))?;
-        write("nomes", || {
+        println!("{} items, {sort:?}", entries.len());
+        write("find", || reader.find(&query))?;
+        write("names", || {
             reader.names(entries.iter().map(|entry| entry.sequence))
         })?;
         write("find_with_names", || reader.find_with_names(&query))?;
@@ -53,7 +51,7 @@ fn write<T>(name: &str, run: impl Fn() -> Result<T, StoreError>) -> Result<(), S
     timings.sort();
     let as_ms = |time: Duration| time.as_secs_f64() * 1000.0;
     println!(
-        "{:>8.1} ms no meio, {:.1} ms o melhor: {name}",
+        "{:>8.1} ms median, {:.1} ms best: {name}",
         as_ms(timings[ROUNDS / 2]),
         as_ms(timings[0])
     );
@@ -72,7 +70,10 @@ fn measure_memory<T>(
     let time = start.elapsed();
     let after = memory()?;
     black_box(&names_read);
-    println!("{} itens em {time:?}, de {before} a {after}", entries.len());
+    println!(
+        "{} items in {time:?}, from {before} to {after}",
+        entries.len()
+    );
     Ok(())
 }
 
@@ -83,5 +84,5 @@ fn memory() -> Result<String, Box<dyn Error>> {
     let row = text
         .lines()
         .find_map(|row| row.trim().strip_prefix("phys_footprint: "));
-    Ok(row.ok_or("o footprint não respondeu")?.to_owned())
+    Ok(row.ok_or("footprint did not answer")?.to_owned())
 }

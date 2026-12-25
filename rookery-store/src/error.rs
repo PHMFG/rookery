@@ -46,85 +46,85 @@ impl From<rusqlite::Error> for Error {
 impl Error {
     pub fn what_happened(&self) -> String {
         match self {
-            Self::Database(cause) => format!("o banco da biblioteca falhou: {cause}"),
+            Self::Database(cause) => format!("the library database failed: {cause}"),
             Self::File { path, cause } => {
-                format!("não foi possível usar {}: {cause}", path.display())
+                format!("could not use {}: {cause}", path.display())
             }
             Self::AppTooOld { library, app } => {
-                format!("a biblioteca está na versão {library} e este app só conhece a {app}")
+                format!(
+                    "the library is at version {library}, and this app only knows version {app}"
+                )
             }
             Self::OutdatedFormat { library } => {
-                format!("a biblioteca ainda está na versão {library}")
+                format!("the library is still at version {library}")
             }
             Self::LibraryNotFound { path } => {
-                format!("não há biblioteca em {}", path.display())
+                format!("there is no library at {}", path.display())
             }
             Self::LostDatabase { path } => {
                 format!(
-                    "falta o banco da biblioteca, {}, mas o resto dela está no lugar",
+                    "the library database, {}, is missing, but the rest of the library is in place",
                     path.display()
                 )
             }
             Self::BackupInsideLibrary => {
-                "a cópia não pode ficar dentro da própria biblioteca".to_owned()
+                "the backup cannot be inside the library itself".to_owned()
             }
             Self::UnreadableBackup { path } => {
-                format!("{} não é uma cópia que dê para abrir", path.display())
+                format!("{} is not a backup that can be opened", path.display())
             }
             Self::FolderNotEmpty { path } => {
-                format!("a pasta {} já tem outros arquivos", path.display())
+                format!("the folder {} already has other files", path.display())
             }
-            Self::LibraryInUse => "outro programa está usando a biblioteca".to_owned(),
+            Self::LibraryInUse => "another program is using the library".to_owned(),
             Self::DiskFull { missing } => {
-                format!("faltam {} MB no disco", missing.div_ceil(MEGA))
+                format!("the disk needs {} MB more space", missing.div_ceil(MEGA))
             }
-            Self::MissingOriginal => {
-                "o arquivo saiu da biblioteca antes de ser registrado".to_owned()
-            }
-            Self::ItemNotFound => "o item não existe ou já está na lixeira".to_owned(),
-            Self::FolderNotFound => "a pasta não existe na biblioteca".to_owned(),
-            Self::TagNotFound => "a etiqueta não existe na biblioteca".to_owned(),
-            Self::AnnotationNotFound => "a anotação não existe mais".to_owned(),
-            Self::FolderInsideItself => "uma pasta não pode ficar dentro dela mesma".to_owned(),
-            Self::EmptyName => "o nome está vazio".to_owned(),
-            Self::EmptyAnnotation => "a anotação está vazia".to_owned(),
+            Self::MissingOriginal => "the file left the library before it was recorded".to_owned(),
+            Self::ItemNotFound => "the item does not exist or is already in the Trash".to_owned(),
+            Self::FolderNotFound => "the folder does not exist in the library".to_owned(),
+            Self::TagNotFound => "the tag does not exist in the library".to_owned(),
+            Self::AnnotationNotFound => "the annotation no longer exists".to_owned(),
+            Self::FolderInsideItself => "a folder cannot be inside itself".to_owned(),
+            Self::EmptyName => "the name is empty".to_owned(),
+            Self::EmptyAnnotation => "the annotation is empty".to_owned(),
             Self::ChangedSince => {
-                "algo mudou depois desta operação, então ela não pode ser desfeita".to_owned()
+                "something changed after this operation, so it cannot be undone".to_owned()
             }
-            Self::NothingToUndo => "não há mais nada para desfazer ou refazer".to_owned(),
+            Self::NothingToUndo => "there is nothing left to undo or redo".to_owned(),
             Self::UnreadableQuery(cause) => {
-                format!("a pesquisa salva não pôde ser lida: {cause}")
+                format!("the saved search could not be read: {cause}")
             }
         }
     }
 
     pub const fn next_step(&self) -> &'static str {
         match self {
-            Self::Database(_) => "confira a biblioteca com `rookery check`",
-            Self::File { .. } => "veja se o disco está ligado e se há permissão",
-            Self::AppTooOld { .. } => "atualize o app",
+            Self::Database(_) => "check the library with `rookery check`",
+            Self::File { .. } => "make sure the disk is connected and that you have permission",
+            Self::AppTooOld { .. } => "update the app",
             Self::OutdatedFormat { .. } => {
-                "abra em um app atual ou use `rookery repair`, que guarda uma cópia antes"
+                "open it in an up-to-date app or use `rookery repair`, which makes a backup first"
             }
-            Self::LibraryNotFound { .. } => "ligue o disco ou escolha a pasta nova",
+            Self::LibraryNotFound { .. } => "connect the disk or choose the new folder",
             Self::LostDatabase { .. } => {
-                "se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira se o banco chegou. Se ele não vier, feche os apps e use `rookery repair`, que volta à melhor cópia"
+                "if the folder is still being copied or synced, wait for it to finish and check that the database arrived. If it does not arrive, quit the apps and use `rookery repair`, which goes back to the best backup"
             }
-            Self::BackupInsideLibrary => "escolha outra pasta",
-            Self::UnreadableBackup { .. } => "escolha outra cópia",
-            Self::FolderNotEmpty { .. } => "escolha uma pasta vazia",
-            Self::LibraryInUse => "feche os apps e tente de novo",
-            Self::DiskFull { .. } => "libere espaço e tente de novo",
-            Self::MissingOriginal => "guarde o arquivo de novo",
+            Self::BackupInsideLibrary => "choose another folder",
+            Self::UnreadableBackup { .. } => "choose another backup",
+            Self::FolderNotEmpty { .. } => "choose an empty folder",
+            Self::LibraryInUse => "quit the apps and try again",
+            Self::DiskFull { .. } => "free up space and try again",
+            Self::MissingOriginal => "add the file again",
             Self::ItemNotFound
             | Self::FolderNotFound
             | Self::TagNotFound
-            | Self::AnnotationNotFound => "atualize a lista",
-            Self::FolderInsideItself => "escolha outro lugar",
-            Self::EmptyName | Self::EmptyAnnotation => "escreva pelo menos uma letra",
-            Self::ChangedSince => "mude à mão o que quiser voltar",
-            Self::NothingToUndo => "nada precisa ser feito",
-            Self::UnreadableQuery(_) => "crie a pesquisa de novo",
+            | Self::AnnotationNotFound => "refresh the list",
+            Self::FolderInsideItself => "choose another place",
+            Self::EmptyName | Self::EmptyAnnotation => "enter at least one letter",
+            Self::ChangedSince => "change back by hand whatever you want to restore",
+            Self::NothingToUndo => "you do not need to do anything",
+            Self::UnreadableQuery(_) => "create the search again",
         }
     }
 }

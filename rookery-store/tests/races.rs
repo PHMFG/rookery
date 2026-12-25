@@ -21,7 +21,7 @@ const FOLDER: &str = "ROOKERY_RACE_FOLDER";
 
 fn problems(root: &Path) -> Vec<Problem> {
     check(root, CheckDepth::Full, &|_, _| {})
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .problems
 }
 
@@ -35,7 +35,7 @@ fn all(reader: &Reader) -> Vec<ItemId> {
             };
             reader
                 .item_ids(&query)
-                .expect("o teste prepara o que precisa")
+                .expect("the test sets up what it needs")
         })
         .collect()
 }
@@ -50,7 +50,7 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
     let failures = Mutex::new(Vec::<String>::new());
     let (added_items, refused, cleanups, copied) = Default::default();
     let count_one = |counter: &AtomicUsize| counter.fetch_add(1, Ordering::Relaxed);
-    drop(open_as(inside.path(), Author::screen("primeiro")));
+    drop(open_as(inside.path(), Author::screen("first")));
     let end = Instant::now() + DURATION;
     thread::scope(|scope| {
         for app in 0..4 {
@@ -68,23 +68,22 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
                             count_one(added_items);
                             let original = library.original_path(added.item());
                             if original.as_ref().is_ok_and(|original| !original.is_file()) {
-                                failures
-                                    .lock()
-                                    .unwrap()
-                                    .push(format!("guardou e o arquivo não está lá: {original:?}"));
+                                failures.lock().unwrap().push(format!(
+                                    "added, and the file is not there: {original:?}"
+                                ));
                             }
                             let _ = library.move_to_trash(&[added.item()]);
                         }
                         Err(Error::MissingOriginal) => {
                             count_one(refused);
                         }
-                        Err(error) => failures.lock().unwrap().push(format!("guardar: {error:?}")),
+                        Err(error) => failures.lock().unwrap().push(format!("add: {error:?}")),
                     }
                 }
             });
         }
         scope.spawn(|| {
-            let mut library = open_as(inside.path(), Author::screen("faxina"));
+            let mut library = open_as(inside.path(), Author::screen("cleanup"));
             while Instant::now() < end {
                 match library.empty_trash(Duration::ZERO) {
                     Ok(_) => count_one(&cleanups),
@@ -92,14 +91,14 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
                         failures
                             .lock()
                             .unwrap()
-                            .push(format!("esvaziar: {error:?}"));
+                            .push(format!("empty Trash: {error:?}"));
                         0
                     }
                 };
             }
         });
         scope.spawn(|| {
-            let library = open_as(inside.path(), Author::screen("cópia"));
+            let library = open_as(inside.path(), Author::screen("backup"));
             for number in 0.. {
                 if Instant::now() > end {
                     return;
@@ -108,7 +107,7 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
                 match library.back_up_to(&destination, &|_, _| {}) {
                     Ok(_) => count_one(&copied),
                     Err(error) => {
-                        failures.lock().unwrap().push(format!("copiar: {error:?}"));
+                        failures.lock().unwrap().push(format!("back up: {error:?}"));
                         0
                     }
                 };
@@ -116,7 +115,7 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
         });
     });
     println!(
-        "{added_items:?} guardados, {refused:?} recusados, {cleanups:?} limpezas, {copied:?} cópias"
+        "{added_items:?} added, {refused:?} refused, {cleanups:?} cleanups, {copied:?} backups"
     );
     let reader = Reader::open(inside.path()).unwrap();
     for item in all(&reader) {
@@ -125,7 +124,7 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
     let failures = failures.into_inner().unwrap();
     assert!(
         failures.is_empty(),
-        "{} falhas: {:?}",
+        "{} failures: {:?}",
         failures.len(),
         &failures[..failures.len().min(5)]
     );
@@ -135,9 +134,9 @@ fn adding_deleting_emptying_and_backing_up_at_once_loses_no_original() {
 fn repairing_while_apps_open_and_close_loses_nothing() {
     let (outside, inside) = (folder(), folder());
     add_text(
-        &mut open_as(inside.path(), Author::screen("primeiro")),
+        &mut open_as(inside.path(), Author::screen("first")),
         "a.txt",
-        "um",
+        "one",
     );
     let end = Instant::now() + DURATION;
     let added_items = Mutex::new(Vec::<ItemId>::new());
@@ -154,7 +153,7 @@ fn repairing_while_apps_open_and_close_loses_nothing() {
                     let source = text(outside, &name, &name.repeat(500));
                     let mut library = open_as(root, Author::screen(format!("app {app}")));
                     let item = library.add(&source).unwrap().item();
-                    library.add_tags(&[item], &["presente"]).unwrap();
+                    library.add_tags(&[item], &["present"]).unwrap();
                     added_items.lock().unwrap().push(item);
                     drop(library);
                     thread::sleep(Duration::from_millis(3));
@@ -163,7 +162,7 @@ fn repairing_while_apps_open_and_close_loses_nothing() {
         }
         scope.spawn(|| {
             while Instant::now() < end {
-                text(&inside.path().join("originais"), "largado.txt", "largado");
+                text(&inside.path().join("originais"), "loose.txt", "loose");
                 match repair(
                     inside.path(),
                     Author::maintenance("rookery"),
@@ -178,55 +177,56 @@ fn repairing_while_apps_open_and_close_loses_nothing() {
             }
         });
     });
-    println!("{repairs:?} consertos, {busy_count:?} recusas");
+    println!("{repairs:?} repairs, {busy_count:?} refusals");
     let reader = Reader::open(inside.path()).unwrap();
     for item in added_items.into_inner().unwrap() {
         let details = reader.details(item).unwrap();
         assert!(details.original.is_file());
-        assert_eq!(details.tags, ["presente"]);
+        assert_eq!(details.tags, ["present"]);
     }
 }
 
 fn run_role(root: &Path, role: &str) {
-    let database = root.join("biblioteca");
-    let backup = root.join("copia");
+    let database = root.join("library");
+    let backup = root.join("backup");
     match role {
-        "limpar" => {
-            let mut library = open_as(&database, Author::screen("filho"));
+        "clean" => {
+            let mut library = open_as(&database, Author::screen("child"));
             let mut number = 0_u32;
             loop {
-                let content = format!("repetido {}", number % 3).repeat(3_000);
-                let source = text(root, "origem.txt", &content);
+                let content = format!("repeated {}", number % 3).repeat(3_000);
+                let source = text(root, "source.txt", &content);
                 let item = library
                     .add(&source)
-                    .expect("o teste prepara o que precisa")
+                    .expect("the test sets up what it needs")
                     .item();
                 let other = library
                     .add(&source)
-                    .expect("o teste prepara o que precisa")
+                    .expect("the test sets up what it needs")
                     .item();
-                let new = text(root, "novo.txt", &format!("versão {number}").repeat(3_000));
-                let new = Library::prepare(&database, &new).expect("o teste prepara o que precisa");
+                let new = text(root, "new.txt", &format!("version {number}").repeat(3_000));
+                let new =
+                    Library::prepare(&database, &new).expect("the test sets up what it needs");
                 library
                     .replace_content(other, &new)
-                    .expect("o teste prepara o que precisa");
+                    .expect("the test sets up what it needs");
                 library
                     .move_to_trash(&[item, other])
-                    .expect("o teste prepara o que precisa");
+                    .expect("the test sets up what it needs");
                 if number.is_multiple_of(2) {
                     library
                         .empty_trash(Duration::ZERO)
-                        .expect("o teste prepara o que precisa");
+                        .expect("the test sets up what it needs");
                 }
                 number += 1;
             }
         }
-        "consertar" => loop {
+        "repair" => loop {
             for number in 0..3 {
                 text(
                     &database.join("originais"),
-                    &format!("largado {number}.txt"),
-                    &format!("largado {number}").repeat(2_000),
+                    &format!("loose {number}.txt"),
+                    &format!("loose {number}").repeat(2_000),
                 );
             }
             let _ = repair(
@@ -236,7 +236,7 @@ fn run_role(root: &Path, role: &str) {
                 &|_, _| {},
             );
         },
-        "restaurar" => loop {
+        "restore" => loop {
             let _ = restore(&database, &backup, Effect::Apply, &|_, _| {});
         },
         other => unreachable!("{other}"),
@@ -251,34 +251,34 @@ fn race_child() {
 }
 
 fn kill_after(root: &Path, role: &str, after: Duration) {
-    let mut child = Command::new(env::current_exe().expect("o teste prepara o que precisa"))
+    let mut child = Command::new(env::current_exe().expect("the test sets up what it needs"))
         .args(["--exact", "race_child", "--nocapture"])
         .env(FOLDER, root)
         .env(ROLE, role)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     thread::sleep(after);
-    let ended = child.try_wait().expect("o teste prepara o que precisa");
-    assert_eq!(ended, None, "o filho trabalha até ser fechado");
+    let ended = child.try_wait().expect("the test sets up what it needs");
+    assert_eq!(ended, None, "the child works until it is killed");
     let _ = child.kill();
-    child.wait().expect("o teste prepara o que precisa");
+    child.wait().expect("the test sets up what it needs");
 }
 
 fn fall(role: &str, crashes: u64) {
     let root = folder();
-    let database = root.path().join("biblioteca");
-    let mut library = open_as(&database, Author::screen("dono"));
+    let database = root.path().join("library");
+    let mut library = open_as(&database, Author::screen("owner"));
     let pinned: Vec<ItemId> = (0..20)
-        .map(|number| add_text(&mut library, "fixo.txt", &format!("fixo {number}")))
+        .map(|number| add_text(&mut library, "fixed.txt", &format!("fixed {number}")))
         .collect();
     library
-        .add_tags(&pinned, &["fixo"])
-        .expect("o teste prepara o que precisa");
+        .add_tags(&pinned, &["fixed"])
+        .expect("the test sets up what it needs");
     library
-        .back_up_to(&root.path().join("copia"), &|_, _| {})
-        .expect("o teste prepara o que precisa");
+        .back_up_to(&root.path().join("backup"), &|_, _| {})
+        .expect("the test sets up what it needs");
     drop(library);
     for crash in 0..crashes {
         kill_after(
@@ -286,21 +286,21 @@ fn fall(role: &str, crashes: u64) {
             role,
             Duration::from_micros(9_000 + crash * 7_919 % 60_000),
         );
-        let reader = Reader::open(&database).expect("o teste prepara o que precisa");
+        let reader = Reader::open(&database).expect("the test sets up what it needs");
         for item in &pinned {
             let details = reader
                 .details(*item)
-                .expect("o teste prepara o que precisa");
-            assert!(details.original.is_file(), "queda {crash}");
-            assert_eq!(details.tags, ["fixo"], "queda {crash}");
+                .expect("the test sets up what it needs");
+            assert!(details.original.is_file(), "crash {crash}");
+            assert_eq!(details.tags, ["fixed"], "crash {crash}");
         }
         for item in all(&reader) {
             assert!(
                 reader
                     .original_path(item)
-                    .expect("o teste prepara o que precisa")
+                    .expect("the test sets up what it needs")
                     .is_file(),
-                "queda {crash}"
+                "crash {crash}"
             );
         }
         drop(reader);
@@ -315,7 +315,7 @@ fn fall(role: &str, crashes: u64) {
                 )
             })
             .collect();
-        assert!(remain.is_empty(), "queda {crash}: {remain:?}");
+        assert!(remain.is_empty(), "crash {crash}: {remain:?}");
     }
     repair(
         &database,
@@ -323,35 +323,35 @@ fn fall(role: &str, crashes: u64) {
         Effect::Apply,
         &|_, _| {},
     )
-    .expect("o teste prepara o que precisa");
+    .expect("the test sets up what it needs");
     assert_eq!(problems(&database), []);
 }
 
 #[test]
 fn crashing_while_replacing_deleting_and_emptying_leaves_no_item_without_its_original() {
-    fall("limpar", 40);
+    fall("clean", 40);
 }
 
 #[test]
 fn crashing_during_repair_does_not_corrupt_the_library() {
-    fall("consertar", 40);
+    fall("repair", 40);
 }
 
 #[test]
 fn crashing_during_restore_leaves_either_the_old_database_or_the_new_one() {
-    fall("restaurar", 40);
+    fall("restore", 40);
 }
 
 #[test]
 fn requesting_undo_twice_at_once_does_not_leave_the_operation_stuck() {
     let inside = folder();
-    let mut screen = open_as(inside.path(), Author::screen("primeiro"));
-    let mut terminal = open_as(inside.path(), Author::terminal("primeiro"));
-    let item = add_text(&mut screen, "a.txt", "um");
+    let mut screen = open_as(inside.path(), Author::screen("first"));
+    let mut terminal = open_as(inside.path(), Author::terminal("first"));
+    let item = add_text(&mut screen, "a.txt", "one");
     let database = Connection::open(inside.path().join("rookery.db")).unwrap();
     let mut stuck = 0;
     for number in 0..400 {
-        screen.rename(item, &format!("nome {number}")).unwrap();
+        screen.rename(item, &format!("name {number}")).unwrap();
         let operation: i64 = database
             .query_row("SELECT max(numero) FROM operacao", [], |row| row.get(0))
             .unwrap();
@@ -368,5 +368,5 @@ fn requesting_undo_twice_at_once_does_not_leave_the_operation_stuck() {
             .unwrap();
         stuck += usize::from(undone == 2);
     }
-    assert_eq!(stuck, 0, "operações que não podem mais ser refeitas");
+    assert_eq!(stuck, 0, "operations that can no longer be redone");
 }

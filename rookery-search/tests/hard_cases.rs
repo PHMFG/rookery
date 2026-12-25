@@ -59,33 +59,28 @@ impl SemanticIndex for FakeIndex {
 }
 
 fn open(root: &Path) -> Library {
-    Library::open_or_create(root, Author::screen("teste")).expect("o teste prepara o que precisa")
+    Library::open_or_create(root, Author::screen("test")).expect("the test sets up what it needs")
 }
 
 fn add(library: &mut Library, name: &str) -> ItemId {
-    let outside = tempfile::tempdir().expect("o teste prepara o que precisa");
+    let outside = tempfile::tempdir().expect("the test sets up what it needs");
     let source = outside.path().join(name);
     if name.ends_with(".png") {
         RgbImage::from_pixel(64, 64, Rgb([10, 90, 200]))
             .save(&source)
-            .expect("o teste prepara o que precisa");
+            .expect("the test sets up what it needs");
     } else {
-        fs::write(&source, name).expect("o teste prepara o que precisa");
+        fs::write(&source, name).expect("the test sets up what it needs");
     }
     library
         .add(&source)
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .item()
 }
 
 fn repair_all(root: &Path) {
-    repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    )
-    .expect("o teste prepara o que precisa");
+    repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {})
+        .expect("the test sets up what it needs");
 }
 
 #[test]
@@ -94,7 +89,7 @@ fn the_index_gets_back_what_the_restored_backup_brought() {
     let (inner, copy) = (root.path().join("b"), root.path().join("c"));
     let index = FakeIndex::default();
     let mut library = open(&inner);
-    let item = add(&mut library, "receita.txt");
+    let item = add(&mut library, "recipe.txt");
     library.back_up_to(&copy, &|_, _| {}).unwrap();
     library.move_to_trash(&[item]).unwrap();
     library.empty_trash(Duration::ZERO).unwrap();
@@ -112,7 +107,7 @@ fn a_lost_photo_that_came_back_enters_the_index() {
     let root = tempfile::tempdir().unwrap();
     let index = FakeIndex::default();
     let mut library = open(root.path());
-    let photo = add(&mut library, "foto.png");
+    let photo = add(&mut library, "photo.png");
     let original = library.original_path(photo).unwrap();
     drop(library);
     let saved = fs::read(&original).unwrap();
@@ -130,9 +125,9 @@ fn a_lost_photo_that_came_back_enters_the_index() {
 fn a_folder_with_a_slash_in_its_name_can_be_searched() {
     let root = tempfile::tempdir().unwrap();
     let mut library = open(root.path());
-    library.create_folder("Fotos 2025/2026", None).unwrap();
+    library.create_folder("Photos 2025/2026", None).unwrap();
     let folders = library.reader().unwrap().folders().unwrap();
-    let query = parse("pasta:\"Fotos 2025/2026\"", &folders).unwrap();
+    let query = parse("folder:\"Photos 2025/2026\"", &folders).unwrap();
     assert!(query.notices.is_empty(), "{:?}", query.notices);
 }
 

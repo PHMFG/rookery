@@ -22,7 +22,7 @@ fn three_programs_write_a_thousand_items_each_and_all_three_thousand_are_there()
                     let source = text(outside, &name, &name);
                     library
                         .add(&source)
-                        .expect("quem chega depois espera a vez");
+                        .expect("whoever arrives later waits their turn");
                 }
             });
         }
@@ -38,7 +38,7 @@ fn three_programs_write_a_thousand_items_each_and_all_three_thousand_are_there()
 #[test]
 fn a_file_added_by_one_app_shows_up_in_the_other_in_under_100_ms() {
     let inside = folder();
-    let mut one = open_as(inside.path(), Author::screen("um"));
+    let mut one = open_as(inside.path(), Author::screen("one"));
     let other = Reader::open(inside.path()).unwrap();
     let mut watcher = other.watcher().unwrap();
     assert!(!watcher.wait(Duration::from_millis(20)).unwrap());
@@ -64,31 +64,31 @@ fn a_file_added_by_one_app_shows_up_in_the_other_in_under_100_ms() {
 
 fn count_in_other(folder: &std::path::Path) -> usize {
     Reader::open(folder)
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .total()
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
 }
 
 #[test]
 fn one_app_does_not_change_anothers_data() {
     let inside = folder();
-    let mut one = open_as(inside.path(), Author::screen("um"));
-    let mut two = open_as(inside.path(), Author::screen("dois"));
-    one.set_data("tema", b"escuro").unwrap();
-    two.set_data("tema", b"claro").unwrap();
-    two.delete_data("tema").unwrap();
+    let mut one = open_as(inside.path(), Author::screen("one"));
+    let mut two = open_as(inside.path(), Author::screen("two"));
+    one.set_data("theme", b"dark").unwrap();
+    two.set_data("theme", b"light").unwrap();
+    two.delete_data("theme").unwrap();
     let reader = one.reader().unwrap();
-    assert_eq!(reader.data("um", "tema").unwrap().unwrap(), b"escuro");
-    assert_eq!(reader.data("dois", "tema").unwrap(), None);
+    assert_eq!(reader.data("one", "theme").unwrap().unwrap(), b"dark");
+    assert_eq!(reader.data("two", "theme").unwrap(), None);
     assert_ne!(one.app_folder().unwrap(), two.app_folder().unwrap());
 }
 
 #[test]
 fn reading_goes_on_during_a_long_write() {
     let (outside, inside) = (folder(), folder());
-    let mut library = open_as(inside.path(), Author::screen("um"));
+    let mut library = open_as(inside.path(), Author::screen("one"));
     let reader = library.reader().unwrap();
-    let source = text(outside.path(), "a.txt", "um");
+    let source = text(outside.path(), "a.txt", "one");
     let prepared = Library::prepare(inside.path(), &source).unwrap();
     let (worst, reads, writing_for) = thread::scope(|scope| {
         let began = Instant::now();
@@ -106,20 +106,20 @@ fn reading_goes_on_during_a_long_write() {
         }
         (worst, reads, began.elapsed())
     });
-    assert!(reads > 20, "só {reads} leituras em {writing_for:?}");
+    assert!(reads > 20, "only {reads} reads in {writing_for:?}");
     assert!(
         worst < writing_for / 4,
-        "uma leitura esperou {worst:?} de {writing_for:?}"
+        "a read waited {worst:?} out of {writing_for:?}"
     );
 }
 
 #[test]
 fn a_dry_run_replies_the_same_and_writes_nothing() {
     let (outside, inside) = (folder(), folder());
-    let source = text(outside.path(), "a.txt", "um");
-    let mut dry_run = open_as(inside.path(), Author::terminal("um")).with_effect(Effect::DryRun);
+    let source = text(outside.path(), "a.txt", "one");
+    let mut dry_run = open_as(inside.path(), Author::terminal("one")).with_effect(Effect::DryRun);
     assert!(dry_run.add(&source).is_ok());
-    assert!(dry_run.create_folder("Nova", None).is_ok());
+    assert!(dry_run.create_folder("New", None).is_ok());
     assert!(dry_run.set_data("a", b"b").is_ok());
     assert!(matches!(
         dry_run.create_folder(" ", None),
@@ -129,7 +129,7 @@ fn a_dry_run_replies_the_same_and_writes_nothing() {
     assert_eq!(reader.total().unwrap(), 0);
     assert!(reader.folders().unwrap().is_empty());
     assert!(reader.history(9).unwrap().is_empty());
-    assert_eq!(reader.data("um", "a").unwrap(), None);
+    assert_eq!(reader.data("one", "a").unwrap(), None);
     assert!(common::files(&inside.path().join("originais")).is_empty());
 }
 

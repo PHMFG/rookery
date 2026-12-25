@@ -16,32 +16,27 @@ use rusqlite::Connection;
 use tempfile::TempDir;
 
 fn run_repair(root: &Path) -> Result<RepairReport, Error> {
-    repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    )
+    repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {})
 }
 
 fn problems(root: &Path) -> Vec<Problem> {
     check(root, CheckDepth::Full, &|_, _| {})
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .problems
 }
 
 fn corrupt(path: &Path, content: &str) {
     fs::set_permissions(path, Permissions::from_mode(0o644))
-        .expect("o teste prepara o que precisa");
-    fs::write(path, content).expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
+    fs::write(path, content).expect("the test sets up what it needs");
 }
 
 fn organized(root: &Path) -> ItemId {
     let mut library = open(root);
-    let item = add_text(&mut library, "a.txt", "um");
+    let item = add_text(&mut library, "a.txt", "one");
     library
         .add_tags(&[item], &["céu"])
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     item
 }
 
@@ -60,7 +55,7 @@ fn a_corrupted_search_index_does_not_lose_the_organization() {
         details
             .as_ref()
             .is_ok_and(|details| details.tags == ["céu"]),
-        "o exame disse {found:?}, o conserto {done:?}, e a ficha ficou {details:?}"
+        "check said {found:?}, repair {done:?}, and the details came out {details:?}"
     );
 }
 
@@ -69,9 +64,9 @@ fn an_empty_database_does_not_become_a_new_library_on_open() {
     let inside = folder();
     organized(inside.path());
     fs::write(inside.path().join("rookery.db"), []).unwrap();
-    let reply = Library::open(inside.path(), Author::screen("teste"))
+    let reply = Library::open(inside.path(), Author::screen("test"))
         .map(|library| library.reader().unwrap().total().unwrap());
-    assert!(reply.is_err(), "abriu com {reply:?} itens");
+    assert!(reply.is_err(), "opened with {reply:?} items");
 }
 
 #[test]
@@ -87,7 +82,7 @@ fn an_empty_database_comes_back_from_the_daily_backup() {
         details
             .as_ref()
             .is_ok_and(|details| details.tags == ["céu"]),
-        "o exame disse {found:?}, o conserto {done:?}, e a ficha ficou {details:?}"
+        "check said {found:?}, repair {done:?}, and the details came out {details:?}"
     );
 }
 
@@ -95,12 +90,12 @@ fn an_empty_database_comes_back_from_the_daily_backup() {
 fn a_damaged_database_is_set_aside_with_what_was_still_in_the_journal() {
     let (inside, outside) = (folder(), folder());
     let mut opened = open(inside.path());
-    let item = add_text(&mut opened, "a.txt", "um");
+    let item = add_text(&mut opened, "a.txt", "one");
     opened.back_up_today().unwrap();
     opened
-        .set_note(item, "nota escrita depois da cópia")
+        .set_note(item, "note written after the backup")
         .unwrap();
-    let crash = outside.path().join("queda");
+    let crash = outside.path().join("crash");
     copy_folder(inside.path(), &crash);
     let journal = fs::read(crash.join("rookery.db-wal")).unwrap();
     assert!(!journal.is_empty());
@@ -111,20 +106,20 @@ fn a_damaged_database_is_set_aside_with_what_was_still_in_the_journal() {
         .any(|path| fs::read(path).unwrap() == journal);
     assert!(
         leftover,
-        "o diário com as últimas mudanças foi apagado sem cópia: {:?}",
+        "the journal with the latest changes was deleted with no copy: {:?}",
         files(&crash.join("copias"))
     );
 }
 
 fn make_database_unreadable(root: &Path) {
-    fs::write(root.join("rookery.db"), [3; 60_000]).expect("o teste prepara o que precisa");
+    fs::write(root.join("rookery.db"), [3; 60_000]).expect("the test sets up what it needs");
 }
 
 fn with_photo() -> TempDir {
     let (inside, outside) = (folder(), folder());
     open(inside.path())
-        .add(&image(outside.path(), "foto.png", [10, 20, 200]))
-        .expect("o teste prepara o que precisa");
+        .add(&image(outside.path(), "photo.png", [10, 20, 200]))
+        .expect("the test sets up what it needs");
     inside
 }
 
@@ -133,12 +128,12 @@ fn thumbnail_count(root: &Path) -> u32 {
         .and_then(|connection| {
             connection.query_row("SELECT count(*) FROM miniatura", [], |row| row.get(0))
         })
-        .expect("as miniaturas podem ser lidas")
+        .expect("the thumbnails can be read")
 }
 
 #[test]
 fn a_damaged_database_and_damaged_thumbnails_are_repaired_in_one_go() {
-    for (location, bytes) in [("no cabeçalho", 0), ("no meio", 4_096)] {
+    for (location, bytes) in [("in the header", 0), ("in the middle", 4_096)] {
         let inside = with_photo();
         let root = inside.path();
         make_database_unreadable(root);
@@ -171,14 +166,14 @@ fn database_repair_does_not_rebuild_intact_thumbnails() {
 }
 
 fn copy_folder(from: &Path, to: &Path) {
-    fs::create_dir_all(to).expect("o teste prepara o que precisa");
-    for entry in fs::read_dir(from).expect("o teste prepara o que precisa") {
-        let source = entry.expect("o teste prepara o que precisa").path();
-        let destination = to.join(source.file_name().expect("o teste prepara o que precisa"));
+    fs::create_dir_all(to).expect("the test sets up what it needs");
+    for entry in fs::read_dir(from).expect("the test sets up what it needs") {
+        let source = entry.expect("the test sets up what it needs").path();
+        let destination = to.join(source.file_name().expect("the test sets up what it needs"));
         if source.is_dir() {
             copy_folder(&source, &destination);
         } else {
-            fs::copy(&source, &destination).expect("o teste prepara o que precisa");
+            fs::copy(&source, &destination).expect("the test sets up what it needs");
         }
     }
 }
@@ -188,7 +183,7 @@ fn a_damaged_database_repair_that_fails_midway_does_not_swap_the_database() {
     let inside = folder();
     organized(inside.path());
     open(inside.path()).back_up_today().unwrap();
-    let closed = text(&inside.path().join("originais"), "fechado.txt", "fechado");
+    let closed = text(&inside.path().join("originais"), "closed.txt", "closed");
     fs::set_permissions(&closed, Permissions::from_mode(0o000)).unwrap();
     let garbage = vec![3; 60_000];
     fs::write(inside.path().join("rookery.db"), &garbage).unwrap();
@@ -196,24 +191,24 @@ fn a_damaged_database_repair_that_fails_midway_does_not_swap_the_database() {
     let now = fs::read(inside.path().join("rookery.db")).unwrap();
     assert!(
         reply.is_ok() || now == garbage,
-        "falhou com {reply:?} e mesmo assim trocou o banco"
+        "failed with {reply:?} and still replaced the database"
     );
 }
 
 #[test]
 fn restore_replaces_the_altered_original_with_the_backup_one() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "a.txt", "conteúdo certo");
+    let item = add_text(&mut library, "a.txt", "right content");
     let original = library.original_path(item).unwrap();
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
-    corrupt(&original, "conteúdo ruim!");
+    corrupt(&original, "wrong content");
     let reply = restore(inside.path(), &backup, Effect::Apply, &|_, _| {});
     assert_eq!(
         fs::read_to_string(original).unwrap(),
-        "conteúdo certo",
+        "right content",
         "{reply:?} {:?}",
         problems(inside.path())
     );
@@ -226,12 +221,12 @@ fn restoring_from_itself_does_not_delete_app_data() {
     let settings = open(inside.path())
         .app_folder()
         .unwrap()
-        .join("ajustes.json");
-    fs::write(&settings, "tudo o que o app sabe").unwrap();
+        .join("settings.json");
+    fs::write(&settings, "everything the app knows").unwrap();
     let reply = restore(inside.path(), inside.path(), Effect::Apply, &|_, _| {});
     assert_eq!(
         fs::read_to_string(&settings).unwrap(),
-        "tudo o que o app sabe",
+        "everything the app knows",
         "{reply:?}"
     );
 }
@@ -239,37 +234,37 @@ fn restoring_from_itself_does_not_delete_app_data() {
 #[test]
 fn a_failed_restore_leaves_app_data_as_it_was() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     organized(inside.path());
     let library = open(inside.path());
-    let settings = library.app_folder().unwrap().join("ajustes.json");
-    fs::write(&settings, "antigo").unwrap();
+    let settings = library.app_folder().unwrap().join("settings.json");
+    fs::write(&settings, "old").unwrap();
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
-    fs::write(&settings, "novo").unwrap();
+    fs::write(&settings, "new").unwrap();
     let _ = fs::remove_dir_all(inside.path().join("copias"));
-    fs::write(inside.path().join("copias"), "não é uma pasta").unwrap();
+    fs::write(inside.path().join("copias"), "not a folder").unwrap();
     let reply = restore(inside.path(), &backup, Effect::Apply, &|_, _| {});
     assert!(reply.is_err());
-    assert_eq!(fs::read_to_string(&settings).unwrap(), "novo", "{reply:?}");
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "new", "{reply:?}");
 }
 
 #[test]
 fn restore_also_keeps_the_app_data_it_is_about_to_replace() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     organized(inside.path());
     let library = open(inside.path());
-    let settings = library.app_folder().unwrap().join("pagina.md");
-    fs::write(&settings, "antigo").unwrap();
+    let settings = library.app_folder().unwrap().join("page.md");
+    fs::write(&settings, "old").unwrap();
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
-    fs::write(&settings, "a página escrita depois da cópia").unwrap();
+    fs::write(&settings, "the page written after the backup").unwrap();
     restore(inside.path(), &backup, Effect::Apply, &|_, _| {}).unwrap();
     let leftover = files(inside.path())
         .into_iter()
-        .any(|path| fs::read(path).unwrap() == "a página escrita depois da cópia".as_bytes());
-    assert!(leftover, "a página nova sumiu sem nenhuma cópia");
+        .any(|path| fs::read(path).unwrap() == "the page written after the backup".as_bytes());
+    assert!(leftover, "the new page vanished without any copy");
 }
 
 #[test]
@@ -300,7 +295,7 @@ fn an_open_watcher_counts_as_library_in_use() {
 fn preparing_in_progress_counts_as_library_in_use() {
     let (inside, outside) = (folder(), folder());
     organized(inside.path());
-    let source = outside.path().join("grande.bin");
+    let source = outside.path().join("large.bin");
     fs::write(&source, vec![7; 60_000_000]).unwrap();
     let (root, source) = (inside.path(), &source);
     let reply = std::thread::scope(|rows| {
@@ -319,7 +314,7 @@ fn a_daily_backup_requested_by_two_apps_at_once_succeeds_in_both() {
     let mut library = open(inside.path());
     for number in 0..200 {
         let item = add_text(&mut library, "a.txt", &number.to_string());
-        library.set_note(item, &"texto ".repeat(2_000)).unwrap();
+        library.set_note(item, &"text ".repeat(2_000)).unwrap();
     }
     drop(library);
     let failures: Vec<String> = (0..20)
@@ -338,7 +333,7 @@ fn a_daily_backup_requested_by_two_apps_at_once_succeeds_in_both() {
         .collect();
     assert!(
         failures.is_empty(),
-        "{} de 40: {}",
+        "{} of 40: {}",
         failures.len(),
         failures[0]
     );
@@ -350,7 +345,7 @@ fn a_daily_backup_contested_by_two_apps_stays_whole() {
     let mut library = open(inside.path());
     for number in 0..300 {
         let item = add_text(&mut library, "a.txt", &number.to_string());
-        library.set_note(item, &"texto ".repeat(3_000)).unwrap();
+        library.set_note(item, &"text ".repeat(3_000)).unwrap();
     }
     drop(library);
     for round in 0..25 {
@@ -379,7 +374,7 @@ fn a_daily_backup_contested_by_two_apps_stays_whole() {
                 connection.query_row("SELECT count(*) FROM item", [], |row| row.get(0));
             assert!(
                 whole.as_deref() == Ok("ok") && items == Ok(300),
-                "rodada {round}: {whole:?} {items:?} {replies:?}"
+                "round {round}: {whole:?} {items:?} {replies:?}"
             );
         }
     }
@@ -392,24 +387,24 @@ fn whoever_follows_the_changes_notices_the_library_was_restored() {
     let mut library = open(inside.path());
     let day = library.back_up_today().unwrap().unwrap();
     for number in 0..5 {
-        library.rename(item, &format!("nome {number}")).unwrap();
+        library.rename(item, &format!("name {number}")).unwrap();
     }
     let seen = library.reader().unwrap().last_change().unwrap();
     drop(library);
     restore(inside.path(), &day, Effect::Apply, &|_, _| {}).unwrap();
     let mut library = open(inside.path());
-    library.rename(item, "nome depois de restaurar").unwrap();
+    library.rename(item, "name after restoring").unwrap();
     let changes = library.reader().unwrap().changes_since(seen).unwrap();
-    assert!(!changes.is_empty(), "o app nunca fica sabendo do nome novo");
+    assert!(!changes.is_empty(), "the app never learns the new name");
 }
 
 #[test]
 fn a_full_backup_that_failed_midway_can_be_requested_again() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
-    let item = add_text(&mut library, "b.txt", "dois");
+    add_text(&mut library, "a.txt", "one");
+    let item = add_text(&mut library, "b.txt", "two");
     let original = library.original_path(item).unwrap();
     fs::set_permissions(&original, Permissions::from_mode(0o000)).unwrap();
     let first = library.back_up_to(&backup, &|_, _| {});
@@ -422,23 +417,23 @@ fn a_full_backup_that_failed_midway_can_be_requested_again() {
 #[test]
 fn a_half_done_full_backup_does_not_pass_as_complete() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "b.txt", "dois");
+    let item = add_text(&mut library, "b.txt", "two");
     let original = library.original_path(item).unwrap();
     fs::set_permissions(&original, Permissions::from_mode(0o000)).unwrap();
     assert!(library.back_up_to(&backup, &|_, _| {}).is_err());
     let reply = Reader::open(&backup).map(|reader| reader.total().unwrap());
-    assert!(reply.is_err(), "abriu com {reply:?} itens");
+    assert!(reply.is_err(), "opened with {reply:?} items");
 }
 
 #[test]
 fn restore_works_when_the_current_database_is_damaged() {
     let (inside, outside) = (folder(), folder());
-    let backup = outside.path().join("copia");
+    let backup = outside.path().join("backup");
     let mut library = open(inside.path());
     for number in 0..60 {
-        add_text(&mut library, "a.txt", &format!("conteúdo {number}"));
+        add_text(&mut library, "a.txt", &format!("content {number}"));
     }
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     drop(library);
@@ -461,7 +456,7 @@ fn a_database_busy_with_another_program_is_not_reported_as_damaged() {
     let inside = folder();
     let mut library = open(inside.path());
     library.back_up_today().unwrap();
-    let item = add_text(&mut library, "depois da cópia.txt", "novo");
+    let item = add_text(&mut library, "after the backup.txt", "new");
     drop(library);
     let other_program = Connection::open(inside.path().join("rookery.db")).unwrap();
     other_program
@@ -469,7 +464,7 @@ fn a_database_busy_with_another_program_is_not_reported_as_damaged() {
         .unwrap();
     let reply = repair(
         inside.path(),
-        Author::maintenance("teste"),
+        Author::maintenance("test"),
         Effect::Apply,
         &|_, _| {},
     );
@@ -479,30 +474,30 @@ fn a_database_busy_with_another_program_is_not_reported_as_damaged() {
     assert!(
         details
             .as_ref()
-            .is_ok_and(|details| details.name == "depois da cópia.txt"),
+            .is_ok_and(|details| details.name == "after the backup.txt"),
         "{reply:?}\n{details:?}"
     );
 }
 
 fn without_read_permission<T>(path: &Path, run: impl FnOnce() -> T) -> T {
     let before = fs::metadata(path)
-        .expect("o teste prepara o que precisa")
+        .expect("the test sets up what it needs")
         .permissions();
     fs::set_permissions(path, Permissions::from_mode(0o000))
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     let reply = run();
-    fs::set_permissions(path, before).expect("o teste prepara o que precisa");
+    fs::set_permissions(path, before).expect("the test sets up what it needs");
     reply
 }
 
 fn while_another_program_uses<T>(path: &Path, run: impl FnOnce() -> T) -> T {
-    let other_program = Connection::open(path).expect("o teste prepara o que precisa");
+    let other_program = Connection::open(path).expect("the test sets up what it needs");
     other_program
         .execute_batch(
             "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;
              UPDATE miniatura SET dados = dados; COMMIT;",
         )
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     let reply = run();
     drop(other_program);
     reply
@@ -550,7 +545,7 @@ fn opening_does_not_delete_thumbnails_that_cannot_be_read_right_now() {
     let inside = with_photo();
     let root = inside.path().to_path_buf();
     let thumbnails = root.join("miniaturas.db");
-    let enter = || Library::open(&root, Author::screen("teste")).map(drop);
+    let enter = || Library::open(&root, Author::screen("test")).map(drop);
     let forbidden = without_read_permission(&thumbnails, enter);
     assert!(
         matches!(forbidden, Err(Error::File { .. })),
@@ -587,7 +582,7 @@ fn damaged_thumbnails_are_set_aside_when_an_original_is_missing() {
             .iter()
             .filter(|backup| fs::read(backup).unwrap() == garbage)
             .count();
-        assert_eq!(aside, expected, "falta um original: {missing}");
+        assert_eq!(aside, expected, "an original is missing: {missing}");
     }
 }
 

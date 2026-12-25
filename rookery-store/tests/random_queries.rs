@@ -45,7 +45,7 @@ const PIECES: [&str; 34] = [
     "col:um",
     "  ",
 ];
-const TAGS: [&str; 6] = ["Céu", "ceu", "mar aberto", "🐱", "50%", "a\"b"];
+const TAGS: [&str; 6] = ["Céu", "ceu", "open sea", "🐱", "50%", "a\"b"];
 const EXTENSIONS: [&str; 5] = ["txt", "jpg", "mp4", "", "GLB"];
 
 struct RandomSource(u64);
@@ -90,7 +90,7 @@ impl RandomSource {
             7 => Rule::Folder(folders[self.below(folders.len())]),
             8 => Rule::Unfiled,
             9 => Rule::MinRating(
-                Rating::new(self.below(6) as u8).expect("o teste prepara o que precisa"),
+                Rating::new(self.below(6) as u8).expect("the test sets up what it needs"),
             ),
             10 => Rule::BytesAtLeast([0, 2, 5, u64::MAX][self.below(4)]),
             11 => Rule::BytesAtMost([0, 2, 5, u64::MAX][self.below(4)]),
@@ -176,10 +176,10 @@ fn populate(library: &mut Library, random: &mut RandomSource) -> (Vec<ItemId>, V
         folders.push(
             library
                 .create_folder(&format!("p{number}"), parent)
-                .expect("o teste prepara o que precisa"),
+                .expect("the test sets up what it needs"),
         );
     }
-    let middle = Spot::new(0.5, 0.5).expect("o ponto cai na imagem");
+    let middle = Spot::new(0.5, 0.5).expect("the spot falls on the image");
     let items: Vec<ItemId> = (0..40)
         .map(|number| {
             let extension = EXTENSIONS[random.below(5)];
@@ -193,28 +193,28 @@ fn populate(library: &mut Library, random: &mut RandomSource) -> (Vec<ItemId>, V
             if random.below(2) == 0 {
                 library
                     .set_note(item, &random.phrase(5))
-                    .expect("o teste prepara o que precisa");
+                    .expect("the test sets up what it needs");
             }
             for _ in 0..random.below(3) {
                 let _ = library.create_annotation(item, middle, &random.phrase(4));
                 library
                     .add_tags(&[item], &[TAGS[random.below(6)]])
-                    .expect("o teste prepara o que precisa");
+                    .expect("the test sets up what it needs");
                 library
                     .add_to_folder(&[item], folders[random.below(8)])
-                    .expect("o teste prepara o que precisa");
+                    .expect("the test sets up what it needs");
             }
-            let stars = Rating::new(random.below(6) as u8).expect("o teste prepara o que precisa");
+            let stars = Rating::new(random.below(6) as u8).expect("the test sets up what it needs");
             library
                 .set_rating(&[item], stars)
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
             item
         })
         .collect();
     let _ = library.delete_folder(folders[random.below(8)]);
     library
         .move_to_trash(&items[..5])
-        .expect("o teste prepara o que precisa");
+        .expect("the test sets up what it needs");
     (items, folders)
 }
 
@@ -281,10 +281,10 @@ fn every_query_answers_the_same_as_looking_item_by_item() {
                             })
                             .map(|details| (&details.name, &details.note, &details.tags))
                             .collect();
-                        panic!("{query:?}\ndiferem em {names:?}");
+                        panic!("{query:?}\ndiffer in {names:?}");
                     }
                 }
-                assert!(partial > 500, "só {partial} consultas escolheram algo");
+                assert!(partial > 500, "only {partial} queries selected anything");
             });
         }
     });
@@ -293,14 +293,14 @@ fn every_query_answers_the_same_as_looking_item_by_item() {
 fn with_one_item() -> (tempfile::TempDir, Library, ItemId) {
     let inside = folder();
     let mut library = open(inside.path());
-    let item = add_text(&mut library, "gato preto.txt", "um");
+    let item = add_text(&mut library, "black cat.txt", "one");
     (inside, library, item)
 }
 
 #[test]
 fn a_very_long_pasted_text_is_searched_without_failing() {
     let (_inside, library, _) = with_one_item();
-    let long = "gato preto ".repeat(1_500);
+    let long = "black cat ".repeat(1_500);
     let reply = library
         .reader()
         .unwrap()
@@ -314,7 +314,7 @@ fn text_with_a_null_character_does_not_crash_search() {
     let reply = library
         .reader()
         .unwrap()
-        .count(&Query::default().with(Rule::Text("gato\0preto".into())));
+        .count(&Query::default().with(Rule::Text("black\0cat".into())));
     assert!(reply.is_ok(), "{reply:?}");
 }
 
@@ -323,7 +323,7 @@ fn many_rules_and_many_negations_still_answer() {
     let (_inside, library, _) = with_one_item();
     let reader = library.reader().unwrap();
     let many: Vec<Rule> = (0..2_000)
-        .map(|number| Rule::Tag(format!("etiqueta {number}")))
+        .map(|number| Rule::Tag(format!("tag {number}")))
         .collect();
     let any_of = reader.count(&Query::default().with(Rule::Any(many)));
     assert!(matches!(any_of, Ok(0)), "{any_of:?}");
@@ -332,7 +332,7 @@ fn many_rules_and_many_negations_still_answer() {
 #[test]
 fn an_unreadable_saved_search_does_not_hide_the_others() {
     let (inside, mut library, _) = with_one_item();
-    library.save_query("boa", &Query::default()).unwrap();
+    library.save_query("good", &Query::default()).unwrap();
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
         .execute(
@@ -350,7 +350,7 @@ fn a_saved_search_is_always_read_back() {
     let (_inside, mut library, _) = with_one_item();
     let deep = (0..200).fold(Rule::Unfiled, |rule, _| Rule::Not(Box::new(rule)));
     let query = Query::default().with(deep);
-    if library.save_query("funda", &query).is_ok() {
+    if library.save_query("deep", &query).is_ok() {
         let reply = library.reader().unwrap().saved_queries();
         assert!(reply.is_ok(), "{reply:?}");
     }

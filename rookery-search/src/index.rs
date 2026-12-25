@@ -57,11 +57,11 @@ impl fmt::Display for Unavailable {
         match self {
             Self::ModelMissing => write!(
                 f,
-                "o modelo de pesquisa não está instalado; a busca por texto e filtros continua"
+                "the search model is not installed; text and filter search still work"
             ),
             Self::Stopped(cause) => write!(
                 f,
-                "a pesquisa por significado parou: {cause}; a busca por texto e filtros continua"
+                "search by meaning stopped: {cause}; text and filter search still work"
             ),
             Self::Library(error) => error.fmt(f),
         }

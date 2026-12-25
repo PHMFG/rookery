@@ -14,29 +14,23 @@ use rookery_store::{
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-const SIGNS: [&str; 4] = ["arquivo", "copia", "documento", "miniaturas"];
+const SIGNS: [&str; 4] = ["file", "backup", "document", "thumbnails"];
 
 fn report(root: &Path) -> Result<CheckReport, Error> {
     check(root, CheckDepth::Full, &|_, _| {})
 }
 
 fn run_repair(root: &Path) -> RepairReport {
-    repair(
-        root,
-        Author::maintenance("teste"),
-        Effect::Apply,
-        &|_, _| {},
-    )
-    .expect("o conserto termina")
+    repair(root, Author::maintenance("test"), Effect::Apply, &|_, _| {}).expect("repair finishes")
 }
 
 fn empty_out(root: &Path) {
-    fs::write(root.join("rookery.db"), []).expect("o teste prepara o que precisa");
-    fs::write(root.join("rookery.db-wal"), [7; 4_000]).expect("o teste prepara o que precisa");
+    fs::write(root.join("rookery.db"), []).expect("the test sets up what it needs");
+    fs::write(root.join("rookery.db-wal"), [7; 4_000]).expect("the test sets up what it needs");
 }
 
 fn delete(root: &Path) {
-    fs::remove_file(root.join("rookery.db")).expect("o teste prepara o que precisa");
+    fs::remove_file(root.join("rookery.db")).expect("the test sets up what it needs");
 }
 
 fn with_only(sign: &str) -> TempDir {
@@ -44,26 +38,28 @@ fn with_only(sign: &str) -> TempDir {
     let root = inside.path();
     let mut library = open(root);
     library
-        .create_folder("Viagem", None)
-        .expect("o teste prepara o que precisa");
+        .create_folder("Trip", None)
+        .expect("the test sets up what it needs");
     match sign {
-        "arquivo" => {
-            add_text(&mut library, "a.txt", "um");
+        "file" => {
+            add_text(&mut library, "a.txt", "one");
         }
-        "copia" => {
+        "backup" => {
             library
                 .back_up_today()
-                .expect("o teste prepara o que precisa");
+                .expect("the test sets up what it needs");
         }
-        "documento" => {
-            let by_app = library.app_folder().expect("o teste prepara o que precisa");
-            text(&by_app, "pagina.md", "texto");
+        "document" => {
+            let by_app = library
+                .app_folder()
+                .expect("the test sets up what it needs");
+            text(&by_app, "page.md", "text");
         }
         _ => {}
     }
     drop(library);
-    if sign != "miniaturas" {
-        fs::remove_file(root.join("miniaturas.db")).expect("o teste prepara o que precisa");
+    if sign != "thumbnails" {
+        fs::remove_file(root.join("miniaturas.db")).expect("the test sets up what it needs");
     }
     inside
 }
@@ -72,7 +68,7 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut list: Vec<_> = files(root)
         .into_iter()
         .map(|path| {
-            let content = fs::read(&path).expect("o teste prepara o que precisa");
+            let content = fs::read(&path).expect("the test sets up what it needs");
             (path, content)
         })
         .collect();
@@ -83,20 +79,20 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 #[test]
 fn without_the_database_nothing_opens_or_writes_and_the_check_reports_it() {
     let mut failures = Vec::new();
-    for (mode, lose) in [("vazio", empty_out as fn(&Path)), ("apagado", delete)] {
+    for (mode, lose) in [("empty", empty_out as fn(&Path)), ("deleted", delete)] {
         for sign in SIGNS {
             let inside = with_only(sign);
             let root = inside.path();
             lose(root);
             let before = snapshot(root);
-            let author = || Author::screen("teste");
+            let author = || Author::screen("test");
             let replies = [
-                ("abrir", Library::open(root, author()).err()),
+                ("open", Library::open(root, author()).err()),
                 (
                     "open_or_create",
                     Library::open_or_create(root, author()).err(),
                 ),
-                ("leitor", Reader::open(root).err()),
+                ("reader", Reader::open(root).err()),
             ];
             for (who, reply) in replies {
                 if !matches!(reply, Some(Error::LostDatabase { .. })) {
@@ -105,10 +101,10 @@ fn without_the_database_nothing_opens_or_writes_and_the_check_reports_it() {
             }
             let found = report(root).map(|report| report.problems);
             if !matches!(found.as_deref(), Ok([Problem::DamagedDatabase])) {
-                failures.push(format!("exame, {mode}, {sign}: {found:?}"));
+                failures.push(format!("check, {mode}, {sign}: {found:?}"));
             }
             if snapshot(root) != before {
-                failures.push(format!("escreveu, {mode}, {sign}"));
+                failures.push(format!("wrote, {mode}, {sign}"));
             }
         }
     }
@@ -120,36 +116,36 @@ fn an_unreadable_database_does_not_open_and_the_journal_stays_in_place() {
     let (inside, crash) = (folder(), folder());
     let root = crash.path();
     let mut library = open(inside.path());
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     for name in ["rookery.db-wal", "miniaturas.db"] {
         fs::copy(inside.path().join(name), root.join(name)).unwrap();
     }
     fs::write(root.join("rookery.db"), [3; 60_000]).unwrap();
     let before = snapshot(root);
-    let author = || Author::screen("teste");
+    let author = || Author::screen("test");
     let attempts = [
-        ("leitor", Reader::open(root).is_ok()),
-        ("abrir", Library::open(root, author()).is_ok()),
+        ("reader", Reader::open(root).is_ok()),
+        ("open", Library::open(root, author()).is_ok()),
         (
             "open_or_create",
             Library::open_or_create(root, author()).is_ok(),
         ),
-        ("exame", report(root).unwrap().is_ok()),
+        ("check", report(root).unwrap().is_ok()),
     ];
     assert!(attempts.iter().all(|(_, opened)| !opened), "{attempts:?}");
     let after = snapshot(root);
     for original in &before {
-        assert!(after.contains(original), "mudou {}", original.0.display());
+        assert!(after.contains(original), "changed {}", original.0.display());
     }
 }
 
 #[test]
 fn a_deleted_database_comes_back_from_the_backup_or_from_the_files() {
-    for (sign, expected) in [("copia", "Viagem"), ("arquivo", "Recuperados")] {
+    for (sign, expected) in [("backup", "Trip"), ("file", "Recuperados")] {
         let inside = with_only(sign);
         delete(inside.path());
         let done = run_repair(inside.path());
-        assert_eq!(done.backup, None, "não havia banco para guardar");
+        assert_eq!(done.backup, None, "there was no database to set aside");
         let folders = Reader::open(inside.path()).unwrap().folders().unwrap();
         assert_eq!(folders[0].name, expected);
         assert!(report(inside.path()).unwrap().is_ok());
@@ -161,9 +157,9 @@ fn a_folder_that_was_never_a_library_does_not_become_a_lost_one() {
     let foreign = folder();
     let root = foreign.path();
     fs::create_dir(root.join("originais")).unwrap();
-    text(&root.join("originais"), "casamento.txt", "importante");
+    text(&root.join("originais"), "wedding.txt", "important");
     let before = snapshot(root);
-    let author = || Author::screen("teste");
+    let author = || Author::screen("test");
     assert!(matches!(
         Library::open(root, author()),
         Err(Error::LibraryNotFound { .. })
@@ -173,7 +169,7 @@ fn a_folder_that_was_never_a_library_does_not_become_a_lost_one() {
         Err(Error::FolderNotEmpty { .. })
     ));
     assert!(matches!(report(root), Err(Error::LibraryNotFound { .. })));
-    let maintenance = Author::maintenance("teste");
+    let maintenance = Author::maintenance("test");
     assert!(matches!(
         repair(root, maintenance, Effect::Apply, &|_, _| {}),
         Err(Error::LibraryNotFound { .. })
@@ -184,22 +180,22 @@ fn a_folder_that_was_never_a_library_does_not_become_a_lost_one() {
 fn make_daily_backup(library: &Library, day: &str) -> PathBuf {
     let made = library
         .back_up_today()
-        .expect("o teste prepara o que precisa")
-        .expect("ainda não havia cópia de hoje");
+        .expect("the test sets up what it needs")
+        .expect("there was no backup for today yet");
     let destination = made.with_file_name(format!("dia-{day}.db"));
-    fs::rename(made, &destination).expect("o teste prepara o que precisa");
+    fs::rename(made, &destination).expect("the test sets up what it needs");
     destination
 }
 
 fn restarted_empty() -> (TempDir, PathBuf) {
-    let (inside, new) = (with_only("nenhum"), folder());
+    let (inside, new) = (with_only("none"), folder());
     let backup = make_daily_backup(&open(inside.path()), "2026-11-30");
     drop(open(new.path()));
     fs::copy(
         new.path().join("rookery.db"),
         inside.path().join("rookery.db"),
     )
-    .expect("o teste prepara o que precisa");
+    .expect("the test sets up what it needs");
     (inside, backup)
 }
 
@@ -211,7 +207,10 @@ fn the_daily_backup_of_a_new_database_does_not_delete_the_old_library_backups() 
         make_daily_backup(&library, &format!("2026-12-0{day}"));
     }
     library.back_up_today().unwrap();
-    assert!(old.is_file(), "a cópia com a organização foi apagada");
+    assert!(
+        old.is_file(),
+        "the backup with the organization was deleted"
+    );
     let from_new_database = files(&inside.path().join("copias")).len() - 1;
     assert_eq!(from_new_database, 7);
 }
@@ -228,18 +227,15 @@ fn the_check_warns_that_the_library_restarted_empty_and_repair_brings_the_old_on
     assert_eq!((&backup.path, backup.items), (&old, 0));
     let done = run_repair(root);
     assert_eq!(done.recovery, Some(Recovery::Backup(backup.clone())));
-    assert!(
-        done.backup.unwrap().is_file(),
-        "o banco vazio fica guardado"
-    );
+    assert!(done.backup.unwrap().is_file(), "the empty database is kept");
     assert!(report(root).unwrap().is_ok());
     let folders = Reader::open(root).unwrap().folders().unwrap();
-    assert_eq!(folders[0].name, "Viagem");
+    assert_eq!(folders[0].name, "Trip");
 }
 
 #[test]
 fn emptying_on_purpose_or_starting_over_with_new_things_raises_no_warning() {
-    let emptied = with_only("nenhum");
+    let emptied = with_only("none");
     let mut library = open(emptied.path());
     make_daily_backup(&library, "2026-11-30");
     let trip = library.reader().unwrap().folders().unwrap()[0].id;
@@ -248,27 +244,27 @@ fn emptying_on_purpose_or_starting_over_with_new_things_raises_no_warning() {
     assert!(report(emptied.path()).unwrap().is_ok());
 
     let (inside, _) = restarted_empty();
-    open(inside.path()).create_folder("Nova", None).unwrap();
+    open(inside.path()).create_folder("New", None).unwrap();
     assert!(report(inside.path()).unwrap().is_ok());
 }
 
 #[test]
 fn a_full_backup_restores_into_a_library_with_no_database() {
-    let (inside, outside) = (with_only("arquivo"), folder());
-    let backup = outside.path().join("copia");
+    let (inside, outside) = (with_only("file"), folder());
+    let backup = outside.path().join("backup");
     open(inside.path()).back_up_to(&backup, &|_, _| {}).unwrap();
     delete(inside.path());
     restore(inside.path(), &backup, Effect::Apply, &|_, _| {}).unwrap();
     let reader = Reader::open(inside.path()).unwrap();
     assert_eq!(reader.total().unwrap(), 1);
-    assert_eq!(reader.folders().unwrap()[0].name, "Viagem");
+    assert_eq!(reader.folders().unwrap()[0].name, "Trip");
 }
 
 #[test]
 fn a_backup_of_another_library_is_found_even_with_new_things_in_the_database() {
     let (inside, old) = restarted_empty();
     let mut library = open(inside.path());
-    add_text(&mut library, "novo.txt", "novo");
+    add_text(&mut library, "new.txt", "new");
     make_daily_backup(&library, "2026-12-01");
     let reader = library.reader().unwrap();
     let found = reader.backup_from_another_library().unwrap().unwrap();
@@ -284,7 +280,7 @@ fn a_backup_of_another_library_is_found_even_with_new_things_in_the_database() {
 
 fn folder_names(root: &Path) -> Vec<String> {
     let folders = Reader::open(root).and_then(|reader| reader.folders());
-    let folders = folders.expect("a biblioteca abre");
+    let folders = folders.expect("the library opens");
     folders.into_iter().map(|folder| folder.name).collect()
 }
 
@@ -301,7 +297,7 @@ fn repair_skips_empty_backups_and_goes_back_to_the_one_with_content() {
             panic!("{recovery:?}");
         };
         assert_eq!(backup.path, good);
-        assert_eq!(folder_names(lost.path()), ["Viagem"]);
+        assert_eq!(folder_names(lost.path()), ["Trip"]);
         assert!(report(lost.path()).unwrap().is_ok());
     }
 }
@@ -311,14 +307,14 @@ fn a_repair_with_no_backup_with_content_says_the_organization_did_not_come_back(
     let inside = folder();
     let mut library = open(inside.path());
     let empty = library.back_up_today().unwrap().unwrap();
-    add_text(&mut library, "a.txt", "um");
+    add_text(&mut library, "a.txt", "one");
     drop(library);
     delete(inside.path());
     let done = run_repair(inside.path());
     assert_eq!(done.recovery, Some(Recovery::EmptyBackup(empty)));
     assert_eq!(folder_names(inside.path()), ["Recuperados"]);
 
-    let without_backup = with_only("arquivo");
+    let without_backup = with_only("file");
     delete(without_backup.path());
     assert_eq!(
         run_repair(without_backup.path()).recovery,
@@ -330,13 +326,13 @@ fn a_repair_with_no_backup_with_content_says_the_organization_did_not_come_back(
 fn app_data_is_content_in_the_database_and_in_the_backup() {
     let (inside, _) = restarted_empty();
     let mut library = open(inside.path());
-    library.set_data("paginas", b"escrito hoje").unwrap();
+    library.set_data("pages", b"written today").unwrap();
     drop(library);
     assert!(report(inside.path()).unwrap().is_ok());
 
     let (old, new) = (folder(), folder());
     let mut library = open(old.path());
-    library.set_data("paginas", b"antigo").unwrap();
+    library.set_data("pages", b"old").unwrap();
     library.back_up_today().unwrap();
     drop((library, open(new.path())));
     let database = |root: &TempDir| root.path().join("rookery.db");
@@ -346,7 +342,7 @@ fn app_data_is_content_in_the_database_and_in_the_backup() {
 
 #[test]
 fn daily_backup_keeps_the_last_one_with_content_when_the_new_ones_are_empty() {
-    let inside = with_only("nenhum");
+    let inside = with_only("none");
     let mut library = open(inside.path());
     let full = make_daily_backup(&library, "2026-11-30");
     let trip = library.reader().unwrap().folders().unwrap()[0].id;
@@ -359,13 +355,13 @@ fn daily_backup_keeps_the_last_one_with_content_when_the_new_ones_are_empty() {
         make_daily_backup(&library, &format!("2026-12-0{day}"));
     }
     library.back_up_today().unwrap();
-    assert!(full.is_file(), "a última cópia com conteúdo foi apagada");
+    assert!(full.is_file(), "the last backup with content was deleted");
     assert_eq!(files(&inside.path().join("copias")).len(), 8);
 }
 
 #[test]
 fn a_database_busy_for_a_few_seconds_opens_when_the_other_releases_it() {
-    let inside = with_only("arquivo");
+    let inside = with_only("file");
     let path = inside.path().join("rookery.db");
     let (notify, ready) = mpsc::channel();
     let other_program = thread::spawn(move || {
@@ -380,18 +376,18 @@ fn a_database_busy_for_a_few_seconds_opens_when_the_other_releases_it() {
         thread::sleep(Duration::from_secs(4));
     });
     ready.recv().unwrap();
-    let reply = Library::open(inside.path(), Author::screen("teste")).map(drop);
+    let reply = Library::open(inside.path(), Author::screen("test")).map(drop);
     other_program.join().unwrap();
     assert!(reply.is_ok(), "{reply:?}");
 }
 
 #[test]
 fn restore_keeps_the_unreadable_database_and_journal_as_they_were() {
-    let (old, inside, outside) = (with_only("arquivo"), folder(), folder());
-    let (root, backup) = (inside.path(), outside.path().join("copia"));
+    let (old, inside, outside) = (with_only("file"), folder(), folder());
+    let (root, backup) = (inside.path(), outside.path().join("backup"));
     let mut library = open(old.path());
     library.back_up_to(&backup, &|_, _| {}).unwrap();
-    add_text(&mut library, "b.txt", "dois");
+    add_text(&mut library, "b.txt", "two");
     for name in ["rookery.db-wal", "miniaturas.db"] {
         fs::copy(old.path().join(name), root.join(name)).unwrap();
     }
@@ -405,7 +401,7 @@ fn restore_keeps_the_unreadable_database_and_journal_as_they_were() {
         .collect();
     assert!(
         kept_files.contains(&unreadable),
-        "o banco não ficou guardado"
+        "the database was not kept"
     );
-    assert!(kept_files.contains(&journal), "o diário não ficou guardado");
+    assert!(kept_files.contains(&journal), "the journal was not kept");
 }
