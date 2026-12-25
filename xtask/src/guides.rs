@@ -1,131 +1,131 @@
 use std::fs;
 
-use crate::{Resultado, raiz};
+use crate::{TaskResult, root};
 
-pub const PASTA: &str = "docs/public";
-const CERCA: &str = "```";
-const LINHA_ESCONDIDA: &str = "# ";
+pub const FOLDER: &str = "docs/public";
+const FENCE: &str = "```";
+const HIDDEN_LINE: &str = "# ";
 
-pub struct Grupo {
-    pub nome: &'static str,
-    pub guias: &'static [Guia],
+pub struct Group {
+    pub name: &'static str,
+    pub guides: &'static [Guide],
 }
 
 #[derive(Clone, Copy)]
-pub struct Guia {
-    pub arquivo: &'static str,
-    pub nome: &'static str,
+pub struct Guide {
+    pub file: &'static str,
+    pub name: &'static str,
 }
 
-pub const PRINCIPAL: Guia = Guia {
-    arquivo: "rookery",
-    nome: "Começar um app",
+pub const MAIN: Guide = Guide {
+    file: "rookery",
+    name: "Começar um app",
 };
 
-pub const COMPLETO: Guia = Guia {
-    arquivo: "exemplo",
-    nome: "Um app completo",
+pub const COMPLETE: Guide = Guide {
+    file: "exemplo",
+    name: "Um app completo",
 };
 
-pub const GRUPOS: [Grupo; 3] = [
-    Grupo {
-        nome: "Interface",
-        guias: &[
-            Guia {
-                arquivo: "ui",
-                nome: "Peças",
+pub const GROUPS: [Group; 3] = [
+    Group {
+        name: "Interface",
+        guides: &[
+            Guide {
+                file: "ui",
+                name: "Peças",
             },
-            Guia {
-                arquivo: "tokens",
-                nome: "Cores e medidas",
+            Guide {
+                file: "tokens",
+                name: "Cores e medidas",
             },
-            Guia {
-                arquivo: "galeria",
-                nome: "Galeria",
+            Guide {
+                file: "galeria",
+                name: "Galeria",
             },
         ],
     },
-    Grupo {
-        nome: "Biblioteca",
-        guias: &[
-            Guia {
-                arquivo: "store",
-                nome: "Guardar",
+    Group {
+        name: "Biblioteca",
+        guides: &[
+            Guide {
+                file: "store",
+                name: "Guardar",
             },
-            Guia {
-                arquivo: "search",
-                nome: "Procurar",
+            Guide {
+                file: "search",
+                name: "Procurar",
             },
-            Guia {
-                arquivo: "indexer",
-                nome: "Significado",
+            Guide {
+                file: "indexer",
+                name: "Significado",
             },
-            Guia {
-                arquivo: "preview",
-                nome: "Prévias",
+            Guide {
+                file: "preview",
+                name: "Prévias",
             },
         ],
     },
-    Grupo {
-        nome: "App",
-        guias: &[
+    Group {
+        name: "App",
+        guides: &[
             TERMINAL,
-            TESTES,
-            Guia {
-                arquivo: "update",
-                nome: "Atualização",
+            TESTING,
+            Guide {
+                file: "update",
+                name: "Atualização",
             },
-            Guia {
-                arquivo: "report",
-                nome: "Relato de quedas",
+            Guide {
+                file: "report",
+                name: "Relato de quedas",
             },
-            Guia {
-                arquivo: "macos",
-                nome: "macOS",
+            Guide {
+                file: "macos",
+                name: "macOS",
             },
         ],
     },
 ];
 
-impl Guia {
-    pub fn texto(&self) -> Resultado<String> {
-        let caminho = raiz().join(PASTA).join(format!("{}.md", self.arquivo));
-        fs::read_to_string(&caminho).map_err(|erro| format!("{}: {erro}", caminho.display()).into())
+impl Guide {
+    pub fn text(&self) -> TaskResult<String> {
+        let path = root().join(FOLDER).join(format!("{}.md", self.file));
+        fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()).into())
     }
 
-    pub fn resumo(&self) -> Resultado<String> {
-        Ok(primeiro_paragrafo(&self.texto()?).to_owned())
+    pub fn summary(&self) -> TaskResult<String> {
+        Ok(first_paragraph(&self.text()?).to_owned())
     }
 }
 
-const TESTES: Guia = Guia {
-    arquivo: "testes",
-    nome: "Testar a tela",
+const TESTING: Guide = Guide {
+    file: "testes",
+    name: "Testar a tela",
 };
 
-const TERMINAL: Guia = Guia {
-    arquivo: "cli",
-    nome: "Linha de comando",
+const TERMINAL: Guide = Guide {
+    file: "cli",
+    name: "Linha de comando",
 };
 
-const EXEMPLOS: [(&Guia, &str); 6] = [
-    (&PRINCIPAL, "rookery/examples/start.rs"),
-    (&COMPLETO, "rookery/examples/album.rs"),
-    (&TESTES, "rookery/tests/screen.rs"),
-    (&TESTES, "rookery/tests/right_click.rs"),
-    (&TESTES, "rookery/examples/photo.rs"),
+const EXAMPLES: [(&Guide, &str); 6] = [
+    (&MAIN, "rookery/examples/start.rs"),
+    (&COMPLETE, "rookery/examples/album.rs"),
+    (&TESTING, "rookery/tests/screen.rs"),
+    (&TESTING, "rookery/tests/right_click.rs"),
+    (&TESTING, "rookery/examples/photo.rs"),
     (&TERMINAL, "rookery-cli/examples/shelf.rs"),
 ];
 
-pub fn exigir_exemplos() -> Resultado<()> {
-    for (guia, arquivo) in EXEMPLOS {
-        if !guia
-            .texto()?
-            .contains(&fs::read_to_string(raiz().join(arquivo))?)
+pub fn require_examples() -> TaskResult<()> {
+    for (guide, file) in EXAMPLES {
+        if !guide
+            .text()?
+            .contains(&fs::read_to_string(root().join(file))?)
         {
             return Err(format!(
-                "{PASTA}/{}.md: o código do guia não é o de {arquivo}",
-                guia.arquivo
+                "{FOLDER}/{}.md: o código do guia não é o de {file}",
+                guide.file
             )
             .into());
         }
@@ -133,140 +133,140 @@ pub fn exigir_exemplos() -> Resultado<()> {
     Ok(())
 }
 
-pub fn exigir_todos() -> Resultado<()> {
-    let listados: Vec<&str> = GRUPOS
+pub fn require_all() -> TaskResult<()> {
+    let listed: Vec<&str> = GROUPS
         .iter()
-        .flat_map(|grupo| grupo.guias)
-        .chain([&PRINCIPAL, &COMPLETO])
-        .map(|guia| guia.arquivo)
+        .flat_map(|group| group.guides)
+        .chain([&MAIN, &COMPLETE])
+        .map(|guide| guide.file)
         .collect();
-    for entrada in fs::read_dir(raiz().join(PASTA))? {
-        let caminho = entrada?.path();
-        let nome = caminho.file_stem().unwrap_or_default().to_string_lossy();
-        if caminho.extension().is_some_and(|fim| fim == "md") && !listados.contains(&&*nome) {
-            return Err(format!("{PASTA}/{nome}.md: falta na lista de guias do xtask").into());
+    for entry in fs::read_dir(root().join(FOLDER))? {
+        let path = entry?.path();
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        if path.extension().is_some_and(|end| end == "md") && !listed.contains(&&*name) {
+            return Err(format!("{FOLDER}/{name}.md: falta na lista de guias do xtask").into());
         }
     }
     Ok(())
 }
 
-pub fn primeiro_paragrafo(texto: &str) -> &str {
-    texto.split("\n\n").next().unwrap_or_default().trim()
+pub fn first_paragraph(text: &str) -> &str {
+    text.split("\n\n").next().unwrap_or_default().trim()
 }
 
-pub fn fora_do_codigo(texto: &str, mut trocar: impl FnMut(&str) -> String) -> String {
-    let mut dentro_do_codigo = false;
-    let mut saida = String::new();
-    for linha in texto.lines() {
-        let cerca = linha.starts_with(CERCA);
-        if cerca || dentro_do_codigo {
-            saida.push_str(linha);
+pub fn outside_code(text: &str, mut replace: impl FnMut(&str) -> String) -> String {
+    let mut inside_code = false;
+    let mut output = String::new();
+    for line in text.lines() {
+        let fence = line.starts_with(FENCE);
+        if fence || inside_code {
+            output.push_str(line);
         } else {
-            saida.push_str(&trocar(linha));
+            output.push_str(&replace(line));
         }
-        dentro_do_codigo ^= cerca;
-        saida.push('\n');
+        inside_code ^= fence;
+        output.push('\n');
     }
-    saida
+    output
 }
 
-pub fn rebaixar_titulos(texto: &str, degraus: usize) -> String {
-    fora_do_codigo(texto, |linha| {
-        if linha.starts_with('#') {
-            format!("{}{linha}", "#".repeat(degraus))
+pub fn demote_headings(text: &str, levels: usize) -> String {
+    outside_code(text, |line| {
+        if line.starts_with('#') {
+            format!("{}{line}", "#".repeat(levels))
         } else {
-            linha.to_owned()
+            line.to_owned()
         }
     })
 }
 
-pub fn com_a_lingua_dita(texto: &str) -> String {
-    trocar_cercas(texto, |marca| match marca {
+pub fn with_language_named(text: &str) -> String {
+    replace_fences(text, |language| match language {
         "" | "no_run" => "rust".to_owned(),
-        outra => outra.to_owned(),
+        other => other.to_owned(),
     })
 }
 
-fn trocar_cercas(texto: &str, trocar: impl Fn(&str) -> String) -> String {
-    let mut dentro_do_codigo = false;
-    let mut saida = String::new();
-    for linha in texto.lines() {
-        if let Some(marca) = linha.strip_prefix(CERCA) {
-            dentro_do_codigo = !dentro_do_codigo;
-            saida.push_str(CERCA);
-            if dentro_do_codigo {
-                saida.push_str(&trocar(marca));
+fn replace_fences(text: &str, replace: impl Fn(&str) -> String) -> String {
+    let mut inside_code = false;
+    let mut output = String::new();
+    for line in text.lines() {
+        if let Some(language) = line.strip_prefix(FENCE) {
+            inside_code = !inside_code;
+            output.push_str(FENCE);
+            if inside_code {
+                output.push_str(&replace(language));
             }
         } else {
-            saida.push_str(linha);
+            output.push_str(line);
         }
-        saida.push('\n');
+        output.push('\n');
     }
-    saida
+    output
 }
 
-pub fn com_linhas_escondidas_a_mostra(texto: &str) -> String {
-    let mut codigo = Codigo::Fora;
-    let mut saida = String::new();
-    for linha in texto.lines() {
-        if let Some(marca) = linha.strip_prefix(CERCA) {
-            codigo = match (codigo, marca) {
-                (Codigo::Fora, "" | "no_run" | "rust") => Codigo::Rust,
-                (Codigo::Fora, _) => Codigo::Outro,
-                _ => Codigo::Fora,
+pub fn with_hidden_lines_shown(text: &str) -> String {
+    let mut code = CodeBlock::Outside;
+    let mut output = String::new();
+    for line in text.lines() {
+        if let Some(language) = line.strip_prefix(FENCE) {
+            code = match (code, language) {
+                (CodeBlock::Outside, "" | "no_run" | "rust") => CodeBlock::Rust,
+                (CodeBlock::Outside, _) => CodeBlock::Other,
+                _ => CodeBlock::Outside,
             };
         }
-        let mostrada = match codigo {
-            Codigo::Rust => linha.strip_prefix(LINHA_ESCONDIDA).unwrap_or(linha),
-            Codigo::Fora | Codigo::Outro => linha,
+        let shown = match code {
+            CodeBlock::Rust => line.strip_prefix(HIDDEN_LINE).unwrap_or(line),
+            CodeBlock::Outside | CodeBlock::Other => line,
         };
-        saida.push_str(mostrada);
-        saida.push('\n');
+        output.push_str(shown);
+        output.push('\n');
     }
-    saida
+    output
 }
 
 #[derive(Clone, Copy)]
-enum Codigo {
-    Fora,
+enum CodeBlock {
+    Outside,
     Rust,
-    Outro,
+    Other,
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const GUIA: &str =
+    const GUIDE: &str =
         "Guarda.\n\n# Abrir\n\n```no_run\n# use a::B;\nabrir();\n```\n\n```bash\n# cargo\n```\n";
 
     #[test]
-    fn so_o_titulo_desce_e_a_linha_escondida_fica() {
-        let texto = rebaixar_titulos(GUIA, 2);
-        assert!(texto.contains("\n### Abrir\n"));
-        assert!(texto.contains("\n# use a::B;\n"));
+    fn only_the_heading_is_demoted_and_the_hidden_line_stays() {
+        let text = demote_headings(GUIDE, 2);
+        assert!(text.contains("\n### Abrir\n"));
+        assert!(text.contains("\n# use a::B;\n"));
     }
 
     #[test]
-    fn linha_escondida_aparece_sem_a_marca() {
-        assert!(com_linhas_escondidas_a_mostra(GUIA).contains("\nuse a::B;\n"));
+    fn hidden_line_shows_up_without_its_marker() {
+        assert!(with_hidden_lines_shown(GUIDE).contains("\nuse a::B;\n"));
     }
 
     #[test]
-    fn comentario_do_terminal_nao_e_linha_escondida() {
-        assert!(com_linhas_escondidas_a_mostra(GUIA).contains("\n# cargo\n"));
+    fn shell_comment_is_not_a_hidden_line() {
+        assert!(with_hidden_lines_shown(GUIDE).contains("\n# cargo\n"));
     }
 
     #[test]
-    fn codigo_sem_lingua_e_rust() {
-        let texto = com_a_lingua_dita(GUIA);
-        assert!(texto.contains("```rust\n# use"));
-        assert!(texto.contains("```bash\n"));
-        assert_eq!(texto.matches("```\n").count(), 2);
+    fn code_without_a_language_is_rust() {
+        let text = with_language_named(GUIDE);
+        assert!(text.contains("```rust\n# use"));
+        assert!(text.contains("```bash\n"));
+        assert_eq!(text.matches("```\n").count(), 2);
     }
 
     #[test]
-    fn resumo_e_o_primeiro_paragrafo() {
-        assert_eq!(primeiro_paragrafo(GUIA), "Guarda.");
+    fn summary_is_the_first_paragraph() {
+        assert_eq!(first_paragraph(GUIDE), "Guarda.");
     }
 }

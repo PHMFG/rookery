@@ -1,101 +1,103 @@
-use rookery_cli::{Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
+use rookery_cli::{Code, CommandOption, Failure, Invocation, Reply, Subcommand, pluralize};
 use rookery_store::{CheckDepth, CheckReport, DatabaseBackup, Problem, Reader, check, format_day};
 use serde_json::{Value, json};
 
-use crate::problems::{agrupar, em_json, escrever, um_a_um};
+use crate::problems::{each_to_json, format_groups, group, to_json};
 
-pub(crate) const CHECK: Comando = Comando {
-    nome: "check",
-    resumo: "Diz se está tudo bem com a biblioteca. Não muda nada e funciona com os apps abertos",
-    argumentos: &[],
-    opcoes: &[Opcao {
-        nome: "quick",
-        valor: None,
-        resumo: "Confere só o tamanho dos arquivos, sem ler o conteúdo",
+pub(crate) const CHECK: Subcommand = Subcommand {
+    name: "check",
+    summary: "Diz se está tudo bem com a biblioteca. Não muda nada e funciona com os apps abertos",
+    arguments: &[],
+    options: &[CommandOption {
+        name: "quick",
+        value: None,
+        summary: "Confere só o tamanho dos arquivos, sem ler o conteúdo",
     }],
-    exemplos: &["rookery check", "rookery check --quick --json"],
-    fazer: conferir,
+    examples: &["rookery check", "rookery check --quick --json"],
+    run: run_check,
 };
 
-const COMO_TROCAR: &str = "\nPara trocar a atual por ela: rookery restore <cópia>. \
+const HOW_TO_SWITCH: &str = "\nPara trocar a atual por ela: rookery restore <cópia>. \
                            O banco atual é guardado antes.";
 
-fn conferir(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let rigor = if pedido.tem("quick") {
+fn run_check(invocation: &Invocation) -> Result<Reply, Failure> {
+    let depth = if invocation.has("quick") {
         CheckDepth::Quick
     } else {
         CheckDepth::Full
     };
-    let pasta = pedido.biblioteca()?;
-    let exame = check(&pasta, rigor, &pedido.progresso("Conferindo"))?;
-    let copia = Reader::open(&pasta)
-        .and_then(|leitor| leitor.backup_from_another_library())
+    let folder = invocation.library()?;
+    let report = check(&folder, depth, &invocation.progress("Conferindo"))?;
+    let backup = Reader::open(&folder)
+        .and_then(|reader| reader.backup_from_another_library())
         .unwrap_or_default();
-    let grupos = agrupar(&exame.problems);
-    let dados = json!({
-        "healthy": exame.is_ok(),
-        "items": exame.items,
-        "files": exame.originals,
-        "bytes": exame.bytes,
-        "summary": em_json(&grupos),
-        "problems": um_a_um(&exame.problems),
-        "other_library_copy": copia.as_ref().map_or(Ok(Value::Null), copia_em_json)?,
+    let groups = group(&report.problems);
+    let data = json!({
+        "healthy": report.is_ok(),
+        "items": report.items,
+        "files": report.originals,
+        "bytes": report.bytes,
+        "summary": to_json(&groups),
+        "problems": each_to_json(&report.problems),
+        "other_library_copy": backup.as_ref().map_or(Ok(Value::Null), backup_to_json)?,
     });
-    let mut aviso = copia.as_ref().map_or(Ok(String::new()), avisar)?;
-    let recomecou = |problema| matches!(problema, &Problem::RestartedEmpty { .. });
-    if copia.is_some() && !exame.problems.iter().any(recomecou) {
-        aviso.push_str(COMO_TROCAR);
+    let mut warning = backup
+        .as_ref()
+        .map_or(Ok(String::new()), warn_about_backup)?;
+    let restarted = |problem| matches!(problem, &Problem::RestartedEmpty { .. });
+    if backup.is_some() && !report.problems.iter().any(restarted) {
+        warning.push_str(HOW_TO_SWITCH);
     }
-    if exame.is_ok() {
-        return Ok(Resposta::certa(
-            dados,
-            format!("Tudo bem. {} conferidos.{aviso}", tamanho(&exame)),
+    if report.is_ok() {
+        return Ok(Reply::ok(
+            data,
+            format!("Tudo bem. {} conferidos.{warning}", format_totals(&report)),
         ));
     }
-    let proximo = if exame.problems.iter().any(Problem::is_repairable) {
+    let next_step = if report.problems.iter().any(Problem::is_repairable) {
         "Para ver o que o conserto faria: rookery repair --dry-run"
     } else {
         "O que falta só volta de uma cópia: rookery restore <cópia>"
     };
-    let espere = if exame.problems.contains(&Problem::DamagedDatabase) {
+    let wait_hint = if report.problems.contains(&Problem::DamagedDatabase) {
         "Se a pasta ainda está sendo copiada ou sincronizada, espere terminar e confira de novo.\n"
     } else {
         ""
     };
-    let texto = format!(
-        "{} em {}.\n\n{}\n\n{espere}{proximo}{aviso}",
-        contar(
-            exame.problems.len(),
+    let text = format!(
+        "{} em {}.\n\n{}\n\n{wait_hint}{next_step}{warning}",
+        pluralize(
+            report.problems.len(),
             "problema encontrado",
             "problemas encontrados"
         ),
-        tamanho(&exame),
-        escrever(&grupos),
+        format_totals(&report),
+        format_groups(&groups),
     );
-    Ok(Resposta::certa(dados, texto).com_codigo(Codigo::ProblemasEncontrados))
+    Ok(Reply::ok(data, text).with_code(Code::ProblemsFound))
 }
 
-fn copia_em_json(copia: &DatabaseBackup) -> Result<Value, Falha> {
+fn backup_to_json(backup: &DatabaseBackup) -> Result<Value, Failure> {
     Ok(json!({
-        "path": copia.path,
-        "date": format_day(copia.created_at)?,
-        "items": copia.items,
+        "path": backup.path,
+        "date": format_day(backup.created_at)?,
+        "items": backup.items,
     }))
 }
 
-fn avisar(copia: &DatabaseBackup) -> Result<String, Falha> {
+fn warn_about_backup(backup: &DatabaseBackup) -> Result<String, Failure> {
     Ok(format!(
         "\n\nAviso: aqui há uma cópia de outra biblioteca, de {}, com {}:\n  {}",
-        format_day(copia.created_at)?,
-        contar(copia.items, "item", "itens"),
-        copia.path.display(),
+        format_day(backup.created_at)?,
+        pluralize(backup.items, "item", "itens"),
+        backup.path.display(),
     ))
 }
 
-fn tamanho(exame: &CheckReport) -> String {
+fn format_totals(report: &CheckReport) -> String {
     format!(
         "{} e {}",
-        contar(exame.items, "item", "itens"),
-        contar(exame.originals, "arquivo", "arquivos")
+        pluralize(report.items, "item", "itens"),
+        pluralize(report.originals, "arquivo", "arquivos")
     )
 }

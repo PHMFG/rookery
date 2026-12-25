@@ -8,7 +8,7 @@ use image::{Frame, ImageFormat, RgbaImage};
 use rookery_tokens::{Color, radius};
 use rookery_ui::{Tile, TileSource, to_hsla};
 
-pub(super) const CORES: [Color; 6] = [
+pub(super) const COLORS: [Color; 6] = [
     Color::hex(0x3A5F8A),
     Color::hex(0x8A5A3A),
     Color::hex(0x4F7A4A),
@@ -17,169 +17,169 @@ pub(super) const CORES: [Color; 6] = [
     Color::hex(0x2F6F73),
 ];
 
-const ALTO: f32 = 0.0;
-const MEIO: f32 = 0.5;
+const TOP: f32 = 0.0;
+const MIDDLE: f32 = 0.5;
 
-struct Ave {
-    nome: &'static str,
-    cor: Color,
-    foco: f32,
+struct Bird {
+    name: &'static str,
+    color: Color,
+    focus: f32,
     jpeg: &'static [u8],
 }
 
-macro_rules! ave {
-    ($nome:literal, $cor:literal, $foco:expr) => {
-        Ave {
-            nome: concat!($nome, ".jpg"),
-            cor: Color::hex($cor),
-            foco: $foco,
-            jpeg: include_bytes!(concat!("../../fotos/", $nome, ".jpg")),
+macro_rules! bird {
+    ($name:literal, $color:literal, $focus:expr) => {
+        Bird {
+            name: concat!($name, ".jpg"),
+            color: Color::hex($color),
+            focus: $focus,
+            jpeg: include_bytes!(concat!("../../fotos/", $name, ".jpg")),
         }
     };
 }
 
-const AVES: [Ave; 18] = [
-    ave!("gralha-azul", 0x5C6751, MEIO),
-    ave!("tuiuiu", 0x7E6E50, ALTO),
-    ave!("araucaria", 0x9C9B9A, MEIO),
-    ave!("bem-te-vi", 0x918B85, MEIO),
-    ave!("beija-flor", 0x385124, MEIO),
-    ave!("martim-pescador", 0x828C45, MEIO),
-    ave!("tucano-toco", 0x393726, MEIO),
-    ave!("arara-caninde", 0x7A8C8E, MEIO),
-    ave!("joao-de-barro", 0x5B6D8D, MEIO),
-    ave!("guara", 0xC2ADAA, MEIO),
-    ave!("colhereiro", 0x7292C6, MEIO),
-    ave!("canario", 0x5C7EA8, MEIO),
-    ave!("coruja", 0x78716E, MEIO),
-    ave!("garca", 0x636158, MEIO),
-    ave!("quero-quero", 0x6B6C58, MEIO),
-    ave!("sabia", 0x5679B8, MEIO),
-    ave!("cardeal", 0xA5C6DD, MEIO),
-    ave!("saira", 0x807E65, MEIO),
+const BIRDS: [Bird; 18] = [
+    bird!("gralha-azul", 0x5C6751, MIDDLE),
+    bird!("tuiuiu", 0x7E6E50, TOP),
+    bird!("araucaria", 0x9C9B9A, MIDDLE),
+    bird!("bem-te-vi", 0x918B85, MIDDLE),
+    bird!("beija-flor", 0x385124, MIDDLE),
+    bird!("martim-pescador", 0x828C45, MIDDLE),
+    bird!("tucano-toco", 0x393726, MIDDLE),
+    bird!("arara-caninde", 0x7A8C8E, MIDDLE),
+    bird!("joao-de-barro", 0x5B6D8D, MIDDLE),
+    bird!("guara", 0xC2ADAA, MIDDLE),
+    bird!("colhereiro", 0x7292C6, MIDDLE),
+    bird!("canario", 0x5C7EA8, MIDDLE),
+    bird!("coruja", 0x78716E, MIDDLE),
+    bird!("garca", 0x636158, MIDDLE),
+    bird!("quero-quero", 0x6B6C58, MIDDLE),
+    bird!("sabia", 0x5679B8, MIDDLE),
+    bird!("cardeal", 0xA5C6DD, MIDDLE),
+    bird!("saira", 0x807E65, MIDDLE),
 ];
 
-struct Revelada {
-    proporcao: f32,
-    imagem: Arc<RenderImage>,
+struct Revealed {
+    ratio: f32,
+    image: Arc<RenderImage>,
 }
 
-static REVELADAS: LazyLock<Vec<Revelada>> = LazyLock::new(|| AVES.iter().map(revelar).collect());
+static REVEALED: LazyLock<Vec<Revealed>> = LazyLock::new(|| BIRDS.iter().map(reveal).collect());
 
-fn revelar(ave: &Ave) -> Revelada {
-    let mut pontos = image::load_from_memory_with_format(ave.jpeg, ImageFormat::Jpeg)
-        .map_or_else(|_| RgbaImage::new(1, 1), |foto| foto.into_rgba8());
-    for ponto in pontos.pixels_mut() {
-        ponto.0.swap(0, 2);
+fn reveal(bird: &Bird) -> Revealed {
+    let mut pixels = image::load_from_memory_with_format(bird.jpeg, ImageFormat::Jpeg)
+        .map_or_else(|_| RgbaImage::new(1, 1), |photo| photo.into_rgba8());
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
     }
-    Revelada {
-        proporcao: pontos.height() as f32 / pontos.width() as f32,
-        imagem: Arc::new(RenderImage::new(vec![Frame::new(pontos)])),
+    Revealed {
+        ratio: pixels.height() as f32 / pixels.width() as f32,
+        image: Arc::new(RenderImage::new(vec![Frame::new(pixels)])),
     }
 }
 
-fn ave(numero: usize) -> &'static Ave {
-    &AVES[numero % AVES.len()]
+fn bird(number: usize) -> &'static Bird {
+    &BIRDS[number % BIRDS.len()]
 }
 
-fn revelada(numero: usize) -> &'static Revelada {
-    &REVELADAS[numero % AVES.len()]
+fn revealed(number: usize) -> &'static Revealed {
+    &REVEALED[number % BIRDS.len()]
 }
 
-pub(crate) struct Aves {
-    numeros: Vec<usize>,
+pub(crate) struct Birds {
+    numbers: Vec<usize>,
 }
 
-impl Aves {
-    pub fn novas(numeros: impl IntoIterator<Item = usize>) -> Arc<Self> {
+impl Birds {
+    pub fn new(numbers: impl IntoIterator<Item = usize>) -> Arc<Self> {
         Arc::new(Self {
-            numeros: numeros.into_iter().collect(),
+            numbers: numbers.into_iter().collect(),
         })
     }
 }
 
-impl TileSource for Aves {
+impl TileSource for Birds {
     fn total(&self) -> usize {
-        self.numeros.len()
+        self.numbers.len()
     }
 
-    fn tile(&self, indice: usize) -> Tile {
-        let numero = self.numeros[indice];
+    fn tile(&self, index: usize) -> Tile {
+        let number = self.numbers[index];
         Tile {
             width: 1.0,
-            height: revelada(numero).proporcao,
-            color: ave(numero).cor,
+            height: revealed(number).ratio,
+            color: bird(number).color,
         }
     }
 
-    fn thumbnail(&self, indice: usize) -> Option<Vec<u8>> {
-        Some(ave(self.numeros[indice]).jpeg.to_vec())
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        Some(bird(self.numbers[index]).jpeg.to_vec())
     }
 
-    fn name(&self, indice: usize) -> String {
-        ave(self.numeros[indice]).nome.to_owned()
+    fn name(&self, index: usize) -> String {
+        bird(self.numbers[index]).name.to_owned()
     }
 
-    fn format(&self, _indice: usize) -> String {
+    fn format(&self, _index: usize) -> String {
         "JPG".to_owned()
     }
 }
 
 #[derive(IntoElement)]
-pub(crate) struct Foto {
-    numero: usize,
-    altura: f32,
-    raio: f32,
+pub(crate) struct Photo {
+    number: usize,
+    height: f32,
+    radius: f32,
 }
 
-impl Foto {
-    pub fn nova(numero: usize, altura: f32) -> Self {
+impl Photo {
+    pub fn new(number: usize, height: f32) -> Self {
         Self {
-            numero,
-            altura,
-            raio: radius::CONTROL,
+            number,
+            height,
+            radius: radius::CONTROL,
         }
     }
 
-    pub fn sem_canto(mut self) -> Self {
-        self.raio = 0.0;
+    pub fn without_corners(mut self) -> Self {
+        self.radius = 0.0;
         self
     }
 
-    pub fn cor(numero: usize) -> Color {
-        ave(numero).cor
+    pub fn color(number: usize) -> Color {
+        bird(number).color
     }
 }
 
-impl RenderOnce for Foto {
-    fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let foco = ave(self.numero).foco;
-        let Revelada { proporcao, imagem } = revelada(self.numero);
+impl RenderOnce for Photo {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let focus = bird(self.number).focus;
+        let Revealed { ratio, image } = revealed(self.number);
         canvas(
             |_, _, _| (),
-            move |area, (), janela, _| {
-                let inteira = cobrindo(area, *proporcao, foco);
-                let cantos = Corners::all(px(self.raio));
-                let _sem_espaco_na_gpu =
-                    janela.paint_image(area, inteira, cantos, imagem.clone(), 0, false);
+            move |area, (), window, _| {
+                let whole = covering(area, *ratio, focus);
+                let corners = Corners::all(px(self.radius));
+                let _no_gpu_space =
+                    window.paint_image(area, whole, corners, image.clone(), 0, false);
             },
         )
         .w_full()
-        .h(px(self.altura))
+        .h(px(self.height))
     }
 }
 
-fn cobrindo(area: Bounds<Pixels>, proporcao: f32, foco: f32) -> Bounds<Pixels> {
-    let largura = area.size.width.max(area.size.height / proporcao);
-    let inteira = size(largura, largura * proporcao);
-    let sobra = point(
-        (inteira.width - area.size.width) / 2.0,
-        (inteira.height - area.size.height) * foco,
+fn covering(area: Bounds<Pixels>, ratio: f32, focus: f32) -> Bounds<Pixels> {
+    let width = area.size.width.max(area.size.height / ratio);
+    let whole = size(width, width * ratio);
+    let overflow = point(
+        (whole.width - area.size.width) / 2.0,
+        (whole.height - area.size.height) * focus,
     );
-    Bounds::new(area.origin - sobra, inteira)
+    Bounds::new(area.origin - overflow, whole)
 }
 
-const PASSARO: [&str; 16] = [
+const FLYING_BIRD: [&str; 16] = [
     "......####......",
     ".....######.....",
     "....##o####.....",
@@ -199,32 +199,32 @@ const PASSARO: [&str; 16] = [
 ];
 
 #[derive(IntoElement)]
-pub(super) struct Passaro {
-    pub cor: Color,
-    pub olho: Color,
+pub(super) struct FlyingBird {
+    pub color: Color,
+    pub eye: Color,
 }
 
-impl RenderOnce for Passaro {
-    fn render(self, _janela: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let lado = 8.0;
+impl RenderOnce for FlyingBird {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let side = 8.0;
         canvas(
             |_, _, _| (),
-            move |area, (), janela, _| {
-                for (linha, desenho) in PASSARO.iter().enumerate() {
-                    for (coluna, marca) in desenho.chars().enumerate() {
-                        let cor = match marca {
-                            '#' => self.cor,
-                            'o' => self.olho,
+            move |area, (), window, _| {
+                for (row, drawing) in FLYING_BIRD.iter().enumerate() {
+                    for (column, mark) in drawing.chars().enumerate() {
+                        let color = match mark {
+                            '#' => self.color,
+                            'o' => self.eye,
                             _ => continue,
                         };
-                        let canto = point(px(coluna as f32 * lado), px(linha as f32 * lado));
-                        let bloco =
-                            gpui::Bounds::new(area.origin + canto, size(px(lado), px(lado)));
-                        janela.paint_quad(fill(bloco, to_hsla(cor)));
+                        let corner = point(px(column as f32 * side), px(row as f32 * side));
+                        let block =
+                            gpui::Bounds::new(area.origin + corner, size(px(side), px(side)));
+                        window.paint_quad(fill(block, to_hsla(color)));
                     }
                 }
             },
         )
-        .size(px(lado * PASSARO.len() as f32))
+        .size(px(side * FLYING_BIRD.len() as f32))
     }
 }

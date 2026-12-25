@@ -7,296 +7,286 @@ use rusqlite::Connection;
 use serde_json::Value;
 use tempfile::TempDir;
 
-struct Casa {
-    raiz: TempDir,
+struct Home {
+    root: TempDir,
 }
 
-impl Casa {
-    fn nova() -> Self {
-        let raiz = tempfile::tempdir().expect("a pasta de teste é criada");
-        let casa = Self { raiz };
-        let origem = casa.raiz.path().join("carta secreta.txt");
-        fs::write(&origem, "querido diário").expect("o arquivo de teste é escrito");
-        let mut biblioteca = Library::open_or_create(casa.biblioteca(), Author::screen("galeria"))
+impl Home {
+    fn fresh() -> Self {
+        let root = tempfile::tempdir().expect("a pasta de teste é criada");
+        let home = Self { root };
+        let source = home.root.path().join("carta secreta.txt");
+        fs::write(&source, "querido diário").expect("o arquivo de teste é escrito");
+        let mut library = Library::open_or_create(home.library(), Author::screen("galeria"))
             .expect("a biblioteca é criada");
-        let item = biblioteca
-            .add(&origem)
-            .expect("o arquivo é guardado")
-            .item();
-        biblioteca
+        let item = library.add(&source).expect("o arquivo é guardado").item();
+        library
             .add_tags(&[item], &["amor proibido"])
             .expect("a etiqueta entra");
-        casa
+        home
     }
 
-    fn biblioteca(&self) -> std::path::PathBuf {
-        self.raiz.path().join("biblioteca")
+    fn library(&self) -> std::path::PathBuf {
+        self.root.path().join("biblioteca")
     }
 
-    fn rodar(&self, argumentos: &[&str]) -> Output {
-        rookery(self.raiz.path(), argumentos)
-            .env("ROOKERY_LIBRARY", self.biblioteca())
+    fn run(&self, arguments: &[&str]) -> Output {
+        rookery(self.root.path(), arguments)
+            .env("ROOKERY_LIBRARY", self.library())
             .output()
             .expect("o programa roda")
     }
 
-    fn json(&self, argumentos: &[&str]) -> (i32, Value) {
-        let saida = self.rodar(&[argumentos, &["--json"]].concat());
-        ler_json(&saida)
+    fn json(&self, arguments: &[&str]) -> (i32, Value) {
+        let output = self.run(&[arguments, &["--json"]].concat());
+        read_json(&output)
     }
 }
 
-fn rookery(casa: &Path, argumentos: &[&str]) -> Command {
-    let mut comando = Command::new(env!("CARGO_BIN_EXE_rookery"));
-    comando
-        .args(argumentos)
-        .env("HOME", casa)
+fn rookery(home: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rookery"));
+    command
+        .args(arguments)
+        .env("HOME", home)
         .env_remove("ROOKERY_LIBRARY");
-    comando
+    command
 }
 
-fn ler_json(saida: &Output) -> (i32, Value) {
-    assert!(saida.stderr.is_empty(), "{}", texto(&saida.stderr));
-    let codigo = saida.status.code().expect("o programa termina sozinho");
-    let lido = serde_json::from_slice(&saida.stdout).expect("a resposta é JSON");
-    (codigo, lido)
+fn read_json(output: &Output) -> (i32, Value) {
+    assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
+    let code = output.status.code().expect("o programa termina sozinho");
+    let parsed = serde_json::from_slice(&output.stdout).expect("a resposta é JSON");
+    (code, parsed)
 }
 
-fn texto(bytes: &[u8]) -> String {
+fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[test]
-fn check_avisa_que_ha_copia_de_outra_biblioteca_sem_dizer_que_e_problema() {
-    let casa = Casa::nova();
-    let abrir = |pasta: &Path| Library::open_or_create(pasta, Author::screen("galeria")).unwrap();
-    let copia = abrir(&casa.biblioteca()).back_up_today().unwrap().unwrap();
-    let (_, antes) = casa.json(&["check"]);
-    assert_eq!(antes["data"]["other_library_copy"], Value::Null);
+fn check_warns_of_a_backup_from_another_library_without_calling_it_a_problem() {
+    let home = Home::fresh();
+    let open = |folder: &Path| Library::open_or_create(folder, Author::screen("galeria")).unwrap();
+    let backup = open(&home.library()).back_up_today().unwrap().unwrap();
+    let (_, before) = home.json(&["check"]);
+    assert_eq!(before["data"]["other_library_copy"], Value::Null);
 
-    let nova = Casa::nova();
-    drop(abrir(&nova.biblioteca()));
+    let fresh = Home::fresh();
+    drop(open(&fresh.library()));
     fs::copy(
-        nova.biblioteca().join("rookery.db"),
-        casa.biblioteca().join("rookery.db"),
+        fresh.library().join("rookery.db"),
+        home.library().join("rookery.db"),
     )
     .unwrap();
-    let (codigo, relato) = casa.json(&["check"]);
-    assert_eq!(
-        (codigo, &relato["data"]["healthy"]),
-        (0, &Value::Bool(true))
-    );
-    let aviso = &relato["data"]["other_library_copy"];
-    assert_eq!(aviso["path"], copia.to_str().unwrap());
-    assert_eq!(aviso["items"], 1);
-    let dia = aviso["date"].as_str().unwrap();
-    assert!(copia.ends_with(format!("dia-{dia}.db")), "{dia}");
+    let (code, report) = home.json(&["check"]);
+    assert_eq!((code, &report["data"]["healthy"]), (0, &Value::Bool(true)));
+    let warning = &report["data"]["other_library_copy"];
+    assert_eq!(warning["path"], backup.to_str().unwrap());
+    assert_eq!(warning["items"], 1);
+    let day = warning["date"].as_str().unwrap();
+    assert!(backup.ends_with(format!("dia-{day}.db")), "{day}");
 
-    let escrito = texto(&casa.rodar(&["check"]).stdout);
-    for trecho in ["Tudo bem", dia, "1 item", "rookery restore"] {
-        assert!(escrito.contains(trecho), "falta {trecho}: {escrito}");
+    let output = text(&home.run(&["check"]).stdout);
+    for snippet in ["Tudo bem", day, "1 item", "rookery restore"] {
+        assert!(output.contains(snippet), "falta {snippet}: {output}");
     }
 
-    let vazia = casa.raiz.path().join("vazia");
-    drop(abrir(&vazia));
-    fs::copy(
-        vazia.join("rookery.db"),
-        casa.biblioteca().join("rookery.db"),
-    )
-    .unwrap();
-    let escrito = texto(&casa.rodar(&["check"]).stdout);
-    assert!(escrito.contains("rookery repair"), "{escrito}");
-    assert!(!escrito.contains("rookery restore"), "{escrito}");
+    let empty = home.root.path().join("vazia");
+    drop(open(&empty));
+    fs::copy(empty.join("rookery.db"), home.library().join("rookery.db")).unwrap();
+    let output = text(&home.run(&["check"]).stdout);
+    assert!(output.contains("rookery repair"), "{output}");
+    assert!(!output.contains("rookery restore"), "{output}");
 }
 
 #[test]
-fn check_diz_que_esta_tudo_bem_e_acha_o_que_sumiu() {
-    let casa = Casa::nova();
-    let (codigo, tudo_bem) = casa.json(&["check"]);
-    assert_eq!((codigo, &tudo_bem["ok"]), (0, &Value::Bool(true)));
-    assert_eq!(tudo_bem["format"], 1);
-    assert_eq!(tudo_bem["data"]["items"], 1);
-    fs::remove_dir_all(casa.biblioteca().join("originais")).unwrap();
-    let (codigo, faltando) = casa.json(&["check", "--quick"]);
-    assert_eq!((codigo, &faltando["code"]), (1, &"problems_found".into()));
-    assert_eq!(faltando["data"]["problems"][0]["code"], "file_missing");
-    let legivel = casa.rodar(&["check"]);
-    assert!(texto(&legivel.stdout).contains("1 arquivo sumiu"));
+fn check_says_all_is_well_and_finds_what_went_missing() {
+    let home = Home::fresh();
+    let (code, healthy) = home.json(&["check"]);
+    assert_eq!((code, &healthy["ok"]), (0, &Value::Bool(true)));
+    assert_eq!(healthy["format"], 1);
+    assert_eq!(healthy["data"]["items"], 1);
+    fs::remove_dir_all(home.library().join("originais")).unwrap();
+    let (code, missing) = home.json(&["check", "--quick"]);
+    assert_eq!((code, &missing["code"]), (1, &"problems_found".into()));
+    assert_eq!(missing["data"]["problems"][0]["code"], "file_missing");
+    let readable = home.run(&["check"]);
+    assert!(text(&readable.stdout).contains("1 arquivo sumiu"));
 }
 
 #[test]
-fn repair_simula_conserta_e_guarda_uma_copia() {
-    let casa = Casa::nova();
-    let banco = Connection::open(casa.biblioteca().join("rookery.db")).unwrap();
-    banco
+fn repair_does_a_dry_run_fixes_and_keeps_a_backup() {
+    let home = Home::fresh();
+    let database = Connection::open(home.library().join("rookery.db")).unwrap();
+    database
         .execute("INSERT INTO busca (busca) VALUES ('delete-all')", [])
         .unwrap();
-    drop(banco);
-    let (codigo, plano) = casa.json(&["repair", "--dry-run"]);
-    assert_eq!(codigo, 0);
-    assert_eq!(plano["data"]["applied"], false);
-    assert_eq!(plano["data"]["changes"][0]["code"], "index_outdated");
-    assert_eq!(casa.json(&["check"]).0, 1);
-    let (codigo, feito) = casa.json(&["repair"]);
-    assert_eq!((codigo, &feito["data"]["applied"]), (0, &Value::Bool(true)));
-    let copia = feito["data"]["backup"].as_str().unwrap();
-    assert!(Path::new(copia).is_file());
-    assert_eq!(casa.json(&["check"]).0, 0);
+    drop(database);
+    let (code, plan) = home.json(&["repair", "--dry-run"]);
+    assert_eq!(code, 0);
+    assert_eq!(plan["data"]["applied"], false);
+    assert_eq!(plan["data"]["changes"][0]["code"], "index_outdated");
+    assert_eq!(home.json(&["check"]).0, 1);
+    let (code, done) = home.json(&["repair"]);
+    assert_eq!((code, &done["data"]["applied"]), (0, &Value::Bool(true)));
+    let backup = done["data"]["backup"].as_str().unwrap();
+    assert!(Path::new(backup).is_file());
+    assert_eq!(home.json(&["check"]).0, 0);
 }
 
 #[test]
-fn repair_diz_que_copia_voltou_e_quando_nada_volta() {
-    let casa = Casa::nova();
-    let banco = casa.biblioteca().join("rookery.db");
-    let copia = Library::open(casa.biblioteca(), Author::screen("galeria"))
-        .and_then(|biblioteca| biblioteca.back_up_today())
+fn repair_says_which_backup_was_restored_and_when_nothing_comes_back() {
+    let home = Home::fresh();
+    let database = home.library().join("rookery.db");
+    let backup = Library::open(home.library(), Author::screen("galeria"))
+        .and_then(|library| library.back_up_today())
         .unwrap()
         .unwrap();
-    fs::remove_file(&banco).unwrap();
-    let escrito = |argumentos: &[&str]| texto(&casa.rodar(argumentos).stdout);
-    assert!(escrito(&["check"]).contains("espere terminar"));
-    assert!(escrito(&["repair", "--dry-run"]).contains("O banco voltaria à cópia de 20"));
-    let feito = escrito(&["repair"]);
-    let dia = copia.file_stem().unwrap().to_str().unwrap();
-    let dia = dia.trim_start_matches("dia-");
-    let frase = format!("O banco voltou à cópia de {dia}, com 1 item:");
-    assert!(feito.contains(&frase), "{feito}");
-    assert_eq!(casa.json(&["repair"]).1["data"]["restored"], Value::Null);
+    fs::remove_file(&database).unwrap();
+    let output = |arguments: &[&str]| text(&home.run(arguments).stdout);
+    assert!(output(&["check"]).contains("espere terminar"));
+    assert!(output(&["repair", "--dry-run"]).contains("O banco voltaria à cópia de 20"));
+    let done = output(&["repair"]);
+    let day = backup.file_stem().unwrap().to_str().unwrap();
+    let day = day.trim_start_matches("dia-");
+    let phrase = format!("O banco voltou à cópia de {day}, com 1 item:");
+    assert!(done.contains(&phrase), "{done}");
+    assert_eq!(home.json(&["repair"]).1["data"]["restored"], Value::Null);
 
-    fs::remove_file(&banco).unwrap();
-    fs::write(casa.biblioteca().join("miniaturas.db"), [9; 20_000]).unwrap();
-    let (_, relato) = casa.json(&["repair"]);
-    let miniaturas = relato["data"]["thumbnails_backup"].as_str().unwrap();
-    assert_eq!(fs::read(miniaturas).unwrap(), [9; 20_000]);
+    fs::remove_file(&database).unwrap();
+    fs::write(home.library().join("miniaturas.db"), [9; 20_000]).unwrap();
+    let (_, report) = home.json(&["repair"]);
+    let thumbnails = report["data"]["thumbnails_backup"].as_str().unwrap();
+    assert_eq!(fs::read(thumbnails).unwrap(), [9; 20_000]);
 
-    Connection::open(casa.biblioteca().join("miniaturas.db"))
-        .and_then(|conexao| {
-            let sem_dono = "INSERT INTO miniatura VALUES (zeroblob(32), x'FFD8FF')";
-            conexao.execute(sem_dono, [])
+    Connection::open(home.library().join("miniaturas.db"))
+        .and_then(|connection| {
+            let insert_orphan = "INSERT INTO miniatura VALUES (zeroblob(32), x'FFD8FF')";
+            connection.execute(insert_orphan, [])
         })
         .unwrap();
-    let feito = escrito(&["repair"]);
-    let frase = "1 miniatura sem original ficou guardada";
-    assert!(feito.contains(frase), "{feito}");
+    let done = output(&["repair"]);
+    let phrase = "1 miniatura sem original ficou guardada";
+    assert!(done.contains(phrase), "{done}");
 
-    fs::remove_file(&banco).unwrap();
-    let (_, relato) = casa.json(&["repair", "--dry-run"]);
-    let volta = &relato["data"]["restored"];
+    fs::remove_file(&database).unwrap();
+    let (_, report) = home.json(&["repair", "--dry-run"]);
+    let recovery = &report["data"]["restored"];
     assert_eq!(
-        (&volta["from"], &volta["items"]),
+        (&recovery["from"], &recovery["items"]),
         (&"copy".into(), &1.into())
     );
-    fs::remove_dir_all(casa.biblioteca().join("copias")).unwrap();
-    let feito = escrito(&["repair"]);
-    assert!(feito.contains("Não há cópia que dê para abrir"), "{feito}");
+    fs::remove_dir_all(home.library().join("copias")).unwrap();
+    let done = output(&["repair"]);
+    assert!(done.contains("Não há cópia que dê para abrir"), "{done}");
 }
 
 #[test]
-fn repair_recusa_a_biblioteca_aberta_e_check_nao() {
-    let casa = Casa::nova();
-    let _aberta = Library::open(casa.biblioteca(), Author::screen("galeria")).unwrap();
-    assert_eq!(casa.json(&["check"]).0, 0);
-    assert_eq!(casa.json(&["status"]).1["data"]["in_use"], true);
-    let (codigo, recusa) = casa.json(&["repair"]);
-    assert_eq!((codigo, &recusa["code"]), (4, &"library_in_use".into()));
-    assert!(!recusa["error"]["next"].as_str().unwrap().is_empty());
+fn repair_refuses_an_open_library_and_check_does_not() {
+    let home = Home::fresh();
+    let _open = Library::open(home.library(), Author::screen("galeria")).unwrap();
+    assert_eq!(home.json(&["check"]).0, 0);
+    assert_eq!(home.json(&["status"]).1["data"]["in_use"], true);
+    let (code, refusal) = home.json(&["repair"]);
+    assert_eq!((code, &refusal["code"]), (4, &"library_in_use".into()));
+    assert!(!refusal["error"]["next"].as_str().unwrap().is_empty());
 }
 
 #[test]
-fn backup_e_restore_trazem_o_arquivo_perdido_de_volta() {
-    let casa = Casa::nova();
-    let copia = casa.raiz.path().join("copia");
-    let destino = copia.to_str().unwrap();
-    let (_, plano) = casa.json(&["backup", destino, "--dry-run"]);
-    assert_eq!(plano["data"]["files"], 1);
-    assert!(!copia.exists());
-    assert_eq!(casa.json(&["backup", destino]).0, 0);
-    let (codigo, ocupada) = casa.json(&["backup", destino]);
-    assert_eq!((codigo, &ocupada["code"]), (10, &"conflict".into()));
-    fs::remove_dir_all(casa.biblioteca().join("originais")).unwrap();
-    let (_, plano) = casa.json(&["restore", destino, "--dry-run"]);
-    assert_eq!(plano["data"]["files"], 1);
-    assert_eq!(casa.json(&["check"]).0, 1);
-    assert_eq!(casa.json(&["restore", destino]).0, 0);
-    assert_eq!(casa.json(&["check"]).0, 0);
+fn backup_and_restore_bring_the_lost_file_back() {
+    let home = Home::fresh();
+    let backup = home.root.path().join("copia");
+    let destination = backup.to_str().unwrap();
+    let (_, plan) = home.json(&["backup", destination, "--dry-run"]);
+    assert_eq!(plan["data"]["files"], 1);
+    assert!(!backup.exists());
+    assert_eq!(home.json(&["backup", destination]).0, 0);
+    let (code, occupied) = home.json(&["backup", destination]);
+    assert_eq!((code, &occupied["code"]), (10, &"conflict".into()));
+    fs::remove_dir_all(home.library().join("originais")).unwrap();
+    let (_, plan) = home.json(&["restore", destination, "--dry-run"]);
+    assert_eq!(plan["data"]["files"], 1);
+    assert_eq!(home.json(&["check"]).0, 1);
+    assert_eq!(home.json(&["restore", destination]).0, 0);
+    assert_eq!(home.json(&["check"]).0, 0);
 }
 
 #[test]
-fn rebuild_refaz_uma_parte_ou_tudo() {
-    let casa = Casa::nova();
-    let (_, tudo) = casa.json(&["rebuild"]);
-    assert_eq!(tudo["data"]["indexed_items"], 1);
-    assert_eq!(tudo["data"]["thumbnails"], 0);
-    let (_, indice) = casa.json(&["rebuild", "index"]);
-    assert_eq!(indice["data"]["thumbnails"], Value::Null);
-    assert_eq!(casa.json(&["rebuild", "tudo"]).0, 2);
+fn rebuild_redoes_one_part_or_everything() {
+    let home = Home::fresh();
+    let (_, all) = home.json(&["rebuild"]);
+    assert_eq!(all["data"]["indexed_items"], 1);
+    assert_eq!(all["data"]["thumbnails"], 0);
+    let (_, index) = home.json(&["rebuild", "index"]);
+    assert_eq!(index["data"]["thumbnails"], Value::Null);
+    assert_eq!(home.json(&["rebuild", "tudo"]).0, 2);
 }
 
 #[test]
-fn diagnose_nao_conta_nada_da_pessoa() {
-    let casa = Casa::nova();
-    for argumentos in [&["diagnose"][..], &["diagnose", "--json"]] {
-        let saida = texto(&casa.rodar(argumentos).stdout);
-        for segredo in [
+fn diagnose_reveals_nothing_about_the_person() {
+    let home = Home::fresh();
+    for arguments in [&["diagnose"][..], &["diagnose", "--json"]] {
+        let output = text(&home.run(arguments).stdout);
+        for secret in [
             "carta",
             "secreta",
             "amor",
             "diário",
-            casa.raiz.path().to_str().unwrap(),
+            home.root.path().to_str().unwrap(),
         ] {
-            assert!(!saida.contains(segredo), "{segredo}: {saida}");
+            assert!(!output.contains(secret), "{secret}: {output}");
         }
-        assert!(saida.contains("macOS") || saida.contains("macos"));
+        assert!(output.contains("macOS") || output.contains("macos"));
     }
 }
 
 #[test]
-fn diagnose_funciona_mesmo_com_o_banco_quebrado() {
-    let casa = Casa::nova();
-    fs::write(casa.biblioteca().join("rookery.db"), [7; 9000]).unwrap();
-    let (codigo, relato) = casa.json(&["diagnose"]);
-    assert_eq!(codigo, 0);
-    assert_eq!(relato["data"]["library"], Value::Null);
-    assert_eq!(relato["data"]["problems"][0]["code"], "database_damaged");
+fn diagnose_works_even_with_a_broken_database() {
+    let home = Home::fresh();
+    fs::write(home.library().join("rookery.db"), [7; 9000]).unwrap();
+    let (code, report) = home.json(&["diagnose"]);
+    assert_eq!(code, 0);
+    assert_eq!(report["data"]["library"], Value::Null);
+    assert_eq!(report["data"]["problems"][0]["code"], "database_damaged");
 }
 
 #[test]
-fn sample_nunca_escreve_por_cima_de_nada() {
-    let casa = Casa::nova();
-    let nova = casa.raiz.path().join("amostra");
-    let destino = nova.to_str().unwrap();
-    let (_, plano) = casa.json(&["sample", destino, "--items", "30", "--dry-run"]);
+fn sample_never_writes_over_anything() {
+    let home = Home::fresh();
+    let fresh = home.root.path().join("amostra");
+    let destination = fresh.to_str().unwrap();
+    let (_, plan) = home.json(&["sample", destination, "--items", "30", "--dry-run"]);
     assert_eq!(
-        (&plano["data"]["applied"], nova.exists()),
+        (&plan["data"]["applied"], fresh.exists()),
         (&false.into(), false)
     );
-    assert_eq!(casa.json(&["sample", destino, "--items", "30"]).0, 0);
-    let (_, situacao) = casa.json(&["status", "--library", destino]);
-    assert_eq!(situacao["data"]["items"], 30);
-    assert_eq!(casa.json(&["check", "--library", destino]).0, 0);
-    assert_eq!(casa.json(&["sample", destino]).0, 10);
-    let da_pessoa = casa.biblioteca();
-    assert_eq!(casa.json(&["sample", da_pessoa.to_str().unwrap()]).0, 10);
+    assert_eq!(home.json(&["sample", destination, "--items", "30"]).0, 0);
+    let (_, status) = home.json(&["status", "--library", destination]);
+    assert_eq!(status["data"]["items"], 30);
+    assert_eq!(home.json(&["check", "--library", destination]).0, 0);
+    assert_eq!(home.json(&["sample", destination]).0, 10);
+    let own_library = home.library();
+    assert_eq!(home.json(&["sample", own_library.to_str().unwrap()]).0, 10);
 }
 
 #[test]
-fn sem_biblioteca_a_falha_diz_o_que_fazer() {
-    let casa = Casa::nova();
-    let saida = rookery(casa.raiz.path(), &["status", "--json"])
+fn without_a_library_the_failure_says_what_to_do() {
+    let home = Home::fresh();
+    let output = rookery(home.root.path(), &["status", "--json"])
         .output()
         .unwrap();
-    let (codigo, falha) = ler_json(&saida);
-    assert_eq!((codigo, &falha["code"]), (3, &"library_not_found".into()));
-    let vazia = casa.raiz.path().join("nada");
-    let (codigo, _) = casa.json(&["status", "--library", vazia.to_str().unwrap()]);
-    assert_eq!(codigo, 3);
-    assert!(!vazia.exists());
+    let (code, failure) = read_json(&output);
+    assert_eq!((code, &failure["code"]), (3, &"library_not_found".into()));
+    let empty = home.root.path().join("nada");
+    let (code, _) = home.json(&["status", "--library", empty.to_str().unwrap()]);
+    assert_eq!(code, 3);
+    assert!(!empty.exists());
 }
 
 #[test]
-fn uso_errado_explica_sem_tocar_em_nada() {
-    let casa = Casa::nova();
-    for errado in [
+fn wrong_usage_explains_without_touching_anything() {
+    let home = Home::fresh();
+    for wrong in [
         &["voar"][..],
         &["check", "--rapido"],
         &["check", "sobra"],
@@ -304,24 +294,24 @@ fn uso_errado_explica_sem_tocar_em_nada() {
         &["sample", "/tmp/x", "--items", "muitos"],
         &["check", "--library"],
     ] {
-        let saida = casa.rodar(errado);
-        assert_eq!(saida.status.code(), Some(2), "{errado:?}");
-        assert!(saida.stdout.is_empty(), "{errado:?}");
-        assert_eq!(texto(&saida.stderr).lines().count(), 2, "{errado:?}");
+        let output = home.run(wrong);
+        assert_eq!(output.status.code(), Some(2), "{wrong:?}");
+        assert!(output.stdout.is_empty(), "{wrong:?}");
+        assert_eq!(text(&output.stderr).lines().count(), 2, "{wrong:?}");
     }
 }
 
 #[test]
-fn toda_ajuda_tem_exemplo() {
-    let casa = Casa::nova();
-    let geral = texto(&casa.rodar(&["--help"]).stdout);
-    for comando in [
+fn every_help_has_an_example() {
+    let home = Home::fresh();
+    let general_help = text(&home.run(&["--help"]).stdout);
+    for command in [
         "check", "status", "repair", "rebuild", "backup", "restore", "diagnose", "sample",
     ] {
-        assert!(geral.contains(comando), "{comando}");
-        let ajuda = casa.rodar(&[comando, "--help"]);
-        assert_eq!(ajuda.status.code(), Some(0));
-        assert!(texto(&ajuda.stdout).contains(&format!("rookery {comando}")));
-        assert!(texto(&ajuda.stdout).contains("Exemplos"));
+        assert!(general_help.contains(command), "{command}");
+        let help = home.run(&[command, "--help"]);
+        assert_eq!(help.status.code(), Some(0));
+        assert!(text(&help.stdout).contains(&format!("rookery {command}")));
+        assert!(text(&help.stdout).contains("Exemplos"));
     }
 }

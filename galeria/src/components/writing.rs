@@ -4,9 +4,9 @@ use rookery_ui::{
     TextField,
 };
 
-use super::{MOTIVO, com_largura, grupo, linha};
+use super::{REASON, group, row, with_width};
 
-const AVES: [(&str, u64); 12] = [
+const BIRDS: [(&str, u64); 12] = [
     ("Sabiá-laranjeira", 128),
     ("Sabiá-do-campo", 41),
     ("Sabiá-barranco", 9),
@@ -21,47 +21,47 @@ const AVES: [(&str, u64); 12] = [
     ("Surucuá-variado", 4),
 ];
 
-pub(super) struct Escrita {
-    campo: Entity<TextField>,
-    sugestoes: Entity<SuggestField<usize>>,
-    com_erro: Entity<TextField>,
-    parado: Entity<TextField>,
-    numero: Entity<NumberField>,
-    busca: Entity<SearchBox>,
-    seletor: Entity<Select>,
-    seletor_parado: Entity<Select>,
-    notas: Entity<TextArea>,
+pub(super) struct Writing {
+    field: Entity<TextField>,
+    suggestions: Entity<SuggestField<usize>>,
+    with_error: Entity<TextField>,
+    disabled: Entity<TextField>,
+    number: Entity<NumberField>,
+    search_box: Entity<SearchBox>,
+    select: Entity<Select>,
+    disabled_select: Entity<Select>,
+    notes: Entity<TextArea>,
 }
 
-impl Escrita {
-    pub fn nova(janela: &mut Window, cx: &mut Context<Self>) -> Self {
+impl Writing {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            campo: cx.new(|cx| TextField::new("Nome", cx).placeholder("Nome da pasta", cx)),
-            sugestoes: aves(janela, cx),
-            com_erro: cx.new(|cx| {
-                let mut campo = TextField::new("Nome repetido", cx).with_text("Fotos", cx);
-                campo.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
-                campo
+            field: cx.new(|cx| TextField::new("Nome", cx).placeholder("Nome da pasta", cx)),
+            suggestions: bird_field(window, cx),
+            with_error: cx.new(|cx| {
+                let mut field = TextField::new("Nome repetido", cx).with_text("Fotos", cx);
+                field.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
+                field
             }),
-            parado: cx.new(|cx| {
-                let mut campo = TextField::new("Nome fixo", cx).with_text("Entrada", cx);
-                campo.disable("Esta pasta não muda de nome", cx);
-                campo
+            disabled: cx.new(|cx| {
+                let mut field = TextField::new("Nome fixo", cx).with_text("Entrada", cx);
+                field.disable("Esta pasta não muda de nome", cx);
+                field
             }),
-            numero: cx.new(|cx| NumberField::new("Colunas", 4, 1..=20, janela, cx)),
-            busca: cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx)),
-            seletor: cx.new(|cx| {
-                let opcoes = ["Nome", "Data", "Tamanho", "Tipo"];
-                let mut seletor = Select::new("Ordem", opcoes, cx);
-                seletor.choose(Some(1), cx);
-                seletor
+            number: cx.new(|cx| NumberField::new("Colunas", 4, 1..=20, window, cx)),
+            search_box: cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx)),
+            select: cx.new(|cx| {
+                let options = ["Nome", "Data", "Tamanho", "Tipo"];
+                let mut select = Select::new("Ordem", options, cx);
+                select.choose(Some(1), cx);
+                select
             }),
-            seletor_parado: cx.new(|cx| {
-                let mut seletor = Select::new("Pasta", ["Fotos"], cx);
-                seletor.disable(MOTIVO, cx);
-                seletor
+            disabled_select: cx.new(|cx| {
+                let mut select = Select::new("Pasta", ["Fotos"], cx);
+                select.disable(REASON, cx);
+                select
             }),
-            notas: cx.new(|cx| {
+            notes: cx.new(|cx| {
                 TextArea::new("Notas", cx)
                     .with_text("Gralha-azul no alto da araucária.\nFoto de manhã.", cx)
             }),
@@ -69,48 +69,46 @@ impl Escrita {
     }
 }
 
-pub(crate) fn aves(janela: &mut Window, cx: &mut App) -> Entity<SuggestField<usize>> {
-    let ave = cx.new(|cx| SuggestField::new("Ave", janela, cx).placeholder("Escreva sa", cx));
-    cx.subscribe(&ave, |ave, evento, cx| {
-        if let SuggestFieldEvent::Changed(pedido) = evento {
-            let texto = pedido.text().to_lowercase();
-            let achadas = AVES
+pub(crate) fn bird_field(window: &mut Window, cx: &mut App) -> Entity<SuggestField<usize>> {
+    let bird = cx.new(|cx| SuggestField::new("Ave", window, cx).placeholder("Escreva sa", cx));
+    cx.subscribe(&bird, |bird, event, cx| {
+        if let SuggestFieldEvent::Changed(query) = event {
+            let text = query.text().to_lowercase();
+            let found = BIRDS
                 .iter()
                 .enumerate()
-                .filter(|(_, (nome, _))| {
-                    !texto.is_empty() && nome.to_lowercase().starts_with(&texto)
-                })
-                .map(|(chave, (nome, vistas))| Suggestion::new(chave, *nome).number(*vistas));
-            ave.update(cx, |ave, cx| ave.suggest(pedido, achadas, cx));
+                .filter(|(_, (name, _))| !text.is_empty() && name.to_lowercase().starts_with(&text))
+                .map(|(key, (name, sightings))| Suggestion::new(key, *name).number(*sightings));
+            bird.update(cx, |bird, cx| bird.suggest(query, found, cx));
         }
     })
     .detach();
-    ave
+    bird
 }
 
-impl Render for Escrita {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        grupo(vec![
-            linha(
+impl Render for Writing {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        group(vec![
+            row(
                 "Campo",
                 vec![
-                    com_largura(self.campo.clone()),
-                    com_largura(self.com_erro.clone()),
-                    com_largura(self.parado.clone()),
+                    with_width(self.field.clone()),
+                    with_width(self.with_error.clone()),
+                    with_width(self.disabled.clone()),
                 ],
             ),
-            linha(
+            row(
                 "Campo com sugestões",
-                vec![com_largura(self.sugestoes.clone())],
+                vec![with_width(self.suggestions.clone())],
             ),
-            linha("Área de texto", vec![com_largura(self.notas.clone())]),
-            linha("Campo numérico", vec![com_largura(self.numero.clone())]),
-            linha("Busca", vec![com_largura(self.busca.clone())]),
-            linha(
+            row("Área de texto", vec![with_width(self.notes.clone())]),
+            row("Campo numérico", vec![with_width(self.number.clone())]),
+            row("Busca", vec![with_width(self.search_box.clone())]),
+            row(
                 "Seletor",
                 vec![
-                    com_largura(self.seletor.clone()),
-                    com_largura(self.seletor_parado.clone()),
+                    with_width(self.select.clone()),
+                    with_width(self.disabled_select.clone()),
                 ],
             ),
         ])

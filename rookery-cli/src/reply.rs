@@ -1,190 +1,190 @@
 use rookery_store::Error;
 use serde_json::{Value, json};
 
-const FORMATO: u32 = 1;
+const FORMAT: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Codigo {
-    Certo,
-    ProblemasEncontrados,
-    UsoErrado,
-    BibliotecaNaoEncontrada,
-    BibliotecaEmUso,
-    AppAntigo,
-    DiscoCheio,
-    Arquivo,
-    Banco,
-    NaoExiste,
-    Conflito,
+pub enum Code {
+    Success,
+    ProblemsFound,
+    UsageError,
+    LibraryNotFound,
+    LibraryInUse,
+    AppTooOld,
+    DiskFull,
+    File,
+    Database,
+    NotFound,
+    Conflict,
 }
 
-impl Codigo {
-    pub const TODOS: [Self; 11] = [
-        Self::Certo,
-        Self::ProblemasEncontrados,
-        Self::UsoErrado,
-        Self::BibliotecaNaoEncontrada,
-        Self::BibliotecaEmUso,
-        Self::AppAntigo,
-        Self::DiscoCheio,
-        Self::Arquivo,
-        Self::Banco,
-        Self::NaoExiste,
-        Self::Conflito,
+impl Code {
+    pub const ALL: [Self; 11] = [
+        Self::Success,
+        Self::ProblemsFound,
+        Self::UsageError,
+        Self::LibraryNotFound,
+        Self::LibraryInUse,
+        Self::AppTooOld,
+        Self::DiskFull,
+        Self::File,
+        Self::Database,
+        Self::NotFound,
+        Self::Conflict,
     ];
 
-    pub const fn numero(self) -> u8 {
+    pub const fn number(self) -> u8 {
         match self {
-            Self::Certo => 0,
-            Self::ProblemasEncontrados => 1,
-            Self::UsoErrado => 2,
-            Self::BibliotecaNaoEncontrada => 3,
-            Self::BibliotecaEmUso => 4,
-            Self::AppAntigo => 5,
-            Self::DiscoCheio => 6,
-            Self::Arquivo => 7,
-            Self::Banco => 8,
-            Self::NaoExiste => 9,
-            Self::Conflito => 10,
+            Self::Success => 0,
+            Self::ProblemsFound => 1,
+            Self::UsageError => 2,
+            Self::LibraryNotFound => 3,
+            Self::LibraryInUse => 4,
+            Self::AppTooOld => 5,
+            Self::DiskFull => 6,
+            Self::File => 7,
+            Self::Database => 8,
+            Self::NotFound => 9,
+            Self::Conflict => 10,
         }
     }
 
-    pub const fn nome(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
-            Self::Certo => "ok",
-            Self::ProblemasEncontrados => "problems_found",
-            Self::UsoErrado => "usage",
-            Self::BibliotecaNaoEncontrada => "library_not_found",
-            Self::BibliotecaEmUso => "library_in_use",
-            Self::AppAntigo => "app_too_old",
-            Self::DiscoCheio => "disk_full",
-            Self::Arquivo => "file",
-            Self::Banco => "database",
-            Self::NaoExiste => "not_found",
-            Self::Conflito => "conflict",
+            Self::Success => "ok",
+            Self::ProblemsFound => "problems_found",
+            Self::UsageError => "usage",
+            Self::LibraryNotFound => "library_not_found",
+            Self::LibraryInUse => "library_in_use",
+            Self::AppTooOld => "app_too_old",
+            Self::DiskFull => "disk_full",
+            Self::File => "file",
+            Self::Database => "database",
+            Self::NotFound => "not_found",
+            Self::Conflict => "conflict",
         }
     }
 
-    pub const fn quando(self) -> &'static str {
+    pub const fn meaning(self) -> &'static str {
         match self {
-            Self::Certo => "Deu certo",
-            Self::ProblemasEncontrados => "A conferência achou problemas",
-            Self::UsoErrado => "Comando ou opção que não existe",
-            Self::BibliotecaNaoEncontrada => "Não há biblioteca nesse lugar",
-            Self::BibliotecaEmUso => "Outro programa está usando a biblioteca",
-            Self::AppAntigo => "A biblioteca é mais nova que este programa",
-            Self::DiscoCheio => "Falta espaço no disco",
-            Self::Arquivo => "Um arquivo ou pasta não pôde ser usado",
-            Self::Banco => "O banco da biblioteca falhou",
-            Self::NaoExiste => "O que foi pedido não existe",
-            Self::Conflito => "O pedido não combina com o que já está lá",
+            Self::Success => "Deu certo",
+            Self::ProblemsFound => "A conferência achou problemas",
+            Self::UsageError => "Comando ou opção que não existe",
+            Self::LibraryNotFound => "Não há biblioteca nesse lugar",
+            Self::LibraryInUse => "Outro programa está usando a biblioteca",
+            Self::AppTooOld => "A biblioteca é mais nova que este programa",
+            Self::DiskFull => "Falta espaço no disco",
+            Self::File => "Um arquivo ou pasta não pôde ser usado",
+            Self::Database => "O banco da biblioteca falhou",
+            Self::NotFound => "O que foi pedido não existe",
+            Self::Conflict => "O pedido não combina com o que já está lá",
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Resposta {
-    pub dados: Value,
-    pub texto: String,
-    pub codigo: Codigo,
+pub struct Reply {
+    pub data: Value,
+    pub text: String,
+    pub code: Code,
 }
 
-impl Resposta {
-    pub fn certa(dados: Value, texto: impl Into<String>) -> Self {
+impl Reply {
+    pub fn ok(data: Value, text: impl Into<String>) -> Self {
         Self {
-            dados,
-            texto: texto.into(),
-            codigo: Codigo::Certo,
+            data,
+            text: text.into(),
+            code: Code::Success,
         }
     }
 
-    pub fn com_codigo(self, codigo: Codigo) -> Self {
-        Self { codigo, ..self }
+    pub fn with_code(self, code: Code) -> Self {
+        Self { code, ..self }
     }
 
-    pub(crate) fn em_json(&self, comando: &str) -> Value {
+    pub(crate) fn to_json(&self, subcommand: &str) -> Value {
         json!({
-            "format": FORMATO,
-            "ok": self.codigo == Codigo::Certo,
-            "command": comando,
-            "code": self.codigo.nome(),
-            "data": self.dados,
+            "format": FORMAT,
+            "ok": self.code == Code::Success,
+            "command": subcommand,
+            "code": self.code.name(),
+            "data": self.data,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Falha {
-    pub codigo: Codigo,
-    pub mensagem: String,
-    pub proximo: String,
+pub struct Failure {
+    pub code: Code,
+    pub message: String,
+    pub next_step: String,
 }
 
-impl Falha {
-    pub fn nova(codigo: Codigo, mensagem: impl Into<String>, proximo: impl Into<String>) -> Self {
+impl Failure {
+    pub fn new(code: Code, message: impl Into<String>, next_step: impl Into<String>) -> Self {
         Self {
-            codigo,
-            mensagem: mensagem.into(),
-            proximo: proximo.into(),
+            code,
+            message: message.into(),
+            next_step: next_step.into(),
         }
     }
 
-    pub(crate) fn em_json(&self, comando: &str) -> Value {
+    pub(crate) fn to_json(&self, subcommand: &str) -> Value {
         json!({
-            "format": FORMATO,
+            "format": FORMAT,
             "ok": false,
-            "command": comando,
-            "code": self.codigo.nome(),
-            "error": { "message": self.mensagem, "next": self.proximo },
+            "command": subcommand,
+            "code": self.code.name(),
+            "error": { "message": self.message, "next": self.next_step },
         })
     }
 }
 
-impl From<Error> for Falha {
-    fn from(erro: Error) -> Self {
-        let codigo = match erro {
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        let code = match error {
             Error::Database(_) | Error::LostDatabase { .. } | Error::UnreadableQuery(_) => {
-                Codigo::Banco
+                Code::Database
             }
             Error::File { .. } | Error::MissingOriginal | Error::UnreadableBackup { .. } => {
-                Codigo::Arquivo
+                Code::File
             }
-            Error::AppTooOld { .. } | Error::OutdatedFormat { .. } => Codigo::AppAntigo,
-            Error::LibraryNotFound { .. } => Codigo::BibliotecaNaoEncontrada,
-            Error::LibraryInUse => Codigo::BibliotecaEmUso,
-            Error::DiskFull { .. } => Codigo::DiscoCheio,
+            Error::AppTooOld { .. } | Error::OutdatedFormat { .. } => Code::AppTooOld,
+            Error::LibraryNotFound { .. } => Code::LibraryNotFound,
+            Error::LibraryInUse => Code::LibraryInUse,
+            Error::DiskFull { .. } => Code::DiskFull,
             Error::ItemNotFound
             | Error::FolderNotFound
             | Error::TagNotFound
-            | Error::AnnotationNotFound => Codigo::NaoExiste,
-            Error::EmptyName | Error::EmptyAnnotation => Codigo::UsoErrado,
+            | Error::AnnotationNotFound => Code::NotFound,
+            Error::EmptyName | Error::EmptyAnnotation => Code::UsageError,
             Error::FolderNotEmpty { .. }
             | Error::BackupInsideLibrary
             | Error::FolderInsideItself
             | Error::ChangedSince
-            | Error::NothingToUndo => Codigo::Conflito,
+            | Error::NothingToUndo => Code::Conflict,
         };
-        Self::nova(codigo, erro.what_happened(), erro.next_step())
+        Self::new(code, error.what_happened(), error.next_step())
     }
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::collections::HashSet;
 
     use super::*;
 
     #[test]
-    fn cada_erro_tem_numero_e_nome_proprios() {
-        let numeros: HashSet<u8> = Codigo::TODOS.map(Codigo::numero).into();
-        let nomes: HashSet<&str> = Codigo::TODOS.map(Codigo::nome).into();
-        assert_eq!((numeros.len(), nomes.len()), (11, 11));
+    fn every_code_has_its_own_number_and_name() {
+        let numbers: HashSet<u8> = Code::ALL.map(Code::number).into();
+        let names: HashSet<&str> = Code::ALL.map(Code::name).into();
+        assert_eq!((numbers.len(), names.len()), (11, 11));
     }
 
     #[test]
-    fn toda_falha_diz_o_proximo_passo() {
-        let falha = Falha::from(Error::LibraryInUse);
-        assert_eq!(falha.codigo, Codigo::BibliotecaEmUso);
-        assert!(!falha.proximo.is_empty());
+    fn every_failure_says_the_next_step() {
+        let failure = Failure::from(Error::LibraryInUse);
+        assert_eq!(failure.code, Code::LibraryInUse);
+        assert!(!failure.next_step.is_empty());
     }
 }

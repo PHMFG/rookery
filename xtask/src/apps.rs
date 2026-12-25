@@ -4,7 +4,7 @@ use std::process::Command;
 
 use workspace_checks::forget_the_calling_repository;
 
-use crate::{APPS, Resultado, raiz};
+use crate::{APPS, TaskResult, root};
 
 const REPOSITORY: &str = "https://github.com/PHMFG/rookery";
 
@@ -15,16 +15,16 @@ enum Outcome {
     WithoutLibrary,
 }
 
-pub fn test_all() -> Resultado<()> {
+pub fn test_all() -> TaskResult<()> {
     let mut broken = Vec::new();
     let mut tested = 0;
     for app in APPS {
-        let folder = raiz().join("..").join(app);
+        let folder = root().join("..").join(app);
         if !folder.join("Cargo.toml").exists() {
             return Err(format!("{app} is not next to the rookery folder").into());
         }
         println!("testing {app} with the rookery of this folder");
-        match test_app(&folder, REPOSITORY, &raiz())? {
+        match test_app(&folder, REPOSITORY, &root())? {
             Outcome::Passed => tested += 1,
             Outcome::Failed => broken.push(app),
             Outcome::WithoutLibrary => println!("{app} does not use rookery: nothing was tested"),
@@ -39,7 +39,7 @@ pub fn test_all() -> Resultado<()> {
     Ok(())
 }
 
-fn test_app(app: &Path, repository: &str, library: &Path) -> Resultado<Outcome> {
+fn test_app(app: &Path, repository: &str, library: &Path) -> TaskResult<Outcome> {
     let lock = app.join("Cargo.lock");
     let original = fs::read_to_string(&lock)?;
     let published = packages_from(repository, &original);
@@ -56,7 +56,7 @@ fn test_swapped(
     repository: &str,
     library: &Path,
     published: &[String],
-) -> Resultado<Outcome> {
+) -> TaskResult<Outcome> {
     let swaps = swaps(repository, library, published)?;
     let cargo = |arguments: &[&str]| {
         let mut cargo = Command::new("cargo");
@@ -86,7 +86,7 @@ fn test_swapped(
     })
 }
 
-fn swaps(repository: &str, library: &Path, published: &[String]) -> Resultado<Vec<String>> {
+fn swaps(repository: &str, library: &Path, published: &[String]) -> TaskResult<Vec<String>> {
     let mut swaps = Vec::new();
     for package in published {
         let folder = library.join(package);

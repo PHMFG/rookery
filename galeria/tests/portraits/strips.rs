@@ -9,45 +9,45 @@ use image::{Rgba, RgbaImage, imageops};
 use rookery_tokens::{Brand, ColorMode, duration, height, space};
 use rookery_ui::{Backdrop, Motion, Stage, init, set_motion};
 
-use crate::files::{em_gif, em_imagem};
-use crate::motions::{ALTURA, CENAS, Cena, Demonstracao, LARGURA};
-use crate::{NOMES, sem_janela};
+use crate::files::{save_gif, save_image};
+use crate::motions::{Demo, HEIGHT, SCENES, Scene, WIDTH};
+use crate::{MODES, headless_context};
 
-const MARGEM: f32 = 12.0;
-const DESCANSO: u32 = 60;
-const LARGURA_COM_LATERAL: f32 = 820.0;
-const VAO: u32 = 8;
-const SOBRA: u32 = 6;
-const PARTES: [&str; 3] = ["04-farejar-busca", "22-murmurio-fim", "28-poleiro-saida"];
-const GUARDADAS_EM_TIRA: [&str; 1] = ["14-desdobrar-saida"];
-const FUNDO_DA_TIRA: Rgba<u8> = Rgba([128, 128, 128, 255]);
+const MARGIN: f32 = 12.0;
+const REST: u32 = 60;
+const WIDTH_WITH_SIDEBAR: f32 = 820.0;
+const GAP: u32 = 8;
+const EXTRA: u32 = 6;
+const PARTIAL_CLIPS: [&str; 3] = ["04-farejar-busca", "22-murmurio-fim", "28-poleiro-saida"];
+const KEPT_AS_STRIP: [&str; 1] = ["14-desdobrar-saida"];
+const STRIP_BACKGROUND: Rgba<u8> = Rgba([128, 128, 128, 255]);
 
 struct Camera<'a> {
     cx: &'a mut HeadlessAppContext,
-    janela: AnyWindowHandle,
-    ator: Entity<Demonstracao>,
+    window: AnyWindowHandle,
+    actor: Entity<Demo>,
 }
 
 impl Camera<'_> {
-    fn enviar(&mut self, evento: impl InputEvent) {
+    fn send(&mut self, event: impl InputEvent) {
         self.cx
-            .update_window(self.janela, |_, janela, cx| {
-                janela.dispatch_event(evento.to_platform_input(), cx);
+            .update_window(self.window, |_, window, cx| {
+                window.dispatch_event(event.to_platform_input(), cx);
             })
             .expect("a janela sem tela está aberta");
         self.cx.run_until_parked();
     }
 
-    pub fn mover(&mut self, x: f32, y: f32) {
-        self.enviar(MouseMoveEvent {
+    pub fn move_to(&mut self, x: f32, y: f32) {
+        self.send(MouseMoveEvent {
             position: point(px(x), px(y)),
             pressed_button: None,
             modifiers: Modifiers::default(),
         });
     }
 
-    pub fn apertar(&mut self, x: f32, y: f32) {
-        self.enviar(MouseDownEvent {
+    pub fn press(&mut self, x: f32, y: f32) {
+        self.send(MouseDownEvent {
             position: point(px(x), px(y)),
             modifiers: Modifiers::default(),
             button: MouseButton::Left,
@@ -56,8 +56,8 @@ impl Camera<'_> {
         });
     }
 
-    pub fn soltar(&mut self, x: f32, y: f32) {
-        self.enviar(MouseUpEvent {
+    pub fn release(&mut self, x: f32, y: f32) {
+        self.send(MouseUpEvent {
             position: point(px(x), px(y)),
             modifiers: Modifiers::default(),
             button: MouseButton::Left,
@@ -65,8 +65,8 @@ impl Camera<'_> {
         });
     }
 
-    pub fn apertar_de_novo(&mut self, x: f32, y: f32) {
-        self.enviar(MouseDownEvent {
+    pub fn press_again(&mut self, x: f32, y: f32) {
+        self.send(MouseDownEvent {
             position: point(px(x), px(y)),
             modifiers: Modifiers::default(),
             button: MouseButton::Left,
@@ -75,411 +75,384 @@ impl Camera<'_> {
         });
     }
 
-    pub fn arrastar(&mut self, x: f32, y: f32) {
-        self.enviar(MouseMoveEvent {
+    pub fn drag(&mut self, x: f32, y: f32) {
+        self.send(MouseMoveEvent {
             position: point(px(x), px(y)),
             pressed_button: Some(MouseButton::Left),
             modifiers: Modifiers::default(),
         });
     }
 
-    pub fn escrever(&mut self, texto: &str) {
-        for letra in texto.chars() {
-            let tecla = Keystroke {
+    pub fn type_text(&mut self, text: &str) {
+        for ch in text.chars() {
+            let key = Keystroke {
                 modifiers: Modifiers::default(),
-                key: letra.to_string(),
-                key_char: Some(letra.to_string()),
+                key: ch.to_string(),
+                key_char: Some(ch.to_string()),
             };
             self.cx
-                .update_window(self.janela, |_, janela, cx| {
-                    janela.dispatch_keystroke(tecla, cx);
+                .update_window(self.window, |_, window, cx| {
+                    window.dispatch_keystroke(key, cx);
                 })
                 .expect("a janela sem tela está aberta");
             self.cx.run_until_parked();
         }
     }
 
-    pub fn repetir(&mut self) {
-        let ator = self.ator.clone();
+    pub fn repeat(&mut self) {
+        let actor = self.actor.clone();
         self.cx
-            .update_window(self.janela, |_, janela, cx| {
-                ator.update(cx, |ator, cx| ator.repetir(janela, cx));
+            .update_window(self.window, |_, window, cx| {
+                actor.update(cx, |actor, cx| actor.repeat(window, cx));
             })
             .expect("a janela sem tela está aberta");
         self.cx.run_until_parked();
     }
 
-    pub fn clicar(&mut self, x: f32, y: f32) {
-        self.mover(x, y);
-        self.apertar(x, y);
-        self.soltar(x, y);
+    pub fn click(&mut self, x: f32, y: f32) {
+        self.move_to(x, y);
+        self.press(x, y);
+        self.release(x, y);
     }
 
-    pub fn passar(&mut self, batidas: u32) {
-        for _ in 0..batidas {
+    pub fn wait(&mut self, beats: u32) {
+        for _ in 0..beats {
             self.cx.advance_clock(duration::BEAT);
             self.cx
-                .update_window(self.janela, |_, janela, cx| {
-                    janela.simulate_next_frame(cx);
+                .update_window(self.window, |_, window, cx| {
+                    window.simulate_next_frame(cx);
                 })
                 .expect("a janela sem tela está aberta");
             self.cx.run_until_parked();
         }
     }
 
-    fn fotografar(&mut self) -> RgbaImage {
+    fn capture(&mut self) -> RgbaImage {
         self.cx
-            .capture_screenshot(self.janela)
+            .capture_screenshot(self.window)
             .expect("a placa de vídeo desenha")
     }
 }
 
-fn colar(quadros: &[RgbaImage]) -> RgbaImage {
-    let largura = quadros
-        .iter()
-        .map(|quadro| quadro.width() + VAO)
-        .sum::<u32>()
-        + VAO;
-    let altura = quadros.iter().map(RgbaImage::height).max().unwrap_or(0) + 2 * VAO;
-    let mut tira = RgbaImage::from_pixel(largura, altura, FUNDO_DA_TIRA);
-    let mut x = VAO;
-    for quadro in quadros {
-        imageops::replace(&mut tira, quadro, i64::from(x), i64::from(VAO));
-        x += quadro.width() + VAO;
+fn stitch(frames: &[RgbaImage]) -> RgbaImage {
+    let width = frames.iter().map(|frame| frame.width() + GAP).sum::<u32>() + GAP;
+    let height = frames.iter().map(RgbaImage::height).max().unwrap_or(0) + 2 * GAP;
+    let mut strip = RgbaImage::from_pixel(width, height, STRIP_BACKGROUND);
+    let mut x = GAP;
+    for frame in frames {
+        imageops::replace(&mut strip, frame, i64::from(x), i64::from(GAP));
+        x += frame.width() + GAP;
     }
-    tira
+    strip
 }
 
-fn preparar(
-    cx: &mut HeadlessAppContext,
-    cena: &'static Cena,
-) -> (AnyWindowHandle, Entity<Demonstracao>) {
-    let mut ator = None;
-    let largura = if cena.nome == "Asa" {
-        LARGURA_COM_LATERAL
+fn prepare(cx: &mut HeadlessAppContext, scene: &'static Scene) -> (AnyWindowHandle, Entity<Demo>) {
+    let mut actor = None;
+    let width = if scene.name == "Asa" {
+        WIDTH_WITH_SIDEBAR
     } else {
-        LARGURA + 2.0 * MARGEM
+        WIDTH + 2.0 * MARGIN
     };
-    let tamanho = size(px(largura), px(ALTURA + 2.0 * MARGEM));
-    let janela = cx
-        .open_window(tamanho, |janela, cx| {
-            janela.activate_window();
-            let demonstracao = cx.new(|cx| Demonstracao::nova(cena, janela, cx));
-            ator = Some(demonstracao.clone());
-            let folha = cx.new(|_| Folha { demonstracao });
-            cx.new(|cx| Stage::new(folha, janela, cx))
+    let window_size = size(px(width), px(HEIGHT + 2.0 * MARGIN));
+    let window = cx
+        .open_window(window_size, |window, cx| {
+            window.activate_window();
+            let demo = cx.new(|cx| Demo::new(scene, window, cx));
+            actor = Some(demo.clone());
+            let sheet = cx.new(|_| Sheet { demo });
+            cx.new(|cx| Stage::new(sheet, window, cx))
         })
         .expect("a janela sem tela abre");
     cx.run_until_parked();
-    (janela.into(), ator.expect("a cena foi montada"))
+    (window.into(), actor.expect("a cena foi montada"))
 }
 
-struct Folha {
-    demonstracao: Entity<Demonstracao>,
+struct Sheet {
+    demo: Entity<Demo>,
 }
 
-impl Render for Folha {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Sheet {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
-            .p(px(MARGEM))
-            .child(Backdrop::new(|tema| tema.background.panel))
-            .child(self.demonstracao.clone())
+            .p(px(MARGIN))
+            .child(Backdrop::new(|theme| theme.background.panel))
+            .child(self.demo.clone())
     }
 }
 
-fn filmar(
+fn film(
     cx: &mut HeadlessAppContext,
-    filme: &Filme,
-    modo: ColorMode,
-    batidas: impl IntoIterator<Item = u32>,
+    clip: &MotionClip,
+    mode: ColorMode,
+    beats: impl IntoIterator<Item = u32>,
 ) -> Vec<RgbaImage> {
-    let cena = CENAS
+    let scene = SCENES
         .iter()
-        .find(|cena| cena.nome == filme.cena)
+        .find(|scene| scene.name == clip.scene)
         .expect("a cena está na galeria");
     cx.update(|cx| {
-        init(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
+        init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
         set_motion(cx, Motion::Full);
     });
-    let (janela, ator) = preparar(cx, cena);
-    let mut camera = Camera { cx, janela, ator };
-    camera.passar(DESCANSO);
-    (filme.agir)(&mut camera);
-    let mut passadas = 0;
-    let quadros = batidas
+    let (window, actor) = prepare(cx, scene);
+    let mut camera = Camera { cx, window, actor };
+    camera.wait(REST);
+    (clip.act)(&mut camera);
+    let mut elapsed = 0;
+    let frames = beats
         .into_iter()
-        .map(|batida| {
-            camera.passar(batida - passadas);
-            passadas = batida;
-            camera.fotografar()
+        .map(|beat| {
+            camera.wait(beat - elapsed);
+            elapsed = beat;
+            camera.capture()
         })
         .collect();
-    camera.soltar(1.0, 1.0);
+    camera.release(1.0, 1.0);
     cx.update(|cx| {
-        cx.windows().into_iter().for_each(|janela| {
-            let _ja_fechou = janela.update(cx, |_, janela, _| janela.remove_window());
+        cx.windows().into_iter().for_each(|window| {
+            let _already_closed = window.update(cx, |_, window, _| window.remove_window());
         })
     });
-    quadros
+    frames
 }
 
-fn gravar(filme: &Filme, pasta: &Path) {
-    let mut cx = sem_janela();
-    for (modo, sufixo) in NOMES {
-        let quadros = filmar(&mut cx, filme, modo, filme.batidas.iter().copied());
-        colar(&quadros)
-            .save(pasta.join(format!("{}-{sufixo}.png", filme.arquivo)))
+fn record_strip(clip: &MotionClip, folder: &Path) {
+    let mut cx = headless_context();
+    for (mode, suffix) in MODES {
+        let frames = film(&mut cx, clip, mode, clip.beats.iter().copied());
+        stitch(&frames)
+            .save(folder.join(format!("{}-{suffix}.png", clip.file)))
             .expect("a pasta temporária aceita escrita");
     }
 }
 
-fn so_o_palco(quadro: &RgbaImage) -> RgbaImage {
-    let escala = quadro.height() as f32 / (ALTURA + 2.0 * MARGEM);
-    let pontos = |medida: f32| (medida * escala) as u32;
-    let altura = ALTURA - height::CONTROL - space::S8;
+fn stage_only(frame: &RgbaImage) -> RgbaImage {
+    let scale = frame.height() as f32 / (HEIGHT + 2.0 * MARGIN);
+    let to_pixels = |length: f32| (length * scale) as u32;
+    let height = HEIGHT - height::CONTROL - space::S8;
     imageops::crop_imm(
-        quadro,
-        pontos(MARGEM),
-        pontos(MARGEM),
-        pontos(LARGURA),
-        pontos(altura),
+        frame,
+        to_pixels(MARGIN),
+        to_pixels(MARGIN),
+        to_pixels(WIDTH),
+        to_pixels(height),
     )
     .to_image()
 }
 
-pub(crate) fn animar(pasta: &Path) {
-    std::fs::create_dir_all(pasta).expect("a pasta das imagens aceita escrita");
-    let so = std::env::var("TIRA").unwrap_or_default();
-    let inteiros = FILMES
+pub(crate) fn animate(folder: &Path) {
+    std::fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
+    let only = std::env::var("TIRA").unwrap_or_default();
+    let whole_clips = CLIPS
         .iter()
-        .filter(|filme| !PARTES.contains(&filme.arquivo) && filme.arquivo.contains(&so));
-    for filme in inteiros {
-        let ultima = filme.batidas.last().copied().unwrap_or_default();
-        let parada = filme.batidas[filme.batidas.len() / 2];
-        let mut cx = sem_janela();
-        for (modo, sufixo) in NOMES {
-            let quadros: Vec<RgbaImage> = filmar(&mut cx, filme, modo, 0..=ultima + SOBRA)
+        .filter(|clip| !PARTIAL_CLIPS.contains(&clip.file) && clip.file.contains(&only));
+    for clip in whole_clips {
+        let last = clip.beats.last().copied().unwrap_or_default();
+        let still = clip.beats[clip.beats.len() / 2];
+        let mut cx = headless_context();
+        for (mode, suffix) in MODES {
+            let frames: Vec<RgbaImage> = film(&mut cx, clip, mode, 0..=last + EXTRA)
                 .iter()
-                .map(so_o_palco)
+                .map(stage_only)
                 .collect();
-            let nome = format!("{}-{sufixo}", filme.arquivo);
-            if GUARDADAS_EM_TIRA.contains(&filme.arquivo) {
-                let escolhidos = filme.batidas.iter().map(|batida| *batida as usize);
-                let tira: Vec<_> = escolhidos.map(|batida| quadros[batida].clone()).collect();
-                em_imagem(&colar(&tira), pasta, &nome);
+            let name = format!("{}-{suffix}", clip.file);
+            if KEPT_AS_STRIP.contains(&clip.file) {
+                let selected = clip.beats.iter().map(|beat| *beat as usize);
+                let strip: Vec<_> = selected.map(|beat| frames[beat].clone()).collect();
+                save_image(&stitch(&strip), folder, &name);
             } else {
-                em_imagem(&quadros[parada as usize], pasta, &nome);
+                save_image(&frames[still as usize], folder, &name);
             }
-            em_gif(&quadros, &pasta.join(format!("{nome}.gif")));
+            save_gif(&frames, &folder.join(format!("{name}.gif")));
         }
     }
 }
 
-pub(crate) fn tirar(pasta: &Path) {
-    let pasta = pasta.join("tiras");
-    std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");
-    let so = std::env::var("TIRA").unwrap_or_default();
-    for filme in FILMES {
-        if filme.arquivo.contains(&so) {
-            gravar(filme, &pasta);
+pub(crate) fn take_strips(folder: &Path) {
+    let folder = folder.join("tiras");
+    std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
+    let only = std::env::var("TIRA").unwrap_or_default();
+    for clip in CLIPS {
+        if clip.file.contains(&only) {
+            record_strip(clip, &folder);
         }
     }
 }
 
-struct Filme {
-    cena: &'static str,
-    arquivo: &'static str,
-    agir: fn(&mut Camera),
-    batidas: &'static [u32],
+struct MotionClip {
+    scene: &'static str,
+    file: &'static str,
+    act: fn(&mut Camera),
+    beats: &'static [u32],
 }
 
-const fn filme(
-    cena: &'static str,
-    arquivo: &'static str,
-    agir: fn(&mut Camera),
-    batidas: &'static [u32],
-) -> Filme {
-    Filme {
-        cena,
-        arquivo,
-        agir,
-        batidas,
+const fn clip(
+    scene: &'static str,
+    file: &'static str,
+    act: fn(&mut Camera),
+    beats: &'static [u32],
+) -> MotionClip {
+    MotionClip {
+        scene,
+        file,
+        act,
+        beats,
     }
 }
 
-fn repetir(camera: &mut Camera) {
-    camera.repetir();
+fn repeat(camera: &mut Camera) {
+    camera.repeat();
 }
 
-fn nada(_: &mut Camera) {}
+fn nothing(_: &mut Camera) {}
 
-fn arrastar_escolhidos(camera: &mut Camera) {
-    camera.mover(60.0, 60.0);
-    camera.apertar(60.0, 60.0);
-    camera.arrastar(66.0, 62.0);
-    camera.arrastar(180.0, 120.0);
+fn drag_selected(camera: &mut Camera) {
+    camera.move_to(60.0, 60.0);
+    camera.press(60.0, 60.0);
+    camera.drag(66.0, 62.0);
+    camera.drag(180.0, 120.0);
 }
 
-fn arrastar_arquivo(camera: &mut Camera) {
+fn drag_file(camera: &mut Camera) {
     let position = point(px(170.0), px(100.0));
     let paths = ExternalPaths([PathBuf::from("gralha.png")].into_iter().collect());
-    camera.enviar(FileDropEvent::Entered { position, paths });
-    camera.enviar(FileDropEvent::Pending { position });
+    camera.send(FileDropEvent::Entered { position, paths });
+    camera.send(FileDropEvent::Pending { position });
 }
 
-const FILMES: &[Filme] = &[
-    filme(
+const CLIPS: &[MotionClip] = &[
+    clip(
         "Varredura",
         "01-varredura",
         |camera| {
-            camera.mover(104.0, 86.0);
-            camera.mover(114.0, 86.0);
+            camera.move_to(104.0, 86.0);
+            camera.move_to(114.0, 86.0);
         },
         &[0, 1, 3, 5, 9],
     ),
-    filme("Rastro", "02-rastro", repetir, &[0, 3, 6, 9, 12, 14]),
-    filme("Chegada", "03-chegada", repetir, &[1, 14, 20, 26, 34, 50]),
-    filme(
+    clip("Rastro", "02-rastro", repeat, &[0, 3, 6, 9, 12, 14]),
+    clip("Chegada", "03-chegada", repeat, &[1, 14, 20, 26, 34, 50]),
+    clip(
         "Farejar",
         "04-farejar-busca",
         |camera| {
-            camera.clicar(334.0, 38.0);
-            camera.passar(12);
-            camera.clicar(150.0, 38.0);
-            camera.escrever("ave azul");
-            camera.passar(9);
+            camera.click(334.0, 38.0);
+            camera.wait(12);
+            camera.click(150.0, 38.0);
+            camera.type_text("ave azul");
+            camera.wait(9);
         },
         &[0, 4, 8, 12, 16, 22],
     ),
-    filme("Farejar", "04-farejar", repetir, &[0, 3, 7, 14, 26]),
-    filme(
+    clip("Farejar", "04-farejar", repeat, &[0, 3, 7, 14, 26]),
+    clip(
         "Desfiar",
         "05-desfiar",
-        repetir,
+        repeat,
         &[0, 12, 18, 23, 28, 33, 40],
     ),
-    filme("Voo medido", "06-voo-medido", repetir, &[0, 3, 7, 12, 18]),
-    filme(
-        "Anoitecer",
-        "07-anoitecer",
-        repetir,
-        &[0, 8, 14, 18, 24, 36],
-    ),
-    filme("Asa", "08-asa", repetir, &[0, 2, 4, 6, 10]),
-    filme("Tecer", "09-tecer", repetir, &[1, 5, 10, 16, 21, 26, 32]),
-    filme("Fio", "10-fio", repetir, &[2, 8, 12, 16, 25]),
-    filme("Arco", "11-arco", repetir, &[2, 8, 16, 28, 44, 64]),
-    filme("Abertura", "12-abertura", repetir, &[2, 20, 28, 36, 44, 64]),
-    filme(
+    clip("Voo medido", "06-voo-medido", repeat, &[0, 3, 7, 12, 18]),
+    clip("Anoitecer", "07-anoitecer", repeat, &[0, 8, 14, 18, 24, 36]),
+    clip("Asa", "08-asa", repeat, &[0, 2, 4, 6, 10]),
+    clip("Tecer", "09-tecer", repeat, &[1, 5, 10, 16, 21, 26, 32]),
+    clip("Fio", "10-fio", repeat, &[2, 8, 12, 16, 25]),
+    clip("Arco", "11-arco", repeat, &[2, 8, 16, 28, 44, 64]),
+    clip("Abertura", "12-abertura", repeat, &[2, 20, 28, 36, 44, 64]),
+    clip(
         "Bicada",
         "13-bicada",
         |camera| {
-            camera.mover(150.0, 72.0);
-            camera.passar(12);
-            camera.apertar(150.0, 72.0);
+            camera.move_to(150.0, 72.0);
+            camera.wait(12);
+            camera.press(150.0, 72.0);
         },
         &[0, 1, 2, 4, 7, 13],
     ),
-    filme(
+    clip(
         "Desdobrar",
         "14-desdobrar",
-        |camera| camera.clicar(60.0, 30.0),
+        |camera| camera.click(60.0, 30.0),
         &[0, 1, 3, 5, 8, 16],
     ),
-    filme(
+    clip(
         "Desdobrar",
         "14-desdobrar-saida",
         |camera| {
-            camera.clicar(60.0, 30.0);
-            camera.passar(24);
-            camera.mover(90.0, 90.0);
-            camera.passar(12);
-            camera.clicar(330.0, 240.0);
+            camera.click(60.0, 30.0);
+            camera.wait(24);
+            camera.move_to(90.0, 90.0);
+            camera.wait(12);
+            camera.click(330.0, 240.0);
         },
         &[0, 1, 2, 3, 4, 9],
     ),
-    filme("Brilho", "15-brilho", repetir, &[0, 4, 7, 12, 18, 25]),
-    filme(
+    clip("Brilho", "15-brilho", repeat, &[0, 4, 7, 12, 18, 25]),
+    clip(
         "Eco",
         "16-eco",
-        |camera| camera.clicar(184.0, 80.0),
+        |camera| camera.click(184.0, 80.0),
         &[0, 3, 6, 10, 16, 25],
     ),
-    filme("Pouso", "17-pouso", repetir, &[0, 2, 4, 7, 14]),
-    filme("Alerta", "18-alerta", repetir, &[0, 2, 4, 7, 14]),
-    filme("Ninho", "19-ninho", arrastar_arquivo, &[0, 2, 5, 14]),
-    filme(
+    clip("Pouso", "17-pouso", repeat, &[0, 2, 4, 7, 14]),
+    clip("Alerta", "18-alerta", repeat, &[0, 2, 4, 7, 14]),
+    clip("Ninho", "19-ninho", drag_file, &[0, 2, 5, 14]),
+    clip(
         "Migração",
         "20-migracao",
-        repetir,
+        repeat,
         &[0, 8, 14, 20, 28, 37, 44],
     ),
-    filme(
-        "Revoada",
-        "21-revoada",
-        repetir,
-        &[0, 6, 12, 18, 24, 30, 36],
-    ),
-    filme(
+    clip("Revoada", "21-revoada", repeat, &[0, 6, 12, 18, 24, 30, 36]),
+    clip(
         "Murmúrio",
         "22-murmurio",
         |camera| {
-            camera.passar(20);
+            camera.wait(20);
         },
         &[0, 14, 28, 42, 60],
     ),
-    filme(
+    clip(
         "Murmúrio",
         "22-murmurio-fim",
         |camera| {
-            camera.passar(40);
-            camera.repetir();
+            camera.wait(40);
+            camera.repeat();
         },
         &[0, 2, 5, 9, 25],
     ),
-    filme("Salto", "23-salto", repetir, &[0, 2, 4, 7, 10, 14]),
-    filme("Ramo", "24-ramo", repetir, &[1, 2, 4, 6, 9, 14]),
-    filme("Formação", "25-formacao", repetir, &[0, 2, 5, 8, 14, 26]),
-    filme(
+    clip("Salto", "23-salto", repeat, &[0, 2, 4, 7, 10, 14]),
+    clip("Ramo", "24-ramo", repeat, &[1, 2, 4, 6, 9, 14]),
+    clip("Formação", "25-formacao", repeat, &[0, 2, 5, 8, 14, 26]),
+    clip(
         "Mergulho",
         "26-mergulho",
         |camera| {
-            camera.clicar(60.0, 60.0);
-            camera.apertar_de_novo(60.0, 60.0);
+            camera.click(60.0, 60.0);
+            camera.press_again(60.0, 60.0);
         },
         &[0, 2, 4, 7, 12],
     ),
-    filme(
-        "Bando",
-        "27-bando",
-        arrastar_escolhidos,
-        &[0, 2, 5, 9, 13, 24],
-    ),
-    filme("Poleiro", "28-poleiro", repetir, &[0, 2, 4, 6, 10]),
-    filme(
+    clip("Bando", "27-bando", drag_selected, &[0, 2, 5, 9, 13, 24]),
+    clip("Poleiro", "28-poleiro", repeat, &[0, 2, 4, 6, 10]),
+    clip(
         "Poleiro",
         "28-poleiro-saida",
         |camera| {
-            camera.repetir();
-            camera.passar(12);
-            camera.repetir();
+            camera.repeat();
+            camera.wait(12);
+            camera.repeat();
         },
         &[0, 4, 7, 9, 11],
     ),
-    filme("Ninhada", "29-ninhada", repetir, &[1, 3, 5, 8, 15]),
-    filme(
+    clip("Ninhada", "29-ninhada", repeat, &[1, 3, 5, 8, 15]),
+    clip(
         "Respirar",
         "30-respirar",
-        |camera| camera.passar(24),
+        |camera| camera.wait(24),
         &[34, 38, 42, 46, 52],
     ),
-    filme(
-        "Canto",
-        "31-canto",
-        |camera| camera.passar(12),
-        &[0, 3, 6, 9],
-    ),
-    filme("Trinado", "32-trinado", nada, &[4, 12, 20, 32, 40, 68]),
+    clip("Canto", "31-canto", |camera| camera.wait(12), &[0, 3, 6, 9]),
+    clip("Trinado", "32-trinado", nothing, &[4, 12, 20, 32, 40, 68]),
 ];

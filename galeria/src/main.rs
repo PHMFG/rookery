@@ -11,139 +11,139 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use rookery_cli::criar_amostra;
+use rookery_cli::create_sample;
 use rookery_store::{Author, Error, Library};
-use window::Vista;
+use window::View;
 
-const USO: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
-const NOME: &str = "galeria";
-const ITENS: usize = 100_000;
+const USAGE: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
+const NAME: &str = "galeria";
+const ITEMS: usize = 100_000;
 
-pub(crate) struct Pedido {
-    pub pasta: PathBuf,
-    pub itens: usize,
-    pub medir: bool,
-    pub so_criar: bool,
-    pub vista: Vista,
-    pub escuro: bool,
+pub(crate) struct Invocation {
+    pub folder: PathBuf,
+    pub items: usize,
+    pub measure: bool,
+    pub create_only: bool,
+    pub view: View,
+    pub dark: bool,
 }
 
 fn main() -> ExitCode {
-    let abertura = Instant::now();
-    let Some(pedido) = ler(std::env::args().skip(1)) else {
-        eprintln!("{USO}");
+    let opened_at = Instant::now();
+    let Some(invocation) = parse(std::env::args().skip(1)) else {
+        eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match mostrar(pedido, abertura) {
+    match show(invocation, opened_at) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(erro) => {
-            eprintln!("{erro}");
+        Err(error) => {
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn mostrar(pedido: Pedido, abertura: Instant) -> Result<(), Error> {
-    preparar(&pedido)?;
-    if pedido.so_criar {
+fn show(invocation: Invocation, opened_at: Instant) -> Result<(), Error> {
+    prepare(&invocation)?;
+    if invocation.create_only {
         return Ok(());
     }
-    window::abrir(pedido, abertura);
+    window::open(invocation, opened_at);
     Ok(())
 }
 
-fn preparar(pedido: &Pedido) -> Result<(), Error> {
-    let autor = Author::screen(NOME);
-    let pronta = Library::open(&pedido.pasta, autor.clone())
-        .and_then(|biblioteca| biblioteca.reader()?.total())
-        .is_ok_and(|guardados| guardados >= pedido.itens);
-    if !pronta {
-        criar_amostra(&pedido.pasta, autor, pedido.itens, &|_, _| {})?;
+fn prepare(invocation: &Invocation) -> Result<(), Error> {
+    let author = Author::screen(NAME);
+    let ready = Library::open(&invocation.folder, author.clone())
+        .and_then(|library| library.reader()?.total())
+        .is_ok_and(|added| added >= invocation.items);
+    if !ready {
+        create_sample(&invocation.folder, author, invocation.items, &|_, _| {})?;
     }
     Ok(())
 }
 
-fn ler(mut argumentos: impl Iterator<Item = String>) -> Option<Pedido> {
-    let mut pedido = Pedido {
-        pasta: std::env::temp_dir().join("rookery-galeria/biblioteca"),
-        itens: ITENS,
-        medir: false,
-        so_criar: false,
-        vista: Vista::Mosaico,
-        escuro: false,
+fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Invocation> {
+    let mut invocation = Invocation {
+        folder: std::env::temp_dir().join("rookery-galeria/biblioteca"),
+        items: ITEMS,
+        measure: false,
+        create_only: false,
+        view: View::Mosaic,
+        dark: false,
     };
-    while let Some(argumento) = argumentos.next() {
-        match argumento.as_str() {
-            "--medir" => pedido.medir = true,
-            "--so-criar" => pedido.so_criar = true,
-            "--pecas" => pedido.vista = Vista::Pecas,
-            "--movimentos" => pedido.vista = Vista::Movimentos,
-            "--imagem" => pedido.vista = Vista::Imagem,
-            "--escuro" => pedido.escuro = true,
-            "--itens" => pedido.itens = argumentos.next()?.parse().ok()?,
-            "--pasta" => pedido.pasta = argumentos.next()?.into(),
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--medir" => invocation.measure = true,
+            "--so-criar" => invocation.create_only = true,
+            "--pecas" => invocation.view = View::Components,
+            "--movimentos" => invocation.view = View::Motions,
+            "--imagem" => invocation.view = View::Image,
+            "--escuro" => invocation.dark = true,
+            "--itens" => invocation.items = arguments.next()?.parse().ok()?,
+            "--pasta" => invocation.folder = arguments.next()?.into(),
             _ => return None,
         }
     }
-    Some(pedido)
+    Some(invocation)
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::collections::BTreeSet;
 
     use rookery_ui::TileSource;
 
     use super::*;
-    use crate::motions::photos::Aves;
+    use crate::motions::photos::Birds;
 
-    fn textos(texto: &str) -> impl Iterator<Item = String> {
-        texto.split_whitespace().map(String::from)
+    fn words(text: &str) -> impl Iterator<Item = String> {
+        text.split_whitespace().map(String::from)
     }
 
     #[test]
-    fn sem_argumento_abre_cem_mil_itens() {
-        let pedido = ler(textos("")).unwrap();
-        assert_eq!((pedido.itens, pedido.medir), (100_000, false));
+    fn no_argument_opens_a_hundred_thousand_items() {
+        let invocation = parse(words("")).unwrap();
+        assert_eq!((invocation.items, invocation.measure), (100_000, false));
     }
 
     #[test]
-    fn a_biblioteca_de_teste_fica_fora_das_pastas_protegidas() {
-        let pedido = ler(textos("")).unwrap();
-        assert!(pedido.pasta.starts_with(std::env::temp_dir()));
+    fn test_library_stays_outside_protected_folders() {
+        let invocation = parse(words("")).unwrap();
+        assert!(invocation.folder.starts_with(std::env::temp_dir()));
     }
 
     #[test]
-    fn as_fotos_abrem_e_o_quadro_tem_a_forma_delas() {
-        let aves = Aves::novas(0..18);
-        let nomes: BTreeSet<String> = (0..aves.total()).map(|foto| aves.name(foto)).collect();
-        assert_eq!(nomes.len(), aves.total());
-        for foto in 0..aves.total() {
-            let pontos = image::load_from_memory(&aves.thumbnail(foto).unwrap()).unwrap();
-            assert!(pontos.width() >= 480, "{}", aves.name(foto));
-            let forma = pontos.height() as f32 / pontos.width() as f32;
-            assert_eq!(aves.tile(foto).height, forma, "{}", aves.name(foto));
+    fn photos_open_and_the_tile_has_their_shape() {
+        let birds = Birds::new(0..18);
+        let names: BTreeSet<String> = (0..birds.total()).map(|photo| birds.name(photo)).collect();
+        assert_eq!(names.len(), birds.total());
+        for photo in 0..birds.total() {
+            let pixels = image::load_from_memory(&birds.thumbnail(photo).unwrap()).unwrap();
+            assert!(pixels.width() >= 480, "{}", birds.name(photo));
+            let shape = pixels.height() as f32 / pixels.width() as f32;
+            assert_eq!(birds.tile(photo).height, shape, "{}", birds.name(photo));
         }
     }
 
     #[test]
-    fn os_trinta_e_dois_movimentos_do_livro_estao_na_galeria() {
-        let livro = include_str!("../../docs/DESIGN.md");
-        let (_, movimentos) = livro.split_once("### Gesto: varrer").unwrap();
-        let (movimentos, _) = movimentos.split_once("### Regras").unwrap();
-        let do_livro: BTreeSet<&str> = movimentos
+    fn the_thirty_two_motions_of_the_book_are_in_the_gallery() {
+        let book = include_str!("../../docs/DESIGN.md");
+        let (_, motions) = book.split_once("### Gesto: varrer").unwrap();
+        let (motions, _) = motions.split_once("### Regras").unwrap();
+        let in_book: BTreeSet<&str> = motions
             .lines()
-            .filter_map(|linha| linha.strip_prefix("**")?.split_once(".**"))
-            .map(|(nome, _)| nome)
+            .filter_map(|line| line.strip_prefix("**")?.split_once(".**"))
+            .map(|(name, _)| name)
             .collect();
-        let da_galeria: BTreeSet<&str> = motions::CENAS.iter().map(|cena| cena.nome).collect();
-        assert_eq!(do_livro.len(), 32);
-        assert_eq!(da_galeria, do_livro);
+        let in_gallery: BTreeSet<&str> = motions::SCENES.iter().map(|scene| scene.name).collect();
+        assert_eq!(in_book.len(), 32);
+        assert_eq!(in_gallery, in_book);
     }
 
     #[test]
-    fn argumento_desconhecido_mostra_o_uso() {
-        assert!(ler(textos("--medri")).is_none());
-        assert!(ler(textos("--itens muitos")).is_none());
+    fn unknown_argument_shows_the_usage() {
+        assert!(parse(words("--medri")).is_none());
+        assert!(parse(words("--itens muitos")).is_none());
     }
 }

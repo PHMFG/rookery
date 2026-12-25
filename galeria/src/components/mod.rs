@@ -12,78 +12,74 @@ use gpui::{
 use rookery_tokens::{space, text};
 use rookery_ui::{Label, Notices};
 
-pub(crate) use window_frame::Exemplo;
+pub(crate) use window_frame::Example;
 
-use choices::Escolhas;
-use floating::Flutuantes;
-use navigation::Navegacao;
-use writing::Escrita;
+use choices::Choices;
+use floating::Floating;
+use navigation::Navigation;
+use writing::Writing;
 
-const LARGURA_DO_NOME: f32 = 136.0;
-const LARGURA_DA_PECA: f32 = 240.0;
-const MOTIVO: &str = "Escolha um item antes";
+const NAME_WIDTH: f32 = 136.0;
+const COMPONENT_WIDTH: f32 = 240.0;
+const REASON: &str = "Escolha um item antes";
 
 #[derive(Clone, Copy)]
-pub(crate) enum Assunto {
-    Escolhas,
-    Escrita,
-    Navegacao,
-    Itens,
-    Espera,
-    Flutuantes,
+pub(crate) enum Subject {
+    Choices,
+    Writing,
+    Navigation,
+    Items,
+    Waiting,
+    Floating,
 }
 
-impl Assunto {
-    pub const TODOS: &'static [Self] = &[
-        Self::Escolhas,
-        Self::Escrita,
-        Self::Navegacao,
-        Self::Itens,
-        Self::Espera,
-        Self::Flutuantes,
+impl Subject {
+    pub const ALL: &'static [Self] = &[
+        Self::Choices,
+        Self::Writing,
+        Self::Navigation,
+        Self::Items,
+        Self::Waiting,
+        Self::Floating,
     ];
 }
 
-pub(crate) struct Pecas {
-    assuntos: &'static [Assunto],
-    escolhas: Entity<Escolhas>,
-    escrita: Entity<Escrita>,
-    navegacao: Entity<Navegacao>,
-    flutuantes: Entity<Flutuantes>,
-    avisos: Entity<Notices>,
+pub(crate) struct Components {
+    subjects: &'static [Subject],
+    choices: Entity<Choices>,
+    writing: Entity<Writing>,
+    navigation: Entity<Navigation>,
+    floating: Entity<Floating>,
+    notices: Entity<Notices>,
 }
 
-impl Pecas {
-    pub fn novas(
-        assuntos: &'static [Assunto],
-        janela: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let avisos = cx.new(Notices::new);
+impl Components {
+    pub fn new(subjects: &'static [Subject], window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let notices = cx.new(Notices::new);
         Self {
-            assuntos,
-            escolhas: cx.new(|_| Escolhas::novas()),
-            escrita: cx.new(|cx| Escrita::nova(janela, cx)),
-            navegacao: cx.new(|_| Navegacao::default()),
-            flutuantes: cx.new(|cx| Flutuantes::novos(avisos.clone(), cx)),
-            avisos,
+            subjects,
+            choices: cx.new(|_| Choices::new()),
+            writing: cx.new(|cx| Writing::new(window, cx)),
+            navigation: cx.new(|_| Navigation::default()),
+            floating: cx.new(|cx| Floating::new(notices.clone(), cx)),
+            notices,
         }
     }
 
-    fn desenhar(&self, assunto: Assunto) -> AnyElement {
-        match assunto {
-            Assunto::Escolhas => self.escolhas.clone().into_any_element(),
-            Assunto::Escrita => self.escrita.clone().into_any_element(),
-            Assunto::Navegacao => self.navegacao.clone().into_any_element(),
-            Assunto::Itens => content::itens().into_any_element(),
-            Assunto::Espera => content::esperas_e_vazio().into_any_element(),
-            Assunto::Flutuantes => self.flutuantes.clone().into_any_element(),
+    fn draw(&self, subject: Subject) -> AnyElement {
+        match subject {
+            Subject::Choices => self.choices.clone().into_any_element(),
+            Subject::Writing => self.writing.clone().into_any_element(),
+            Subject::Navigation => self.navigation.clone().into_any_element(),
+            Subject::Items => content::items().into_any_element(),
+            Subject::Waiting => content::waiting_and_empty().into_any_element(),
+            Subject::Floating => self.floating.clone().into_any_element(),
         }
     }
 }
 
-impl Render for Pecas {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Components {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
@@ -96,26 +92,26 @@ impl Render for Pecas {
                     .flex()
                     .flex_col()
                     .gap(px(space::S16))
-                    .children(self.assuntos.iter().map(|assunto| self.desenhar(*assunto))),
+                    .children(self.subjects.iter().map(|subject| self.draw(*subject))),
             )
-            .child(self.avisos.clone())
+            .child(self.notices.clone())
     }
 }
 
-fn grupo(linhas: Vec<AnyElement>) -> impl IntoElement {
-    div().flex().flex_col().gap(px(space::S16)).children(linhas)
+fn group(rows: Vec<AnyElement>) -> impl IntoElement {
+    div().flex().flex_col().gap(px(space::S16)).children(rows)
 }
 
-fn linha(nome: impl Into<SharedString>, exemplos: Vec<AnyElement>) -> AnyElement {
-    let nome = nome.into();
+fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
+    let name = name.into();
     div()
         .flex()
         .gap(px(space::S16))
         .child(
             div()
                 .flex_none()
-                .w(px(LARGURA_DO_NOME))
-                .child(Label::new(nome.clone(), text::LABEL_MEDIUM).id(nome)),
+                .w(px(NAME_WIDTH))
+                .child(Label::new(name.clone(), text::LABEL_MEDIUM).id(name)),
         )
         .child(
             div()
@@ -124,11 +120,14 @@ fn linha(nome: impl Into<SharedString>, exemplos: Vec<AnyElement>) -> AnyElement
                 .flex_wrap()
                 .items_start()
                 .gap(px(space::S12))
-                .children(exemplos),
+                .children(examples),
         )
         .into_any_element()
 }
 
-fn com_largura(peca: impl IntoElement) -> AnyElement {
-    div().w(px(LARGURA_DA_PECA)).child(peca).into_any_element()
+fn with_width(component: impl IntoElement) -> AnyElement {
+    div()
+        .w(px(COMPONENT_WIDTH))
+        .child(component)
+        .into_any_element()
 }

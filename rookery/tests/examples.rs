@@ -10,76 +10,84 @@ use image::{Rgb, RgbImage};
 use rookery::store::{Author, Library, Query, Reader};
 
 #[gpui::test]
-fn o_exemplo_de_comecar_abre_uma_janela(cx: &mut TestAppContext) {
-    cx.update(start::abrir);
+fn start_example_opens_a_window(cx: &mut TestAppContext) {
+    cx.update(start::open);
     cx.run_until_parked();
     assert_eq!(cx.windows().len(), 1);
 }
 
 #[gpui::test]
-fn o_exemplo_completo_guarda_as_fotos_uma_vez_so(cx: &mut TestAppContext) {
-    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-    let (biblioteca, fotos) = (pasta.path().join("biblioteca"), pasta.path().join("fotos"));
-    std::fs::create_dir(&fotos).expect("a pasta temporária aceita escrita");
-    for (nome, cor) in [("gralha", [58, 95, 138]), ("pega", [176, 138, 60])] {
-        RgbImage::from_pixel(64, 48, Rgb(cor))
-            .save(fotos.join(format!("{nome}.png")))
+fn complete_example_adds_the_photos_only_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (library, photos) = (
+        folder.path().join("biblioteca"),
+        folder.path().join("fotos"),
+    );
+    std::fs::create_dir(&photos).expect("a pasta temporária aceita escrita");
+    for (name, color) in [("gralha", [58, 95, 138]), ("pega", [176, 138, 60])] {
+        RgbImage::from_pixel(64, 48, Rgb(color))
+            .save(photos.join(format!("{name}.png")))
             .expect("a pasta temporária aceita escrita");
     }
     cx.executor().allow_parking();
-    for janelas in 1..=2 {
-        cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    for window_count in 1..=2 {
+        cx.update(|cx| album::open(library.clone(), photos.clone(), cx));
         cx.run_until_parked();
-        assert_eq!(cx.windows().len(), janelas);
-        let guardadas = Reader::open(&biblioteca)
-            .and_then(|leitor| leitor.count(&Query::default()))
+        assert_eq!(cx.windows().len(), window_count);
+        let added = Reader::open(&library)
+            .and_then(|reader| reader.count(&Query::default()))
             .expect("o exemplo criou a biblioteca");
-        assert_eq!(guardadas, 2);
+        assert_eq!(added, 2);
     }
 }
 
 #[gpui::test]
-fn o_exemplo_completo_nao_guarda_de_novo_o_que_esta_na_lixeira(cx: &mut TestAppContext) {
-    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-    let (biblioteca, fotos) = (pasta.path().join("biblioteca"), pasta.path().join("fotos"));
-    std::fs::create_dir(&fotos).expect("a pasta temporária aceita escrita");
+fn complete_example_does_not_add_again_what_is_in_the_trash(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (library, photos) = (
+        folder.path().join("biblioteca"),
+        folder.path().join("fotos"),
+    );
+    std::fs::create_dir(&photos).expect("a pasta temporária aceita escrita");
     RgbImage::from_pixel(64, 48, Rgb([58, 95, 138]))
-        .save(fotos.join("gralha.png"))
+        .save(photos.join("gralha.png"))
         .expect("a pasta temporária aceita escrita");
     cx.executor().allow_parking();
-    cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    cx.update(|cx| album::open(library.clone(), photos.clone(), cx));
     cx.run_until_parked();
-    let itens = Reader::open(&biblioteca)
-        .and_then(|leitor| leitor.item_ids(&Query::default()))
+    let items = Reader::open(&library)
+        .and_then(|reader| reader.item_ids(&Query::default()))
         .expect("o exemplo criou a biblioteca");
-    Library::open(&biblioteca, Author::screen("album"))
-        .and_then(|mut biblioteca| biblioteca.move_to_trash(&itens))
+    Library::open(&library, Author::screen("album"))
+        .and_then(|mut library| library.move_to_trash(&items))
         .expect("a foto vai para a lixeira");
-    cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    cx.update(|cx| album::open(library.clone(), photos.clone(), cx));
     cx.run_until_parked();
-    let resumo = Reader::open(&biblioteca)
-        .and_then(|leitor| leitor.summary())
+    let summary = Reader::open(&library)
+        .and_then(|reader| reader.summary())
         .expect("a biblioteca abre");
-    assert_eq!((resumo.items, resumo.trashed), (0, 1));
+    assert_eq!((summary.items, summary.trashed), (0, 1));
 }
 
 #[gpui::test]
-fn o_exemplo_completo_nao_guarda_as_fotos_em_uma_biblioteca_que_ja_existe(cx: &mut TestAppContext) {
-    let pasta = tempfile::tempdir().expect("a pasta temporária aceita escrita");
-    let (biblioteca, fotos) = (pasta.path().join("biblioteca"), pasta.path().join("fotos"));
-    std::fs::create_dir(&fotos).expect("a pasta temporária aceita escrita");
+fn complete_example_does_not_add_the_photos_to_an_existing_library(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let (library, photos) = (
+        folder.path().join("biblioteca"),
+        folder.path().join("fotos"),
+    );
+    std::fs::create_dir(&photos).expect("a pasta temporária aceita escrita");
     RgbImage::from_pixel(64, 48, Rgb([58, 95, 138]))
-        .save(fotos.join("gralha.png"))
+        .save(photos.join("gralha.png"))
         .expect("a pasta temporária aceita escrita");
     drop(
-        Library::open_or_create(&biblioteca, Author::screen("outro"))
-            .expect("a biblioteca é criada"),
+        Library::open_or_create(&library, Author::screen("outro")).expect("a biblioteca é criada"),
     );
     cx.executor().allow_parking();
-    cx.update(|cx| album::abrir(biblioteca.clone(), fotos.clone(), cx));
+    cx.update(|cx| album::open(library.clone(), photos.clone(), cx));
     cx.run_until_parked();
-    let guardadas = Reader::open(&biblioteca)
-        .and_then(|leitor| leitor.total())
+    let added = Reader::open(&library)
+        .and_then(|reader| reader.total())
         .expect("a biblioteca abre");
-    assert_eq!(guardadas, 0);
+    assert_eq!(added, 0);
 }

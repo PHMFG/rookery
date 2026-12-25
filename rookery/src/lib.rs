@@ -21,4 +21,4 @@ pub use rookery_update as update;
 
 #[cfg(doctest)]
 #[doc = include_str!("../../docs/public/exemplo.md")]
-pub struct GuiaDoExemplo;
+pub struct ExampleGuide;

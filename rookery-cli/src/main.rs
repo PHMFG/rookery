@@ -3,17 +3,17 @@ mod problems;
 
 use std::process::ExitCode;
 
-use rookery_cli::Programa;
+use rookery_cli::Program;
 use rookery_report::{AppIdentity, install, user_folder};
 
-const VERSAO: &str = env!("CARGO_PKG_VERSION");
-const AUTOR: &str = "rookery";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const AUTHOR: &str = "rookery";
 
-const ROOKERY: Programa = Programa {
-    nome: "rookery",
-    versao: VERSAO,
-    resumo: "Cuida da biblioteca: confere, conserta, copia e restaura.",
-    comandos: &[
+const ROOKERY: Program = Program {
+    name: "rookery",
+    version: VERSION,
+    summary: "Cuida da biblioteca: confere, conserta, copia e restaura.",
+    commands: &[
         commands::check::CHECK,
         commands::status::STATUS,
         commands::repair::REPAIR,
@@ -26,12 +26,12 @@ const ROOKERY: Programa = Programa {
 };
 
 fn main() -> ExitCode {
-    if let Some(pasta) = user_folder() {
-        let identidade = AppIdentity {
-            app: AUTOR.to_owned(),
-            version: VERSAO.to_owned(),
+    if let Some(folder) = user_folder() {
+        let identity = AppIdentity {
+            app: AUTHOR.to_owned(),
+            version: VERSION.to_owned(),
         };
-        install(identidade, pasta);
+        install(identity, folder);
     }
-    ROOKERY.rodar(std::env::args().skip(1))
+    ROOKERY.run(std::env::args().skip(1))
 }

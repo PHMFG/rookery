@@ -1,45 +1,45 @@
 use std::{fs, iter};
 
 use crate::guides::{
-    self, COMPLETO, GRUPOS, Guia, PRINCIPAL, com_a_lingua_dita, com_linhas_escondidas_a_mostra,
-    primeiro_paragrafo, rebaixar_titulos,
+    self, COMPLETE, GROUPS, Guide, MAIN, demote_headings, first_paragraph, with_hidden_lines_shown,
+    with_language_named,
 };
-use crate::{Resultado, raiz, reference};
+use crate::{TaskResult, reference, root};
 
-pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SITE: &str = "https://phmfg.github.io/rookery";
-pub const PASTA: &str = "docs/ai";
-const MODELO: &str = "docs/ai/template.md";
-const REPOSITORIO: &str = "https://github.com/PHMFG/rookery";
+pub const FOLDER: &str = "docs/ai";
+const TEMPLATE: &str = "docs/ai/template.md";
+const REPOSITORY: &str = "https://github.com/PHMFG/rookery";
 
 #[derive(Debug, PartialEq, Eq)]
-struct Pastas {
-    guias: &'static str,
-    referencia: &'static str,
+struct Folders {
+    guides: &'static str,
+    reference: &'static str,
 }
 
-struct Gerado {
-    caminho: String,
-    texto: String,
+struct Generated {
+    path: String,
+    text: String,
 }
 
-pub fn gerar() -> Resultado<()> {
-    fs::create_dir_all(raiz().join(reference::PASTA))?;
-    for gerado in todos()? {
-        fs::write(raiz().join(&gerado.caminho), gerado.texto)?;
-        println!("{}", gerado.caminho);
+pub fn generate() -> TaskResult<()> {
+    fs::create_dir_all(root().join(reference::FOLDER))?;
+    for generated in generated_files()? {
+        fs::write(root().join(&generated.path), generated.text)?;
+        println!("{}", generated.path);
     }
     Ok(())
 }
 
-pub fn exigir() -> Resultado<()> {
-    guides::exigir_todos()?;
-    guides::exigir_exemplos()?;
-    for gerado in todos()? {
-        if fs::read_to_string(raiz().join(&gerado.caminho)).unwrap_or_default() != gerado.texto {
+pub fn require() -> TaskResult<()> {
+    guides::require_all()?;
+    guides::require_examples()?;
+    for generated in generated_files()? {
+        if fs::read_to_string(root().join(&generated.path)).unwrap_or_default() != generated.text {
             return Err(format!(
                 "{}: os guias ou o código mudaram. Rode: cargo xtask ia",
-                gerado.caminho
+                generated.path
             )
             .into());
         }
@@ -47,121 +47,121 @@ pub fn exigir() -> Resultado<()> {
     Ok(())
 }
 
-fn todos() -> Resultado<Vec<Gerado>> {
-    let mut gerados = vec![
-        Gerado {
-            caminho: format!("{PASTA}/SKILL.md"),
-            texto: skill()?,
+fn generated_files() -> TaskResult<Vec<Generated>> {
+    let mut files = vec![
+        Generated {
+            path: format!("{FOLDER}/SKILL.md"),
+            text: skill()?,
         },
-        Gerado {
-            caminho: format!("{PASTA}/llms.txt"),
-            texto: indice()?,
+        Generated {
+            path: format!("{FOLDER}/llms.txt"),
+            text: index()?,
         },
     ];
-    for referencia in reference::todas()? {
-        gerados.push(Gerado {
-            caminho: format!("{}/{}", reference::PASTA, referencia.arquivo),
-            texto: referencia.texto,
+    for reference in reference::all()? {
+        files.push(Generated {
+            path: format!("{}/{}", reference::FOLDER, reference.file),
+            text: reference.text,
         });
     }
-    Ok(gerados)
+    Ok(files)
 }
 
-fn pastas_da_versao(versao: &str) -> Pastas {
-    if versao == "0.2.0" {
-        Pastas {
-            guias: "docs/publica",
-            referencia: "referencia",
+fn folders_of_version(version: &str) -> Folders {
+    if version == "0.2.0" {
+        Folders {
+            guides: "docs/publica",
+            reference: "referencia",
         }
     } else {
-        Pastas {
-            guias: guides::PASTA,
-            referencia: "reference",
+        Folders {
+            guides: guides::FOLDER,
+            reference: "reference",
         }
     }
 }
 
-fn guias_no_github(versao: &str) -> String {
-    let pasta = pastas_da_versao(versao).guias;
-    format!("{REPOSITORIO}/tree/v{versao}/{pasta}")
+fn guides_on_github(version: &str) -> String {
+    let folder = folders_of_version(version).guides;
+    format!("{REPOSITORY}/tree/v{version}/{folder}")
 }
 
-fn skill() -> Resultado<String> {
-    let modelo = fs::read_to_string(raiz().join(MODELO))?;
-    let pastas = pastas_da_versao(VERSAO);
-    let comecar = rebaixar_titulos(
-        &com_a_lingua_dita(&com_linhas_escondidas_a_mostra(&PRINCIPAL.texto()?)),
+fn skill() -> TaskResult<String> {
+    let template = fs::read_to_string(root().join(TEMPLATE))?;
+    let folders = folders_of_version(VERSION);
+    let start = demote_headings(
+        &with_language_named(&with_hidden_lines_shown(&MAIN.text()?)),
         2,
     );
-    Ok(modelo
-        .replace("{{endereco}}", &guias_no_github(VERSAO))
-        .replace("{{pasta}}", pastas.guias)
-        .replace("{{referencia}}", pastas.referencia)
-        .replace("{{versao}}", VERSAO)
-        .replace("{{guias}}", tabela_de_guias()?.trim_end())
-        .replace("{{comecar}}", comecar.trim_end()))
+    Ok(template
+        .replace("{{endereco}}", &guides_on_github(VERSION))
+        .replace("{{pasta}}", folders.guides)
+        .replace("{{referencia}}", folders.reference)
+        .replace("{{versao}}", VERSION)
+        .replace("{{guias}}", guide_table()?.trim_end())
+        .replace("{{comecar}}", start.trim_end()))
 }
 
-fn tabela_de_guias() -> Resultado<String> {
-    let mut tabela = "| Guia | O que tem |\n| :- | :- |\n".to_owned();
-    for guia in iter::once(&COMPLETO).chain(GRUPOS.iter().flat_map(|grupo| grupo.guias)) {
-        tabela.push_str(&format!("| `{}.md` | {} |\n", guia.arquivo, guia.resumo()?));
+fn guide_table() -> TaskResult<String> {
+    let mut table = "| Guia | O que tem |\n| :- | :- |\n".to_owned();
+    for guide in iter::once(&COMPLETE).chain(GROUPS.iter().flat_map(|group| group.guides)) {
+        table.push_str(&format!("| `{}.md` | {} |\n", guide.file, guide.summary()?));
     }
-    Ok(tabela)
+    Ok(table)
 }
 
-fn indice() -> Resultado<String> {
-    let inicio = PRINCIPAL.texto()?;
-    let mut indice = format!(
-        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em inglês. Só para macOS. Estes guias são da versão {VERSAO}.\n\n## Começar\n\n",
-        primeiro_paragrafo(&inicio)
+fn index() -> TaskResult<String> {
+    let start = MAIN.text()?;
+    let mut index = format!(
+        "# rookery\n\n> {}\n\nOs nomes das peças e das funções são em inglês. Só para macOS. Estes guias são da versão {VERSION}.\n\n## Começar\n\n",
+        first_paragraph(&start)
     );
-    indice.push_str(&linha_do_indice(&PRINCIPAL)?);
-    indice.push_str(&linha_do_indice(&COMPLETO)?);
-    indice.push_str(&format!(
+    index.push_str(&index_line(&MAIN)?);
+    index.push_str(&index_line(&COMPLETE)?);
+    index.push_str(&format!(
         "- [Skill]({SITE}/SKILL.md): O mesmo começo, em um arquivo para agentes que leem skills\n"
     ));
-    for grupo in &GRUPOS {
-        indice.push_str(&format!("\n## {}\n\n", grupo.nome));
-        for guia in grupo.guias {
-            indice.push_str(&linha_do_indice(guia)?);
+    for group in &GROUPS {
+        index.push_str(&format!("\n## {}\n\n", group.name));
+        for guide in group.guides {
+            index.push_str(&index_line(guide)?);
         }
     }
-    Ok(indice)
+    Ok(index)
 }
 
-fn linha_do_indice(guia: &Guia) -> Resultado<String> {
+fn index_line(guide: &Guide) -> TaskResult<String> {
     Ok(format!(
         "- [{}]({SITE}/guias/{}.md): {}\n",
-        guia.nome,
-        guia.arquivo,
-        guia.resumo()?
+        guide.name,
+        guide.file,
+        guide.summary()?
     ))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn versao_publicada_antes_da_mudanca_continua_com_as_pastas_dela() {
+    fn version_published_before_the_change_keeps_its_folders() {
         assert_eq!(
-            guias_no_github("0.2.0"),
+            guides_on_github("0.2.0"),
             "https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica"
         );
     }
 
     #[test]
-    fn versao_nova_usa_as_pastas_que_existem_aqui() {
-        let pastas = pastas_da_versao("0.3.0");
-        let guias = raiz().join(pastas.guias);
-        assert!(guias.is_dir());
-        assert!(guias.join(pastas.referencia).is_dir());
-        assert!(guias_no_github("0.3.0").contains("/tree/v0.3.0/"));
+    fn new_version_uses_the_folders_that_exist_here() {
+        let folders = folders_of_version("0.3.0");
+        let guides = root().join(folders.guides);
+        assert!(guides.is_dir());
+        assert!(guides.join(folders.reference).is_dir());
+        assert!(guides_on_github("0.3.0").contains("/tree/v0.3.0/"));
     }
 
     #[test]
-    fn skill_nao_manda_ninguem_para_o_main() {
+    fn skill_sends_nobody_to_main() {
         let skill = skill().expect("a skill se monta");
         assert!(!skill.contains("/tree/main/"));
         assert!(!skill.contains("{{"));

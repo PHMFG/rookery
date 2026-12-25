@@ -8,34 +8,34 @@ use rookery_ui::{
     Notice, Notices, PopupMenu, State, TextField, Tooltip,
 };
 
-use super::{grupo, linha};
+use super::{group, row};
 
-pub(super) struct Flutuantes {
+pub(super) struct Floating {
     menu: Entity<PopupMenu>,
-    dica: Entity<Tooltip>,
-    criar: Entity<Dialog>,
-    apagar: Entity<Dialog>,
-    avisos: Entity<Notices>,
+    tooltip: Entity<Tooltip>,
+    create: Entity<Dialog>,
+    delete: Entity<Dialog>,
+    notices: Entity<Notices>,
 }
 
-impl Flutuantes {
-    pub fn novos(avisos: Entity<Notices>, cx: &mut Context<Self>) -> Self {
-        let nome =
+impl Floating {
+    pub fn new(notices: Entity<Notices>, cx: &mut Context<Self>) -> Self {
+        let name =
             cx.new(|cx| TextField::new("Nome da pasta", cx).placeholder("Nome da pasta", cx));
-        let primeiro = nome.focus_handle(cx);
+        let first_focus = name.focus_handle(cx);
         Self {
-            menu: cx.new(|cx| PopupMenu::new("Ações", entradas(), cx)),
-            dica: cx.new(|_| Tooltip::new("Buscar").shortcut("⌘F")),
-            criar: cx.new(|cx| {
+            menu: cx.new(|cx| PopupMenu::new("Ações", entries(), cx)),
+            tooltip: cx.new(|_| Tooltip::new("Buscar").shortcut("⌘F")),
+            create: cx.new(|cx| {
                 Dialog::new(
                     "Criar uma pasta?",
                     "Ela aparece na barra lateral.",
                     "Criar",
                     cx,
                 )
-                .content(nome, Some(primeiro))
+                .content(name, Some(first_focus))
             }),
-            apagar: cx.new(|cx| {
+            delete: cx.new(|cx| {
                 Dialog::new(
                     "Apagar 3 itens para sempre?",
                     "Não dá para desfazer.",
@@ -44,47 +44,47 @@ impl Flutuantes {
                 )
                 .intent(Intent::Destructive)
             }),
-            avisos,
+            notices,
         }
     }
 
-    fn dialogos(&self) -> Vec<AnyElement> {
-        let abrir = |id: &'static str, rotulo: &'static str, dialogo: &Entity<Dialog>| {
-            let aberto = dialogo.clone();
+    fn dialogs(&self) -> Vec<AnyElement> {
+        let open = |id: &'static str, label: &'static str, dialog: &Entity<Dialog>| {
+            let opened = dialog.clone();
             div()
-                .child(Button::new(id, rotulo).on_click(move |_, janela, cx| {
-                    aberto.update(cx, |dialogo, cx| dialogo.open(janela, cx));
+                .child(Button::new(id, label).on_click(move |_, window, cx| {
+                    opened.update(cx, |dialog, cx| dialog.open(window, cx));
                 }))
-                .child(dialogo.clone())
+                .child(dialog.clone())
                 .into_any_element()
         };
         vec![
-            abrir("criar", "Com campo", &self.criar),
-            abrir("apagar", "Que apaga", &self.apagar),
+            open("criar", "Com campo", &self.create),
+            open("apagar", "Que apaga", &self.delete),
         ]
     }
 
-    fn botoes_de_aviso(&self) -> Vec<AnyElement> {
-        let mostrar = |id: &'static str, rotulo: &'static str, aviso: Notice| {
-            let avisos = self.avisos.clone();
-            Button::new(id, rotulo)
-                .on_click(move |_, janela, cx| {
-                    avisos.update(cx, |avisos, cx| avisos.show(aviso.clone(), janela, cx));
+    fn notice_buttons(&self) -> Vec<AnyElement> {
+        let show = |id: &'static str, label: &'static str, notice: Notice| {
+            let notices = self.notices.clone();
+            Button::new(id, label)
+                .on_click(move |_, window, cx| {
+                    notices.update(cx, |notices, cx| notices.show(notice.clone(), window, cx));
                 })
                 .into_any_element()
         };
         vec![
-            mostrar(
+            show(
                 "desfazer",
                 "Com desfazer",
                 Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {}),
             ),
-            mostrar(
+            show(
                 "andamento",
                 "Em andamento",
                 Notice::progress("Importando 120 de 300.", 0.4),
             ),
-            mostrar(
+            show(
                 "erro",
                 "De erro",
                 Notice::error("O disco está cheio. Libere espaço e tente de novo."),
@@ -93,23 +93,23 @@ impl Flutuantes {
     }
 }
 
-fn entradas() -> Vec<MenuEntry> {
-    let agir = |_: &mut Window, _: &mut App| {};
+fn entries() -> Vec<MenuEntry> {
+    let act = |_: &mut Window, _: &mut App| {};
     vec![
         MenuCommand::new("Abrir")
             .shortcut("↩")
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
         MenuCommand::new("Favorito")
             .checked(State::Active)
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
         MenuCommand::new("Mover para")
             .icon(Icon::Folder)
             .submenu([
                 MenuEntry::Group("Recentes".into()),
-                MenuCommand::new("Viagens").on_choose(agir).into(),
-                MenuCommand::new("Pantanal").on_choose(agir).into(),
+                MenuCommand::new("Viagens").on_choose(act).into(),
+                MenuCommand::new("Pantanal").on_choose(act).into(),
             ])
             .into(),
         MenuCommand::new("Exportar")
@@ -121,21 +121,21 @@ fn entradas() -> Vec<MenuEntry> {
             .icon(Icon::Trash)
             .shortcut("⌫")
             .intent(Intent::Destructive)
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
     ]
 }
 
-impl Render for Flutuantes {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let gatilho = Button::new("menu", "Abrir menu").on_click(PopupMenu::toggler(&self.menu));
-        grupo(vec![
-            linha(
+impl Render for Floating {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let trigger = Button::new("menu", "Abrir menu").on_click(PopupMenu::toggler(&self.menu));
+        group(vec![
+            row(
                 "Menu",
-                vec![MenuAnchor::new(gatilho, &self.menu).into_any_element()],
+                vec![MenuAnchor::new(trigger, &self.menu).into_any_element()],
             ),
-            linha("Dica", vec![self.dica.clone().into_any_element()]),
-            linha(
+            row("Dica", vec![self.tooltip.clone().into_any_element()]),
+            row(
                 "Superfície flutuante",
                 vec![
                     FloatingSurface::new()
@@ -143,8 +143,8 @@ impl Render for Flutuantes {
                         .into_any_element(),
                 ],
             ),
-            linha("Diálogo", self.dialogos()),
-            linha("Aviso", self.botoes_de_aviso()),
+            row("Diálogo", self.dialogs()),
+            row("Aviso", self.notice_buttons()),
         ])
     }
 }

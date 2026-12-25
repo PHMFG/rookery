@@ -7,156 +7,162 @@ use std::time::{Duration, Instant};
 
 use rookery_store::{Effect, UserSettings};
 
-use crate::program::{Comando, OPCOES_GERAIS, Opcao};
-use crate::{Codigo, Falha};
+use crate::program::{CommandOption, GLOBAL_OPTIONS, Subcommand};
+use crate::{Code, Failure};
 
-pub const VARIAVEL_DA_BIBLIOTECA: &str = "ROOKERY_LIBRARY";
-const ENTRE_AVISOS: Duration = Duration::from_millis(100);
+pub const LIBRARY_VARIABLE: &str = "ROOKERY_LIBRARY";
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Pedido {
-    argumentos: Vec<String>,
-    opcoes: BTreeMap<&'static str, String>,
+pub struct Invocation {
+    arguments: Vec<String>,
+    options: BTreeMap<&'static str, String>,
 }
 
-impl Pedido {
-    pub(crate) fn ler(
-        comando: &Comando,
-        escritos: impl IntoIterator<Item = String>,
-    ) -> Result<Self, Falha> {
-        let mut pedido = Self::default();
-        let mut escritos = escritos.into_iter();
-        while let Some(escrito) = escritos.next() {
-            if escrito == "--" {
-                pedido.argumentos.extend(escritos);
+impl Invocation {
+    pub(crate) fn parse(
+        subcommand: &Subcommand,
+        args: impl IntoIterator<Item = String>,
+    ) -> Result<Self, Failure> {
+        let mut invocation = Self::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            if arg == "--" {
+                invocation.arguments.extend(args);
                 break;
             }
-            let Some(opcao) = escrito.strip_prefix("--") else {
-                pedido.argumentos.push(escrito);
+            let Some(option) = arg.strip_prefix("--") else {
+                invocation.arguments.push(arg);
                 continue;
             };
-            let (nome, colado) = match opcao.split_once('=') {
-                Some((nome, valor)) => (nome, Some(valor.to_owned())),
-                None => (opcao, None),
+            let (name, inline_value) = match option.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (option, None),
             };
-            let opcao = achar(comando, nome)?;
-            let valor = match (opcao.valor, colado) {
+            let option = find_option(subcommand, name)?;
+            let value = match (option.value, inline_value) {
                 (None, None) => String::new(),
                 (None, Some(_)) => {
-                    return Err(errado(comando, format!("--{nome} não leva valor")));
+                    return Err(usage_error(subcommand, format!("--{name} não leva valor")));
                 }
-                (Some(_), Some(valor)) => valor,
-                (Some(tipo), None) => escritos
-                    .next()
-                    .ok_or_else(|| errado(comando, format!("falta <{tipo}> depois de --{nome}")))?,
+                (Some(_), Some(value)) => value,
+                (Some(value_name), None) => args.next().ok_or_else(|| {
+                    usage_error(
+                        subcommand,
+                        format!("falta <{value_name}> depois de --{name}"),
+                    )
+                })?,
             };
-            pedido.opcoes.insert(opcao.nome, valor);
+            invocation.options.insert(option.name, value);
         }
-        pedido.conferir_quantidade(comando)?;
-        Ok(pedido)
+        invocation.check_count(subcommand)?;
+        Ok(invocation)
     }
 
-    fn conferir_quantidade(&self, comando: &Comando) -> Result<(), Falha> {
-        if self.tem("help") {
+    fn check_count(&self, subcommand: &Subcommand) -> Result<(), Failure> {
+        if self.has("help") {
             return Ok(());
         }
-        if let Some(sobra) = self.argumentos.get(comando.argumentos.len()) {
-            return Err(errado(
-                comando,
-                format!("não sei o que fazer com \"{sobra}\""),
+        if let Some(extra) = self.arguments.get(subcommand.arguments.len()) {
+            return Err(usage_error(
+                subcommand,
+                format!("não sei o que fazer com \"{extra}\""),
             ));
         }
-        let falta = comando
-            .argumentos
+        let missing = subcommand
+            .arguments
             .iter()
-            .skip(self.argumentos.len())
-            .find(|argumento| argumento.obrigatorio);
-        match falta {
-            Some(argumento) => Err(errado(comando, format!("falta <{}>", argumento.nome))),
+            .skip(self.arguments.len())
+            .find(|argument| argument.required);
+        match missing {
+            Some(argument) => Err(usage_error(
+                subcommand,
+                format!("falta <{}>", argument.name),
+            )),
             None => Ok(()),
         }
     }
 
-    pub fn argumento(&self, posicao: usize) -> Option<&str> {
-        self.argumentos.get(posicao).map(String::as_str)
+    pub fn argument(&self, position: usize) -> Option<&str> {
+        self.arguments.get(position).map(String::as_str)
     }
 
-    pub fn tem(&self, opcao: &str) -> bool {
-        self.opcoes.contains_key(opcao)
+    pub fn has(&self, option: &str) -> bool {
+        self.options.contains_key(option)
     }
 
-    pub fn valor(&self, opcao: &str) -> Option<&str> {
-        self.opcoes.get(opcao).map(String::as_str)
+    pub fn value(&self, option: &str) -> Option<&str> {
+        self.options.get(option).map(String::as_str)
     }
 
-    pub fn numero(&self, opcao: &str, padrao: usize) -> Result<usize, Falha> {
-        self.valor(opcao).map_or(Ok(padrao), |escrito| {
-            escrito.parse().map_err(|_| {
-                Falha::nova(
-                    Codigo::UsoErrado,
-                    format!("--{opcao} precisa de um número, e veio \"{escrito}\""),
-                    format!("use, por exemplo, --{opcao} {padrao}"),
+    pub fn number(&self, option: &str, fallback: usize) -> Result<usize, Failure> {
+        self.value(option).map_or(Ok(fallback), |arg| {
+            arg.parse().map_err(|_| {
+                Failure::new(
+                    Code::UsageError,
+                    format!("--{option} precisa de um número, e veio \"{arg}\""),
+                    format!("use, por exemplo, --{option} {fallback}"),
                 )
             })
         })
     }
 
-    pub fn efeito(&self) -> Effect {
-        if self.tem("dry-run") {
+    pub fn effect(&self) -> Effect {
+        if self.has("dry-run") {
             Effect::DryRun
         } else {
             Effect::Apply
         }
     }
 
-    pub fn biblioteca(&self) -> Result<PathBuf, Falha> {
-        self.valor("library")
+    pub fn library(&self) -> Result<PathBuf, Failure> {
+        self.value("library")
             .map(PathBuf::from)
-            .or_else(|| env::var_os(VARIAVEL_DA_BIBLIOTECA).map(PathBuf::from))
+            .or_else(|| env::var_os(LIBRARY_VARIABLE).map(PathBuf::from))
             .or_else(|| Some(UserSettings::for_user()?.library()?.path))
             .ok_or_else(|| {
-                Falha::nova(
-                    Codigo::BibliotecaNaoEncontrada,
+                Failure::new(
+                    Code::LibraryNotFound,
                     "não sei onde está a biblioteca",
                     "diga a pasta com --library <pasta>",
                 )
             })
     }
 
-    pub fn progresso(&self, fazendo: &str) -> impl Fn(usize, usize) + Sync {
-        let mostrar = !self.tem("json") && stderr().is_terminal();
-        let ultimo = Mutex::new(Instant::now());
-        let fazendo = fazendo.to_owned();
-        move |feitos, total| {
-            if !mostrar {
+    pub fn progress(&self, activity: &str) -> impl Fn(usize, usize) + Sync {
+        let show = !self.has("json") && stderr().is_terminal();
+        let last_shown = Mutex::new(Instant::now());
+        let activity = activity.to_owned();
+        move |done, total| {
+            if !show {
                 return;
             }
-            let Ok(mut ultimo) = ultimo.lock() else {
+            let Ok(mut last_shown) = last_shown.lock() else {
                 return;
             };
-            let acabou = feitos >= total;
-            if acabou || ultimo.elapsed() >= ENTRE_AVISOS {
-                *ultimo = Instant::now();
-                let fim = if acabou { "\r\x1b[K" } else { "" };
-                let _ = write!(stderr(), "\r{fazendo} {feitos} de {total}{fim}");
+            let finished = done >= total;
+            if finished || last_shown.elapsed() >= PROGRESS_INTERVAL {
+                *last_shown = Instant::now();
+                let line_end = if finished { "\r\x1b[K" } else { "" };
+                let _ = write!(stderr(), "\r{activity} {done} de {total}{line_end}");
             }
         }
     }
 }
 
-fn achar(comando: &Comando, nome: &str) -> Result<&'static Opcao, Falha> {
-    comando
-        .opcoes
+fn find_option(subcommand: &Subcommand, name: &str) -> Result<&'static CommandOption, Failure> {
+    subcommand
+        .options
         .iter()
-        .chain(&OPCOES_GERAIS)
-        .find(|opcao| opcao.nome == nome)
-        .ok_or_else(|| errado(comando, format!("a opção --{nome} não existe")))
+        .chain(&GLOBAL_OPTIONS)
+        .find(|option| option.name == name)
+        .ok_or_else(|| usage_error(subcommand, format!("a opção --{name} não existe")))
 }
 
-fn errado(comando: &Comando, mensagem: String) -> Falha {
-    Falha::nova(
-        Codigo::UsoErrado,
-        mensagem,
-        format!("veja as opções com `{} --help`", comando.nome),
+fn usage_error(subcommand: &Subcommand, message: String) -> Failure {
+    Failure::new(
+        Code::UsageError,
+        message,
+        format!("veja as opções com `{} --help`", subcommand.name),
     )
 }

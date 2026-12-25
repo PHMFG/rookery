@@ -1,70 +1,69 @@
-pub fn escrever_numero(numero: impl TryInto<u64>) -> String {
-    let digitos = numero.try_into().unwrap_or(u64::MAX).to_string();
-    let mut escrito = String::new();
-    for (posicao, digito) in digitos.chars().enumerate() {
-        if posicao > 0 && (digitos.len() - posicao).is_multiple_of(3) {
-            escrito.push('.');
+pub fn format_number(number: impl TryInto<u64>) -> String {
+    let digits = number.try_into().unwrap_or(u64::MAX).to_string();
+    let mut formatted = String::new();
+    for (position, digit) in digits.chars().enumerate() {
+        if position > 0 && (digits.len() - position).is_multiple_of(3) {
+            formatted.push('.');
         }
-        escrito.push(digito);
+        formatted.push(digit);
     }
-    escrito
+    formatted
 }
 
-pub fn escrever_bytes(bytes: u64) -> String {
-    const UNIDADES: [&str; 4] = ["KB", "MB", "GB", "TB"];
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     if bytes < 1000 {
         return format!("{bytes} bytes");
     }
-    let mut valor = bytes as f64 / 1000.0;
-    let mut unidade = 0;
-    while valor >= 999.95 && unidade + 1 < UNIDADES.len() {
-        valor /= 1000.0;
-        unidade += 1;
+    let mut value = bytes as f64 / 1000.0;
+    let mut unit = 0;
+    while value >= 999.95 && unit + 1 < UNITS.len() {
+        value /= 1000.0;
+        unit += 1;
     }
-    format!("{valor:.1} {}", UNIDADES[unidade]).replace('.', ",")
+    format!("{value:.1} {}", UNITS[unit]).replace('.', ",")
 }
 
-pub fn contar(quantos: usize, um: &str, muitos: &str) -> String {
-    let nome = if quantos == 1 { um } else { muitos };
-    format!("{} {nome}", escrever_numero(quantos))
+pub fn pluralize(count: usize, one: &str, many: &str) -> String {
+    let name = if count == 1 { one } else { many };
+    format!("{} {name}", format_number(count))
 }
 
-pub fn tabela(linhas: &[(&str, String)]) -> String {
-    let largura = linhas
+pub fn table(rows: &[(&str, String)]) -> String {
+    let width = rows
         .iter()
-        .map(|(nome, _)| nome.chars().count())
+        .map(|(name, _)| name.chars().count())
         .max()
         .unwrap_or(0);
-    linhas
-        .iter()
-        .map(|(nome, valor)| {
-            let espaco = " ".repeat(largura - nome.chars().count());
-            format!("  {nome}{espaco}  {valor}")
+    rows.iter()
+        .map(|(name, value)| {
+            let padding = " ".repeat(width - name.chars().count());
+            format!("  {name}{padding}  {value}")
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
     #[test]
-    fn numeros_saem_como_se_escreve_em_portugues() {
-        assert_eq!(escrever_numero(7_usize), "7");
-        assert_eq!(escrever_numero(1_000_usize), "1.000");
-        assert_eq!(escrever_numero(1_234_567_u64), "1.234.567");
-        assert_eq!(escrever_bytes(999), "999 bytes");
-        assert_eq!(escrever_bytes(1_500), "1,5 KB");
-        assert_eq!(escrever_bytes(999_960), "1,0 MB");
-        assert_eq!(escrever_bytes(12_340_000_000), "12,3 GB");
-        assert_eq!(contar(1, "item", "itens"), "1 item");
-        assert_eq!(contar(2_000, "item", "itens"), "2.000 itens");
+    fn numbers_are_written_the_portuguese_way() {
+        assert_eq!(format_number(7_usize), "7");
+        assert_eq!(format_number(1_000_usize), "1.000");
+        assert_eq!(format_number(1_234_567_u64), "1.234.567");
+        assert_eq!(format_bytes(999), "999 bytes");
+        assert_eq!(format_bytes(1_500), "1,5 KB");
+        assert_eq!(format_bytes(999_960), "1,0 MB");
+        assert_eq!(format_bytes(12_340_000_000), "12,3 GB");
+        assert_eq!(pluralize(1, "item", "itens"), "1 item");
+        assert_eq!(pluralize(2_000, "item", "itens"), "2.000 itens");
     }
 
     #[test]
-    fn tabela_alinha_mesmo_com_acento() {
-        let linhas = [("Mês", "1".to_owned()), ("Itens", "2".to_owned())];
-        assert_eq!(tabela(&linhas), "  Mês    1\n  Itens  2");
+    fn table_aligns_even_with_accents() {
+        let rows = [("Mês", "1".to_owned()), ("Itens", "2".to_owned())];
+        assert_eq!(table(&rows), "  Mês    1\n  Itens  2");
     }
 }

@@ -10,214 +10,214 @@ use rookery_ui::{
     Backdrop, Button, Mosaic, Motion, Stage, ViewMode, init, set_color_mode, set_motion,
 };
 
-use crate::badges::{ComSelos, colunas};
-use crate::motions::photos::Aves;
-use crate::sem_janela;
+use crate::badges::{ManyBadgedTiles, columns};
+use crate::headless_context;
+use crate::motions::photos::Birds;
 
-const LARGURA: f32 = 1280.0;
-const ALTURA: f32 = 800.0;
-const ITENS: usize = 100_000;
-const QUADROS_ROLANDO: usize = 240;
-const TROCAS: usize = 21;
-const PASSO_DA_ROLAGEM: f64 = 100.0;
+const WIDTH: f32 = 1280.0;
+const HEIGHT: f32 = 800.0;
+const ITEMS: usize = 100_000;
+const SCROLLING_FRAMES: usize = 240;
+const VIEW_SWAPS: usize = 21;
+const SCROLL_STEP: f64 = 100.0;
 const MEGA: f64 = 1024.0 * 1024.0;
-const VISTAS: [(ViewMode, &str); 3] = [
+const VIEWS: [(ViewMode, &str); 3] = [
     (ViewMode::Mosaic, "mosaico"),
     (ViewMode::Grid, "grade"),
     (ViewMode::List, "lista"),
 ];
 
-struct Tela {
-    mosaico: Entity<Mosaic>,
+struct Screen {
+    mosaic: Entity<Mosaic>,
 }
 
-impl Render for Tela {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let barra = (0..12_usize).map(|botao| Button::new(("botao", botao), "Exportar"));
+impl Render for Screen {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let bar = (0..12_usize).map(|button| Button::new(("botao", button), "Exportar"));
         div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .child(Backdrop::new(|tema| tema.background.panel))
-            .child(div().flex().flex_none().children(barra))
-            .child(div().flex_1().min_h_0().child(self.mosaico.clone()))
+            .child(Backdrop::new(|theme| theme.background.panel))
+            .child(div().flex().flex_none().children(bar))
+            .child(div().flex_1().min_h_0().child(self.mosaic.clone()))
     }
 }
 
-pub(crate) struct Prova<'a> {
+pub(crate) struct Probe<'a> {
     pub cx: &'a mut HeadlessAppContext,
-    pub janela: AnyWindowHandle,
+    pub window: AnyWindowHandle,
 }
 
-impl Prova<'_> {
-    fn quadro(&mut self) -> Duration {
+impl Probe<'_> {
+    fn frame(&mut self) -> Duration {
         self.cx.advance_clock(duration::BEAT);
-        let inicio = Instant::now();
+        let start = Instant::now();
         self.cx
-            .update_window(self.janela, |_, janela, cx| {
-                janela.simulate_next_frame(cx);
-                janela.refresh();
+            .update_window(self.window, |_, window, cx| {
+                window.simulate_next_frame(cx);
+                window.refresh();
             })
             .expect("a janela sem tela está aberta");
-        inicio.elapsed()
+        start.elapsed()
     }
 
-    fn medir(&mut self, nome: &str, batidas: usize) {
-        self.medir_mudando(nome, batidas, |_| {});
+    fn measure(&mut self, name: &str, beats: usize) {
+        self.measure_while_changing(name, beats, |_| {});
     }
 
-    fn rolar(&mut self, nome: &str, mosaico: &Entity<Mosaic>) {
-        let mosaico = mosaico.clone();
-        self.medir_mudando(&format!("{nome}: rolando"), QUADROS_ROLANDO, move |cx| {
+    fn scroll(&mut self, name: &str, mosaic: &Entity<Mosaic>) {
+        let mosaic = mosaic.clone();
+        self.measure_while_changing(&format!("{name}: rolando"), SCROLLING_FRAMES, move |cx| {
             cx.update(|cx| {
-                mosaico.update(cx, |mosaico, cx| {
-                    mosaico.scroll_to(mosaico.scroll_offset() + PASSO_DA_ROLAGEM, cx);
+                mosaic.update(cx, |mosaic, cx| {
+                    mosaic.scroll_to(mosaic.scroll_offset() + SCROLL_STEP, cx);
                 });
             });
         });
     }
 
-    pub fn medir_mudando(
+    pub fn measure_while_changing(
         &mut self,
-        nome: &str,
-        batidas: usize,
-        mut mudar: impl FnMut(&mut HeadlessAppContext),
+        name: &str,
+        beats: usize,
+        mut change: impl FnMut(&mut HeadlessAppContext),
     ) {
-        let mut tempos: Vec<f64> = (0..batidas)
+        let mut timings: Vec<f64> = (0..beats)
             .map(|_| {
-                let inicio = Instant::now();
-                mudar(self.cx);
-                let mudanca = inicio.elapsed();
-                let quadro = self.quadro();
+                let start = Instant::now();
+                change(self.cx);
+                let change_time = start.elapsed();
+                let frame = self.frame();
                 self.cx.run_until_parked();
-                (mudanca + quadro).as_secs_f64() * 1000.0
+                (change_time + frame).as_secs_f64() * 1000.0
             })
             .collect();
-        tempos.sort_by(f64::total_cmp);
-        let ultimo = tempos.len() - 1;
+        timings.sort_by(f64::total_cmp);
+        let last = timings.len() - 1;
         println!(
-            "{nome}: {} quadros, meio {:.2} ms, pior {:.2} ms",
-            tempos.len(),
-            tempos[tempos.len() / 2],
-            tempos[ultimo]
+            "{name}: {} quadros, meio {:.2} ms, pior {:.2} ms",
+            timings.len(),
+            timings[timings.len() / 2],
+            timings[last]
         );
     }
 }
 
-fn ler_o_ajuste(cx: &mut HeadlessAppContext) {
-    let vezes = 1000;
-    let inicio = Instant::now();
+fn read_setting(cx: &mut HeadlessAppContext) {
+    let times = 1000;
+    let start = Instant::now();
     cx.update(|cx| {
-        for _ in 0..vezes {
+        for _ in 0..times {
             set_motion(cx, Motion::System);
         }
         set_motion(cx, Motion::Full);
     });
-    let micros = inicio.elapsed().as_secs_f64() * 1e6 / f64::from(vezes);
+    let micros = start.elapsed().as_secs_f64() * 1e6 / f64::from(times);
     println!("ler o ajuste do sistema: {micros:.2} µs por vez");
 }
 
-pub(crate) fn memoria() -> Option<f64> {
-    let saida = Command::new("/usr/bin/footprint")
+pub(crate) fn memory() -> Option<f64> {
+    let output = Command::new("/usr/bin/footprint")
         .args(["--format", "bytes", &std::process::id().to_string()])
         .output()
         .ok()?;
-    let texto = String::from_utf8_lossy(&saida.stdout).into_owned();
-    let (_, resto) = texto.split_once("phys_footprint:")?;
-    let bytes: f64 = resto.split_whitespace().next()?.parse().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let (_, rest) = text.split_once("phys_footprint:")?;
+    let bytes: f64 = rest.split_whitespace().next()?.parse().ok()?;
     Some(bytes / MEGA)
 }
 
-fn rolar_com_selos(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
-    prova
+fn scroll_with_badges(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
+    probe
         .cx
-        .update_window(prova.janela, |_, janela, cx| {
-            mosaico.update(cx, |mosaico, cx| {
-                mosaico.set_view(ViewMode::Mosaic, cx);
-                mosaico.set_source(ComSelos::novas(ITENS), janela, cx);
-                mosaico.scroll_to(0.0, cx);
+        .update_window(probe.window, |_, window, cx| {
+            mosaic.update(cx, |mosaic, cx| {
+                mosaic.set_view(ViewMode::Mosaic, cx);
+                mosaic.set_source(ManyBadgedTiles::new(ITEMS), window, cx);
+                mosaic.scroll_to(0.0, cx);
             });
         })
         .expect("a janela sem tela está aberta");
-    prova.cx.run_until_parked();
-    prova.rolar("mosaico com selos", mosaico);
+    probe.cx.run_until_parked();
+    probe.scroll("mosaico com selos", mosaic);
 }
 
-fn rolar_em_colunas(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
-    prova.cx.update(|cx| {
-        mosaico.update(cx, |mosaico, cx| {
-            mosaico.show_columns(colunas(), cx);
-            mosaico.set_view(ViewMode::List, cx);
+fn scroll_in_columns(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
+    probe.cx.update(|cx| {
+        mosaic.update(cx, |mosaic, cx| {
+            mosaic.show_columns(columns(), cx);
+            mosaic.set_view(ViewMode::List, cx);
         });
     });
-    prova.cx.run_until_parked();
-    prova.rolar("lista com quatro colunas", mosaico);
+    probe.cx.run_until_parked();
+    probe.scroll("lista com quatro colunas", mosaic);
     println!(
         "lista com quatro colunas: {:.1} MB",
-        memoria().unwrap_or_default()
+        memory().unwrap_or_default()
     );
 }
 
-fn rolar_cada_vista(prova: &mut Prova, mosaico: &Entity<Mosaic>) {
-    prova.cx.update(|cx| set_motion(cx, Motion::Reduced));
-    for (vista, nome) in VISTAS {
-        prova.cx.update(|cx| {
-            mosaico.update(cx, |mosaico, cx| mosaico.scroll_to(0.0, cx));
+fn scroll_each_view(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
+    probe.cx.update(|cx| set_motion(cx, Motion::Reduced));
+    for (view, name) in VIEWS {
+        probe.cx.update(|cx| {
+            mosaic.update(cx, |mosaic, cx| mosaic.scroll_to(0.0, cx));
         });
-        let outra = match vista {
+        let other = match view {
             ViewMode::List => ViewMode::Mosaic,
             _ => ViewMode::List,
         };
-        let (trocado, mut esta) = (mosaico.clone(), false);
-        prova.medir_mudando(&format!("{nome}: troca de vista"), TROCAS, move |cx| {
-            esta = !esta;
-            let nova = if esta { vista } else { outra };
-            cx.update(|cx| trocado.update(cx, |mosaico, cx| mosaico.set_view(nova, cx)));
+        let (swapped_mosaic, mut use_this) = (mosaic.clone(), false);
+        probe.measure_while_changing(&format!("{name}: troca de vista"), VIEW_SWAPS, move |cx| {
+            use_this = !use_this;
+            let new = if use_this { view } else { other };
+            cx.update(|cx| swapped_mosaic.update(cx, |mosaic, cx| mosaic.set_view(new, cx)));
         });
-        prova.rolar(nome, mosaico);
-        let contagem = prova.cx.update(|cx| mosaico.read(cx).count());
+        probe.scroll(name, mosaic);
+        let count = probe.cx.update(|cx| mosaic.read(cx).count());
         println!(
-            "{nome}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
-            memoria().unwrap_or_default(),
-            contagem.visible,
-            contagem.in_memory
+            "{name}: {:.1} MB, {} itens na tela, {} miniaturas abertas",
+            memory().unwrap_or_default(),
+            count.visible,
+            count.in_memory
         );
     }
 }
 
-pub(crate) fn cronometrar() {
-    let mut cx = sem_janela();
+pub(crate) fn run_timings() {
+    let mut cx = headless_context();
     cx.update(|cx| {
         init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
         set_motion(cx, Motion::Full);
     });
-    let mut guardado = None;
-    let janela = cx
-        .open_window(size(px(LARGURA), px(ALTURA)), |janela, cx| {
-            janela.activate_window();
-            let mosaico = cx.new(|cx| Mosaic::new(Aves::novas(0..ITENS), cx));
-            guardado = Some(mosaico.clone());
-            let tela = cx.new(|_| Tela { mosaico });
-            cx.new(|cx| Stage::new(tela, janela, cx))
+    let mut kept = None;
+    let window = cx
+        .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+            window.activate_window();
+            let mosaic = cx.new(|cx| Mosaic::new(Birds::new(0..ITEMS), cx));
+            kept = Some(mosaic.clone());
+            let screen = cx.new(|_| Screen { mosaic });
+            cx.new(|cx| Stage::new(screen, window, cx))
         })
         .expect("a janela sem tela abre");
-    let mosaico = guardado.expect("o mosaico foi montado");
+    let mosaic = kept.expect("o mosaico foi montado");
     cx.run_until_parked();
-    let mut prova = Prova {
+    let mut probe = Probe {
         cx: &mut cx,
-        janela: janela.into(),
+        window: window.into(),
     };
-    ler_o_ajuste(prova.cx);
-    prova.medir("chegada das fotos", 40);
-    prova.medir("parada, redesenhando", 60);
-    prova.cx.update(|cx| set_color_mode(cx, ColorMode::Dark));
-    prova.medir("anoitecer na janela inteira", 36);
-    prova.cx.update(|cx| {
-        mosaico.update(cx, |mosaico, cx| mosaico.set_view(ViewMode::List, cx));
+    read_setting(probe.cx);
+    probe.measure("chegada das fotos", 40);
+    probe.measure("parada, redesenhando", 60);
+    probe.cx.update(|cx| set_color_mode(cx, ColorMode::Dark));
+    probe.measure("anoitecer na janela inteira", 36);
+    probe.cx.update(|cx| {
+        mosaic.update(cx, |mosaic, cx| mosaic.set_view(ViewMode::List, cx));
     });
-    prova.medir("formação, com o cálculo de 100 mil itens", 30);
-    rolar_cada_vista(&mut prova, &mosaico);
-    rolar_com_selos(&mut prova, &mosaico);
-    rolar_em_colunas(&mut prova, &mosaico);
+    probe.measure("formação, com o cálculo de 100 mil itens", 30);
+    scroll_each_view(&mut probe, &mosaic);
+    scroll_with_badges(&mut probe, &mosaic);
+    scroll_in_columns(&mut probe, &mosaic);
 }

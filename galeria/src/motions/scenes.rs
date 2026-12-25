@@ -14,20 +14,20 @@ use rookery_ui::{
     ViewMode, Weave, WindowFrame, fly_to, set_brand, set_color_mode,
 };
 
-use super::photos::{Aves, CORES, Foto, Passaro};
-use super::{Cena, Demonstracao, Gatilho};
+use super::photos::{Birds, COLORS, FlyingBird, Photo};
+use super::{Demo, Scene, Trigger};
 
-const VARRER: &str = "varrer";
-const IRRADIAR: &str = "irradiar";
-const CONTORNAR: &str = "contornar";
-const VOAR: &str = "voar";
-const ANDAR: &str = "andar";
-const REPETIR: &str = "repetir";
+const SWEEP: &str = "varrer";
+const RADIATE: &str = "irradiar";
+const OUTLINE: &str = "contornar";
+const FLY: &str = "voar";
+const WALK: &str = "andar";
+const REPEAT: &str = "repetir";
 
-const FOTOS: usize = 18;
-const BARRAS: usize = 28;
-const CARREGANDO: Duration = Duration::from_millis(400);
-const COLORIDA: Brand = Brand {
+const PHOTOS: usize = 18;
+const BARS: usize = 28;
+const LOADING: Duration = Duration::from_millis(400);
+const COLORFUL: Brand = Brand {
     accent_light: rookery_tokens::Accent {
         background: Color::hex(0x3A5F8A),
         hover: Color::hex(0x2C4A6D),
@@ -46,146 +46,164 @@ const COLORIDA: Brand = Brand {
     },
     ..Brand::NEUTRAL
 };
-const GLIFO_NOVO: Glyph = Glyph::new([0b11011, 0b10101, 0b01110, 0b10101, 0b11011]);
+const NEW_GLYPH: Glyph = Glyph::new([0b11011, 0b10101, 0b01110, 0b10101, 0b11011]);
 
-type Tela<'a> = Context<'a, Demonstracao>;
+type SceneContext<'a> = Context<'a, Demo>;
 
-fn nada(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) {}
+fn nothing(_: &mut Demo, _: &mut Window, _: &mut SceneContext) {}
 
-fn alternar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
-    demonstracao.ligado = !demonstracao.ligado;
+fn toggle(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) {
+    demo.on = !demo.on;
 }
 
-const fn cena(
-    nome: &'static str,
-    gesto: &'static str,
-    gatilho: Gatilho,
-    preparar: super::Preparar,
-    desenhar: super::Desenhar,
-) -> Cena {
-    Cena {
-        nome,
-        gesto,
-        gatilho,
-        preparar,
-        desenhar,
+const fn scene(
+    name: &'static str,
+    family: &'static str,
+    trigger: Trigger,
+    prepare: super::Prepare,
+    draw: super::Draw,
+) -> Scene {
+    Scene {
+        name,
+        family,
+        trigger,
+        prepare,
+        draw,
     }
 }
 
-pub(crate) const CENAS: &[Cena] = &[
-    cena(
+pub(crate) const SCENES: &[Scene] = &[
+    scene(
         "Varredura",
-        VARRER,
-        Gatilho::Mao("Passe o mouse"),
-        nada,
-        botoes,
+        SWEEP,
+        Trigger::Hand("Passe o mouse"),
+        nothing,
+        buttons,
     ),
-    cena("Rastro", VARRER, Gatilho::Botao(alternar), nada, rastro),
-    cena("Chegada", VARRER, Gatilho::Botao(carregar), nada, chegada),
-    cena(
+    scene("Rastro", SWEEP, Trigger::Button(toggle), nothing, trail),
+    scene("Chegada", SWEEP, Trigger::Button(load), nothing, arrival),
+    scene(
         "Farejar",
-        VARRER,
-        Gatilho::Botao(farejar),
-        com_busca,
-        farejo,
+        SWEEP,
+        Trigger::Button(sniff),
+        with_search_box,
+        sniff_view,
     ),
-    cena(
+    scene(
         "Desfiar",
-        VARRER,
-        Gatilho::Botao(desfiar),
-        com_mosaico,
-        desfiado,
+        SWEEP,
+        Trigger::Button(unravel),
+        with_mosaic,
+        unravel_view,
     ),
-    cena("Voo medido", VARRER, Gatilho::Botao(nada), nada, voo),
-    cena("Anoitecer", VARRER, Gatilho::Botao(anoitecer), nada, noite),
-    cena("Asa", VARRER, Gatilho::Botao(alternar), nada, asa),
-    cena("Tecer", VARRER, Gatilho::Botao(nada), nada, tecer),
-    cena("Fio", VARRER, Gatilho::Botao(desligar), nada, fio),
-    cena("Arco", VARRER, Gatilho::Botao(nada), nada, arco),
-    cena("Abertura", VARRER, Gatilho::Botao(nada), nada, abertura),
-    cena("Bicada", IRRADIAR, Gatilho::Mao("Clique"), nada, botoes),
-    cena(
+    scene(
+        "Voo medido",
+        SWEEP,
+        Trigger::Button(nothing),
+        nothing,
+        measured_flight,
+    ),
+    scene(
+        "Anoitecer",
+        SWEEP,
+        Trigger::Button(fall_night),
+        nothing,
+        nightfall,
+    ),
+    scene("Asa", SWEEP, Trigger::Button(toggle), nothing, wing),
+    scene("Tecer", SWEEP, Trigger::Button(nothing), nothing, weave),
+    scene("Fio", SWEEP, Trigger::Button(turn_off), nothing, thread),
+    scene("Arco", SWEEP, Trigger::Button(nothing), nothing, arc),
+    scene("Abertura", SWEEP, Trigger::Button(nothing), nothing, reveal),
+    scene("Bicada", RADIATE, Trigger::Hand("Clique"), nothing, buttons),
+    scene(
         "Desdobrar",
-        IRRADIAR,
-        Gatilho::Mao("Clique no botão"),
-        com_menu,
-        desdobrar,
+        RADIATE,
+        Trigger::Hand("Clique no botão"),
+        with_menu,
+        unfold,
     ),
-    cena("Brilho", IRRADIAR, Gatilho::Botao(alternar), nada, brilho),
-    cena(
+    scene("Brilho", RADIATE, Trigger::Button(toggle), nothing, sparkle),
+    scene(
         "Eco",
-        IRRADIAR,
-        Gatilho::Mao("Clique em uma cor"),
-        nada,
-        eco,
+        RADIATE,
+        Trigger::Hand("Clique em uma cor"),
+        nothing,
+        echo,
     ),
-    cena("Pouso", CONTORNAR, Gatilho::Botao(alternar), nada, pouso),
-    cena(
+    scene("Pouso", OUTLINE, Trigger::Button(toggle), nothing, landing),
+    scene(
         "Alerta",
-        CONTORNAR,
-        Gatilho::Botao(alertar),
-        com_campo,
-        alerta,
+        OUTLINE,
+        Trigger::Button(warn),
+        with_text_field,
+        warning,
     ),
-    cena(
+    scene(
         "Ninho",
-        CONTORNAR,
-        Gatilho::Mao("Arraste um arquivo"),
-        nada,
-        ninho,
+        OUTLINE,
+        Trigger::Hand("Arraste um arquivo"),
+        nothing,
+        nest,
     ),
-    cena(
+    scene(
         "Migração",
-        VOAR,
-        Gatilho::Botao(voar),
-        com_mosaico,
-        migracao,
+        FLY,
+        Trigger::Button(fly),
+        with_mosaic,
+        migration,
     ),
-    cena("Revoada", VOAR, Gatilho::Botao(revoar), nada, revoada),
-    cena("Murmúrio", VOAR, Gatilho::Botao(gerar), gerar, murmurio),
-    cena("Salto", ANDAR, Gatilho::Botao(nada), nada, salto),
-    cena("Ramo", ANDAR, Gatilho::Botao(alternar), nada, ramo),
-    cena(
-        "Formação",
-        ANDAR,
-        Gatilho::Botao(formar),
-        com_mosaico,
-        mosaico,
+    scene(
+        "Revoada",
+        FLY,
+        Trigger::Button(fly_again),
+        nothing,
+        glyph_flight,
     ),
-    cena(
+    scene(
+        "Murmúrio",
+        FLY,
+        Trigger::Button(generate),
+        generate,
+        murmuration,
+    ),
+    scene("Salto", WALK, Trigger::Button(nothing), nothing, leap),
+    scene("Ramo", WALK, Trigger::Button(toggle), nothing, branch),
+    scene("Formação", WALK, Trigger::Button(form), with_mosaic, mosaic),
+    scene(
         "Mergulho",
-        ANDAR,
-        Gatilho::Mao("Clique duas vezes"),
-        com_previa,
-        mergulho,
+        WALK,
+        Trigger::Hand("Clique duas vezes"),
+        with_preview,
+        dive,
     ),
-    cena(
+    scene(
         "Bando",
-        ANDAR,
-        Gatilho::Mao("Arraste os escolhidos"),
-        com_escolhidos,
-        mosaico,
+        WALK,
+        Trigger::Hand("Arraste os escolhidos"),
+        with_selected,
+        mosaic,
     ),
-    cena(
+    scene(
         "Poleiro",
-        ANDAR,
-        Gatilho::Botao(avisar),
-        com_avisos,
-        poleiro,
+        WALK,
+        Trigger::Button(notify),
+        with_notices,
+        perch,
     ),
-    cena("Ninhada", ANDAR, Gatilho::Botao(nada), nada, ninhada),
-    cena(
+    scene("Ninhada", WALK, Trigger::Button(nothing), nothing, brood),
+    scene(
         "Respirar",
-        REPETIR,
-        Gatilho::Mao("Não para"),
-        nada,
-        respirar,
+        REPEAT,
+        Trigger::Hand("Não para"),
+        nothing,
+        breathe,
     ),
-    cena("Canto", REPETIR, Gatilho::Mao("Não para"), cantar, canto),
-    cena("Trinado", REPETIR, Gatilho::Mao("Não para"), nada, trinado),
+    scene("Canto", REPEAT, Trigger::Hand("Não para"), sing, song),
+    scene("Trinado", REPEAT, Trigger::Hand("Não para"), nothing, trill),
 ];
 
-fn no_meio(peca: impl IntoElement) -> AnyElement {
+fn centered(component: impl IntoElement) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -195,24 +213,24 @@ fn no_meio(peca: impl IntoElement) -> AnyElement {
         .content_center()
         .gap(px(space::S12))
         .p(px(space::S16))
-        .child(peca)
+        .child(component)
         .into_any_element()
 }
 
-fn em_coluna(pecas: Vec<AnyElement>) -> AnyElement {
-    no_meio(
+fn in_column(components: Vec<AnyElement>) -> AnyElement {
+    centered(
         div()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(space::S12))
             .w_full()
-            .children(pecas),
+            .children(components),
     )
 }
 
-fn botoes(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    em_coluna(vec![
+fn buttons(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    in_column(vec![
         Button::new("primario", "Importar arquivos")
             .emphasis(Emphasis::Primary)
             .into_any_element(),
@@ -221,82 +239,82 @@ fn botoes(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
     ])
 }
 
-fn chave(ligada: bool) -> SwitchState {
-    if ligada {
+fn switch_state(on: bool) -> SwitchState {
+    if on {
         SwitchState::On
     } else {
         SwitchState::Off
     }
 }
 
-fn rastro(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    no_meio(
-        SettingRow::new("som", "Som ao importar", chave(demonstracao.ligado))
+fn trail(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    centered(
+        SettingRow::new("som", "Som ao importar", switch_state(demo.on))
             .help("Toca quando termina.")
-            .on_toggle(cx.processor(|demonstracao, nova, _, cx| {
-                demonstracao.ligado = nova == SwitchState::On;
+            .on_toggle(cx.processor(|demo, new, _, cx| {
+                demo.on = new == SwitchState::On;
                 cx.notify();
             })),
     )
 }
 
-fn carregar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.carga = LoadState::Loading;
-    demonstracao.depois(CARREGANDO, cx, |demonstracao| {
-        demonstracao.carga = LoadState::Ready;
+fn load(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.load = LoadState::Loading;
+    demo.after(LOADING, cx, |demo| {
+        demo.load = LoadState::Ready;
     });
 }
 
-fn chegada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let carga = demonstracao.carga;
-    let cartoes = (0..6).map(|qual| {
+fn arrival(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let load = demo.load;
+    let cards = (0..6).map(|which| {
         div().w(px(92.0)).child(
             PhotoReveal::new(
-                ("foto", qual),
-                Foto::cor(qual),
-                carga,
-                Foto::nova(qual, 72.0),
+                ("foto", which),
+                Photo::color(which),
+                load,
+                Photo::new(which, 72.0),
             )
-            .order(qual),
+            .order(which),
         )
     });
-    let grade: Vec<_> = cartoes.collect();
-    no_meio(
+    let grid: Vec<_> = cards.collect();
+    centered(
         div()
             .flex()
             .flex_wrap()
             .justify_center()
             .gap(px(space::S12))
-            .children(grade),
+            .children(grid),
     )
 }
 
-fn com_mosaico(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.atores.mosaico = Some(cx.new(|cx| {
-        let mut mosaico = Mosaic::new(Aves::novas(0..FOTOS), cx);
-        mosaico.set_column_width(120.0, cx);
-        mosaico
+fn with_mosaic(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.actors.mosaic = Some(cx.new(|cx| {
+        let mut mosaic = Mosaic::new(Birds::new(0..PHOTOS), cx);
+        mosaic.set_column_width(120.0, cx);
+        mosaic
     }));
 }
 
-fn com_busca(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    com_mosaico(demonstracao, janela, cx);
-    let busca = cx.new(|cx| SearchBox::new("Buscar pelo sentido", cx));
+fn with_search_box(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    with_mosaic(demo, window, cx);
+    let search_box = cx.new(|cx| SearchBox::new("Buscar pelo sentido", cx));
     cx.subscribe_in(
-        &busca,
-        janela,
-        |demonstracao, _, procurou: &Searched, janela, cx| {
+        &search_box,
+        window,
+        |demo, _, procurou: &Searched, window, cx| {
             if procurou.mode == SearchBoxMode::Smart && !procurou.text.is_empty() {
-                demonstracao.ligado = false;
-                farejar(demonstracao, janela, cx);
+                demo.on = false;
+                sniff(demo, window, cx);
             }
         },
     )
     .detach();
-    demonstracao.atores.busca = Some(busca);
+    demo.actors.search_box = Some(search_box);
 }
 
-fn farejo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
+fn sniff_view(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -305,130 +323,130 @@ fn farejo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyE
             div()
                 .p(px(space::S12))
                 .pb_0()
-                .children(demonstracao.atores.busca.clone()),
+                .children(demo.actors.search_box.clone()),
         )
         .child(
             div()
                 .flex_1()
                 .min_h_0()
-                .children(demonstracao.atores.mosaico.clone()),
+                .children(demo.actors.mosaic.clone()),
         )
         .into_any_element()
 }
 
-fn mosaico(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
+fn mosaic(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .size_full()
-        .children(demonstracao.atores.mosaico.clone())
+        .children(demo.actors.mosaic.clone())
         .into_any_element()
 }
 
-fn mudar_mosaico(
-    demonstracao: &Demonstracao,
-    cx: &mut Tela,
-    mudar: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>),
+fn change_mosaic(
+    demo: &Demo,
+    cx: &mut SceneContext,
+    change: impl FnOnce(&mut Mosaic, &mut Context<Mosaic>),
 ) {
-    if let Some(mosaico) = &demonstracao.atores.mosaico {
-        mosaico.update(cx, mudar);
+    if let Some(mosaic) = &demo.actors.mosaic {
+        mosaic.update(cx, change);
     }
 }
 
-fn farejar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    demonstracao.ligado = !demonstracao.ligado;
-    let ligado = demonstracao.ligado;
-    mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        if ligado {
-            let combinam = Aves::novas((0..FOTOS).filter(|foto| foto % 3 == 0));
-            mosaico.highlight_matches(combinam, |novo| Some(novo * 3), cx);
+fn sniff(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    demo.on = !demo.on;
+    let on = demo.on;
+    change_mosaic(demo, cx, |mosaic, cx| {
+        if on {
+            let matching = Birds::new((0..PHOTOS).filter(|photo| photo % 3 == 0));
+            mosaic.highlight_matches(matching, |new| Some(new * 3), cx);
         } else {
-            mosaico.set_source(Aves::novas(0..FOTOS), janela, cx);
+            mosaic.set_source(Birds::new(0..PHOTOS), window, cx);
         }
     });
 }
 
-fn desfiar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    let fora = demonstracao.volta;
-    mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        let restam = Aves::novas((0..FOTOS + fora).skip(fora));
-        mosaico.remove(&Selection::only(0), restam, cx);
+fn unravel(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    let removed = demo.round;
+    change_mosaic(demo, cx, |mosaic, cx| {
+        let remaining = Birds::new((0..PHOTOS + removed).skip(removed));
+        mosaic.remove(&Selection::only(0), remaining, cx);
     });
 }
 
-fn desfiado(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let tema = cx.theme();
-    let nomes = ["azul", "aves", "Pantanal", "manhã", "ninho"];
-    let volta = demonstracao.volta;
-    let etiquetas = nomes
+fn unravel_view(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let theme = cx.theme();
+    let names = ["azul", "aves", "Pantanal", "manhã", "ninho"];
+    let round = demo.round;
+    let tags = names
         .into_iter()
         .enumerate()
-        .filter(|(indice, _)| *indice != 1 || volta.is_multiple_of(2))
+        .filter(|(index, _)| *index != 1 || round.is_multiple_of(2))
         .fold(
             AnimatedList::new("etiquetas", Axis::Horizontal),
-            |fila, (_, nome)| fila.child(nome, tema.background.control, TagChip::new(nome, nome)),
+            |list, (_, name)| list.child(name, theme.background.control, TagChip::new(name, name)),
         );
     div()
         .size_full()
         .flex()
         .flex_col()
-        .child(div().p(px(space::S12)).child(etiquetas))
+        .child(div().p(px(space::S12)).child(tags))
         .child(
             div()
                 .flex_1()
                 .min_h_0()
-                .children(demonstracao.atores.mosaico.clone()),
+                .children(demo.actors.mosaic.clone()),
         )
         .into_any_element()
 }
 
-fn voo(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let passos = [0.1, 0.45, 0.7, 1.0];
-    let fracao = passos[demonstracao.volta % passos.len()];
-    no_meio(ProgressBar::new("progresso", "Importando", fracao))
+fn measured_flight(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let steps = [0.1, 0.45, 0.7, 1.0];
+    let fraction = steps[demo.round % steps.len()];
+    centered(ProgressBar::new("progresso", "Importando", fraction))
 }
 
-fn anoitecer(_: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    let outro = match cx.theme().mode {
+fn fall_night(_: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    let other = match cx.theme().mode {
         ColorMode::Light => ColorMode::Dark,
         ColorMode::Dark => ColorMode::Light,
     };
-    set_color_mode(cx, outro);
+    set_color_mode(cx, other);
 }
 
-fn noite(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    em_coluna(vec![
+fn nightfall(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    in_column(vec![
         Label::new("A cor nova sobe pela janela inteira.", text::BODY_MEDIUM).into_any_element(),
         Button::new("botao", "Exportar arquivos").into_any_element(),
         ProgressBar::new("progresso", "Exemplo", 0.6).into_any_element(),
     ])
 }
 
-fn asa(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let coluna = if demonstracao.ligado {
+fn wing(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let column = if demo.on {
         ColumnState::Collapsed
     } else {
         ColumnState::Open
     };
-    let cartoes = (0..4).map(|qual| {
+    let cards = (0..4).map(|which| {
         div()
             .flex_1()
             .rounded(px(radius::CONTROL))
-            .child(Foto::nova(qual, 60.0))
+            .child(Photo::new(which, 60.0))
     });
-    let painel = div()
+    let panel = div()
         .size_full()
         .flex()
         .gap(px(space::S8))
         .p(px(space::S8))
-        .children(cartoes.take(2));
-    WindowFrame::new(Plate::new("galeria"), painel)
+        .children(cards.take(2));
+    WindowFrame::new(Plate::new("galeria"), panel)
         .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo").state(State::Active))
         .in_sidebar(NavItem::new("entrada", Icon::Inbox, "Entrada"))
-        .sidebar_column(coluna)
+        .sidebar_column(column)
         .into_any_element()
 }
 
-fn tecer(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let bloco = div()
+fn weave(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let block = div()
         .w(px(280.0))
         .p(px(space::S16))
         .child(Label::new("Um bloco novo na página.", text::BODY_LARGE))
@@ -436,19 +454,19 @@ fn tecer(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyEl
             "O texto entra depois da trama.",
             text::BODY_MEDIUM,
         ));
-    no_meio(Weave::new(("bloco", demonstracao.volta), bloco).radius(radius::FLOATING))
+    centered(Weave::new(("bloco", demo.round), block).radius(radius::FLOATING))
 }
 
-fn desligar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
-    demonstracao.ligado = false;
+fn turn_off(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) {
+    demo.on = false;
 }
 
-fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
-    let tema = cx.theme();
-    let borda = if acesa {
-        tema.accent_text
+fn note(name: &'static str, lit: bool, cx: &SceneContext) -> gpui::Div {
+    let theme = cx.theme();
+    let border = if lit {
+        theme.accent_text
     } else {
-        tema.border.subtle
+        theme.border.subtle
     };
     div()
         .absolute()
@@ -459,39 +477,39 @@ fn nota(nome: &'static str, acesa: bool, cx: &Tela) -> gpui::Div {
         .justify_center()
         .rounded(px(radius::CONTROL))
         .border_2()
-        .border_color(rookery_ui::to_hsla(borda))
-        .bg(rookery_ui::to_hsla(tema.background.inset))
-        .child(Label::new(nome, text::BODY_MEDIUM))
+        .border_color(rookery_ui::to_hsla(border))
+        .bg(rookery_ui::to_hsla(theme.background.inset))
+        .child(Label::new(name, text::BODY_MEDIUM))
 }
 
-fn fio(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let tela = cx.entity();
-    let ligacao = Connector::new(
-        ("fio", demonstracao.volta),
+fn thread(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let demo_handle = cx.entity();
+    let connector = Connector::new(
+        ("fio", demo.round),
         point(px(120.0), px(48.0)),
         point(px(222.0), px(154.0)),
     )
     .on_touch(move |_, cx| {
-        tela.update(cx, |demonstracao, cx| {
-            demonstracao.ligado = true;
+        demo_handle.update(cx, |demo, cx| {
+            demo.on = true;
             cx.notify();
         });
     });
     div()
         .relative()
         .size_full()
-        .child(ligacao)
-        .child(nota("Gralha", true, cx).left(px(24.0)).top(px(24.0)))
+        .child(connector)
+        .child(note("Gralha", true, cx).left(px(24.0)).top(px(24.0)))
         .child(
-            nota("Araucária", demonstracao.ligado, cx)
+            note("Araucária", demo.on, cx)
                 .left(px(226.0))
                 .top(px(132.0)),
         )
         .into_any_element()
 }
 
-fn arco(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let faixas = [
+fn arc(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let bands = [
         Color::hex(0xE0B040),
         Color::hex(0x4F9A5A),
         Color::hex(0x3A5F8A),
@@ -501,57 +519,57 @@ fn arco(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEl
         .relative()
         .size_full()
         .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
-        .child(Arc::new(("arco", demonstracao.volta), faixas))
+        .child(Arc::new(("arco", demo.round), bands))
         .into_any_element()
 }
 
-fn abertura(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let tema = cx.theme();
-    let passaro = Passaro {
-        cor: tema.on_accent,
-        olho: tema.accent,
+fn reveal(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let theme = cx.theme();
+    let bird = FlyingBird {
+        color: theme.on_accent,
+        eye: theme.accent,
     };
     div()
         .size_full()
         .overflow_hidden()
         .child(div().size_full().text_size(px(20.0)).child(Reveal::new(
-            ("abertura", demonstracao.volta),
-            passaro,
+            ("abertura", demo.round),
+            bird,
             "oi",
         )))
         .into_any_element()
 }
 
-fn com_menu(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    com_mosaico(demonstracao, janela, cx);
-    let agir = |_: &mut Window, _: &mut gpui::App| {};
-    let entradas: [MenuEntry; 5] = [
+fn with_menu(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    with_mosaic(demo, window, cx);
+    let act = |_: &mut Window, _: &mut gpui::App| {};
+    let entries: [MenuEntry; 5] = [
         MenuCommand::new("Abrir")
             .shortcut("↩")
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
         MenuCommand::new("Copiar")
             .shortcut("⌘C")
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
         MenuCommand::new("Mover para")
             .icon(Icon::Folder)
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
         MenuEntry::Divider,
         MenuCommand::new("Apagar")
             .icon(Icon::Trash)
             .intent(rookery_ui::Intent::Destructive)
-            .on_choose(agir)
+            .on_choose(act)
             .into(),
     ];
-    demonstracao.atores.menu = Some(cx.new(|cx| PopupMenu::new("Ações", entradas, cx)));
+    demo.actors.menu = Some(cx.new(|cx| PopupMenu::new("Ações", entries, cx)));
 }
 
-fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let menu = demonstracao.atores.menu.iter().map(|menu| {
-        let gatilho = Button::new("abrir", "Abrir menu").on_click(PopupMenu::toggler(menu));
-        MenuAnchor::new(gatilho, menu)
+fn unfold(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let menu = demo.actors.menu.iter().map(|menu| {
+        let trigger = Button::new("abrir", "Abrir menu").on_click(PopupMenu::toggler(menu));
+        MenuAnchor::new(trigger, menu)
     });
     div()
         .size_full()
@@ -569,68 +587,68 @@ fn desdobrar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> A
             div()
                 .flex_1()
                 .min_h_0()
-                .children(demonstracao.atores.mosaico.clone()),
+                .children(demo.actors.mosaic.clone()),
         )
         .into_any_element()
 }
 
-fn brilho(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    no_meio(
+fn sparkle(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    centered(
         IconButton::new("favorito", Icon::Star, "Favorito")
-            .state(State::from(demonstracao.ligado))
+            .state(State::from(demo.on))
             .sparkle()
-            .on_click(cx.listener(|demonstracao, _, _, cx| {
-                demonstracao.ligado = !demonstracao.ligado;
+            .on_click(cx.listener(|demo, _, _, cx| {
+                demo.on = !demo.on;
                 cx.notify();
             })),
     )
 }
 
-fn eco(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    em_coluna(vec![
-        ColorSwatch::new("amostra", CORES[1]).into_any_element(),
-        Palette::new("paleta", CORES).into_any_element(),
+fn echo(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    in_column(vec![
+        ColorSwatch::new("amostra", COLORS[1]).into_any_element(),
+        Palette::new("paleta", COLORS).into_any_element(),
         PropertyRow::new("medidas", "Medidas", "4032 × 3024").into_any_element(),
     ])
 }
 
-fn pouso(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    no_meio(
+fn landing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    centered(
         div().w(px(180.0)).child(
-            ItemCard::new("cartao", "gralha-azul.jpg", "JPG", Foto::nova(0, 120.0))
-                .state(State::from(demonstracao.ligado))
-                .on_choose(cx.listener(|demonstracao, _, _, cx| {
-                    demonstracao.ligado = !demonstracao.ligado;
+            ItemCard::new("cartao", "gralha-azul.jpg", "JPG", Photo::new(0, 120.0))
+                .state(State::from(demo.on))
+                .on_choose(cx.listener(|demo, _, _, cx| {
+                    demo.on = !demo.on;
                     cx.notify();
                 })),
         ),
     )
 }
 
-fn com_campo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.atores.campo =
+fn with_text_field(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.actors.field =
         Some(cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Viagens", cx)));
 }
 
-fn alertar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    if let Some(campo) = &demonstracao.atores.campo {
-        campo.update(cx, |campo, cx| {
-            campo.show_error(None, cx);
-            campo.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
+fn warn(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    if let Some(field) = &demo.actors.field {
+        field.update(cx, |field, cx| {
+            field.show_error(None, cx);
+            field.show_error(Some("Já existe uma pasta com esse nome.".into()), cx);
         });
     }
 }
 
-fn alerta(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    no_meio(
+fn warning(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    centered(
         div()
             .w(px(260.0))
             .h(px(48.0))
-            .children(demonstracao.atores.campo.clone()),
+            .children(demo.actors.field.clone()),
     )
 }
 
-fn ninho(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
+fn nest(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .size_full()
         .p(px(space::S8))
@@ -646,16 +664,16 @@ fn ninho(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
         .into_any_element()
 }
 
-fn voar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    let mosaico = demonstracao.atores.mosaico.clone();
-    if let Some(foto) = mosaico.and_then(|mosaico| mosaico.read(cx).photo(1)) {
-        let cores = [foto.color(), CORES[3], CORES[5]];
-        fly_to(foto.origin(), "pasta-de-viagens", cores, janela, cx);
+fn fly(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    let mosaic = demo.actors.mosaic.clone();
+    if let Some(photo) = mosaic.and_then(|mosaic| mosaic.read(cx).photo(1)) {
+        let colors = [photo.color(), COLORS[3], COLORS[5]];
+        fly_to(photo.origin(), "pasta-de-viagens", colors, window, cx);
     }
 }
 
-fn migracao(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let contagem = (8 + demonstracao.volta).to_string();
+fn migration(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let count = (8 + demo.round).to_string();
     div()
         .size_full()
         .flex()
@@ -667,86 +685,78 @@ fn migracao(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> A
                 .p(px(space::S8))
                 .rounded_l(px(radius::FLOATING))
                 .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
-                .child(NavItem::new("pasta-de-viagens", Icon::Folder, "Viagens").count(contagem)),
+                .child(NavItem::new("pasta-de-viagens", Icon::Folder, "Viagens").count(count)),
         )
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .children(demonstracao.atores.mosaico.clone()),
+                .children(demo.actors.mosaic.clone()),
         )
         .into_any_element()
 }
 
-fn revoar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.ligado = !demonstracao.ligado;
-    if demonstracao.ligado {
-        set_brand(cx, COLORIDA, GLIFO_NOVO);
+fn fly_again(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.on = !demo.on;
+    if demo.on {
+        set_brand(cx, COLORFUL, NEW_GLYPH);
     } else {
         set_brand(cx, Brand::NEUTRAL, Glyph::TOWER);
     }
 }
 
-fn revoada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let nome = if demonstracao.ligado {
-        "outro"
-    } else {
-        "galeria"
-    };
-    no_meio(div().w(px(184.0)).child(Plate::new(nome)))
+fn glyph_flight(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let name = if demo.on { "outro" } else { "galeria" };
+    centered(div().w(px(184.0)).child(Plate::new(name)))
 }
 
-fn gerar(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) {
-    demonstracao.carga = match demonstracao.carga {
+fn generate(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) {
+    demo.load = match demo.load {
         LoadState::Ready => LoadState::Loading,
         LoadState::Loading => LoadState::Ready,
     };
 }
 
-fn murmurio(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let imagem = Foto::nova(4, 212.0).sem_canto();
+fn murmuration(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let image = Photo::new(4, 212.0).without_corners();
     div()
         .size_full()
         .overflow_hidden()
         .child(Murmuration::new(
             "imagem",
-            demonstracao.carga,
+            demo.load,
             "Passo 9 de 12",
-            imagem,
+            image,
         ))
         .into_any_element()
 }
 
-fn salto(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let escolher = |demonstracao: &mut Demonstracao, nova, _: &mut Window, cx: &mut Tela| {
-        demonstracao.volta = nova;
+fn leap(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let choose = |demo: &mut Demo, new, _: &mut Window, cx: &mut SceneContext| {
+        demo.round = new;
         cx.notify();
     };
-    let escolhida = [0, 2, 1][demonstracao.volta % 3];
-    em_coluna(vec![
-        SegmentedControl::new("vista", "Vista", escolhida)
+    let selected = [0, 2, 1][demo.round % 3];
+    in_column(vec![
+        SegmentedControl::new("vista", "Vista", selected)
             .option_with_icon(Icon::Mosaic, "Mosaico")
             .option_with_icon(Icon::Grid, "Grade")
             .option_with_icon(Icon::List, "Lista")
-            .on_choose(cx.processor(escolher))
+            .on_choose(cx.processor(choose))
             .into_any_element(),
-        Tabs::new("abas", "Partes do item", escolhida)
+        Tabs::new("abas", "Partes do item", selected)
             .tab("Geral")
             .tab("Notas")
             .tab("Histórico")
-            .on_choose(cx.processor(escolher))
+            .on_choose(cx.processor(choose))
             .into_any_element(),
     ])
 }
 
-fn ramo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyElement {
-    let dobra = if demonstracao.ligado {
-        Fold::Open
-    } else {
-        Fold::Closed
-    };
-    let filha = |indice: usize, nome: &'static str| {
-        NavItem::new(("filha", indice), Icon::Folder, nome).level(SidebarLevel::Second)
+fn branch(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+    let fold = if demo.on { Fold::Open } else { Fold::Closed };
+    let child = |index: usize, name: &'static str| {
+        NavItem::new(("filha", index), Icon::Folder, name).level(SidebarLevel::Second)
     };
     div()
         .size_full()
@@ -759,127 +769,126 @@ fn ramo(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) -> AnyEl
         .child(
             NavItem::new("viagens", Icon::Folder, "Viagens")
                 .count("312")
-                .on_click(cx.listener(|demonstracao, _, _, cx| {
-                    demonstracao.ligado = !demonstracao.ligado;
+                .on_click(cx.listener(|demo, _, _, cx| {
+                    demo.on = !demo.on;
                     cx.notify();
                 })),
         )
         .child(
-            Branch::new("filhas", dobra)
-                .child(filha(0, "Pantanal"))
-                .child(filha(1, "Serra"))
-                .child(filha(2, "Litoral")),
+            Branch::new("filhas", fold)
+                .child(child(0, "Pantanal"))
+                .child(child(1, "Serra"))
+                .child(child(2, "Litoral")),
         )
         .child(NavItem::new("trabalho", Icon::Folder, "Trabalho").count("96"))
         .into_any_element()
 }
 
-fn formar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        let outra = match mosaico.view() {
+fn form(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    change_mosaic(demo, cx, |mosaic, cx| {
+        let other = match mosaic.view() {
             ViewMode::Mosaic => ViewMode::List,
             ViewMode::Grid | ViewMode::List => ViewMode::Mosaic,
         };
-        mosaico.set_view(outra, cx);
+        mosaic.set_view(other, cx);
     });
 }
 
-fn com_previa(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    com_mosaico(demonstracao, janela, cx);
-    let previa = cx.new(Preview::new);
-    if let Some(mosaico) = &demonstracao.atores.mosaico {
-        let aberta = previa.clone();
-        cx.subscribe_in(mosaico, janela, move |_, mosaico, evento, janela, cx| {
-            let (MosaicEvent::Opened(indice) | MosaicEvent::PreviewRequested(indice)) = evento
-            else {
+fn with_preview(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    with_mosaic(demo, window, cx);
+    let preview = cx.new(Preview::new);
+    if let Some(mosaic) = &demo.actors.mosaic {
+        let opened = preview.clone();
+        cx.subscribe_in(mosaic, window, move |_, mosaic, event, window, cx| {
+            let (MosaicEvent::Opened(index) | MosaicEvent::PreviewRequested(index)) = event else {
                 return;
             };
-            if let Some(foto) = mosaico.read(cx).photo(*indice) {
-                aberta.update(cx, |previa, cx| previa.open(foto, janela, cx));
+            if let Some(photo) = mosaic.read(cx).photo(*index) {
+                opened.update(cx, |preview, cx| preview.open(photo, window, cx));
             }
         })
         .detach();
     }
-    demonstracao.atores.previa = Some(previa);
+    demo.actors.preview = Some(preview);
 }
 
-fn mergulho(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
+fn dive(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .size_full()
-        .children(demonstracao.atores.mosaico.clone())
-        .children(demonstracao.atores.previa.clone())
+        .children(demo.actors.mosaic.clone())
+        .children(demo.actors.preview.clone())
         .into_any_element()
 }
 
-fn com_escolhidos(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    com_mosaico(demonstracao, janela, cx);
-    mudar_mosaico(demonstracao, cx, |mosaico, cx| {
-        mosaico.set_selection(Selection::from_range(0..4), cx);
+fn with_selected(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    with_mosaic(demo, window, cx);
+    change_mosaic(demo, cx, |mosaic, cx| {
+        mosaic.set_selection(Selection::from_range(0..4), cx);
     });
 }
 
-fn com_avisos(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.atores.avisos = Some(cx.new(Notices::new));
+fn with_notices(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.actors.notices = Some(cx.new(Notices::new));
 }
 
-fn avisar(demonstracao: &mut Demonstracao, janela: &mut Window, cx: &mut Tela) {
-    if let Some(avisos) = &demonstracao.atores.avisos {
-        avisos.update(cx, |avisos, cx| {
-            if avisos.is_open() {
-                avisos.close(janela, cx);
+fn notify(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) {
+    if let Some(notices) = &demo.actors.notices {
+        notices.update(cx, |notices, cx| {
+            if notices.is_open() {
+                notices.close(window, cx);
             } else {
-                let aviso = Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {});
-                avisos.show(aviso, janela, cx);
+                let notice = Notice::new("3 itens na lixeira.").offer("Desfazer", |_, _| {});
+                notices.show(notice, window, cx);
             }
         });
     }
 }
 
-fn poleiro(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
+fn perch(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .relative()
         .size_full()
-        .children(demonstracao.atores.avisos.clone())
+        .children(demo.actors.notices.clone())
         .into_any_element()
 }
 
-fn ninhada(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let filhas = (0..4).map(|qual| Foto::nova(qual + demonstracao.volta, 80.0));
-    no_meio(
+fn brood(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let children = (0..4).map(|which| Photo::new(which + demo.round, 80.0));
+    centered(
         div()
             .w(px(280.0))
-            .child(Brood::new(("ninhada", demonstracao.volta), 2).children(filhas)),
+            .child(Brood::new(("ninhada", demo.round), 2).children(children)),
     )
 }
 
-fn respirar(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let cartoes = (0..3_usize).map(|qual| {
+fn breathe(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let cards = (0..3_usize).map(|which| {
         div().flex_1().child(
-            PlaceholderCard::new(("espera", qual), 120.0).describe(if qual == 1 {
+            PlaceholderCard::new(("espera", which), 120.0).describe(if which == 1 {
                 "Procurando"
             } else {
                 ""
             }),
         )
     });
-    let cartoes: Vec<_> = cartoes.collect();
-    no_meio(div().w_full().flex().gap(px(space::S12)).children(cartoes))
+    let cards: Vec<_> = cards.collect();
+    centered(div().w_full().flex().gap(px(space::S12)).children(cards))
 }
 
-fn cantar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
-    demonstracao.volumes = volumes(0);
-    cx.spawn(async move |demonstracao, cx| {
-        for passo in 1.. {
+fn sing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
+    demo.volumes = volumes(0);
+    cx.spawn(async move |demo, cx| {
+        for step in 1.. {
             cx.background_executor()
                 .timer(Duration::from_millis(180))
                 .await;
-            let tela_fechou = demonstracao
-                .update(cx, |demonstracao, cx| {
-                    demonstracao.volumes = volumes(passo);
+            let view_closed = demo
+                .update(cx, |demo, cx| {
+                    demo.volumes = volumes(step);
                     cx.notify();
                 })
                 .is_err();
-            if tela_fechou {
+            if view_closed {
                 return;
             }
         }
@@ -887,19 +896,19 @@ fn cantar(demonstracao: &mut Demonstracao, _: &mut Window, cx: &mut Tela) {
     .detach();
 }
 
-fn volumes(passo: usize) -> Vec<f32> {
-    (0..BARRAS)
-        .map(|barra| {
-            let onda = (barra as f32 * 0.7 + passo as f32 * 1.9).sin();
-            let folego = (passo as f32 * 0.8 + barra as f32 * 0.13).cos();
-            (0.5 + 0.35 * onda + 0.25 * folego).clamp(0.05, 1.0)
+fn volumes(step: usize) -> Vec<f32> {
+    (0..BARS)
+        .map(|bar| {
+            let wave = (bar as f32 * 0.7 + step as f32 * 1.9).sin();
+            let breath = (step as f32 * 0.8 + bar as f32 * 0.13).cos();
+            (0.5 + 0.35 * wave + 0.25 * breath).clamp(0.05, 1.0)
         })
         .collect()
 }
 
-fn canto(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    let volumes = demonstracao.volumes.clone();
-    em_coluna(vec![
+fn song(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    let volumes = demo.volumes.clone();
+    in_column(vec![
         SoundBars::new("tocando", "Canto da gralha", Playback::Playing, volumes)
             .time("0:42")
             .into_any_element(),
@@ -909,10 +918,10 @@ fn canto(demonstracao: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyEl
     ])
 }
 
-fn trinado(_: &mut Demonstracao, _: &mut Window, _: &mut Tela) -> AnyElement {
-    no_meio(TypingDots::new(
+fn trill(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
+    centered(TypingDots::new(
         "pensando",
         "Pensando",
-        [CORES[0], CORES[3], CORES[4]],
+        [COLORS[0], COLORS[3], COLORS[4]],
     ))
 }

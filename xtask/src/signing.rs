@@ -6,113 +6,110 @@ use std::path::{Path, PathBuf};
 use minisign::{KeyAlgorithm, KeyPair, PublicKey, SecretKey, SecretKeyBox};
 use rookery_update::{MANIFEST_NAME, SIGNATURE_NAME, describe, package};
 
-use crate::Resultado;
+use crate::TaskResult;
 
-const NOME_DA_CHAVE: &str = "atualizacao.key";
-const SO_O_DONO: u32 = 0o600;
+const KEY_FILE_NAME: &str = "atualizacao.key";
+const OWNER_ONLY: u32 = 0o600;
 
-pub(crate) fn criar_chave(argumentos: &[String]) -> Resultado<()> {
-    let [pasta] = argumentos else {
+pub(crate) fn create_key(arguments: &[String]) -> TaskResult<()> {
+    let [folder] = arguments else {
         return Err("use: cargo xtask chave PASTA".into());
     };
-    let caminho = lugar_da_chave(Path::new(pasta))?;
+    let path = key_path(Path::new(folder))?;
     println!("Escolha a senha da chave. Sem ela, a chave não serve.");
-    let par = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, None)?;
-    guardar_chave(&par.sk, &caminho)?;
-    println!("Chave privada: {}", caminho.display());
-    println!("Chave pública: {}", par.pk.to_base64());
+    let key_pair = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, None)?;
+    save_key(&key_pair.sk, &path)?;
+    println!("Chave privada: {}", path.display());
+    println!("Chave pública: {}", key_pair.pk.to_base64());
     println!("Guarde a chave privada e a senha em dois lugares, fora de qualquer repositório.");
     println!("Se elas se perderem, os apps instalados não aceitam mais versões novas.");
     Ok(())
 }
 
-pub(crate) fn assinar(argumentos: &[String]) -> Resultado<()> {
-    let [app, chave, novidades, saida] = argumentos else {
+pub(crate) fn sign(arguments: &[String]) -> TaskResult<()> {
+    let [app, key, release_notes, output] = arguments else {
         return Err("use: cargo xtask assinar APP CHAVE NOVIDADES PASTA_NOVA".into());
     };
-    let novidades = fs::read_to_string(novidades)?;
+    let release_notes = fs::read_to_string(release_notes)?;
     println!("Digite a senha da chave.");
-    let chave = SecretKeyBox::from_string(&fs::read_to_string(chave)?)?.into_secret_key(None)?;
-    let publicados = preparar_publicacao(Path::new(app), &chave, &novidades, Path::new(saida))?;
+    let key = SecretKeyBox::from_string(&fs::read_to_string(key)?)?.into_secret_key(None)?;
+    let published = prepare_release(Path::new(app), &key, &release_notes, Path::new(output))?;
     println!("Ponha estes arquivos na publicação do GitHub:");
-    for arquivo in publicados {
-        println!("  {}", arquivo.display());
+    for file in published {
+        println!("  {}", file.display());
     }
     Ok(())
 }
 
-fn lugar_da_chave(pasta: &Path) -> Resultado<PathBuf> {
-    let pasta = pasta.canonicalize()?;
-    if pasta.ancestors().any(|acima| acima.join(".git").exists()) {
+fn key_path(folder: &Path) -> TaskResult<PathBuf> {
+    let folder = folder.canonicalize()?;
+    if folder
+        .ancestors()
+        .any(|ancestor| ancestor.join(".git").exists())
+    {
         return Err("a chave privada não pode ficar dentro de um repositório".into());
     }
-    Ok(pasta.join(NOME_DA_CHAVE))
+    Ok(folder.join(KEY_FILE_NAME))
 }
 
-fn guardar_chave(chave: &SecretKey, caminho: &Path) -> Resultado<()> {
-    let texto = chave.to_box(None)?.into_string();
+fn save_key(key: &SecretKey, path: &Path) -> TaskResult<()> {
+    let text = key.to_box(None)?.into_string();
     OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(SO_O_DONO)
-        .open(caminho)?
-        .write_all(texto.as_bytes())?;
+        .mode(OWNER_ONLY)
+        .open(path)?
+        .write_all(text.as_bytes())?;
     Ok(())
 }
 
-fn preparar_publicacao(
+fn prepare_release(
     app: &Path,
-    chave: &SecretKey,
-    novidades: &str,
-    saida: &Path,
-) -> Resultado<[PathBuf; 3]> {
-    fs::create_dir(saida)?;
-    let pacote = saida.join(nome_do_pacote(app)?);
-    package(app, &pacote)?;
-    let anuncio = describe(&pacote, novidades)?;
-    println!("{anuncio}");
-    let publica = PublicKey::from_secret_key(chave)?;
-    let assinatura = minisign::sign(Some(&publica), chave, anuncio.as_bytes(), None, None)?;
-    let caminho_do_anuncio = saida.join(MANIFEST_NAME);
-    let caminho_da_assinatura = saida.join(SIGNATURE_NAME);
-    fs::write(&caminho_do_anuncio, anuncio)?;
-    fs::write(&caminho_da_assinatura, assinatura.into_string())?;
-    Ok([pacote, caminho_do_anuncio, caminho_da_assinatura])
+    key: &SecretKey,
+    release_notes: &str,
+    output: &Path,
+) -> TaskResult<[PathBuf; 3]> {
+    fs::create_dir(output)?;
+    let archive = output.join(archive_name(app)?);
+    package(app, &archive)?;
+    let manifest = describe(&archive, release_notes)?;
+    println!("{manifest}");
+    let public_key = PublicKey::from_secret_key(key)?;
+    let signature = minisign::sign(Some(&public_key), key, manifest.as_bytes(), None, None)?;
+    let manifest_path = output.join(MANIFEST_NAME);
+    let signature_path = output.join(SIGNATURE_NAME);
+    fs::write(&manifest_path, manifest)?;
+    fs::write(&signature_path, signature.into_string())?;
+    Ok([archive, manifest_path, signature_path])
 }
 
-fn nome_do_pacote(app: &Path) -> Resultado<String> {
-    let nome = app
+fn archive_name(app: &Path) -> TaskResult<String> {
+    let name = app
         .file_stem()
-        .and_then(|nome| nome.to_str())
+        .and_then(|name| name.to_str())
         .ok_or("o app precisa ter um nome")?;
-    let simples: String = nome
+    let sanitized: String = name
         .chars()
-        .map(|letra| {
-            if letra.is_ascii_alphanumeric() {
-                letra
-            } else {
-                '-'
-            }
-        })
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
         .collect();
-    Ok(format!("{simples}.zip"))
+    Ok(format!("{sanitized}.zip"))
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
     use minisign::{KeyAlgorithm, KeyPair, SignatureBox};
 
-    use super::{guardar_chave, lugar_da_chave, nome_do_pacote, preparar_publicacao};
+    use super::{archive_name, key_path, prepare_release, save_key};
 
-    fn par() -> KeyPair {
+    fn key_pair() -> KeyPair {
         KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("o par é gerado")
     }
 
-    fn montar_app(app: &Path) {
+    fn build_app(app: &Path) {
         let info = r#"<plist version="1.0"><dict>
             <key>CFBundleIdentifier</key><string>com.exemplo.app</string>
             <key>CFBundleShortVersionString</key><string>1.2.3</string>
@@ -122,56 +119,55 @@ mod testes {
     }
 
     #[test]
-    fn publicacao_sai_com_o_anuncio_assinado() {
-        let pasta = tempfile::tempdir().unwrap();
-        let app = pasta.path().join("Meu Exemplo.app");
-        montar_app(&app);
-        let par = par();
-        let saida = pasta.path().join("saida");
-        let [pacote, anuncio, assinatura] =
-            preparar_publicacao(&app, &par.sk, "Mais rápido.\n", &saida).unwrap();
-        assert_eq!(pacote.file_name().unwrap(), "Meu-Exemplo.zip");
-        let anuncio = fs::read(anuncio).unwrap();
-        let texto = String::from_utf8(anuncio.clone()).unwrap();
-        assert!(texto.contains(r#""versao": "1.2.3""#));
-        assert!(texto.contains(r#""novidades": "Mais rápido.""#));
-        let assinatura =
-            SignatureBox::from_string(&fs::read_to_string(assinatura).unwrap()).unwrap();
-        let conferida = minisign::verify(
-            &par.pk,
-            &assinatura,
-            std::io::Cursor::new(anuncio),
+    fn release_comes_out_with_a_signed_manifest() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = folder.path().join("Meu Exemplo.app");
+        build_app(&app);
+        let key_pair = key_pair();
+        let output = folder.path().join("saida");
+        let [archive, manifest, signature] =
+            prepare_release(&app, &key_pair.sk, "Mais rápido.\n", &output).unwrap();
+        assert_eq!(archive.file_name().unwrap(), "Meu-Exemplo.zip");
+        let manifest = fs::read(manifest).unwrap();
+        let text = String::from_utf8(manifest.clone()).unwrap();
+        assert!(text.contains(r#""versao": "1.2.3""#));
+        assert!(text.contains(r#""novidades": "Mais rápido.""#));
+        let signature = SignatureBox::from_string(&fs::read_to_string(signature).unwrap()).unwrap();
+        let verified = minisign::verify(
+            &key_pair.pk,
+            &signature,
+            std::io::Cursor::new(manifest),
             true,
             false,
             false,
         );
-        assert!(conferida.is_ok());
-        assert!(preparar_publicacao(&app, &par.sk, "", &saida).is_err());
+        assert!(verified.is_ok());
+        assert!(prepare_release(&app, &key_pair.sk, "", &output).is_err());
     }
 
     #[test]
-    fn chave_privada_nao_entra_em_repositorio() {
-        let pasta = tempfile::tempdir().unwrap();
-        let dentro = pasta.path().join("a/b");
-        fs::create_dir_all(&dentro).unwrap();
-        assert!(lugar_da_chave(&dentro).is_ok());
-        fs::write(pasta.path().join(".git"), "").unwrap();
-        assert!(lugar_da_chave(&dentro).is_err());
+    fn private_key_does_not_go_into_a_repository() {
+        let folder = tempfile::tempdir().unwrap();
+        let inside = folder.path().join("a/b");
+        fs::create_dir_all(&inside).unwrap();
+        assert!(key_path(&inside).is_ok());
+        fs::write(folder.path().join(".git"), "").unwrap();
+        assert!(key_path(&inside).is_err());
     }
 
     #[test]
-    fn chave_privada_so_abre_para_o_dono_e_nunca_e_sobrescrita() {
-        let pasta = tempfile::tempdir().unwrap();
-        let caminho = lugar_da_chave(pasta.path()).unwrap();
-        guardar_chave(&par().sk, &caminho).unwrap();
-        let modo = fs::metadata(&caminho).unwrap().permissions().mode();
-        assert_eq!(modo & 0o777, 0o600);
-        assert!(guardar_chave(&par().sk, &caminho).is_err());
+    fn private_key_opens_only_for_its_owner_and_is_never_overwritten() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = key_path(folder.path()).unwrap();
+        save_key(&key_pair().sk, &path).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(save_key(&key_pair().sk, &path).is_err());
     }
 
     #[test]
-    fn nome_do_pacote_nao_tem_espaco_nem_acento() {
-        let nome = nome_do_pacote(Path::new("/x/Ação Já.app")).unwrap();
-        assert!(nome.is_ascii() && !nome.contains(' '));
+    fn archive_name_has_no_spaces_or_accents() {
+        let name = archive_name(Path::new("/x/Ação Já.app")).unwrap();
+        assert!(name.is_ascii() && !name.contains(' '));
     }
 }

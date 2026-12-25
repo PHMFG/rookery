@@ -31,40 +31,40 @@ use rookery_ui::{
     set_motion, to_hsla,
 };
 
-use badges::ComSelos;
-use components::{Assunto, Exemplo, Pecas};
-use motions::Movimentos;
-use motions::photos::Aves;
+use badges::ManyBadgedTiles;
+use components::{Components, Example, Subject};
+use motions::Motions;
+use motions::photos::Birds;
 
-const PEDIDO: &str = "--retratar";
-const DOCUMENTACAO: &str = "--documentar";
-const CRONOMETRO: &str = "--cronometrar";
-const VISOR: &str = "--cronometrar-visor";
-const ATE_EXPLICAR: Duration = Duration::from_secs(6);
-const NO_TUIUIU: [Gesto; 1] = [Gesto::Apontar(point(px(260.0), px(230.0)))];
-const ESCREVER_SA: [Gesto; 4] = [
-    Gesto::Teclar("s"),
-    Gesto::Teclar("a"),
-    Gesto::Teclar("down"),
-    Gesto::Teclar("down"),
+const PORTRAITS_FLAG: &str = "--retratar";
+const DOCUMENT_FLAG: &str = "--documentar";
+const TIME_FLAG: &str = "--cronometrar";
+const TIME_VIEWER_FLAG: &str = "--cronometrar-visor";
+const UNTIL_TOOLTIP: Duration = Duration::from_secs(6);
+const OVER_JABIRU: [InputStep; 1] = [InputStep::Hover(point(px(260.0), px(230.0)))];
+const TYPE_SA: [InputStep; 4] = [
+    InputStep::PressKey("s"),
+    InputStep::PressKey("a"),
+    InputStep::PressKey("down"),
+    InputStep::PressKey("down"),
 ];
-const NOMES: [(ColorMode, &str); 2] = [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
+const MODES: [(ColorMode, &str); 2] = [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
 
-struct Fundo {
-    conteudo: AnyView,
+struct Background {
+    content: AnyView,
 }
 
-impl Render for Fundo {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Background {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             .bg(to_hsla(cx.theme().background.panel))
-            .child(self.conteudo.clone())
+            .child(self.content.clone())
     }
 }
 
-fn com_menu(janela: &mut Window, cx: &mut App) -> AnyView {
-    let entradas: [MenuEntry; 4] = [
+fn with_menu(window: &mut Window, cx: &mut App) -> AnyView {
+    let entries: [MenuEntry; 4] = [
         MenuCommand::new("Abrir").shortcut("↩").into(),
         MenuCommand::new("Favorito").checked(State::Active).into(),
         MenuEntry::Divider,
@@ -73,253 +73,256 @@ fn com_menu(janela: &mut Window, cx: &mut App) -> AnyView {
             .intent(Intent::Destructive)
             .into(),
     ];
-    let menu = cx.new(|cx| PopupMenu::new("Ações", entradas, cx));
-    menu.update(cx, |menu, cx| menu.open(janela, cx));
-    let ancora = cx.new(|_| Ancora { menu: menu.clone() });
-    ancora.into()
+    let menu = cx.new(|cx| PopupMenu::new("Ações", entries, cx));
+    menu.update(cx, |menu, cx| menu.open(window, cx));
+    let anchor = cx.new(|_| Anchor { menu: menu.clone() });
+    anchor.into()
 }
 
-struct Ancora {
+struct Anchor {
     menu: Entity<PopupMenu>,
 }
 
-impl Render for Ancora {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Anchor {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .p(px(space::S24))
             .child(MenuAnchor::new(Button::new("acoes", "Ações"), &self.menu))
     }
 }
 
-fn com_dialogo(janela: &mut Window, cx: &mut App) -> AnyView {
-    let nome = cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Pantanal", cx));
-    let primeiro = nome.focus_handle(cx);
-    let dialogo = cx.new(|cx| {
+fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
+    let name = cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Pantanal", cx));
+    let first_focus = name.focus_handle(cx);
+    let dialog = cx.new(|cx| {
         Dialog::new(
             "Criar uma pasta?",
             "Ela aparece na barra lateral.",
             "Criar",
             cx,
         )
-        .content(nome, Some(primeiro))
+        .content(name, Some(first_focus))
     });
-    dialogo.update(cx, |dialogo, cx| dialogo.open(janela, cx));
-    dialogo.into()
+    dialog.update(cx, |dialog, cx| dialog.open(window, cx));
+    dialog.into()
 }
 
-fn com_sugestoes(janela: &mut Window, cx: &mut App) -> AnyView {
-    let ave = components::writing::aves(janela, cx);
-    ave.focus_handle(cx).focus(janela, cx);
-    cx.new(|_| Coluna {
-        conteudo: ave.into(),
+fn with_suggestions(window: &mut Window, cx: &mut App) -> AnyView {
+    let bird = components::writing::bird_field(window, cx);
+    bird.focus_handle(cx).focus(window, cx);
+    cx.new(|_| Column {
+        content: bird.into(),
     })
     .into()
 }
 
-struct Coluna {
-    conteudo: AnyView,
+struct Column {
+    content: AnyView,
 }
 
-impl Render for Coluna {
-    fn render(&mut self, _janela: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Column {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .p(px(space::S24))
-            .child(div().w(px(240.0)).child(self.conteudo.clone()))
+            .child(div().w(px(240.0)).child(self.content.clone()))
     }
 }
 
-fn com_aves(janela: &mut Window, cx: &mut App, vista: ViewMode) -> AnyView {
-    let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaic::new(Aves::novas(0..18), cx);
-        mosaico.show_captions(Captions::Visible, cx);
-        mosaico.set_view(vista, cx);
-        mosaico.set_selection(Selection::from_range(1..3), cx);
-        mosaico
+fn with_birds(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(Birds::new(0..18), cx);
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_view(view, cx);
+        mosaic.set_selection(Selection::from_range(1..3), cx);
+        mosaic
     });
-    mosaico.focus_handle(cx).focus(janela, cx);
-    mosaico.into()
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
 }
 
-fn com_selos(janela: &mut Window, cx: &mut App) -> AnyView {
-    let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaic::new(ComSelos::novas(18), cx).with_actions(|_, _| {
+fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx).with_actions(|_, _| {
             vec![
                 IconButton::new("favorito", Icon::Star, "Favorito"),
                 IconButton::new("mais", Icon::Options, "Mais ações"),
             ]
         });
-        mosaico.show_captions(Captions::Visible, cx);
-        mosaico.set_selection(Selection::only(1), cx);
-        mosaico
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_selection(Selection::only(1), cx);
+        mosaic
     });
-    mosaico.focus_handle(cx).focus(janela, cx);
-    mosaico.into()
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
 }
 
-fn com_colunas(janela: &mut Window, cx: &mut App) -> AnyView {
-    let mosaico = cx.new(|cx| {
-        let mut mosaico = Mosaic::new(ComSelos::novas(18), cx);
-        mosaico.show_columns(badges::colunas(), cx);
-        mosaico.set_view(ViewMode::List, cx);
-        mosaico.set_selection(Selection::from_range(1..3), cx);
-        mosaico
+fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx);
+        mosaic.show_columns(badges::columns(), cx);
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic.set_selection(Selection::from_range(1..3), cx);
+        mosaic
     });
-    mosaico.focus_handle(cx).focus(janela, cx);
-    mosaico.into()
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
 }
 
-fn com_aviso(janela: &mut Window, cx: &mut App) -> AnyView {
-    let avisos = cx.new(Notices::new);
-    avisos.update(cx, |avisos, cx| {
-        let aviso = Notice::progress("Importando 120 de 300.", 0.4).offer("Parar", |_, _| {});
-        avisos.show(aviso, janela, cx);
+fn with_notice(window: &mut Window, cx: &mut App) -> AnyView {
+    let notices = cx.new(Notices::new);
+    notices.update(cx, |notices, cx| {
+        let notice = Notice::progress("Importando 120 de 300.", 0.4).offer("Parar", |_, _| {});
+        notices.show(notice, window, cx);
     });
-    avisos.into()
+    notices.into()
 }
 
-fn sem_janela() -> HeadlessAppContext {
-    let textos = gpui_platform::current_platform(true).text_system();
-    HeadlessAppContext::with_platform(textos, Arc::new(()), || {
+fn headless_context() -> HeadlessAppContext {
+    let text_system = gpui_platform::current_platform(true).text_system();
+    HeadlessAppContext::with_platform(text_system, Arc::new(()), || {
         gpui_platform::current_headless_renderer()
     })
 }
 
-fn retratar(
-    pasta: &Path,
-    nome: &str,
-    tamanho: (f32, f32),
-    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+fn save_portraits(
+    folder: &Path,
+    name: &str,
+    size: (f32, f32),
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) {
-    for (imagem, sufixo) in fotografar(tamanho, montar) {
-        imagem
-            .save(pasta.join(format!("{nome}-{sufixo}.png")))
+    for (image, suffix) in capture(size, build) {
+        image
+            .save(folder.join(format!("{name}-{suffix}.png")))
             .expect("a pasta temporária aceita escrita");
     }
 }
 
-fn fotografar(
-    tamanho: (f32, f32),
-    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+fn capture(
+    size: (f32, f32),
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) -> Vec<(RgbaImage, &'static str)> {
-    fotografar_depois(tamanho, &[], montar)
+    capture_after(size, &[], build)
 }
 
 #[derive(Clone, Copy)]
-enum Gesto {
-    Apontar(Point<Pixels>),
-    Teclar(&'static str),
+enum InputStep {
+    Hover(Point<Pixels>),
+    PressKey(&'static str),
 }
 
-impl Gesto {
-    fn fazer(self, janela: &mut Window, cx: &mut App) {
+impl InputStep {
+    fn perform(self, window: &mut Window, cx: &mut App) {
         match self {
-            Self::Apontar(position) => {
-                let movimento = MouseMoveEvent {
+            Self::Hover(position) => {
+                let mouse_move = MouseMoveEvent {
                     position,
                     ..MouseMoveEvent::default()
                 };
-                janela.dispatch_event(PlatformInput::MouseMove(movimento), cx);
+                window.dispatch_event(PlatformInput::MouseMove(mouse_move), cx);
             }
-            Self::Teclar(tecla) => {
-                let tecla = Keystroke::parse(tecla).expect("tecla conhecida");
-                janela.dispatch_keystroke(tecla, cx);
+            Self::PressKey(key) => {
+                let key = Keystroke::parse(key).expect("tecla conhecida");
+                window.dispatch_keystroke(key, cx);
             }
         }
     }
 }
 
-fn fotografar_depois(
-    (largura, altura): (f32, f32),
-    gestos: &[Gesto],
-    montar: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+fn capture_after(
+    (width, height): (f32, f32),
+    steps: &[InputStep],
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
 ) -> Vec<(RgbaImage, &'static str)> {
-    let mut cx = sem_janela();
-    NOMES
+    let mut cx = headless_context();
+    MODES
         .into_iter()
-        .map(|(modo, sufixo)| {
+        .map(|(mode, suffix)| {
             cx.update(|cx| {
-                init(cx, Brand::NEUTRAL, modo).expect("as fontes vêm no pacote");
+                init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
                 set_motion(cx, Motion::Reduced);
             });
-            let janela = cx
-                .open_window(size(px(largura), px(altura)), |janela, cx| {
-                    let conteudo = montar(janela, cx);
-                    cx.new(|_| Fundo { conteudo })
+            let window = cx
+                .open_window(size(px(width), px(height)), |window, cx| {
+                    let content = build(window, cx);
+                    cx.new(|_| Background { content })
                 })
                 .expect("a janela sem tela abre");
             cx.run_until_parked();
-            cx.advance_clock(ATE_EXPLICAR);
+            cx.advance_clock(UNTIL_TOOLTIP);
             cx.run_until_parked();
-            for gesto in gestos {
-                cx.update_window(janela.into(), |_, janela, cx| gesto.fazer(janela, cx))
+            for step in steps {
+                cx.update_window(window.into(), |_, window, cx| step.perform(window, cx))
                     .expect("a janela sem tela está aberta");
                 cx.run_until_parked();
             }
-            let imagem = cx
-                .capture_screenshot(janela.into())
+            let image = cx
+                .capture_screenshot(window.into())
                 .expect("a placa de vídeo desenha");
-            (imagem, sufixo)
+            (image, suffix)
         })
         .collect()
 }
 
 fn main() {
-    if std::env::args().any(|argumento| argumento == CRONOMETRO) {
-        return stopwatch::cronometrar();
+    if std::env::args().any(|argument| argument == TIME_FLAG) {
+        return stopwatch::run_timings();
     }
-    if std::env::args().any(|argumento| argumento == VISOR) {
-        return image_viewer::cronometrar();
+    if std::env::args().any(|argument| argument == TIME_VIEWER_FLAG) {
+        return image_viewer::run_timings();
     }
-    if std::env::args().any(|argumento| argumento == DOCUMENTACAO) {
-        return documentation::ilustrar();
+    if std::env::args().any(|argument| argument == DOCUMENT_FLAG) {
+        return documentation::illustrate();
     }
-    if !std::env::args().any(|argumento| argumento == PEDIDO) {
-        return println!("para ver as peças em imagem: cargo test --test portraits -- {PEDIDO}");
+    if !std::env::args().any(|argument| argument == PORTRAITS_FLAG) {
+        return println!(
+            "para ver as peças em imagem: cargo test --test portraits -- {PORTRAITS_FLAG}"
+        );
     }
-    let pasta: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
-    std::fs::create_dir_all(&pasta).expect("a pasta temporária aceita escrita");
-    retratar(&pasta, "pecas", (1100.0, 2240.0), |janela, cx| {
-        cx.new(|cx| Pecas::novas(Assunto::TODOS, janela, cx)).into()
+    let folder: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
+    std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
+    save_portraits(&folder, "pecas", (1100.0, 2240.0), |window, cx| {
+        cx.new(|cx| Components::new(Subject::ALL, window, cx))
+            .into()
     });
-    retratar(&pasta, "movimentos", (1160.0, 3240.0), |janela, cx| {
-        Movimentos::novos(janela, cx).into()
+    save_portraits(&folder, "movimentos", (1160.0, 3240.0), |window, cx| {
+        Motions::new(window, cx).into()
     });
-    retratar(&pasta, "menu", (320.0, 240.0), com_menu);
-    retratar(&pasta, "dialogo", (640.0, 320.0), com_dialogo);
-    retratar(&pasta, "aviso", (640.0, 120.0), com_aviso);
-    retratar(&pasta, "legendas", (640.0, 480.0), |janela, cx| {
-        com_aves(janela, cx, ViewMode::Mosaic)
+    save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
+    save_portraits(&folder, "dialogo", (640.0, 320.0), with_dialog);
+    save_portraits(&folder, "aviso", (640.0, 120.0), with_notice);
+    save_portraits(&folder, "legendas", (640.0, 480.0), |window, cx| {
+        with_birds(window, cx, ViewMode::Mosaic)
     });
-    for (imagem, sufixo) in fotografar_depois((320.0, 320.0), &ESCREVER_SA, com_sugestoes) {
-        imagem
-            .save(pasta.join(format!("sugestoes-{sufixo}.png")))
+    for (image, suffix) in capture_after((320.0, 320.0), &TYPE_SA, with_suggestions) {
+        image
+            .save(folder.join(format!("sugestoes-{suffix}.png")))
             .expect("a pasta temporária aceita escrita");
     }
-    for (imagem, sufixo) in fotografar_depois((640.0, 480.0), &NO_TUIUIU, com_selos) {
-        imagem
-            .save(pasta.join(format!("selos-{sufixo}.png")))
+    for (image, suffix) in capture_after((640.0, 480.0), &OVER_JABIRU, with_badges) {
+        image
+            .save(folder.join(format!("selos-{suffix}.png")))
             .expect("a pasta temporária aceita escrita");
     }
-    retratar(&pasta, "grade", (640.0, 480.0), |janela, cx| {
-        com_aves(janela, cx, ViewMode::Grid)
+    save_portraits(&folder, "grade", (640.0, 480.0), |window, cx| {
+        with_birds(window, cx, ViewMode::Grid)
     });
-    retratar(&pasta, "lista", (640.0, 320.0), |janela, cx| {
-        com_aves(janela, cx, ViewMode::List)
+    save_portraits(&folder, "lista", (640.0, 320.0), |window, cx| {
+        with_birds(window, cx, ViewMode::List)
     });
-    retratar(&pasta, "colunas", (640.0, 320.0), com_colunas);
-    retratar(&pasta, "colunas-estreita", (400.0, 320.0), com_colunas);
-    for (nome, largura) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
-        retratar(&pasta, nome, (largura, 420.0), |_, cx| {
-            cx.new(Exemplo::novo).into()
+    save_portraits(&folder, "colunas", (640.0, 320.0), with_columns);
+    save_portraits(&folder, "colunas-estreita", (400.0, 320.0), with_columns);
+    for (name, width) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+        save_portraits(&folder, name, (width, 420.0), |_, cx| {
+            cx.new(Example::new).into()
         });
     }
-    for (nome, zoom) in image_viewer::ZOOMS {
-        for (imagem, sufixo) in image_viewer::fotografar(zoom) {
-            imagem
-                .save(pasta.join(format!("{nome}-{sufixo}.png")))
+    for (name, zoom) in image_viewer::ZOOMS {
+        for (image, suffix) in image_viewer::capture(zoom) {
+            image
+                .save(folder.join(format!("{name}-{suffix}.png")))
                 .expect("a pasta temporária aceita escrita");
         }
     }
-    strips::tirar(&pasta);
-    println!("retratos em {}", pasta.display());
+    strips::take_strips(&folder);
+    println!("retratos em {}", folder.display());
 }

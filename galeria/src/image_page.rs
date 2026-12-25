@@ -9,107 +9,107 @@ use rookery_ui::{
     to_hsla,
 };
 
-const CEU: Color = Color::hex(0xE8C9A8);
-const MORRO: Color = Color::hex(0x8A5A3A);
-const SOL: Color = Color::hex(0x6A4A7A);
-const MEDIDA: (u32, u32) = (3000, 2000);
-const LARGURA_DO_ZOOM: f32 = 96.0;
-const PRIMEIRAS: [ImagePoint; 2] = [
+const SKY: Color = Color::hex(0xE8C9A8);
+const HILL: Color = Color::hex(0x8A5A3A);
+const SUN: Color = Color::hex(0x6A4A7A);
+const PICTURE_SIZE: (u32, u32) = (3000, 2000);
+const ZOOM_WIDTH: f32 = 96.0;
+const INITIAL_POINTS: [ImagePoint; 2] = [
     ImagePoint { x: 0.6, y: 0.478 },
     ImagePoint { x: 0.33, y: 0.389 },
 ];
 
-pub(crate) struct Imagem {
-    pub visor: Entity<ImageViewer>,
-    anotando: bool,
+pub(crate) struct ImagePage {
+    pub viewer: Entity<ImageViewer>,
+    annotating: bool,
 }
 
-impl Imagem {
-    pub fn nova(cx: &mut Context<Self>) -> Self {
-        let marcas = cx.new(|_| PRIMEIRAS.to_vec());
-        let presas = marcas.clone();
-        let visor = cx.new(|cx| {
-            let mut visor = ImageViewer::new(cx).attach(move |cx| {
-                let pontos = presas.read(cx).clone();
-                pontos
+impl ImagePage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let marks = cx.new(|_| INITIAL_POINTS.to_vec());
+        let attached = marks.clone();
+        let viewer = cx.new(|cx| {
+            let mut viewer = ImageViewer::new(cx).attach(move |cx| {
+                let points = attached.read(cx).clone();
+                points
                     .into_iter()
                     .enumerate()
-                    .map(|(indice, ponto)| Attached::new(ponto, marca(indice + 1, cx)))
+                    .map(|(index, point)| Attached::new(point, marker(index + 1, cx)))
                     .collect()
             });
-            let proporcao = MEDIDA.1 as f32 / MEDIDA.0 as f32;
-            let foto = Photo::new("tuiuiu-no-ninho.png", MORRO, Bounds::default(), proporcao);
-            let (largura, altura) = MEDIDA;
-            visor.show(foto, move || Some(paisagem(largura, altura).into()), cx);
-            visor
+            let ratio = PICTURE_SIZE.1 as f32 / PICTURE_SIZE.0 as f32;
+            let photo = Photo::new("tuiuiu-no-ninho.png", HILL, Bounds::default(), ratio);
+            let (width, height) = PICTURE_SIZE;
+            viewer.show(photo, move || Some(landscape(width, height).into()), cx);
+            viewer
         });
-        cx.observe(&visor, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&visor, move |imagem, visor, evento, cx| {
-            if let ViewerEvent::Clicked(ponto) = evento
-                && std::mem::take(&mut imagem.anotando)
+        cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&viewer, move |image, viewer, event, cx| {
+            if let ViewerEvent::Clicked(point) = event
+                && std::mem::take(&mut image.annotating)
             {
-                marcas.update(cx, |marcas, _| marcas.push(*ponto));
-                visor.update(cx, |_, cx| cx.notify());
+                marks.update(cx, |marks, _| marks.push(*point));
+                viewer.update(cx, |_, cx| cx.notify());
                 cx.notify();
             }
         })
         .detach();
         Self {
-            visor,
-            anotando: false,
+            viewer,
+            annotating: false,
         }
     }
 }
 
-fn paisagem(largura: u32, altura: u32) -> RgbImage {
-    RgbImage::from_fn(largura, altura, |x, y| {
-        let cor = cor_em(x as f32 / largura as f32, y as f32 / altura as f32);
-        let [vermelho, verde, azul, _] = cor.rgba().to_be_bytes();
-        Rgb([vermelho, verde, azul])
+fn landscape(width: u32, height: u32) -> RgbImage {
+    RgbImage::from_fn(width, height, |x, y| {
+        let color = color_at(x as f32 / width as f32, y as f32 / height as f32);
+        let [red, green, blue, _] = color.rgba().to_be_bytes();
+        Rgb([red, green, blue])
     })
 }
 
-fn cor_em(x: f32, y: f32) -> Color {
-    let encosta = 0.75 - 0.45 * (1.0 - (x - 0.42).abs() * 2.2).max(0.0);
-    if y > encosta {
-        MORRO
+fn color_at(x: f32, y: f32) -> Color {
+    let slope = 0.75 - 0.45 * (1.0 - (x - 0.42).abs() * 2.2).max(0.0);
+    if y > slope {
+        HILL
     } else if (x - 0.68).hypot(y - 0.24) < 0.1 {
-        SOL
+        SUN
     } else {
-        CEU
+        SKY
     }
 }
 
-fn marca(numero: usize, cx: &App) -> impl IntoElement {
-    let tema = cx.theme();
-    let nome = format!("Anotação {numero}");
+fn marker(number: usize, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let name = format!("Anotação {number}");
     div()
-        .id(("anotacao", numero))
+        .id(("anotacao", number))
         .role(Role::Button)
-        .aria_label(nome.clone())
-        .tooltip(Tooltip::new(nome).on_hover())
+        .aria_label(name.clone())
+        .tooltip(Tooltip::new(name).on_hover())
         .flex()
         .items_center()
         .justify_center()
         .size(px(height::CHIP))
         .rounded(px(radius::CELL))
-        .bg(to_hsla(tema.accent))
+        .bg(to_hsla(theme.accent))
         .child(
-            Label::new(numero.to_string(), text::LABEL_SMALL)
-                .color(tema.on_accent)
+            Label::new(number.to_string(), text::LABEL_SMALL)
+                .color(theme.on_accent)
                 .silent(),
         )
 }
 
-impl Render for Imagem {
-    fn render(&mut self, _janela: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let recado = if self.anotando {
+impl Render for ImagePage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let message = if self.annotating {
             "Clique no lugar da anotação."
         } else {
             "Pinça, clique duplo, ⌘0 e ⌘9 mudam o zoom."
         };
-        let anotar = Button::new("anotar", "Anotar").on_click(cx.listener(|imagem, _, _, cx| {
-            imagem.anotando = true;
+        let annotate = Button::new("anotar", "Anotar").on_click(cx.listener(|image, _, _, cx| {
+            image.annotating = true;
             cx.notify();
         }));
         div()
@@ -125,21 +125,21 @@ impl Render for Imagem {
                     .items_center()
                     .justify_between()
                     .gap(px(space::S12))
-                    .child(Label::new(recado, text::LABEL_SMALL).color(cx.theme().text.weak))
+                    .child(Label::new(message, text::LABEL_SMALL).color(cx.theme().text.weak))
                     .child(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
                             .gap(px(space::S12))
-                            .child(anotar)
+                            .child(annotate)
                             .child(
                                 div()
-                                    .w(px(LARGURA_DO_ZOOM))
-                                    .child(ImageViewer::zoom_slider(&self.visor, cx)),
+                                    .w(px(ZOOM_WIDTH))
+                                    .child(ImageViewer::zoom_slider(&self.viewer, cx)),
                             ),
                     ),
             )
-            .child(div().flex_1().min_h_0().child(self.visor.clone()))
+            .child(div().flex_1().min_h_0().child(self.viewer.clone()))
     }
 }

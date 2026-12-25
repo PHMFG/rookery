@@ -1,76 +1,78 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use rookery_cli::{Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, escrever_numero};
+use rookery_cli::{
+    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, format_number,
+};
 use rookery_store::{Author, Effect};
 use serde_json::json;
 
-use crate::AUTOR;
+use crate::AUTHOR;
 
-const ITENS: usize = 1_000;
+const DEFAULT_ITEMS: usize = 1_000;
 
-pub(crate) const SAMPLE: Comando = Comando {
-    nome: "sample",
-    resumo: "Cria uma biblioteca de mentira, para testar sem tocar na sua",
-    argumentos: &[Argumento {
-        nome: "destino",
-        obrigatorio: true,
-        resumo: "Uma pasta vazia ou que ainda não existe",
+pub(crate) const SAMPLE: Subcommand = Subcommand {
+    name: "sample",
+    summary: "Cria uma biblioteca de mentira, para testar sem tocar na sua",
+    arguments: &[Argument {
+        name: "destino",
+        required: true,
+        summary: "Uma pasta vazia ou que ainda não existe",
     }],
-    opcoes: &[
-        Opcao {
-            nome: "items",
-            valor: Some("número"),
-            resumo: "Quantos itens criar. Sem dizer, 1.000",
+    options: &[
+        CommandOption {
+            name: "items",
+            value: Some("número"),
+            summary: "Quantos itens criar. Sem dizer, 1.000",
         },
-        Opcao::SIMULAR,
+        CommandOption::DRY_RUN,
     ],
-    exemplos: &["rookery sample /tmp/teste --items 5000"],
-    fazer: criar,
+    examples: &["rookery sample /tmp/teste --items 5000"],
+    run: run_sample,
 };
 
-fn criar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let destino = PathBuf::from(pedido.argumento(0).unwrap_or_default());
-    let itens = pedido.numero("items", ITENS)?;
-    let efeito = pedido.efeito();
-    exigir_lugar_livre(&destino)?;
-    if efeito == Effect::Apply {
-        rookery_cli::criar_amostra(
-            &destino,
-            Author::maintenance(AUTOR),
-            itens,
-            &pedido.progresso("Desenhando"),
+fn run_sample(invocation: &Invocation) -> Result<Reply, Failure> {
+    let destination = PathBuf::from(invocation.argument(0).unwrap_or_default());
+    let items = invocation.number("items", DEFAULT_ITEMS)?;
+    let effect = invocation.effect();
+    require_free_place(&destination)?;
+    if effect == Effect::Apply {
+        rookery_cli::create_sample(
+            &destination,
+            Author::maintenance(AUTHOR),
+            items,
+            &invocation.progress("Desenhando"),
         )?;
     }
-    let verbo = match efeito {
+    let verb = match effect {
         Effect::Apply => "Criei",
         Effect::DryRun => "Criaria",
     };
-    Ok(Resposta::certa(
+    Ok(Reply::ok(
         json!({
-            "applied": efeito == Effect::Apply,
-            "path": destino,
-            "items": itens,
+            "applied": effect == Effect::Apply,
+            "path": destination,
+            "items": items,
         }),
         format!(
-            "{verbo} uma biblioteca de teste com {} itens em {}",
-            escrever_numero(itens),
-            destino.display()
+            "{verb} uma biblioteca de teste com {} itens em {}",
+            format_number(items),
+            destination.display()
         ),
     ))
 }
 
-fn exigir_lugar_livre(destino: &Path) -> Result<(), Falha> {
-    let ocupado = destino.exists()
-        && destino
+fn require_free_place(destination: &Path) -> Result<(), Failure> {
+    let occupied = destination.exists()
+        && destination
             .read_dir()
-            .map_or(true, |mut entradas| entradas.next().is_some());
-    if ocupado || dentro_de_uma_biblioteca(destino) {
-        Err(Falha::nova(
-            Codigo::Conflito,
+            .map_or(true, |mut entries| entries.next().is_some());
+    if occupied || is_inside_a_library(destination) {
+        Err(Failure::new(
+            Code::Conflict,
             format!(
                 "{} já tem alguma coisa, ou fica dentro de uma biblioteca",
-                destino.display()
+                destination.display()
             ),
             "escolha uma pasta vazia ou que ainda não existe",
         ))
@@ -79,15 +81,15 @@ fn exigir_lugar_livre(destino: &Path) -> Result<(), Falha> {
     }
 }
 
-fn dentro_de_uma_biblioteca(destino: &Path) -> bool {
-    let inteiro =
-        env::current_dir().map_or_else(|_| destino.to_path_buf(), |aqui| aqui.join(destino));
-    let existente = inteiro
+fn is_inside_a_library(destination: &Path) -> bool {
+    let full_path = env::current_dir()
+        .map_or_else(|_| destination.to_path_buf(), |here| here.join(destination));
+    let existing = full_path
         .ancestors()
-        .find_map(|acima| acima.canonicalize().ok());
-    existente.is_some_and(|existente| {
-        existente
+        .find_map(|ancestor| ancestor.canonicalize().ok());
+    existing.is_some_and(|existing| {
+        existing
             .ancestors()
-            .any(|acima| acima.join("rookery.db").is_file())
+            .any(|ancestor| ancestor.join("rookery.db").is_file())
     })
 }

@@ -6,60 +6,56 @@ use rookery_store::{Error, ItemEntry, Reader};
 use rookery_tokens::{Color, neutral};
 use rookery_ui::{Tile, TileSource};
 
-const SEM_MINIATURA: Tile = Tile {
+const NO_THUMBNAIL: Tile = Tile {
     width: 1.0,
     height: 1.0,
     color: neutral::N300,
 };
 
-pub(crate) struct Estante {
-    entradas: Vec<ItemEntry>,
-    leitor: Mutex<Reader>,
+pub(crate) struct Shelf {
+    entries: Vec<ItemEntry>,
+    reader: Mutex<Reader>,
 }
 
-impl Estante {
-    pub fn procurar(pasta: &Path, escrito: &str) -> Result<Self, Error> {
-        let leitor = Reader::open(pasta)?;
-        let consulta = parse(escrito, &leitor.folders()?)?.with_words();
+impl Shelf {
+    pub fn search(folder: &Path, typed: &str) -> Result<Self, Error> {
+        let reader = Reader::open(folder)?;
+        let query = parse(typed, &reader.folders()?)?.with_words();
         Ok(Self {
-            entradas: leitor.find(&consulta)?,
-            leitor: Mutex::new(leitor),
+            entries: reader.find(&query)?,
+            reader: Mutex::new(reader),
         })
     }
 }
 
-impl TileSource for Estante {
+impl TileSource for Shelf {
     fn total(&self) -> usize {
-        self.entradas.len()
+        self.entries.len()
     }
 
-    fn tile(&self, indice: usize) -> Tile {
-        let entrada = &self.entradas[indice];
-        if entrada.width == 0 || entrada.height == 0 {
-            return SEM_MINIATURA;
+    fn tile(&self, index: usize) -> Tile {
+        let entry = &self.entries[index];
+        if entry.width == 0 || entry.height == 0 {
+            return NO_THUMBNAIL;
         }
-        let [vermelho, verde, azul] = entrada.color;
+        let [red, green, blue] = entry.color;
         Tile {
-            width: f32::from(entrada.width),
-            height: f32::from(entrada.height),
-            color: Color::hex(u32::from_be_bytes([0, vermelho, verde, azul])),
+            width: f32::from(entry.width),
+            height: f32::from(entry.height),
+            color: Color::hex(u32::from_be_bytes([0, red, green, blue])),
         }
     }
 
-    fn thumbnail(&self, indice: usize) -> Option<Vec<u8>> {
-        let ordem = self.entradas.get(indice)?.sequence;
-        self.leitor.lock().ok()?.thumbnail(ordem).ok()?
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        let sequence = self.entries.get(index)?.sequence;
+        self.reader.lock().ok()?.thumbnail(sequence).ok()?
     }
 
-    fn data(&self, indice: usize, _coluna: usize) -> String {
-        let ItemEntry {
-            width: largura,
-            height: altura,
-            ..
-        } = self.entradas[indice];
-        if largura == 0 || altura == 0 {
+    fn data(&self, index: usize, _column: usize) -> String {
+        let ItemEntry { width, height, .. } = self.entries[index];
+        if width == 0 || height == 0 {
             return String::new();
         }
-        format!("{largura} × {altura}")
+        format!("{width} × {height}")
     }
 }
