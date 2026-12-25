@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>by-ph.rookery.galeria</string>
+	<string>by-ph.rookery.gallery</string>
 	<key>CFBundleName</key>
-	<string>galeria</string>
+	<string>gallery</string>
 	<key>CFBundleExecutable</key>
-	<string>galeria</string>
+	<string>gallery</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>LSEnvironment</key>

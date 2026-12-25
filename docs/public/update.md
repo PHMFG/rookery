@@ -73,7 +73,7 @@ Isso só existe em discos APFS, o padrão do Mac. Em outro formato, o pacote rec
 Uma vez, gere o par de chaves em uma pasta fora de qualquer repositório:
 
 ```bash
-cargo xtask chave PASTA
+cargo xtask key PASTA
 ```
 
 - A **chave privada** fica protegida por senha. Guarde a chave e a senha em **dois lugares**. Se elas se perderem, os apps instalados não aceitam mais versões novas.
@@ -82,7 +82,7 @@ cargo xtask chave PASTA
 A cada versão, com o `.app` já assinado e aprovado pela Apple:
 
 ```bash
-cargo xtask assinar Exemplo.app PASTA/atualizacao.key novidades.md PASTA_NOVA
+cargo xtask sign Exemplo.app PASTA/atualizacao.key novidades.md PASTA_NOVA
 ```
 
 O comando cria o `.zip`, o anúncio `atualizacao.json` e a assinatura `atualizacao.json.minisig`. Antes de assinar, ele abre o `.zip` com as mesmas regras do app.

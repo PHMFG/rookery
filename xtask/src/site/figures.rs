@@ -15,12 +15,12 @@ pub const TOP: &str = "";
 
 pub const FIGURES: [Figure; 10] = [
     Figure {
-        guide: "exemplo",
+        guide: "example",
         section: TOP,
         images: &[("exemplo", "Barra lateral, busca e mosaico de fotos")],
     },
     Figure {
-        guide: "galeria",
+        guide: "gallery",
         section: TOP,
         images: &[("larga", "Barra lateral, painel com mosaico e inspetor")],
     },

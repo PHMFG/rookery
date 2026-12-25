@@ -33,7 +33,7 @@ macro_rules! bird {
             name: concat!($name, ".jpg"),
             color: Color::hex($color),
             focus: $focus,
-            jpeg: include_bytes!(concat!("../../fotos/", $name, ".jpg")),
+            jpeg: include_bytes!(concat!("../../photos/", $name, ".jpg")),
         }
     };
 }

@@ -1,4 +1,4 @@
-#![doc = include_str!("../../docs/public/galeria.md")]
+#![doc = include_str!("../../docs/public/gallery.md")]
 
 mod components;
 mod image_page;
@@ -15,7 +15,7 @@ use rookery_cli::create_sample;
 use rookery_store::{Author, Error, Library};
 use window::View;
 
-const USAGE: &str = "uso: galeria [--medir | --so-criar | --pecas | --movimentos | --imagem] [--escuro] [--itens N] [--pasta CAMINHO]";
+const USAGE: &str = "uso: galeria [--measure | --create-only | --components | --motions | --image] [--dark] [--items N] [--folder CAMINHO]";
 const NAME: &str = "galeria";
 const ITEMS: usize = 100_000;
 
@@ -65,7 +65,7 @@ fn prepare(invocation: &Invocation) -> Result<(), Error> {
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Invocation> {
     let mut invocation = Invocation {
-        folder: std::env::temp_dir().join("rookery-galeria/biblioteca"),
+        folder: std::env::temp_dir().join("rookery-gallery/biblioteca"),
         items: ITEMS,
         measure: false,
         create_only: false,
@@ -74,14 +74,14 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Invocation> {
     };
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
-            "--medir" => invocation.measure = true,
-            "--so-criar" => invocation.create_only = true,
-            "--pecas" => invocation.view = View::Components,
-            "--movimentos" => invocation.view = View::Motions,
-            "--imagem" => invocation.view = View::Image,
-            "--escuro" => invocation.dark = true,
-            "--itens" => invocation.items = arguments.next()?.parse().ok()?,
-            "--pasta" => invocation.folder = arguments.next()?.into(),
+            "--measure" => invocation.measure = true,
+            "--create-only" => invocation.create_only = true,
+            "--components" => invocation.view = View::Components,
+            "--motions" => invocation.view = View::Motions,
+            "--image" => invocation.view = View::Image,
+            "--dark" => invocation.dark = true,
+            "--items" => invocation.items = arguments.next()?.parse().ok()?,
+            "--folder" => invocation.folder = arguments.next()?.into(),
             _ => return None,
         }
     }
@@ -144,6 +144,6 @@ mod tests {
     #[test]
     fn unknown_argument_shows_the_usage() {
         assert!(parse(words("--medri")).is_none());
-        assert!(parse(words("--itens muitos")).is_none());
+        assert!(parse(words("--items muitos")).is_none());
     }
 }

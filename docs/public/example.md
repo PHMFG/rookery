@@ -92,7 +92,7 @@ impl Tela {
 
 Chame `acompanhar` só quando a biblioteca já existir, como depois da primeira leitura que deu certo. Antes disso, `Reader::open` falha, e o laço termina sem avisar.
 
-Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Watcher`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testes.md` tem esse teste. O código abaixo não usa o `Watcher`.
+Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grava também acorda. Nos testes de tela, não ligue o `Watcher`: lá tudo roda em uma linha só, e a espera dele trava o teste. Mude a biblioteca por fora e provoque a leitura de outro jeito, como escrever na busca. O guia `testing.md` tem esse teste. O código abaixo não usa o `Watcher`.
 
 # Três conversões
 
@@ -103,7 +103,7 @@ Várias mudanças seguidas acordam a tela uma vez só. O que o próprio app grav
 
 # O código
 
-O arquivo é `rookery/examples/album.rs`. Os testes guardam, procuram, mandam para a lixeira e trazem de volta. O guia `testes.md` mostra como.
+O arquivo é `rookery/examples/album.rs`. Os testes guardam, procuram, mandam para a lixeira e trazem de volta. O guia `testing.md` mostra como.
 
 ```no_run
 use std::collections::HashSet;

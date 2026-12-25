@@ -30,13 +30,13 @@ Rook é a gralha e também a torre do xadrez. Rookery é a colônia onde as gral
 | [`rookery-update`](docs/public/update.md) | A atualização com um botão |
 | [`rookery-report`](docs/public/report.md) | O relato de quedas, que fica no seu Mac |
 | [`rookery-cli`](docs/public/cli.md) | A linha de comando de manutenção e a base das outras |
-| [`galeria`](docs/public/galeria.md) | Um app mínimo, para ver as peças e medir memória |
+| [`gallery`](docs/public/gallery.md) | Um app mínimo, para ver as peças e medir memória |
 
 A interface não conhece os dados, e os dados não conhecem a interface. Quem une os dois é o app.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/tarefa-escuro.svg"><img src="docs/brand/icons/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Situação
 
-A versão 0.2.0 está pronta para os apps usarem. Ela corrige falhas da 0.1.1 que podiam apagar miniaturas e cópias da biblioteca, acerta a cor das fotos do iPhone e traz anotações, busca por repetidos e imagem com zoom. O guia de [`rookery`](docs/public/rookery.md) mostra como começar um, há [um app completo](docs/public/exemplo.md) para partir dele, e [Testar a tela](docs/public/testes.md) ensina a testar sem abrir janela.
+A versão 0.2.0 está pronta para os apps usarem. Ela corrige falhas da 0.1.1 que podiam apagar miniaturas e cópias da biblioteca, acerta a cor das fotos do iPhone e traz anotações, busca por repetidos e imagem com zoom. O guia de [`rookery`](docs/public/rookery.md) mostra como começar um, há [um app completo](docs/public/example.md) para partir dele, e [Testar a tela](docs/public/testing.md) ensina a testar sem abrir janela.
 
 Em um M5 Pro, com 100 mil itens, a janela abre com as miniaturas em menos de meio segundo e tudo se move a 120 quadros por segundo. Parada, ela usa perto de 80 MB; rolando, até 170 MB, e a maior parte é da placa de vídeo.
 
@@ -55,13 +55,13 @@ git clone https://github.com/PHMFG/rookery
 ```
 
 ```bash
-cd rookery && git config core.hooksPath .githooks && cargo xtask verificar
+cd rookery && git config core.hooksPath .githooks && cargo xtask verify
 ```
 
 Para ver as peças com 100 mil imagens de teste:
 
 ```bash
-cargo run --release -p galeria
+cargo run --release -p gallery
 ```
 
 Para criar uma biblioteca de teste e conferir se está tudo bem com ela:
@@ -77,7 +77,7 @@ cargo run --release -p rookery-cli -- check --library /tmp/biblioteca-de-teste
 Para medir memória e velocidade no seu Mac:
 
 ```bash
-cargo xtask medir
+cargo xtask measure
 ```
 
 Para montar o site da documentação, com `brew install mdbook` feito antes:

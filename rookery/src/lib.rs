@@ -20,5 +20,5 @@ pub use rookery_ui as ui;
 pub use rookery_update as update;
 
 #[cfg(doctest)]
-#[doc = include_str!("../../docs/public/exemplo.md")]
+#[doc = include_str!("../../docs/public/example.md")]
 pub struct ExampleGuide;

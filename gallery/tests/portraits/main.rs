@@ -36,10 +36,10 @@ use components::{Components, Example, Subject};
 use motions::Motions;
 use motions::photos::Birds;
 
-const PORTRAITS_FLAG: &str = "--retratar";
-const DOCUMENT_FLAG: &str = "--documentar";
-const TIME_FLAG: &str = "--cronometrar";
-const TIME_VIEWER_FLAG: &str = "--cronometrar-visor";
+const PORTRAITS_FLAG: &str = "--portraits";
+const DOCUMENT_FLAG: &str = "--document";
+const TIME_FLAG: &str = "--time";
+const TIME_VIEWER_FLAG: &str = "--time-viewer";
 const UNTIL_TOOLTIP: Duration = Duration::from_secs(6);
 const OVER_JABIRU: [InputStep; 1] = [InputStep::Hover(point(px(260.0), px(230.0)))];
 const TYPE_SA: [InputStep; 4] = [
@@ -278,7 +278,7 @@ fn main() {
             "para ver as peças em imagem: cargo test --test portraits -- {PORTRAITS_FLAG}"
         );
     }
-    let folder: PathBuf = std::env::temp_dir().join("rookery-galeria/retratos");
+    let folder: PathBuf = std::env::temp_dir().join("rookery-gallery/retratos");
     std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
     save_portraits(&folder, "pecas", (1100.0, 2240.0), |window, cx| {
         cx.new(|cx| Components::new(Subject::ALL, window, cx))

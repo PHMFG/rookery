@@ -33,14 +33,14 @@ pub enum Content {
     },
 }
 
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Part {
     Appearance,
     Description,
 }
 
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 impl Part {
     pub const ALL: [Self; 2] = [Self::Appearance, Self::Description];
 
@@ -59,7 +59,7 @@ impl Part {
     }
 }
 
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 impl Content {
     pub(crate) const fn part(&self) -> Part {
         match self {
@@ -197,7 +197,7 @@ impl Chat {
         Self { stream, deadline }
     }
 
-    #[cfg(feature = "programa")]
+    #[cfg(feature = "program")]
     pub const fn extend_deadline(&mut self, deadline: Instant) {
         self.deadline = deadline;
     }

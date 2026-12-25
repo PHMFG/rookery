@@ -23,18 +23,18 @@ fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
     let arguments: Vec<String> = std::env::args().skip(2).collect();
     let result = match command.as_str() {
-        "comentarios" => reject_comments(&root()),
-        "documentacao" => documentation::require(),
-        "ia" => ai::generate(),
+        "comments" => reject_comments(&root()),
+        "docs" => documentation::require(),
+        "ai" => ai::generate(),
         "site" => site::build(),
-        "verificar" => verify(),
-        "testar-apps" => apps::test_all(),
-        "medir" => measure(),
-        "quedas" => force_crashes(),
-        "chave" => signing::create_key(&arguments),
-        "assinar" => signing::sign(&arguments),
+        "verify" => verify(),
+        "test-apps" => apps::test_all(),
+        "measure" => measure(),
+        "crashes" => force_crashes(),
+        "key" => signing::create_key(&arguments),
+        "sign" => signing::sign(&arguments),
         _ => Err(
-            "use: cargo xtask verificar | comentarios | documentacao | ia | site | testar-apps | medir | quedas | chave | assinar"
+            "use: cargo xtask verify | comments | docs | ai | site | test-apps | measure | crashes | key | sign"
                 .into(),
         ),
     };
@@ -70,41 +70,41 @@ fn verify() -> TaskResult<()> {
 fn force_crashes() -> TaskResult<()> {
     run(Command::new(env!("CARGO"))
         .current_dir(root())
-        .env("ROOKERY_QUEDAS", CRASHES)
+        .env("ROOKERY_CRASHES", CRASHES)
         .args(["test", "--release", "--package", "rookery-store"])
         .args(["--test", "crash", "--", "--nocapture"]))
 }
 
 fn measure() -> TaskResult<()> {
-    cargo(&["build", "--release", "--package", "galeria"])?;
-    let program = root().join("target/release/galeria");
-    let workshop = std::env::temp_dir().join("rookery-galeria");
+    cargo(&["build", "--release", "--package", "gallery"])?;
+    let program = root().join("target/release/gallery");
+    let workshop = std::env::temp_dir().join("rookery-gallery");
     let library = workshop.join("biblioteca");
     fs::create_dir_all(&workshop)?;
     run(Command::new(&program)
-        .arg("--so-criar")
-        .arg("--pasta")
+        .arg("--create-only")
+        .arg("--folder")
         .arg(&library))?;
     let app = bundle(&workshop, &program)?;
-    let report = workshop.join("medicao.txt");
+    let report = workshop.join("measurement.txt");
     fs::write(&report, "")?;
     run(Command::new("open")
         .args(["-W", "-n", "--stdout"])
         .arg(&report)
         .arg(&app)
-        .args(["--args", "--medir", "--pasta"])
+        .args(["--args", "--measure", "--folder"])
         .arg(&library))?;
     print!("{}", fs::read_to_string(&report)?);
     Ok(())
 }
 
 fn bundle(workshop: &Path, program: &Path) -> TaskResult<PathBuf> {
-    let app = workshop.join("galeria.app");
+    let app = workshop.join("gallery.app");
     let contents = app.join("Contents");
     fs::create_dir_all(contents.join("MacOS"))?;
-    fs::copy(program, contents.join("MacOS/galeria"))?;
+    fs::copy(program, contents.join("MacOS/gallery"))?;
     fs::copy(
-        root().join("galeria/Info.plist"),
+        root().join("gallery/Info.plist"),
         contents.join("Info.plist"),
     )?;
     run(Command::new("codesign")

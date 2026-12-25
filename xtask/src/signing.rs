@@ -13,7 +13,7 @@ const OWNER_ONLY: u32 = 0o600;
 
 pub(crate) fn create_key(arguments: &[String]) -> TaskResult<()> {
     let [folder] = arguments else {
-        return Err("use: cargo xtask chave PASTA".into());
+        return Err("use: cargo xtask key PASTA".into());
     };
     let path = key_path(Path::new(folder))?;
     println!("Escolha a senha da chave. Sem ela, a chave não serve.");
@@ -28,7 +28,7 @@ pub(crate) fn create_key(arguments: &[String]) -> TaskResult<()> {
 
 pub(crate) fn sign(arguments: &[String]) -> TaskResult<()> {
     let [app, key, release_notes, output] = arguments else {
-        return Err("use: cargo xtask assinar APP CHAVE NOVIDADES PASTA_NOVA".into());
+        return Err("use: cargo xtask sign APP CHAVE NOVIDADES PASTA_NOVA".into());
     };
     let release_notes = fs::read_to_string(release_notes)?;
     println!("Digite a senha da chave.");

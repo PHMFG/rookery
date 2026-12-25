@@ -2,32 +2,32 @@
 
 mod address;
 mod client;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod collection;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod embedder;
 mod error;
 mod hex;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod image;
 mod item_key;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod listener;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod model;
 mod protocol;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod queue;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod reading_desk;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod server;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod store;
 mod vector;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod vector_index;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 mod workbench;
 
 pub use client::Client;
@@ -36,13 +36,13 @@ pub use item_key::ItemKey;
 pub use protocol::{Candidates, Content, DamagedItem, IndexStatus, Match, NewItem};
 pub use vector::{DIMENSIONS, Vector};
 
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 pub use embedder::Embedder;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 pub use image::DecodedImage;
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 pub use model::{Model, verify_model};
-#[cfg(feature = "programa")]
+#[cfg(feature = "program")]
 pub use server::run_program;
 
 const EXIT_NOT_OPENED: u8 = 2;

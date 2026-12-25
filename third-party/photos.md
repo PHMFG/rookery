@@ -1,6 +1,6 @@
 # Fotos dos exemplos
 
-As fotos de `galeria/fotos/` vêm do [iNaturalist](https://www.inaturalist.org) e foram publicadas por quem as tirou com a licença [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt-br), conferida em 23/12/2026. Aqui elas estão menores e sem metadados, e a da araucária perdeu a faixa de baixo, que tinha a data impressa.
+As fotos de `gallery/photos/` vêm do [iNaturalist](https://www.inaturalist.org) e foram publicadas por quem as tirou com a licença [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt-br), conferida em 23/12/2026. Aqui elas estão menores e sem metadados, e a da araucária perdeu a faixa de baixo, que tinha a data impressa.
 
 | Arquivo | O que é | Espécie | Origem |
 | :- | :- | :- | :- |

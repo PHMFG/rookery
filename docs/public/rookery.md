@@ -112,4 +112,4 @@ fn main() {
 
 `QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
 
-Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `exemplo.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.
+Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `example.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.

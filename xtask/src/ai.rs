@@ -38,7 +38,7 @@ pub fn require() -> TaskResult<()> {
     for generated in generated_files()? {
         if fs::read_to_string(root().join(&generated.path)).unwrap_or_default() != generated.text {
             return Err(format!(
-                "{}: os guias ou o código mudaram. Rode: cargo xtask ia",
+                "{}: os guias ou o código mudaram. Rode: cargo xtask ai",
                 generated.path
             )
             .into());

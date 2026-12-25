@@ -244,7 +244,7 @@ fn stage_only(frame: &RgbaImage) -> RgbaImage {
 
 pub(crate) fn animate(folder: &Path) {
     std::fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
-    let only = std::env::var("TIRA").unwrap_or_default();
+    let only = std::env::var("STRIP").unwrap_or_default();
     let whole_clips = CLIPS
         .iter()
         .filter(|clip| !PARTIAL_CLIPS.contains(&clip.file) && clip.file.contains(&only));
@@ -273,7 +273,7 @@ pub(crate) fn animate(folder: &Path) {
 pub(crate) fn take_strips(folder: &Path) {
     let folder = folder.join("tiras");
     std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
-    let only = std::env::var("TIRA").unwrap_or_default();
+    let only = std::env::var("STRIP").unwrap_or_default();
     for clip in CLIPS {
         if clip.file.contains(&only) {
             record_strip(clip, &folder);

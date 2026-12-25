@@ -23,7 +23,7 @@ pub const MAIN: Guide = Guide {
 };
 
 pub const COMPLETE: Guide = Guide {
-    file: "exemplo",
+    file: "example",
     name: "Um app completo",
 };
 
@@ -40,7 +40,7 @@ pub const GROUPS: [Group; 3] = [
                 name: "Cores e medidas",
             },
             Guide {
-                file: "galeria",
+                file: "gallery",
                 name: "Galeria",
             },
         ],
@@ -99,7 +99,7 @@ impl Guide {
 }
 
 const TESTING: Guide = Guide {
-    file: "testes",
+    file: "testing",
     name: "Testar a tela",
 };
 

@@ -7,7 +7,7 @@ use gpui::{
 use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{Appearance, ThemeExt, follow_system, init, set_appearance, set_color_mode};
 
-const CHECK_FLAG: &str = "--conferir";
+const CHECK_FLAG: &str = "--check";
 const UNTIL_MACOS_NOTIFIES: Duration = Duration::from_millis(200);
 
 struct Nothing;
@@ -22,7 +22,7 @@ fn main() {
     if std::env::args().any(|argument| argument == CHECK_FLAG) {
         return check();
     }
-    println!("para conferir o tema do sistema: cargo test -p galeria --test theme -- {CHECK_FLAG}");
+    println!("para conferir o tema do sistema: cargo test -p gallery --test theme -- {CHECK_FLAG}");
 }
 
 fn check() {

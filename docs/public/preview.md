@@ -25,7 +25,7 @@ O segundo valor de `open` é o maior lado da imagem, para o que é desenhado na 
 
 A biblioteca já usa este pacote para as miniaturas, e o indexador, para ler o que o arquivo mostra. Um app o chama para mostrar um item grande.
 
-`Drawing::image` é uma `DynamicImage`, do pacote `image`. A `Preview` da interface pede uma `RenderImage`, da GPUI, com o vermelho e o azul trocados de lugar. A função `enlarge`, no guia `exemplo.md`, faz a passagem inteira.
+`Drawing::image` é uma `DynamicImage`, do pacote `image`. A `Preview` da interface pede uma `RenderImage`, da GPUI, com o vermelho e o azul trocados de lugar. A função `enlarge`, no guia `example.md`, faz a passagem inteira.
 
 # O que fica sem prévia
 

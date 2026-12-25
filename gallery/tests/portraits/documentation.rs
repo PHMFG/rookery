@@ -29,7 +29,7 @@ const SUBJECTS: [(&str, &[Subject]); 5] = [
 pub(crate) fn illustrate() {
     let folder = Path::new(FOLDER);
     fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
-    if std::env::var("TIRA").is_err() {
+    if std::env::var("STRIP").is_err() {
         illustrate_components(folder);
         illustrate_example(folder);
     }

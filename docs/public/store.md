@@ -352,7 +352,7 @@ while vigia.wait(Duration::from_secs(60))? {
 # Ok::<(), Error>(())
 ```
 
-`Watcher` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `exemplo.md` mostra como ligar o aviso à tela.
+`Watcher` dorme até alguém gravar e não gasta processador enquanto espera. Use em uma linha à parte. O guia `example.md` mostra como ligar o aviso à tela.
 
 Depois de uma restauração, aparece uma mudança `ChangeKind::RolledBack`: leia tudo de novo.
 

@@ -1939,7 +1939,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "galeria"
+name = "gallery"
 version = "0.2.0"
 dependencies = [
  "gif",
