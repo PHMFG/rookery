@@ -863,7 +863,7 @@ mod tests {
     fn highlight_is_visible_and_the_text_is_legible_in_both_modes(cx: &mut TestAppContext) {
         for mode in [ColorMode::Light, ColorMode::Dark] {
             cx.update(|cx| {
-                crate::init(cx, Brand::NEUTRAL, mode).expect("the fonts ship in the package");
+                crate::init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
                 let (theme, tone) = (cx.theme(), highlight_color(cx));
                 assert!(tone.contrast(theme.background.floating) > 1.25);
                 for text in [theme.text.strong, theme.text.medium, theme.signal.error] {

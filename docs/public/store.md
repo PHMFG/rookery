@@ -431,6 +431,6 @@ Every `Error`, when displayed, says what happened and what to do. To show the tw
 use rookery_store::Error;
 
 let error = Error::LibraryInUse;
-assert_eq!(error.what_happened(), "outro programa está usando a biblioteca");
-assert_eq!(error.next_step(), "feche os apps e tente de novo");
+assert_eq!(error.what_happened(), "another program is using the library");
+assert_eq!(error.next_step(), "quit the apps and try again");
 ```

@@ -186,7 +186,7 @@ mod tests {
     #[gpui::test]
     fn a_reader_click_before_the_frame_does_not_select_another_item(cx: &mut TestAppContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("the fonts ship in the package");
+            .expect("the fonts come with the package");
         let (mosaic, cx) = cx.add_window_view(|_, cx| Mosaic::new(Arc::new(Squares(5)), cx));
         cx.update(|window, cx| {
             mosaic.update(cx, |mosaic, cx| {

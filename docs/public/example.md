@@ -252,19 +252,19 @@ struct Screen {
 
 impl Screen {
     fn new(folder: PathBuf, photos: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search_box = cx.new(|cx| SearchBox::new("Buscar nas fotos", cx));
+        let search_box = cx.new(|cx| SearchBox::new("Search your photos", cx));
         cx.subscribe_in(
             &search_box,
             window,
-            |screen, _, procurou: &Searched, window, cx| {
-                screen.search(procurou.text.to_string(), window, cx);
+            |screen, _, searched: &Searched, window, cx| {
+                screen.search(searched.text.to_string(), window, cx);
             },
         )
         .detach();
         let mosaic = cx.new(|cx| {
             let mut mosaic = Mosaic::new(Arc::new(NoneYet), cx);
             mosaic.show_captions(Captions::Visible, cx);
-            mosaic.show_waiting("Abrindo a biblioteca", cx);
+            mosaic.show_waiting("Opening the library", cx);
             mosaic
         });
         cx.subscribe_in(
@@ -374,11 +374,11 @@ impl Screen {
 
     fn offer_undo(&mut self, photos: Vec<Sequence>, window: &mut Window, cx: &mut Context<Self>) {
         let message = match photos.len() {
-            1 => "1 foto na lixeira.".to_owned(),
-            many => format!("{many} fotos na lixeira."),
+            1 => "1 photo moved to Trash.".to_owned(),
+            many => format!("{many} photos moved to Trash."),
         };
         let screen = cx.weak_entity();
-        let notice = Notice::new(message).offer("Desfazer", move |window, cx| {
+        let notice = Notice::new(message).offer("Undo", move |window, cx| {
             let photos = photos.clone();
             let _screen_closed = screen.update(cx, |screen, cx| {
                 screen.write(
@@ -463,8 +463,7 @@ impl Screen {
         }
         match &self.list {
             Some(list) if list.photos.is_empty() => {
-                EmptyState::new(Icon::Search, "Nenhuma foto", "Escreva outra palavra.")
-                    .into_any_element()
+                EmptyState::new(Icon::Search, "No photos", "Type another word.").into_any_element()
             }
             _ => self.mosaic.clone().into_any_element(),
         }
@@ -475,26 +474,27 @@ impl Render for Screen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let added = self.list.as_ref().map_or(0, |list| list.added);
         let (label, other_mode) = match cx.theme().mode {
-            ColorMode::Light => ("Tema escuro", ColorMode::Dark),
-            ColorMode::Dark => ("Tema claro", ColorMode::Light),
+            ColorMode::Light => ("Dark theme", ColorMode::Dark),
+            ColorMode::Dark => ("Light theme", ColorMode::Light),
         };
-        let trash_button = IconButton::new("lixeira", Icon::Trash, "Mandar para a lixeira");
+        let trash_button = IconButton::new("trash", Icon::Trash, "Move to Trash");
         let trash_button = if self.mosaic.read(cx).selection().is_empty() {
-            trash_button.disabled("Escolha uma foto antes.")
+            trash_button.disabled("Select a photo first.")
         } else {
             trash_button
                 .on_click(cx.listener(|screen, _, window, cx| screen.move_to_trash(window, cx)))
         };
         let window_frame = WindowFrame::new(Plate::new("album"), self.content())
             .in_sidebar(
-                NavItem::new("tudo", Icon::Library, "Tudo")
+                NavItem::new("all", Icon::Library, "All")
                     .count(added.to_string())
                     .state(State::Active),
             )
             .tool(self.search_box.clone())
             .tool(trash_button)
             .tool(
-                Button::new("tema", label).on_click(move |_, _, cx| set_color_mode(cx, other_mode)),
+                Button::new("theme", label)
+                    .on_click(move |_, _, cx| set_color_mode(cx, other_mode)),
             );
         div()
             .relative()
@@ -551,11 +551,11 @@ fn window_options() -> WindowOptions {
 fn set_up_menu(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-    cx.set_menus([Menu::new("album").items([MenuItem::action("Encerrar o album", Quit)])]);
+    cx.set_menus([Menu::new("album").items([MenuItem::action("Quit album", Quit)])]);
 }
 
 pub fn open(library: PathBuf, photos: PathBuf, cx: &mut App) {
-    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+    init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
     set_appearance(cx, Appearance::System);
     set_up_menu(cx);
     let opening = cx.open_window(window_options(), |window, cx| {
@@ -578,7 +578,7 @@ pub fn open(library: PathBuf, photos: PathBuf, cx: &mut App) {
 fn main() {
     let mut paths = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(library), Some(photos)) = (paths.next(), paths.next()) else {
-        return eprintln!("use: album BIBLIOTECA FOTOS");
+        return eprintln!("usage: album LIBRARY PHOTOS");
     };
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)

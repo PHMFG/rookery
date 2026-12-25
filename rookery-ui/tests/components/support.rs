@@ -45,7 +45,7 @@ pub fn build_without_reader<E: IntoElement + 'static>(
 ) -> &mut VisualTestContext {
     cx.update(|cx| {
         rookery_ui::init(cx, Brand::NEUTRAL, ColorMode::Light)
-            .expect("the fonts ship in the package");
+            .expect("the fonts come with the package");
         rookery_ui::set_motion(cx, Motion::Reduced);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {

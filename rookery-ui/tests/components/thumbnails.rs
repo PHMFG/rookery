@@ -63,7 +63,7 @@ impl Probe {
                 Ok(Some(Box::new(PhotoPainter::default())))
             });
         cx.update(|cx| {
-            init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts ship in the package");
+            init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts come with the package");
             set_motion(cx, motion);
         });
         let window = cx

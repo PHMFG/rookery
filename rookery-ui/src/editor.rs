@@ -916,7 +916,7 @@ mod tests {
     fn focused(cx: &mut TestAppContext) -> (Entity<Editor>, &mut VisualTestContext) {
         cx.update(|cx| {
             crate::init(cx, Brand::NEUTRAL, ColorMode::Light)
-                .expect("the fonts ship in the package");
+                .expect("the fonts come with the package");
         });
         cx.add_window_view(|window, cx| {
             let editor = Editor::new("Name".into(), Role::TextInput, cx);

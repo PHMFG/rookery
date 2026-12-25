@@ -511,7 +511,7 @@ mod tests {
 
     fn open_viewer(cx: &mut TestAppContext) -> (Entity<ImageViewer>, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("the fonts ship in the package");
+            .expect("the fonts come with the package");
         let (viewer, cx) = cx.add_window_view(|_, cx| {
             let mut viewer = ImageViewer::new(cx);
             let photo = Photo::new("sample", neutral::N300, Bounds::default(), 0.75);

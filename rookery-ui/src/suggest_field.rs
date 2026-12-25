@@ -555,7 +555,7 @@ mod tests {
 
     fn focused_field(cx: &mut TestAppContext) -> (Subject, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("the fonts ship in the package");
+            .expect("the fonts come with the package");
         cx.add_window_view(|window, cx| {
             let element = SuggestField::new("Subject", window, cx);
             element.focus.focus(window, cx);
