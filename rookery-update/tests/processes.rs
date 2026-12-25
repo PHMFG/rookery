@@ -1,4 +1,8 @@
-#[allow(dead_code, unused_imports, reason = "cada programa usa uma parte")]
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "each program uses only part of it"
+)]
 mod common;
 
 use std::convert::Infallible;
@@ -15,8 +19,8 @@ use std::time::{Duration, Instant, SystemTime};
 use common::{CURRENT_VERSION, IDENTIFIER, NEW_VERSION, Workbench, create_app, snapshot};
 use rookery_update::{Trigger, UpdateCheck, UpdateSettings, UpdateStage, Updater};
 
-const CHILD_ROLE_FLAG: &str = "--filho";
-const REOPEN_MESSAGE: &str = "pagina:42?busca=\"a b\"; $(echo x)";
+const CHILD_ROLE_FLAG: &str = "--child";
+const REOPEN_MESSAGE: &str = "page:42?search=\"a b\"; $(echo x)";
 const DELAY_BEFORE_SWAP: Duration = Duration::from_millis(2);
 const CRASHES_DURING_SWAP: usize = 200;
 const CRASHES_ALONG_WHOLE_UPDATE: usize = 100;
@@ -58,13 +62,15 @@ fn app_of_this_program() -> Option<PathBuf> {
 fn release(updater: &Updater) -> Box<rookery_update::Release> {
     match updater.find(Trigger::OnLaunch, SystemTime::now()) {
         Ok(UpdateCheck::New(release)) => release,
-        other => unreachable!("o teste publicou uma versão nova, mas veio {other:?}"),
+        other => unreachable!("the test published a new version, but got {other:?}"),
     }
 }
 
 fn announce(stage: &str) {
     println!("{stage}");
-    std::io::stdout().flush().expect("o teste lê esta saída");
+    std::io::stdout()
+        .flush()
+        .expect("the test reads this output");
 }
 
 fn sleep_forever() -> Infallible {
@@ -75,10 +81,10 @@ fn sleep_forever() -> Infallible {
 
 fn update_as_child(arguments: &[String]) {
     let [app, url, key, state, stop_at] = arguments else {
-        unreachable!("o teste passa cinco argumentos")
+        unreachable!("the test passes five arguments")
     };
     let reach = |stage: &str| {
-        if stage == stop_at || stage == "pronta" {
+        if stage == stop_at || stage == "ready" {
             announce(stage);
             spin_wait(DELAY_BEFORE_SWAP);
         }
@@ -92,26 +98,28 @@ fn update_as_child(arguments: &[String]) {
         key,
     };
     let updater =
-        Updater::for_app(Path::new(app), &settings, state).expect("os ajustes do teste servem");
+        Updater::for_app(Path::new(app), &settings, state).expect("the test settings are valid");
     let release = release(&updater);
     let ready = updater
         .download(&release, |update_stage| {
             reach(match update_stage {
-                UpdateStage::Downloading { received: 0, .. } => "comecando",
-                UpdateStage::Downloading { .. } => "baixando",
-                UpdateStage::Extracting => "extraindo",
-                UpdateStage::Verifying => "conferindo",
-                UpdateStage::Installing => "gravando",
+                UpdateStage::Downloading { received: 0, .. } => "starting",
+                UpdateStage::Downloading { .. } => "downloading",
+                UpdateStage::Extracting => "extracting",
+                UpdateStage::Verifying => "verifying",
+                UpdateStage::Installing => "installing",
             });
             ControlFlow::Continue(())
         })
-        .expect("a versão nova é baixada");
-    reach("pronta");
-    let swapped = ready.swap().expect("a versão nova entra no lugar");
-    reach("trocada");
+        .expect("the new version is downloaded");
+    reach("ready");
+    let swapped = ready.swap().expect("the new version takes its place");
+    reach("swapped");
     drop(swapped);
-    updater.remove_leftovers().expect("a versão antiga sai");
-    reach("limpa");
+    updater
+        .remove_leftovers()
+        .expect("the old version is removed");
+    reach("cleaned");
 }
 
 struct Victim {
@@ -122,10 +130,10 @@ struct Victim {
 
 impl Victim {
     fn new(workbench: &Workbench, name: &str) -> Self {
-        let folder = workbench.path().join("vitimas").join(name);
-        let app = folder.join("Exemplo.app");
+        let folder = workbench.path().join("victims").join(name);
+        let app = folder.join("Example.app");
         create_app(&app, IDENTIFIER, CURRENT_VERSION);
-        let state = folder.join("estado");
+        let state = folder.join("state");
         Self {
             folder,
             app,
@@ -134,7 +142,7 @@ impl Victim {
     }
 
     fn update(&self, workbench: &Workbench, stop_at: &str) -> Child {
-        Command::new(env::current_exe().expect("o teste sabe onde está"))
+        Command::new(env::current_exe().expect("the test knows where it is"))
             .arg(CHILD_ROLE_FLAG)
             .arg(&self.app)
             .args([workbench.server.url(), workbench.public_key()])
@@ -143,7 +151,7 @@ impl Victim {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .expect("o filho começa")
+            .expect("the child starts")
     }
 
     fn intact_version(&self, versions: &Versions) -> &'static str {
@@ -151,7 +159,10 @@ impl Victim {
         if current == versions.old {
             CURRENT_VERSION
         } else {
-            assert_eq!(current, versions.new, "o app não é nem a antiga nem a nova");
+            assert_eq!(
+                current, versions.new,
+                "the app is neither the old one nor the new one"
+            );
             NEW_VERSION
         }
     }
@@ -165,14 +176,18 @@ impl Victim {
         };
         Updater::for_app(&self.app, &settings, &self.state_dir)
             .and_then(|updater| updater.remove_leftovers())
-            .expect("a abertura seguinte arruma a pasta");
+            .expect("the next launch tidies the folder");
         assert_eq!(self.intact_version(versions), before);
         let mut names: Vec<_> = fs::read_dir(&self.folder)
-            .expect("a pasta pode ser lida")
-            .map(|entry| entry.expect("a pasta pode ser lida").file_name())
+            .expect("the folder can be read")
+            .map(|entry| entry.expect("the folder can be read").file_name())
             .collect();
         names.sort();
-        assert_eq!(names, ["Exemplo.app", "estado"], "sobrou algo da troca");
+        assert_eq!(
+            names,
+            ["Example.app", "state"],
+            "something was left over from the swap"
+        );
         before
     }
 }
@@ -192,17 +207,17 @@ impl Versions {
 }
 
 fn kill(mut child: Child) {
-    child.kill().expect("o filho recebe o SIGKILL");
-    child.wait().expect("o filho termina");
+    child.kill().expect("the child receives SIGKILL");
+    child.wait().expect("the child finishes");
 }
 
 fn wait_for_stage(child: &mut Child, stage: &str) {
-    let output = child.stdout.take().expect("a saída do filho é lida");
+    let output = child.stdout.take().expect("the child output is read");
     let reached = BufReader::new(output)
         .lines()
         .map_while(Result::ok)
         .any(|line| line == stage);
-    assert!(reached, "o filho terminou antes de {stage}");
+    assert!(reached, "the child finished before {stage}");
 }
 
 fn crash_at_each_stage() {
@@ -210,14 +225,14 @@ fn crash_at_each_stage() {
     workbench.publish_version(NEW_VERSION);
     let versions = Versions::of(&workbench);
     for (stage, expected) in [
-        ("comecando", CURRENT_VERSION),
-        ("baixando", CURRENT_VERSION),
-        ("extraindo", CURRENT_VERSION),
-        ("conferindo", CURRENT_VERSION),
-        ("gravando", CURRENT_VERSION),
-        ("pronta", CURRENT_VERSION),
-        ("trocada", NEW_VERSION),
-        ("limpa", NEW_VERSION),
+        ("starting", CURRENT_VERSION),
+        ("downloading", CURRENT_VERSION),
+        ("extracting", CURRENT_VERSION),
+        ("verifying", CURRENT_VERSION),
+        ("installing", CURRENT_VERSION),
+        ("ready", CURRENT_VERSION),
+        ("swapped", NEW_VERSION),
+        ("cleaned", NEW_VERSION),
     ] {
         let victim = Victim::new(&workbench, stage);
         let mut child = victim.update(&workbench, stage);
@@ -246,7 +261,9 @@ impl Scoreboard {
     fn tally(&self, total: usize) -> (usize, usize) {
         let old_count = self.old_count.load(Ordering::Relaxed);
         let new_count = self.new_count.load(Ordering::Relaxed);
-        println!("{total} quedas: {old_count} ficaram na antiga, {new_count} na nova, 0 sem app");
+        println!(
+            "{total} crashes: {old_count} stayed on the old one, {new_count} on the new one, 0 without an app"
+        );
         assert_eq!(old_count + new_count, total);
         (old_count, new_count)
     }
@@ -277,16 +294,16 @@ fn crash_during_the_swap() {
     let versions = Versions::of(&workbench);
     let scoreboard = Scoreboard::default();
     repeat_in_parallel(CRASHES_DURING_SWAP, |number| {
-        let victim = Victim::new(&workbench, &format!("troca-{number}"));
-        let mut child = victim.update(&workbench, "nenhuma");
-        wait_for_stage(&mut child, "pronta");
+        let victim = Victim::new(&workbench, &format!("swap-{number}"));
+        let mut child = victim.update(&workbench, "none");
+        wait_for_stage(&mut child, "ready");
         spin_wait(STEP * number as u32);
         kill(child);
         scoreboard.record(victim.reopen(&workbench, &versions));
     });
     let (old_count, new_count) = scoreboard.tally(CRASHES_DURING_SWAP);
-    assert!(old_count > 0, "nenhuma queda aconteceu antes da troca");
-    assert!(new_count > 0, "nenhuma queda aconteceu depois da troca");
+    assert!(old_count > 0, "no crash happened before the swap");
+    assert!(new_count > 0, "no crash happened after the swap");
 }
 
 fn spin_wait(wait: Duration) {
@@ -300,15 +317,15 @@ fn crash_at_any_moment() {
     let workbench = Workbench::new();
     workbench.publish_version(NEW_VERSION);
     let versions = Versions::of(&workbench);
-    let full_run = Victim::new(&workbench, "inteira");
+    let full_run = Victim::new(&workbench, "full");
     let start = Instant::now();
-    let mut child = full_run.update(&workbench, "nenhuma");
-    assert!(child.wait().expect("o filho termina").success());
+    let mut child = full_run.update(&workbench, "none");
+    assert!(child.wait().expect("the child finishes").success());
     let duration = start.elapsed();
     let scoreboard = Scoreboard::default();
     repeat_in_parallel(CRASHES_ALONG_WHOLE_UPDATE, |number| {
-        let victim = Victim::new(&workbench, &format!("caminho-{number}"));
-        let child = victim.update(&workbench, "nenhuma");
+        let victim = Victim::new(&workbench, &format!("path-{number}"));
+        let child = victim.update(&workbench, "none");
         thread::sleep(duration * 3 * number as u32 / CRASHES_ALONG_WHOLE_UPDATE as u32);
         kill(child);
         scoreboard.record(victim.reopen(&workbench, &versions));
@@ -317,8 +334,8 @@ fn crash_at_any_moment() {
 }
 
 fn put_this_program_in_app(app: &Path) {
-    let program = env::current_exe().expect("o teste sabe onde está");
-    fs::copy(program, app.join("Contents/MacOS/exemplo")).expect("o programa entra no app");
+    let program = env::current_exe().expect("the test knows where it is");
+    fs::copy(program, app.join("Contents/MacOS/example")).expect("the program goes into the app");
 }
 
 fn app_reopens_on_the_new_version() {
@@ -333,65 +350,68 @@ fn app_reopens_on_the_new_version() {
         workbench.public_key(),
         workbench.state_dir().display().to_string(),
     ];
-    fs::write(folder.join("ajustes"), settings.join("\n")).expect("os ajustes são gravados");
-    let old_run = Command::new(workbench.app().join("Contents/MacOS/exemplo"))
+    fs::write(folder.join("settings"), settings.join("\n")).expect("the settings are written");
+    let old_run = Command::new(workbench.app().join("Contents/MacOS/example"))
         .status()
-        .expect("o app antigo abre");
+        .expect("the old app opens");
     assert!(old_run.success());
-    let log = folder.join("diario");
+    let log = folder.join("log");
     let limit = Instant::now() + Duration::from_secs(60);
     let log_text = loop {
         let text = fs::read_to_string(&log).unwrap_or_default();
         if text.lines().count() >= 2 {
             break text;
         }
-        assert!(Instant::now() < limit, "o app novo não abriu: {text}");
+        assert!(Instant::now() < limit, "the new app did not open: {text}");
         thread::sleep(Duration::from_millis(20));
     };
     assert_eq!(
         log_text,
-        format!("{CURRENT_VERSION} fechou\n{NEW_VERSION} abriu com {REOPEN_MESSAGE}\n")
+        format!("{CURRENT_VERSION} closed\n{NEW_VERSION} opened with {REOPEN_MESSAGE}\n")
     );
     let leftover_count = fs::read_dir(&folder).map_or(0, Iterator::count);
-    assert_eq!(leftover_count, 3, "só ficam o app, os ajustes e o diário");
+    assert_eq!(
+        leftover_count, 3,
+        "only the app, the settings, and the log remain"
+    );
 }
 
 fn live_as_app(app: &Path) {
     let folder = app.with_file_name("");
-    let settings = fs::read_to_string(folder.join("ajustes")).expect("o teste deixou os ajustes");
-    let version = fs::read_to_string(app.join("Contents/Resources/versao"))
-        .expect("o app sabe a própria versão");
+    let settings = fs::read_to_string(folder.join("settings")).expect("the test left the settings");
+    let version = fs::read_to_string(app.join("Contents/Resources/version"))
+        .expect("the app knows its own version");
     let mut lines = settings.lines();
-    let mut next_line = || lines.next().expect("o teste escreveu três linhas");
+    let mut next_line = || lines.next().expect("the test wrote three lines");
     let (url, key, state) = (next_line(), next_line(), next_line());
     let settings = UpdateSettings {
         url,
         version: &version,
         key,
     };
-    let updater = Updater::new(&settings, state).expect("o programa está em um .app");
+    let updater = Updater::new(&settings, state).expect("the program is in an .app");
     let event = if version == CURRENT_VERSION {
         updater
             .download(&release(&updater), |_| ControlFlow::Continue(()))
             .and_then(rookery_update::Ready::swap)
             .and_then(|swapped| swapped.reopen(REOPEN_MESSAGE))
-            .expect("o app se atualiza");
+            .expect("the app updates itself");
         thread::sleep(Duration::from_millis(500));
-        "fechou".to_owned()
+        "closed".to_owned()
     } else {
         let text = updater
             .take_message()
-            .expect("o texto pode ser lido")
+            .expect("the text can be read")
             .unwrap_or_default();
         updater
             .remove_leftovers()
-            .expect("a versão antiga pode ser apagada");
-        format!("abriu com {text}")
+            .expect("the old version can be deleted");
+        format!("opened with {text}")
     };
     OpenOptions::new()
         .create(true)
         .append(true)
-        .open(folder.join("diario"))
+        .open(folder.join("log"))
         .and_then(|mut log| writeln!(log, "{version} {event}"))
-        .expect("o diário é gravado");
+        .expect("the log is written");
 }

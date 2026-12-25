@@ -1,4 +1,8 @@
-#[allow(dead_code, unused_imports, reason = "cada programa usa uma parte")]
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "each program uses only part of it"
+)]
 mod common;
 
 use std::fs;
@@ -38,18 +42,18 @@ fn download_failure(workbench: &Workbench) -> Error {
     let error = workbench
         .updater()
         .download(&workbench.release(), keep_going)
-        .expect_err("o teste publicou um pacote ruim");
-    assert_eq!(before, snapshot(&workbench.app()), "o app antigo mudou");
-    assert_eq!(names_beside_app(workbench), ["Exemplo.app"]);
+        .expect_err("the test published a bad package");
+    assert_eq!(before, snapshot(&workbench.app()), "the old app changed");
+    assert_eq!(names_beside_app(workbench), ["Example.app"]);
     error
 }
 
 fn names_beside_app(workbench: &Workbench) -> Vec<String> {
     let app = workbench.app();
-    let folder = app.parent().expect("o app fica em uma pasta");
+    let folder = app.parent().expect("the app is in a folder");
     let mut names: Vec<_> = fs::read_dir(folder)
-        .expect("a pasta pode ser lida")
-        .map(|entry| entry.expect("a pasta pode ser lida").file_name())
+        .expect("the folder can be read")
+        .map(|entry| entry.expect("the folder can be read").file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .collect();
     names.sort();
@@ -57,14 +61,14 @@ fn names_beside_app(workbench: &Workbench) -> Vec<String> {
 }
 
 fn sign_on_this_mac(app: &Path) {
-    fs::copy("/usr/bin/true", app.join("Contents/MacOS/exemplo"))
-        .expect("o programa do teste é copiado");
+    fs::copy("/usr/bin/true", app.join("Contents/MacOS/example"))
+        .expect("the test program is copied");
     let output = Command::new("/usr/bin/codesign")
         .args(["--force", "--sign", "-"])
         .arg(app)
         .output()
-        .expect("o codesign existe no macOS");
-    assert!(output.status.success(), "o codesign não assinou");
+        .expect("codesign exists on macOS");
+    assert!(output.status.success(), "codesign did not sign");
 }
 
 enum ZipEntry<'a> {
@@ -78,15 +82,16 @@ fn zip_with(entries: &[ZipEntry<'_>]) -> Vec<u8> {
     for entry in entries {
         match entry {
             ZipEntry::File(name) => {
-                zip.start_file(*name, options).expect("o nome é aceito");
-                zip.write_all(b"conteudo").expect("o zip cabe na memória");
+                zip.start_file(*name, options)
+                    .expect("the name is accepted");
+                zip.write_all(b"content").expect("the zip fits in memory");
             }
             ZipEntry::Symlink(name, target) => zip
                 .add_symlink(*name, *target, options)
-                .expect("o atalho é aceito"),
+                .expect("the link is accepted"),
         }
     }
-    zip.finish().expect("o zip termina").into_inner()
+    zip.finish().expect("the zip finishes").into_inner()
 }
 
 #[test]
@@ -95,7 +100,7 @@ fn a_new_version_is_announced_with_its_release_notes() {
     workbench.publish_version(NEW_VERSION);
     let release = workbench.release();
     assert_eq!(release.version(), NEW_VERSION);
-    assert_eq!(release.release_notes(), "Miniaturas em branco corrigidas.");
+    assert_eq!(release.release_notes(), "Fixed blank thumbnails.");
     assert!(release.size() > 0);
 }
 
@@ -224,7 +229,7 @@ fn a_tampered_manifest_is_rejected() {
     let upload = workbench.upload(&workbench.build_app(NEW_VERSION), NEW_VERSION);
     let text = String::from_utf8(upload.manifest.clone()).unwrap();
     workbench.publish(ReleaseUpload {
-        manifest: text.replace("Miniaturas", "Atalhos").into_bytes(),
+        manifest: text.replace("thumbnails", "shortcuts").into_bytes(),
         ..upload
     });
     let error = check_on_launch(&workbench).unwrap_err();
@@ -276,7 +281,7 @@ fn a_file_published_on_another_server_is_not_fetched() {
     let other = Workbench::new();
     other.publish_version(NEW_VERSION);
     let files = [MANIFEST_NAME, SIGNATURE_NAME].map(|name| {
-        let url = format!("{}/baixar/v{NEW_VERSION}/{name}", other.server.url());
+        let url = format!("{}/download/v{NEW_VERSION}/{name}", other.server.url());
         json!({ "name": name, "browser_download_url": url })
     });
     let list = json!([{
@@ -305,8 +310,8 @@ fn an_old_version_published_again_is_not_announced() {
 #[test]
 fn a_signed_version_of_another_app_is_rejected() {
     let workbench = Workbench::new();
-    let other = workbench.path().join("outro/Outro.app");
-    create_app(&other, "com.exemplo.outro", NEW_VERSION);
+    let other = workbench.path().join("other/Other.app");
+    create_app(&other, "com.example.other", NEW_VERSION);
     workbench.publish(workbench.upload(&other, NEW_VERSION));
     let error = check_on_launch(&workbench).unwrap_err();
     assert!(matches!(error, Error::DifferentApp { .. }));
@@ -370,7 +375,7 @@ fn the_next_launch_deletes_what_was_left_over() {
     assert_eq!(names_beside_app(&workbench).len(), 2);
     let newer = workbench.updater_for(&workbench.app(), NEW_VERSION);
     newer.remove_leftovers().unwrap();
-    assert_eq!(names_beside_app(&workbench), ["Exemplo.app"]);
+    assert_eq!(names_beside_app(&workbench), ["Example.app"]);
     let check = newer.find(Trigger::OnLaunch, SystemTime::now());
     assert!(matches!(check, Ok(UpdateCheck::UpToDate)));
 }
@@ -435,28 +440,31 @@ fn canceling_in_the_middle_of_the_download_leaves_no_trace() {
         .download(&workbench.release(), |_| ControlFlow::Break(()))
         .unwrap_err();
     assert!(matches!(error, Error::Canceled));
-    assert_eq!(names_beside_app(&workbench), ["Exemplo.app"]);
+    assert_eq!(names_beside_app(&workbench), ["Example.app"]);
 }
 
 #[test]
 fn a_zip_with_a_malicious_path_does_not_write_outside_the_folder() {
-    let info = "Exemplo.app/Contents/Info.plist";
+    let info = "Example.app/Contents/Info.plist";
     let cases = [
-        zip_with(&[ZipEntry::File(info), ZipEntry::File("../fugiu")]),
+        zip_with(&[ZipEntry::File(info), ZipEntry::File("../escaped")]),
         zip_with(&[
             ZipEntry::File(info),
-            ZipEntry::File("Exemplo.app/../../../fugiu"),
+            ZipEntry::File("Example.app/../../../escaped"),
         ]),
-        zip_with(&[ZipEntry::File(info), ZipEntry::File("Exemplo.app/../fugiu")]),
-        zip_with(&[ZipEntry::File(info), ZipEntry::File("/fugiu")]),
         zip_with(&[
-            ZipEntry::Symlink("Exemplo.app/saida", "../../../.."),
-            ZipEntry::File("Exemplo.app/saida/fugiu"),
+            ZipEntry::File(info),
+            ZipEntry::File("Example.app/../escaped"),
         ]),
-        zip_with(&[ZipEntry::File(info), ZipEntry::File("fugiu")]),
-        zip_with(&[ZipEntry::File("Exemplo/fugiu")]),
+        zip_with(&[ZipEntry::File(info), ZipEntry::File("/escaped")]),
+        zip_with(&[
+            ZipEntry::Symlink("Example.app/exit", "../../../.."),
+            ZipEntry::File("Example.app/exit/escaped"),
+        ]),
+        zip_with(&[ZipEntry::File(info), ZipEntry::File("escaped")]),
+        zip_with(&[ZipEntry::File("Example/escaped")]),
         zip_with(&[]),
-        b"isto nao e um zip".to_vec(),
+        b"this is not a zip".to_vec(),
     ];
     for (number, package) in cases.into_iter().enumerate() {
         let workbench = Workbench::new();
@@ -464,10 +472,10 @@ fn a_zip_with_a_malicious_path_does_not_write_outside_the_folder() {
         let error = download_failure(&workbench);
         assert!(
             matches!(error, Error::InvalidPackage(_)),
-            "caso {number}: {error:?}"
+            "case {number}: {error:?}"
         );
-        assert!(!workbench.path().join("fugiu").exists());
-        assert!(!workbench.path().join("Aplicativos/fugiu").exists());
+        assert!(!workbench.path().join("escaped").exists());
+        assert!(!workbench.path().join("Applications/escaped").exists());
     }
 }
 
@@ -476,13 +484,13 @@ fn a_symlink_out_of_the_app_is_rejected() {
     for target in [
         "/etc/hosts",
         "../../../../etc/hosts",
-        "../../vizinho",
-        "nao-existe",
+        "../../neighbor",
+        "missing",
     ] {
         let workbench = Workbench::new();
         let package = zip_with(&[
-            ZipEntry::File("Exemplo.app/Contents/Info.plist"),
-            ZipEntry::Symlink("Exemplo.app/Contents/atalho", target),
+            ZipEntry::File("Example.app/Contents/Info.plist"),
+            ZipEntry::Symlink("Example.app/Contents/link", target),
         ]);
         workbench.publish(workbench.handmade_upload(IDENTIFIER, NEW_VERSION, package));
         let error = download_failure(&workbench);
@@ -499,7 +507,7 @@ fn a_package_that_grows_too_much_on_extraction_is_rejected() {
     const ALMOST_4_GB: u32 = u32::MAX - 1;
     let workbench = Workbench::new();
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    for name in ["Exemplo.app/um", "Exemplo.app/dois"] {
+    for name in ["Example.app/one", "Example.app/two"] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
         zip.write_all(&vec![0; SIZE as usize]).unwrap();
     }
@@ -531,8 +539,8 @@ fn a_package_that_claims_one_version_and_brings_another_is_rejected() {
 #[test]
 fn a_package_that_claims_one_app_and_brings_another_is_rejected() {
     let workbench = Workbench::new();
-    let other = workbench.path().join("outro/Exemplo.app");
-    create_app(&other, "com.exemplo.outro", NEW_VERSION);
+    let other = workbench.path().join("other/Example.app");
+    create_app(&other, "com.example.other", NEW_VERSION);
     let package = workbench.upload(&other, NEW_VERSION).package;
     workbench.publish(workbench.handmade_upload(IDENTIFIER, NEW_VERSION, package));
     let error = download_failure(&workbench);
@@ -545,8 +553,8 @@ fn a_signed_app_only_accepts_a_version_with_an_unbroken_seal() {
     sign_on_this_mac(&workbench.app());
     let new_app = workbench.build_app(NEW_VERSION);
     sign_on_this_mac(&new_app);
-    fs::write(new_app.join("Contents/Resources/versao"), "mexido").unwrap();
-    let zip_path = workbench.path().join("Exemplo.zip");
+    fs::write(new_app.join("Contents/Resources/version"), "tampered").unwrap();
+    let zip_path = workbench.path().join("Example.zip");
     package(&new_app, &zip_path).unwrap();
     let rejected = describe(&zip_path, "").unwrap_err();
     assert!(matches!(rejected, Error::BrokenSeal(_)));
@@ -608,7 +616,7 @@ fn a_folder_without_permission_says_what_to_do() {
         &error,
         Error::File { cause, .. } if cause.kind() == ErrorKind::PermissionDenied
     ));
-    assert!(error.next_step().starts_with("Mova o app"));
+    assert!(error.next_step().starts_with("Move the app"));
 }
 
 #[test]
@@ -618,7 +626,7 @@ fn an_app_moved_during_the_download_is_not_swapped() {
     let before = snapshot(&workbench.app());
     let updater = workbench.updater();
     let ready = updater.download(&workbench.release(), keep_going).unwrap();
-    let moved_app = workbench.path().join("Mudado.app");
+    let moved_app = workbench.path().join("Moved.app");
     fs::rename(workbench.app(), &moved_app).unwrap();
     let error = ready.swap().unwrap_err();
     assert!(matches!(error, Error::AppMoved));
@@ -629,7 +637,7 @@ fn an_app_moved_during_the_download_is_not_swapped() {
 fn an_app_opened_from_a_temporary_folder_asks_to_be_moved() {
     let workbench = Workbench::new();
     workbench.publish_version(NEW_VERSION);
-    let temp_path = workbench.path().join("AppTranslocation/d/Exemplo.app");
+    let temp_path = workbench.path().join("AppTranslocation/d/Example.app");
     create_app(&temp_path, IDENTIFIER, CURRENT_VERSION);
     let error = workbench
         .updater_for(&temp_path, CURRENT_VERSION)
@@ -653,9 +661,9 @@ fn a_program_outside_an_app_has_nothing_to_update() {
 #[test]
 fn a_package_with_a_malformed_version_is_not_described() {
     let workbench = Workbench::new();
-    let app = workbench.path().join("fabrica/Exemplo.app");
+    let app = workbench.path().join("build/Example.app");
     create_app(&app, IDENTIFIER, "1.2");
-    let zip_path = workbench.path().join("Exemplo.zip");
+    let zip_path = workbench.path().join("Example.zip");
     package(&app, &zip_path).unwrap();
     let error = describe(&zip_path, "").unwrap_err();
     assert!(matches!(error, Error::InvalidVersion(version) if version == "1.2"));
@@ -665,20 +673,20 @@ fn a_package_with_a_malformed_version_is_not_described() {
 fn a_read_only_folder_in_the_app_does_not_stop_the_cleanup() {
     let workbench = Workbench::new();
     let new_app = workbench.build_app(NEW_VERSION);
-    let filler_dir = new_app.join("Contents/Resources/folhas");
+    let filler_dir = new_app.join("Contents/Resources/pages");
     fs::set_permissions(&filler_dir, fs::Permissions::from_mode(0o555)).unwrap();
     workbench.publish(workbench.upload(&new_app, NEW_VERSION));
     fs::set_permissions(&filler_dir, fs::Permissions::from_mode(0o755)).unwrap();
     let updater = workbench.updater();
     drop(updater.download(&workbench.release(), keep_going).unwrap());
     updater.remove_leftovers().unwrap();
-    assert_eq!(names_beside_app(&workbench), ["Exemplo.app"]);
+    assert_eq!(names_beside_app(&workbench), ["Example.app"]);
 }
 
 #[test]
 fn a_name_github_would_change_is_not_described() {
     let workbench = Workbench::new();
-    let zip_path = workbench.path().join("Meu Exemplo.zip");
+    let zip_path = workbench.path().join("My Example.zip");
     package(&workbench.app(), &zip_path).unwrap();
     let error = describe(&zip_path, "").unwrap_err();
     assert!(matches!(error, Error::InvalidPackage(_)));

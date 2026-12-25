@@ -32,7 +32,7 @@ impl ModelFile {
         match fs::metadata(&path) {
             Ok(data) if data.len() == self.bytes => Ok(path),
             Ok(data) => Err(Failure::Model(format!(
-                "{} tem {} bytes, e o certo são {}",
+                "{} has {} bytes, and it should have {}",
                 self.name,
                 data.len(),
                 self.bytes
@@ -49,7 +49,7 @@ impl ModelFile {
             Ok(())
         } else {
             Err(Failure::Model(format!(
-                "a soma de {} não confere",
+                "the checksum of {} does not match",
                 self.name
             )))
         }
@@ -78,7 +78,7 @@ mod tests {
     use super::*;
 
     const HELLO: ModelFile = ModelFile {
-        name: "ola.txt",
+        name: "hello.txt",
         bytes: 3,
         checksum: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     };

@@ -187,12 +187,12 @@ impl Client {
                     }
                 }
                 Err(Stumble::Closed) => {
-                    return Err(Error::Stopped("ele não consegue ficar aberto".into()));
+                    return Err(Error::Stopped("it cannot stay open".into()));
                 }
                 Err(Stumble::Crashed) if crashes < MAX_CRASHES => crashes += 1,
                 Err(Stumble::Crashed) => {
                     return Err(Error::Stopped(
-                        "ele cai sempre que recebe este pedido".into(),
+                        "it crashes every time it gets this request".into(),
                     ));
                 }
             }
@@ -311,7 +311,7 @@ fn last_words(child: &mut Child) -> String {
 
 fn mismatched_reply() -> Error {
     Error::Program(Failure::Request(
-        "a resposta não combina com o pedido".into(),
+        "the reply does not match the request".into(),
     ))
 }
 

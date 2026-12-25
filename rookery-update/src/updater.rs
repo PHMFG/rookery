@@ -161,7 +161,7 @@ impl Updater {
             Ok(())
         } else {
             Err(Error::UnreadableManifest(format!(
-                "{url} fica em outro servidor"
+                "{url} is on another server"
             )))
         }
     }

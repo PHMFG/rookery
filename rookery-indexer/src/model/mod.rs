@@ -93,7 +93,7 @@ impl Model {
         let mut numbers = autoreleasepool(|_| run())?;
         self.centers.subtract(source, &mut numbers);
         Vector::new(&numbers)
-            .ok_or_else(|| Failure::Unreadable("o modelo não devolveu um vetor válido".into()))
+            .ok_or_else(|| Failure::Unreadable("the model did not return a valid vector".into()))
     }
 
     fn sync_then(&self, pause: &mut dyn FnMut()) -> Result<()> {

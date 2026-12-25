@@ -20,7 +20,7 @@ const PNG_TYPE: &str = "public.png";
 
 #[expect(
     unsafe_code,
-    reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
+    reason = "the macOS preview generator only has Objective-C calls"
 )]
 pub fn draw(
     source: &Path,
@@ -30,7 +30,7 @@ pub fn draw(
 ) -> Result<(), Failure> {
     autoreleasepool(|_| {
         let png_type = UTType::typeWithIdentifier(&NSString::from_str(PNG_TYPE))
-            .ok_or_else(|| Failure::NoPreview("o sistema não conhece PNG".to_owned()))?;
+            .ok_or_else(|| Failure::NoPreview("the system does not know PNG".to_owned()))?;
         wait_for(
             &request(source, side),
             timeout,
@@ -55,7 +55,7 @@ pub fn draw(
 
 #[expect(
     unsafe_code,
-    reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
+    reason = "the macOS preview generator only has Objective-C calls"
 )]
 pub fn paint(source: &Path, side: u32, timeout: Duration) -> Result<Bitmap, Failure> {
     autoreleasepool(|_| {
@@ -69,7 +69,7 @@ pub fn paint(source: &Path, side: u32, timeout: Duration) -> Result<Bitmap, Fail
                         let bitmap = image.and_then(|image| Bitmap::in_srgb(&image));
                         let reply = bitmap.ok_or_else(|| {
                             Failure::NoPreview(
-                                cause(error).unwrap_or_else(|| "sem imagem".to_owned()),
+                                cause(error).unwrap_or_else(|| "no image".to_owned()),
                             )
                         });
                         let _nobody_is_waiting = sender.send(reply);
@@ -86,7 +86,7 @@ pub fn paint(source: &Path, side: u32, timeout: Duration) -> Result<Bitmap, Fail
 
 #[expect(
     unsafe_code,
-    reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
+    reason = "the macOS preview generator only has Objective-C calls"
 )]
 fn wait_for<T>(
     request: &QLThumbnailGenerationRequest,
@@ -108,7 +108,7 @@ fn wait_for<T>(
 
 #[expect(
     unsafe_code,
-    reason = "o gerador de prévias do macOS só tem chamadas de Objective-C"
+    reason = "the macOS preview generator only has Objective-C calls"
 )]
 fn request(source: &Path, side: u32) -> Retained<QLThumbnailGenerationRequest> {
     let side = f64::from(side);
@@ -128,7 +128,7 @@ fn request(source: &Path, side: u32) -> Retained<QLThumbnailGenerationRequest> {
 
 #[expect(
     unsafe_code,
-    reason = "o macOS entrega o erro como um ponteiro que pode ser nulo"
+    reason = "macOS hands over the error as a pointer that can be null"
 )]
 fn cause(error: *mut NSError) -> Option<String> {
     unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string())

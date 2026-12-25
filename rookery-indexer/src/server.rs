@@ -25,10 +25,10 @@ const EXIT_CRASHED: i32 = 3;
 pub fn run_program(open: fn(&Path) -> Result<Box<dyn Embedder>, Failure>) -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let [library, model, idle_timeout] = arguments.as_slice() else {
-        return give_up("use: rookery-indexer BIBLIOTECA MODELO DESCANSO_EM_MILISSEGUNDOS");
+        return give_up("usage: rookery-indexer LIBRARY MODEL IDLE_MILLISECONDS");
     };
     let Some(idle_timeout) = idle_timeout.to_str().and_then(|text| text.parse().ok()) else {
-        return give_up("o descanso é um número de milissegundos");
+        return give_up("the idle time must be a number of milliseconds");
     };
     let model = PathBuf::from(model);
     match serve(

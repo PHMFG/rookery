@@ -212,7 +212,7 @@ impl Chat {
         let size = u32::try_from(message.len() - size_of::<u32>())
             .ok()
             .filter(|size| *size <= MAX_MESSAGE)
-            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "a mensagem é grande demais"))?;
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "the message is too large"))?;
         message[..size_of::<u32>()].copy_from_slice(&size.to_le_bytes());
         self.write_all(&message)
     }
@@ -224,7 +224,7 @@ impl Chat {
         if size > MAX_MESSAGE {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,
-                "a mensagem é grande demais",
+                "the message is too large",
             ));
         }
         let mut message = Vec::new();
@@ -283,7 +283,7 @@ mod tests {
     const TIMEOUT: Duration = Duration::from_secs(5);
 
     fn pair(timeout: Duration) -> (Chat, Chat) {
-        let (one, other) = UnixStream::pair().expect("o sistema cria um par de ligações");
+        let (one, other) = UnixStream::pair().expect("the system creates a socket pair");
         let deadline = Instant::now() + timeout;
         (Chat::new(one, deadline), Chat::new(other, deadline))
     }
@@ -291,11 +291,11 @@ mod tests {
     #[test]
     fn a_message_arrives_intact_even_if_the_sender_already_closed() {
         let (mut one, mut other) = pair(TIMEOUT);
-        let request = Request::EmbedPhrase("gatos no sofá".into());
+        let request = Request::EmbedPhrase("cats on the café sofa".into());
         one.send(&request).unwrap();
         drop(one);
         let Received::Understood(received) = other.receive::<Request>().unwrap() else {
-            unreachable!("as duas pontas usam a mesma versão");
+            unreachable!("both ends use the same version");
         };
         assert_eq!(received, request);
     }
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn a_different_version_is_reported_without_reading_the_body() {
         let (mut one, mut other) = pair(TIMEOUT);
-        one.send_with_version(9, &"corpo que esta versão não conhece")
+        one.send_with_version(9, &"a body this version does not know")
             .unwrap();
         assert!(matches!(
             other.receive::<Request>().unwrap(),

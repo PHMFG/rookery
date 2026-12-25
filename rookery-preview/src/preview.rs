@@ -39,8 +39,8 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoPreview => write!(f, "este tipo de arquivo não tem prévia"),
-            Self::Damaged(cause) => write!(f, "o arquivo não pôde ser lido: {cause}"),
+            Self::NoPreview => write!(f, "this type of file has no preview"),
+            Self::Damaged(cause) => write!(f, "the file could not be read: {cause}"),
         }
     }
 }
@@ -49,7 +49,7 @@ impl std::error::Error for Failure {}
 
 pub fn open(path: &Path, side: u32) -> Result<Drawing, Failure> {
     rookery_report::catch_panic(|| open_by_extension(path, side))
-        .unwrap_or_else(|| Err(Failure::Damaged("o leitor de imagens falhou".to_owned())))
+        .unwrap_or_else(|| Err(Failure::Damaged("the image reader failed".to_owned())))
 }
 
 fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {

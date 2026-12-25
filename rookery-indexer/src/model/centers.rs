@@ -54,7 +54,7 @@ mod tests {
     fn subtracting_the_center_leaves_only_what_is_distinctive() {
         let centers = Centers::bundled();
         let Some([phrase, ..]) = &centers.0 else {
-            unreachable!("os centros do modelo existem");
+            unreachable!("the model centers exist");
         };
         let length = phrase.iter().map(|number| number * number).sum::<f32>();
         assert!(length > 0.1 && length < 1.0, "{length}");

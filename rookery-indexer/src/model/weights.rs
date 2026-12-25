@@ -33,7 +33,7 @@ impl Weights {
         let size = usize::try_from(u64::from_le_bytes(size))
             .ok()
             .filter(|size| *size <= MAX_HEADER)
-            .ok_or_else(|| Error::Msg("o arquivo do modelo está danificado".into()))?;
+            .ok_or_else(|| Error::Msg("the model file is damaged".into()))?;
         let mut header = vec![0; size];
         file.read_exact_at(&mut header, LENGTH_BYTES as u64)?;
         Ok(Self {
@@ -52,7 +52,7 @@ impl Weights {
         let tensor_info = self.tensor_info(name)?;
         if tensor_info.shape != shape {
             return Err(Error::Msg(format!(
-                "{name} tem a forma {:?}, e o esperado era {shape:?}",
+                "{name} has shape {:?}, and {shape:?} was expected",
                 tensor_info.shape
             )));
         }
@@ -71,7 +71,7 @@ impl Weights {
         for row in which_rows {
             let offset = start + row as usize * bytes;
             if offset + bytes > end {
-                return Err(Error::Msg(format!("{name} não tem a linha {row}")));
+                return Err(Error::Msg(format!("{name} has no row {row}")));
             }
             let filled = data.len();
             data.resize(filled + bytes, 0);
@@ -91,7 +91,7 @@ impl Weights {
         self.tensor_infos
             .get(name)
             .filter(|tensor_info| tensor_info.dtype == "BF16")
-            .ok_or_else(|| Error::Msg(format!("o modelo não tem {name} em bf16")))
+            .ok_or_else(|| Error::Msg(format!("the model has no {name} in bf16")))
     }
 }
 

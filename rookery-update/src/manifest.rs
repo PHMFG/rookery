@@ -76,9 +76,9 @@ impl Manifest {
         }
         let fingerprint = Hash::from_hex(&self.fingerprint)
             .map_err(|cause| Error::UnreadableManifest(cause.to_string()))?;
-        let url = candidate
-            .url(&self.file)
-            .ok_or_else(|| Error::UnreadableManifest(format!("falta o arquivo {}", self.file)))?;
+        let url = candidate.url(&self.file).ok_or_else(|| {
+            Error::UnreadableManifest(format!("the file {} is missing", self.file))
+        })?;
         Ok(Release {
             url: url.to_owned(),
             identity: Identity {
@@ -98,8 +98,8 @@ mod tests {
 
     #[test]
     fn a_field_that_does_not_exist_yet_does_not_stop_reading() {
-        let future = r#"{"identificador":"com.exemplo.app","versao":"9.0.0","arquivo":"a.zip",
-            "tamanho":1,"impressao":"","novidades":"","campo_do_futuro":{"a":[1]}}"#;
+        let future = r#"{"identificador":"com.example.app","versao":"9.0.0","arquivo":"a.zip",
+            "tamanho":1,"impressao":"","novidades":"","future_field":{"a":[1]}}"#;
         assert!(serde_json::from_str::<Manifest>(future).is_ok());
     }
 }

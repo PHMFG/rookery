@@ -12,13 +12,13 @@ const SHOWN: usize = 5;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args().skip(1);
-    let usage = "use: procurar PASTA_DO_MODELO PASTA_DE_ARQUIVOS FRASES";
+    let usage = "usage: search MODEL_FOLDER FILE_FOLDER PHRASES";
     let model = PathBuf::from(arguments.next().ok_or(usage)?);
     let files = PathBuf::from(arguments.next().ok_or(usage)?);
     let folder = tempfile::tempdir()?;
-    let library = folder.path().canonicalize()?.join("biblioteca");
+    let library = folder.path().canonicalize()?.join("library");
     let index = Client::new(&library, model).with_program(program());
-    let mut library = Library::open_or_create(&library, Author::terminal("procurar"))?;
+    let mut library = Library::open_or_create(&library, Author::terminal("search"))?;
     for file in fs::read_dir(files)? {
         library.add(&file?.path())?;
     }

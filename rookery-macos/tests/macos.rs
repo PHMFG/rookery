@@ -35,11 +35,11 @@ fn pdf(phrase: &str) -> Vec<u8> {
 #[test]
 fn pdf_text_and_first_page_come_out() {
     let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("receita.pdf");
-    fs::write(&source, pdf("Bolo de cenoura")).unwrap();
-    assert_eq!(pdf_text(&source, 500).unwrap(), "Bolo de cenoura");
-    assert_eq!(pdf_text(&source, 4).unwrap(), "Bolo");
-    let destination = folder.path().join("previa.png");
+    let source = folder.path().join("recipe.pdf");
+    fs::write(&source, pdf("Beet salad")).unwrap();
+    assert_eq!(pdf_text(&source, 500).unwrap(), "Beet salad");
+    assert_eq!(pdf_text(&source, 4).unwrap(), "Beet");
+    let destination = folder.path().join("preview.png");
     draw(&source, &destination, 256, Duration::from_secs(20)).unwrap();
     assert!(fs::read(destination).unwrap().starts_with(b"\x89PNG"));
 }
@@ -47,8 +47,8 @@ fn pdf_text_and_first_page_come_out() {
 #[test]
 fn bitmap_brings_the_page_pixels_in_srgb() {
     let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("receita.pdf");
-    fs::write(&source, pdf("Bolo de cenoura")).unwrap();
+    let source = folder.path().join("recipe.pdf");
+    fs::write(&source, pdf("Beet salad")).unwrap();
     let bitmap = paint(&source, 256, Duration::from_secs(20)).unwrap();
     assert_eq!((bitmap.width, bitmap.height), (256, 128));
     let (pixels, remainder) = bitmap.rgba.as_chunks::<4>();
@@ -60,10 +60,10 @@ fn bitmap_brings_the_page_pixels_in_srgb() {
 #[test]
 fn file_unknown_to_macos_becomes_a_failure() {
     let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("nada.xyz");
-    fs::write(&source, "nada").unwrap();
+    let source = folder.path().join("nothing.xyz");
+    fs::write(&source, "nothing").unwrap();
     assert_eq!(pdf_text(&source, 500), None);
-    let destination = folder.path().join("previa.png");
+    let destination = folder.path().join("preview.png");
     let failure = draw(&source, &destination, 256, Duration::from_secs(20)).unwrap_err();
     assert!(matches!(failure, Failure::NoPreview(_)), "{failure}");
     assert!(!destination.exists());

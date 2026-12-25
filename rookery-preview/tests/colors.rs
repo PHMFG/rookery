@@ -59,11 +59,11 @@ struct Pair {
 }
 
 fn folder() -> TempDir {
-    tempfile::tempdir().expect("a pasta temporária abre")
+    tempfile::tempdir().expect("the temporary folder opens")
 }
 
 fn profile(name: &str) -> Vec<u8> {
-    fs::read(Path::new(MACOS_PROFILES).join(name)).expect("o macOS traz os perfis comuns")
+    fs::read(Path::new(MACOS_PROFILES).join(name)).expect("macOS includes the common profiles")
 }
 
 fn display_p3() -> Vec<u8> {
@@ -80,11 +80,11 @@ fn encode<'a, C: ImageEncoder>(
     if let Some(profile) = profile {
         encoder
             .set_icc_profile(profile.to_vec())
-            .expect("o formato aceita perfil");
+            .expect("the format accepts a profile");
     }
     image
         .write_with_encoder(encoder)
-        .expect("a imagem de teste é escrita");
+        .expect("the test image is written");
 }
 
 fn save(
@@ -105,7 +105,7 @@ fn save(
         Some("webp") => encode(&image, profile, WebPEncoder::new_lossless, &mut data),
         _ => encode(&image, profile, PngEncoder::new, &mut data),
     }
-    fs::write(&path, data).expect("o arquivo de teste é gravado");
+    fs::write(&path, data).expect("the test file is written");
     path
 }
 
@@ -117,13 +117,13 @@ fn convert_with_macos(source: &Path, extension: &str) -> PathBuf {
         .arg("--out")
         .arg(&target)
         .output()
-        .expect("o macOS traz o sips");
+        .expect("macOS includes sips");
     assert!(output.status.success(), "{output:?}");
     target
 }
 
 fn center_color(path: &Path) -> [u8; 4] {
-    let image = open(path, SIDE).expect("a imagem abre").image;
+    let image = open(path, SIDE).expect("the image opens").image;
     image
         .to_rgba8()
         .get_pixel(image.width() / 2, image.height() / 2)
@@ -141,7 +141,7 @@ fn assert_color(path: &Path, expected: [u8; 3], tolerance: u8) {
     let [color @ .., opacity] = center_color(path);
     assert!(
         is_close(color, expected, tolerance) && opacity == u8::MAX,
-        "{}: saiu {color:?}, o certo é {expected:?}",
+        "{}: got {color:?}, expected {expected:?}",
         path.display()
     );
 }
@@ -158,7 +158,7 @@ fn display_p3_photo_shows_the_right_color_in_srgb() {
     let profile = display_p3();
     for Pair { in_p3, in_srgb } in PURE.into_iter().chain(PHOTOGRAPHIC) {
         let photo = RgbImage::from_pixel(320, 240, Rgb(in_p3));
-        for name in ["foto.jpg", "foto.png", "foto.webp"] {
+        for name in ["photo.jpg", "photo.png", "photo.webp"] {
             let path = save(folder.path(), name, photo.clone(), Some(&profile));
             assert_color(&path, in_srgb, 3);
         }
@@ -169,18 +169,18 @@ fn display_p3_photo_shows_the_right_color_in_srgb() {
 fn photo_drawn_by_macos_does_not_darken_for_having_a_vivid_color() {
     let folder = folder();
     let pairs: Vec<Pair> = PURE.into_iter().chain(PHOTOGRAPHIC).collect();
-    let width = BAND * u32::try_from(pairs.len()).expect("são poucas cores");
+    let width = BAND * u32::try_from(pairs.len()).expect("there are few colors");
     let bands = RgbImage::from_fn(width, BAND, |x, _| Rgb(pairs[(x / BAND) as usize].in_p3));
-    let png = save(folder.path(), "faixas.png", bands, Some(&display_p3()));
+    let png = save(folder.path(), "bands.png", bands, Some(&display_p3()));
     for extension in ["heic", "tiff"] {
-        let drawing = open(&convert_with_macos(&png, extension), 1024).expect("a imagem abre");
+        let drawing = open(&convert_with_macos(&png, extension), 1024).expect("the image opens");
         let image = drawing.image.into_rgb8();
         assert_eq!(image.dimensions(), (width, BAND));
         for (middle, pair) in (BAND / 2..).step_by(BAND as usize).zip(&pairs) {
             let Rgb(got) = *image.get_pixel(middle, BAND / 2);
             assert!(
                 is_close(got, pair.in_srgb, 3),
-                "{extension}: saiu {got:?}, o certo é {:?}",
+                "{extension}: got {got:?}, expected {:?}",
                 pair.in_srgb
             );
         }
@@ -194,7 +194,7 @@ fn transparency_and_16_bits_survive_the_conversion() {
     let red = Rgba([234, 51, 35, 90]);
     let path = save(
         folder.path(),
-        "vidro.png",
+        "glass.png",
         RgbaImage::from_pixel(8, 8, red),
         Some(&profile),
     );
@@ -203,9 +203,9 @@ fn transparency_and_16_bits_survive_the_conversion() {
 
     let background: ImageBuffer<Rgb<u16>, Vec<u16>> =
         ImageBuffer::from_pixel(8, 8, Rgb([234, 51, 35].map(|channel| channel * 257)));
-    let path = save(folder.path(), "fundo.png", background, Some(&profile));
+    let path = save(folder.path(), "background.png", background, Some(&profile));
     assert_color(&path, [255, 0, 0], 3);
-    let drawing = open(&path, SIDE).expect("a imagem abre");
+    let drawing = open(&path, SIDE).expect("the image opens");
     assert_eq!(drawing.image.color(), image::ColorType::Rgb16);
 }
 
@@ -214,7 +214,7 @@ fn gray_photo_follows_the_gray_profile() {
     let folder = folder();
     let gray = profile("Generic Gray Profile.icc");
     let photo = GrayImage::from_pixel(8, 8, Luma([128]));
-    let path = save(folder.path(), "cinza.png", photo, Some(&gray));
+    let path = save(folder.path(), "gray.png", photo, Some(&gray));
     assert_color(&path, [146, 146, 146], 2);
 }
 
@@ -222,8 +222,8 @@ fn gray_photo_follows_the_gray_profile() {
 fn srgb_or_profileless_image_comes_out_identical_pixel_by_pixel() {
     let folder = folder();
     for profile in [None, Some(profile("sRGB Profile.icc"))] {
-        let path = save(folder.path(), "foto.png", all_colors(), profile.as_deref());
-        let drawing = open(&path, SIDE).expect("a imagem abre");
+        let path = save(folder.path(), "photo.png", all_colors(), profile.as_deref());
+        let drawing = open(&path, SIDE).expect("the image opens");
         assert_eq!(drawing.image.into_rgb8(), all_colors());
     }
 }
@@ -231,7 +231,7 @@ fn srgb_or_profileless_image_comes_out_identical_pixel_by_pixel() {
 #[test]
 fn profile_that_does_not_fit_the_image_is_ignored() {
     let folder = folder();
-    let text = b"isto nao descreve cor nenhuma".to_vec();
+    let text = b"this describes no color at all".to_vec();
     for profile in [
         profile("Generic CMYK Profile.icc"),
         profile("Generic Gray Profile.icc"),
@@ -239,9 +239,9 @@ fn profile_that_does_not_fit_the_image_is_ignored() {
         text,
         Vec::new(),
     ] {
-        for name in ["foto.png", "foto.webp"] {
+        for name in ["photo.png", "photo.webp"] {
             let path = save(folder.path(), name, all_colors(), Some(&profile));
-            let drawing = open(&path, SIDE).expect("a imagem abre");
+            let drawing = open(&path, SIDE).expect("the image opens");
             assert_eq!(drawing.image.into_rgb8(), all_colors(), "{name}");
         }
     }
@@ -251,31 +251,31 @@ fn profile_that_does_not_fit_the_image_is_ignored() {
 fn broken_profile_does_not_stop_the_image_from_opening() {
     let folder = folder();
     let photo = RgbImage::from_pixel(4, 4, Rgb([234, 51, 35]));
-    let temporary = folder.path().join("do-macos.png");
+    let temporary = folder.path().join("from-macos.png");
     let heic = convert_with_macos(
         &save(
             folder.path(),
-            "foto.png",
+            "photo.png",
             photo.clone(),
             Some(&display_p3()),
         ),
         "heic",
     );
     rookery_macos::draw(&heic, &temporary, SIDE, std::time::Duration::from_secs(20))
-        .expect("o macOS desenha a foto");
+        .expect("macOS draws the photo");
     let from_macos = ImageReader::open(&temporary)
-        .expect("o arquivo do macOS existe")
+        .expect("the macOS file exists")
         .into_decoder()
         .and_then(|mut reader| reader.icc_profile())
-        .expect("o arquivo do macOS abre")
-        .expect("o macOS diz o perfil de uma foto em Display P3");
+        .expect("the macOS file opens")
+        .expect("macOS reports the profile of a Display P3 photo");
     for whole in [display_p3(), from_macos] {
         let step = whole.len().div_ceil(50);
         for offset in (0..whole.len()).step_by(step) {
             let mut altered = whole.clone();
             altered[offset] ^= 0xFF;
             for profile in [&altered, &whole[..offset].to_vec()] {
-                let path = save(folder.path(), "estragada.png", photo.clone(), Some(profile));
+                let path = save(folder.path(), "damaged.png", photo.clone(), Some(profile));
                 assert!(open(&path, SIDE).is_ok(), "byte {offset}");
             }
         }

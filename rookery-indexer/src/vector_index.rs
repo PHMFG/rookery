@@ -116,7 +116,7 @@ mod tests {
             .map(|i| (i.wrapping_mul(2_654_435_761) ^ seed.wrapping_mul(40_503)) as f32)
             .map(|number| (number * 1e-3).sin())
             .collect();
-        Vector::new(&numbers).expect("a onda é um vetor válido")
+        Vector::new(&numbers).expect("the wave is a valid vector")
     }
 
     fn item(number: u32) -> Slot {
@@ -131,7 +131,7 @@ mod tests {
         let (_, slot) = scores
             .iter()
             .max_by(|(a, _), (b, _)| a.total_cmp(b))
-            .expect("a peneira tem itens");
+            .expect("the vector index has items");
         vector_index.slots[*slot]
     }
 

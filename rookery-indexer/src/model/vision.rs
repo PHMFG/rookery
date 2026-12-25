@@ -25,7 +25,7 @@ impl Grid {
     fn apply(&self, x: &Tensor) -> Result<Tensor> {
         let halves = x.chunk(2, 3)?;
         let [column, row] = halves.as_slice() else {
-            candle_core::bail!("a imagem precisa de duas metades por cabeça");
+            candle_core::bail!("the image needs two halves per head");
         };
         Tensor::cat(&[self.columns.apply(column)?, self.rows.apply(row)?], 3)
     }
