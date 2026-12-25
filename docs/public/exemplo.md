@@ -10,18 +10,18 @@ A primeira pasta é criada se não existir. A segunda só é lida.
 
 | Parte | O que mostra |
 | :- | :- |
-| `Lista` | Como os itens da biblioteca viram o `TileSource` que o mosaico pede |
-| `guardar_pasta` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `in_parallel`, do guia `store.md` |
-| `Lista::onde_estao` | Como a escolha da pessoa continua quando a lista é lida de novo |
-| `ampliar` | Como abrir o arquivo original e passar a imagem para a tela |
-| `Tela::ler` | Como ler o banco sem travar a tela |
-| `Tela::gravar` | Como mudar o banco pela tela, uma gravação de cada vez |
-| `Tela::oferecer_volta` | Como o "Desfazer" do aviso traz de volta os itens certos |
-| `Tela::conteudo` | O que aparece quando nada foi achado ou algo deu errado |
-| `Tela::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
-| `abrir` | Como começar no tema do macOS e trocar junto com ele |
-| `opcoes_da_janela` | A barra de título que combina com a `WindowFrame` |
-| `ligar_o_menu` | O menu do app e ⌘Q, que `init` não liga |
+| `PhotoList` | Como os itens da biblioteca viram o `TileSource` que o mosaico pede |
+| `add_folder` | Como guardar arquivos, só na primeira vez: guardar o mesmo arquivo de novo cria outro item, e a resposta é `Added::Duplicate`. `Error::LibraryNotFound`, antes de criar, diz que é a primeira vez. Contar os itens não serve, porque a contagem deixa a lixeira de fora. O histórico também não: ele deixa de fora o que uma versão mais nova gravou. Para muitos, use `in_parallel`, do guia `store.md` |
+| `PhotoList::selection_of` | Como a escolha da pessoa continua quando a lista é lida de novo |
+| `enlarge` | Como abrir o arquivo original e passar a imagem para a tela |
+| `Screen::load` | Como ler o banco sem travar a tela |
+| `Screen::write` | Como mudar o banco pela tela, uma gravação de cada vez |
+| `Screen::offer_undo` | Como o "Desfazer" do aviso traz de volta os itens certos |
+| `Screen::content` | O que aparece quando nada foi achado ou algo deu errado |
+| `Screen::render` | A moldura, a busca, os botões e o que fica por cima: a prévia e os avisos |
+| `open` | Como começar no tema do macOS e trocar junto com ele |
+| `window_options` | A barra de título que combina com a `WindowFrame` |
+| `set_up_menu` | O menu do app e ⌘Q, que `init` não liga |
 
 # Ler fora da linha que desenha a tela
 
@@ -29,9 +29,9 @@ Disco, banco e imagem nunca rodam na linha que desenha. O caminho é sempre o me
 
 1. `cx.background_spawn` faz o trabalho demorado em outra linha.
 2. `cx.spawn_in` espera a resposta sem travar a tela.
-3. `tela.update_in` entrega a resposta à tela, com a janela na mão. Se a janela já fechou, devolve erro, e não há nada a fazer.
+3. `screen.update_in` entrega a resposta à tela, com a janela na mão. Se a janela já fechou, devolve erro, e não há nada a fazer.
 
-A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma letra, a `Task` nova toma o lugar da antiga, e a antiga é cancelada. Uma `Task` que ninguém guarda também é cancelada: guarde, ou chame `detach`.
+A `Task` fica guardada na tela, em `read_task`. Quando a pessoa escreve mais uma letra, a `Task` nova toma o lugar da antiga, e a antiga é cancelada. Uma `Task` que ninguém guarda também é cancelada: guarde, ou chame `detach`.
 
 # Não perder o foco nem a escolha
 
@@ -40,7 +40,7 @@ A `Task` fica guardada na tela, em `leitura`. Quando a pessoa escreve mais uma l
 
 # Gravar
 
-A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `gravar` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Library`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
+A leitura pode ser cancelada, porque a seguinte traz tudo de novo. A gravação, não: se a `Task` nova tomasse o lugar da antiga, a mudança anterior se perderia. Por isso `write` guarda a anterior e espera por ela antes de começar. Cada gravação abre a `Library`, muda e fecha, para outro app poder gravar também. Quando termina, a tela lê de novo.
 
 Fechar a janela cancela as gravações que ainda estavam na fila. A que já começou termina inteira.
 
