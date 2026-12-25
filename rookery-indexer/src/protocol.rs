@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Failure, ItemKey, Vector};
 
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 const MAX_MESSAGE: u32 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -13,7 +13,7 @@ use rookery_indexer::{
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-fake");
 const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -396,12 +396,12 @@ fn an_old_program_gives_way_to_a_newer_one() {
     let mut stream = UnixStream::connect(workshop.library.join("indexer.sock")).unwrap();
     let reply = ask(
         &mut stream,
-        &json!({ "versao": 99, "corpo": "SomethingNew" }),
+        &json!({ "version": 99, "body": "SomethingNew" }),
     );
-    assert_eq!(reply["versao"], 1);
+    assert_eq!(reply["version"], 2);
     assert_eq!(
-        reply["corpo"],
-        json!({ "Falha": { "Versao": { "programa": 1 } } })
+        reply["body"],
+        json!({ "Failure": { "Version": { "program": 2 } } })
     );
     wait("the old program to close", || !workshop.is_open());
     client.warm_up().unwrap();

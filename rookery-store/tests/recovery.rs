@@ -147,7 +147,10 @@ fn corrupt(scene: &Scene, damage: &str) {
         }
         "broken index" => {
             database(root)
-                .execute("INSERT INTO search_index (search_index) VALUES ('delete-all')", [])
+                .execute(
+                    "INSERT INTO search_index (search_index) VALUES ('delete-all')",
+                    [],
+                )
                 .expect("the test sets up what it needs");
         }
         other => unreachable!("{other}"),

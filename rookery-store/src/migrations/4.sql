@@ -1,17 +1,31 @@
+CREATE TABLE version (
+    current INTEGER NOT NULL,
+    minimum INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE versao (
+    atual INTEGER NOT NULL,
+    minima INTEGER NOT NULL
+) STRICT;
+
+INSERT INTO versao (atual, minima) VALUES (4, 4);
+
 CREATE TABLE library (
     id BLOB PRIMARY KEY NOT NULL
 ) STRICT, WITHOUT ROWID;
 
 INSERT INTO library (id) VALUES (randomblob(16));
 
-ALTER TABLE content ADD COLUMN kind INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE content ADD COLUMN condition INTEGER NOT NULL DEFAULT 0;
-UPDATE content SET kind = kind_from_extension(extension);
-UPDATE content SET condition = CASE
-    WHEN width > 0 THEN 0
-    WHEN extension IN ('jpg', 'jpeg', 'png', 'webp', 'gif') THEN 2
-    ELSE 1
-END;
+CREATE TABLE content (
+    fingerprint BLOB PRIMARY KEY NOT NULL,
+    extension TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    color INTEGER NOT NULL,
+    kind INTEGER NOT NULL,
+    condition INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE to_delete (
     fingerprint BLOB PRIMARY KEY NOT NULL,
@@ -35,7 +49,7 @@ CREATE TABLE app (
     seen_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE item_novo (
+CREATE TABLE item (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
     id BLOB NOT NULL UNIQUE,
     fingerprint BLOB NOT NULL REFERENCES content (fingerprint),
@@ -47,13 +61,6 @@ CREATE TABLE item_novo (
     rating INTEGER NOT NULL DEFAULT 0,
     source_url TEXT NOT NULL DEFAULT ''
 ) STRICT;
-
-INSERT INTO item_novo (sequence, id, fingerprint, name, origin, added_at, trashed_at)
-SELECT sequence, id, fingerprint, name, origin, added_at, trashed_at FROM item ORDER BY sequence;
-
-DROP TABLE item;
-
-ALTER TABLE item_novo RENAME TO item;
 
 CREATE INDEX item_by_fingerprint ON item (fingerprint);
 
@@ -137,7 +144,13 @@ CREATE INDEX operation_by_app ON operation (app, number);
 
 CREATE INDEX operation_undone ON operation (app, number) WHERE undone = 1;
 
-ALTER TABLE change ADD COLUMN operation INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE change (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    item BLOB NOT NULL,
+    kind INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    operation INTEGER NOT NULL DEFAULT 0
+) STRICT;
 
 CREATE INDEX change_by_operation ON change (operation);
 
@@ -166,4 +179,14 @@ CREATE TRIGGER search_text_changed AFTER UPDATE ON search_text BEGIN
     INSERT INTO search_index (rowid, content) VALUES (new.item, new.content);
 END;
 
-INSERT INTO search_text (item, content) SELECT sequence, fold_text(name || char(10) || char(10)) FROM item;
+CREATE TABLE annotation (
+    id BLOB PRIMARY KEY NOT NULL,
+    item INTEGER NOT NULL REFERENCES item (sequence) ON DELETE CASCADE,
+    x INTEGER NOT NULL CHECK (x BETWEEN 0 AND 1000000),
+    y INTEGER NOT NULL CHECK (y BETWEEN 0 AND 1000000),
+    text TEXT NOT NULL,
+    folded TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX annotation_by_item ON annotation (item);

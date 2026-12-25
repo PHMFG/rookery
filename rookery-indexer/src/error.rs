@@ -11,9 +11,7 @@ pub enum Failure {
     Unreadable(String),
     Database(String),
     Request(String),
-    Version {
-        program: u32,
-    },
+    Version { program: u32 },
 }
 
 impl fmt::Display for Failure {

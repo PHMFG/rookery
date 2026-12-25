@@ -136,7 +136,9 @@ fn delete_records(transaction: &Transaction<'_>, limit: i64) -> Result<CleanupSu
         |row| row.get(0),
     )?;
     let expired: Vec<ItemId> = transaction
-        .prepare("SELECT id FROM item WHERE trashed_at <= ?1 AND id NOT IN (SELECT item FROM usage)")?
+        .prepare(
+            "SELECT id FROM item WHERE trashed_at <= ?1 AND id NOT IN (SELECT item FROM usage)",
+        )?
         .query_map([limit], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let mut delete = transaction.prepare("DELETE FROM item WHERE id = ?1")?;

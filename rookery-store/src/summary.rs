@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::connection::{database_path, thumbnails_path, use_exclusively};
-use crate::{Error, FileKind, Format, Reader, migration};
+use crate::{Error, FileKind, Format, Reader, migration, old_library};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
@@ -28,7 +28,9 @@ pub struct AppVisit {
 }
 
 pub fn in_use(folder: &Path) -> bool {
-    database_path(folder).is_file() && use_exclusively(folder).is_err()
+    database_path(folder).is_file()
+        && !old_library::is_old(folder)
+        && use_exclusively(folder).is_err()
 }
 
 impl Reader {

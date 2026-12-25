@@ -9,12 +9,14 @@ use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::text_folding::{compare_names, fold_text};
-use crate::{Error, FileKind};
+use crate::{Error, old_library};
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 const SHORT_TIMEOUT: Duration = Duration::from_millis(150);
 const PAUSE: Duration = Duration::from_millis(5);
+const USE_LOCK: &str = "use.lock";
+const OPENING_LOCK: &str = "opening.lock";
 const SEARCH_ENGINE: &str = "fts5";
 
 const THUMBNAIL_TABLE: &str = "CREATE TABLE IF NOT EXISTS thumbnails.thumbnail (
@@ -86,6 +88,14 @@ pub(crate) fn open_database_only(folder: &Path) -> Result<Connection, Error> {
     Ok(connection)
 }
 
+pub(crate) fn has_table(connection: &Connection, name: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT count(*) > 0 FROM main.sqlite_schema WHERE type = 'table' AND name = ?1",
+        [name],
+        |row| row.get(0),
+    )
+}
+
 pub(crate) fn require_readable(path: &Path) -> Result<(), Error> {
     File::open(path).map(drop).map_err(Error::file(path))
 }
@@ -141,6 +151,18 @@ pub(crate) fn open_without_touching_journal(
     Ok(connection)
 }
 
+pub(crate) fn open_ignoring_journal(database: &Path) -> rusqlite::Result<Connection> {
+    let escaped = database
+        .to_string_lossy()
+        .replace('%', "%25")
+        .replace('?', "%3f")
+        .replace('#', "%23");
+    Connection::open_with_flags(
+        format!("file:{escaped}?immutable=1"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+    )
+}
+
 fn query_pragma(path: &Path, pragma_text: &str) -> rusqlite::Result<Vec<String>> {
     let connection = open_without_touching_journal(path, CHECK_TIMEOUT)?;
     let mut query = connection.prepare(pragma_text)?;
@@ -188,30 +210,35 @@ pub(crate) fn mark_in_use(folder: &Path) -> Result<UseLock, Error> {
 }
 
 pub(crate) fn mark_in_use_in_turn(folder: &Path) -> Result<UseLock, Error> {
-    let lock = lock_file(&use_lock_path(folder), TIMEOUT, File::try_lock_shared)?;
+    let lock = lock_file(folder, USE_LOCK, TIMEOUT, File::try_lock_shared)?;
     Ok(Arc::new(lock))
 }
 
 pub(crate) fn use_exclusively(folder: &Path) -> Result<File, Error> {
-    let _my_turn = lock_file(&opening_lock_path(folder), SHORT_TIMEOUT, File::try_lock)?;
+    let _my_turn = lock_file(folder, OPENING_LOCK, SHORT_TIMEOUT, File::try_lock)?;
     use_exclusively_in_turn(folder)
 }
 
 pub(crate) fn use_exclusively_in_turn(folder: &Path) -> Result<File, Error> {
-    lock_file(&use_lock_path(folder), SHORT_TIMEOUT, File::try_lock)
+    lock_file(folder, USE_LOCK, SHORT_TIMEOUT, File::try_lock)
 }
 
 pub(crate) fn lock_opening(folder: &Path) -> Result<File, Error> {
-    lock_file(&opening_lock_path(folder), TIMEOUT, File::try_lock)
+    lock_file(folder, OPENING_LOCK, TIMEOUT, File::try_lock)
 }
 
 fn lock_file(
-    path: &Path,
+    folder: &Path,
+    name: &str,
     timeout: Duration,
     attempt: impl Fn(&File) -> Result<(), TryLockError>,
 ) -> Result<File, Error> {
-    let lock = File::create(path).map_err(Error::file(path))?;
-    retry(path, timeout, || attempt(&lock))?;
+    let path = folder.join(name);
+    if !path.exists() {
+        old_library::refuse(folder)?;
+    }
+    let lock = File::create(&path).map_err(Error::file(&path))?;
+    retry(&path, timeout, || attempt(&lock))?;
     Ok(lock)
 }
 
@@ -247,9 +274,6 @@ pub(crate) fn register_functions(connection: &Connection) -> Result<(), Error> {
     connection.create_scalar_function("fold_text", 1, pure, |arguments| {
         Ok(fold_text(&arguments.get::<String>(0)?))
     })?;
-    connection.create_scalar_function("kind_from_extension", 1, pure, |arguments| {
-        Ok(FileKind::from_extension(&arguments.get::<String>(0)?).code())
-    })?;
     connection.create_collation("alphabetical", compare_names)?;
     Ok(())
 }
@@ -270,9 +294,5 @@ fn configure(connection: &Connection, thumbnails: &str) -> Result<(), Error> {
 }
 
 pub(crate) fn use_lock_path(folder: &Path) -> PathBuf {
-    folder.join("use.lock")
-}
-
-fn opening_lock_path(folder: &Path) -> PathBuf {
-    folder.join("opening.lock")
+    folder.join(USE_LOCK)
 }

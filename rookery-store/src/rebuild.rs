@@ -59,7 +59,8 @@ impl Library {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         migration::check(&transaction)?;
         rebuild_search_texts(&transaction)?;
-        let items = transaction.query_row("SELECT count(*) FROM search_text", [], |row| row.get(0))?;
+        let items =
+            transaction.query_row("SELECT count(*) FROM search_text", [], |row| row.get(0))?;
         match self.effect {
             Effect::Apply => transaction.commit()?,
             Effect::DryRun => transaction.rollback()?,

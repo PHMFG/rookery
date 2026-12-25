@@ -12,7 +12,7 @@ fn on_launch() -> Result<(), Error> {
     let settings = UpdateSettings {
         url: "https://github.com/owner/project",
         version: env!("CARGO_PKG_VERSION"),
-        key: option_env!("CHAVE_DE_ATUALIZACAO").unwrap_or_default(),
+        key: option_env!("UPDATE_KEY").unwrap_or_default(),
     };
     let updater = Updater::new(&settings, "/path/to/app/update")?;
     let _page_that_was_open = updater.take_message()?;
@@ -77,15 +77,15 @@ cargo xtask key FOLDER
 ```
 
 - The **private key** is protected by a password. Keep the key and the password in **two places**. If they are lost, installed apps no longer accept new versions.
-- The **public key** goes into the app build. In the example above, it comes from the `CHAVE_DE_ATUALIZACAO` variable, so that it does not stay in the repository.
+- The **public key** goes into the app build. In the example above, it comes from the `UPDATE_KEY` variable, so that it does not stay in the repository.
 
 For each version, with the `.app` already signed and notarized by Apple:
 
 ```bash
-cargo xtask sign Example.app FOLDER/atualizacao.key release-notes.md NEW_FOLDER
+cargo xtask sign Example.app FOLDER/update.key release-notes.md NEW_FOLDER
 ```
 
-The command creates the `.zip`, the manifest `atualizacao.json`, and the signature `atualizacao.json.minisig`. Before signing, it opens the `.zip` with the same rules as the app.
+The command creates the `.zip`, the manifest `update.json`, and the signature `update.json.minisig`. Before signing, it opens the `.zip` with the same rules as the app.
 
 The command uses two functions of this package, which also serve another publishing tool: `package` makes the `.zip`, and `describe` writes the manifest that will be signed. `Updater::for_app` points to an `.app` other than the one running, to test the swap.
 

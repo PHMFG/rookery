@@ -92,8 +92,8 @@ mod tests {
 
     #[test]
     fn a_field_that_does_not_exist_yet_does_not_stop_reading() {
-        let future = r#"{"identificador":"com.example.app","versao":"9.0.0","arquivo":"a.zip",
-            "tamanho":1,"impressao":"","novidades":"","future_field":{"a":[1]}}"#;
+        let future = r#"{"identifier":"com.example.app","version":"9.0.0","file":"a.zip",
+            "size":1,"fingerprint":"","release_notes":"","future_field":{"a":[1]}}"#;
         assert!(serde_json::from_str::<Manifest>(future).is_ok());
     }
 }

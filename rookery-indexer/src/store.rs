@@ -7,7 +7,7 @@ use crate::protocol::Part;
 use crate::{Failure, ItemKey, Vector};
 
 const RECIPE: u32 = 3;
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) type Fingerprint = [u8; 32];

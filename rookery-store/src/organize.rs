@@ -430,12 +430,9 @@ fn ensure_tag(record: &Record<'_>, name: &str) -> Result<TagId, Error> {
         "INSERT INTO tag (id, key, name) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO NOTHING",
         params![TagId::new(), key, name],
     )?;
-    let tag =
-        record
-            .transaction
-            .query_row("SELECT id FROM tag WHERE key = ?1", [key], |row| {
-                row.get(0)
-            })?;
+    let tag = record
+        .transaction
+        .query_row("SELECT id FROM tag WHERE key = ?1", [key], |row| row.get(0))?;
     Ok(tag)
 }
 

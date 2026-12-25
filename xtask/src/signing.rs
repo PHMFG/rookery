@@ -130,8 +130,8 @@ mod tests {
         assert_eq!(archive.file_name().unwrap(), "My-Example.zip");
         let manifest = fs::read(manifest).unwrap();
         let text = String::from_utf8(manifest.clone()).unwrap();
-        assert!(text.contains(r#""versao": "1.2.3""#));
-        assert!(text.contains(r#""novidades": "Faster.""#));
+        assert!(text.contains(r#""version": "1.2.3""#));
+        assert!(text.contains(r#""release_notes": "Faster.""#));
         let signature = SignatureBox::from_string(&fs::read_to_string(signature).unwrap()).unwrap();
         let verified = minisign::verify(
             &key_pair.pk,

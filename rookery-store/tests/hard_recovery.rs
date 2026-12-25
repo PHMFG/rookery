@@ -46,7 +46,7 @@ fn a_corrupted_search_index_does_not_lose_the_organization() {
     let item = organized(inside.path());
     Connection::open(inside.path().join("rookery.db"))
         .unwrap()
-        .execute_batch("UPDATE busca_data SET block = x'00112233' WHERE id > 10")
+        .execute_batch("UPDATE search_index_data SET block = x'00112233' WHERE id > 10")
         .unwrap();
     let found = problems(inside.path());
     let done = run_repair(inside.path());

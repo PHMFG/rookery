@@ -75,9 +75,7 @@ impl Queue {
                 return Ok(None);
             }
             self.connection
-                .prepare_cached(
-                    "UPDATE pending SET attempts = attempts + 1 WHERE number = ?1",
-                )?
+                .prepare_cached("UPDATE pending SET attempts = attempts + 1 WHERE number = ?1")?
                 .execute([pending.number])?;
             self.leased.push(Leased {
                 number: pending.number,

@@ -119,7 +119,10 @@ fn repair_does_a_dry_run_fixes_and_keeps_a_backup() {
     let home = Home::fresh();
     let database = Connection::open(home.library().join("rookery.db")).unwrap();
     database
-        .execute("INSERT INTO search_index (search_index) VALUES ('delete-all')", [])
+        .execute(
+            "INSERT INTO search_index (search_index) VALUES ('delete-all')",
+            [],
+        )
         .unwrap();
     drop(database);
     let (code, plan) = home.json(&["repair", "--dry-run"]);

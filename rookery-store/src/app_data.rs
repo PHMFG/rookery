@@ -21,7 +21,10 @@ impl Library {
 
     pub fn delete_data(&mut self, key: &str) -> Result<(), Error> {
         self.write_app_data(|transaction, app| {
-            transaction.execute("DELETE FROM app_data WHERE app = ?1 AND key = ?2", [app, key])?;
+            transaction.execute(
+                "DELETE FROM app_data WHERE app = ?1 AND key = ?2",
+                [app, key],
+            )?;
             Ok(())
         })
     }

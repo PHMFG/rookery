@@ -6,14 +6,15 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 use crate::calendar::format_day;
 use crate::connection::{
-    CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, register_functions,
-    require_readable, thumbnails_path, use_exclusively,
+    CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, open_ignoring_journal,
+    register_functions, require_readable, thumbnails_path, use_exclusively,
 };
 use crate::database::DatabaseState;
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::reader::{ChangeKind, library_id};
 use crate::{
-    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration, original,
+    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration,
+    old_library, original,
 };
 
 const DAYS_KEPT: usize = 7;
@@ -167,6 +168,9 @@ pub fn restore(
     };
     if original::same_file(&database, &current) {
         return Err(Error::BackupInsideLibrary);
+    }
+    if old_library::is_old_database(&database) == Some(true) {
+        return Err(Error::MadeByTestVersion);
     }
     let connection = check_backup(&database)?;
     let _exclusive = use_exclusively(folder)?;
@@ -544,8 +548,8 @@ fn check_backup(database: &Path) -> Result<Connection, Error> {
 }
 
 fn open_backup(database: &Path) -> Result<Connection, Error> {
-    let connection = open_and_probe(&database.to_string_lossy(), OpenFlags::empty())
-        .or_else(|error| open_without_journal(database).ok_or(error)?)?;
+    let connection =
+        open_and_probe(database).or_else(|error| open_without_journal(database).ok_or(error)?)?;
     register_functions(&connection)?;
     Ok(connection)
 }
@@ -553,23 +557,20 @@ fn open_backup(database: &Path) -> Result<Connection, Error> {
 fn open_without_journal(database: &Path) -> Option<rusqlite::Result<Connection>> {
     let journal = fs::metadata(with_suffix(database, "-wal")).map_or(0, |data| data.len());
     (journal == 0).then(|| {
-        let escaped = database
-            .to_string_lossy()
-            .replace('%', "%25")
-            .replace('?', "%3f")
-            .replace('#', "%23");
-        open_and_probe(
-            &format!("file:{escaped}?immutable=1"),
-            OpenFlags::SQLITE_OPEN_URI,
-        )
+        let connection = open_ignoring_journal(database)?;
+        probe(&connection)?;
+        Ok(connection)
     })
 }
 
-fn open_and_probe(source_url: &str, others: OpenFlags) -> rusqlite::Result<Connection> {
-    let connection =
-        Connection::open_with_flags(source_url, OpenFlags::SQLITE_OPEN_READ_ONLY | others)?;
-    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
+fn open_and_probe(database: &Path) -> rusqlite::Result<Connection> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    probe(&connection)?;
     Ok(connection)
+}
+
+fn probe(connection: &Connection) -> rusqlite::Result<()> {
+    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))
 }
 
 fn backups_starting_with(backups: &Path, prefix: &str) -> Result<Vec<PathBuf>, Error> {
