@@ -86,7 +86,7 @@ impl Murmuration {
 impl RenderOnce for Murmuration {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let load = self.load;
-        let patience = Delay::of(part(&self.id, "demora"), window, cx);
+        let patience = Delay::of(part(&self.id, "delay"), window, cx);
         let fly_again = window.use_keyed_state(self.id, cx, |_, _| FlyAgain {
             load,
             timeline: None,
@@ -122,7 +122,7 @@ impl RenderOnce for Murmuration {
             },
         );
         let explains = load == LoadState::Loading && patience == Patience::Explain;
-        let drawing = div().id("murmurio").relative().size_full();
+        let drawing = div().id("murmuration").relative().size_full();
         let drawing = match load {
             LoadState::Loading => drawing.role(Role::Status).aria_label(self.step.clone()),
             LoadState::Ready => drawing,

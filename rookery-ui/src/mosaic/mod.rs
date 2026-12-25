@@ -675,10 +675,10 @@ impl Render for Mosaic {
         let announced = AnnouncedList::default();
         let to_announce = Rc::clone(&announced);
         let area = div()
-            .id("mosaico")
+            .id("mosaic")
             .key_context(CONTEXT)
             .role(Role::ListBox)
-            .aria_label("Itens")
+            .aria_label("Items")
             .a11y_synthetic_children(move |tree| {
                 tree.parent_node().set_multiselectable();
                 for announced_item in announced.borrow_mut().iter_mut() {
@@ -704,7 +704,7 @@ impl Render for Mosaic {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release));
         if let Some(phrase) = self.wait.clone() {
-            let wait = PlaceholderGrid::new("espera", self.min_column, phrase);
+            let wait = PlaceholderGrid::new("waiting", self.min_column, phrase);
             let wait = match self.view {
                 ViewMode::Grid => wait.in_squares(),
                 ViewMode::Mosaic | ViewMode::List => wait,
@@ -717,7 +717,7 @@ impl Render for Mosaic {
             visible: self.window_height,
             total: self.window_height + self.max_scroll(),
         };
-        let bar = ScrollBar::new("rolagem", scroll)
+        let bar = ScrollBar::new("scroll", scroll)
             .on_scroll(cx.processor(|mosaic, position: f64, _, cx| mosaic.scroll_to(position, cx)));
         let in_columns = self.in_columns();
         let tucked = if in_columns { -space::S12 } else { 0.0 };

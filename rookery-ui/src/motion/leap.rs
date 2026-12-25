@@ -195,7 +195,7 @@ mod tests {
         for step in 0..=46 {
             let place = marker
                 .place(start + Duration::from_millis(step * 10))
-                .expect("a marca tem lugar");
+                .expect("the mark has a place");
             assert!(place.left() >= px(10.0) && place.right() <= px(98.0));
         }
         marker.select(2, start + duration::SWAP, false);

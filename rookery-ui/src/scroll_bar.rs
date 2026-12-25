@@ -269,7 +269,7 @@ fn with_accessibility(
 ) -> Stateful<Div> {
     element
         .role(Role::ScrollBar)
-        .aria_label("Rolagem")
+        .aria_label("Scroll")
         .aria_orientation(Orientation::Vertical)
         .aria_numeric_value(scroll.position)
         .aria_min_numeric_value(0.0)
@@ -285,9 +285,8 @@ fn with_accessibility(
 
 impl RenderOnce for ScrollBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let bar = window.use_keyed_state(part(&self.id, "barra"), cx, |_, _| {
-            ScrollBarState::default()
-        });
+        let bar =
+            window.use_keyed_state(part(&self.id, "bar"), cx, |_, _| ScrollBarState::default());
         let (source, action) = (self.source.clone(), self.on_scroll.clone());
         let bar_clone = bar.clone();
         let drawing = canvas(

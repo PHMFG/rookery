@@ -63,7 +63,7 @@ impl Probe {
                 Ok(Some(Box::new(PhotoPainter::default())))
             });
         cx.update(|cx| {
-            init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+            init(cx, Brand::NEUTRAL, ColorMode::Light).expect("the fonts ship in the package");
             set_motion(cx, motion);
         });
         let window = cx
@@ -74,11 +74,11 @@ impl Probe {
                     mosaic
                 })
             })
-            .expect("a janela sem tela abre");
+            .expect("the window with no screen opens");
         let mosaic = cx
             .update_window(window.into(), |root, _, _| root.downcast::<Mosaic>())
-            .expect("a janela está aberta")
-            .expect("a raiz da janela é o mosaico");
+            .expect("the window is open")
+            .expect("the root of the window is the mosaic");
         let mut probe = Self {
             cx,
             mosaic,
@@ -94,7 +94,7 @@ impl Probe {
             self.cx.advance_clock(LONG_ENOUGH);
             self.cx
                 .update_window(self.window, |_, window, _| window.refresh())
-                .expect("a janela está aberta");
+                .expect("the window is open");
         }
         self.cx.run_until_parked();
     }
@@ -113,7 +113,7 @@ impl Probe {
         self.cx
             .update_window(self.window, |_, window, cx| {
                 let photo = mosaic.read(cx).photo(index);
-                let position = photo.expect("o item está na tela").origin().center();
+                let position = photo.expect("the item is on screen").origin().center();
                 mosaic.update(cx, transition);
                 let press = MouseDownEvent {
                     position,
@@ -132,7 +132,7 @@ impl Probe {
                 window.dispatch_event(detached.to_platform_input(), cx);
                 mosaic.read(cx).selection().indices().collect()
             })
-            .expect("a janela está aberta")
+            .expect("the window is open")
     }
 
     fn set_source(&mut self, photos: impl IntoIterator<Item = u8>) {
@@ -143,7 +143,7 @@ impl Probe {
                     mosaic.set_source(ColoredTiles::new(photos), window, cx);
                 });
             })
-            .expect("a janela está aberta");
+            .expect("the window is open");
         self.wait();
     }
 
@@ -151,7 +151,7 @@ impl Probe {
         let screen = self
             .cx
             .capture_screenshot(self.window)
-            .expect("o pintor desenha a cena");
+            .expect("the painter draws the scene");
         let scale = screen.width() as f32 / 600.0;
         let mosaic = &self.mosaic;
         self.cx.update(|cx| {
@@ -178,10 +178,7 @@ fn check(correct: &[u8], start_probe: impl Fn(ViewMode, Motion) -> Vec<u8>) {
             (found != correct).then(|| format!("{view:?} {motion:?}: {found:?}"))
         })
         .collect();
-    assert!(
-        wrong.is_empty(),
-        "o certo é {correct:?}, e apareceu {wrong:#?}"
-    );
+    assert!(wrong.is_empty(), "expected {correct:?}, and got {wrong:#?}");
 }
 
 #[test]
@@ -330,7 +327,7 @@ fn a_click_before_the_frame_does_not_select_another_item() {
         });
         assert!(
             selected.is_empty() || selected == [0],
-            "{view:?} {motion:?}: o clique foi na foto 2 e escolheu {selected:?}"
+            "{view:?} {motion:?}: the click was on photo 2 and selected {selected:?}"
         );
     }
 }

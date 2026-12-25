@@ -186,7 +186,7 @@ mod tests {
     #[gpui::test]
     fn a_reader_click_before_the_frame_does_not_select_another_item(cx: &mut TestAppContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("as fontes vêm no pacote");
+            .expect("the fonts ship in the package");
         let (mosaic, cx) = cx.add_window_view(|_, cx| Mosaic::new(Arc::new(Squares(5)), cx));
         cx.update(|window, cx| {
             mosaic.update(cx, |mosaic, cx| {
@@ -194,7 +194,10 @@ mod tests {
                 assert_eq!(*mosaic.selection(), Selection::only(4));
                 mosaic.remove(&Selection::only(0), Arc::new(Squares(4)), cx);
                 mosaic.select_from_reader(4, window, cx);
-                assert!(mosaic.selection().is_empty(), "a lista nova só vai até o 3");
+                assert!(
+                    mosaic.selection().is_empty(),
+                    "the new list only goes up to 3"
+                );
             });
         });
         cx.update(|window, cx| {

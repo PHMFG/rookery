@@ -20,7 +20,7 @@ use crate::size;
 use crate::text_field::frame;
 use crate::tooltip::Tooltip;
 
-const MODE_NAME: &str = "Busca inteligente";
+const MODE_NAME: &str = "Smart search";
 
 actions!(search, [Find]);
 
@@ -69,7 +69,7 @@ impl SearchBox {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let placeholder = placeholder.into();
         let editor = cx.new(|cx| {
-            let mut editor = Editor::new("Buscar".into(), Role::SearchInput, cx);
+            let mut editor = Editor::new("Search".into(), Role::SearchInput, cx);
             editor.set_placeholder(placeholder, cx);
             editor
         });
@@ -166,7 +166,7 @@ impl SearchBox {
     fn mode_button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let active = self.mode == SearchBoxMode::Smart;
-        let button = ControlParts::new("modo", Role::Button, MODE_NAME, radius::CELL)
+        let button = ControlParts::new("mode", Role::Button, MODE_NAME, radius::CELL)
             .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
             .build(div(), &Availability::Enabled, window, cx)
             .aria_toggled(if active {

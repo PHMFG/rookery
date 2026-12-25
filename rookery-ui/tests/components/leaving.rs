@@ -38,10 +38,10 @@ fn with_icon(name: &'static str, log: &EventLog) -> MenuCommand {
 fn scene(cx: &mut TestAppContext, entries: impl FnOnce(&EventLog) -> Vec<MenuEntry>) -> Scene<'_> {
     let log = EventLog::default();
     let items = entries(&log);
-    let on_click = Rc::new(log.on_click("clicou embaixo"));
+    let on_click = Rc::new(log.on_click("clicked below"));
     let mut kept = None;
     let cx = build(cx, |_, cx| {
-        let menu = cx.new(|cx| PopupMenu::new("Ações", items, cx));
+        let menu = cx.new(|cx| PopupMenu::new("Actions", items, cx));
         kept = Some(menu.clone());
         Box::new(move |_, _| {
             let on_click = Rc::clone(&on_click);
@@ -49,12 +49,12 @@ fn scene(cx: &mut TestAppContext, entries: impl FnOnce(&EventLog) -> Vec<MenuEnt
                 .size_full()
                 .child(
                     div()
-                        .debug_selector(|| "embaixo".into())
+                        .debug_selector(|| "below".into())
                         .absolute()
                         .left(POINT.x)
                         .top(POINT.y)
                         .child(
-                            Button::new("embaixo", "Embaixo")
+                            Button::new("below", "Below")
                                 .on_click(move |click, window, cx| on_click(click, window, cx)),
                         ),
                 )
@@ -64,7 +64,7 @@ fn scene(cx: &mut TestAppContext, entries: impl FnOnce(&EventLog) -> Vec<MenuEnt
     with_motion(cx);
     press_key(cx, "tab");
     Scene {
-        menu: kept.expect("o menu foi montado"),
+        menu: kept.expect("the menu was built"),
         log,
         cx,
     }
@@ -72,22 +72,22 @@ fn scene(cx: &mut TestAppContext, entries: impl FnOnce(&EventLog) -> Vec<MenuEnt
 
 fn short(log: &EventLog) -> Vec<MenuEntry> {
     vec![
-        with_icon("Abrir", log).into(),
-        with_icon("Mover para", log)
+        with_icon("Open", log).into(),
+        with_icon("Move to", log)
             .submenu([
-                with_icon("Entrada", log).into(),
+                with_icon("Inbox", log).into(),
                 MenuEntry::Divider,
-                with_icon("Arquivo", log).into(),
+                with_icon("Archive", log).into(),
             ])
             .into(),
         MenuEntry::Divider,
-        with_icon("Favorito", log).checked(State::Active).into(),
+        with_icon("Favorite", log).checked(State::Active).into(),
     ]
 }
 
 fn long(log: &EventLog) -> Vec<MenuEntry> {
     (0..80)
-        .flat_map(|_| [with_icon("Pasta", log).into(), MenuEntry::Divider])
+        .flat_map(|_| [with_icon("Folder", log).into(), MenuEntry::Divider])
         .collect()
 }
 
@@ -145,9 +145,9 @@ fn menu_closes_instantly_and_only_the_image_lingers(cx: &mut TestAppContext) {
     scene.open_fully();
     scene.cx.simulate_click(ON_FIRST, Modifiers::default());
     assert!(!scene.is_open());
-    assert_eq!(scene.log.events(), ["Abrir"]);
-    assert_eq!(tree(scene.cx).focused_name(), "Embaixo");
-    assert!(!scene.stripes().is_empty(), "a imagem ainda está saindo");
+    assert_eq!(scene.log.events(), ["Open"]);
+    assert_eq!(tree(scene.cx).focused_name(), "Below");
+    assert!(!scene.stripes().is_empty(), "the image is still leaving");
     assert!(requested_frames(scene.cx) > 0);
     scene.finish();
     assert!(scene.stripes().is_empty());
@@ -161,14 +161,14 @@ fn what_is_leaving_gets_no_click_key_or_screen_reader(cx: &mut TestAppContext) {
     press_key(scene.cx, "down");
     scene.close();
     let leaving = tree(scene.cx);
-    for (role, name) in [("Menu", "Ações"), ("MenuItem", "Abrir")] {
+    for (role, name) in [("Menu", "Actions"), ("MenuItem", "Open")] {
         assert!(leaving.find(role, name).is_none(), "{role} {name}");
     }
-    click(scene.cx, "embaixo");
-    assert_eq!(scene.log.events(), ["clicou embaixo"]);
+    click(scene.cx, "below");
+    assert_eq!(scene.log.events(), ["clicked below"]);
     press_key(scene.cx, "enter");
-    assert_eq!(scene.log.events(), ["clicou embaixo", "clicou embaixo"]);
-    assert!(!scene.stripes().is_empty(), "a imagem ainda está saindo");
+    assert_eq!(scene.log.events(), ["clicked below", "clicked below"]);
+    assert!(!scene.stripes().is_empty(), "the image is still leaving");
 }
 
 #[gpui::test]
@@ -186,12 +186,15 @@ fn opening_during_the_exit_shows_a_single_menu_and_it_stays(cx: &mut TestAppCont
         .filter(|node| node.role() == "Menu")
         .count();
     assert_eq!(menus, 1);
-    assert!(scene.stripes().is_empty(), "a abertura começa sem linhas");
+    assert!(
+        scene.stripes().is_empty(),
+        "the opening starts with no lines"
+    );
     advance(scene.cx, duration::SWAP * 2);
     assert!(scene.is_open());
     assert_eq!(scene.stripes(), whole);
     press_key(scene.cx, "escape");
-    assert_eq!(tree(scene.cx).focused_name(), "Embaixo");
+    assert_eq!(tree(scene.cx).focused_name(), "Below");
 }
 
 #[gpui::test]
@@ -206,9 +209,12 @@ fn submenu_leaves_together_and_nothing_changes_place(cx: &mut TestAppContext) {
     scene.close();
     let leaving = scene.stripes();
     assert!(leaving.is_subset(&opened));
-    assert!(!leaving.is_subset(&without_submenu), "o submenu também sai");
+    assert!(
+        !leaving.is_subset(&without_submenu),
+        "the submenu leaves too"
+    );
     assert!(!leaving.is_disjoint(&without_submenu));
-    assert!(tree(scene.cx).find("Menu", "Mover para").is_none());
+    assert!(tree(scene.cx).find("Menu", "Move to").is_none());
     scene.finish();
     assert!(scene.stripes().is_empty());
 }
@@ -229,7 +235,7 @@ fn scrolled_menu_leaves_at_the_same_offset_even_if_the_entries_change(cx: &mut T
     scene.close();
     scene.cx.update(|_, cx| {
         menu.update(cx, |menu, cx| {
-            menu.set_entries([MenuCommand::new("Outra").into()], cx);
+            menu.set_entries([MenuCommand::new("Another").into()], cx);
         });
     });
     scene.cx.run_until_parked();
@@ -246,5 +252,5 @@ fn with_reduced_motion_the_menu_vanishes_at_once(cx: &mut TestAppContext) {
     scene.close();
     assert!(scene.stripes().is_empty());
     assert_eq!(requested_frames(scene.cx), 0);
-    place(scene.cx, "embaixo");
+    place(scene.cx, "below");
 }

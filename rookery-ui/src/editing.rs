@@ -278,33 +278,33 @@ mod tests {
 
     #[test]
     fn undo_removes_one_word_at_a_time() {
-        let mut editing = typed("pasta de fotos");
+        let mut editing = typed("folder of photos");
         assert!(editing.undo());
-        assert_eq!(editing.text(), "pasta de");
+        assert_eq!(editing.text(), "folder of");
         assert!(editing.undo());
-        assert_eq!(editing.text(), "pasta");
+        assert_eq!(editing.text(), "folder");
         assert!(editing.redo());
-        assert_eq!(editing.text(), "pasta de");
+        assert_eq!(editing.text(), "folder of");
     }
 
     #[test]
     fn undo_brings_back_the_replaced_selection() {
-        let mut editing = Editing::new("uma foto", Rows::Single);
+        let mut editing = Editing::new("one photo", Rows::Single);
         editing.select(0..3);
         editing.write(None, "a");
-        assert_eq!(editing.text(), "a foto");
+        assert_eq!(editing.text(), "a photo");
         assert!(editing.undo());
-        assert_eq!((editing.text(), editing.selection()), ("uma foto", 0..3));
+        assert_eq!((editing.text(), editing.selection()), ("one photo", 0..3));
         assert!(!editing.undo());
     }
 
     #[test]
     fn typing_after_undo_clears_redo() {
-        let mut editing = typed("um dois");
+        let mut editing = typed("on top");
         editing.undo();
-        editing.write(None, "a");
+        editing.write(None, "e");
         assert!(!editing.redo());
-        assert_eq!(editing.text(), "uma");
+        assert_eq!(editing.text(), "one");
     }
 
     #[test]

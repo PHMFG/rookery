@@ -412,7 +412,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             .capture_any_mouse_down(cx.listener(|element, _, _, _| element.pressed = None))
             .on_mouse_down_out(cx.listener(|element, _, _, cx| element.finish(cx)))
             .child(
-                Scrollable::new("sugestoes", vec![sheet])
+                Scrollable::new("suggestions", vec![sheet])
                     .with_handle(&list.handle)
                     .silent(),
             )
@@ -447,7 +447,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
                     .child(number.to_string())
             }));
         let [walk, leave, press, release] = [(); 4].map(|()| option.key.clone());
-        silent_row(("sugestao", index), State::from(painted), cx)
+        silent_row(("suggestion", index), State::from(painted), cx)
             .absolute()
             .top(top_of(index))
             .left_0()
@@ -511,8 +511,8 @@ fn position_of<C: PartialEq>(options: &[Suggestion<C>], key: &C) -> Option<usize
 
 fn count_label(total: usize) -> SharedString {
     match total {
-        1 => "1 sugestão".into(),
-        total => format!("{total} sugestões").into(),
+        1 => "1 suggestion".into(),
+        total => format!("{total} suggestions").into(),
     }
 }
 
@@ -555,9 +555,9 @@ mod tests {
 
     fn focused_field(cx: &mut TestAppContext) -> (Subject, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
-            .expect("as fontes vêm no pacote");
+            .expect("the fonts ship in the package");
         cx.add_window_view(|window, cx| {
-            let element = SuggestField::new("Assunto", window, cx);
+            let element = SuggestField::new("Subject", window, cx);
             element.focus.focus(window, cx);
             element
         })
@@ -603,12 +603,12 @@ mod tests {
             cx.simulate_input(letter);
             element.update(cx, |element, cx| {
                 let (turn, text) = (element.turn, element.announced_text.clone());
-                let options = (0..total).map(|key| Suggestion::new(key, "opção"));
+                let options = (0..total).map(|key| Suggestion::new(key, "option"));
                 element.suggest(&SuggestionQuery { turn, text }, options, cx);
             });
             cx.run_until_parked();
             element.read_with(cx, |element, _| {
-                let handle = &element.list.as_ref().expect("a lista abriu").handle;
+                let handle = &element.list.as_ref().expect("the list opened").handle;
                 assert_eq!(handle.bounds().size.height, top_of(rows));
                 assert_eq!(handle.max_offset().y, top_of(total - rows));
             });

@@ -269,7 +269,7 @@ impl Element for Scene {
         self.nightfall = nightfall(cx).filter(|_| !window.is_a11y_active());
         self.ghost = self
             .nightfall
-            .map(|_| full_screen(&self.content).id("fantasma").into_any_element());
+            .map(|_| full_screen(&self.content).id("ghost").into_any_element());
         let live = full_screen(&self.content);
         self.live = Some(if self.nightfall.is_some() {
             live.occlude().into_any_element()

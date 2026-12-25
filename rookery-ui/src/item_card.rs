@@ -11,7 +11,7 @@ use crate::card_frame::CardChoice;
 use crate::control::{Availability, ControlParts, State, handle, part};
 use crate::size;
 
-const GROUP: &str = "cartao";
+const GROUP: &str = "card";
 
 type Callback = Box<dyn Fn(&mut Window, &mut App)>;
 type OnChoose = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -142,7 +142,7 @@ impl RenderOnce for ItemCard {
             .w_full()
             .rounded(px(radius::CONTROL))
             .child(self.photo)
-            .child(CardChoice::new(part(&self.id, "escolha"), active))
+            .child(CardChoice::new(part(&self.id, "choice"), active))
             .child(top_corner(
                 self.badge.map(|text| badge(text, cx).into_any_element()),
                 (!self.actions.is_empty()).then(|| {

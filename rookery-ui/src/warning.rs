@@ -76,7 +76,7 @@ impl Warning {
             .child(Icon::Alert.at_size(size::SMALL_ICON, color))
             .child(
                 Label::new(phrase, text::LABEL_SMALL)
-                    .id("erro")
+                    .id("error")
                     .color(color),
             );
         Some(fade_in(row, progress))

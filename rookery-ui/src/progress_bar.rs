@@ -109,7 +109,8 @@ impl RenderOnce for ProgressBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let to = self.fraction;
-        let flight = window.use_keyed_state(part(&self.id, "voo"), cx, |_, _| Flight::at_rest(to));
+        let flight =
+            window.use_keyed_state(part(&self.id, "flight"), cx, |_, _| Flight::at_rest(to));
         div()
             .id(self.id)
             .role(Role::ProgressIndicator)

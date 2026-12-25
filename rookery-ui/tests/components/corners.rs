@@ -57,7 +57,7 @@ impl Probe<'_> {
 
     fn photo(&mut self, index: usize) -> Bounds<Pixels> {
         let photo = self.cx.update(|_, cx| self.mosaic.read(cx).photo(index));
-        photo.expect("o item está na tela").origin()
+        photo.expect("the item is on screen").origin()
     }
 
     fn hover_item(&mut self, index: usize) {
@@ -75,7 +75,7 @@ impl Probe<'_> {
         tree(self.cx)
             .nodes()
             .iter()
-            .find_map(|node| node.name().strip_prefix("Ações de ").map(str::to_owned))
+            .find_map(|node| node.name().strip_prefix("Actions for ").map(str::to_owned))
     }
 
     fn selected(&mut self) -> Vec<usize> {
@@ -89,27 +89,27 @@ fn start_probe(cx: &mut TestAppContext, total: usize) -> Probe<'_> {
     let (clicks, event_log, counted) = (events.clone(), events.clone(), Rc::clone(&notices));
     let mut kept = None;
     let cx = build(cx, |window, cx| {
-        let dialog = cx.new(|cx| Dialog::new("Apagar?", "Não volta.", "Apagar", cx));
+        let dialog = cx.new(|cx| Dialog::new("Delete?", "This cannot be undone.", "Delete", cx));
         let ask = dialog.clone();
-        let delete = MenuCommand::new("Tirar da pasta").on_choose(move |window, cx| {
+        let delete = MenuCommand::new("Remove from folder").on_choose(move |window, cx| {
             ask.update(cx, |dialog, cx| dialog.open(window, cx));
         });
-        let menu = cx.new(|cx| PopupMenu::new("Ações do item", [delete.into()], cx));
+        let menu = cx.new(|cx| PopupMenu::new("Item actions", [delete.into()], cx));
         let options = menu.clone();
         let mosaic = cx.new(|cx| {
             Mosaic::new(Arc::new(BadgedTiles(total)), cx).with_actions(move |index, _| {
                 let clicks = clicks.clone();
                 vec![
-                    IconButton::new("favorito", Icon::Star, "Favorito")
-                        .on_click(move |_, _, _| clicks.annotate(format!("favorito {index}"))),
-                    IconButton::new("mais", Icon::Options, "Mais ações")
+                    IconButton::new("favorite", Icon::Star, "Favorite")
+                        .on_click(move |_, _, _| clicks.annotate(format!("favorite {index}"))),
+                    IconButton::new("more", Icon::Options, "More actions")
                         .on_click(PopupMenu::toggler(&options)),
                 ]
             })
         });
         cx.subscribe(&mosaic, move |_, event, _| {
             if let MosaicEvent::Opened(index) = event {
-                event_log.annotate(format!("abriu {index}"));
+                event_log.annotate(format!("opened {index}"));
             }
         })
         .detach();
@@ -126,7 +126,7 @@ fn start_probe(cx: &mut TestAppContext, total: usize) -> Probe<'_> {
         })
     });
     Probe {
-        mosaic: kept.expect("o mosaico foi montado"),
+        mosaic: kept.expect("the mosaic was built"),
         events,
         notices,
         cx,
@@ -182,7 +182,7 @@ fn clicking_the_action_neither_selects_nor_opens_and_the_keyboard_stays_on_the_m
     probe.hover_at(star);
     assert_eq!(probe.item_with_actions().as_deref(), Some("Item 3"));
     click_at(probe.cx, star, 2);
-    assert_eq!(probe.events.events(), ["favorito 2", "favorito 2"]);
+    assert_eq!(probe.events.events(), ["favorite 2", "favorite 2"]);
     assert_eq!(probe.selected(), [3]);
     press_key(probe.cx, "right");
     assert_eq!(probe.selected(), [4]);
@@ -194,11 +194,11 @@ fn tab_reaches_the_focused_items_actions(cx: &mut TestAppContext) {
     press_key(probe.cx, "right right");
     assert_eq!(probe.item_with_actions().as_deref(), Some("Item 2"));
     press_key(probe.cx, "tab");
-    assert_eq!(tree(probe.cx).focused_name(), "Favorito");
+    assert_eq!(tree(probe.cx).focused_name(), "Favorite");
     press_key(probe.cx, "enter");
-    assert_eq!(probe.events.events(), ["favorito 1"]);
+    assert_eq!(probe.events.events(), ["favorite 1"]);
     press_key(probe.cx, "tab");
-    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    assert_eq!(tree(probe.cx).focused_name(), "More actions");
     press_key(probe.cx, "shift-tab shift-tab right");
     assert_eq!(probe.selected(), [2]);
 }
@@ -209,7 +209,7 @@ fn when_the_item_with_the_focused_action_leaves_focus_returns_to_the_mosaic(
 ) {
     let mut probe = start_probe(cx, 300);
     press_key(probe.cx, "right tab");
-    assert_eq!(tree(probe.cx).focused_name(), "Favorito");
+    assert_eq!(tree(probe.cx).focused_name(), "Favorite");
     probe.change(|mosaic, cx| {
         mosaic.remove(&Selection::only(0), Arc::new(BadgedTiles(299)), cx);
     });
@@ -271,7 +271,7 @@ fn replacing_the_list_with_the_action_pressed_does_not_act_on_another_item(
             .simulate_mouse_up(star, MouseButton::Left, no_modifiers);
         assert_eq!(probe.events.events(), Vec::<String>::new());
         click_at(probe.cx, star, 1);
-        assert_eq!(probe.events.events(), ["favorito 2"]);
+        assert_eq!(probe.events.events(), ["favorite 2"]);
     }
 }
 
@@ -303,14 +303,14 @@ fn releasing_before_the_new_list_shows_does_not_act_on_the_old_ones_item(cx: &mu
 fn closing_the_action_menu_returns_the_keyboard_to_the_button(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 300);
     press_key(probe.cx, "right right tab tab enter");
-    assert_eq!(tree(probe.cx).focused_name(), "Tirar da pasta");
+    assert_eq!(tree(probe.cx).focused_name(), "Remove from folder");
     assert_eq!(probe.item_with_actions().as_deref(), Some("Item 2"));
     press_key(probe.cx, "escape");
-    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    assert_eq!(tree(probe.cx).focused_name(), "More actions");
     press_key(probe.cx, "enter enter");
-    assert_eq!(tree(probe.cx).focused_name(), "Apagar");
+    assert_eq!(tree(probe.cx).focused_name(), "Delete");
     press_key(probe.cx, "escape");
-    assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
+    assert_eq!(tree(probe.cx).focused_name(), "More actions");
     press_key(probe.cx, "shift-tab shift-tab right");
     assert_eq!(probe.selected(), [2]);
 }
@@ -353,11 +353,11 @@ fn second_click_does_not_act_on_the_item_that_took_the_first_ones_place(cx: &mut
         probe.cx.run_until_parked();
         click_once(probe.cx, on_star(photo), 2);
         click_once(probe.cx, photo.center(), 2);
-        assert_eq!(probe.events.events(), ["favorito 2"]);
+        assert_eq!(probe.events.events(), ["favorite 2"]);
         click_at(probe.cx, on_star(photo), 2);
         assert_eq!(probe.events.events().len(), 3);
         click_at(probe.cx, photo.center(), 2);
-        assert_eq!(probe.events.events()[3], "abriu 2");
+        assert_eq!(probe.events.events()[3], "opened 2");
     }
 }
 
@@ -369,7 +369,7 @@ fn a_repeated_enter_on_the_action_acts_only_once(cx: &mut TestAppContext) {
         replace(&mut probe);
         press_key(probe.cx, "enter enter");
         let events = probe.events.events();
-        let from_action = events.iter().filter(|event| event.starts_with("favorito"));
-        assert_eq!(from_action.collect::<Vec<_>>(), ["favorito 1"]);
+        let from_action = events.iter().filter(|event| event.starts_with("favorite"));
+        assert_eq!(from_action.collect::<Vec<_>>(), ["favorite 1"]);
     }
 }

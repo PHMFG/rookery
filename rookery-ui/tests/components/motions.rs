@@ -25,23 +25,23 @@ const LONG_ENOUGH: Duration = Duration::from_secs(3);
 fn idle_screen_requests_no_frames(cx: &mut TestAppContext) {
     let cx = draw(cx, |_, _| {
         div()
-            .child(Button::new("a", "Importar"))
-            .child(IconButton::new("b", Icon::Star, "Favorito").sparkle())
-            .child(Switch::new("c", "Som", SwitchState::On))
-            .child(Checkbox::new("d", "Todos", CheckState::Checked))
+            .child(Button::new("a", "Import"))
+            .child(IconButton::new("b", Icon::Star, "Favorite").sparkle())
+            .child(Switch::new("c", "Sound", SwitchState::On))
+            .child(Checkbox::new("d", "All", CheckState::Checked))
             .child(
-                SegmentedControl::new("e", "Vista", 1)
-                    .option("Um")
-                    .option("Dois"),
+                SegmentedControl::new("e", "View", 1)
+                    .option("One")
+                    .option("Two"),
             )
-            .child(Tabs::new("f", "Partes", 0).tab("Um").tab("Dois"))
-            .child(ProgressBar::new("g", "Importando", 0.4))
-            .child(ItemCard::new("h", "gralha", "PNG", div().h(px(40.0))))
-            .child(DropArea::new("i", "Soltar"))
+            .child(Tabs::new("f", "Sections", 0).tab("One").tab("Two"))
+            .child(ProgressBar::new("g", "Importing", 0.4))
+            .child(ItemCard::new("h", "toucan", "PNG", div().h(px(40.0))))
+            .child(DropArea::new("i", "Drop"))
             .child(AnimatedList::new("j", Axis::Horizontal).child(
                 "k",
                 neutral::N100,
-                TagChip::new("k", "azul"),
+                TagChip::new("k", "blue"),
             ))
     });
     with_motion(cx);
@@ -53,11 +53,11 @@ fn idle_screen_requests_no_frames(cx: &mut TestAppContext) {
 fn hover_requests_frames_and_then_stops(cx: &mut TestAppContext) {
     let cx = draw(cx, |_, _| {
         div()
-            .debug_selector(|| "botao".into())
-            .child(Button::new("a", "Importar"))
+            .debug_selector(|| "button".into())
+            .child(Button::new("a", "Import"))
     });
     with_motion(cx);
-    let middle = place(cx, "botao").center();
+    let middle = place(cx, "button").center();
     cx.simulate_mouse_move(middle, None, Modifiers::default());
     assert!(requested_frames(cx) > 0);
     advance(cx, duration::RESPONSE + duration::BEAT);
@@ -72,12 +72,12 @@ fn hover_requests_frames_and_then_stops(cx: &mut TestAppContext) {
 fn with_reduced_motion_nothing_asks_for_frames(cx: &mut TestAppContext) {
     let cx = draw(cx, |_, _| {
         div()
-            .debug_selector(|| "botao".into())
-            .child(Button::new("a", "Importar"))
-            .child(PlaceholderCard::new("b", 80.0).describe("Procurando"))
-            .child(TypingDots::new("c", "Pensando", [neutral::N300; 3]))
+            .debug_selector(|| "button".into())
+            .child(Button::new("a", "Import"))
+            .child(PlaceholderCard::new("b", 80.0).describe("Searching"))
+            .child(TypingDots::new("c", "Thinking", [neutral::N300; 3]))
     });
-    click(cx, "botao");
+    click(cx, "button");
     cx.executor().advance_clock(LONG_ENOUGH);
     cx.run_until_parked();
     assert_eq!(requested_frames(cx), 0);
@@ -86,13 +86,13 @@ fn with_reduced_motion_nothing_asks_for_frames(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_wait_pauses_when_the_window_loses_focus(cx: &mut TestAppContext) {
     let cx = draw(cx, |_, _| {
-        PlaceholderCard::new("b", 80.0).describe("Procurando")
+        PlaceholderCard::new("b", 80.0).describe("Searching")
     });
     with_motion(cx);
     assert_eq!(
         requested_frames(cx),
         0,
-        "nada aparece antes de meio segundo"
+        "nothing shows before half a second"
     );
     advance(cx, Duration::from_secs(1));
     assert!(requested_frames(cx) > 0);
@@ -109,22 +109,22 @@ fn command_runs_on_click_and_does_not_wait_for_the_motion(cx: &mut TestAppContex
     let log = EventLog::default();
     let events = log.clone();
     let cx = build(cx, move |_, cx| {
-        let annotate = log.on_action("abriu");
-        let entries = [MenuCommand::new("Abrir").on_choose(annotate).into()];
-        let menu = cx.new(|cx| PopupMenu::new("Ações", entries, cx));
+        let annotate = log.on_action("opened");
+        let entries = [MenuCommand::new("Open").on_choose(annotate).into()];
+        let menu = cx.new(|cx| PopupMenu::new("Actions", entries, cx));
         Box::new(move |_, _| {
-            let trigger = Button::new("m", "Ações").on_click(PopupMenu::toggler(&menu));
+            let trigger = Button::new("m", "Actions").on_click(PopupMenu::toggler(&menu));
             div()
-                .debug_selector(|| "gatilho".into())
+                .debug_selector(|| "trigger".into())
                 .child(MenuAnchor::new(trigger, &menu))
         })
     });
     with_motion(cx);
-    click(cx, "gatilho");
-    let button = place(cx, "gatilho");
+    click(cx, "trigger");
+    let button = place(cx, "trigger");
     let first = button.bottom_left() + point(px(40.0), px(4.0 + 5.0 + 14.0));
     cx.simulate_click(first, Modifiers::default());
-    assert_eq!(events.events(), ["abriu"]);
+    assert_eq!(events.events(), ["opened"]);
 }
 
 #[gpui::test]
@@ -135,18 +135,18 @@ fn a_closed_notice_leaves_the_tree_and_finishes_going_down(cx: &mut TestAppConte
         kept = Some(notices.clone());
         Box::new(move |_, _| div().size_full().child(notices.clone()))
     });
-    let notices = kept.expect("os avisos foram montados");
+    let notices = kept.expect("the notices were built");
     with_motion(cx);
     cx.update(|window, cx| {
         notices.update(cx, |notices, cx| {
-            notices.show(Notice::new("3 itens movidos."), window, cx);
+            notices.show(Notice::new("3 items moved."), window, cx);
         });
     });
-    tree(cx).node("Status", "3 itens movidos.");
+    tree(cx).node("Status", "3 items moved.");
     advance(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(requested_frames(cx), 0);
     cx.update(|window, cx| notices.update(cx, |notices, cx| notices.close(window, cx)));
-    assert!(tree(cx).find("Status", "3 itens movidos.").is_none());
+    assert!(tree(cx).find("Status", "3 items moved.").is_none());
     assert!(requested_frames(cx) > 0);
     advance(cx, duration::RESPONSE + duration::BEAT);
     assert_eq!(requested_frames(cx), 0);
@@ -158,7 +158,8 @@ fn dialog_accepts_the_click_before_it_finishes_opening(cx: &mut TestAppContext) 
     let events = log.clone();
     let mut kept = None;
     let cx = build(cx, |_, cx| {
-        let dialog = cx.new(|cx| Dialog::new("Criar?", "Aparece na barra.", "Criar", cx));
+        let dialog =
+            cx.new(|cx| Dialog::new("Create?", "It shows up in the sidebar.", "Create", cx));
         cx.subscribe(&dialog, move |_, feedback: &DialogAnswer, _| {
             log.annotate(format!("{feedback:?}"));
         })
@@ -166,7 +167,7 @@ fn dialog_accepts_the_click_before_it_finishes_opening(cx: &mut TestAppContext) 
         kept = Some(dialog.clone());
         Box::new(move |_, _| div().size_full().child(dialog.clone()))
     });
-    let dialog = kept.expect("o diálogo foi montado");
+    let dialog = kept.expect("the dialog was built");
     with_motion(cx);
     cx.update(|window, cx| dialog.update(cx, |dialog, cx| dialog.open(window, cx)));
     let screen = cx.update(|window, _| window.viewport_size());
@@ -184,9 +185,9 @@ fn the_preview_opens_the_photo_from_the_screen_and_returns_focus_on_close(cx: &m
     cx.update(|window, cx| {
         assert!(
             mosaic.read(cx).photo(90).is_none(),
-            "fora da tela não há foto"
+            "off screen there is no photo"
         );
-        let photo = mosaic.read(cx).photo(1).expect("a foto está na tela");
+        let photo = mosaic.read(cx).photo(1).expect("the photo is on screen");
         preview.update(cx, |preview, cx| preview.open(photo, window, cx));
         assert!(preview.read(cx).is_open());
         assert!(!mosaic.focus_handle(cx).is_focused(window));
@@ -226,7 +227,7 @@ impl TileSource for PhotoTiles {
     }
 
     fn name(&self, index: usize) -> String {
-        format!("foto {}", self.names[index])
+        format!("photo {}", self.names[index])
     }
 
     fn format(&self, _index: usize) -> String {
@@ -251,17 +252,17 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
         kept = Some(mosaic.clone());
         Box::new(move |_, _| {
             div()
-                .debug_selector(|| "mosaico".into())
+                .debug_selector(|| "mosaic".into())
                 .w(px(600.0))
                 .h(px(400.0))
                 .child(mosaic.clone())
         })
     });
-    (kept.expect("o mosaico foi montado"), events, cx)
+    (kept.expect("the mosaic was built"), events, cx)
 }
 
 fn in_mosaic(cx: &mut VisualTestContext, x: f32, y: f32) -> Point<Pixels> {
-    place(cx, "mosaico").origin + point(px(x), px(y))
+    place(cx, "mosaic").origin + point(px(x), px(y))
 }
 
 #[gpui::test]
@@ -273,7 +274,7 @@ fn removing_swaps_the_source_at_once_and_a_click_finds_the_neighbor(cx: &mut Tes
             mosaic.remove(&Selection::only(0), PhotoTiles::new(1..100), cx);
         });
     });
-    assert!(tree(cx).find("ListBoxOption", "foto 0").is_none());
+    assert!(tree(cx).find("ListBoxOption", "photo 0").is_none());
     let second_position = in_mosaic(cx, 300.0, 100.0);
     cx.simulate_click(second_position, Modifiers::default());
     assert_eq!(events.events(), ["[0]"]);
@@ -351,7 +352,7 @@ fn changing_the_theme_neither_loses_focus_nor_acts_twice(cx: &mut TestAppContext
     let events = log.clone();
     let mut kept = None;
     let cx = build_without_reader(cx, |window, cx| {
-        let field = cx.new(|cx| TextField::new("Nome", cx));
+        let field = cx.new(|cx| TextField::new("Name", cx));
         field.focus_handle(cx).focus(window, cx);
         let screen = cx.new(|_| PaintFrame {
             field: field.clone(),
@@ -361,15 +362,15 @@ fn changing_the_theme_neither_loses_focus_nor_acts_twice(cx: &mut TestAppContext
         let stage = cx.new(|cx| Stage::new(screen, window, cx));
         Box::new(move |_, _| div().size(px(400.0)).child(stage.clone()))
     });
-    let field = kept.expect("o campo foi montado");
+    let field = kept.expect("the field was built");
     with_motion(cx);
     cx.update(|_, cx| set_color_mode(cx, ColorMode::Dark));
     cx.run_until_parked();
     assert!(requested_frames(cx) > 0);
-    cx.simulate_input("oi");
-    assert_eq!(cx.update(|_, cx| field.read(cx).text(cx).to_owned()), "oi");
-    click(cx, "botao");
-    assert_eq!(events.events(), ["clicou"]);
+    cx.simulate_input("hi");
+    assert_eq!(cx.update(|_, cx| field.read(cx).text(cx).to_owned()), "hi");
+    click(cx, "button");
+    assert_eq!(events.events(), ["clicked"]);
     advance(cx, duration::CROSSING + duration::BEAT * 2);
     assert_eq!(requested_frames(cx), 0);
     assert_eq!(cx.update(|_, cx| cx.theme().mode), ColorMode::Dark);
@@ -394,8 +395,8 @@ impl gpui::Render for PaintFrame {
             .child(self.field.clone())
             .child(
                 div()
-                    .debug_selector(|| "botao".into())
-                    .child(Button::new("b", "Clicar").on_click(self.log.on_click("clicou"))),
+                    .debug_selector(|| "button".into())
+                    .child(Button::new("b", "Click").on_click(self.log.on_click("clicked"))),
             )
     }
 }
@@ -410,12 +411,11 @@ fn the_folder_count_only_changes_when_the_cells_land(cx: &mut TestAppContext) {
         Box::new(move |_, _| div().size(px(400.0)).child(stage.clone()))
     });
     with_motion(cx);
-    let counted =
-        |cx: &mut VisualTestContext| tree(cx).node("Button", "Viagens").value().to_owned();
+    let counted = |cx: &mut VisualTestContext| tree(cx).node("Button", "Trips").value().to_owned();
     assert_eq!(counted(cx), "8");
     cx.update(|window, cx| {
         let card = Bounds::new(point(px(200.0), px(200.0)), size(px(100.0), px(80.0)));
-        fly_to(card, "viagens", [neutral::N300; 3], window, cx);
+        fly_to(card, "trips", [neutral::N300; 3], window, cx);
         remember(&count, "9", cx);
     });
     assert_eq!(counted(cx), "8");
@@ -437,7 +437,7 @@ impl gpui::Render for Sidebar {
     ) -> impl gpui::IntoElement {
         div()
             .size_full()
-            .child(NavItem::new("viagens", Icon::Folder, "Viagens").count(*self.count.read(cx)))
+            .child(NavItem::new("trips", Icon::Folder, "Trips").count(*self.count.read(cx)))
     }
 }
 
@@ -448,15 +448,15 @@ fn collapsing_the_sidebar_animates_and_removes_it_from_the_tree(cx: &mut TestApp
     let kept = column.clone();
     let cx = build(cx, move |_, _| {
         Box::new(move |_, cx| {
-            let frame = WindowFrame::new(Plate::new("galeria"), div())
-                .in_sidebar(NavItem::new("tudo", Icon::Library, "Tudo"))
+            let frame = WindowFrame::new(Plate::new("gallery"), div())
+                .in_sidebar(NavItem::new("all", Icon::Library, "All"))
                 .sidebar_column(*kept.read(cx));
             div().absolute().inset_0().child(frame)
         })
     });
     cx.simulate_resize(size(px(1200.0), px(600.0)));
     with_motion(cx);
-    let bar = |cx: &mut VisualTestContext| tree(cx).find("Navigation", "Barra lateral").is_some();
+    let bar = |cx: &mut VisualTestContext| tree(cx).find("Navigation", "Sidebar").is_some();
     assert!(bar(cx));
     cx.update(|_, cx| remember(&column, ColumnState::Collapsed, cx));
     assert!(requested_frames(cx) > 0);
@@ -469,14 +469,14 @@ fn collapsing_the_sidebar_animates_and_removes_it_from_the_tree(cx: &mut TestApp
 fn app_can_force_the_motion(cx: &mut TestAppContext) {
     let cx = draw(cx, |_, _| {
         div()
-            .debug_selector(|| "botao".into())
-            .child(Button::new("a", "Importar"))
+            .debug_selector(|| "button".into())
+            .child(Button::new("a", "Import"))
     });
     for (motion, moves) in [(Motion::Full, true), (Motion::Reduced, false)] {
         cx.update(|_, cx| set_motion(cx, motion));
         cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
         advance(cx, LONG_ENOUGH);
-        let middle = place(cx, "botao").center();
+        let middle = place(cx, "button").center();
         cx.simulate_mouse_move(middle, None, Modifiers::default());
         assert_eq!(requested_frames(cx) > 0, moves, "{motion:?}");
     }

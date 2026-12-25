@@ -56,7 +56,7 @@ impl Select {
     ) -> Self {
         Self {
             name: name.into(),
-            placeholder: "Escolher".into(),
+            placeholder: "Choose".into(),
             options: options.into_iter().map(Into::into).collect(),
             chosen: None,
             list: List::Closed,
@@ -211,7 +211,7 @@ impl Select {
                     })
                     .child(div().flex_1().min_w_0().truncate().child(option.clone()));
                 list_row(
-                    ("opcao", index),
+                    ("option", index),
                     Role::ListBoxOption,
                     option.clone(),
                     State::from(highlight == Some(index)),
@@ -229,7 +229,7 @@ impl Select {
             })
             .collect();
         surface(unfold, cx)
-            .id("lista")
+            .id("list")
             .role(Role::ListBox)
             .aria_label(self.name.clone())
             .track_focus(&self.list_focus)
@@ -239,7 +239,7 @@ impl Select {
             .on_action(cx.listener(|select, _: &Close, window, cx| {
                 select.close(window, cx);
             }))
-            .child(Scrollable::new("opcoes", options))
+            .child(Scrollable::new("options", options))
     }
 }
 
@@ -254,51 +254,47 @@ impl Render for Select {
         let shown = chosen.clone().unwrap_or_else(|| self.placeholder.clone());
         let is_open = self.list != List::Closed;
         let enabled = self.availability.is_enabled();
-        let trigger = ControlParts::new(
-            "seletor",
-            Role::ComboBox,
-            self.name.clone(),
-            radius::CONTROL,
-        )
-        .tones(Tones {
-            rest: Some(theme.background.control),
-            hover: Some(theme.background.control_hover),
-            peck: Some(theme.background.control),
-        })
-        .build_with_focus(
-            with_style(div(), text::BODY_MEDIUM),
-            &self.availability,
-            &self.focus,
-            window,
-            cx,
-        )
-        .aria_value(shown.clone())
-        .aria_expanded(is_open)
-        .when_some(self.warning.phrase(), |trigger, error| {
-            trigger.aria_description(error)
-        })
-        .flex()
-        .items_center()
-        .gap(px(space::S4))
-        .w_full()
-        .h(px(height::CONTROL))
-        .pl(px(space::S8))
-        .pr(px(space::S4))
-        .rounded(px(radius::CONTROL))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_color(to_hsla(color))
-                .child(shown),
-        )
-        .child(Icon::Down.draw(theme.text.medium))
-        .when(enabled, |trigger| {
-            trigger
-                .on_key_down(cx.listener(Self::press_key_while_closed))
-                .on_click(cx.listener(|select, _, window, cx| select.toggle(window, cx)))
-        });
+        let trigger =
+            ControlParts::new("select", Role::ComboBox, self.name.clone(), radius::CONTROL)
+                .tones(Tones {
+                    rest: Some(theme.background.control),
+                    hover: Some(theme.background.control_hover),
+                    peck: Some(theme.background.control),
+                })
+                .build_with_focus(
+                    with_style(div(), text::BODY_MEDIUM),
+                    &self.availability,
+                    &self.focus,
+                    window,
+                    cx,
+                )
+                .aria_value(shown.clone())
+                .aria_expanded(is_open)
+                .when_some(self.warning.phrase(), |trigger, error| {
+                    trigger.aria_description(error)
+                })
+                .flex()
+                .items_center()
+                .gap(px(space::S4))
+                .w_full()
+                .h(px(height::CONTROL))
+                .pl(px(space::S8))
+                .pr(px(space::S4))
+                .rounded(px(radius::CONTROL))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(to_hsla(color))
+                        .child(shown),
+                )
+                .child(Icon::Down.draw(theme.text.medium))
+                .when(enabled, |trigger| {
+                    trigger
+                        .on_key_down(cx.listener(Self::press_key_while_closed))
+                        .on_click(cx.listener(|select, _, window, cx| select.toggle(window, cx)))
+                });
         let root = div()
             .relative()
             .w_full()

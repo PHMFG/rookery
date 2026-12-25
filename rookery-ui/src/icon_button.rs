@@ -134,7 +134,7 @@ impl RenderOnce for IconButton {
         let active = self.state == Some(State::Active);
         let sparkle = (self.on_activate == OnActivate::Sparkle).then(|| {
             let state = self.state.unwrap_or_default();
-            Sparkle::at(part(&self.id, "brilho"), state, window, cx)
+            Sparkle::at(part(&self.id, "sparkle"), state, window, cx)
         });
         let filled = sparkle.map_or(active, |sparkle| sparkle.full);
         let (icon, color) = if filled {

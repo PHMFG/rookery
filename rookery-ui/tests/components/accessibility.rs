@@ -38,45 +38,45 @@ fn live<V: Render + 'static>(element: Entity<V>) -> Drawing {
 const CHECKS: &[Check] = &[
     Check {
         component: "Button",
-        setup: |_, _| always_visible(|| Button::new("b", "Importar").on_click(|_, _, _| {})),
-        stops: &[("Button", "Importar")],
+        setup: |_, _| always_visible(|| Button::new("b", "Import").on_click(|_, _, _| {})),
+        stops: &[("Button", "Import")],
     },
     Check {
         component: "IconButton",
-        setup: |_, _| always_visible(|| IconButton::new("b", Icon::Plus, "Nova pasta")),
-        stops: &[("Button", "Nova pasta")],
+        setup: |_, _| always_visible(|| IconButton::new("b", Icon::Plus, "New folder")),
+        stops: &[("Button", "New folder")],
     },
     Check {
         component: "TextField",
-        setup: |_, cx| live(cx.new(|cx| TextField::new("Nome", cx))),
-        stops: &[("TextInput", "Nome")],
+        setup: |_, cx| live(cx.new(|cx| TextField::new("Name", cx))),
+        stops: &[("TextInput", "Name")],
     },
     Check {
         component: "SuggestField",
-        setup: |window, cx| live(cx.new(|cx| SuggestField::<u32>::new("Assunto", window, cx))),
-        stops: &[("EditableComboBox", "Assunto")],
+        setup: |window, cx| live(cx.new(|cx| SuggestField::<u32>::new("Subject", window, cx))),
+        stops: &[("EditableComboBox", "Subject")],
     },
     Check {
         component: "NumberField",
-        setup: |window, cx| live(cx.new(|cx| NumberField::new("Colunas", 4, 1..=9, window, cx))),
-        stops: &[("NumberInput", "Colunas")],
+        setup: |window, cx| live(cx.new(|cx| NumberField::new("Columns", 4, 1..=9, window, cx))),
+        stops: &[("NumberInput", "Columns")],
     },
     Check {
         component: "TextArea",
-        setup: |_, cx| live(cx.new(|cx| TextArea::new("Notas", cx))),
-        stops: &[("MultilineTextInput", "Notas")],
+        setup: |_, cx| live(cx.new(|cx| TextArea::new("Notes", cx))),
+        stops: &[("MultilineTextInput", "Notes")],
     },
     Check {
         component: "Slider",
         setup: |_, _| {
-            always_visible(|| Slider::new("d", "Colunas", 3.0, 1.0..=9.0).on_change(|_, _, _| {}))
+            always_visible(|| Slider::new("d", "Columns", 3.0, 1.0..=9.0).on_change(|_, _, _| {}))
         },
-        stops: &[("Slider", "Colunas")],
+        stops: &[("Slider", "Columns")],
     },
     Check {
         component: "Meter",
-        setup: |_, _| always_visible(|| Meter::new("m", "Nota", 3).on_change(|_, _, _| {})),
-        stops: &[("Slider", "Nota")],
+        setup: |_, _| always_visible(|| Meter::new("m", "Rating", 3).on_change(|_, _, _| {})),
+        stops: &[("Slider", "Rating")],
     },
     Check {
         component: "ColorSwatch and Palette",
@@ -88,9 +88,9 @@ const CHECKS: &[Check] = &[
             })
         },
         stops: &[
-            ("Button", "Copiar #BDBDBD"),
-            ("Button", "Copiar #FFFFFF"),
-            ("Button", "Copiar #131313"),
+            ("Button", "Copy #BDBDBD"),
+            ("Button", "Copy #FFFFFF"),
+            ("Button", "Copy #131313"),
         ],
     },
     Check {
@@ -104,7 +104,7 @@ const CHECKS: &[Check] = &[
                 };
                 div()
                     .relative()
-                    .child(PlaceholderCard::new("c", 80.0).describe("Procurando"))
+                    .child(PlaceholderCard::new("c", 80.0).describe("Searching"))
                     .child(ScrollBar::new("b", scroll).on_scroll(|_, _, _| {}))
             })
         },
@@ -112,118 +112,121 @@ const CHECKS: &[Check] = &[
     },
     Check {
         component: "SearchBox",
-        setup: |_, cx| live(cx.new(|cx| SearchBox::new("Buscar na biblioteca", cx))),
-        stops: &[("SearchInput", "Buscar"), ("Button", "Busca inteligente")],
+        setup: |_, cx| live(cx.new(|cx| SearchBox::new("Search the library", cx))),
+        stops: &[("SearchInput", "Search"), ("Button", "Smart search")],
     },
     Check {
         component: "PopupMenu and MenuAnchor",
         setup: |_, cx| {
-            let menu = cx.new(|cx| PopupMenu::new("Ações", [MenuCommand::new("Abrir").into()], cx));
+            let menu =
+                cx.new(|cx| PopupMenu::new("Actions", [MenuCommand::new("Open").into()], cx));
             always_visible(move || {
-                let trigger = IconButton::new("m", Icon::Options, "Mais ações")
+                let trigger = IconButton::new("m", Icon::Options, "More actions")
                     .on_click(PopupMenu::toggler(&menu));
                 MenuAnchor::new(trigger, &menu)
             })
         },
-        stops: &[("Button", "Mais ações")],
+        stops: &[("Button", "More actions")],
     },
     Check {
         component: "Select",
-        setup: |_, cx| live(cx.new(|cx| Select::new("Ordem", ["Nome", "Data"], cx))),
-        stops: &[("ComboBox", "Ordem")],
+        setup: |_, cx| live(cx.new(|cx| Select::new("Sort", ["Name", "Date"], cx))),
+        stops: &[("ComboBox", "Sort")],
     },
     Check {
         component: "SegmentedControl",
         setup: |_, _| {
             always_visible(|| {
-                SegmentedControl::new("s", "Vista", 1)
-                    .option_with_icon(Icon::Mosaic, "Mosaico")
-                    .option_with_icon(Icon::List, "Lista")
+                SegmentedControl::new("s", "View", 1)
+                    .option_with_icon(Icon::Mosaic, "Mosaic")
+                    .option_with_icon(Icon::List, "List")
                     .on_choose(|_, _, _| {})
             })
         },
-        stops: &[("RadioButton", "Lista")],
+        stops: &[("RadioButton", "List")],
     },
     Check {
         component: "Tabs",
         setup: |_, _| {
             always_visible(|| {
-                Tabs::new("a", "Partes", 0)
-                    .tab("Geral")
-                    .tab("Notas")
+                Tabs::new("a", "Sections", 0)
+                    .tab("General")
+                    .tab("Notes")
                     .on_choose(|_, _, _| {})
             })
         },
-        stops: &[("Tab", "Geral")],
+        stops: &[("Tab", "General")],
     },
     Check {
         component: "Switch",
         setup: |_, _| {
-            always_visible(|| Switch::new("i", "Som", SwitchState::On).on_toggle(|_, _, _| {}))
+            always_visible(|| Switch::new("i", "Sound", SwitchState::On).on_toggle(|_, _, _| {}))
         },
-        stops: &[("Switch", "Som")],
+        stops: &[("Switch", "Sound")],
     },
     Check {
         component: "SettingRow",
         setup: |_, _| {
-            always_visible(|| SettingRow::new("l", "Som", SwitchState::On).on_toggle(|_, _, _| {}))
+            always_visible(|| {
+                SettingRow::new("l", "Sound", SwitchState::On).on_toggle(|_, _, _| {})
+            })
         },
-        stops: &[("Switch", "Som")],
+        stops: &[("Switch", "Sound")],
     },
     Check {
         component: "Checkbox",
         setup: |_, _| {
             always_visible(|| {
-                Checkbox::new("m", "Todos", CheckState::Partial).on_toggle(|_, _, _| {})
+                Checkbox::new("m", "All", CheckState::Partial).on_toggle(|_, _, _| {})
             })
         },
-        stops: &[("CheckBox", "Todos")],
+        stops: &[("CheckBox", "All")],
     },
     Check {
         component: "TagChip",
         setup: |_, _| {
             always_visible(|| {
-                TagChip::new("e", "azul")
+                TagChip::new("e", "blue")
                     .on_click(|_, _, _| {})
                     .on_remove(|_, _| {})
             })
         },
-        stops: &[("Button", "azul"), ("Button", "Tirar azul")],
+        stops: &[("Button", "blue"), ("Button", "Remove blue")],
     },
     Check {
         component: "NavItem",
         setup: |_, _| {
             always_visible(|| {
-                NavItem::new("n", Icon::Folder, "Fotos")
+                NavItem::new("n", Icon::Folder, "Photos")
                     .count("12")
                     .on_click(|_, _, _| {})
                     .on_receive(|_, _, _| {})
             })
         },
-        stops: &[("Button", "Fotos")],
+        stops: &[("Button", "Photos")],
     },
     Check {
         component: "Breadcrumbs",
         setup: |_, _| {
-            always_visible(|| Breadcrumbs::new("t", "Agosto").ancestor("Fotos", |_, _| {}))
+            always_visible(|| Breadcrumbs::new("t", "August").ancestor("Photos", |_, _| {}))
         },
-        stops: &[("Link", "Fotos")],
+        stops: &[("Link", "Photos")],
     },
     Check {
         component: "PropertyRow",
-        setup: |_, _| always_visible(|| PropertyRow::new("p", "Formato", "PNG")),
-        stops: &[("Button", "Copiar Formato")],
+        setup: |_, _| always_visible(|| PropertyRow::new("p", "Format", "PNG")),
+        stops: &[("Button", "Copy Format")],
     },
     Check {
         component: "ItemCard",
         setup: |_, _| {
             always_visible(|| {
-                ItemCard::new("c", "gralha", "PNG", div().h(px(80.0)))
+                ItemCard::new("c", "toucan", "PNG", div().h(px(80.0)))
                     .on_open(|_, _| {})
                     .on_choose(|_, _, _| {})
             })
         },
-        stops: &[("ListItem", "gralha, PNG")],
+        stops: &[("ListItem", "toucan, PNG")],
     },
     Check {
         component: "Mosaic",
@@ -243,7 +246,7 @@ const CHECKS: &[Check] = &[
         setup: |_, cx| {
             let viewer = cx.new(|cx| {
                 let mut viewer = ImageViewer::new(cx);
-                let photo = Photo::new("gralha", neutral::N300, Bounds::default(), 0.75);
+                let photo = Photo::new("toucan", neutral::N300, Bounds::default(), 0.75);
                 viewer.show(photo, || None, cx);
                 viewer
             });
@@ -254,63 +257,64 @@ const CHECKS: &[Check] = &[
                     .into_any_element()
             })
         },
-        stops: &[("Image", "gralha")],
+        stops: &[("Image", "toucan")],
     },
     Check {
         component: "Notices",
         setup: |window, cx| {
             let notices = cx.new(Notices::new);
             notices.update(cx, |notices, cx| {
-                let notice = Notice::new("Item apagado").offer("Desfazer", |_, _| {});
+                let notice = Notice::new("Item deleted").offer("Undo", |_, _| {});
                 notices.show(notice, window, cx);
             });
             live(notices)
         },
-        stops: &[("Button", "Desfazer")],
+        stops: &[("Button", "Undo")],
     },
     Check {
         component: "Dialog",
         setup: |window, cx| {
-            let dialog = cx.new(|cx| Dialog::new("Apagar?", "Não volta.", "Apagar", cx));
+            let dialog =
+                cx.new(|cx| Dialog::new("Delete?", "This cannot be undone.", "Delete", cx));
             dialog.update(cx, |dialog, cx| dialog.open(window, cx));
             live(dialog)
         },
-        stops: &[("Button", "Cancelar"), ("Button", "Apagar")],
+        stops: &[("Button", "Cancel"), ("Button", "Delete")],
     },
     Check {
         component: "DropArea and EmptyState",
         setup: |_, _| {
             always_visible(|| {
-                DropArea::new("a", "Soltar arquivos")
+                DropArea::new("a", "Drop files")
                     .on_drop(|_, _, _| {})
                     .child(
-                        EmptyState::new(Icon::Import, "Nada aqui ainda", "Solte um arquivo.")
-                            .action(Button::new("b", "Importar")),
+                        EmptyState::new(Icon::Import, "Nothing here yet", "Drop a file.")
+                            .action(Button::new("b", "Import")),
                     )
             })
         },
-        stops: &[("Button", "Importar")],
+        stops: &[("Button", "Import")],
     },
     Check {
         component: "WindowFrame and Plate",
         setup: |_, _| {
             always_visible(|| {
-                let plate = Plate::new("galeria")
-                    .in_corner(IconButton::new("c", Icon::Sidebar, "Barra lateral"))
-                    .action(IconButton::new("nova", Icon::Plus, "Nova janela"));
-                WindowFrame::new(plate, Button::new("p", "No painel"))
-                    .in_sidebar(NavItem::new("n", Icon::Library, "Biblioteca"))
-                    .tool(Button::new("f", "Nas ferramentas"))
-                    .inspector(PropertyRow::new("i", "Formato", "PNG"))
+                let plate = Plate::new("gallery")
+                    .in_corner(IconButton::new("c", Icon::Sidebar, "Sidebar"))
+                    .action(IconButton::new("new", Icon::Plus, "New window"));
+                WindowFrame::new(plate, Button::new("p", "In the panel"))
+                    .in_sidebar(NavItem::new("n", Icon::Library, "Library"))
+                    .tool(Button::new("f", "In the tools"))
+                    .inspector(PropertyRow::new("i", "Format", "PNG"))
             })
         },
         stops: &[
-            ("Button", "Barra lateral"),
-            ("Button", "Nova janela"),
-            ("Button", "Biblioteca"),
-            ("Button", "Nas ferramentas"),
-            ("Button", "No painel"),
-            ("Button", "Copiar Formato"),
+            ("Button", "Sidebar"),
+            ("Button", "New window"),
+            ("Button", "Library"),
+            ("Button", "In the tools"),
+            ("Button", "In the panel"),
+            ("Button", "Copy Format"),
         ],
     },
     Check {
@@ -318,27 +322,27 @@ const CHECKS: &[Check] = &[
         setup: |_, _| {
             always_visible(|| {
                 AnimatedList::new("f", Axis::Horizontal)
-                    .child("a", neutral::N100, Button::new("a", "Um"))
-                    .child("b", neutral::N100, Button::new("b", "Dois"))
+                    .child("a", neutral::N100, Button::new("a", "One"))
+                    .child("b", neutral::N100, Button::new("b", "Two"))
             })
         },
-        stops: &[("Button", "Um"), ("Button", "Dois")],
+        stops: &[("Button", "One"), ("Button", "Two")],
     },
     Check {
         component: "Branch, Weave and Brood",
         setup: |_, _| {
             always_visible(|| {
                 div()
-                    .child(Branch::new("r", Fold::Open).child(Button::new("a", "Filha")))
-                    .child(Branch::new("s", Fold::Closed).child(Button::new("b", "Escondida")))
-                    .child(Weave::new("t", Button::new("c", "No bloco")))
-                    .child(Brood::new("n", 2).child(Button::new("d", "Variação")))
+                    .child(Branch::new("r", Fold::Open).child(Button::new("a", "Child")))
+                    .child(Branch::new("s", Fold::Closed).child(Button::new("b", "Hidden")))
+                    .child(Weave::new("t", Button::new("c", "In the block")))
+                    .child(Brood::new("n", 2).child(Button::new("d", "Variation")))
             })
         },
         stops: &[
-            ("Button", "Filha"),
-            ("Button", "No bloco"),
-            ("Button", "Variação"),
+            ("Button", "Child"),
+            ("Button", "In the block"),
+            ("Button", "Variation"),
         ],
     },
     Check {
@@ -346,17 +350,17 @@ const CHECKS: &[Check] = &[
         setup: |window, cx| {
             let preview = cx.new(Preview::new);
             preview.update(cx, |preview, cx| {
-                let photo = Photo::new("gralha", neutral::N300, Bounds::default(), 0.75);
+                let photo = Photo::new("toucan", neutral::N300, Bounds::default(), 0.75);
                 preview.open(photo, window, cx);
             });
             live(preview)
         },
-        stops: &[("Dialog", "gralha")],
+        stops: &[("Dialog", "toucan")],
     },
     Check {
         component: "Stage and Backdrop",
         setup: |window, cx| {
-            let field = cx.new(|cx| TextField::new("Nome", cx));
+            let field = cx.new(|cx| TextField::new("Name", cx));
             let stage = cx.new(|cx| Stage::new(field, window, cx));
             Box::new(move |_, _| {
                 div()
@@ -366,7 +370,7 @@ const CHECKS: &[Check] = &[
                     .into_any_element()
             })
         },
-        stops: &[("TextInput", "Nome")],
+        stops: &[("TextInput", "Name")],
     },
     Check {
         component: "Reveal, Arc, SoundBars, Connector, Murmuration and TypingDots",
@@ -377,11 +381,11 @@ const CHECKS: &[Check] = &[
                 let (exit, arrival) = (Point::default(), point(px(80.0), px(40.0)));
                 div()
                     .relative()
-                    .child(Reveal::new("a", div(), "guarde o que achar"))
+                    .child(Reveal::new("a", div(), "keep what you find"))
                     .child(LoadingArc::new("b", bands))
                     .child(SoundBars::new(
                         "c",
-                        "Som da gralha",
+                        "Toucan call",
                         Playback::Playing,
                         [0.2, 0.8],
                     ))
@@ -389,10 +393,10 @@ const CHECKS: &[Check] = &[
                     .child(Murmuration::new(
                         "m",
                         LoadState::Loading,
-                        "Passo 9 de 12",
+                        "Step 9 of 12",
                         div(),
                     ))
-                    .child(TypingDots::new("t", "Pensando", colors))
+                    .child(TypingDots::new("t", "Thinking", colors))
             })
         },
         stops: &[],
@@ -402,9 +406,9 @@ const CHECKS: &[Check] = &[
         setup: |_, _| {
             always_visible(|| {
                 div()
-                    .child(Label::new("Uma frase", rookery_tokens::text::BODY_MEDIUM))
-                    .child(GroupTitle::new("Pastas"))
-                    .child(ProgressBar::new("p", "Importando", 0.4))
+                    .child(Label::new("A phrase", rookery_tokens::text::BODY_MEDIUM))
+                    .child(GroupTitle::new("Folders"))
+                    .child(ProgressBar::new("p", "Importing", 0.4))
                     .child(Divider)
                     .child(FloatingSurface::new())
                     .child(PhotoReveal::new(
@@ -413,8 +417,8 @@ const CHECKS: &[Check] = &[
                         LoadState::Loading,
                         div(),
                     ))
-                    .child(TagChip::new("e", "azul"))
-                    .child(Button::new("d", "Exportar").disabled("Nada escolhido"))
+                    .child(TagChip::new("e", "blue"))
+                    .child(Button::new("d", "Export").disabled("Nothing selected"))
             })
         },
         stops: &[],
@@ -465,11 +469,11 @@ fn check_component(check: &Check, cx: &mut TestAppContext) {
         .iter()
         .map(|node| (node.role(), node.name()))
         .collect();
-    assert_eq!(found, check.stops, "paradas do Tab em {}", check.component);
+    assert_eq!(found, check.stops, "Tab stops in {}", check.component);
     for node in tree(cx).nodes() {
         assert!(
             !node.is_interactive() || (!node.name().is_empty() && node.role() != "Unknown"),
-            "{}: {node:?} aceita ação sem dizer papel e nome",
+            "{}: {node:?} takes an action without saying its role and name",
             check.component
         );
     }
@@ -542,7 +546,7 @@ const NOT_COMPONENTS: &[&str] = &[
 fn new_component_must_be_added_to_the_audit() {
     let (public_names, _) = include_str!("../../src/lib.rs")
         .split_once("pub mod actions")
-        .expect("lib.rs separa as ações das peças");
+        .expect("lib.rs separates the actions from the components");
     let unaudited: Vec<&str> = public_names
         .lines()
         .skip_while(|row| !row.starts_with("pub use"))
@@ -559,5 +563,8 @@ fn new_component_must_be_added_to_the_audit() {
             !CHECKS.iter().any(checked_case)
         })
         .collect();
-    assert!(unaudited.is_empty(), "faltam no exame: {unaudited:?}");
+    assert!(
+        unaudited.is_empty(),
+        "missing from the audit: {unaudited:?}"
+    );
 }

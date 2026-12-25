@@ -192,9 +192,9 @@ fn corner_with_actions(mosaic: &Entity<Mosaic>, highlight: Highlight, cx: &mut A
         .map(|describe| silent_badge(describe, cx).into_any_element());
     let actions = (!buttons.is_empty()).then(|| {
         action_bar(cx)
-            .id(("acoes", owner.index))
+            .id(("actions", owner.index))
             .role(Role::Group)
-            .aria_label(format!("Ações de {}", highlight.name))
+            .aria_label(format!("Actions for {}", highlight.name))
             .track_focus(&highlight.focus)
             .capture_any_mouse_down(move |event, window, cx| {
                 window.prevent_default();
@@ -206,7 +206,7 @@ fn corner_with_actions(mosaic: &Entity<Mosaic>, highlight: Highlight, cx: &mut A
             .into_any_element()
     });
     div()
-        .id(("canto", owner.generation))
+        .id(("corner", owner.generation))
         .relative()
         .size_full()
         .child(top_corner(badge, actions))

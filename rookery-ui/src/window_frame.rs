@@ -115,9 +115,9 @@ impl RenderOnce for Plate {
             .h(px(height::CONTROL))
             .gap(px(space::S8))
             .child(PlateGlyph::new(theme.on_accent))
-            .child(PlateName::new("nome-da-placa".into(), self.name.clone()));
+            .child(PlateName::new("plate-name".into(), self.name.clone()));
         let plate = div()
-            .id("placa")
+            .id("plate")
             .role(Role::Banner)
             .aria_label(self.name)
             .flex()
@@ -241,9 +241,9 @@ impl RenderOnce for WindowFrame {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let breakpoint = Breakpoint::from_width(window.viewport_size().width);
         let sidebar = (breakpoint >= Breakpoint::Medium)
-            .then(|| Wing::of("lateral", self.sidebar, size::SIDEBAR_WIDTH, window, cx));
+            .then(|| Wing::of("side", self.sidebar, size::SIDEBAR_WIDTH, window, cx));
         let details = (breakpoint == Breakpoint::Wide && self.inspector.is_some())
-            .then(|| Wing::of("detalhes", self.details, size::INSPECTOR, window, cx));
+            .then(|| Wing::of("details", self.details, size::INSPECTOR, window, cx));
         let tools_inset = match breakpoint {
             Breakpoint::Narrow => WINDOW_BUTTONS_WIDTH,
             Breakpoint::Compact => space::S8,
@@ -254,14 +254,14 @@ impl RenderOnce for WindowFrame {
         };
         let panel = panel(self.tools, self.panel, tools_inset);
         let inspector = self.inspector.map(|content| {
-            let scroll = scroll_handle("rolagem-do-inspetor".into(), window, cx);
+            let scroll = scroll_handle("inspector-scroll".into(), window, cx);
             inspector(content, &scroll)
         });
         let (at_top, at_side) = match breakpoint {
             Breakpoint::Compact => (Some(self.plate), None),
             Breakpoint::Narrow | Breakpoint::Medium | Breakpoint::Wide => (None, Some(self.plate)),
         };
-        let scroll = scroll_handle("rolagem-da-barra".into(), window, cx);
+        let scroll = scroll_handle("sidebar-scroll".into(), window, cx);
         let sidebar_panel = sidebar_panel(at_side, self.sidebar_panel, &scroll);
         let (fixed_sidebar, floating_sidebar) = if breakpoint >= Breakpoint::Medium {
             (sidebar.and_then(|wing| wing.wrap(sidebar_panel, 0.0)), None)
@@ -309,7 +309,7 @@ impl RenderOnce for WindowFrame {
                 }))
                 .children(floating);
         div()
-            .id("moldura")
+            .id("window-frame")
             .size_full()
             .relative()
             .flex()
@@ -416,7 +416,7 @@ fn sidebar_panel(
     items: Vec<AnyElement>,
     scroll: &ScrollHandle,
 ) -> Stateful<Div> {
-    region("barra", Role::Navigation, "Barra lateral")
+    region("sidebar", Role::Navigation, "Sidebar")
         .flex_none()
         .rounded(px(radius::PANEL))
         .children(plate)
@@ -429,7 +429,7 @@ fn sidebar_panel(
                 .min_h_0()
                 .child(
                     div()
-                        .id("itens")
+                        .id("items")
                         .track_scroll(scroll)
                         .flex()
                         .flex_col()
@@ -441,12 +441,12 @@ fn sidebar_panel(
                         .overflow_y_scroll()
                         .children(items),
                 )
-                .child(ScrollBar::from_handle("rolagem", scroll)),
+                .child(ScrollBar::from_handle("scroll", scroll)),
         )
 }
 
 fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<Div> {
-    let tools = region("ferramentas", Role::Toolbar, "Ferramentas")
+    let tools = region("tools", Role::Toolbar, "Tools")
         .flex_none()
         .flex_row()
         .items_center()
@@ -456,7 +456,7 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<D
         .pr(px(space::S8))
         .on_mouse_down(MouseButton::Left, drag_window)
         .children(tools);
-    region("painel", Role::Main, "Conteúdo")
+    region("panel", Role::Main, "Content")
         .occlude()
         .flex_1()
         .min_w_0()
@@ -468,7 +468,7 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<D
 }
 
 fn inspector(content: AnyElement, scroll: &ScrollHandle) -> Stateful<Div> {
-    region("inspetor", Role::Complementary, "Inspetor")
+    region("inspector", Role::Complementary, "Inspector")
         .flex_none()
         .w(px(size::INSPECTOR))
         .p(px(space::S16))
@@ -476,14 +476,14 @@ fn inspector(content: AnyElement, scroll: &ScrollHandle) -> Stateful<Div> {
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
         .child(
             div()
-                .id("detalhes")
+                .id("details")
                 .track_scroll(scroll)
                 .relative()
                 .size_full()
                 .overflow_y_scroll()
                 .child(content),
         )
-        .child(ScrollBar::from_handle("rolagem", scroll))
+        .child(ScrollBar::from_handle("scroll", scroll))
 }
 
 fn overlay(column: Stateful<Div>) -> impl IntoElement {

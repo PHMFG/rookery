@@ -103,7 +103,7 @@ fn paint(origin: Point<Pixels>, cells: &[(i32, i32)], color: Color, window: &mut
 impl RenderOnce for Connector {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = self.color.unwrap_or(cx.theme().accent_text);
-        let notified = window.use_keyed_state(part(&self.id, "avisado"), cx, |_, _| false);
+        let notified = window.use_keyed_state(part(&self.id, "notified"), cx, |_, _| false);
         let born_at = birth(self.id, window, cx);
         let timeline = born_at.map(|born_at| Timeline::new(duration::CONTENT, born_at));
         let cells = route(to_cells(self.exit), to_cells(self.arrival));

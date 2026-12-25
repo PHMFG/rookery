@@ -117,7 +117,7 @@ mod tests {
                     image: None,
                 })
                 .collect(),
-            total: "3 itens".into(),
+            total: "3 items".into(),
             since,
         }
     }

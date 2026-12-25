@@ -68,7 +68,7 @@ impl ColorSwatch {
 impl RenderOnce for ColorSwatch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (color, code) = (self.color, code(self.color));
-        let copy = CopyFeedback::of(part(&self.id, "copia"), window, cx);
+        let copy = CopyFeedback::of(part(&self.id, "copy"), window, cx);
         let feedback = feedback(&copy, color, window, cx);
         let swatch_fill = with_color(div(), color, cx)
             .relative()
@@ -76,27 +76,23 @@ impl RenderOnce for ColorSwatch {
             .size(px(height::CHIP))
             .rounded(px(radius::CELL))
             .child(Background::new(
-                part(&self.id, "toque"),
+                part(&self.id, "press"),
                 radius::CELL,
                 press_tones(color),
             ))
             .children(feedback);
-        let element = ControlParts::new(
-            self.id,
-            Role::Button,
-            format!("Copiar {code}"),
-            radius::CELL,
-        )
-        .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
-        .build(div(), &Availability::Enabled, window, cx)
-        .flex_none()
-        .when(!copy.read(cx).done(), |element| {
-            element
-                .tooltip_show_delay(Tooltip::delay(cx))
-                .tooltip(Tooltip::new(code.clone()).on_hover())
-        })
-        .child(swatch_fill)
-        .on_click(move |_, _, cx| copy_value(&copy, &code, cx));
+        let element =
+            ControlParts::new(self.id, Role::Button, format!("Copy {code}"), radius::CELL)
+                .inset_ring((size::MIN_TARGET - height::CHIP) / 2.0)
+                .build(div(), &Availability::Enabled, window, cx)
+                .flex_none()
+                .when(!copy.read(cx).done(), |element| {
+                    element
+                        .tooltip_show_delay(Tooltip::delay(cx))
+                        .tooltip(Tooltip::new(code.clone()).on_hover())
+                })
+                .child(swatch_fill)
+                .on_click(move |_, _, cx| copy_value(&copy, &code, cx));
         with_min_target(element, height::CHIP)
     }
 }
@@ -123,9 +119,9 @@ fn piece(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    let id = ElementId::from(("cor", index));
+    let id = ElementId::from(("color", index));
     let code = code(color);
-    let copy = CopyFeedback::of(part(&id, "copia"), window, cx);
+    let copy = CopyFeedback::of(part(&id, "copy"), window, cx);
     let feedback = feedback(&copy, color, window, cx);
     let focus = handle(&id, window, cx);
     let has_focus = focus_visible(&focus, window);
@@ -133,7 +129,7 @@ fn piece(
     with_color(div(), color, cx)
         .id(id.clone())
         .role(Role::Button)
-        .aria_label(format!("Copiar {code}"))
+        .aria_label(format!("Copy {code}"))
         .aria_position_in_set(index + 1)
         .aria_size_of_set(total)
         .track_focus(&focus)
@@ -150,7 +146,7 @@ fn piece(
                 .tooltip_show_delay(Tooltip::delay(cx))
                 .tooltip(Tooltip::new(code.clone()).on_hover())
         })
-        .child(Background::new(part(&id, "toque"), 0.0, press_tones(color)))
+        .child(Background::new(part(&id, "press"), 0.0, press_tones(color)))
         .children(feedback)
         .on_click(move |_, _, cx| copy_value(&copy, &code, cx))
 }
@@ -168,7 +164,7 @@ impl RenderOnce for Palette {
             div()
                 .id(self.id)
                 .role(Role::Group)
-                .aria_label("Paleta")
+                .aria_label("Palette")
                 .flex()
                 .w_full()
                 .h(px(height::CONTROL))

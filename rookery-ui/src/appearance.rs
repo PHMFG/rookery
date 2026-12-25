@@ -285,7 +285,7 @@ mod tests {
 
     fn with_color_mode(cx: &mut TestAppContext, mode: ColorMode) -> &mut VisualTestContext {
         cx.update(|cx| init(cx, Brand::NEUTRAL, mode))
-            .expect("as fontes vêm no pacote");
+            .expect("the fonts ship in the package");
         cx.add_window_view(|window, cx| {
             follow_system(window, cx);
             Empty

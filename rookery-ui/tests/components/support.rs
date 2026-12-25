@@ -44,7 +44,8 @@ pub fn build_without_reader<E: IntoElement + 'static>(
     prepare: impl FnOnce(&mut Window, &mut App) -> Box<dyn Fn(&mut Window, &mut App) -> E>,
 ) -> &mut VisualTestContext {
     cx.update(|cx| {
-        rookery_ui::init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
+        rookery_ui::init(cx, Brand::NEUTRAL, ColorMode::Light)
+            .expect("the fonts ship in the package");
         rookery_ui::set_motion(cx, Motion::Reduced);
     });
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -118,7 +119,7 @@ impl EventLog {
 
 pub fn press_key(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        let keystroke = Keystroke::parse(key).expect("tecla conhecida");
+        let keystroke = Keystroke::parse(key).expect("a known key");
         cx.simulate_event(KeyDownEvent {
             keystroke: keystroke.clone(),
             is_held: false,
@@ -129,7 +130,8 @@ pub fn press_key(cx: &mut VisualTestContext, keys: &'static str) {
 }
 
 pub fn place(cx: &mut VisualTestContext, mark: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(mark).expect("a peça marcada está na tela")
+    cx.debug_bounds(mark)
+        .expect("the marked component is on screen")
 }
 
 pub fn click(cx: &mut VisualTestContext, mark: &'static str) {
@@ -236,15 +238,15 @@ pub fn tree(cx: &mut VisualTestContext) -> Tree {
 pub fn last_frame_tree(cx: &mut VisualTestContext) -> Tree {
     let json = cx
         .update(|window, _| window.debug_a11y_tree_json())
-        .expect("a acessibilidade está ligada");
+        .expect("accessibility is on");
     Tree {
-        data: serde_json::from_str(&json).expect("a árvore é um JSON"),
+        data: serde_json::from_str(&json).expect("the tree is JSON"),
     }
 }
 
 impl Tree {
     pub fn nodes(&self) -> Vec<Node> {
-        let nodes = self.data["nodes"].as_object().expect("a árvore tem nós");
+        let nodes = self.data["nodes"].as_object().expect("the tree has nodes");
         nodes
             .iter()
             .map(|(key, data)| Node {
@@ -265,24 +267,24 @@ impl Tree {
         let present = self.nodes();
         assert!(
             found.is_some(),
-            "sem {role} {name:?} em {:#?}",
+            "no {role} {name:?} in {:#?}",
             present
                 .iter()
                 .map(|node| (node.role(), node.name()))
                 .collect::<Vec<_>>()
         );
-        found.expect("a peça está na árvore")
+        found.expect("the component is in the tree")
     }
 
     pub fn focused(&self) -> Node {
         let key = ["active_descendant_focus", "gpui_focus"]
             .iter()
             .find_map(|field| self.data[field].as_str())
-            .expect("há uma peça em foco");
+            .expect("a component has focus");
         self.nodes()
             .into_iter()
             .find(|node| node.key == key)
-            .expect("a peça em foco está na árvore")
+            .expect("the focused component is in the tree")
     }
 
     pub fn focused_name(&self) -> String {

@@ -129,7 +129,7 @@ impl Render for TextArea {
                     .min_h(px(text_area_height(min)))
                     .max_h(px(text_area_height(max)))
                     .child(self.editor.clone())
-                    .child(ScrollBar::from_handle("rolagem", &scroll))
+                    .child(ScrollBar::from_handle("scroll", &scroll))
                     .children(self.warning.outline(radius::CONTROL)),
             )
             .children(self.warning.caption(window, cx))

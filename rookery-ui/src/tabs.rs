@@ -50,7 +50,7 @@ impl RenderOnce for Tabs {
         let total = self.tabs.len();
         let selected = self.selected;
         let action = self.on_choose;
-        let leap = Leap::of(part(&self.id, "salto"), window, cx);
+        let leap = Leap::of(part(&self.id, "leap"), window, cx);
         let tabs: Vec<_> = self
             .tabs
             .into_iter()
@@ -63,7 +63,7 @@ impl RenderOnce for Tabs {
                     (text::BODY_MEDIUM, theme.text.medium)
                 };
                 with_style(div(), style)
-                    .id(("aba", index))
+                    .id(("tab", index))
                     .role(Role::Tab)
                     .aria_label(name.clone())
                     .aria_selected(active)

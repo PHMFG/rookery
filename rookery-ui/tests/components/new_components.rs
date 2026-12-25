@@ -15,10 +15,10 @@ fn with_area(cx: &mut TestAppContext) -> (Entity<TextArea>, EventLog, &mut Visua
     let events = log.clone();
     let mut kept = None;
     let cx = build(cx, |window, cx| {
-        let area = cx.new(|cx| TextArea::new("Notas", cx).rows(2, 4));
+        let area = cx.new(|cx| TextArea::new("Notes", cx).rows(2, 4));
         cx.subscribe(&area, move |_, event, _| {
             if *event == TextFieldEvent::Confirmed {
-                log.annotate("confirmou");
+                log.annotate("confirmed");
             }
         })
         .detach();
@@ -31,7 +31,7 @@ fn with_area(cx: &mut TestAppContext) -> (Entity<TextArea>, EventLog, &mut Visua
                 .child(area.clone())
         })
     });
-    (kept.expect("a área foi montada"), events, cx)
+    (kept.expect("the area was built"), events, cx)
 }
 
 fn text(area: &Entity<TextArea>, cx: &mut VisualTestContext) -> String {
@@ -41,14 +41,14 @@ fn text(area: &Entity<TextArea>, cx: &mut VisualTestContext) -> String {
 #[gpui::test]
 fn enter_breaks_the_line_and_cmd_enter_confirms(cx: &mut TestAppContext) {
     let (area, events, cx) = with_area(cx);
-    cx.simulate_input("um");
+    cx.simulate_input("one");
     press_key(cx, "enter");
-    cx.simulate_input("dois");
-    assert_eq!(text(&area, cx), "um\ndois");
+    cx.simulate_input("two");
+    assert_eq!(text(&area, cx), "one\ntwo");
     assert!(events.events().is_empty());
     press_key(cx, "cmd-enter");
-    assert_eq!(events.events(), ["confirmou"]);
-    assert_eq!(text(&area, cx), "um\ndois");
+    assert_eq!(events.events(), ["confirmed"]);
+    assert_eq!(text(&area, cx), "one\ntwo");
 }
 
 #[gpui::test]
@@ -71,9 +71,9 @@ fn arrows_go_up_and_down_keeping_the_column(cx: &mut TestAppContext) {
 #[gpui::test]
 fn cmd_arrow_goes_to_the_ends_of_the_line_and_of_the_text(cx: &mut TestAppContext) {
     let (area, _, cx) = with_area(cx);
-    cx.simulate_input("um");
+    cx.simulate_input("one");
     press_key(cx, "enter");
-    cx.simulate_input("dois");
+    cx.simulate_input("two");
     cx.run_until_parked();
     press_key(cx, "cmd-left");
     cx.simulate_input("[");
@@ -83,7 +83,7 @@ fn cmd_arrow_goes_to_the_ends_of_the_line_and_of_the_text(cx: &mut TestAppContex
     cx.simulate_input("<");
     press_key(cx, "cmd-down");
     cx.simulate_input(">");
-    assert_eq!(text(&area, cx), "<um\n[dois]>");
+    assert_eq!(text(&area, cx), "<one\n[two]>");
 }
 
 #[gpui::test]
@@ -100,19 +100,19 @@ fn copy_paste_and_undo_keep_the_line_breaks(cx: &mut TestAppContext) {
     assert_eq!(text(&area, cx), "a\nb\na\nb");
     cx.dispatch_action(actions::Undo);
     assert_eq!(text(&area, cx), "a\nb\n");
-    let node = tree(cx).node("MultilineTextInput", "Notas");
+    let node = tree(cx).node("MultilineTextInput", "Notes");
     assert_eq!(node.value(), "a\nb\n");
 }
 
 #[gpui::test]
 fn deleting_to_the_start_of_the_line_leaves_the_one_above(cx: &mut TestAppContext) {
     let (area, _, cx) = with_area(cx);
-    cx.simulate_input("um");
+    cx.simulate_input("one");
     press_key(cx, "enter");
-    cx.simulate_input("dois");
+    cx.simulate_input("two");
     cx.run_until_parked();
     press_key(cx, "cmd-backspace");
-    assert_eq!(text(&area, cx), "um\n");
+    assert_eq!(text(&area, cx), "one\n");
 }
 
 #[gpui::test]
@@ -156,34 +156,34 @@ fn the_slider_follows_the_hand_and_the_arrows(cx: &mut TestAppContext) {
         Box::new(move |_, cx| {
             let (current, kept) = (*value.read(cx), value.clone());
             div()
-                .debug_selector(|| "colunas".into())
+                .debug_selector(|| "columns".into())
                 .w(px(212.0))
                 .child(
-                    Slider::new("d", "Colunas", current, 120.0..=320.0)
+                    Slider::new("d", "Columns", current, 120.0..=320.0)
                         .step(10.0)
-                        .describe(|value| format!("{value:.0} pontos"))
+                        .describe(|value| format!("{value:.0} points"))
                         .on_change(move |new, _, cx| remember(&kept, new, cx)),
                 )
         })
     });
-    let value = |cx: &mut VisualTestContext| tree(cx).node("Slider", "Colunas").value().to_owned();
-    assert_eq!(value(cx), "180 pontos");
-    let middle = place(cx, "colunas").center();
+    let value = |cx: &mut VisualTestContext| tree(cx).node("Slider", "Columns").value().to_owned();
+    assert_eq!(value(cx), "180 points");
+    let middle = place(cx, "columns").center();
     cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
-    assert_eq!(value(cx), "220 pontos");
+    assert_eq!(value(cx), "220 points");
     cx.simulate_mouse_move(
         middle + point(px(20.0), px(90.0)),
         MouseButton::Left,
         Modifiers::default(),
     );
-    assert_eq!(value(cx), "240 pontos");
+    assert_eq!(value(cx), "240 points");
     cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(middle, None, Modifiers::default());
-    assert_eq!(value(cx), "240 pontos");
+    assert_eq!(value(cx), "240 points");
     press_key(cx, "right shift-left end");
-    assert_eq!(value(cx), "320 pontos");
+    assert_eq!(value(cx), "320 points");
     press_key(cx, "home");
-    assert_eq!(value(cx), "120 pontos");
+    assert_eq!(value(cx), "120 points");
 }
 
 #[gpui::test]
@@ -192,28 +192,28 @@ fn meter_changes_by_click_arrow_and_number(cx: &mut TestAppContext) {
         let note = cx.new(|_| 2_u8);
         Box::new(move |_, cx| {
             let (current, kept) = (*note.read(cx), note.clone());
-            div().debug_selector(|| "nota".into()).child(
-                Meter::new("m", "Nota", current)
+            div().debug_selector(|| "rating".into()).child(
+                Meter::new("m", "Rating", current)
                     .on_change(move |new, _, cx| remember(&kept, new, cx)),
             )
         })
     });
-    let note = |cx: &mut VisualTestContext| tree(cx).node("Slider", "Nota").value().to_owned();
-    assert_eq!(note(cx), "2 de 5");
-    let fourth = place(cx, "nota").origin + point(px(3.0 * 14.0 + 6.0), px(3.0));
+    let note = |cx: &mut VisualTestContext| tree(cx).node("Slider", "Rating").value().to_owned();
+    assert_eq!(note(cx), "2 of 5");
+    let fourth = place(cx, "rating").origin + point(px(3.0 * 14.0 + 6.0), px(3.0));
     cx.simulate_click(fourth, Modifiers::default());
-    assert_eq!(note(cx), "4 de 5");
+    assert_eq!(note(cx), "4 of 5");
     press_key(cx, "right right");
-    assert_eq!(note(cx), "5 de 5");
+    assert_eq!(note(cx), "5 of 5");
     press_key(cx, "1");
-    assert_eq!(note(cx), "1 de 5");
+    assert_eq!(note(cx), "1 of 5");
 }
 
 #[gpui::test]
 fn display_only_meter_is_not_a_tab_stop(cx: &mut TestAppContext) {
-    let cx = draw(cx, |_, _| Meter::new("m", "Semelhança", 3));
-    let node = tree(cx).node("Meter", "Semelhança");
-    assert_eq!(node.value(), "3 de 5");
+    let cx = draw(cx, |_, _| Meter::new("m", "Similarity", 3));
+    let node = tree(cx).node("Meter", "Similarity");
+    assert_eq!(node.value(), "3 of 5");
     assert!(!node.is_interactive());
 }
 
@@ -224,7 +224,7 @@ fn clicking_the_color_copies_the_code(cx: &mut TestAppContext) {
             .w(px(240.0))
             .child(
                 div()
-                    .debug_selector(|| "amostra".into())
+                    .debug_selector(|| "swatch".into())
                     .w(px(24.0))
                     .child(ColorSwatch::new("a", Color::hex(0x3A5F8A))),
             )
@@ -233,7 +233,7 @@ fn clicking_the_color_copies_the_code(cx: &mut TestAppContext) {
                 (0..9).map(|part| Color::hex(0x101010 * (part + 1))),
             ))
     });
-    click(cx, "amostra");
+    click(cx, "swatch");
     let copied = |cx: &mut VisualTestContext| {
         cx.read_from_clipboard()
             .and_then(|item| item.text())
@@ -245,7 +245,7 @@ fn clicking_the_color_copies_the_code(cx: &mut TestAppContext) {
     let pieces = tree(cx)
         .nodes()
         .iter()
-        .filter(|node| node.name().starts_with("Copiar #"))
+        .filter(|node| node.name().starts_with("Copy #"))
         .count();
     assert_eq!(pieces, 1 + 6);
 }
@@ -262,8 +262,8 @@ fn the_scroll_bar_moves_the_list_and_says_the_position(cx: &mut TestAppContext) 
                 total: 1000.0,
             };
             div()
-                .id("lista")
-                .debug_selector(|| "lista".into())
+                .id("list")
+                .debug_selector(|| "list".into())
                 .relative()
                 .size(px(104.0))
                 .on_click(|_, _, _| {})
@@ -275,12 +275,12 @@ fn the_scroll_bar_moves_the_list_and_says_the_position(cx: &mut TestAppContext) 
     });
     let position = |cx: &mut VisualTestContext| {
         tree(cx)
-            .node("ScrollBar", "Rolagem")
+            .node("ScrollBar", "Scroll")
             .number()
-            .expect("a barra diz onde está")
+            .expect("the bar says where it is")
     };
     assert_eq!(position(cx), 0.0);
-    let track = place(cx, "lista");
+    let track = place(cx, "list");
     let midpoint = point(track.right() - px(4.0), track.center().y);
     cx.simulate_mouse_down(midpoint, MouseButton::Left, Modifiers::default());
     let before = position(cx);

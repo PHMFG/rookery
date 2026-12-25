@@ -71,7 +71,7 @@ fn paint(
 
 impl RenderOnce for TypingDots {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let patience = Delay::of(part(&self.id, "demora"), window, cx);
+        let patience = Delay::of(part(&self.id, "delay"), window, cx);
         let colors = self.colors;
         let width = SIDE * DOTS as f32 + space::S4 * (DOTS - 1) as f32;
         let dots = canvas(

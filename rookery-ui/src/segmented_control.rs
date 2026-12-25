@@ -99,7 +99,7 @@ impl RenderOnce for SegmentedControl {
         let total = self.options.len();
         let selected = self.selected;
         let enabled = self.availability.is_enabled();
-        let leap = Leap::of(part(&self.id, "salto"), window, cx);
+        let leap = Leap::of(part(&self.id, "leap"), window, cx);
         let options = self.options.into_iter().enumerate().map(|(index, option)| {
             let active = index == selected;
             let color = if active {
@@ -120,7 +120,7 @@ impl RenderOnce for SegmentedControl {
                 None => space::S8,
             };
             div()
-                .id(("opcao", index))
+                .id(("option", index))
                 .role(Role::RadioButton)
                 .aria_label(option.name.clone())
                 .aria_toggled(if active {

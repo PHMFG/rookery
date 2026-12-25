@@ -387,7 +387,11 @@ mod tests {
         });
         assert_eq!(block.size(0).width.0, 4 + 2);
         assert_eq!(at(&block, 1, 1), [0, 40, 150, 80]);
-        assert_eq!(at(&block, 4, 2), [0, 40, 100, 80], "a sobra da borda");
+        assert_eq!(
+            at(&block, 4, 2),
+            [0, 40, 100, 80],
+            "the leftover at the edge"
+        );
     }
 
     #[test]
@@ -421,7 +425,7 @@ mod tests {
                 .map(|size| f32::from(size.width) * f32::from(size.height))
                 .sum();
             let whole = 1500.0 * 1100.0 * zoom * zoom;
-            assert!((area / whole - 1.0).abs() < 1e-4, "{area} de {whole}");
+            assert!((area / whole - 1.0).abs() < 1e-4, "{area} of {whole}");
         }
     }
 
@@ -477,7 +481,7 @@ mod tests {
     fn empty_image_or_one_that_crashes_the_reader_does_not_open() {
         let is_empty: ImageOpener = Arc::new(|| Some(DynamicImage::new_rgb8(0, 3)));
         assert!(open(&is_empty).is_none());
-        let crashes: ImageOpener = Arc::new(|| panic!("arquivo estragado"));
+        let crashes: ImageOpener = Arc::new(|| panic!("damaged file"));
         assert!(open(&crashes).is_none());
     }
 
