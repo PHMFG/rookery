@@ -122,7 +122,7 @@ fn rate_from_outside(library: &Path) {
 fn search_leaves_only_what_matches(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
 }
@@ -131,7 +131,7 @@ fn search_leaves_only_what_matches(cx: &mut TestAppContext) {
 fn undo_restores_from_trash_even_with_another_change_in_between(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, library) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
     harness.tab_to("Move to Trash");
     harness.press_key("enter");
@@ -146,25 +146,25 @@ fn undo_restores_from_trash_even_with_another_change_in_between(cx: &mut TestApp
 fn search_shortcut_works_after_moving_to_trash(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
     harness.tab_to("Move to Trash");
     harness.press_key("enter");
     harness.wait_for_photos(1);
     harness.press_key("cmd-f");
-    assert_eq!(harness.focused_name().as_deref(), Some("Buscar"));
+    assert_eq!(harness.focused_name().as_deref(), Some("Search"));
 }
 
 #[gpui::test]
 fn selection_survives_when_the_list_is_read_again(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("the temporary folder is writable");
     let (mut harness, _) = album_with_two_photos(cx, folder.path());
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.cx.simulate_input("jay");
     harness.wait_for_photos(1);
-    harness.tab_to("Itens");
+    harness.tab_to("Items");
     harness.press_key("home");
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.press_key("cmd-a");
     harness.press_key("backspace");
     harness.wait_for_photos(2);
@@ -184,7 +184,7 @@ fn screen_shows_what_another_program_wrote(cx: &mut TestAppContext) {
     Library::open(&library, Author::terminal("other"))
         .and_then(|mut other| other.move_to_trash(&items[..1]))
         .expect("the other program writes");
-    harness.tab_to("Buscar");
+    harness.tab_to("Search");
     harness.cx.simulate_input("png");
     harness.wait_for_photos(1);
 }
