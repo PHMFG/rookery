@@ -7,9 +7,9 @@ use gpui::{
 use rookery::tokens::{Brand, ColorMode, neutral};
 use rookery::ui::{Mosaic, MosaicEvent, Tile, TileSource, init};
 
-struct Fotos;
+struct PhotoTiles;
 
-impl TileSource for Fotos {
+impl TileSource for PhotoTiles {
     fn total(&self) -> usize {
         3
     }
@@ -27,58 +27,61 @@ impl TileSource for Fotos {
     }
 }
 
-struct Tela {
-    mosaico: Entity<Mosaic>,
-    do_menu: Vec<usize>,
+struct Screen {
+    mosaic: Entity<Mosaic>,
+    menu_selection: Vec<usize>,
 }
 
-impl Tela {
-    fn nova(cx: &mut Context<Self>) -> Self {
-        let mosaico = cx.new(|cx| Mosaic::new(Arc::new(Fotos), cx));
-        cx.subscribe(&mosaico, |tela, mosaico, evento, cx| {
-            if let MosaicEvent::MenuRequested(_) = evento {
-                tela.do_menu = mosaico.read(cx).selection().indices().collect();
+impl Screen {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let mosaic = cx.new(|cx| Mosaic::new(Arc::new(PhotoTiles), cx));
+        cx.subscribe(&mosaic, |screen, mosaic, event, cx| {
+            if let MosaicEvent::MenuRequested(_) = event {
+                screen.menu_selection = mosaic.read(cx).selection().indices().collect();
             }
         })
         .detach();
         Self {
-            mosaico,
-            do_menu: Vec::new(),
+            mosaic,
+            menu_selection: Vec::new(),
         }
     }
 }
 
-impl Render for Tela {
+impl Render for Screen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.mosaico.clone())
+        div().size_full().child(self.mosaic.clone())
     }
 }
 
-fn clicar(
-    tela: &Entity<Tela>,
-    botao: MouseButton,
-    teclas: Modifiers,
-    foto: usize,
+fn click(
+    screen: &Entity<Screen>,
+    button: MouseButton,
+    modifiers: Modifiers,
+    photo: usize,
     cx: &mut VisualTestContext,
 ) {
-    let foto = cx.update(|_, cx| tela.read(cx).mosaico.read(cx).photo(foto));
-    let meio = foto.expect("a foto está na tela").origin().center();
-    cx.simulate_mouse_down(meio, botao, teclas);
-    cx.simulate_mouse_up(meio, botao, teclas);
+    let photo = cx.update(|_, cx| screen.read(cx).mosaic.read(cx).photo(photo));
+    let center = photo.expect("a foto está na tela").origin().center();
+    cx.simulate_mouse_down(center, button, modifiers);
+    cx.simulate_mouse_up(center, button, modifiers);
     cx.run_until_parked();
 }
 
 #[gpui::test]
-fn o_menu_vale_para_a_foto_embaixo_do_mouse_ou_para_todas_as_escolhidas(cx: &mut TestAppContext) {
+fn menu_applies_to_the_photo_under_the_mouse_or_to_all_selected_ones(cx: &mut TestAppContext) {
     cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))
         .expect("as fontes vêm no pacote");
-    let (tela, cx) = cx.add_window_view(|_, cx| Tela::nova(cx));
+    let (screen, cx) = cx.add_window_view(|_, cx| Screen::new(cx));
     cx.run_until_parked();
-    let comum = Modifiers::default();
-    clicar(&tela, MouseButton::Left, comum, 0, cx);
-    clicar(&tela, MouseButton::Left, Modifiers::command(), 1, cx);
-    for (foto, do_menu) in [(1, vec![0, 1]), (2, vec![2])] {
-        clicar(&tela, MouseButton::Right, comum, foto, cx);
-        assert_eq!(cx.update(|_, cx| tela.read(cx).do_menu.clone()), do_menu);
+    let plain = Modifiers::default();
+    click(&screen, MouseButton::Left, plain, 0, cx);
+    click(&screen, MouseButton::Left, Modifiers::command(), 1, cx);
+    for (photo, menu_selection) in [(1, vec![0, 1]), (2, vec![2])] {
+        click(&screen, MouseButton::Right, plain, photo, cx);
+        assert_eq!(
+            cx.update(|_, cx| screen.read(cx).menu_selection.clone()),
+            menu_selection
+        );
     }
 }

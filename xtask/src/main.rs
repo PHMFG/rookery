@@ -11,50 +11,50 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use workspace_checks::{
-    Checked as Resultado, announce, lint_and_test, reject_comments, rust_files,
+    Checked as TaskResult, announce, lint_and_test, reject_comments, rust_files,
 };
 
 const APPS: [&str; 2] = ["magpie", "weaver"];
-const PACOTE_COM_UNSAFE: &str = "rookery-macos";
-const REGRAS_DE_TODOS: &str = "[lints]\nworkspace = true";
-const QUEDAS: &str = "1000";
+const PACKAGE_WITH_UNSAFE: &str = "rookery-macos";
+const SHARED_LINTS: &str = "[lints]\nworkspace = true";
+const CRASHES: &str = "1000";
 
 fn main() -> ExitCode {
-    let comando = std::env::args().nth(1).unwrap_or_default();
-    let argumentos: Vec<String> = std::env::args().skip(2).collect();
-    let resultado = match comando.as_str() {
-        "comentarios" => reject_comments(&raiz()),
-        "documentacao" => documentation::exigir(),
-        "ia" => ai::gerar(),
-        "site" => site::montar(),
-        "verificar" => verificar(),
-        "testar-apps" => apps::test_all(),
-        "medir" => medir(),
-        "quedas" => forcar_quedas(),
-        "chave" => signing::criar_chave(&argumentos),
-        "assinar" => signing::assinar(&argumentos),
+    let command = std::env::args().nth(1).unwrap_or_default();
+    let arguments: Vec<String> = std::env::args().skip(2).collect();
+    let result = match command.as_str() {
+        "comments" => reject_comments(&root()),
+        "docs" => documentation::require(),
+        "ai" => ai::generate(),
+        "site" => site::build(),
+        "verify" => verify(),
+        "test-apps" => apps::test_all(),
+        "measure" => measure(),
+        "crashes" => force_crashes(),
+        "key" => signing::create_key(&arguments),
+        "sign" => signing::sign(&arguments),
         _ => Err(
-            "use: cargo xtask verificar | comentarios | documentacao | ia | site | testar-apps | medir | quedas | chave | assinar"
+            "use: cargo xtask verify | comments | docs | ai | site | test-apps | measure | crashes | key | sign"
                 .into(),
         ),
     };
-    match resultado {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(erro) => {
-            eprintln!("{erro}");
+        Err(error) => {
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn verificar() -> Resultado<()> {
-    announce(&raiz())?;
-    reject_comments(&raiz())?;
-    recusar_nomes_de_app()?;
-    recusar_unsafe_fora_do_lugar()?;
-    documentation::exigir()?;
-    ai::exigir()?;
-    site::exigir()?;
+fn verify() -> TaskResult<()> {
+    announce(&root())?;
+    reject_comments(&root())?;
+    reject_app_names()?;
+    reject_misplaced_unsafe()?;
+    documentation::require()?;
+    ai::require()?;
+    site::require()?;
     cargo(&[
         "clippy",
         "--package",
@@ -64,144 +64,135 @@ fn verificar() -> Resultado<()> {
         "-D",
         "warnings",
     ])?;
-    lint_and_test(&raiz())
+    lint_and_test(&root())
 }
 
-fn forcar_quedas() -> Resultado<()> {
-    rodar(
-        Command::new(env!("CARGO"))
-            .current_dir(raiz())
-            .env("ROOKERY_QUEDAS", QUEDAS)
-            .args(["test", "--release", "--package", "rookery-store"])
-            .args(["--test", "crash", "--", "--nocapture"]),
-    )
+fn force_crashes() -> TaskResult<()> {
+    run(Command::new(env!("CARGO"))
+        .current_dir(root())
+        .env("ROOKERY_CRASHES", CRASHES)
+        .args(["test", "--release", "--package", "rookery-store"])
+        .args(["--test", "crash", "--", "--nocapture"]))
 }
 
-fn medir() -> Resultado<()> {
-    cargo(&["build", "--release", "--package", "galeria"])?;
-    let programa = raiz().join("target/release/galeria");
-    let oficina = std::env::temp_dir().join("rookery-galeria");
-    let biblioteca = oficina.join("biblioteca");
-    fs::create_dir_all(&oficina)?;
-    rodar(
-        Command::new(&programa)
-            .arg("--so-criar")
-            .arg("--pasta")
-            .arg(&biblioteca),
-    )?;
-    let app = empacotar(&oficina, &programa)?;
-    let relato = oficina.join("medicao.txt");
-    fs::write(&relato, "")?;
-    rodar(
-        Command::new("open")
-            .args(["-W", "-n", "--stdout"])
-            .arg(&relato)
-            .arg(&app)
-            .args(["--args", "--medir", "--pasta"])
-            .arg(&biblioteca),
-    )?;
-    print!("{}", fs::read_to_string(&relato)?);
+fn measure() -> TaskResult<()> {
+    cargo(&["build", "--release", "--package", "gallery"])?;
+    let program = root().join("target/release/gallery");
+    let workshop = std::env::temp_dir().join("rookery-gallery");
+    let library = workshop.join("biblioteca");
+    fs::create_dir_all(&workshop)?;
+    run(Command::new(&program)
+        .arg("--create-only")
+        .arg("--folder")
+        .arg(&library))?;
+    let app = bundle(&workshop, &program)?;
+    let report = workshop.join("measurement.txt");
+    fs::write(&report, "")?;
+    run(Command::new("open")
+        .args(["-W", "-n", "--stdout"])
+        .arg(&report)
+        .arg(&app)
+        .args(["--args", "--measure", "--folder"])
+        .arg(&library))?;
+    print!("{}", fs::read_to_string(&report)?);
     Ok(())
 }
 
-fn empacotar(oficina: &Path, programa: &Path) -> Resultado<PathBuf> {
-    let app = oficina.join("galeria.app");
-    let conteudo = app.join("Contents");
-    fs::create_dir_all(conteudo.join("MacOS"))?;
-    fs::copy(programa, conteudo.join("MacOS/galeria"))?;
+fn bundle(workshop: &Path, program: &Path) -> TaskResult<PathBuf> {
+    let app = workshop.join("gallery.app");
+    let contents = app.join("Contents");
+    fs::create_dir_all(contents.join("MacOS"))?;
+    fs::copy(program, contents.join("MacOS/gallery"))?;
     fs::copy(
-        raiz().join("galeria/Info.plist"),
-        conteudo.join("Info.plist"),
+        root().join("gallery/Info.plist"),
+        contents.join("Info.plist"),
     )?;
-    rodar(
-        Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(&app),
-    )?;
+    run(Command::new("codesign")
+        .args(["--force", "--sign", "-"])
+        .arg(&app))?;
     Ok(app)
 }
 
-fn rodar(comando: &mut Command) -> Resultado<()> {
-    if comando.status()?.success() {
+fn run(command: &mut Command) -> TaskResult<()> {
+    if command.status()?.success() {
         Ok(())
     } else {
-        Err(format!("falhou: {comando:?}").into())
+        Err(format!("falhou: {command:?}").into())
     }
 }
 
-fn cargo(argumentos: &[&str]) -> Resultado<()> {
-    workspace_checks::cargo(&raiz(), argumentos)
+fn cargo(arguments: &[&str]) -> TaskResult<()> {
+    workspace_checks::cargo(&root(), arguments)
 }
 
-fn raiz() -> PathBuf {
+fn root() -> PathBuf {
     workspace_checks::project_root()
         .expect("o xtask roda por `cargo xtask`, que diz em que pasta ele está")
 }
 
-fn recusar_nomes_de_app() -> Resultado<()> {
-    let mut faltas = Vec::new();
-    for entrada in fs::read_dir(raiz())? {
-        let pacote = entrada?;
-        if !pacote.file_name().to_string_lossy().starts_with("rookery") {
+fn reject_app_names() -> TaskResult<()> {
+    let mut problems = Vec::new();
+    for entry in fs::read_dir(root())? {
+        let package = entry?;
+        if !package.file_name().to_string_lossy().starts_with("rookery") {
             continue;
         }
-        for arquivo in rust_files(&pacote.path())? {
-            let codigo = fs::read_to_string(&arquivo)?;
-            faltas.extend(
-                linhas_com_nome_de_app(&codigo)
+        for file in rust_files(&package.path())? {
+            let code = fs::read_to_string(&file)?;
+            problems.extend(
+                lines_naming_an_app(&code)
                     .into_iter()
-                    .map(|linha| format!("{}:{linha}: cita um app", arquivo.display())),
+                    .map(|line| format!("{}:{line}: cita um app", file.display())),
             );
         }
     }
-    if faltas.is_empty() {
+    if problems.is_empty() {
         Ok(())
     } else {
-        Err(faltas.join("\n").into())
+        Err(problems.join("\n").into())
     }
 }
 
-fn recusar_unsafe_fora_do_lugar() -> Resultado<()> {
-    let mut faltas = Vec::new();
-    for entrada in fs::read_dir(raiz())? {
-        let pacote = entrada?;
-        let Ok(manifesto) = fs::read_to_string(pacote.path().join("Cargo.toml")) else {
+fn reject_misplaced_unsafe() -> TaskResult<()> {
+    let mut problems = Vec::new();
+    for entry in fs::read_dir(root())? {
+        let package = entry?;
+        let Ok(manifest) = fs::read_to_string(package.path().join("Cargo.toml")) else {
             continue;
         };
-        let nome = pacote.file_name().to_string_lossy().into_owned();
-        if nome != PACOTE_COM_UNSAFE && !manifesto.contains(REGRAS_DE_TODOS) {
-            faltas.push(format!(
-                "{nome}: falta seguir as regras de todos, que proíbem unsafe"
+        let name = package.file_name().to_string_lossy().into_owned();
+        if name != PACKAGE_WITH_UNSAFE && !manifest.contains(SHARED_LINTS) {
+            problems.push(format!(
+                "{name}: falta seguir as regras de todos, que proíbem unsafe"
             ));
         }
     }
-    if faltas.is_empty() {
+    if problems.is_empty() {
         Ok(())
     } else {
-        Err(faltas.join("\n").into())
+        Err(problems.join("\n").into())
     }
 }
 
-fn linhas_com_nome_de_app(codigo: &str) -> Vec<usize> {
-    codigo
-        .lines()
+fn lines_naming_an_app(code: &str) -> Vec<usize> {
+    code.lines()
         .enumerate()
-        .filter(|(_, linha)| {
-            let linha = linha.to_lowercase();
-            APPS.iter().any(|app| linha.contains(app))
+        .filter(|(_, line)| {
+            let line = line.to_lowercase();
+            APPS.iter().any(|app| line.contains(app))
         })
-        .map(|(posicao, _)| posicao + 1)
+        .map(|(position, _)| position + 1)
         .collect()
 }
 
 #[cfg(test)]
-mod testes {
-    use super::linhas_com_nome_de_app;
+mod tests {
+    use super::lines_naming_an_app;
 
     #[test]
-    fn nome_de_app_no_codigo_e_encontrado() {
-        let codigo = "fn a() {}\nconst B: &str = \"Magpie\";\nfn weaver() {}\n";
-        assert_eq!(linhas_com_nome_de_app(codigo), [2, 3]);
-        assert!(linhas_com_nome_de_app("fn galeria() {}").is_empty());
+    fn app_name_in_code_is_found() {
+        let code = "fn a() {}\nconst B: &str = \"Magpie\";\nfn weaver() {}\n";
+        assert_eq!(lines_naming_an_app(code), [2, 3]);
+        assert!(lines_naming_an_app("fn galeria() {}").is_empty());
     }
 }

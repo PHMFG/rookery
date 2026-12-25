@@ -123,7 +123,7 @@ impl Query {
         let where_clause = if self.rules.is_empty() {
             place.to_owned()
         } else {
-            let rules = merge_duplicates(&self.rules, self.combine, &mut values);
+            let rules = join_rules(&self.rules, self.combine, &mut values);
             format!("{place} AND {rules}")
         };
         SqlQuery {
@@ -202,13 +202,13 @@ impl Rule {
             Self::AddedSince(when) => compare("item.guardado_em >= ?", *when, values),
             Self::AddedUntil(when) => compare("item.guardado_em <= ?", *when, values),
             Self::Not(rule) => format!("NOT ({})", rule.translate(values)),
-            Self::All(rules) => merge_duplicates(rules, Combine::All, values),
-            Self::Any(rules) => merge_duplicates(rules, Combine::Any, values),
+            Self::All(rules) => join_rules(rules, Combine::All, values),
+            Self::Any(rules) => join_rules(rules, Combine::Any, values),
         }
     }
 }
 
-fn merge_duplicates(rules: &[Rule], combine: Combine, values: &mut Vec<Value>) -> String {
+fn join_rules(rules: &[Rule], combine: Combine, values: &mut Vec<Value>) -> String {
     let (link, empty) = match combine {
         Combine::All => (" AND ", "1"),
         Combine::Any => (" OR ", "0"),

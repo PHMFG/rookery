@@ -34,7 +34,7 @@ Use sem o padrão, para não trazer o modelo junto: `rookery-indexer = { …, de
 | `Failure::ModelMissing` | Mostre só a pesquisa por texto e os filtros. A fila espera o modelo |
 | Depois de instalar o modelo | `verify_model` compara a soma dos arquivos |
 
-Quem usa a biblioteca do Rookery não precisa montar isso à mão: o `Client` já é um `SemanticIndex` do `rookery-search`, e `por_em_dia` cuida da tabela acima.
+Quem usa a biblioteca do Rookery não precisa montar isso à mão: o `Client` já é um `SemanticIndex` do `rookery-search`, e `bring_up_to_date` cuida da tabela acima.
 
 `status` conta os prontos e os que estão na fila, e lista os danificados com o motivo. Um arquivo danificado não prende os outros. Para tentar de novo, mande-o outra vez.
 

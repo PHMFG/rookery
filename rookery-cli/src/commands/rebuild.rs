@@ -1,66 +1,66 @@
-use rookery_cli::{Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar};
+use rookery_cli::{
+    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, pluralize,
+};
 use rookery_store::{Author, Effect, Library, ThumbnailScope};
 use serde_json::json;
 
-use crate::AUTOR;
+use crate::AUTHOR;
 
-pub(crate) const REBUILD: Comando = Comando {
-    nome: "rebuild",
-    resumo: "Refaz as miniaturas e o índice da pesquisa a partir dos arquivos",
-    argumentos: &[Argumento {
-        nome: "parte",
-        obrigatorio: false,
-        resumo: "thumbnails ou index. Sem nada, refaz os dois",
+pub(crate) const REBUILD: Subcommand = Subcommand {
+    name: "rebuild",
+    summary: "Refaz as miniaturas e o índice da pesquisa a partir dos arquivos",
+    arguments: &[Argument {
+        name: "parte",
+        required: false,
+        summary: "thumbnails ou index. Sem nada, refaz os dois",
     }],
-    opcoes: &[Opcao::SIMULAR],
-    exemplos: &["rookery rebuild", "rookery rebuild index"],
-    fazer: refazer,
+    options: &[CommandOption::DRY_RUN],
+    examples: &["rookery rebuild", "rookery rebuild index"],
+    run: run_rebuild,
 };
 
-fn refazer(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let (miniaturas, indice) = match pedido.argumento(0) {
+fn run_rebuild(invocation: &Invocation) -> Result<Reply, Failure> {
+    let (thumbnails, index) = match invocation.argument(0) {
         None => (true, true),
         Some("thumbnails") => (true, false),
         Some("index") => (false, true),
-        Some(outra) => {
-            return Err(Falha::nova(
-                Codigo::UsoErrado,
-                format!("não sei refazer \"{outra}\""),
+        Some(other) => {
+            return Err(Failure::new(
+                Code::UsageError,
+                format!("não sei refazer \"{other}\""),
                 "use thumbnails, index ou nada, para os dois",
             ));
         }
     };
-    let efeito = pedido.efeito();
-    let mut biblioteca =
-        Library::open(pedido.biblioteca()?, Author::maintenance(AUTOR))?.with_effect(efeito);
-    let miniaturas = miniaturas
+    let effect = invocation.effect();
+    let mut library =
+        Library::open(invocation.library()?, Author::maintenance(AUTHOR))?.with_effect(effect);
+    let thumbnails = thumbnails
         .then(|| {
-            biblioteca.rebuild_thumbnails(
+            library.rebuild_thumbnails(
                 ThumbnailScope::All,
-                &pedido.progresso("Refazendo miniaturas"),
+                &invocation.progress("Refazendo miniaturas"),
             )
         })
         .transpose()?;
-    let indice = indice
-        .then(|| biblioteca.rebuild_text_index())
-        .transpose()?;
-    let feito: Vec<String> = [
-        miniaturas.map(|quantas| contar(quantas, "miniatura", "miniaturas")),
-        indice.map(|quantos| format!("o índice de {}", contar(quantos, "item", "itens"))),
+    let index = index.then(|| library.rebuild_text_index()).transpose()?;
+    let done: Vec<String> = [
+        thumbnails.map(|thumbnail_count| pluralize(thumbnail_count, "miniatura", "miniaturas")),
+        index.map(|count| format!("o índice de {}", pluralize(count, "item", "itens"))),
     ]
     .into_iter()
     .flatten()
     .collect();
-    let verbo = match efeito {
+    let verb = match effect {
         Effect::Apply => "Refiz",
         Effect::DryRun => "Refaria",
     };
-    Ok(Resposta::certa(
+    Ok(Reply::ok(
         json!({
-            "applied": efeito == Effect::Apply,
-            "thumbnails": miniaturas,
-            "indexed_items": indice,
+            "applied": effect == Effect::Apply,
+            "thumbnails": thumbnails,
+            "indexed_items": index,
         }),
-        format!("{verbo} {}.", feito.join(" e ")),
+        format!("{verb} {}.", done.join(" e ")),
     ))
 }

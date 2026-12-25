@@ -104,7 +104,7 @@ fn round_corners(area: Bounds<Pixels>, background: Color, window: &mut Window) {
     ));
 }
 
-pub(super) fn screen(viewer: Entity<ImageViewer>) -> impl IntoElement {
+pub(super) fn viewer_canvas(viewer: Entity<ImageViewer>) -> impl IntoElement {
     let to_paint = viewer.clone();
     canvas(
         move |area, window, cx| {

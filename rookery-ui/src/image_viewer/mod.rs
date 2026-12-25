@@ -25,7 +25,7 @@ use crate::slider::Slider;
 use blocks::{BaseLayer, Grid, ImageOpener, Points, TileAddress, base_side};
 use framing::{Framing, Space, Zoom, fraction, from_fraction};
 use gestures::Hand;
-use scene::{Block, Scene, screen};
+use scene::{Block, Scene, viewer_canvas};
 
 const BLOCKS_PER_BATCH: usize = 8;
 const SLACK: u32 = 1;
@@ -256,12 +256,12 @@ impl ImageViewer {
             Some((points, base))
         });
         self.read = Some(cx.spawn(async move |viewer, cx| {
-            let is_open = read.await;
+            let opened = read.await;
             let _window_closed = viewer.update(cx, |viewer, cx| {
                 viewer.read = None;
                 let current = viewer.open.as_ref();
                 if current.is_some_and(|current| Arc::ptr_eq(current, &requested)) {
-                    viewer.receive(is_open, cx);
+                    viewer.receive(opened, cx);
                 }
                 cx.notify();
             });
@@ -270,10 +270,10 @@ impl ImageViewer {
 
     fn receive(
         &mut self,
-        is_open: Option<(Arc<Points>, Option<BaseLayer>)>,
+        opened: Option<(Arc<Points>, Option<BaseLayer>)>,
         cx: &mut Context<Self>,
     ) {
-        self.whole = match is_open {
+        self.whole = match opened {
             Some((points, base)) => {
                 if let Some(base) = base {
                     self.set_base(base);
@@ -491,7 +491,7 @@ impl Render for ImageViewer {
             .on_pinch(cx.listener(Self::pinch))
             .on_key_down(cx.listener(Self::press_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
-            .child(screen(cx.entity()))
+            .child(viewer_canvas(cx.entity()))
             .children(
                 focus_visible(&self.focus, window)
                     .then(|| inner_outline(radius::CONTROL, ring_color(window, cx))),
@@ -509,7 +509,7 @@ mod tests {
     const WIDTH: u32 = 9000;
     const HEIGHT: u32 = 7000;
 
-    fn is_open(cx: &mut TestAppContext) -> (Entity<ImageViewer>, &mut VisualTestContext) {
+    fn open_viewer(cx: &mut TestAppContext) -> (Entity<ImageViewer>, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
         let (viewer, cx) = cx.add_window_view(|_, cx| {
@@ -542,7 +542,7 @@ mod tests {
     fn with_the_full_image_on_screen_only_the_reduced_copy_stays_in_memory(
         cx: &mut TestAppContext,
     ) {
-        let (viewer, cx) = is_open(cx);
+        let (viewer, cx) = open_viewer(cx);
         assert!(only_base_shows(&viewer, cx));
         viewer.update(cx, |viewer, cx| viewer.set_zoom(1.0, cx));
         cx.run_until_parked();
@@ -559,7 +559,7 @@ mod tests {
 
     #[gpui::test]
     fn a_growing_window_gets_a_larger_copy_instead_of_tiles(cx: &mut TestAppContext) {
-        let (viewer, cx) = is_open(cx);
+        let (viewer, cx) = open_viewer(cx);
         cx.simulate_resize(size(px(1500.0), px(1000.0)));
         cx.run_until_parked();
         rest(cx);
@@ -573,7 +573,7 @@ mod tests {
 
     #[gpui::test]
     fn dragging_across_the_image_does_not_pile_up_tiles_in_memory(cx: &mut TestAppContext) {
-        let (viewer, cx) = is_open(cx);
+        let (viewer, cx) = open_viewer(cx);
         viewer.update(cx, |viewer, cx| viewer.set_zoom(1.0, cx));
         let mut more = 0;
         for step in 0..40 {
@@ -598,7 +598,7 @@ mod tests {
             })
             .expect("a imagem já apareceu")
         };
-        let (viewer, cx) = is_open(cx);
+        let (viewer, cx) = open_viewer(cx);
         for transparent in [false, true] {
             viewer.update(cx, |viewer, cx| {
                 let photo = Photo::new("prova", neutral::N300, Bounds::default(), 0.75);

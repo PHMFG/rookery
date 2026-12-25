@@ -103,7 +103,7 @@ impl From<Error> for Unavailable {}
 #[derive(Debug)]
 pub enum Unavailable {
     ModelMissing,
-    Paused(String),
+    Stopped(String),
     Library(Error),
 }
 impl From<Error> for Unavailable {}

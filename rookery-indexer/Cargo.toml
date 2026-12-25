@@ -11,8 +11,8 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["programa"]
-programa = [
+default = ["program"]
+program = [
     "dep:candle-core",
     "dep:candle-nn",
     "dep:image",
@@ -44,25 +44,25 @@ tempfile.workspace = true
 [[bin]]
 name = "rookery-indexer"
 path = "src/main.rs"
-required-features = ["programa"]
+required-features = ["program"]
 test = false
 doc = false
 
 [[bin]]
 name = "rookery-indexer-falso"
 path = "tests/fake/program.rs"
-required-features = ["programa"]
+required-features = ["program"]
 test = false
 doc = false
 
 [[example]]
 name = "measure"
-required-features = ["programa"]
+required-features = ["program"]
 
 [[example]]
 name = "search"
-required-features = ["programa"]
+required-features = ["program"]
 
 [[example]]
 name = "make_centers"
-required-features = ["programa"]
+required-features = ["program"]

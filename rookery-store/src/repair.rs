@@ -131,14 +131,14 @@ fn choose_recovery(folder: &Path, report: &CheckReport) -> Result<Option<Recover
         return best_recovery(folder).map(Some);
     }
     Ok(report.problems.iter().find_map(|problem| match problem {
-        Problem::RestartedEmpty { backup } => Some(Recovery::CopyOutcome(backup.clone())),
+        Problem::RestartedEmpty { backup } => Some(Recovery::Backup(backup.clone())),
         _ => None,
     }))
 }
 
 fn apply_recovery(folder: &Path, recovery: &Recovery) -> Result<(), Error> {
     match recovery {
-        Recovery::CopyOutcome(DatabaseBackup { path, .. }) | Recovery::EmptyBackup(path) => {
+        Recovery::Backup(DatabaseBackup { path, .. }) | Recovery::EmptyBackup(path) => {
             go_back_to(folder, path)
         }
         Recovery::NewDatabase => {

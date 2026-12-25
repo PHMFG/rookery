@@ -260,7 +260,7 @@ impl Library {
     pub fn back_up_to(&self, destination: &Path, progress: ProgressFn<'_>) -> Result<CopySummary, Error>;
 }
 impl Library {
-    pub fn empty_trash(&mut self, deadline: Duration) -> Result<CleanupSummary, Error>;
+    pub fn empty_trash(&mut self, retention: Duration) -> Result<CleanupSummary, Error>;
 }
 impl Library {
     pub fn prepare_duplicates(&mut self, progress: ProgressFn<'_>) -> Result<usize, Error>;
@@ -400,12 +400,12 @@ pub enum Problem {
     MissingOriginal {
         fingerprint: Fingerprint,
         items: usize,
-        checked: bool,
+        marked: bool,
     },
     AlteredOriginal {
         fingerprint: Fingerprint,
         items: usize,
-        checked: bool,
+        marked: bool,
     },
     ReturnedOriginal {
         fingerprint: Fingerprint,
@@ -499,7 +499,7 @@ impl Reader {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Recovery {
-    CopyOutcome(DatabaseBackup),
+    Backup(DatabaseBackup),
     EmptyBackup(PathBuf),
     NewDatabase,
 }

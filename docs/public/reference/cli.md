@@ -3,98 +3,98 @@ Os nomes e os tipos de `rookery::cli`, tirados do código. O guia `cli.md` expli
 Em um `trait`, a função com `{ .. }` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.
 
 ```rust,ignore
-pub struct Argumento {
-    pub nome: &'static str,
-    pub obrigatorio: bool,
-    pub resumo: &'static str,
+pub struct Argument {
+    pub name: &'static str,
+    pub required: bool,
+    pub summary: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Codigo {
-    Certo,
-    ProblemasEncontrados,
-    UsoErrado,
-    BibliotecaNaoEncontrada,
-    BibliotecaEmUso,
-    AppAntigo,
-    DiscoCheio,
-    Arquivo,
-    Banco,
-    NaoExiste,
-    Conflito,
+pub enum Code {
+    Success,
+    ProblemsFound,
+    UsageError,
+    LibraryNotFound,
+    LibraryInUse,
+    AppTooOld,
+    DiskFull,
+    File,
+    Database,
+    NotFound,
+    Conflict,
 }
-impl Codigo {
-    pub const fn numero(self) -> u8;
-    pub const fn nome(self) -> &'static str;
-    pub const fn quando(self) -> &'static str;
+impl Code {
+    pub const fn number(self) -> u8;
+    pub const fn name(self) -> &'static str;
+    pub const fn meaning(self) -> &'static str;
 }
 
-pub struct Comando {
-    pub nome: &'static str,
-    pub resumo: &'static str,
-    pub argumentos: &'static [Argumento],
-    pub opcoes: &'static [Opcao],
-    pub exemplos: &'static [&'static str],
-    pub fazer: fn(&Pedido) -> Result<Resposta, Falha>,
+pub struct CommandOption {
+    pub name: &'static str,
+    pub value: Option<&'static str>,
+    pub summary: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Falha {
-    pub codigo: Codigo,
-    pub mensagem: String,
-    pub proximo: String,
+pub struct Failure {
+    pub code: Code,
+    pub message: String,
+    pub next_step: String,
 }
-impl Falha {
-    pub fn nova(codigo: Codigo, mensagem: impl Into<String>, proximo: impl Into<String>) -> Self;
+impl Failure {
+    pub fn new(code: Code, message: impl Into<String>, next_step: impl Into<String>) -> Self;
 }
-impl From<Error> for Falha {}
-
-pub struct Opcao {
-    pub nome: &'static str,
-    pub valor: Option<&'static str>,
-    pub resumo: &'static str,
-}
+impl From<Error> for Failure {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Pedido { .. }
-impl Pedido {
-    pub fn argumento(&self, posicao: usize) -> Option<&str>;
-    pub fn tem(&self, opcao: &str) -> bool;
-    pub fn valor(&self, opcao: &str) -> Option<&str>;
-    pub fn numero(&self, opcao: &str, padrao: usize) -> Result<usize, Falha>;
-    pub fn efeito(&self) -> Effect;
-    pub fn biblioteca(&self) -> Result<PathBuf, Falha>;
-    pub fn progresso(&self, fazendo: &str) -> impl Fn(usize, usize) + Sync;
+pub struct Invocation { .. }
+impl Invocation {
+    pub fn argument(&self, position: usize) -> Option<&str>;
+    pub fn has(&self, option: &str) -> bool;
+    pub fn value(&self, option: &str) -> Option<&str>;
+    pub fn number(&self, option: &str, fallback: usize) -> Result<usize, Failure>;
+    pub fn effect(&self) -> Effect;
+    pub fn library(&self) -> Result<PathBuf, Failure>;
+    pub fn progress(&self, activity: &str) -> impl Fn(usize, usize) + Sync;
 }
 
-pub struct Programa {
-    pub nome: &'static str,
-    pub versao: &'static str,
-    pub resumo: &'static str,
-    pub comandos: &'static [Comando],
+pub struct Program {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub summary: &'static str,
+    pub commands: &'static [Subcommand],
 }
-impl Programa {
-    pub fn rodar(&self, escritos: impl IntoIterator<Item = String>) -> ExitCode;
+impl Program {
+    pub fn run(&self, args: impl IntoIterator<Item = String>) -> ExitCode;
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Resposta {
-    pub dados: Value,
-    pub texto: String,
-    pub codigo: Codigo,
+pub struct Reply {
+    pub data: Value,
+    pub text: String,
+    pub code: Code,
 }
-impl Resposta {
-    pub fn certa(dados: Value, texto: impl Into<String>) -> Self;
-    pub fn com_codigo(self, codigo: Codigo) -> Self;
+impl Reply {
+    pub fn ok(data: Value, text: impl Into<String>) -> Self;
+    pub fn with_code(self, code: Code) -> Self;
 }
 
-pub fn contar(quantos: usize, um: &str, muitos: &str) -> String;
+pub struct Subcommand {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub arguments: &'static [Argument],
+    pub options: &'static [CommandOption],
+    pub examples: &'static [&'static str],
+    pub run: fn(&Invocation) -> Result<Reply, Failure>,
+}
 
-pub fn criar_amostra(pasta: &Path, autor: Author, itens: usize, progresso: &(dyn Fn(usize, usize) + Sync)) -> Result<Library, Error>;
+pub fn create_sample(folder: &Path, author: Author, items: usize, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Library, Error>;
 
-pub fn escrever_bytes(bytes: u64) -> String;
+pub fn format_bytes(bytes: u64) -> String;
 
-pub fn escrever_numero(numero: impl TryInto<u64>) -> String;
+pub fn format_number(number: impl TryInto<u64>) -> String;
 
-pub fn tabela(linhas: &[(&str, String)]) -> String;
+pub fn pluralize(count: usize, one: &str, many: &str) -> String;
+
+pub fn table(rows: &[(&str, String)]) -> String;
 ```

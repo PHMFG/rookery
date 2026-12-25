@@ -364,7 +364,7 @@ impl Editor {
         self.select_all(window, cx);
     }
 
-    fn copy_value(&mut self, _: &CopyText, _window: &mut Window, cx: &mut Context<Self>) {
+    fn copy(&mut self, _: &CopyText, _window: &mut Window, cx: &mut Context<Self>) {
         let selected = self.editing.selected();
         if !selected.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(selected.to_owned()));
@@ -372,7 +372,7 @@ impl Editor {
     }
 
     fn cut(&mut self, _: &CutText, window: &mut Window, cx: &mut Context<Self>) {
-        self.copy_value(&CopyText, window, cx);
+        self.copy(&CopyText, window, cx);
         if !self.editing.selected().is_empty() {
             self.editing.paste("");
             self.changed(window, cx);
@@ -724,7 +724,7 @@ impl Render for Editor {
             .on_action(cx.listener(Self::walk))
             .on_action(cx.listener(Self::delete))
             .on_action(cx.listener(Self::on_select_all))
-            .on_action(cx.listener(Self::copy_value))
+            .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::undo))

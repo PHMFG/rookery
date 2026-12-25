@@ -367,7 +367,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         list.adjust_scroll(highlighted, visible);
         let list = self.list.as_ref()?;
         let view = suspend(
-            self.view(list, visible, window, cx),
+            self.list_view(list, visible, window, cx),
             Placement::BelowSameWidth,
             Layer::PopupMenu,
         );
@@ -385,7 +385,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         })
     }
 
-    fn view(
+    fn list_view(
         &self,
         list: &List<C>,
         visible: Pixels,
@@ -553,7 +553,7 @@ mod tests {
 
     type Subject = Entity<SuggestField<usize>>;
 
-    fn has_focus(cx: &mut TestAppContext) -> (Subject, &mut VisualTestContext) {
+    fn focused_field(cx: &mut TestAppContext) -> (Subject, &mut VisualTestContext) {
         cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
             .expect("as fontes vêm no pacote");
         cx.add_window_view(|window, cx| {
@@ -565,7 +565,7 @@ mod tests {
 
     #[gpui::test]
     fn half_an_accent_does_not_ask_for_options(cx: &mut TestAppContext) {
-        let (element, cx) = has_focus(cx);
+        let (element, cx) = focused_field(cx);
         let editor = element.read_with(cx, |element, _| element.editor.clone());
         let compose = |cx: &mut VisualTestContext| {
             cx.update(|window, cx| {
@@ -598,7 +598,7 @@ mod tests {
 
     #[gpui::test]
     fn the_list_is_as_tall_as_its_options_up_to_eight(cx: &mut TestAppContext) {
-        let (element, cx) = has_focus(cx);
+        let (element, cx) = focused_field(cx);
         for (letter, total, rows) in [("a", 3, 3), ("b", 8, 8), ("c", 9, 8)] {
             cx.simulate_input(letter);
             element.update(cx, |element, cx| {

@@ -1,62 +1,62 @@
 use std::path::PathBuf;
 
 use rookery_cli::{
-    Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar, escrever_bytes,
+    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, format_bytes, pluralize,
 };
 use rookery_store::{Effect, restore};
 use serde_json::json;
 
-use super::backup::avisar;
+use super::backup::format_warnings;
 
-pub(crate) const RESTORE: Comando = Comando {
-    nome: "restore",
-    resumo: "Volta a biblioteca a uma cópia. O banco atual é guardado antes, e nenhum arquivo é apagado",
-    argumentos: &[Argumento {
-        nome: "cópia",
-        obrigatorio: true,
-        resumo: "A pasta feita pelo backup, ou um banco da pasta copias",
+pub(crate) const RESTORE: Subcommand = Subcommand {
+    name: "restore",
+    summary: "Volta a biblioteca a uma cópia. O banco atual é guardado antes, e nenhum arquivo é apagado",
+    arguments: &[Argument {
+        name: "cópia",
+        required: true,
+        summary: "A pasta feita pelo backup, ou um banco da pasta copias",
     }],
-    opcoes: &[Opcao::SIMULAR],
-    exemplos: &[
+    options: &[CommandOption::DRY_RUN],
+    examples: &[
         "rookery restore /Volumes/Disco/copia-de-dezembro --dry-run",
         "rookery restore ~/Biblioteca/copias/dia-2026-12-21.db",
     ],
-    fazer: voltar,
+    run: run_restore,
 };
 
-fn voltar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let copia = PathBuf::from(pedido.argumento(0).unwrap_or_default());
-    let efeito = pedido.efeito();
-    let copiado = restore(
-        &pedido.biblioteca()?,
-        &copia,
-        efeito,
-        &pedido.progresso("Restaurando"),
+fn run_restore(invocation: &Invocation) -> Result<Reply, Failure> {
+    let backup = PathBuf::from(invocation.argument(0).unwrap_or_default());
+    let effect = invocation.effect();
+    let copied = restore(
+        &invocation.library()?,
+        &backup,
+        effect,
+        &invocation.progress("Restaurando"),
     )?;
-    let verbo = match efeito {
+    let verb = match effect {
         Effect::Apply => "Voltei",
         Effect::DryRun => "Voltaria",
     };
-    let avisos = avisar(&copiado);
-    let resposta = Resposta::certa(
+    let warnings = format_warnings(&copied);
+    let reply = Reply::ok(
         json!({
-            "applied": efeito == Effect::Apply,
-            "path": copia,
-            "files": copiado.originals,
-            "bytes": copiado.bytes,
-            "missing": copiado.missing,
-            "altered": copiado.altered,
+            "applied": effect == Effect::Apply,
+            "path": backup,
+            "files": copied.originals,
+            "bytes": copied.bytes,
+            "missing": copied.missing,
+            "altered": copied.altered,
         }),
         format!(
-            "{verbo} à cópia {}, com {} ({}) que a biblioteca não tinha.{avisos}\nConfira com `rookery check`",
-            copia.display(),
-            contar(copiado.originals, "arquivo", "arquivos"),
-            escrever_bytes(copiado.bytes),
+            "{verb} à cópia {}, com {} ({}) que a biblioteca não tinha.{warnings}\nConfira com `rookery check`",
+            backup.display(),
+            pluralize(copied.originals, "arquivo", "arquivos"),
+            format_bytes(copied.bytes),
         ),
     );
-    Ok(if avisos.is_empty() {
-        resposta
+    Ok(if warnings.is_empty() {
+        reply
     } else {
-        resposta.com_codigo(Codigo::ProblemasEncontrados)
+        reply.with_code(Code::ProblemsFound)
     })
 }

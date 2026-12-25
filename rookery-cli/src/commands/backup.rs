@@ -1,80 +1,80 @@
 use std::path::PathBuf;
 
 use rookery_cli::{
-    Argumento, Codigo, Comando, Falha, Opcao, Pedido, Resposta, contar, escrever_bytes,
+    Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, format_bytes, pluralize,
 };
 use rookery_store::{Author, CopySummary, Effect, Library};
 use serde_json::json;
 
-use crate::AUTOR;
+use crate::AUTHOR;
 
-pub(crate) const BACKUP: Comando = Comando {
-    nome: "backup",
-    resumo: "Copia a biblioteca inteira para outra pasta. Funciona com os apps abertos",
-    argumentos: &[Argumento {
-        nome: "destino",
-        obrigatorio: true,
-        resumo: "Uma pasta vazia ou que ainda não existe",
+pub(crate) const BACKUP: Subcommand = Subcommand {
+    name: "backup",
+    summary: "Copia a biblioteca inteira para outra pasta. Funciona com os apps abertos",
+    arguments: &[Argument {
+        name: "destino",
+        required: true,
+        summary: "Uma pasta vazia ou que ainda não existe",
     }],
-    opcoes: &[Opcao::SIMULAR],
-    exemplos: &["rookery backup /Volumes/Disco/copia-de-dezembro"],
-    fazer: copiar,
+    options: &[CommandOption::DRY_RUN],
+    examples: &["rookery backup /Volumes/Disco/copia-de-dezembro"],
+    run: run_backup,
 };
 
-fn copiar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let destino = PathBuf::from(pedido.argumento(0).unwrap_or_default());
-    let efeito = pedido.efeito();
-    let biblioteca =
-        Library::open(pedido.biblioteca()?, Author::maintenance(AUTOR))?.with_effect(efeito);
-    let copiado = biblioteca.back_up_to(&destino, &pedido.progresso("Copiando"))?;
-    let verbo = match efeito {
+fn run_backup(invocation: &Invocation) -> Result<Reply, Failure> {
+    let destination = PathBuf::from(invocation.argument(0).unwrap_or_default());
+    let effect = invocation.effect();
+    let library =
+        Library::open(invocation.library()?, Author::maintenance(AUTHOR))?.with_effect(effect);
+    let copied = library.back_up_to(&destination, &invocation.progress("Copiando"))?;
+    let verb = match effect {
         Effect::Apply => "Copiei",
         Effect::DryRun => "Copiaria",
     };
-    let avisos = avisar(&copiado);
-    let resposta = Resposta::certa(
+    let warnings = format_warnings(&copied);
+    let reply = Reply::ok(
         json!({
-            "applied": efeito == Effect::Apply,
-            "path": destino,
-            "files": copiado.originals,
-            "bytes": copiado.bytes,
-            "missing": copiado.missing,
-            "altered": copiado.altered,
+            "applied": effect == Effect::Apply,
+            "path": destination,
+            "files": copied.originals,
+            "bytes": copied.bytes,
+            "missing": copied.missing,
+            "altered": copied.altered,
         }),
         format!(
-            "{verbo} o banco e {} ({}) para {}{avisos}",
-            contar(copiado.originals, "arquivo", "arquivos"),
-            escrever_bytes(copiado.bytes),
-            destino.display()
+            "{verb} o banco e {} ({}) para {}{warnings}",
+            pluralize(copied.originals, "arquivo", "arquivos"),
+            format_bytes(copied.bytes),
+            destination.display()
         ),
     );
-    Ok(if avisos.is_empty() {
-        resposta
+    Ok(if warnings.is_empty() {
+        reply
     } else {
-        resposta.com_codigo(Codigo::ProblemasEncontrados)
+        reply.with_code(Code::ProblemsFound)
     })
 }
 
-pub(crate) fn avisar(copiado: &CopySummary) -> String {
-    let avisos = [
+pub(crate) fn format_warnings(copied: &CopySummary) -> String {
+    let warnings = [
         (
-            copiado.missing,
+            copied.missing,
             "arquivo já não estava",
             "arquivos já não estavam",
         ),
         (
-            copiado.altered,
+            copied.altered,
             "arquivo estava alterado",
             "arquivos estavam alterados",
         ),
     ];
-    avisos
+    warnings
         .into_iter()
-        .filter(|(quantos, ..)| *quantos > 0)
-        .map(|(quantos, um, varios)| {
+        .filter(|(count, ..)| *count > 0)
+        .map(|(count, one, many)| {
             format!(
                 "\n{} no lugar de origem. Veja com `rookery check`",
-                contar(quantos, um, varios)
+                pluralize(count, one, many)
             )
         })
         .collect()

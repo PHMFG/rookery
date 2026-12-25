@@ -1,95 +1,98 @@
-use crate::program::{Argumento, Comando, OPCOES_GERAIS, Opcao, Programa};
-use crate::{Codigo, tabela};
+use crate::program::{Argument, CommandOption, GLOBAL_OPTIONS, Program, Subcommand};
+use crate::{Code, table};
 
-impl Programa {
-    pub(crate) fn ajuda(&self) -> String {
-        let comandos: Vec<_> = self
-            .comandos
+impl Program {
+    pub(crate) fn help(&self) -> String {
+        let commands: Vec<_> = self
+            .commands
             .iter()
-            .map(|comando| (comando.nome, comando.resumo.to_owned()))
+            .map(|subcommand| (subcommand.name, subcommand.summary.to_owned()))
             .collect();
-        let codigos: Vec<_> = Codigo::TODOS
+        let codes: Vec<_> = Code::ALL
             .iter()
-            .map(|codigo| (codigo.numero().to_string(), codigo.quando().to_owned()))
+            .map(|code| (code.number().to_string(), code.meaning().to_owned()))
             .collect();
-        let codigos: Vec<_> = codigos
+        let codes: Vec<_> = codes
             .iter()
-            .map(|(numero, quando)| (numero.as_str(), quando.clone()))
+            .map(|(number, meaning)| (number.as_str(), meaning.clone()))
             .collect();
         format!(
             "{} {}\n{}\n\nUso: {} <comando> [opções]\n\nComandos\n{}\n\nOpções de todos\n{}\n\n\
              Código de saída\n{}\n\nExemplo\n  {}\n\nVeja um comando com `{} <comando> --help`.",
-            self.nome,
-            self.versao,
-            self.resumo,
-            self.nome,
-            tabela(&comandos),
-            opcoes(&OPCOES_GERAIS),
-            tabela(&codigos),
-            self.exemplo(),
-            self.nome,
+            self.name,
+            self.version,
+            self.summary,
+            self.name,
+            table(&commands),
+            options(&GLOBAL_OPTIONS),
+            table(&codes),
+            self.example(),
+            self.name,
         )
     }
 
-    fn exemplo(&self) -> String {
-        self.comandos
+    fn example(&self) -> String {
+        self.commands
             .iter()
-            .flat_map(|comando| comando.exemplos)
+            .flat_map(|subcommand| subcommand.examples)
             .next()
-            .map(|exemplo| (*exemplo).to_owned())
+            .map(|example| (*example).to_owned())
             .unwrap_or_default()
     }
 
-    pub(crate) fn ajuda_do_comando(&self, comando: &Comando) -> String {
-        let argumentos: String = comando.argumentos.iter().map(escrever_argumento).collect();
-        let proprias = if comando.opcoes.is_empty() {
+    pub(crate) fn subcommand_help(&self, subcommand: &Subcommand) -> String {
+        let arguments: String = subcommand.arguments.iter().map(format_argument).collect();
+        let own_options = if subcommand.options.is_empty() {
             String::new()
         } else {
-            format!("\n\nOpções\n{}", opcoes(comando.opcoes))
+            format!("\n\nOpções\n{}", options(subcommand.options))
         };
-        let explicados: Vec<_> = comando
-            .argumentos
+        let argument_help: Vec<_> = subcommand
+            .arguments
             .iter()
-            .map(|argumento| (argumento.nome, argumento.resumo.to_owned()))
+            .map(|argument| (argument.name, argument.summary.to_owned()))
             .collect();
-        let explicados = if explicados.is_empty() {
+        let argument_help = if argument_help.is_empty() {
             String::new()
         } else {
-            format!("\n\nO que informar\n{}", tabela(&explicados))
+            format!("\n\nO que informar\n{}", table(&argument_help))
         };
         format!(
-            "{}\n\nUso: {} {}{argumentos} [opções]{explicados}{proprias}\n\nOpções de todos\n{}\n\nExemplos\n  {}",
-            comando.resumo,
-            self.nome,
-            comando.nome,
-            opcoes(&OPCOES_GERAIS),
-            comando.exemplos.join("\n  "),
+            "{}\n\nUso: {} {}{arguments} [opções]{argument_help}{own_options}\n\nOpções de todos\n{}\n\nExemplos\n  {}",
+            subcommand.summary,
+            self.name,
+            subcommand.name,
+            options(&GLOBAL_OPTIONS),
+            subcommand.examples.join("\n  "),
         )
     }
 }
 
-fn escrever_argumento(argumento: &Argumento) -> String {
-    if argumento.obrigatorio {
-        format!(" <{}>", argumento.nome)
+fn format_argument(argument: &Argument) -> String {
+    if argument.required {
+        format!(" <{}>", argument.name)
     } else {
-        format!(" [{}]", argumento.nome)
+        format!(" [{}]", argument.name)
     }
 }
 
-fn opcoes(lista: &[Opcao]) -> String {
-    let escritas: Vec<_> = lista
+fn options(list: &[CommandOption]) -> String {
+    let formatted: Vec<_> = list
         .iter()
-        .map(|opcao| {
-            let valor = opcao
-                .valor
-                .map(|valor| format!(" <{valor}>"))
+        .map(|option| {
+            let value = option
+                .value
+                .map(|value| format!(" <{value}>"))
                 .unwrap_or_default();
-            (format!("--{}{valor}", opcao.nome), opcao.resumo.to_owned())
+            (
+                format!("--{}{value}", option.name),
+                option.summary.to_owned(),
+            )
         })
         .collect();
-    let linhas: Vec<_> = escritas
+    let rows: Vec<_> = formatted
         .iter()
-        .map(|(nome, resumo)| (nome.as_str(), resumo.clone()))
+        .map(|(name, summary)| (name.as_str(), summary.clone()))
         .collect();
-    tabela(&linhas)
+    table(&rows)
 }

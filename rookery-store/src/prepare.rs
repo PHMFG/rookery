@@ -161,7 +161,7 @@ pub(crate) const fn pack_color([red, green, blue]: [u8; 3]) -> u32 {
     u32::from_be_bytes([0, red, green, blue])
 }
 
-pub(crate) const fn split_off(color: u32) -> [u8; 3] {
+pub(crate) const fn split_color(color: u32) -> [u8; 3] {
     let [_, red, green, blue] = color.to_be_bytes();
     [red, green, blue]
 }

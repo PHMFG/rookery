@@ -1,6 +1,6 @@
 # Dependências
 
-Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em casa. `cargo xtask documentacao` recusa uma dependência que não está aqui.
+Tudo o que o Rookery usa de fora, o que resolve e por que não vale escrever em casa. `cargo xtask docs` recusa uma dependência que não está aqui.
 
 | Pacote | O que resolve | Por que não em casa |
 | :- | :- | :- |

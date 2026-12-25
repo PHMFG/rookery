@@ -6,22 +6,20 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::guides::{
-    COMPLETO, GRUPOS, PRINCIPAL, com_a_lingua_dita, com_linhas_escondidas_a_mostra,
-};
-use crate::{Resultado, ai, raiz, reference};
+use crate::guides::{COMPLETE, GROUPS, MAIN, with_hidden_lines_shown, with_language_named};
+use crate::{TaskResult, ai, reference, root};
 
-const DESTINO: &str = "target/site";
-const PARTES: &str = "docs/site";
-const IMAGENS: &str = "docs/public/images";
-const CAPA: &str = "docs/brand/capa.png";
-const LETRAS: [(&str, &str); 3] = [
+const OUTPUT: &str = "target/site";
+const SITE_SOURCES: &str = "docs/site";
+const IMAGES: &str = "docs/public/images";
+const COVER: &str = "docs/brand/capa.png";
+const FONTS: [(&str, &str); 3] = [
     ("rookery-ui/fonts", "Sora-Regular.ttf"),
     ("rookery-ui/fonts", "Sora-SemiBold.ttf"),
     ("third-party", "LICENSE-sora.txt"),
 ];
-const DO_TEMA: [&str; 3] = ["estilo.css", "movimento.js", "site.js"];
-const SEM_USO: [&str; 10] = [
+const THEME_FILES: [&str; 3] = ["estilo.css", "movimento.js", "site.js"];
+const UNUSED: [&str; 10] = [
     "book-",
     "clipboard-",
     "css",
@@ -33,7 +31,7 @@ const SEM_USO: [&str; 10] = [
     "toc-",
     "toc.",
 ];
-const LIVRO: &str = r#"[book]
+const BOOK: &str = r#"[book]
 title = "rookery"
 language = "pt-BR"
 src = "src"
@@ -58,134 +56,134 @@ copyable = false
 enable = false
 "#;
 
-pub fn montar() -> Resultado<()> {
-    let destino = raiz().join(DESTINO);
-    if destino.exists() {
-        fs::remove_dir_all(&destino)?;
+pub fn build() -> TaskResult<()> {
+    let destination = root().join(OUTPUT);
+    if destination.exists() {
+        fs::remove_dir_all(&destination)?;
     }
-    gravar(&destino.join("book.toml"), LIVRO)?;
-    for pagina in pages::todas()? {
-        gravar(&destino.join("src").join(pagina.arquivo), &pagina.texto)?;
+    write(&destination.join("book.toml"), BOOK)?;
+    for page in pages::all()? {
+        write(&destination.join("src").join(page.file), &page.text)?;
     }
-    copiar_o_que_nao_e_texto(&destino.join("src"))?;
-    escrever_o_tema(&destino.join("tema"))?;
-    rodar_o_mdbook(&destino)?;
-    let livro = destino.join("livro");
-    tirar_o_que_ninguem_usa(&livro)?;
-    entregar_aos_agentes(&livro)?;
-    println!("{}", livro.join("index.html").display());
+    copy_non_text(&destination.join("src"))?;
+    write_theme(&destination.join("tema"))?;
+    run_mdbook(&destination)?;
+    let book = destination.join("livro");
+    remove_unused(&book)?;
+    deliver_to_agents(&book)?;
+    println!("{}", book.join("index.html").display());
     Ok(())
 }
 
-pub fn exigir() -> Resultado<()> {
-    pages::todas()?;
-    appearance::pagina_modelo()?;
+pub fn require() -> TaskResult<()> {
+    pages::all()?;
+    appearance::page_template()?;
     Ok(())
 }
 
-fn gravar(caminho: &Path, texto: &str) -> Resultado<()> {
-    if let Some(pasta) = caminho.parent() {
-        fs::create_dir_all(pasta)?;
+fn write(path: &Path, text: &str) -> TaskResult<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
     }
-    fs::write(caminho, texto).map_err(|erro| format!("{}: {erro}", caminho.display()).into())
+    fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()).into())
 }
 
-fn copiar(origem: &Path, destino: &Path) -> Resultado<()> {
-    if origem.is_dir() {
-        fs::create_dir_all(destino)?;
-        for entrada in fs::read_dir(origem)? {
-            let entrada = entrada?;
-            copiar(&entrada.path(), &destino.join(entrada.file_name()))?;
+fn copy(source: &Path, destination: &Path) -> TaskResult<()> {
+    if source.is_dir() {
+        fs::create_dir_all(destination)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            copy(&entry.path(), &destination.join(entry.file_name()))?;
         }
         return Ok(());
     }
-    fs::copy(origem, destino)
+    fs::copy(source, destination)
         .map(|_| ())
-        .map_err(|erro| format!("{}: {erro}", origem.display()).into())
+        .map_err(|error| format!("{}: {error}", source.display()).into())
 }
 
-fn copiar_o_que_nao_e_texto(paginas: &Path) -> Resultado<()> {
-    copiar(&raiz().join(IMAGENS), &paginas.join("imagens"))?;
-    copiar(&raiz().join(CAPA), &paginas.join("imagens/capa.png"))?;
-    copiar(
-        &raiz().join(PARTES).join("icone.svg"),
-        &paginas.join("icone.svg"),
+fn copy_non_text(pages: &Path) -> TaskResult<()> {
+    copy(&root().join(IMAGES), &pages.join("imagens"))?;
+    copy(&root().join(COVER), &pages.join("imagens/capa.png"))?;
+    copy(
+        &root().join(SITE_SOURCES).join("icone.svg"),
+        &pages.join("icone.svg"),
     )?;
-    fs::create_dir_all(paginas.join("fontes"))?;
-    for (pasta, nome) in LETRAS {
-        copiar(
-            &raiz().join(pasta).join(nome),
-            &paginas.join("fontes").join(nome),
+    fs::create_dir_all(pages.join("fontes"))?;
+    for (folder, name) in FONTS {
+        copy(
+            &root().join(folder).join(name),
+            &pages.join("fontes").join(name),
         )?;
     }
     Ok(())
 }
 
-fn escrever_o_tema(tema: &Path) -> Resultado<()> {
-    gravar(&tema.join("index.hbs"), &appearance::pagina_modelo()?)?;
-    gravar(&tema.join("cores.css"), &appearance::cores())?;
-    for nome in DO_TEMA {
-        copiar(&raiz().join(PARTES).join(nome), &tema.join(nome))?;
+fn write_theme(theme: &Path) -> TaskResult<()> {
+    write(&theme.join("index.hbs"), &appearance::page_template()?)?;
+    write(&theme.join("cores.css"), &appearance::colors())?;
+    for name in THEME_FILES {
+        copy(&root().join(SITE_SOURCES).join(name), &theme.join(name))?;
     }
     Ok(())
 }
 
-fn rodar_o_mdbook(destino: &Path) -> Resultado<()> {
-    let saida = Command::new("mdbook")
+fn run_mdbook(destination: &Path) -> TaskResult<()> {
+    let output = Command::new("mdbook")
         .arg("build")
-        .arg(destino)
+        .arg(destination)
         .output()
-        .map_err(|erro| {
-            format!("mdbook: {erro}. Para instalar: cargo install mdbook --version 0.5.4 --locked")
+        .map_err(|error| {
+            format!("mdbook: {error}. Para instalar: cargo install mdbook --version 0.5.4 --locked")
         })?;
-    let escrito = String::from_utf8_lossy(&saida.stderr).into_owned();
-    if saida.status.success() && !escrito.contains("WARN") && !escrito.contains("ERROR") {
+    let written = String::from_utf8_lossy(&output.stderr).into_owned();
+    if output.status.success() && !written.contains("WARN") && !written.contains("ERROR") {
         Ok(())
     } else {
-        Err(escrito.into())
+        Err(written.into())
     }
 }
 
-fn tirar_o_que_ninguem_usa(livro: &Path) -> Resultado<()> {
-    for entrada in fs::read_dir(livro)? {
-        let caminho = entrada?.path();
-        let nome = caminho
+fn remove_unused(book: &Path) -> TaskResult<()> {
+    for entry in fs::read_dir(book)? {
+        let path = entry?.path();
+        let name = path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        if caminho.is_dir() && SEM_USO.contains(&nome.as_str()) {
-            fs::remove_dir_all(&caminho)?;
-        } else if caminho.is_file()
-            && (nome.ends_with(".css") || SEM_USO.iter().any(|sobra| nome.starts_with(sobra)))
+        if path.is_dir() && UNUSED.contains(&name.as_str()) {
+            fs::remove_dir_all(&path)?;
+        } else if path.is_file()
+            && (name.ends_with(".css") || UNUSED.iter().any(|unused| name.starts_with(unused)))
         {
-            fs::remove_file(&caminho)?;
+            fs::remove_file(&path)?;
         }
     }
     Ok(())
 }
 
-fn entregar_aos_agentes(livro: &Path) -> Resultado<()> {
-    copiar(
-        &raiz().join(ai::PASTA).join("SKILL.md"),
-        &livro.join("SKILL.md"),
+fn deliver_to_agents(book: &Path) -> TaskResult<()> {
+    copy(
+        &root().join(ai::FOLDER).join("SKILL.md"),
+        &book.join("SKILL.md"),
     )?;
-    copiar(
-        &raiz().join(ai::PASTA).join("llms.txt"),
-        &livro.join("llms.txt"),
+    copy(
+        &root().join(ai::FOLDER).join("llms.txt"),
+        &book.join("llms.txt"),
     )?;
-    let com_ia = livro.join("ia.html");
-    let pagina = fs::read_to_string(&com_ia)?.replace("\"SKILL.html\"", "\"SKILL.md\"");
-    gravar(&com_ia, &pagina)?;
-    let guias = GRUPOS.iter().flat_map(|grupo| grupo.guias);
-    for guia in guias.chain([&PRINCIPAL, &COMPLETO]) {
-        let texto = com_a_lingua_dita(&com_linhas_escondidas_a_mostra(&guia.texto()?));
-        let caminho = livro.join("guias").join(format!("{}.md", guia.arquivo));
-        gravar(&caminho, &texto)?;
+    let ai_page = book.join("ia.html");
+    let page = fs::read_to_string(&ai_page)?.replace("\"SKILL.html\"", "\"SKILL.md\"");
+    write(&ai_page, &page)?;
+    let guides = GROUPS.iter().flat_map(|group| group.guides);
+    for guide in guides.chain([&MAIN, &COMPLETE]) {
+        let text = with_language_named(&with_hidden_lines_shown(&guide.text()?));
+        let path = book.join("guias").join(format!("{}.md", guide.file));
+        write(&path, &text)?;
     }
-    for referencia in reference::todas()? {
-        let caminho = livro.join("guias/referencia").join(referencia.arquivo);
-        gravar(&caminho, &referencia.texto)?;
+    for reference in reference::all()? {
+        let path = book.join("guias/referencia").join(reference.file);
+        write(&path, &reference.text)?;
     }
     Ok(())
 }

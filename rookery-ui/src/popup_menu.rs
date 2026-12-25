@@ -170,16 +170,16 @@ enum Phase {
 }
 
 impl Phase {
-    fn is_open(&self) -> Option<&OpenState> {
+    fn open_state(&self) -> Option<&OpenState> {
         match self {
-            Self::Open(is_open) => Some(is_open),
+            Self::Open(open) => Some(open),
             Self::Closed | Self::Leaving(_) => None,
         }
     }
 
     fn open_state_mut(&mut self) -> Option<&mut OpenState> {
         match self {
-            Self::Open(is_open) => Some(is_open),
+            Self::Open(open) => Some(open),
             Self::Closed | Self::Leaving(_) => None,
         }
     }
@@ -228,7 +228,7 @@ impl PopupMenu {
     }
 
     pub fn is_open(&self) -> bool {
-        self.phase.is_open().is_some()
+        self.phase.open_state().is_some()
     }
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -241,7 +241,7 @@ impl PopupMenu {
 
     fn open_placed(&mut self, position: Placement, window: &mut Window, cx: &mut Context<Self>) {
         let before = match mem::take(&mut self.phase) {
-            Phase::Open(is_open) => is_open.before,
+            Phase::Open(open) => open.before,
             Phase::Closed | Phase::Leaving(_) => window.focused(cx),
         };
         self.phase = Phase::Open(OpenState {
@@ -261,26 +261,23 @@ impl PopupMenu {
             return;
         }
         let children = self.submenu_entries().cloned();
-        let Phase::Open(is_open) = mem::take(&mut self.phase) else {
+        let Phase::Open(open) = mem::take(&mut self.phase) else {
             return;
         };
-        let submenu = is_open
-            .submenu
-            .zip(children)
-            .map(|(submenu, entries)| List {
-                entries,
-                highlight: submenu.highlight,
-                unfold: Unfold::ready(),
-                place: submenu.place,
-            });
+        let submenu = open.submenu.zip(children).map(|(submenu, entries)| List {
+            entries,
+            highlight: submenu.highlight,
+            unfold: Unfold::ready(),
+            place: submenu.place,
+        });
         let first = List {
             entries: Rc::clone(&self.entries),
-            highlight: is_open.highlight,
-            unfold: is_open.unfold,
-            place: is_open.place,
+            highlight: open.highlight,
+            unfold: open.unfold,
+            place: open.place,
         };
         self.phase = Exit::new(first, submenu, cx).map_or(Phase::Closed, Phase::Leaving);
-        match is_open.before {
+        match open.before {
             Some(before) => before.focus(window, cx),
             None => window.blur(cx),
         }
@@ -320,43 +317,43 @@ impl PopupMenu {
 
     fn set_highlight(&mut self, level: Level, index: usize, cx: &mut Context<Self>) {
         let entries = Rc::clone(&self.entries);
-        let Some(is_open) = self.phase.open_state_mut() else {
+        let Some(open) = self.phase.open_state_mut() else {
             return;
         };
         match level {
-            Level::First if is_open.highlight == Some(index) && is_open.submenu.is_some() => {}
+            Level::First if open.highlight == Some(index) && open.submenu.is_some() => {}
             Level::First => {
-                is_open.highlight = Some(index);
-                is_open.submenu = entries
+                open.highlight = Some(index);
+                open.submenu = entries
                     .get(index)
                     .and_then(MenuEntry::item)
                     .and_then(MenuCommand::children)
                     .map(|_| Submenu::default());
             }
             Level::Submenu => {
-                is_open.submenu.get_or_insert_default().highlight = Some(index);
+                open.submenu.get_or_insert_default().highlight = Some(index);
             }
         }
         cx.notify();
     }
 
     fn submenu_entries(&self) -> Option<&Rc<[MenuEntry]>> {
-        let highlight = self.phase.is_open()?.highlight?;
+        let highlight = self.phase.open_state()?.highlight?;
         self.entries.get(highlight)?.item()?.children()
     }
 
     fn highlighted_item(&self) -> Option<&MenuCommand> {
-        let is_open = self.phase.is_open()?;
-        match is_open.submenu.as_ref().and_then(|menu| menu.highlight) {
+        let open = self.phase.open_state()?;
+        match open.submenu.as_ref().and_then(|menu| menu.highlight) {
             Some(index) => self.submenu_entries()?.get(index)?.item(),
-            None => self.entries.get(is_open.highlight?)?.item(),
+            None => self.entries.get(open.highlight?)?.item(),
         }
     }
 
     fn walk(&mut self, direction: Direction, cx: &mut Context<Self>) {
         let first_entries = Rc::clone(&self.entries);
         let children = self.submenu_entries().cloned();
-        let Some(is_open) = self.phase.open_state_mut() else {
+        let Some(open) = self.phase.open_state_mut() else {
             return;
         };
         let next = |entries: &[MenuEntry], current| {
@@ -364,23 +361,23 @@ impl PopupMenu {
                 entries[index].item().is_some()
             })
         };
-        match (&mut is_open.submenu, children) {
+        match (&mut open.submenu, children) {
             (Some(submenu), Some(children)) if submenu.highlight.is_some() => {
                 submenu.highlight = next(&children, submenu.highlight);
             }
             _ => {
-                is_open.highlight = next(&first_entries, is_open.highlight);
-                is_open.submenu = None;
+                open.highlight = next(&first_entries, open.highlight);
+                open.submenu = None;
             }
         }
         cx.notify();
     }
 
     fn go_to_end(&mut self, direction: Direction, cx: &mut Context<Self>) {
-        if let Some(is_open) = self.phase.open_state_mut() {
-            match &mut is_open.submenu {
+        if let Some(open) = self.phase.open_state_mut() {
+            match &mut open.submenu {
                 Some(submenu) if submenu.highlight.is_some() => return,
-                _ => is_open.highlight = None,
+                _ => open.highlight = None,
             }
         }
         self.walk(direction, cx);
@@ -390,8 +387,8 @@ impl PopupMenu {
         let Some(children) = self.submenu_entries().cloned() else {
             return;
         };
-        if let Some(is_open) = self.phase.open_state_mut() {
-            is_open.submenu.get_or_insert_default().highlight =
+        if let Some(open) = self.phase.open_state_mut() {
+            open.submenu.get_or_insert_default().highlight =
                 neighbor(None, Direction::Next, children.len(), |index| {
                     children[index].item().is_some()
                 });
@@ -401,10 +398,10 @@ impl PopupMenu {
     }
 
     fn leave_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(is_open) = self.phase.open_state_mut() else {
+        let Some(open) = self.phase.open_state_mut() else {
             return false;
         };
-        let was_inside = is_open
+        let was_inside = open
             .submenu
             .take()
             .is_some_and(|submenu| submenu.highlight.is_some());
@@ -446,19 +443,19 @@ impl PopupMenu {
     }
 
     fn highlight_position(&self) -> Option<(Level, usize)> {
-        let is_open = self.phase.is_open()?;
-        match is_open.submenu.as_ref().and_then(|menu| menu.highlight) {
+        let open = self.phase.open_state()?;
+        match open.submenu.as_ref().and_then(|menu| menu.highlight) {
             Some(index) => Some((Level::Submenu, index)),
-            None => Some((Level::First, is_open.highlight?)),
+            None => Some((Level::First, open.highlight?)),
         }
     }
 
     fn go_to_letter(&mut self, letter: &str, cx: &mut Context<Self>) {
         let first_entries = Rc::clone(&self.entries);
-        let Some(is_open) = self.phase.open_state_mut() else {
+        let Some(open) = self.phase.open_state_mut() else {
             return;
         };
-        if is_open
+        if open
             .submenu
             .as_ref()
             .is_some_and(|menu| menu.highlight.is_some())
@@ -466,7 +463,7 @@ impl PopupMenu {
             return;
         }
         let found = neighbor(
-            is_open.highlight,
+            open.highlight,
             Direction::Next,
             first_entries.len(),
             |index| {
@@ -476,8 +473,8 @@ impl PopupMenu {
             },
         );
         if found.is_some() {
-            is_open.highlight = found;
-            is_open.submenu = None;
+            open.highlight = found;
+            open.submenu = None;
             cx.notify();
         }
     }
@@ -545,17 +542,17 @@ impl PopupMenu {
     }
 
     fn place(&self, level: Level) -> Option<ScreenPlace> {
-        let is_open = self.phase.is_open()?;
+        let open = self.phase.open_state()?;
         match level {
-            Level::First => Some(is_open.place.clone()),
-            Level::Submenu => Some(is_open.submenu.as_ref()?.place.clone()),
+            Level::First => Some(open.place.clone()),
+            Level::Submenu => Some(open.submenu.as_ref()?.place.clone()),
         }
     }
 
     fn unfold(&self) -> Unfold {
         self.phase
-            .is_open()
-            .map_or(Unfold::ready(), |is_open| is_open.unfold)
+            .open_state()
+            .map_or(Unfold::ready(), |open| open.unfold)
     }
 
     fn row(
@@ -612,8 +609,11 @@ impl PopupMenu {
     }
 
     fn open_submenu(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let highlight = self.phase.is_open()?.submenu.as_ref()?.highlight;
-        let parent = self.entries.get(self.phase.is_open()?.highlight?)?.item()?;
+        let highlight = self.phase.open_state()?.submenu.as_ref()?.highlight;
+        let parent = self
+            .entries
+            .get(self.phase.open_state()?.highlight?)?
+            .item()?;
         let children = Rc::clone(parent.children()?);
         let list = self.list(
             Level::Submenu,
@@ -805,17 +805,17 @@ impl Render for PopupMenu {
         if matches!(&self.phase, Phase::Leaving(exit) if exit.finished(now(cx))) {
             self.phase = Phase::Closed;
         }
-        let is_open = match &self.phase {
+        let open = match &self.phase {
             Phase::Closed => return root.invisible(),
             Phase::Leaving(exit) => return root.children(exit.draw(cx)),
-            Phase::Open(is_open) => is_open,
+            Phase::Open(open) => open,
         };
         let entries = Rc::clone(&self.entries);
         let list = self.list(
             Level::First,
             self.name.clone(),
             &entries,
-            is_open.highlight,
+            open.highlight,
             window,
             cx,
         );
@@ -823,7 +823,7 @@ impl Render for PopupMenu {
         root.child(scrim(Layer::PopupMenu, move |window, cx| {
             menu.update(cx, |menu, cx| menu.close(window, cx));
         }))
-        .child(suspend(list, is_open.position, Layer::PopupMenu))
+        .child(suspend(list, open.position, Layer::PopupMenu))
     }
 }
 

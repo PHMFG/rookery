@@ -79,7 +79,7 @@ pub enum Error {
     Timeout,
     Stopped(String),
     File { path: PathBuf, cause: io::Error },
-    Chat(io::Error),
+    Connection(io::Error),
 }
 impl fmt::Display for Error {}
 

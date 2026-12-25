@@ -227,7 +227,7 @@ fn the_check_warns_that_the_library_restarted_empty_and_repair_brings_the_old_on
     };
     assert_eq!((&backup.path, backup.items), (&old, 0));
     let done = run_repair(root);
-    assert_eq!(done.recovery, Some(Recovery::CopyOutcome(backup.clone())));
+    assert_eq!(done.recovery, Some(Recovery::Backup(backup.clone())));
     assert!(
         done.backup.unwrap().is_file(),
         "o banco vazio fica guardado"
@@ -297,7 +297,7 @@ fn repair_skips_empty_backups_and_goes_back_to_the_one_with_content() {
     for (lost, good) in [(has_backup_of_empty, good), (already_repaired, other_good)] {
         empty_out(lost.path());
         let recovery = run_repair(lost.path()).recovery;
-        let Some(Recovery::CopyOutcome(backup)) = recovery else {
+        let Some(Recovery::Backup(backup)) = recovery else {
             panic!("{recovery:?}");
         };
         assert_eq!(backup.path, good);

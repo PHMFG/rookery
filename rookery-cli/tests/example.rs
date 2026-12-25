@@ -5,58 +5,58 @@ mod shelf;
 use std::fs;
 use std::path::PathBuf;
 
-use rookery_cli::Codigo;
+use rookery_cli::Code;
 use rookery_store::{Author, ItemId, Library, Rating};
 use tempfile::TempDir;
 
-struct Casa {
-    raiz: TempDir,
-    biblioteca: Library,
-    gato: ItemId,
-    carta: ItemId,
+struct Home {
+    root: TempDir,
+    library: Library,
+    cat: ItemId,
+    letter: ItemId,
 }
 
-impl Casa {
-    fn nova() -> Self {
-        let raiz = tempfile::tempdir().expect("a pasta de teste é criada");
-        let pasta = raiz.path().join("biblioteca");
-        let mut biblioteca = Library::open_or_create(pasta, Author::screen("estante"))
+impl Home {
+    fn fresh() -> Self {
+        let root = tempfile::tempdir().expect("a pasta de teste é criada");
+        let folder = root.path().join("biblioteca");
+        let mut library = Library::open_or_create(folder, Author::screen("estante"))
             .expect("a biblioteca é criada");
-        let [gato, carta] = ["gato.txt", "carta.txt"].map(|nome| {
-            let origem = raiz.path().join(nome);
-            fs::write(&origem, nome).expect("o arquivo de teste é escrito");
-            let guardado = biblioteca.add(&origem).expect("o arquivo é guardado");
-            guardado.item()
+        let [cat, letter] = ["gato.txt", "carta.txt"].map(|name| {
+            let source = root.path().join(name);
+            fs::write(&source, name).expect("o arquivo de teste é escrito");
+            let added = library.add(&source).expect("o arquivo é guardado");
+            added.item()
         });
-        biblioteca
-            .add_tags(&[gato], &["rua"])
-            .and_then(|()| biblioteca.set_rating(&[gato], Rating::MAX))
+        library
+            .add_tags(&[cat], &["rua"])
+            .and_then(|()| library.set_rating(&[cat], Rating::MAX))
             .expect("o gato fica organizado");
         Self {
-            raiz,
-            biblioteca,
-            gato,
-            carta,
+            root,
+            library,
+            cat,
+            letter,
         }
     }
 
-    fn pasta(&self) -> PathBuf {
-        self.raiz.path().join("biblioteca")
+    fn folder(&self) -> PathBuf {
+        self.root.path().join("biblioteca")
     }
 }
 
 #[test]
-fn a_busca_entrega_etiqueta_nota_e_caminho() {
-    let casa = Casa::nova();
-    let achados = shelf::achados(&casa.pasta(), "tag:rua estrelas:5").expect("a busca é lida");
-    let [gato] = achados.as_slice() else {
+fn search_returns_tag_rating_and_path() {
+    let home = Home::fresh();
+    let matches = shelf::matches(&home.folder(), "tag:rua estrelas:5").expect("a busca é lida");
+    let [cat] = matches.as_slice() else {
         unreachable!("só o gato tem a etiqueta");
     };
-    let dados = shelf::em_json(gato);
-    assert_eq!(dados["name"], "gato.txt");
-    assert_eq!(dados["tags"][0], "rua");
-    assert_eq!(dados["rating"], 5);
-    let original = dados["path"].as_str().expect("o caminho é um texto");
+    let data = shelf::to_json(cat);
+    assert_eq!(data["name"], "gato.txt");
+    assert_eq!(data["tags"][0], "rua");
+    assert_eq!(data["rating"], 5);
+    let original = data["path"].as_str().expect("o caminho é um texto");
     assert_eq!(
         fs::read_to_string(original).ok().as_deref(),
         Some("gato.txt")
@@ -64,24 +64,24 @@ fn a_busca_entrega_etiqueta_nota_e_caminho() {
 }
 
 #[test]
-fn filtro_com_valor_errado_diz_o_que_escrever() {
-    let casa = Casa::nova();
-    let falha = shelf::achados(&casa.pasta(), "tipo:nuvem").expect_err("nuvem não é um tipo");
-    assert_eq!(falha.codigo, Codigo::UsoErrado);
-    assert!(!falha.proximo.is_empty());
+fn a_filter_with_a_wrong_value_says_what_to_type() {
+    let home = Home::fresh();
+    let failure = shelf::matches(&home.folder(), "tipo:nuvem").expect_err("nuvem não é um tipo");
+    assert_eq!(failure.code, Code::UsageError);
+    assert!(!failure.next_step.is_empty());
 }
 
 #[test]
-fn o_terminal_ve_o_que_foi_escolhido_na_janela() {
-    let mut casa = Casa::nova();
-    let nenhum = shelf::escolhidos(&casa.pasta()).expect("ninguém escolheu ainda");
-    assert!(nenhum.is_empty());
-    shelf::lembrar_escolhidos(&mut casa.biblioteca, &[casa.carta, casa.gato])
+fn the_terminal_sees_what_was_selected_in_the_window() {
+    let mut home = Home::fresh();
+    let nothing_selected = shelf::selected(&home.folder()).expect("ninguém escolheu ainda");
+    assert!(nothing_selected.is_empty());
+    shelf::remember_selected(&mut home.library, &[home.letter, home.cat])
         .expect("a escolha é guardada");
-    let nomes: Vec<String> = shelf::escolhidos(&casa.pasta())
+    let names: Vec<String> = shelf::selected(&home.folder())
         .expect("a escolha é lida")
         .into_iter()
-        .map(|ficha| ficha.name)
+        .map(|details| details.name)
         .collect();
-    assert_eq!(nomes, ["carta.txt", "gato.txt"]);
+    assert_eq!(names, ["carta.txt", "gato.txt"]);
 }

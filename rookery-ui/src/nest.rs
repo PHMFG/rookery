@@ -60,7 +60,7 @@ impl Nest {
 
 pub(crate) type Accepts = std::rc::Rc<dyn Fn(&[PathBuf]) -> bool>;
 
-fn replace(nest: &Entity<Nest>, dragged_over: bool, cx: &mut App) {
+fn set_hovered(nest: &Entity<Nest>, dragged_over: bool, cx: &mut App) {
     let (now, still) = (now(cx), still(cx));
     nest.update(cx, |nest, cx| {
         if nest.is_over != dragged_over {
@@ -72,7 +72,7 @@ fn replace(nest: &Entity<Nest>, dragged_over: bool, cx: &mut App) {
 }
 
 pub(crate) fn leave(nest: &Entity<Nest>, cx: &mut App) {
-    replace(nest, false, cx);
+    set_hovered(nest, false, cx);
 }
 
 pub(crate) fn listen_for_files<E: StatefulInteractiveElement>(
@@ -90,7 +90,7 @@ pub(crate) fn listen_for_files<E: StatefulInteractiveElement>(
             if inside && !accepted {
                 cx.set_active_drag_cursor_style(CursorStyle::OperationNotAllowed, window);
             }
-            replace(&on_move, inside && accepted, cx);
+            set_hovered(&on_move, inside && accepted, cx);
         })
         .on_file_drop_exit(move |_, _, cx| leave(&on_leave, cx))
 }
@@ -98,7 +98,7 @@ pub(crate) fn listen_for_files<E: StatefulInteractiveElement>(
 pub(crate) fn listen_for_items<E: InteractiveElement>(element: E, nest: &Entity<Nest>) -> E {
     let nest = nest.clone();
     element.on_drag_move(move |event: &DragMoveEvent<DraggedItems>, _, cx| {
-        replace(&nest, event.bounds.contains(&event.event.position), cx);
+        set_hovered(&nest, event.bounds.contains(&event.event.position), cx);
     })
 }
 

@@ -71,7 +71,7 @@ impl Probe<'_> {
         self.cx.run_until_parked();
     }
 
-    fn with_actions(&mut self) -> Option<String> {
+    fn item_with_actions(&mut self) -> Option<String> {
         tree(self.cx)
             .nodes()
             .iter()
@@ -158,17 +158,17 @@ const CHANGES: [fn(&mut Probe<'_>); 2] = [
 #[gpui::test]
 fn the_actions_follow_the_mouse_and_vanish_when_it_leaves(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 300);
-    assert_eq!(probe.with_actions(), None);
+    assert_eq!(probe.item_with_actions(), None);
     probe.hover_item(2);
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 3"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 3"));
     probe.hover_item(4);
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 5"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 5"));
     let in_gap = probe.photo(0).origin - point(px(6.0), px(6.0));
     probe.hover_at(in_gap);
-    assert_eq!(probe.with_actions(), None);
+    assert_eq!(probe.item_with_actions(), None);
     probe.hover_item(4);
     probe.hover_at(point(px(2.0), px(2.0)));
-    assert_eq!(probe.with_actions(), None);
+    assert_eq!(probe.item_with_actions(), None);
 }
 
 #[gpui::test]
@@ -180,7 +180,7 @@ fn clicking_the_action_neither_selects_nor_opens_and_the_keyboard_stays_on_the_m
     probe.hover_item(2);
     let star = on_star(probe.photo(2));
     probe.hover_at(star);
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 3"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 3"));
     click_at(probe.cx, star, 2);
     assert_eq!(probe.events.events(), ["favorito 2", "favorito 2"]);
     assert_eq!(probe.selected(), [3]);
@@ -192,7 +192,7 @@ fn clicking_the_action_neither_selects_nor_opens_and_the_keyboard_stays_on_the_m
 fn tab_reaches_the_focused_items_actions(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 300);
     press_key(probe.cx, "right right");
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 2"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 2"));
     press_key(probe.cx, "tab");
     assert_eq!(tree(probe.cx).focused_name(), "Favorito");
     press_key(probe.cx, "enter");
@@ -227,10 +227,10 @@ fn scrolling_hides_the_actions_until_the_screen_settles(cx: &mut TestAppContext)
         delta: ScrollDelta::Pixels(point(px(0.0), px(-196.0))),
         ..ScrollEvent::default()
     });
-    assert_eq!(probe.with_actions(), None);
+    assert_eq!(probe.item_with_actions(), None);
     probe.cx.executor().advance_clock(AFTER_SCROLL);
     probe.cx.run_until_parked();
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 5"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 5"));
 }
 
 #[gpui::test]
@@ -238,7 +238,7 @@ fn in_list_there_are_no_actions_over_the_row(cx: &mut TestAppContext) {
     let mut probe = start_probe(cx, 300);
     probe.change(|mosaic, cx| mosaic.set_view(ViewMode::List, cx));
     probe.hover_item(2);
-    assert_eq!(probe.with_actions(), None);
+    assert_eq!(probe.item_with_actions(), None);
 }
 
 #[gpui::test]
@@ -304,7 +304,7 @@ fn closing_the_action_menu_returns_the_keyboard_to_the_button(cx: &mut TestAppCo
     let mut probe = start_probe(cx, 300);
     press_key(probe.cx, "right right tab tab enter");
     assert_eq!(tree(probe.cx).focused_name(), "Tirar da pasta");
-    assert_eq!(probe.with_actions().as_deref(), Some("Item 2"));
+    assert_eq!(probe.item_with_actions().as_deref(), Some("Item 2"));
     press_key(probe.cx, "escape");
     assert_eq!(tree(probe.cx).focused_name(), "Mais ações");
     press_key(probe.cx, "enter enter");

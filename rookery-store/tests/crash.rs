@@ -12,8 +12,8 @@ use std::time::Duration;
 use common::{folder, open_as, text};
 use rookery_store::{Author, CheckDepth, ItemId, Problem, Reader, check};
 
-const CHILD_FOLDER: &str = "ROOKERY_PASTA_DO_FILHO";
-const CRASHES: &str = "ROOKERY_QUEDAS";
+const CHILD_FOLDER: &str = "ROOKERY_CHILD_FOLDER";
+const CRASHES: &str = "ROOKERY_CRASHES";
 const DEFAULT_CRASHES: usize = 100;
 const LIBRARIES: usize = 8;
 const WAIT_LIMIT: Duration = Duration::from_secs(60);

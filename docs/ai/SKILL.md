@@ -5,7 +5,7 @@ description: Monta apps em Rust para macOS com o Rookery, a base com janela, pe�
 
 # Montar um app com o Rookery
 
-O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em português: `Button`, `TextField`, `ao_clicar`.
+O Rookery é uma biblioteca em Rust, só para macOS, feita sobre a GPUI. Os nomes das peças e das funções são em inglês: `Button`, `TextField`, `on_click`.
 
 Esta skill é da versão 0.2.0 do Rookery. Se o app usa outra, valem os guias que vêm com a dependência dele.
 
@@ -18,11 +18,11 @@ Esta skill é da versão 0.2.0 do Rookery. Se o app usa outra, valem os guias qu
    cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
    ```
 
-3. Leia `exemplo.md` inteiro. É um app completo, com leitura e gravação fora da linha da tela, busca, mosaico, prévia e lixeira. Parta dele quando o pedido for parecido.
+3. Leia `example.md` inteiro. É um app completo, com leitura e gravação fora da linha da tela, busca, mosaico, prévia e lixeira. Parta dele quando o pedido for parecido.
 4. Antes de usar uma parte, leia inteiro o guia dela, na tabela abaixo.
 5. Para conferir um nome, um tipo ou a lista de um `enum`, abra `referencia/` com o mesmo nome do guia, como `referencia/ui.md`. Ela sai do código e traz os nomes públicos com os tipos. Não invente nome de função.
 6. Rode `cargo check` a cada parte pronta, e não só no fim.
-7. Teste o que a pessoa faz na tela e olhe uma foto de cada tela, no claro e no escuro. Compilar não prova que a tela está certa. O guia `testes.md` traz o código pronto.
+7. Teste o que a pessoa faz na tela e olhe uma foto de cada tela, no claro e no escuro. Compilar não prova que a tela está certa. O guia `testing.md` traz o código pronto.
 
 Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica.
 
@@ -30,16 +30,16 @@ Sem a dependência baixada, leia os mesmos guias em https://github.com/PHMFG/roo
 
 | Guia | O que tem |
 | :- | :- |
-| `exemplo.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta. |
+| `example.md` | Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta. |
 | `ui.md` | As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app. |
 | `tokens.md` | Cores, raios, espaços, tempos e estilos de texto da família by ph. |
-| `galeria.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
+| `gallery.md` | Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade. |
 | `store.md` | Guarda os arquivos da biblioteca, organiza, procura, desfaz, copia, confere e conserta. |
 | `search.md` | Entende o que a pessoa escreve no campo de busca e junta palavras, filtros e significado. |
 | `indexer.md` | Pesquisa por significado: "gatos" acha a foto de um gato que se chama `IMG_0042.png`. |
 | `preview.md` | Abre como imagem quase qualquer arquivo: foto, vídeo, modelo 3D, PDF e fonte. |
 | `cli.md` | O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca. |
-| `testes.md` | Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto. |
+| `testing.md` | Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto. |
 | `update.md` | Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova. |
 | `report.md` | Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado. |
 | `macos.md` | O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`. |
@@ -114,16 +114,16 @@ use rookery::ui::{
     Appearance, Backdrop, EmptyState, Icon, Stage, follow_system, init, set_appearance,
 };
 
-struct Tela;
+struct Screen;
 
-impl Render for Tela {
+impl Render for Screen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
             .flex()
             .justify_center()
-            .child(Backdrop::new(|tema| tema.background.panel))
+            .child(Backdrop::new(|theme| theme.background.panel))
             .child(EmptyState::new(
                 Icon::Import,
                 "Nada aqui ainda",
@@ -132,20 +132,20 @@ impl Render for Tela {
     }
 }
 
-pub fn abrir(cx: &mut App) {
+pub fn open(cx: &mut App) {
     init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     set_appearance(cx, Appearance::System);
-    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
-        follow_system(janela, cx);
-        let tela = cx.new(|_| Tela);
-        cx.new(|cx| Stage::new(tela, janela, cx))
+    let opening = cx.open_window(WindowOptions::default(), |window, cx| {
+        follow_system(window, cx);
+        let screen = cx.new(|_| Screen);
+        cx.new(|cx| Stage::new(screen, window, cx))
     });
     cx.spawn(async move |cx| {
-        let aberta = abertura.await;
-        cx.update(|cx| match aberta {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
             Ok(_) => cx.activate(true),
-            Err(erro) => {
-                eprintln!("{erro}");
+            Err(error) => {
+                eprintln!("{error}");
                 cx.quit();
             }
         });
@@ -156,7 +156,7 @@ pub fn abrir(cx: &mut App) {
 fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(abrir);
+        .run(open);
 }
 ```
 
@@ -164,4 +164,4 @@ fn main() {
 
 `QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
 
-Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `exemplo.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.
+Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `example.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.

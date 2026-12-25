@@ -5,57 +5,57 @@ O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que c
 Cada comando diz o nome, o que pede, um exemplo e a função que faz. A ajuda, a leitura das opções, o JSON e o código de saída saem prontos e iguais em todos os apps.
 
 ```no_run
-use rookery_cli::{Comando, Falha, Pedido, Programa, Resposta};
+use rookery_cli::{Subcommand, Failure, Invocation, Program, Reply};
 use rookery_store::Reader;
 use serde_json::json;
 
-const CONTAR: Comando = Comando {
-    nome: "count",
-    resumo: "Diz quantos itens há na biblioteca",
-    argumentos: &[],
-    opcoes: &[],
-    exemplos: &["galeria count"],
-    fazer: contar,
+const CONTAR: Subcommand = Subcommand {
+    name: "count",
+    summary: "Diz quantos itens há na biblioteca",
+    arguments: &[],
+    options: &[],
+    examples: &["galeria count"],
+    run: contar,
 };
 
-fn contar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let itens = Reader::open(pedido.biblioteca()?)?.total()?;
-    Ok(Resposta::certa(json!({ "items": itens }), format!("{itens} itens")))
+fn contar(pedido: &Invocation) -> Result<Reply, Failure> {
+    let itens = Reader::open(pedido.library()?)?.total()?;
+    Ok(Reply::ok(json!({ "items": itens }), format!("{itens} itens")))
 }
 
 fn main() -> std::process::ExitCode {
-    let programa = Programa {
-        nome: "galeria",
-        versao: env!("CARGO_PKG_VERSION"),
-        resumo: "Mostra a biblioteca.",
-        comandos: &[CONTAR],
+    let programa = Program {
+        name: "galeria",
+        version: env!("CARGO_PKG_VERSION"),
+        summary: "Mostra a biblioteca.",
+        commands: &[CONTAR],
     };
-    programa.rodar(std::env::args().skip(1))
+    programa.run(std::env::args().skip(1))
 }
 ```
 
-No comando, o `Pedido` já vem lido e conferido:
+No comando, o `Invocation` já vem lido e conferido:
 
 | Para ler | Função |
 | :- | :- |
-| O que veio depois do nome do comando | `argumento` |
-| Uma opção sem valor, com valor ou com número | `tem`, `valor`, `numero` |
-| Se é para gravar ou só simular, com `Opcao::SIMULAR` | `efeito` |
-| A pasta da biblioteca | `biblioteca` |
-| Um andamento que só aparece para uma pessoa, nunca no JSON | `progresso` |
+| O que veio depois do nome do comando | `argument` |
+| Uma opção sem valor, com valor ou com número | `has`, `value`, `number` |
+| Se é para gravar ou só simular, com `CommandOption::DRY_RUN` | `effect` |
+| A pasta da biblioteca | `library` |
+| Um andamento que só aparece para uma pessoa, nunca no JSON | `progress` |
 
-`Resposta::certa` leva os dados e o texto, e `com_codigo` troca o código de saída, como em uma conferência que achou problemas. Para escrever o texto: `tabela`, `contar`, `escrever_numero` e `escrever_bytes`.
+`Reply::ok` leva os dados e o texto, e `with_code` troca o código de saída, como em uma conferência que achou problemas. Para escrever o texto: `table`, `pluralize`, `format_number` e `format_bytes`.
 
 ```
-use rookery_cli::{contar, escrever_bytes, escrever_numero, tabela};
+use rookery_cli::{pluralize, format_bytes, format_number, table};
 
-assert_eq!(contar(2, "item", "itens"), "2 itens");
-assert_eq!(escrever_numero(100_000_u64), "100.000");
-assert_eq!(escrever_bytes(1_500_000), "1,5 MB");
-println!("{}", tabela(&[("Itens", escrever_numero(12_u64))]));
+assert_eq!(pluralize(2, "item", "itens"), "2 itens");
+assert_eq!(format_number(100_000_u64), "100.000");
+assert_eq!(format_bytes(1_500_000), "1,5 MB");
+println!("{}", table(&[("Itens", format_number(12_u64))]));
 ```
 
-As respostas usam `serde_json::json!`. Ponha `serde_json = "1"` no `Cargo.toml`. Um `Error` da biblioteca vira `Falha` sozinho, com o `?`.
+As respostas usam `serde_json::json!`. Ponha `serde_json = "1"` no `Cargo.toml`. Um `Error` da biblioteca vira `Failure` sozinho, com o `?`.
 
 # Janela e terminal no mesmo programa
 
@@ -64,14 +64,14 @@ Aberto pelo Finder, um app não recebe argumentos. Sem eles, abra a janela. Com 
 ```no_run
 use std::process::ExitCode;
 
-use rookery_cli::Programa;
+use rookery_cli::Program;
 
-fn comecar(programa: &Programa, abrir_a_janela: fn() -> ExitCode) -> ExitCode {
+fn comecar(programa: &Program, abrir_a_janela: fn() -> ExitCode) -> ExitCode {
     let escritos: Vec<String> = std::env::args().skip(1).collect();
     if escritos.is_empty() {
         return abrir_a_janela();
     }
-    programa.rodar(escritos)
+    programa.run(escritos)
 }
 ```
 
@@ -83,106 +83,106 @@ Este é `rookery-cli/examples/shelf.rs`. `search` entende a mesma linguagem do c
 use std::path::Path;
 use std::process::ExitCode;
 
-use rookery_cli::{Argumento, Codigo, Comando, Falha, Pedido, Programa, Resposta, contar};
+use rookery_cli::{Argument, Code, Failure, Invocation, Program, Reply, Subcommand, pluralize};
 use rookery_search::parse;
 use rookery_store::{Error, ItemDetails, ItemId, Library, Reader};
 use serde_json::{Value, json};
 
 const APP: &str = "estante";
-const SELECAO: &str = "selecao";
+const SELECTION: &str = "selecao";
 
-const PROCURAR: Comando = Comando {
-    nome: "search",
-    resumo: "Procura por palavras e filtros",
-    argumentos: &[Argumento {
-        nome: "busca",
-        obrigatorio: true,
-        resumo: "Palavras e filtros, entre aspas",
+const SEARCH: Subcommand = Subcommand {
+    name: "search",
+    summary: "Procura por palavras e filtros",
+    arguments: &[Argument {
+        name: "busca",
+        required: true,
+        summary: "Palavras e filtros, entre aspas",
     }],
-    opcoes: &[],
-    exemplos: &["estante search \"gato tipo:imagem\""],
-    fazer: procurar,
+    options: &[],
+    examples: &["estante search \"gato tipo:imagem\""],
+    run: run_search,
 };
 
-const ESCOLHIDOS: Comando = Comando {
-    nome: "selected",
-    resumo: "Mostra o que está escolhido na janela do app",
-    argumentos: &[],
-    opcoes: &[],
-    exemplos: &["estante selected --json"],
-    fazer: mostrar_escolhidos,
+const SELECTED: Subcommand = Subcommand {
+    name: "selected",
+    summary: "Mostra o que está escolhido na janela do app",
+    arguments: &[],
+    options: &[],
+    examples: &["estante selected --json"],
+    run: run_selected,
 };
 
-fn procurar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let escrito = pedido.argumento(0).unwrap_or_default();
-    Ok(responder(&achados(&pedido.biblioteca()?, escrito)?))
+fn run_search(invocation: &Invocation) -> Result<Reply, Failure> {
+    let query = invocation.argument(0).unwrap_or_default();
+    Ok(reply(&matches(&invocation.library()?, query)?))
 }
 
-fn mostrar_escolhidos(pedido: &Pedido) -> Result<Resposta, Falha> {
-    Ok(responder(&escolhidos(&pedido.biblioteca()?)?))
+fn run_selected(invocation: &Invocation) -> Result<Reply, Failure> {
+    Ok(reply(&selected(&invocation.library()?)?))
 }
 
-pub fn achados(biblioteca: &Path, escrito: &str) -> Result<Vec<ItemDetails>, Falha> {
-    let leitor = Reader::open(biblioteca)?;
-    let escrito = parse(escrito, &leitor.folders()?)?;
-    if let Some(aviso) = escrito.notices.first() {
-        let mensagem = format!("não entendi {}", aviso.source);
-        return Err(Falha::nova(Codigo::UsoErrado, mensagem, aviso.hint));
+pub fn matches(library: &Path, query: &str) -> Result<Vec<ItemDetails>, Failure> {
+    let reader = Reader::open(library)?;
+    let query = parse(query, &reader.folders()?)?;
+    if let Some(warning) = query.notices.first() {
+        let message = format!("não entendi {}", warning.source);
+        return Err(Failure::new(Code::UsageError, message, warning.hint));
     }
-    leitor
-        .find(&escrito.with_words())?
+    reader
+        .find(&query.with_words())?
         .into_iter()
-        .map(|entrada| Ok(leitor.details(leitor.item_id(entrada.sequence)?)?))
+        .map(|entry| Ok(reader.details(reader.item_id(entry.sequence)?)?))
         .collect()
 }
 
-pub fn lembrar_escolhidos(biblioteca: &mut Library, itens: &[ItemId]) -> Result<(), Error> {
-    biblioteca.set_data(SELECAO, json!(itens).to_string().as_bytes())
+pub fn remember_selected(library: &mut Library, items: &[ItemId]) -> Result<(), Error> {
+    library.set_data(SELECTION, json!(items).to_string().as_bytes())
 }
 
-pub fn escolhidos(biblioteca: &Path) -> Result<Vec<ItemDetails>, Falha> {
-    let leitor = Reader::open(biblioteca)?;
-    let guardados = leitor.data(APP, SELECAO)?.unwrap_or_default();
-    let itens: Vec<ItemId> = serde_json::from_slice(&guardados).unwrap_or_default();
-    itens
+pub fn selected(library: &Path) -> Result<Vec<ItemDetails>, Failure> {
+    let reader = Reader::open(library)?;
+    let added_items = reader.data(APP, SELECTION)?.unwrap_or_default();
+    let items: Vec<ItemId> = serde_json::from_slice(&added_items).unwrap_or_default();
+    items
         .into_iter()
-        .map(|item| leitor.details(item))
-        .filter(|ficha| !matches!(ficha, Err(Error::ItemNotFound)))
-        .map(|ficha| Ok(ficha?))
+        .map(|item| reader.details(item))
+        .filter(|details| !matches!(details, Err(Error::ItemNotFound)))
+        .map(|details| Ok(details?))
         .collect()
 }
 
-pub fn em_json(ficha: &ItemDetails) -> Value {
+pub fn to_json(details: &ItemDetails) -> Value {
     json!({
-        "id": ficha.id,
-        "name": ficha.name,
-        "tags": ficha.tags,
-        "rating": ficha.rating.stars(),
-        "path": ficha.original,
+        "id": details.id,
+        "name": details.name,
+        "tags": details.tags,
+        "rating": details.rating.stars(),
+        "path": details.original,
     })
 }
 
-fn responder(fichas: &[ItemDetails]) -> Resposta {
-    let itens: Vec<Value> = fichas.iter().map(em_json).collect();
-    let mut linhas = vec![contar(fichas.len(), "item", "itens")];
-    linhas.extend(fichas.iter().map(|ficha| ficha.name.clone()));
-    Resposta::certa(json!({ "items": itens }), linhas.join("\n"))
+fn reply(all_details: &[ItemDetails]) -> Reply {
+    let items: Vec<Value> = all_details.iter().map(to_json).collect();
+    let mut lines = vec![pluralize(all_details.len(), "item", "itens")];
+    lines.extend(all_details.iter().map(|details| details.name.clone()));
+    Reply::ok(json!({ "items": items }), lines.join("\n"))
 }
 
 fn main() -> ExitCode {
-    let programa = Programa {
-        nome: APP,
-        versao: env!("CARGO_PKG_VERSION"),
-        resumo: "Procura na biblioteca.",
-        comandos: &[PROCURAR, ESCOLHIDOS],
+    let program = Program {
+        name: APP,
+        version: env!("CARGO_PKG_VERSION"),
+        summary: "Procura na biblioteca.",
+        commands: &[SEARCH, SELECTED],
     };
-    programa.rodar(std::env::args().skip(1))
+    program.run(std::env::args().skip(1))
 }
 ```
 
-O app da janela e a linha de comando usam o mesmo nome no `Author`: é ele que separa os dados de cada app. A janela chama `lembrar_escolhidos` quando a seleção muda. Espere meio segundo sem mudança antes de gravar, porque cada gravação acorda todos os programas que acompanham a biblioteca.
+O app da janela e a linha de comando usam o mesmo nome no `Author`: é ele que separa os dados de cada app. A janela chama `remember_selected` quando a seleção muda. Espere meio segundo sem mudança antes de gravar, porque cada gravação acorda todos os programas que acompanham a biblioteca.
 
-O caminho do original é só para ler. Quem quiser mudar o arquivo faz uma cópia, muda a cópia e chama `trocar_conteudo`.
+O caminho do original é só para ler. Quem quiser mudar o arquivo faz uma cópia, muda a cópia e chama `replace_content`.
 
 # Regras iguais em todas
 
@@ -205,6 +205,8 @@ O caminho do original é só para ler. Quem quiser mudar o arquivo faz uma cópi
   "error": { "message": "não há biblioteca em /x", "next": "ligue o disco ou escolha a pasta nova" }
 }
 ```
+
+No código, `Code` traz as três colunas em `number`, `name` e `meaning`.
 
 | Saída | `code` | Quando |
 | :- | :- | :- |
@@ -253,4 +255,4 @@ rookery repair --library PASTA_DA_BIBLIOTECA
 
 O caminho é um só: `rookery check` diz o que achou, e cada problema já vem com o conserto sugerido.
 
-`criar_amostra` é a função por trás de `rookery sample`, para usar em testes e medições.
+`create_sample` é a função por trás de `rookery sample`, para usar em testes e medições.

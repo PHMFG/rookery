@@ -7,8 +7,8 @@ mod program;
 mod reply;
 mod sample;
 
-pub use format::{contar, escrever_bytes, escrever_numero, tabela};
-pub use invocation::Pedido;
-pub use program::{Argumento, Comando, Opcao, Programa};
-pub use reply::{Codigo, Falha, Resposta};
-pub use sample::criar_amostra;
+pub use format::{format_bytes, format_number, pluralize, table};
+pub use invocation::Invocation;
+pub use program::{Argument, CommandOption, Program, Subcommand};
+pub use reply::{Code, Failure, Reply};
+pub use sample::create_sample;

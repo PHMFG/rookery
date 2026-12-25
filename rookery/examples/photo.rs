@@ -11,47 +11,47 @@ use gpui::{AnyWindowHandle, HeadlessAppContext, px, size};
 use rookery::tokens::{Brand, ColorMode};
 use rookery::ui::{Motion, init, set_color_mode, set_motion};
 
-const VOLTAS: usize = 60;
-const ESPERA: Duration = Duration::from_millis(5);
-const PASSO: Duration = Duration::from_millis(100);
+const ROUNDS: usize = 60;
+const PAUSE: Duration = Duration::from_millis(5);
+const STEP: Duration = Duration::from_millis(100);
 
-fn assentar(janela: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Result<(), Box<dyn Error>> {
-    for _ in 0..VOLTAS {
+fn settle(window: AnyWindowHandle, cx: &mut HeadlessAppContext) -> Result<(), Box<dyn Error>> {
+    for _ in 0..ROUNDS {
         cx.run_until_parked();
-        std::thread::sleep(ESPERA);
-        cx.advance_clock(PASSO);
-        cx.update_window(janela, |_, janela, _| janela.refresh())?;
+        std::thread::sleep(PAUSE);
+        cx.advance_clock(STEP);
+        cx.update_window(window, |_, window, _| window.refresh())?;
     }
     cx.run_until_parked();
     Ok(())
 }
 
-fn fotografar(biblioteca: PathBuf, fotos: PathBuf, saida: &str) -> Result<(), Box<dyn Error>> {
-    let letras = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(letras, Arc::new(()), || {
+fn capture(library: PathBuf, photos: PathBuf, output: &str) -> Result<(), Box<dyn Error>> {
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(text_system, Arc::new(()), || {
         gpui_platform::current_headless_renderer()
     });
     cx.allow_parking();
     cx.update(|cx| init(cx, Brand::NEUTRAL, ColorMode::Light))?;
     cx.update(|cx| set_motion(cx, Motion::Reduced));
-    let janela = cx
-        .open_window(size(px(1200.0), px(760.0)), |janela, cx| {
-            album::raiz(biblioteca, fotos, janela, cx)
+    let window = cx
+        .open_window(size(px(1200.0), px(760.0)), |window, cx| {
+            album::root(library, photos, window, cx)
         })?
         .into();
-    for (modo, nome) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
-        cx.update(|cx| set_color_mode(cx, modo));
-        assentar(janela, &mut cx)?;
-        cx.capture_screenshot(janela)?
-            .save(format!("{saida}-{nome}.png"))?;
+    for (mode, name) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
+        cx.update(|cx| set_color_mode(cx, mode));
+        settle(window, &mut cx)?;
+        cx.capture_screenshot(window)?
+            .save(format!("{output}-{name}.png"))?;
     }
     Ok(())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let caminhos: Vec<String> = std::env::args().skip(1).collect();
-    let [biblioteca, fotos, saida] = caminhos.as_slice() else {
+    let paths: Vec<String> = std::env::args().skip(1).collect();
+    let [library, photos, output] = paths.as_slice() else {
         return Err("use: foto BIBLIOTECA FOTOS SAIDA".into());
     };
-    fotografar(biblioteca.into(), fotos.into(), saida)
+    capture(library.into(), photos.into(), output)
 }

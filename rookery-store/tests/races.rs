@@ -16,8 +16,8 @@ use rookery_store::{
 use rusqlite::Connection;
 
 const DURATION: Duration = Duration::from_secs(8);
-const ROLE: &str = "ROOKERY_PAPEL";
-const FOLDER: &str = "ROOKERY_PASTA_DA_CORRIDA";
+const ROLE: &str = "ROOKERY_ROLE";
+const FOLDER: &str = "ROOKERY_RACE_FOLDER";
 
 fn problems(root: &Path) -> Vec<Problem> {
     check(root, CheckDepth::Full, &|_, _| {})

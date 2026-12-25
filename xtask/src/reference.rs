@@ -4,12 +4,12 @@ use std::path::Path;
 
 use workspace_checks::rust_files;
 
-use crate::documentation::{Dono, dono_do_bloco, primeiro_nome, publicados};
-use crate::guides::GRUPOS;
-use crate::{Resultado, raiz};
+use crate::documentation::{Owner, block_owner, exported_names, first_identifier};
+use crate::guides::GROUPS;
+use crate::{TaskResult, root};
 
-pub const PASTA: &str = "docs/public/reference";
-const AVISOS_DE_FORA: [&str; 6] = [
+pub const FOLDER: &str = "docs/public/reference";
+const FOREIGN_IMPLS: [&str; 6] = [
     "EventEmitter<",
     "Default for",
     "Focusable for",
@@ -17,315 +17,308 @@ const AVISOS_DE_FORA: [&str; 6] = [
     "FromStr for",
     "Display for",
 ];
-const LISTA_DE_ICONES: &str = "icones! {";
-const REPASSE: &str = "    pub use ";
-const MODELO_DE_TIPOS: &str = "    ($nome:ident) => {";
+const ICON_LIST: &str = "icones! {";
+const REEXPORT: &str = "    pub use ";
+const TYPE_TEMPLATE: &str = "    ($nome:ident) => {";
 
-pub struct Referencia {
-    pub arquivo: String,
-    pub texto: String,
+pub struct Reference {
+    pub file: String,
+    pub text: String,
 }
 
-pub fn todas() -> Resultado<Vec<Referencia>> {
-    let juntos = fs::read_to_string(raiz().join("rookery/src/lib.rs"))?;
-    let mut referencias = Vec::new();
-    for guia in GRUPOS.iter().flat_map(|grupo| grupo.guias) {
-        let pacote = raiz().join(format!("rookery-{}", guia.arquivo));
-        if pacote.join("src/lib.rs").is_file() {
-            referencias.push(Referencia {
-                arquivo: format!("{}.md", guia.arquivo),
-                texto: escrever(guia.arquivo, &juntos, &itens_do_pacote(&pacote)?),
+pub fn all() -> TaskResult<Vec<Reference>> {
+    let facade = fs::read_to_string(root().join("rookery/src/lib.rs"))?;
+    let mut references = Vec::new();
+    for guide in GROUPS.iter().flat_map(|group| group.guides) {
+        let package = root().join(format!("rookery-{}", guide.file));
+        if package.join("src/lib.rs").is_file() {
+            references.push(Reference {
+                file: format!("{}.md", guide.file),
+                text: render(guide.file, &facade, &package_items(&package)?),
             });
         }
     }
-    Ok(referencias)
+    Ok(references)
 }
 
-fn escrever(pacote: &str, juntos: &str, itens: &BTreeMap<String, Vec<String>>) -> String {
-    let caminho = if juntos.contains(&format!(" as {pacote};")) {
-        format!("rookery::{pacote}")
+fn render(package: &str, facade: &str, items: &BTreeMap<String, Vec<String>>) -> String {
+    let path = if facade.contains(&format!(" as {package};")) {
+        format!("rookery::{package}")
     } else {
-        format!("rookery_{pacote}")
+        format!("rookery_{package}")
     };
-    let mut texto = format!(
-        "Os nomes e os tipos de `{caminho}`, tirados do código. O guia `{pacote}.md` explica como usar.\n\nEm um `trait`, a função com `{{ .. }}` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.\n\n```rust,ignore\n"
+    let mut text = format!(
+        "Os nomes e os tipos de `{path}`, tirados do código. O guia `{package}.md` explica como usar.\n\nEm um `trait`, a função com `{{ .. }}` já vem pronta, e o app só a escreve se quiser outra resposta. Em um `struct`, `..` diz que há campos que o app não alcança.\n\n```rust,ignore\n"
     );
-    let partes: Vec<String> = itens.values().map(|partes| partes.join("\n")).collect();
-    texto.push_str(&partes.join("\n\n"));
-    texto.push_str("\n```\n");
-    texto
+    let parts: Vec<String> = items.values().map(|parts| parts.join("\n")).collect();
+    text.push_str(&parts.join("\n\n"));
+    text.push_str("\n```\n");
+    text
 }
 
-fn itens_do_pacote(pacote: &Path) -> Resultado<BTreeMap<String, Vec<String>>> {
-    let publicos = publicados(&fs::read_to_string(pacote.join("src/lib.rs"))?);
-    let mut arquivos = rust_files(&pacote.join("src"))?;
-    arquivos.sort();
-    let mut itens = BTreeMap::new();
-    for arquivo in arquivos {
-        juntar_itens(&fs::read_to_string(arquivo)?, &publicos, &mut itens);
+fn package_items(package: &Path) -> TaskResult<BTreeMap<String, Vec<String>>> {
+    let public_names = exported_names(&fs::read_to_string(package.join("src/lib.rs"))?);
+    let mut files = rust_files(&package.join("src"))?;
+    files.sort();
+    let mut items = BTreeMap::new();
+    for file in files {
+        collect_items(&fs::read_to_string(file)?, &public_names, &mut items);
     }
-    Ok(itens)
+    Ok(items)
 }
 
-fn juntar_itens(
-    codigo: &str,
-    publicos: &std::collections::BTreeSet<String>,
-    itens: &mut BTreeMap<String, Vec<String>>,
+fn collect_items(
+    code: &str,
+    public_names: &std::collections::BTreeSet<String>,
+    items: &mut BTreeMap<String, Vec<String>>,
 ) {
-    let codigo = codigo
-        .split("\n#[cfg(test)]\nmod ")
-        .next()
-        .unwrap_or(codigo);
-    let codigo = com_os_modelos_abertos(codigo);
-    let linhas: Vec<&str> = codigo.lines().collect();
-    for (posicao, linha) in linhas.iter().enumerate() {
-        if *linha == LISTA_DE_ICONES {
-            guardar(itens, "Icone", icones(&linhas[posicao + 1..]));
-        } else if let Some(nome) = nome_do_item(linha)
-            && publicos.contains(nome)
+    let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap_or(code);
+    let code = with_templates_expanded(code);
+    let lines: Vec<&str> = code.lines().collect();
+    for (position, line) in lines.iter().enumerate() {
+        if *line == ICON_LIST {
+            add(items, "Icone", icons(&lines[position + 1..]));
+        } else if let Some(name) = item_name(line)
+            && public_names.contains(name)
         {
-            let derivados = derivados(&linhas[..posicao]);
-            guardar(
-                itens,
-                nome,
-                format!("{derivados}{}", declaracao(&linhas[posicao..])),
+            let derives = derives(&lines[..position]);
+            add(
+                items,
+                name,
+                format!("{derives}{}", declaration(&lines[position..])),
             );
-        } else if linha.starts_with("impl")
-            && let Some(dono) = nome_do_dono(linha)
-            && publicos.contains(dono)
+        } else if line.starts_with("impl")
+            && let Some(owner) = owner_name(line)
+            && public_names.contains(owner)
         {
-            let resumo = if linha.contains(" for ") {
-                aviso_de_fora(linha)
-            } else if dono_do_bloco(linha, publicos) == Dono::Publico {
-                metodos(&linhas[posicao..])
+            let summary = if line.contains(" for ") {
+                foreign_impl(line)
+            } else if block_owner(line, public_names) == Owner::Public {
+                methods(&lines[position..])
             } else {
                 None
             };
-            if let Some(resumo) = resumo {
-                guardar(itens, dono, resumo);
+            if let Some(summary) = summary {
+                add(items, owner, summary);
             }
         }
     }
 }
 
-fn guardar(itens: &mut BTreeMap<String, Vec<String>>, nome: &str, texto: String) {
-    itens.entry(nome.to_owned()).or_default().push(texto);
+fn add(items: &mut BTreeMap<String, Vec<String>>, name: &str, text: String) {
+    items.entry(name.to_owned()).or_default().push(text);
 }
 
-fn nome_do_item(linha: &str) -> Option<&str> {
-    let resto = linha.strip_prefix("pub ")?;
-    let resto = resto.strip_prefix("const fn ").unwrap_or(resto);
+fn item_name(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("pub ")?;
+    let rest = rest.strip_prefix("const fn ").unwrap_or(rest);
     [
         "enum ", "struct ", "trait ", "type ", "mod ", "fn ", "const ",
     ]
     .iter()
-    .find_map(|tipo| resto.strip_prefix(tipo))
-    .map(primeiro_nome)
+    .find_map(|kind| rest.strip_prefix(kind))
+    .map(first_identifier)
 }
 
-fn nome_do_dono(linha: &str) -> Option<&str> {
-    let alvo = match linha.split_once(" for ") {
-        Some((_, alvo)) => alvo,
-        None => match linha.strip_prefix("impl<") {
-            Some(resto) => resto.split_once("> ")?.1,
-            None => linha.strip_prefix("impl ")?,
+fn owner_name(line: &str) -> Option<&str> {
+    let target = match line.split_once(" for ") {
+        Some((_, target)) => target,
+        None => match line.strip_prefix("impl<") {
+            Some(rest) => rest.split_once("> ")?.1,
+            None => line.strip_prefix("impl ")?,
         },
     };
-    Some(primeiro_nome(alvo)).filter(|nome| !nome.is_empty())
+    Some(first_identifier(target)).filter(|name| !name.is_empty())
 }
 
-fn com_os_modelos_abertos(codigo: &str) -> String {
-    let Some((antes, resto)) = codigo.split_once(MODELO_DE_TIPOS) else {
-        return codigo.to_owned();
+fn with_templates_expanded(code: &str) -> String {
+    let Some((before, rest)) = code.split_once(TYPE_TEMPLATE) else {
+        return code.to_owned();
     };
-    let Some((modelo, depois)) = resto.split_once("\n    };\n}\n") else {
-        return codigo.to_owned();
+    let Some((template, after)) = rest.split_once("\n    };\n}\n") else {
+        return code.to_owned();
     };
-    let nome_do_modelo = antes
+    let template_name = before
         .rsplit("macro_rules! ")
         .next()
-        .map(primeiro_nome)
+        .map(first_identifier)
         .unwrap_or_default();
-    let modelo = modelo.replace("\n        ", "\n");
-    let mut aberto = String::new();
-    for linha in depois.lines() {
-        let tipo = linha
-            .strip_prefix(&format!("{nome_do_modelo}!("))
-            .and_then(|resto| resto.strip_suffix(");"));
-        match tipo {
-            Some(tipo) => aberto.push_str(&modelo.replace("$nome", tipo)),
-            None => aberto.push_str(linha),
+    let template = template.replace("\n        ", "\n");
+    let mut expanded = String::new();
+    for line in after.lines() {
+        let type_name = line
+            .strip_prefix(&format!("{template_name}!("))
+            .and_then(|rest| rest.strip_suffix(");"));
+        match type_name {
+            Some(type_name) => expanded.push_str(&template.replace("$nome", type_name)),
+            None => expanded.push_str(line),
         }
-        aberto.push('\n');
+        expanded.push('\n');
     }
-    aberto
+    expanded
 }
 
-fn derivados(antes: &[&str]) -> String {
-    let atributos = antes
+fn derives(before: &[&str]) -> String {
+    let attributes = before
         .iter()
-        .rposition(|linha| linha.is_empty() || linha.starts_with('}'))
-        .map_or(antes, |fim| &antes[fim + 1..]);
-    let juntos: String = atributos.iter().map(|linha| linha.trim()).collect();
-    juntos
+        .rposition(|line| line.is_empty() || line.starts_with('}'))
+        .map_or(before, |end| &before[end + 1..]);
+    let joined: String = attributes.iter().map(|line| line.trim()).collect();
+    joined
         .split_once("#[derive(")
-        .and_then(|(_, resto)| resto.split_once(")]"))
-        .map(|(nomes, _)| {
-            let nomes: Vec<&str> = nomes
+        .and_then(|(_, rest)| rest.split_once(")]"))
+        .map(|(names, _)| {
+            let names: Vec<&str> = names
                 .split(',')
                 .map(str::trim)
-                .filter(|nome| !nome.is_empty())
+                .filter(|name| !name.is_empty())
                 .collect();
-            format!("#[derive({})]\n", nomes.join(", "))
+            format!("#[derive({})]\n", names.join(", "))
         })
         .unwrap_or_default()
 }
 
-fn declaracao(linhas: &[&str]) -> String {
-    let primeira = linhas[0];
-    if primeira.contains(" fn ") {
-        return assinatura(linhas);
+fn declaration(lines: &[&str]) -> String {
+    let first = lines[0];
+    if first.contains(" fn ") {
+        return signature(lines);
     }
-    if primeira.ends_with(';') || primeira.ends_with('}') {
-        return primeira.to_owned();
+    if first.ends_with(';') || first.ends_with('}') {
+        return first.to_owned();
     }
-    let corpo: Vec<&str> = linhas[1..]
+    let body: Vec<&str> = lines[1..]
         .iter()
-        .take_while(|linha| !linha.starts_with(['}', ')']))
+        .take_while(|line| !line.starts_with(['}', ')']))
         .copied()
         .collect();
-    if primeira.starts_with("pub mod") {
-        let mut dentro = acoes(&corpo);
-        let medidas = so_publicos(&corpo).into_iter();
-        dentro.extend(
-            medidas
-                .filter(|linha| !linha.starts_with(REPASSE))
+    if first.starts_with("pub mod") {
+        let mut inside = reexported_actions(&body);
+        let constants = public_only(&body).into_iter();
+        inside.extend(
+            constants
+                .filter(|line| !line.starts_with(REEXPORT))
                 .map(str::to_owned),
         );
-        return format!("{primeira}\n{}\n}}", dentro.join("\n"));
+        return format!("{first}\n{}\n}}", inside.join("\n"));
     }
-    let visiveis = if primeira.starts_with("pub enum") {
-        corpo
-    } else if primeira.starts_with("pub trait") {
-        return format!("{primeira}\n{}\n}}", contrato(&corpo).join("\n"));
+    let visible = if first.starts_with("pub enum") {
+        body
+    } else if first.starts_with("pub trait") {
+        return format!("{first}\n{}\n}}", trait_methods(&body).join("\n"));
     } else {
-        so_publicos(&corpo)
+        public_only(&body)
     };
-    if visiveis.is_empty() {
-        return format!("{} {{ .. }}", primeira.trim_end_matches([' ', '{', '(']));
+    if visible.is_empty() {
+        return format!("{} {{ .. }}", first.trim_end_matches([' ', '{', '(']));
     }
-    format!("{primeira}\n{}\n}}", visiveis.join("\n"))
+    format!("{first}\n{}\n}}", visible.join("\n"))
 }
 
-fn acoes(corpo: &[&str]) -> Vec<String> {
-    corpo
-        .iter()
-        .filter(|linha| linha.starts_with(REPASSE))
-        .filter_map(|linha| linha.rsplit("::").next())
-        .flat_map(|nomes| nomes.split(','))
-        .map(|nome| nome.trim_matches([' ', '{', '}', ';']))
-        .filter(|nome| !nome.is_empty())
-        .map(|nome| format!("    pub struct {nome};"))
+fn reexported_actions(body: &[&str]) -> Vec<String> {
+    body.iter()
+        .filter(|line| line.starts_with(REEXPORT))
+        .filter_map(|line| line.rsplit("::").next())
+        .flat_map(|names| names.split(','))
+        .map(|name| name.trim_matches([' ', '{', '}', ';']))
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("    pub struct {name};"))
         .collect()
 }
 
-fn so_publicos<'a>(corpo: &[&'a str]) -> Vec<&'a str> {
-    corpo
-        .iter()
-        .filter(|linha| linha.starts_with("    pub "))
+fn public_only<'a>(body: &[&'a str]) -> Vec<&'a str> {
+    body.iter()
+        .filter(|line| line.starts_with("    pub "))
         .copied()
         .collect()
 }
 
-fn metodos(linhas: &[&str]) -> Option<String> {
-    let corpo: Vec<&str> = linhas[1..]
+fn methods(lines: &[&str]) -> Option<String> {
+    let body: Vec<&str> = lines[1..]
         .iter()
-        .take_while(|linha| !linha.starts_with('}'))
+        .take_while(|line| !line.starts_with('}'))
         .copied()
         .collect();
-    let mut partes: Vec<String> = corpo
+    let mut parts: Vec<String> = body
         .iter()
-        .filter(|linha| linha.starts_with("    pub const ") && linha.ends_with(';'))
-        .map(|linha| (*linha).to_owned())
+        .filter(|line| line.starts_with("    pub const ") && line.ends_with(';'))
+        .map(|line| (*line).to_owned())
         .collect();
-    partes.extend(assinaturas(&corpo, "    pub fn "));
-    partes.extend(assinaturas(&corpo, "    pub const fn "));
-    (!partes.is_empty()).then(|| format!("{}\n{}\n}}", linhas[0], partes.join("\n")))
+    parts.extend(signatures(&body, "    pub fn "));
+    parts.extend(signatures(&body, "    pub const fn "));
+    (!parts.is_empty()).then(|| format!("{}\n{}\n}}", lines[0], parts.join("\n")))
 }
 
-fn assinaturas(corpo: &[&str], comeco: &str) -> Vec<String> {
-    corpo
-        .iter()
+fn signatures(body: &[&str], start: &str) -> Vec<String> {
+    body.iter()
         .enumerate()
-        .filter(|(_, linha)| linha.starts_with(comeco))
-        .map(|(posicao, _)| format!("    {}", assinatura(&corpo[posicao..])))
+        .filter(|(_, line)| line.starts_with(start))
+        .map(|(position, _)| format!("    {}", signature(&body[position..])))
         .collect()
 }
 
-fn contrato(corpo: &[&str]) -> Vec<String> {
-    corpo
-        .iter()
+fn trait_methods(body: &[&str]) -> Vec<String> {
+    body.iter()
         .enumerate()
-        .filter(|(_, linha)| linha.starts_with("    fn "))
-        .map(|(posicao, _)| {
-            let inteira = assinatura(&corpo[posicao..]);
-            let ja_pronta = corpo[posicao..]
+        .filter(|(_, line)| line.starts_with("    fn "))
+        .map(|(position, _)| {
+            let whole = signature(&body[position..]);
+            let is_provided = body[position..]
                 .iter()
-                .find(|linha| linha.ends_with(['{', ';']))
-                .is_some_and(|fim| fim.ends_with('{'));
-            match inteira.strip_suffix(';').filter(|_| ja_pronta) {
-                Some(sem_fim) => format!("    {sem_fim} {{ .. }}"),
-                None => format!("    {inteira}"),
+                .find(|line| line.ends_with(['{', ';']))
+                .is_some_and(|end| end.ends_with('{'));
+            match whole.strip_suffix(';').filter(|_| is_provided) {
+                Some(without_semicolon) => format!("    {without_semicolon} {{ .. }}"),
+                None => format!("    {whole}"),
             }
         })
         .collect()
 }
 
-fn assinatura(linhas: &[&str]) -> String {
-    let mut inteira = String::new();
-    for linha in linhas {
-        let pedaco = linha.trim();
-        let cola = inteira.is_empty() || inteira.ends_with('(') || pedaco.starts_with([')', '>']);
-        if !cola {
-            inteira.push(' ');
+fn signature(lines: &[&str]) -> String {
+    let mut whole = String::new();
+    for line in lines {
+        let piece = line.trim();
+        let glued = whole.is_empty() || whole.ends_with('(') || piece.starts_with([')', '>']);
+        if !glued {
+            whole.push(' ');
         }
-        inteira.push_str(pedaco);
-        if pedaco.ends_with('{') || pedaco.ends_with(';') {
+        whole.push_str(piece);
+        if piece.ends_with('{') || piece.ends_with(';') {
             break;
         }
     }
-    let inteira = inteira.trim_end_matches(['{', ';', ' ', ',']);
-    format!("{};", inteira.replace(",)", ")"))
+    let whole = whole.trim_end_matches(['{', ';', ' ', ',']);
+    format!("{};", whole.replace(",)", ")"))
 }
 
-fn aviso_de_fora(linha: &str) -> Option<String> {
-    AVISOS_DE_FORA
+fn foreign_impl(line: &str) -> Option<String> {
+    FOREIGN_IMPLS
         .iter()
-        .any(|aviso| linha.contains(aviso))
-        .then(|| format!("{} {{}}", linha.trim_end_matches([' ', '{', '}'])))
+        .any(|marker| line.contains(marker))
+        .then(|| format!("{} {{}}", line.trim_end_matches([' ', '{', '}'])))
 }
 
-fn icones(linhas: &[&str]) -> String {
-    let nomes: Vec<&str> = linhas
+fn icons(lines: &[&str]) -> String {
+    let names: Vec<&str> = lines
         .iter()
-        .take_while(|linha| !linha.starts_with('}'))
-        .map(|linha| primeiro_nome(linha.trim()))
+        .take_while(|line| !line.starts_with('}'))
+        .map(|line| first_identifier(line.trim()))
         .collect();
-    let fileiras: Vec<String> = nomes
+    let rows: Vec<String> = names
         .chunks(8)
-        .map(|fileira| format!("    {},", fileira.join(", ")))
+        .map(|row| format!("    {},", row.join(", ")))
         .collect();
     format!(
         "pub enum Icone {{\n{}\n    Proprio(&'static [u8]),\n}}",
-        fileiras.join("\n")
+        rows.join("\n")
     )
 }
 
 #[cfg(test)]
-mod testes {
+mod tests {
     use super::*;
 
-    const CODIGO: &str = "pub enum Legenda {\n    Oculta,\n    Visivel,\n}\n\n\
+    const CODE: &str = "pub enum Legenda {\n    Oculta,\n    Visivel,\n}\n\n\
         pub struct Mosaico {\n    pub vao: f32,\n    dentro: u8,\n}\n\n\
         pub struct Fechado {\n    dentro: u8,\n}\n\n\
         impl EventEmitter<Escolheu> for Mosaico {}\n\n\
@@ -335,53 +328,53 @@ mod testes {
         pub fn iniciar(cx: &mut App) -> Result<(), Erro> {\n}\n\n\
         #[cfg(test)]\nmod testes {\n}\npub fn iniciar() {}\n";
 
-    fn itens() -> BTreeMap<String, Vec<String>> {
-        let publicos = publicados("pub use a::{Legenda, Mosaico, Fechado, iniciar};");
-        let mut itens = BTreeMap::new();
-        juntar_itens(CODIGO, &publicos, &mut itens);
-        itens
+    fn items() -> BTreeMap<String, Vec<String>> {
+        let public_names = exported_names("pub use a::{Legenda, Mosaico, Fechado, iniciar};");
+        let mut items = BTreeMap::new();
+        collect_items(CODE, &public_names, &mut items);
+        items
     }
 
     #[test]
-    fn enum_sai_com_todas_as_variantes() {
+    fn enum_comes_out_with_all_its_variants() {
         assert_eq!(
-            itens()["Legenda"],
+            items()["Legenda"],
             ["pub enum Legenda {\n    Oculta,\n    Visivel,\n}"]
         );
     }
 
     #[test]
-    fn so_o_que_e_publico_aparece() {
+    fn only_what_is_public_appears() {
         assert_eq!(
-            itens()["Mosaico"],
+            items()["Mosaico"],
             [
                 "pub struct Mosaico {\n    pub vao: f32,\n}",
                 "impl EventEmitter<Escolheu> for Mosaico {}",
                 "impl Mosaico {\n    pub const LADO: f32 = 4.0;\n    pub fn trocar(&mut self, cx: &mut App) -> bool;\n}",
             ]
         );
-        assert_eq!(itens()["Fechado"], ["pub struct Fechado { .. }"]);
+        assert_eq!(items()["Fechado"], ["pub struct Fechado { .. }"]);
     }
 
     #[test]
-    fn funcao_solta_sai_so_com_a_assinatura() {
+    fn free_function_comes_out_with_only_its_signature() {
         assert_eq!(
-            itens()["iniciar"],
+            items()["iniciar"],
             ["pub fn iniciar(cx: &mut App) -> Result<(), Erro>;"]
         );
     }
 
     #[test]
-    fn contrato_diz_o_que_ja_vem_pronto() {
-        let publicos = publicados("pub use acervo::Acervo;");
-        let mut itens = BTreeMap::new();
-        juntar_itens(
+    fn trait_shows_what_is_already_provided() {
+        let public_names = exported_names("pub use acervo::Acervo;");
+        let mut items = BTreeMap::new();
+        collect_items(
             "pub trait Acervo {\n    fn total(&self) -> usize;\n    fn nome(&self) -> String {\n        String::new()\n    }\n}\n",
-            &publicos,
-            &mut itens,
+            &public_names,
+            &mut items,
         );
         assert_eq!(
-            itens["Acervo"],
+            items["Acervo"],
             [
                 "pub trait Acervo {\n    fn total(&self) -> usize;\n    fn nome(&self) -> String { .. }\n}"
             ]
@@ -389,38 +382,38 @@ mod testes {
     }
 
     #[test]
-    fn lista_de_icones_vira_enum() {
-        let publicos = publicados("pub use icone::Icone;");
-        let mut itens = BTreeMap::new();
-        juntar_itens(
+    fn icon_list_becomes_an_enum() {
+        let public_names = exported_names("pub use icone::Icone;");
+        let mut items = BTreeMap::new();
+        collect_items(
             "icones! {\n    Mais => \"mais\",\n    Menos => \"menos\",\n}\n",
-            &publicos,
-            &mut itens,
+            &public_names,
+            &mut items,
         );
-        assert!(itens["Icone"][0].contains("    Mais, Menos,\n"));
+        assert!(items["Icone"][0].contains("    Mais, Menos,\n"));
     }
 
-    fn escritos(codigo: &str, publicos: &str) -> BTreeMap<String, Vec<String>> {
-        let mut itens = BTreeMap::new();
-        juntar_itens(codigo, &publicados(publicos), &mut itens);
-        itens
+    fn written(code: &str, public_names: &str) -> BTreeMap<String, Vec<String>> {
+        let mut items = BTreeMap::new();
+        collect_items(code, &exported_names(public_names), &mut items);
+        items
     }
 
     #[test]
-    fn o_que_o_tipo_ja_sabe_fazer_aparece() {
-        let codigo =
+    fn what_the_type_already_derives_is_shown() {
+        let code =
             "#[derive(\n    Clone, Copy,\n)]\n#[serde(transparent)]\npub struct Ordem(u32);\n";
         assert_eq!(
-            escritos(codigo, "pub use a::Ordem;")["Ordem"],
+            written(code, "pub use a::Ordem;")["Ordem"],
             ["#[derive(Clone, Copy)]\npub struct Ordem(u32);"]
         );
     }
 
     #[test]
-    fn tipo_feito_por_modelo_aparece_com_as_funcoes() {
-        let codigo = "macro_rules! identificador {\n    ($nome:ident) => {\n        pub struct $nome(Uuid);\n\n        impl $nome {\n            pub fn bytes(self) -> [u8; 16] {\n            }\n        }\n    };\n}\n\nidentificador!(ItemId);\n";
+    fn type_made_by_a_template_appears_with_its_functions() {
+        let code = "macro_rules! identificador {\n    ($nome:ident) => {\n        pub struct $nome(Uuid);\n\n        impl $nome {\n            pub fn bytes(self) -> [u8; 16] {\n            }\n        }\n    };\n}\n\nidentificador!(ItemId);\n";
         assert_eq!(
-            escritos(codigo, "pub use a::ItemId;")["ItemId"],
+            written(code, "pub use a::ItemId;")["ItemId"],
             [
                 "pub struct ItemId(Uuid);",
                 "impl ItemId {\n    pub fn bytes(self) -> [u8; 16];\n}"
@@ -429,10 +422,10 @@ mod testes {
     }
 
     #[test]
-    fn as_acoes_do_teclado_aparecem_uma_a_uma() {
-        let codigo = "pub mod acoes {\n    pub use crate::busca::Procurar;\n    pub use crate::editor::{Colar, Copiar};\n}\n";
+    fn keyboard_actions_appear_one_by_one() {
+        let code = "pub mod acoes {\n    pub use crate::busca::Procurar;\n    pub use crate::editor::{Colar, Copiar};\n}\n";
         assert_eq!(
-            escritos(codigo, codigo)["acoes"],
+            written(code, code)["acoes"],
             [
                 "pub mod acoes {\n    pub struct Procurar;\n    pub struct Colar;\n    pub struct Copiar;\n}"
             ]
@@ -440,10 +433,10 @@ mod testes {
     }
 
     #[test]
-    fn as_medidas_de_um_modulo_saem_inteiras() {
-        let codigo = "pub mod curva {\n    use super::Curva;\n\n    pub const S: Curva = nova(0.5, 1.0);\n}\n";
+    fn constants_of_a_module_come_out_whole() {
+        let code = "pub mod curva {\n    use super::Curva;\n\n    pub const S: Curva = nova(0.5, 1.0);\n}\n";
         assert_eq!(
-            escritos(codigo, codigo)["curva"],
+            written(code, code)["curva"],
             ["pub mod curva {\n    pub const S: Curva = nova(0.5, 1.0);\n}"]
         );
     }

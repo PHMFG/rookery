@@ -27,8 +27,8 @@ pub struct CleanupSummary {
 }
 
 impl Library {
-    pub fn empty_trash(&mut self, deadline: Duration) -> Result<CleanupSummary, Error> {
-        let limit = time_before_now(deadline);
+    pub fn empty_trash(&mut self, retention: Duration) -> Result<CleanupSummary, Error> {
+        let limit = time_before_now(retention);
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -118,8 +118,8 @@ fn delete_if_present(path: &Path) -> Result<(), Error> {
     }
 }
 
-fn time_before_now(deadline: Duration) -> i64 {
-    now().saturating_sub(i64::try_from(deadline.as_millis()).unwrap_or(i64::MAX))
+fn time_before_now(retention: Duration) -> i64 {
+    now().saturating_sub(i64::try_from(retention.as_millis()).unwrap_or(i64::MAX))
 }
 
 fn age(name: &str) -> Option<Duration> {

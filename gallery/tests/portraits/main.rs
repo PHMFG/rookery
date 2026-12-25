@@ -1,0 +1,328 @@
+#[path = "../../../rookery/examples/album.rs"]
+#[expect(dead_code, reason = "o retrato monta a tela sem passar pelo main")]
+mod album;
+mod badges;
+#[path = "../../src/components/mod.rs"]
+mod components;
+mod documentation;
+mod files;
+#[path = "../../src/image_page.rs"]
+mod image_page;
+mod image_viewer;
+#[path = "../../src/motions/mod.rs"]
+mod motions;
+mod stopwatch;
+mod strips;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyView, App, AppContext, Context, Entity, Focusable, HeadlessAppContext, IntoElement,
+    Keystroke, MouseMoveEvent, ParentElement, Pixels, PlatformInput, Point, Render, Styled, Window,
+    div, point, px, size,
+};
+use image::RgbaImage;
+use rookery_tokens::{Brand, ColorMode, space};
+use rookery_ui::{
+    Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
+    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ViewMode, init,
+    set_motion, to_hsla,
+};
+
+use badges::ManyBadgedTiles;
+use components::{Components, Example, Subject};
+use motions::Motions;
+use motions::photos::Birds;
+
+const PORTRAITS_FLAG: &str = "--portraits";
+const DOCUMENT_FLAG: &str = "--document";
+const TIME_FLAG: &str = "--time";
+const TIME_VIEWER_FLAG: &str = "--time-viewer";
+const UNTIL_TOOLTIP: Duration = Duration::from_secs(6);
+const OVER_JABIRU: [InputStep; 1] = [InputStep::Hover(point(px(260.0), px(230.0)))];
+const TYPE_SA: [InputStep; 4] = [
+    InputStep::PressKey("s"),
+    InputStep::PressKey("a"),
+    InputStep::PressKey("down"),
+    InputStep::PressKey("down"),
+];
+const MODES: [(ColorMode, &str); 2] = [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
+
+struct Background {
+    content: AnyView,
+}
+
+impl Render for Background {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .bg(to_hsla(cx.theme().background.panel))
+            .child(self.content.clone())
+    }
+}
+
+fn with_menu(window: &mut Window, cx: &mut App) -> AnyView {
+    let entries: [MenuEntry; 4] = [
+        MenuCommand::new("Abrir").shortcut("↩").into(),
+        MenuCommand::new("Favorito").checked(State::Active).into(),
+        MenuEntry::Divider,
+        MenuCommand::new("Apagar")
+            .icon(Icon::Trash)
+            .intent(Intent::Destructive)
+            .into(),
+    ];
+    let menu = cx.new(|cx| PopupMenu::new("Ações", entries, cx));
+    menu.update(cx, |menu, cx| menu.open(window, cx));
+    let anchor = cx.new(|_| Anchor { menu: menu.clone() });
+    anchor.into()
+}
+
+struct Anchor {
+    menu: Entity<PopupMenu>,
+}
+
+impl Render for Anchor {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p(px(space::S24))
+            .child(MenuAnchor::new(Button::new("acoes", "Ações"), &self.menu))
+    }
+}
+
+fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
+    let name = cx.new(|cx| TextField::new("Nome da pasta", cx).with_text("Pantanal", cx));
+    let first_focus = name.focus_handle(cx);
+    let dialog = cx.new(|cx| {
+        Dialog::new(
+            "Criar uma pasta?",
+            "Ela aparece na barra lateral.",
+            "Criar",
+            cx,
+        )
+        .content(name, Some(first_focus))
+    });
+    dialog.update(cx, |dialog, cx| dialog.open(window, cx));
+    dialog.into()
+}
+
+fn with_suggestions(window: &mut Window, cx: &mut App) -> AnyView {
+    let bird = components::writing::bird_field(window, cx);
+    bird.focus_handle(cx).focus(window, cx);
+    cx.new(|_| Column {
+        content: bird.into(),
+    })
+    .into()
+}
+
+struct Column {
+    content: AnyView,
+}
+
+impl Render for Column {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p(px(space::S24))
+            .child(div().w(px(240.0)).child(self.content.clone()))
+    }
+}
+
+fn with_birds(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(Birds::new(0..18), cx);
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_view(view, cx);
+        mosaic.set_selection(Selection::from_range(1..3), cx);
+        mosaic
+    });
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
+}
+
+fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx).with_actions(|_, _| {
+            vec![
+                IconButton::new("favorito", Icon::Star, "Favorito"),
+                IconButton::new("mais", Icon::Options, "Mais ações"),
+            ]
+        });
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_selection(Selection::only(1), cx);
+        mosaic
+    });
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
+}
+
+fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx);
+        mosaic.show_columns(badges::columns(), cx);
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic.set_selection(Selection::from_range(1..3), cx);
+        mosaic
+    });
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
+}
+
+fn with_notice(window: &mut Window, cx: &mut App) -> AnyView {
+    let notices = cx.new(Notices::new);
+    notices.update(cx, |notices, cx| {
+        let notice = Notice::progress("Importando 120 de 300.", 0.4).offer("Parar", |_, _| {});
+        notices.show(notice, window, cx);
+    });
+    notices.into()
+}
+
+fn headless_context() -> HeadlessAppContext {
+    let text_system = gpui_platform::current_platform(true).text_system();
+    HeadlessAppContext::with_platform(text_system, Arc::new(()), || {
+        gpui_platform::current_headless_renderer()
+    })
+}
+
+fn save_portraits(
+    folder: &Path,
+    name: &str,
+    size: (f32, f32),
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+) {
+    for (image, suffix) in capture(size, build) {
+        image
+            .save(folder.join(format!("{name}-{suffix}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
+}
+
+fn capture(
+    size: (f32, f32),
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+) -> Vec<(RgbaImage, &'static str)> {
+    capture_after(size, &[], build)
+}
+
+#[derive(Clone, Copy)]
+enum InputStep {
+    Hover(Point<Pixels>),
+    PressKey(&'static str),
+}
+
+impl InputStep {
+    fn perform(self, window: &mut Window, cx: &mut App) {
+        match self {
+            Self::Hover(position) => {
+                let mouse_move = MouseMoveEvent {
+                    position,
+                    ..MouseMoveEvent::default()
+                };
+                window.dispatch_event(PlatformInput::MouseMove(mouse_move), cx);
+            }
+            Self::PressKey(key) => {
+                let key = Keystroke::parse(key).expect("tecla conhecida");
+                window.dispatch_keystroke(key, cx);
+            }
+        }
+    }
+}
+
+fn capture_after(
+    (width, height): (f32, f32),
+    steps: &[InputStep],
+    build: impl Fn(&mut Window, &mut App) -> AnyView + Copy + 'static,
+) -> Vec<(RgbaImage, &'static str)> {
+    let mut cx = headless_context();
+    MODES
+        .into_iter()
+        .map(|(mode, suffix)| {
+            cx.update(|cx| {
+                init(cx, Brand::NEUTRAL, mode).expect("as fontes vêm no pacote");
+                set_motion(cx, Motion::Reduced);
+            });
+            let window = cx
+                .open_window(size(px(width), px(height)), |window, cx| {
+                    let content = build(window, cx);
+                    cx.new(|_| Background { content })
+                })
+                .expect("a janela sem tela abre");
+            cx.run_until_parked();
+            cx.advance_clock(UNTIL_TOOLTIP);
+            cx.run_until_parked();
+            for step in steps {
+                cx.update_window(window.into(), |_, window, cx| step.perform(window, cx))
+                    .expect("a janela sem tela está aberta");
+                cx.run_until_parked();
+            }
+            let image = cx
+                .capture_screenshot(window.into())
+                .expect("a placa de vídeo desenha");
+            (image, suffix)
+        })
+        .collect()
+}
+
+fn main() {
+    if std::env::args().any(|argument| argument == TIME_FLAG) {
+        return stopwatch::run_timings();
+    }
+    if std::env::args().any(|argument| argument == TIME_VIEWER_FLAG) {
+        return image_viewer::run_timings();
+    }
+    if std::env::args().any(|argument| argument == DOCUMENT_FLAG) {
+        return documentation::illustrate();
+    }
+    if !std::env::args().any(|argument| argument == PORTRAITS_FLAG) {
+        return println!(
+            "para ver as peças em imagem: cargo test --test portraits -- {PORTRAITS_FLAG}"
+        );
+    }
+    let folder: PathBuf = std::env::temp_dir().join("rookery-gallery/retratos");
+    std::fs::create_dir_all(&folder).expect("a pasta temporária aceita escrita");
+    save_portraits(&folder, "pecas", (1100.0, 2240.0), |window, cx| {
+        cx.new(|cx| Components::new(Subject::ALL, window, cx))
+            .into()
+    });
+    save_portraits(&folder, "movimentos", (1160.0, 3240.0), |window, cx| {
+        Motions::new(window, cx).into()
+    });
+    save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
+    save_portraits(&folder, "dialogo", (640.0, 320.0), with_dialog);
+    save_portraits(&folder, "aviso", (640.0, 120.0), with_notice);
+    save_portraits(&folder, "legendas", (640.0, 480.0), |window, cx| {
+        with_birds(window, cx, ViewMode::Mosaic)
+    });
+    for (image, suffix) in capture_after((320.0, 320.0), &TYPE_SA, with_suggestions) {
+        image
+            .save(folder.join(format!("sugestoes-{suffix}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
+    for (image, suffix) in capture_after((640.0, 480.0), &OVER_JABIRU, with_badges) {
+        image
+            .save(folder.join(format!("selos-{suffix}.png")))
+            .expect("a pasta temporária aceita escrita");
+    }
+    save_portraits(&folder, "grade", (640.0, 480.0), |window, cx| {
+        with_birds(window, cx, ViewMode::Grid)
+    });
+    save_portraits(&folder, "lista", (640.0, 320.0), |window, cx| {
+        with_birds(window, cx, ViewMode::List)
+    });
+    save_portraits(&folder, "colunas", (640.0, 320.0), with_columns);
+    save_portraits(&folder, "colunas-estreita", (400.0, 320.0), with_columns);
+    for (name, width) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+        save_portraits(&folder, name, (width, 420.0), |_, cx| {
+            cx.new(Example::new).into()
+        });
+    }
+    for (name, zoom) in image_viewer::ZOOMS {
+        for (image, suffix) in image_viewer::capture(zoom) {
+            image
+                .save(folder.join(format!("{name}-{suffix}.png")))
+                .expect("a pasta temporária aceita escrita");
+        }
+    }
+    strips::take_strips(&folder);
+    println!("retratos em {}", folder.display());
+}

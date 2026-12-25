@@ -36,7 +36,7 @@ pub(crate) fn register(cx: &mut App) {
     cx.set_global(Backstage::default());
 }
 
-fn window_appearance(window: &Window) -> WindowId {
+fn window_id(window: &Window) -> WindowId {
     window.window_handle().window_id()
 }
 
@@ -44,14 +44,14 @@ pub(crate) fn mark_glyph(middle: Point<Pixels>, window: &Window, cx: &App) {
     cx.global::<Backstage>()
         .glyphs
         .borrow_mut()
-        .insert(window_appearance(window), middle);
+        .insert(window_id(window), middle);
 }
 
 pub(crate) fn glyph_position(window: &Window, cx: &App) -> Option<Point<Pixels>> {
     cx.global::<Backstage>()
         .glyphs
         .borrow()
-        .get(&window_appearance(window))
+        .get(&window_id(window))
         .copied()
 }
 
@@ -61,7 +61,7 @@ pub(crate) fn mark_place(id: ElementId) -> impl IntoElement {
             cx.global::<Backstage>()
                 .places
                 .borrow_mut()
-                .insert((window_appearance(window), id), area);
+                .insert((window_id(window), id), area);
         },
         |_, (), _, _| {},
     )
@@ -79,7 +79,7 @@ pub(crate) fn landing_of(id: &ElementId, window: &mut Window, cx: &App) -> Landi
 }
 
 fn landing_now(id: &ElementId, now: Instant, window: &Window, cx: &App) -> Landing {
-    let key = (window_appearance(window), id.clone());
+    let key = (window_id(window), id.clone());
     let mut landings = cx.global::<Backstage>().landings.borrow_mut();
     match landings.get(&key) {
         None => Landing::Nothing,
@@ -96,7 +96,7 @@ pub(crate) fn light_up(id: ElementId, when: Instant, window: &mut Window, cx: &A
     cx.global::<Backstage>()
         .landings
         .borrow_mut()
-        .insert((window_appearance(window), id), when);
+        .insert((window_id(window), id), when);
     window.refresh();
 }
 
@@ -109,7 +109,7 @@ pub fn fly_to(
 ) {
     let folder = folder.into();
     let now = now(cx);
-    let key = (window_appearance(window), folder.clone());
+    let key = (window_id(window), folder.clone());
     let backstage = cx.global::<Backstage>();
     let place = backstage.places.borrow().get(&key).copied();
     let stage = backstage
@@ -140,7 +140,7 @@ impl Stage {
         cx.global::<Backstage>()
             .stages
             .borrow_mut()
-            .insert(window_appearance(window), stage);
+            .insert(window_id(window), stage);
         Self {
             content: content.into(),
             flights: Vec::new(),

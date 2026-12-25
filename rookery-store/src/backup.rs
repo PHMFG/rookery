@@ -48,7 +48,7 @@ pub struct DatabaseBackup {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Recovery {
-    CopyOutcome(DatabaseBackup),
+    Backup(DatabaseBackup),
     EmptyBackup(PathBuf),
     NewDatabase,
 }
@@ -411,7 +411,7 @@ pub(crate) fn best_recovery(folder: &Path) -> Result<Recovery, Error> {
             check_backup(&path).and_then(|connection| Ok((has_content(&connection)?, connection)));
         match checked {
             Ok((true, connection)) => {
-                return describe(path, &connection).map(Recovery::CopyOutcome);
+                return describe(path, &connection).map(Recovery::Backup);
             }
             Ok((false, _)) => {
                 empty.get_or_insert(path);

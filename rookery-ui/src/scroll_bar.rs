@@ -73,7 +73,7 @@ impl ScrollBarState {
         self.position = Some(position);
     }
 
-    fn in_view(&self) -> bool {
+    fn is_visible(&self) -> bool {
         self.recently_moved.is_some() || self.grab_offset.is_some() || self.hovered
     }
 }
@@ -165,7 +165,7 @@ fn measure(
     let (in_view, is_wide) = bar.update(cx, |bar, cx| {
         bar.follow(scroll.position, cx);
         (
-            always_visible || bar.in_view(),
+            always_visible || bar.is_visible(),
             bar.hovered || bar.grab_offset.is_some(),
         )
     });
@@ -262,7 +262,7 @@ impl Drawing {
     }
 }
 
-fn to_toggled(
+fn with_accessibility(
     element: Stateful<Div>,
     scroll: ScrollMetrics,
     action: Option<OnScroll>,
@@ -315,7 +315,7 @@ impl RenderOnce for ScrollBar {
         if self.silent || scroll.max_position() < 1.0 {
             return element;
         }
-        to_toggled(element, scroll, self.on_scroll)
+        with_accessibility(element, scroll, self.on_scroll)
     }
 }
 

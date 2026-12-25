@@ -22,7 +22,7 @@ A base em Rust dos apps by ph. Guarda cada arquivo uma vez só, encontra depois 
 
 [[foto exemplo Um app com barra lateral, busca e mosaico de fotos]]
 
-Este é o app do guia [Um app completo](exemplo.md): biblioteca, busca, mosaico e prévia, em um arquivo só.
+Este é o app do guia [Um app completo](example.md): biblioteca, busca, mosaico e prévia, em um arquivo só.
 
 ## Só para macOS
 

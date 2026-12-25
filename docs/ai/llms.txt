@@ -2,19 +2,19 @@
 
 > A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
 
-Os nomes das peças e das funções são em português. Só para macOS. Estes guias são da versão 0.2.0.
+Os nomes das peças e das funções são em inglês. Só para macOS. Estes guias são da versão 0.2.0.
 
 ## Começar
 
 - [Começar um app](https://phmfg.github.io/rookery/guias/rookery.md): A base dos apps by ph, em uma dependência só. Cada parte é ligada por nome.
-- [Um app completo](https://phmfg.github.io/rookery/guias/exemplo.md): Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta.
+- [Um app completo](https://phmfg.github.io/rookery/guias/example.md): Um app inteiro, em um arquivo: guarda uma pasta de fotos, procura, mostra o mosaico, abre a prévia e manda para a lixeira com volta.
 - [Skill](https://phmfg.github.io/rookery/SKILL.md): O mesmo começo, em um arquivo para agentes que leem skills
 
 ## Interface
 
 - [Peças](https://phmfg.github.io/rookery/guias/ui.md): As peças da interface e o mosaico. Este pacote não lê banco nem disco: quem entrega os dados é o app.
 - [Cores e medidas](https://phmfg.github.io/rookery/guias/tokens.md): Cores, raios, espaços, tempos e estilos de texto da família by ph.
-- [Galeria](https://phmfg.github.io/rookery/guias/galeria.md): Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade.
+- [Galeria](https://phmfg.github.io/rookery/guias/gallery.md): Mostra as peças do Rookery funcionando juntas e mede a memória e a velocidade.
 
 ## Biblioteca
 
@@ -26,7 +26,7 @@ Os nomes das peças e das funções são em português. Só para macOS. Estes gu
 ## App
 
 - [Linha de comando](https://phmfg.github.io/rookery/guias/cli.md): O que as linhas de comando dos apps têm em comum, e o programa `rookery`, que cuida da biblioteca.
-- [Testar a tela](https://phmfg.github.io/rookery/guias/testes.md): Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto.
+- [Testar a tela](https://phmfg.github.io/rookery/guias/testing.md): Como testar um app sem abrir janela: apertar as teclas, ler o que está na tela e tirar uma foto.
 - [Atualização](https://phmfg.github.io/rookery/guias/update.md): Procura uma versão nova do app no GitHub, baixa, confere quem assinou, troca o `.app` e abre a versão nova.
 - [Relato de quedas](https://phmfg.github.io/rookery/guias/report.md): Guarda, no próprio Mac, o ponto em que um app caiu. Nada é enviado.
 - [macOS](https://phmfg.github.io/rookery/guias/macos.md): O único pacote que chama o macOS por conta própria com `unsafe`. Tudo o que precisa dele fica aqui, para ser fácil de revisar. Os outros pacotes proíbem `unsafe`.

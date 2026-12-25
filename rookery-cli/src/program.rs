@@ -1,156 +1,162 @@
 use std::io::{Write, stderr, stdout};
 use std::process::ExitCode;
 
-use crate::{Codigo, Falha, Pedido, Resposta};
+use crate::{Code, Failure, Invocation, Reply};
 
-pub(crate) const OPCOES_GERAIS: [Opcao; 3] = [
-    Opcao {
-        nome: "library",
-        valor: Some("pasta"),
-        resumo: "A biblioteca a usar, se não for a de sempre",
+pub(crate) const GLOBAL_OPTIONS: [CommandOption; 3] = [
+    CommandOption {
+        name: "library",
+        value: Some("pasta"),
+        summary: "A biblioteca a usar, se não for a de sempre",
     },
-    Opcao {
-        nome: "json",
-        valor: None,
-        resumo: "Responde em JSON, em um formato que não muda",
+    CommandOption {
+        name: "json",
+        value: None,
+        summary: "Responde em JSON, em um formato que não muda",
     },
-    Opcao {
-        nome: "help",
-        valor: None,
-        resumo: "Mostra a ajuda, com exemplos",
+    CommandOption {
+        name: "help",
+        value: None,
+        summary: "Mostra a ajuda, com exemplos",
     },
 ];
 
-pub struct Programa {
-    pub nome: &'static str,
-    pub versao: &'static str,
-    pub resumo: &'static str,
-    pub comandos: &'static [Comando],
+pub struct Program {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub summary: &'static str,
+    pub commands: &'static [Subcommand],
 }
 
-pub struct Comando {
-    pub nome: &'static str,
-    pub resumo: &'static str,
-    pub argumentos: &'static [Argumento],
-    pub opcoes: &'static [Opcao],
-    pub exemplos: &'static [&'static str],
-    pub fazer: fn(&Pedido) -> Result<Resposta, Falha>,
+pub struct Subcommand {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub arguments: &'static [Argument],
+    pub options: &'static [CommandOption],
+    pub examples: &'static [&'static str],
+    pub run: fn(&Invocation) -> Result<Reply, Failure>,
 }
 
-pub struct Argumento {
-    pub nome: &'static str,
-    pub obrigatorio: bool,
-    pub resumo: &'static str,
+pub struct Argument {
+    pub name: &'static str,
+    pub required: bool,
+    pub summary: &'static str,
 }
 
-pub struct Opcao {
-    pub nome: &'static str,
-    pub valor: Option<&'static str>,
-    pub resumo: &'static str,
+pub struct CommandOption {
+    pub name: &'static str,
+    pub value: Option<&'static str>,
+    pub summary: &'static str,
 }
 
-impl Opcao {
-    pub const SIMULAR: Self = Self {
-        nome: "dry-run",
-        valor: None,
-        resumo: "Mostra o que faria, sem mudar nada",
+impl CommandOption {
+    pub const DRY_RUN: Self = Self {
+        name: "dry-run",
+        value: None,
+        summary: "Mostra o que faria, sem mudar nada",
     };
 }
 
-impl Programa {
-    pub fn rodar(&self, escritos: impl IntoIterator<Item = String>) -> ExitCode {
-        let escritos: Vec<String> = escritos.into_iter().collect();
-        let em_json = escritos
+impl Program {
+    pub fn run(&self, args: impl IntoIterator<Item = String>) -> ExitCode {
+        let args: Vec<String> = args.into_iter().collect();
+        let as_json = args
             .iter()
-            .take_while(|escrito| *escrito != "--")
-            .any(|escrito| escrito == "--json");
-        let nome = escritos
+            .take_while(|arg| *arg != "--")
+            .any(|arg| arg == "--json");
+        let name = args
             .iter()
-            .find(|escrito| !escrito.starts_with('-'))
+            .find(|arg| !arg.starts_with('-'))
             .cloned()
             .unwrap_or_default();
-        let (saida, erro, codigo) = match (self.atender(&escritos), em_json) {
-            (Ok(resposta), true) => {
-                let codigo = resposta.codigo;
-                (resposta.em_json(&nome).to_string(), String::new(), codigo)
+        let (output, error, code) = match (self.dispatch(&args), as_json) {
+            (Ok(reply), true) => {
+                let code = reply.code;
+                (reply.to_json(&name).to_string(), String::new(), code)
             }
-            (Ok(resposta), false) => (resposta.texto, String::new(), resposta.codigo),
-            (Err(falha), true) => (
-                falha.em_json(&nome).to_string(),
+            (Ok(reply), false) => (reply.text, String::new(), reply.code),
+            (Err(failure), true) => (
+                failure.to_json(&name).to_string(),
                 String::new(),
-                falha.codigo,
+                failure.code,
             ),
-            (Err(falha), false) => {
-                let texto = format!("{}: {}\n{}", self.nome, falha.mensagem, falha.proximo);
-                (String::new(), texto, falha.codigo)
+            (Err(failure), false) => {
+                let text = format!("{}: {}\n{}", self.name, failure.message, failure.next_step);
+                (String::new(), text, failure.code)
             }
         };
-        if !saida.is_empty() {
-            let _ = writeln!(stdout(), "{saida}");
+        if !output.is_empty() {
+            let _ = writeln!(stdout(), "{output}");
         }
-        if !erro.is_empty() {
-            let _ = writeln!(stderr(), "{erro}");
+        if !error.is_empty() {
+            let _ = writeln!(stderr(), "{error}");
         }
-        ExitCode::from(codigo.numero())
+        ExitCode::from(code.number())
     }
 
-    fn atender(&self, escritos: &[String]) -> Result<Resposta, Falha> {
-        let Some((primeiro, resto)) = escritos.split_first() else {
-            return Ok(self.mostrar_ajuda());
+    fn dispatch(&self, args: &[String]) -> Result<Reply, Failure> {
+        let Some((first, rest)) = args.split_first() else {
+            return Ok(self.show_help());
         };
-        match primeiro.as_str() {
-            "help" | "--help" | "-h" => return self.ajudar(resto),
+        match first.as_str() {
+            "help" | "--help" | "-h" => return self.run_help(rest),
             "--version" | "-V" => {
-                return Ok(Resposta::certa(
-                    serde_json::json!({ "version": self.versao }),
-                    format!("{} {}", self.nome, self.versao),
+                return Ok(Reply::ok(
+                    serde_json::json!({ "version": self.version }),
+                    format!("{} {}", self.name, self.version),
                 ));
             }
             _ => {}
         }
-        let comando = self.achar(primeiro)?;
-        let pedido =
-            Pedido::ler(comando, resto.iter().cloned()).map_err(|falha| self.completar(falha))?;
-        if pedido.tem("help") {
-            Ok(texto(self.ajuda_do_comando(comando)))
+        let subcommand = self.find_subcommand(first)?;
+        let invocation = Invocation::parse(subcommand, rest.iter().cloned())
+            .map_err(|failure| self.add_program_name(failure))?;
+        if invocation.has("help") {
+            Ok(text(self.subcommand_help(subcommand)))
         } else {
-            (comando.fazer)(&pedido)
+            (subcommand.run)(&invocation)
         }
     }
 
-    fn ajudar(&self, resto: &[String]) -> Result<Resposta, Falha> {
-        match resto.iter().find(|escrito| !escrito.starts_with('-')) {
-            Some(nome) => Ok(texto(self.ajuda_do_comando(self.achar(nome)?))),
-            None => Ok(self.mostrar_ajuda()),
+    fn run_help(&self, rest: &[String]) -> Result<Reply, Failure> {
+        match rest.iter().find(|arg| !arg.starts_with('-')) {
+            Some(name) => Ok(text(self.subcommand_help(self.find_subcommand(name)?))),
+            None => Ok(self.show_help()),
         }
     }
 
-    fn mostrar_ajuda(&self) -> Resposta {
-        texto(self.ajuda())
+    fn show_help(&self) -> Reply {
+        text(self.help())
     }
 
-    fn achar(&self, nome: &str) -> Result<&Comando, Falha> {
-        self.comandos
+    fn find_subcommand(&self, name: &str) -> Result<&Subcommand, Failure> {
+        self.commands
             .iter()
-            .find(|comando| comando.nome == nome)
+            .find(|subcommand| subcommand.name == name)
             .ok_or_else(|| {
-                let nomes: Vec<&str> = self.comandos.iter().map(|comando| comando.nome).collect();
-                Falha::nova(
-                    Codigo::UsoErrado,
-                    format!("o comando \"{nome}\" não existe"),
-                    format!("use um destes: {}", nomes.join(", ")),
+                let names: Vec<&str> = self
+                    .commands
+                    .iter()
+                    .map(|subcommand| subcommand.name)
+                    .collect();
+                Failure::new(
+                    Code::UsageError,
+                    format!("o comando \"{name}\" não existe"),
+                    format!("use um destes: {}", names.join(", ")),
                 )
             })
     }
 
-    fn completar(&self, falha: Falha) -> Falha {
-        Falha {
-            proximo: falha.proximo.replacen('`', &format!("`{} ", self.nome), 1),
-            ..falha
+    fn add_program_name(&self, failure: Failure) -> Failure {
+        Failure {
+            next_step: failure
+                .next_step
+                .replacen('`', &format!("`{} ", self.name), 1),
+            ..failure
         }
     }
 }
 
-fn texto(ajuda: String) -> Resposta {
-    Resposta::certa(serde_json::json!({ "help": ajuda }), ajuda)
+fn text(help: String) -> Reply {
+    Reply::ok(serde_json::json!({ "help": help }), help)
 }

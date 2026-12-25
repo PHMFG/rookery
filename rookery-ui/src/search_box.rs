@@ -97,7 +97,7 @@ impl SearchBox {
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus = self.focus_handle(cx);
         if focus.is_focused(window) {
-            self.set_color_mode(cx);
+            self.toggle_mode(cx);
         } else {
             focus.focus(window, cx);
             self.editor
@@ -105,7 +105,7 @@ impl SearchBox {
         }
     }
 
-    fn set_color_mode(&mut self, cx: &mut Context<Self>) {
+    fn toggle_mode(&mut self, cx: &mut Context<Self>) {
         self.mode = self.mode.other();
         cx.notify();
         if !self.text(cx).is_empty() {
@@ -177,7 +177,7 @@ impl SearchBox {
             .flex_none()
             .tooltip_show_delay(Tooltip::delay(cx))
             .tooltip(Tooltip::new(MODE_NAME).shortcut("⌘F").on_hover())
-            .on_click(cx.listener(|search, _, _, cx| search.set_color_mode(cx)))
+            .on_click(cx.listener(|search, _, _, cx| search.toggle_mode(cx)))
             .child(
                 div()
                     .size(px(height::CHIP))

@@ -62,16 +62,16 @@ use rookery::ui::{
     Appearance, Backdrop, EmptyState, Icon, Stage, follow_system, init, set_appearance,
 };
 
-struct Tela;
+struct Screen;
 
-impl Render for Tela {
+impl Render for Screen {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
             .flex()
             .justify_center()
-            .child(Backdrop::new(|tema| tema.background.panel))
+            .child(Backdrop::new(|theme| theme.background.panel))
             .child(EmptyState::new(
                 Icon::Import,
                 "Nada aqui ainda",
@@ -80,20 +80,20 @@ impl Render for Tela {
     }
 }
 
-pub fn abrir(cx: &mut App) {
+pub fn open(cx: &mut App) {
     init(cx, Brand::NEUTRAL, ColorMode::Light).expect("as fontes vêm no pacote");
     set_appearance(cx, Appearance::System);
-    let abertura = cx.open_window(WindowOptions::default(), |janela, cx| {
-        follow_system(janela, cx);
-        let tela = cx.new(|_| Tela);
-        cx.new(|cx| Stage::new(tela, janela, cx))
+    let opening = cx.open_window(WindowOptions::default(), |window, cx| {
+        follow_system(window, cx);
+        let screen = cx.new(|_| Screen);
+        cx.new(|cx| Stage::new(screen, window, cx))
     });
     cx.spawn(async move |cx| {
-        let aberta = abertura.await;
-        cx.update(|cx| match aberta {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
             Ok(_) => cx.activate(true),
-            Err(erro) => {
-                eprintln!("{erro}");
+            Err(error) => {
+                eprintln!("{error}");
                 cx.quit();
             }
         });
@@ -104,7 +104,7 @@ pub fn abrir(cx: &mut App) {
 fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(abrir);
+        .run(open);
 }
 ```
 
@@ -112,4 +112,4 @@ fn main() {
 
 `QuitMode::LastWindowClosed` fecha o app junto com a última janela. Sem ele, o app continua aberto no Dock, como é o costume no macOS.
 
-Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `exemplo.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.
+Este exemplo está em `rookery/examples/start.rs`, e um teste confere se a janela abre. O próximo passo é o guia `example.md`: um app inteiro, com biblioteca, busca, mosaico e prévia.

@@ -1,0 +1,118 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use gpui::{AnyView, App, AppContext, Window};
+use rookery_ui::{TileSource, ViewMode};
+
+use crate::components::{Components, Example, Subject};
+use crate::files::{save_image, trim_bottom};
+use crate::motions::photos::Birds;
+use crate::{
+    OVER_JABIRU, TYPE_SA, album, capture, capture_after, image_viewer, strips, with_badges,
+    with_birds, with_columns, with_dialog, with_menu, with_notice, with_suggestions,
+};
+
+const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/public/images");
+const TEXT_COLUMN_WIDTH: f32 = 672.0;
+const EXTRA: f32 = 1600.0;
+const BOTTOM_MARGIN: u32 = 24;
+const PHOTOS: usize = 18;
+
+const SUBJECTS: [(&str, &[Subject]); 5] = [
+    ("escolhas", &[Subject::Choices]),
+    ("escrita", &[Subject::Writing]),
+    ("navegacao", &[Subject::Navigation]),
+    ("itens", &[Subject::Items]),
+    ("espera", &[Subject::Waiting]),
+];
+
+pub(crate) fn illustrate() {
+    let folder = Path::new(FOLDER);
+    fs::create_dir_all(folder).expect("a pasta das imagens aceita escrita");
+    if std::env::var("STRIP").is_err() {
+        illustrate_components(folder);
+        illustrate_example(folder);
+    }
+    strips::animate(&folder.join("movimentos"));
+    println!("imagens em {}", folder.display());
+}
+
+fn illustrate_components(folder: &Path) {
+    for (name, subjects) in SUBJECTS {
+        for (image, suffix) in capture((TEXT_COLUMN_WIDTH, EXTRA), move |window, cx| {
+            cx.new(|cx| Components::new(subjects, window, cx)).into()
+        }) {
+            save_image(
+                &trim_bottom(&image, BOTTOM_MARGIN),
+                folder,
+                &format!("{name}-{suffix}"),
+            );
+        }
+    }
+    illustrate_one(folder, "menu", (TEXT_COLUMN_WIDTH, 232.0), with_menu);
+    illustrate_one(folder, "dialogo", (TEXT_COLUMN_WIDTH, 320.0), with_dialog);
+    illustrate_one(folder, "aviso", (TEXT_COLUMN_WIDTH, 120.0), with_notice);
+    illustrate_one(
+        folder,
+        "mosaico",
+        (TEXT_COLUMN_WIDTH, 480.0),
+        |window, cx| with_birds(window, cx, ViewMode::Mosaic),
+    );
+    for (image, suffix) in capture_after((TEXT_COLUMN_WIDTH, 320.0), &TYPE_SA, with_suggestions) {
+        save_image(&image, folder, &format!("sugestoes-{suffix}"));
+    }
+    for (image, suffix) in capture_after((TEXT_COLUMN_WIDTH, 480.0), &OVER_JABIRU, with_badges) {
+        save_image(&image, folder, &format!("selos-{suffix}"));
+    }
+    illustrate_one(folder, "grade", (TEXT_COLUMN_WIDTH, 480.0), |window, cx| {
+        with_birds(window, cx, ViewMode::Grid)
+    });
+    illustrate_one(folder, "lista", (TEXT_COLUMN_WIDTH, 320.0), |window, cx| {
+        with_birds(window, cx, ViewMode::List)
+    });
+    illustrate_one(folder, "colunas", (TEXT_COLUMN_WIDTH, 320.0), with_columns);
+    for (name, zoom) in image_viewer::ZOOMS {
+        for (image, suffix) in image_viewer::capture(zoom) {
+            save_image(&image, folder, &format!("{name}-{suffix}"));
+        }
+    }
+    for (name, width) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+        illustrate_one(folder, name, (width, 420.0), |_, cx| {
+            cx.new(Example::new).into()
+        });
+    }
+}
+
+fn illustrate_one(
+    folder: &Path,
+    name: &str,
+    size: (f32, f32),
+    build: fn(&mut Window, &mut App) -> AnyView,
+) {
+    for (image, suffix) in capture(size, build) {
+        save_image(&image, folder, &format!("{name}-{suffix}"));
+    }
+}
+
+fn illustrate_example(folder: &Path) {
+    let temporary = tempfile::tempdir().expect("a pasta temporária aceita escrita");
+    let photos = temporary.path().join("fotos");
+    save_birds(&photos);
+    let paths: &'static (PathBuf, PathBuf) =
+        Box::leak(Box::new((temporary.path().join("biblioteca"), photos)));
+    for (image, suffix) in capture((1040.0, 640.0), move |window, cx| {
+        album::root(paths.0.clone(), paths.1.clone(), window, cx).into()
+    }) {
+        save_image(&image, folder, &format!("exemplo-{suffix}"));
+    }
+}
+
+fn save_birds(photos: &Path) {
+    fs::create_dir(photos).expect("a pasta temporária aceita escrita");
+    let birds = Birds::new(0..PHOTOS);
+    for index in 0..PHOTOS {
+        let photo = birds.thumbnail(index).expect("a foto vem com a galeria");
+        fs::write(photos.join(birds.name(index)), photo)
+            .expect("a pasta temporária aceita escrita");
+    }
+}

@@ -1,98 +1,98 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use rookery_cli::{Argumento, Codigo, Comando, Falha, Pedido, Programa, Resposta, contar};
+use rookery_cli::{Argument, Code, Failure, Invocation, Program, Reply, Subcommand, pluralize};
 use rookery_search::parse;
 use rookery_store::{Error, ItemDetails, ItemId, Library, Reader};
 use serde_json::{Value, json};
 
 const APP: &str = "estante";
-const SELECAO: &str = "selecao";
+const SELECTION: &str = "selecao";
 
-const PROCURAR: Comando = Comando {
-    nome: "search",
-    resumo: "Procura por palavras e filtros",
-    argumentos: &[Argumento {
-        nome: "busca",
-        obrigatorio: true,
-        resumo: "Palavras e filtros, entre aspas",
+const SEARCH: Subcommand = Subcommand {
+    name: "search",
+    summary: "Procura por palavras e filtros",
+    arguments: &[Argument {
+        name: "busca",
+        required: true,
+        summary: "Palavras e filtros, entre aspas",
     }],
-    opcoes: &[],
-    exemplos: &["estante search \"gato tipo:imagem\""],
-    fazer: procurar,
+    options: &[],
+    examples: &["estante search \"gato tipo:imagem\""],
+    run: run_search,
 };
 
-const ESCOLHIDOS: Comando = Comando {
-    nome: "selected",
-    resumo: "Mostra o que está escolhido na janela do app",
-    argumentos: &[],
-    opcoes: &[],
-    exemplos: &["estante selected --json"],
-    fazer: mostrar_escolhidos,
+const SELECTED: Subcommand = Subcommand {
+    name: "selected",
+    summary: "Mostra o que está escolhido na janela do app",
+    arguments: &[],
+    options: &[],
+    examples: &["estante selected --json"],
+    run: run_selected,
 };
 
-fn procurar(pedido: &Pedido) -> Result<Resposta, Falha> {
-    let escrito = pedido.argumento(0).unwrap_or_default();
-    Ok(responder(&achados(&pedido.biblioteca()?, escrito)?))
+fn run_search(invocation: &Invocation) -> Result<Reply, Failure> {
+    let query = invocation.argument(0).unwrap_or_default();
+    Ok(reply(&matches(&invocation.library()?, query)?))
 }
 
-fn mostrar_escolhidos(pedido: &Pedido) -> Result<Resposta, Falha> {
-    Ok(responder(&escolhidos(&pedido.biblioteca()?)?))
+fn run_selected(invocation: &Invocation) -> Result<Reply, Failure> {
+    Ok(reply(&selected(&invocation.library()?)?))
 }
 
-pub fn achados(biblioteca: &Path, escrito: &str) -> Result<Vec<ItemDetails>, Falha> {
-    let leitor = Reader::open(biblioteca)?;
-    let escrito = parse(escrito, &leitor.folders()?)?;
-    if let Some(aviso) = escrito.notices.first() {
-        let mensagem = format!("não entendi {}", aviso.source);
-        return Err(Falha::nova(Codigo::UsoErrado, mensagem, aviso.hint));
+pub fn matches(library: &Path, query: &str) -> Result<Vec<ItemDetails>, Failure> {
+    let reader = Reader::open(library)?;
+    let query = parse(query, &reader.folders()?)?;
+    if let Some(warning) = query.notices.first() {
+        let message = format!("não entendi {}", warning.source);
+        return Err(Failure::new(Code::UsageError, message, warning.hint));
     }
-    leitor
-        .find(&escrito.with_words())?
+    reader
+        .find(&query.with_words())?
         .into_iter()
-        .map(|entrada| Ok(leitor.details(leitor.item_id(entrada.sequence)?)?))
+        .map(|entry| Ok(reader.details(reader.item_id(entry.sequence)?)?))
         .collect()
 }
 
-pub fn lembrar_escolhidos(biblioteca: &mut Library, itens: &[ItemId]) -> Result<(), Error> {
-    biblioteca.set_data(SELECAO, json!(itens).to_string().as_bytes())
+pub fn remember_selected(library: &mut Library, items: &[ItemId]) -> Result<(), Error> {
+    library.set_data(SELECTION, json!(items).to_string().as_bytes())
 }
 
-pub fn escolhidos(biblioteca: &Path) -> Result<Vec<ItemDetails>, Falha> {
-    let leitor = Reader::open(biblioteca)?;
-    let guardados = leitor.data(APP, SELECAO)?.unwrap_or_default();
-    let itens: Vec<ItemId> = serde_json::from_slice(&guardados).unwrap_or_default();
-    itens
+pub fn selected(library: &Path) -> Result<Vec<ItemDetails>, Failure> {
+    let reader = Reader::open(library)?;
+    let added_items = reader.data(APP, SELECTION)?.unwrap_or_default();
+    let items: Vec<ItemId> = serde_json::from_slice(&added_items).unwrap_or_default();
+    items
         .into_iter()
-        .map(|item| leitor.details(item))
-        .filter(|ficha| !matches!(ficha, Err(Error::ItemNotFound)))
-        .map(|ficha| Ok(ficha?))
+        .map(|item| reader.details(item))
+        .filter(|details| !matches!(details, Err(Error::ItemNotFound)))
+        .map(|details| Ok(details?))
         .collect()
 }
 
-pub fn em_json(ficha: &ItemDetails) -> Value {
+pub fn to_json(details: &ItemDetails) -> Value {
     json!({
-        "id": ficha.id,
-        "name": ficha.name,
-        "tags": ficha.tags,
-        "rating": ficha.rating.stars(),
-        "path": ficha.original,
+        "id": details.id,
+        "name": details.name,
+        "tags": details.tags,
+        "rating": details.rating.stars(),
+        "path": details.original,
     })
 }
 
-fn responder(fichas: &[ItemDetails]) -> Resposta {
-    let itens: Vec<Value> = fichas.iter().map(em_json).collect();
-    let mut linhas = vec![contar(fichas.len(), "item", "itens")];
-    linhas.extend(fichas.iter().map(|ficha| ficha.name.clone()));
-    Resposta::certa(json!({ "items": itens }), linhas.join("\n"))
+fn reply(all_details: &[ItemDetails]) -> Reply {
+    let items: Vec<Value> = all_details.iter().map(to_json).collect();
+    let mut lines = vec![pluralize(all_details.len(), "item", "itens")];
+    lines.extend(all_details.iter().map(|details| details.name.clone()));
+    Reply::ok(json!({ "items": items }), lines.join("\n"))
 }
 
 fn main() -> ExitCode {
-    let programa = Programa {
-        nome: APP,
-        versao: env!("CARGO_PKG_VERSION"),
-        resumo: "Procura na biblioteca.",
-        comandos: &[PROCURAR, ESCOLHIDOS],
+    let program = Program {
+        name: APP,
+        version: env!("CARGO_PKG_VERSION"),
+        summary: "Procura na biblioteca.",
+        commands: &[SEARCH, SELECTED],
     };
-    programa.rodar(std::env::args().skip(1))
+    program.run(std::env::args().skip(1))
 }

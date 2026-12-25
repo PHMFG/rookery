@@ -42,7 +42,7 @@ pub enum Reading {
 #[derive(Debug)]
 pub enum Unavailable {
     ModelMissing,
-    Paused(String),
+    Stopped(String),
     Library(Error),
 }
 
@@ -59,7 +59,7 @@ impl fmt::Display for Unavailable {
                 f,
                 "o modelo de pesquisa não está instalado; a busca por texto e filtros continua"
             ),
-            Self::Paused(cause) => write!(
+            Self::Stopped(cause) => write!(
                 f,
                 "a pesquisa por significado parou: {cause}; a busca por texto e filtros continua"
             ),

@@ -55,7 +55,7 @@ impl From<Error> for Unavailable {
     fn from(error: Error) -> Self {
         match error {
             Error::Program(Failure::ModelMissing) => Self::ModelMissing,
-            error => Self::Paused(error.to_string()),
+            error => Self::Stopped(error.to_string()),
         }
     }
 }
