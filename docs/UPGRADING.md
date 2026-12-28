@@ -5,9 +5,20 @@ In 0.3.0 every name is in English: code, guides, texts on screen, search words, 
 ## Before you change the version
 
 - **A library made with 0.1 or 0.2 does not open in 0.3.** Every function returns `Error::MadeByTestVersion`, and nothing in the folder is changed. Open it with Rookery 0.2.0, and add the files again to a new library.
-- **Do not restore an old backup over a 0.3 library with a program made with 0.2.0.** That program accepts it. The 0.3 database is kept in `copias/antes-de-voltar-….db`.
+- **Remove the `rookery` program of 0.2.0 before you use 0.3.** It still accepts restoring an old backup over a 0.3 library, because it does not look at the format. An app made with 0.2.0 can do the same. If it happened, see [Undo a restore made with 0.2.0](#undo-a-restore-made-with-020).
 - **An app made with 0.2.0 does not find an update made with 0.3.0**, because the file it looks for has another name.
 - **The search only understands English words**, such as `type:image` and `until:yesterday`. The Portuguese ones are now ordinary text.
+
+### Undo a restore made with 0.2.0
+
+The originals stay in place, and the 0.3 database is kept in the folder `copias/` of the library. What an open app wrote after the restore is lost.
+
+1. Close the apps that use the library.
+2. In the library folder, move `rookery.db`, `rookery.db-wal`, and `rookery.db-shm` to another folder, if they are there. Do not delete them yet.
+3. Copy `copias/antes-de-voltar-….db`, the one from the time of the restore, to `rookery.db`.
+4. Run `rookery check`, with the program of 0.3. When it says that everything is all right, you can delete what you moved.
+
+The restore also leaves a folder `originais/`, with the files of the old backup. Rookery 0.3 does not use it.
 
 ## Outside the code
 
@@ -42,7 +53,7 @@ An app reads a library through `rookery::store`, never through these files.
 
 # Names in the code
 
-Each table has the types and functions of one part. The last column has the fields, variants, and functions of the type. What is not here did not change its name.
+The tables have the public modules, types, functions, fields, and variants of each part. The last column has what is inside a type or a module. What is not here did not change its name, except for the names of function parameters, which an app does not write.
 
 ## `rookery::cli`
 
@@ -83,6 +94,15 @@ Each table has the types and functions of one part. The last column has the fiel
 | `Onde` | `Candidates` | `EmTudo` → `All`, `Entre` → `Only` |
 | `Situacao` | `IndexStatus` | `prontos` → `ready`, `na_fila` → `queued`, `danificados` → `damaged` |
 | `Vetor` | `Vector` | `novo` → `new`, `semelhanca` → `similarity`, `unitario` → `unit` |
+
+Fields inside the variants:
+
+| Type in 0.2.0 | Variant | Fields |
+| :- | :- | :- |
+| `Conteudo` | `Texto` → `Text` | `titulo` → `title`, `texto` → `text` |
+| `Conteudo` | `Documento` → `Document` | `titulo` → `title`, `texto` → `text`, `arquivo` → `file` |
+| `Erro` | `Arquivo` → `File` | `caminho` → `path`, `causa` → `cause` |
+| `Falha` | `Versao` → `Version` | `programa` → `program` |
 
 ## `rookery::macos`
 
@@ -135,6 +155,12 @@ Each table has the types and functions of one part. The last column has the fiel
 | `Pesquisa` | `Search` | `modo` → `mode`, `ordenacao` → `sort`, `quantos` → `limit`, `parecido` → `similar`, `pouco_parecido` → `weak_similarity` |
 | `Resultado` | `SearchResults` | `achados` → `matches`, `menos_parecidos` → `less_similar`, `sem_significado` → `semantic_unavailable` |
 | `Semelhante` | `SimilarItem` | `semelhanca` → `similarity` |
+
+Fields inside the variants:
+
+| Type in 0.2.0 | Variant | Fields |
+| :- | :- | :- |
+| `Leitura` | `Texto` → `Text` | `titulo` → `title`, `texto` → `text`, `arquivo` → `file` |
 
 ## `rookery::store`
 
@@ -208,11 +234,43 @@ Each table has the types and functions of one part. The last column has the fiel
 | `Visita` | `AppVisit` | `formato` → `format`, `visto_em` → `seen_at`, `consegue_abrir` → `can_open` |
 | `Volta` | `Recovery` | `Copia` → `Backup`, `CopiaVazia` → `EmptyBackup`, `BancoNovo` → `NewDatabase` |
 
+Fields inside the variants:
+
+| Type in 0.2.0 | Variant | Fields |
+| :- | :- | :- |
+| `Erro` | `Arquivo` → `File` | `caminho` → `path`, `causa` → `cause` |
+| `Erro` | `AppAntigo` → `AppTooOld` | `biblioteca` → `library` |
+| `Erro` | `FormatoAntigo` → `OutdatedFormat` | `biblioteca` → `library` |
+| `Erro` | `BibliotecaNaoEncontrada` → `LibraryNotFound` | `caminho` → `path` |
+| `Erro` | `BancoPerdido` → `LostDatabase` | `caminho` → `path` |
+| `Erro` | `CopiaIlegivel` → `UnreadableBackup` | `caminho` → `path` |
+| `Erro` | `PastaOcupada` → `FolderNotEmpty` | `caminho` → `path` |
+| `Erro` | `DiscoCheio` → `DiskFull` | `faltam` → `missing` |
+| `Problema` | `RecomecouVazia` → `RestartedEmpty` | `copia` → `backup` |
+| `Problema` | `FormatoAntigo` → `OutdatedFormat` | `versao` → `version` |
+| `Problema` | `OriginalSumiu` → `MissingOriginal` | `impressao` → `fingerprint`, `itens` → `items`, `marcado` → `marked` |
+| `Problema` | `OriginalAlterado` → `AlteredOriginal` | `impressao` → `fingerprint`, `itens` → `items`, `marcado` → `marked` |
+| `Problema` | `OriginalVoltou` → `ReturnedOriginal` | `impressao` → `fingerprint` |
+| `Problema` | `ArquivoSemRegistro` → `UnregisteredFile` | `caminho` → `path` |
+| `Problema` | `EntradaAbandonada` → `AbandonedImport` | `caminho` → `path` |
+| `Problema` | `MiniaturaFaltando` → `MissingThumbnail` | `impressao` → `fingerprint` |
+| `Problema` | `MiniaturaSolta` → `OrphanThumbnail` | `impressao` → `fingerprint` |
+
 ## `rookery::tokens`
 
 | 0.2.0 | 0.3.0 | Inside it |
 | :- | :- | :- |
 | `FAMILIA` | `FAMILY` | |
+| `altura`, a module | `height` | `CONTROLE` → `CONTROL`, `CONTROLE_GRANDE` → `CONTROL_LARGE`, `ICONE` → `ICON` |
+| `celula`, a module | `cell` | `MOVIMENTO` → `MOTION`, `ICONE` → `ICON` |
+| `curva`, a module | `curve` | `FREADA` → `EASE_OUT`, `ARRANCADA` → `EASE_IN`, `MOLA` → `SPRING`, `MOLA_CURTA` → `SPRING_SHORT` |
+| `espaco`, a module | `space` | `E2` → `S2`, `E4` → `S4`, `E8` → `S8`, `E12` → `S12`, `E16` → `S16`, `E24` → `S24`, `E32` → `S32` |
+| `frente`, a module | `front` | `PEQUENA` → `SMALL`, `MEDIA` → `MEDIUM`, `JANELA` → `WINDOW` |
+| `neutro`, a module | `neutral` | same names |
+| `raio`, a module | `radius` | `CELULA` → `CELL`, `CONTROLE` → `CONTROL`, `FLUTUANTE` → `FLOATING`, `PAINEL` → `PANEL`, `JANELA` → `WINDOW` |
+| `tempo`, a module | `duration` | `BATIDA` → `BEAT`, `TEXTO` → `TEXT`, `RESPOSTA` → `RESPONSE`, `DESLIZE` → `SLIDE`, `TROCA` → `SWAP`, `AVISO` → `NOTICE`, `CONTEUDO` → `CONTENT`, `TRAVESSIA` → `CROSSING`, `MARCA` → `BRAND`, `ESPERA` → `WAIT` |
+| `texto`, a module | `text` | `MARCA_GRANDE` → `BRAND_LARGE`, `MARCA_MEDIA` → `BRAND_MEDIUM`, `MARCA_PEQUENA` → `BRAND_SMALL`, `TITULO_GRANDE` → `TITLE_LARGE`, `TITULO_MEDIO` → `TITLE_MEDIUM`, `TITULO_PEQUENO` → `TITLE_SMALL`, `CORPO_GRANDE` → `BODY_LARGE`, `CORPO_MEDIO` → `BODY_MEDIUM`, `ROTULO_MEDIO` → `LABEL_MEDIUM`, `ROTULO_PEQUENO` → `LABEL_SMALL` |
+| `traco`, a module | `stroke` | `FINO` → `THIN`, `MARCA` → `BRAND` |
 | `Acento` | `Accent` | `fundo` → `background`, `sobre` → `on_accent` |
 | `Bordas` | `Borders` | `sutil` → `subtle`, `forte` → `strong`, `amostra` → `swatch` |
 | `Chassi` | `Chrome` | `fundo` → `background`, `texto` → `text`, `texto_medio` → `text_medium`, `contorno` → `outline`, `ativo` → `active`, `ativo_contagem` → `active_count` |
@@ -240,6 +298,7 @@ Each table has the types and functions of one part. The last column has the fiel
 | `trocar_marca` | `set_brand` | |
 | `trocar_modo` | `set_color_mode` | |
 | `trocar_movimento` | `set_motion` | |
+| `acoes`, a module | `actions` | `Procurar` → `Find`, `Colar` → `PasteText`, `Copiar` → `CopyText`, `Desfazer` → `Undo`, `EscolherTudo` → `SelectAll`, `Recortar` → `CutText`, `Refazer` → `Redo`, `Avancar` → `FocusNext`, `Confirmar` → `Confirm`, `Fechar` → `Close`, `Voltar` → `FocusPrevious` |
 | `Abas` | `Tabs` | `novas` → `new`, `aba` → `tab`, `ao_escolher` → `on_choose` |
 | `Abertura` | `Reveal` | `nova` → `new`, `cabeca` → `head` |
 | `Acervo` | `TileSource` | `quadro` → `tile`, `miniatura` → `thumbnail`, `nome` → `name`, `formato` → `format`, `selo` → `badge`, `dado` → `data` |
@@ -358,3 +417,16 @@ Each table has the types and functions of one part. The last column has the fiel
 | `Procura` | `UpdateCheck` | `Nova` → `New`, `EmDia` → `UpToDate`, `Adiada` → `Postponed`, `CedoDemais` → `TooSoon`, `SemResposta` → `NoResponse` |
 | `Pronta` | `Ready` | `trocar` → `swap` |
 | `Trocada` | `Swapped` | `reabrir` → `reopen` |
+
+Fields inside the variants:
+
+| Type in 0.2.0 | Variant | Fields |
+| :- | :- | :- |
+| `Andamento` | `Baixando` → `Downloading` | `recebidos` → `received` |
+| `Erro` | `Recusado` → `Rejected` | `codigo` → `code` |
+| `Erro` | `RespostaGrande` → `ResponseTooLarge` | `limite` → `limit` |
+| `Erro` | `VersaoDiferente` → `VersionMismatch` | `esperada` → `expected`, `recebida` → `received` |
+| `Erro` | `DownloadCortado` → `DownloadCutShort` | `recebidos` → `received`, `esperados` → `expected` |
+| `Erro` | `OutroApp` → `DifferentApp` | `esperado` → `expected`, `recebido` → `received` |
+| `Erro` | `Programa` → `Program` | `nome` → `name`, `causa` → `cause` |
+| `Erro` | `Arquivo` → `File` | `caminho` → `path`, `causa` → `cause` |
