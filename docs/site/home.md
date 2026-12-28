@@ -4,8 +4,8 @@
 
 The Rust base of the by ph apps. It keeps each file only once, finds it later, and brings the interface components.
 
-[[button primary codigo start.html Start an app]]
-[[button plain robo ai.html Use with AI]]
+[[button primary code start.html Start an app]]
+[[button plain robot ai.html Use with AI]]
 
 ## What it does
 
@@ -20,7 +20,7 @@ The Rust base of the by ph apps. It keeps each file only once, finds it later, a
 
 ## What you can build
 
-[[photo exemplo An app with a sidebar, search, and a photo mosaic]]
+[[photo example An app with a sidebar, search, and a photo mosaic]]
 
 This is the app from the [A complete app](example.md) guide: library, search, mosaic, and preview, in a single file.
 

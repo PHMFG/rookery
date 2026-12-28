@@ -51,7 +51,7 @@ const TYPE_SA: [InputStep; 4] = [
     InputStep::PressKey("down"),
     InputStep::PressKey("down"),
 ];
-const MODES: [(ColorMode, &str); 2] = [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")];
+const MODES: [(ColorMode, &str); 2] = [(ColorMode::Light, "light"), (ColorMode::Dark, "dark")];
 
 struct Background {
     content: AnyView,
@@ -282,17 +282,17 @@ fn main() {
     }
     let folder: PathBuf = std::env::temp_dir().join("rookery-gallery/portraits");
     std::fs::create_dir_all(&folder).expect("the temporary folder is writable");
-    save_portraits(&folder, "pecas", (1100.0, 2240.0), |window, cx| {
+    save_portraits(&folder, "components", (1100.0, 2240.0), |window, cx| {
         cx.new(|cx| Components::new(Subject::ALL, window, cx))
             .into()
     });
-    save_portraits(&folder, "movimentos", (1160.0, 3240.0), |window, cx| {
+    save_portraits(&folder, "motions", (1160.0, 3240.0), |window, cx| {
         Motions::new(window, cx).into()
     });
     save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
-    save_portraits(&folder, "dialogo", (640.0, 320.0), with_dialog);
-    save_portraits(&folder, "aviso", (640.0, 120.0), with_notice);
-    save_portraits(&folder, "legendas", (640.0, 480.0), |window, cx| {
+    save_portraits(&folder, "dialog", (640.0, 320.0), with_dialog);
+    save_portraits(&folder, "notice", (640.0, 120.0), with_notice);
+    save_portraits(&folder, "captions", (640.0, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Mosaic)
     });
     for (image, suffix) in capture_after((320.0, 320.0), &TYPE_SA, with_suggestions) {
@@ -305,15 +305,15 @@ fn main() {
             .save(folder.join(format!("selos-{suffix}.png")))
             .expect("the temporary folder is writable");
     }
-    save_portraits(&folder, "grade", (640.0, 480.0), |window, cx| {
+    save_portraits(&folder, "grid", (640.0, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Grid)
     });
-    save_portraits(&folder, "lista", (640.0, 320.0), |window, cx| {
+    save_portraits(&folder, "list", (640.0, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
-    save_portraits(&folder, "colunas", (640.0, 320.0), with_columns);
-    save_portraits(&folder, "colunas-estreita", (400.0, 320.0), with_columns);
-    for (name, width) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+    save_portraits(&folder, "columns", (640.0, 320.0), with_columns);
+    save_portraits(&folder, "columns-narrow", (400.0, 320.0), with_columns);
+    for (name, width) in [("wide", 1180.0), ("medium", 840.0), ("compact", 400.0)] {
         save_portraits(&folder, name, (width, 420.0), |_, cx| {
             cx.new(Example::new).into()
         });

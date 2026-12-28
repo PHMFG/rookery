@@ -19,11 +19,11 @@ const BOTTOM_MARGIN: u32 = 24;
 const PHOTOS: usize = 18;
 
 const SUBJECTS: [(&str, &[Subject]); 5] = [
-    ("escolhas", &[Subject::Choices]),
-    ("escrita", &[Subject::Writing]),
-    ("navegacao", &[Subject::Navigation]),
-    ("itens", &[Subject::Items]),
-    ("espera", &[Subject::Waiting]),
+    ("choices", &[Subject::Choices]),
+    ("writing", &[Subject::Writing]),
+    ("navigation", &[Subject::Navigation]),
+    ("items", &[Subject::Items]),
+    ("waiting", &[Subject::Waiting]),
 ];
 
 pub(crate) fn illustrate() {
@@ -33,7 +33,7 @@ pub(crate) fn illustrate() {
         illustrate_components(folder);
         illustrate_example(folder);
     }
-    strips::animate(&folder.join("movimentos"));
+    strips::animate(&folder.join("motions"));
     println!("images in {}", folder.display());
 }
 
@@ -50,33 +50,33 @@ fn illustrate_components(folder: &Path) {
         }
     }
     illustrate_one(folder, "menu", (TEXT_COLUMN_WIDTH, 232.0), with_menu);
-    illustrate_one(folder, "dialogo", (TEXT_COLUMN_WIDTH, 320.0), with_dialog);
-    illustrate_one(folder, "aviso", (TEXT_COLUMN_WIDTH, 120.0), with_notice);
+    illustrate_one(folder, "dialog", (TEXT_COLUMN_WIDTH, 320.0), with_dialog);
+    illustrate_one(folder, "notice", (TEXT_COLUMN_WIDTH, 120.0), with_notice);
     illustrate_one(
         folder,
-        "mosaico",
+        "mosaic",
         (TEXT_COLUMN_WIDTH, 480.0),
         |window, cx| with_birds(window, cx, ViewMode::Mosaic),
     );
     for (image, suffix) in capture_after((TEXT_COLUMN_WIDTH, 320.0), &TYPE_SA, with_suggestions) {
-        save_image(&image, folder, &format!("sugestoes-{suffix}"));
+        save_image(&image, folder, &format!("suggestions-{suffix}"));
     }
     for (image, suffix) in capture_after((TEXT_COLUMN_WIDTH, 480.0), &OVER_JABIRU, with_badges) {
-        save_image(&image, folder, &format!("selos-{suffix}"));
+        save_image(&image, folder, &format!("badges-{suffix}"));
     }
-    illustrate_one(folder, "grade", (TEXT_COLUMN_WIDTH, 480.0), |window, cx| {
+    illustrate_one(folder, "grid", (TEXT_COLUMN_WIDTH, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Grid)
     });
-    illustrate_one(folder, "lista", (TEXT_COLUMN_WIDTH, 320.0), |window, cx| {
+    illustrate_one(folder, "list", (TEXT_COLUMN_WIDTH, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
-    illustrate_one(folder, "colunas", (TEXT_COLUMN_WIDTH, 320.0), with_columns);
+    illustrate_one(folder, "columns", (TEXT_COLUMN_WIDTH, 320.0), with_columns);
     for (name, zoom) in image_viewer::ZOOMS {
         for (image, suffix) in image_viewer::capture(zoom) {
             save_image(&image, folder, &format!("{name}-{suffix}"));
         }
     }
-    for (name, width) in [("larga", 1180.0), ("media", 840.0), ("compacta", 400.0)] {
+    for (name, width) in [("wide", 1180.0), ("medium", 840.0), ("compact", 400.0)] {
         illustrate_one(folder, name, (width, 420.0), |_, cx| {
             cx.new(Example::new).into()
         });
@@ -103,7 +103,7 @@ fn illustrate_example(folder: &Path) {
     for (image, suffix) in capture((1040.0, 640.0), move |window, cx| {
         album::root(paths.0.clone(), paths.1.clone(), window, cx).into()
     }) {
-        save_image(&image, folder, &format!("exemplo-{suffix}"));
+        save_image(&image, folder, &format!("example-{suffix}"));
     }
 }
 

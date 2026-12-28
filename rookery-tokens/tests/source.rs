@@ -31,31 +31,31 @@ fn number(source: &Value, path: &str) -> f64 {
 #[test]
 fn colors_of_both_modes_match_the_source() {
     let source = source();
-    for (mode, name) in [(ColorMode::Light, "claro"), (ColorMode::Dark, "escuro")] {
+    for (mode, name) in [(ColorMode::Light, "light"), (ColorMode::Dark, "dark")] {
         let theme = Theme::new(&Brand::NEUTRAL, mode);
         for (actual, path) in [
-            (theme.background.panel, "fundo/painel"),
-            (theme.background.inset, "fundo/recuo"),
-            (theme.background.control, "fundo/controle"),
-            (theme.background.control_hover, "fundo/controle-hover"),
-            (theme.background.floating, "fundo/flutuante"),
-            (theme.background.inverse, "fundo/inverso"),
-            (theme.background.veil, "fundo/veu"),
-            (theme.text.strong, "texto/forte"),
-            (theme.text.medium, "texto/medio"),
-            (theme.text.weak, "texto/fraco"),
-            (theme.text.inverse, "texto/inverso"),
-            (theme.border.subtle, "borda/sutil"),
-            (theme.border.strong, "borda/forte"),
-            (theme.border.swatch, "borda/amostra"),
-            (theme.badge.background, "selo/fundo"),
-            (theme.badge.text, "selo/texto"),
-            (theme.signal.error, "sinal/erro"),
-            (theme.signal.ok, "sinal/ok"),
+            (theme.background.panel, "background/panel"),
+            (theme.background.inset, "background/inset"),
+            (theme.background.control, "background/control"),
+            (theme.background.control_hover, "background/control-hover"),
+            (theme.background.floating, "background/floating"),
+            (theme.background.inverse, "background/inverse"),
+            (theme.background.veil, "background/veil"),
+            (theme.text.strong, "text/strong"),
+            (theme.text.medium, "text/medium"),
+            (theme.text.weak, "text/weak"),
+            (theme.text.inverse, "text/inverse"),
+            (theme.border.subtle, "border/subtle"),
+            (theme.border.strong, "border/strong"),
+            (theme.border.swatch, "border/swatch"),
+            (theme.badge.background, "badge/background"),
+            (theme.badge.text, "badge/text"),
+            (theme.signal.error, "signal/error"),
+            (theme.signal.ok, "signal/ok"),
         ] {
             assert_eq!(
                 actual,
-                color(&source, &format!("tema/{name}/{path}")),
+                color(&source, &format!("theme/{name}/{path}")),
                 "{name}/{path}"
             );
         }
@@ -66,19 +66,19 @@ fn colors_of_both_modes_match_the_source() {
 fn sizes_match_the_source() {
     let source = source();
     for (actual, path) in [
-        (radius::CELL, "raio/celula"),
-        (radius::CONTROL, "raio/controle"),
-        (radius::FLOATING, "raio/flutuante"),
-        (radius::PANEL, "raio/painel"),
-        (radius::WINDOW, "raio/janela"),
-        (space::S2, "espaco/2"),
-        (space::S32, "espaco/32"),
-        (height::CHIP, "altura/chip"),
-        (height::CONTROL, "altura/controle"),
-        (height::CONTROL_LARGE, "altura/controle-g"),
-        (height::ICON, "altura/icone"),
-        (cell::MOTION, "celula/movimento"),
-        (cell::ICON, "celula/icone"),
+        (radius::CELL, "radius/cell"),
+        (radius::CONTROL, "radius/control"),
+        (radius::FLOATING, "radius/floating"),
+        (radius::PANEL, "radius/panel"),
+        (radius::WINDOW, "radius/window"),
+        (space::S2, "space/2"),
+        (space::S32, "space/32"),
+        (height::CHIP, "height/chip"),
+        (height::CONTROL, "height/control"),
+        (height::CONTROL_LARGE, "height/control-large"),
+        (height::ICON, "height/icon"),
+        (cell::MOTION, "cell/motion"),
+        (cell::ICON, "cell/icon"),
     ] {
         assert_eq!(f64::from(actual), number(&source, path), "{path}");
     }
@@ -88,16 +88,16 @@ fn sizes_match_the_source() {
 fn durations_match_the_source() {
     let source = source();
     for (actual, path) in [
-        (duration::BEAT, "tempo/batida"),
-        (duration::TEXT, "tempo/texto"),
-        (duration::RESPONSE, "tempo/resposta"),
-        (duration::SLIDE, "tempo/deslize"),
-        (duration::SWAP, "tempo/troca"),
-        (duration::NOTICE, "tempo/aviso"),
-        (duration::CONTENT, "tempo/conteudo"),
-        (duration::CROSSING, "tempo/travessia"),
-        (duration::BRAND, "tempo/marca"),
-        (duration::WAIT, "tempo/espera"),
+        (duration::BEAT, "duration/beat"),
+        (duration::TEXT, "duration/text"),
+        (duration::RESPONSE, "duration/response"),
+        (duration::SLIDE, "duration/slide"),
+        (duration::SWAP, "duration/swap"),
+        (duration::NOTICE, "duration/notice"),
+        (duration::CONTENT, "duration/content"),
+        (duration::CROSSING, "duration/crossing"),
+        (duration::BRAND, "duration/brand"),
+        (duration::WAIT, "duration/wait"),
     ] {
         let milliseconds = actual.as_secs_f64() * 1000.0;
         assert!(
@@ -112,12 +112,12 @@ fn curves_match_the_source() {
     let source = source();
     for (actual, name) in [
         (curve::S, "s"),
-        (curve::EASE_OUT, "freada"),
-        (curve::EASE_IN, "arrancada"),
-        (curve::SPRING, "mola"),
-        (curve::SPRING_SHORT, "mola-curta"),
+        (curve::EASE_OUT, "ease-out"),
+        (curve::EASE_IN, "ease-in"),
+        (curve::SPRING, "spring"),
+        (curve::SPRING_SHORT, "spring-short"),
     ] {
-        let written: Vec<f32> = source["curva"][name]["$value"]
+        let written: Vec<f32> = source["curve"][name]["$value"]
             .as_array()
             .expect(name)
             .iter()
@@ -135,11 +135,11 @@ fn curves_match_the_source() {
 fn fronts_match_the_source() {
     let source = source();
     for (actual, name) in [
-        (front::SMALL, "pequena"),
-        (front::MEDIUM, "media"),
-        (front::WINDOW, "janela"),
+        (front::SMALL, "small"),
+        (front::MEDIUM, "medium"),
+        (front::WINDOW, "window"),
     ] {
-        let written = source["frente"][name]["$value"].as_f64();
+        let written = source["front"][name]["$value"].as_f64();
         assert_eq!(Some(f64::from(actual)), written, "{name}");
     }
 }
@@ -148,18 +148,18 @@ fn fronts_match_the_source() {
 fn text_sizes_match_the_source() {
     let source = source();
     for (style, name) in [
-        (text::BRAND_LARGE, "marca-grande"),
-        (text::BRAND_MEDIUM, "marca-media"),
-        (text::BRAND_SMALL, "marca-pequena"),
-        (text::TITLE_LARGE, "titulo-g"),
-        (text::TITLE_MEDIUM, "titulo-m"),
-        (text::TITLE_SMALL, "titulo-p"),
-        (text::BODY_LARGE, "corpo-g"),
-        (text::BODY_MEDIUM, "corpo-m"),
-        (text::LABEL_MEDIUM, "rotulo-m"),
-        (text::LABEL_SMALL, "rotulo-p"),
+        (text::BRAND_LARGE, "brand-large"),
+        (text::BRAND_MEDIUM, "brand-medium"),
+        (text::BRAND_SMALL, "brand-small"),
+        (text::TITLE_LARGE, "title-large"),
+        (text::TITLE_MEDIUM, "title-medium"),
+        (text::TITLE_SMALL, "title-small"),
+        (text::BODY_LARGE, "body-large"),
+        (text::BODY_MEDIUM, "body-medium"),
+        (text::LABEL_MEDIUM, "label-medium"),
+        (text::LABEL_SMALL, "label-small"),
     ] {
-        let value = &source["tipo"][name]["$value"];
+        let value = &source["type"][name]["$value"];
         assert_eq!(
             value["fontSize"]["value"].as_f64(),
             Some(f64::from(style.size)),

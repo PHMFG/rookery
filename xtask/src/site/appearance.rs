@@ -9,8 +9,7 @@ use crate::{TaskResult, root};
 
 const COMPONENT_ICONS: &str = "rookery-ui/icons";
 const BUTTON_ICONS: [&str; 11] = [
-    "barra", "buscar", "certo", "codigo", "copiar", "direita", "esquerda", "importar", "lua",
-    "sol", "tocar",
+    "sidebar", "search", "check", "code", "copy", "right", "left", "import", "moon", "sun", "play",
 ];
 
 pub fn page_template() -> TaskResult<String> {

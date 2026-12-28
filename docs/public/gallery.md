@@ -20,7 +20,7 @@ cargo run --release -p gallery -- --create-only --folder "$TMPDIR/rookery-galler
 
 `cargo test -p gallery --test theme -- --check` opens a macOS window that never appears on screen, changes the appearance of the app, and checks that the theme follows.
 
-`cargo test -p gallery --test portraits -- --portraits` draws the components as pictures, without opening a window. In the `strips` folder, each motion becomes a strip of frames, in light and dark. To make only some of them, give part of the name: `STRIP=salto`.
+`cargo test -p gallery --test portraits -- --portraits` draws the components as pictures, without opening a window. In the `strips` folder, each motion becomes a strip of frames, in light and dark. To make only some of them, give part of the name: `STRIP=leap`.
 
 `cargo test --profile fast -p gallery --test portraits -- --time` measures, also without a window, how long the processor takes to build each frame of the larger motions.
 

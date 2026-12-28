@@ -33,7 +33,7 @@ function set_up_code() {
     button.className = 'icon sweep copy';
     button.dataset.tooltip = 'Copy';
     button.setAttribute('aria-label', 'Copy code');
-    button.innerHTML = icon('copiar');
+    button.innerHTML = icon('copy');
     button.addEventListener('click', event => copy(button, pre.textContent.trimEnd() + '\n', event));
     code.append(button);
     const language = pre.querySelector('code[class*=language-]');
@@ -128,13 +128,13 @@ async function copy(button, text) {
   const caption = button.querySelector('span:not(.cells)');
   const previous = copies.get(button) || { caption: caption?.textContent };
   clearTimeout(previous.turn);
-  drawing.setAttribute('href', '#icon-certo');
+  drawing.setAttribute('href', '#icon-check');
   if (caption) caption.textContent = 'Copied';
   else show_tooltip(button, 'Copied');
   one('.announcer').textContent = 'Copied';
   if (!reduced_motion.matches) echo(button);
   previous.turn = setTimeout(() => {
-    drawing.setAttribute('href', '#icon-copiar');
+    drawing.setAttribute('href', '#icon-copy');
     if (caption) caption.textContent = previous.caption;
     else hide_tooltip();
     one('.announcer').textContent = '';

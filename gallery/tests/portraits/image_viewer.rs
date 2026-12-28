@@ -12,7 +12,8 @@ use crate::image_page::ImagePage;
 use crate::stopwatch::{Probe, memory};
 use crate::{Background, MODES, TIME_VIEWER_FLAG, headless_context};
 
-pub(crate) const ZOOMS: [(&str, Option<f32>); 2] = [("visor", None), ("visor-de-perto", Some(1.0))];
+pub(crate) const ZOOMS: [(&str, Option<f32>); 2] =
+    [("viewer", None), ("viewer-close-up", Some(1.0))];
 const SCREEN: (f32, f32) = (672.0, 480.0);
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 const PHOTO: &str = "ROOKERY_PHOTO";

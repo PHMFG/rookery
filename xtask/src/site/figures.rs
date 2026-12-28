@@ -1,7 +1,7 @@
 use super::IMAGES;
 use crate::{TaskResult, root};
 
-const THEMES: [(&str, &str); 2] = [("light", "claro"), ("dark", "escuro")];
+const THEMES: [&str; 2] = ["light", "dark"];
 const PIXELS_PER_POINT: usize = 2;
 const FORMATS: [&str; 2] = ["png", "jpg"];
 
@@ -17,18 +17,18 @@ pub const FIGURES: [Figure; 10] = [
     Figure {
         guide: "example",
         section: TOP,
-        images: &[("exemplo", "Sidebar, search, and photo mosaic")],
+        images: &[("example", "Sidebar, search, and photo mosaic")],
     },
     Figure {
         guide: "gallery",
         section: TOP,
-        images: &[("larga", "Sidebar, panel with mosaic, and inspector")],
+        images: &[("wide", "Sidebar, panel with mosaic, and inspector")],
     },
     Figure {
         guide: "ui",
         section: "Buttons and choices",
         images: &[(
-            "escolhas",
+            "choices",
             "Buttons, segmented control, slider, meter, switch, and checkbox",
         )],
     },
@@ -37,11 +37,11 @@ pub const FIGURES: [Figure; 10] = [
         section: "Text",
         images: &[
             (
-                "escrita",
+                "writing",
                 "Field, field with suggestions, text area, number field, search, and picker",
             ),
             (
-                "sugestoes",
+                "suggestions",
                 "Open suggestion list, with the second option highlighted",
             ),
         ],
@@ -50,31 +50,31 @@ pub const FIGURES: [Figure; 10] = [
         guide: "ui",
         section: "What floats",
         images: &[
-            ("dialogo", "Dialog that asks for the name of a folder"),
+            ("dialog", "Dialog that asks for the name of a folder"),
             ("menu", "Menu open below the button"),
-            ("aviso", "Notice with progress and a Stop button"),
+            ("notice", "Notice with progress and a Stop button"),
         ],
     },
     Figure {
         guide: "ui",
         section: "Window frame",
         images: &[
-            ("media", "Medium window, with sidebar and panel"),
-            ("navegacao", "Sidebar items, tabs, and path bar"),
+            ("medium", "Medium window, with sidebar and panel"),
+            ("navigation", "Sidebar items, tabs, and path bar"),
         ],
     },
     Figure {
         guide: "ui",
         section: "Mosaic",
         images: &[
-            ("mosaico", "Mosaic with captions and two selected items"),
+            ("mosaic", "Mosaic with captions and two selected items"),
             (
-                "selos",
+                "badges",
                 "Badges on the photos and, on the item under the pointer, the actions",
             ),
-            ("grade", "The same items in a grid, with equal tiles"),
-            ("lista", "The same items in a list"),
-            ("colunas", "The list with the columns the app chose"),
+            ("grid", "The same items in a grid, with equal tiles"),
+            ("list", "The same items in a list"),
+            ("columns", "The list with the columns the app chose"),
         ],
     },
     Figure {
@@ -82,11 +82,11 @@ pub const FIGURES: [Figure; 10] = [
         section: "Zoomable image",
         images: &[
             (
-                "visor",
+                "viewer",
                 "The whole image, with two annotations pinned to it",
             ),
             (
-                "visor-de-perto",
+                "viewer-close-up",
                 "The same image at actual size, with the annotations at the same spot",
             ),
         ],
@@ -95,22 +95,22 @@ pub const FIGURES: [Figure; 10] = [
         guide: "ui",
         section: "Scrolling and waiting",
         images: &[(
-            "espera",
+            "waiting",
             "Progress, placeholder cards, scroll bar, and drop area",
         )],
     },
     Figure {
         guide: "ui",
         section: "Incoming files",
-        images: &[("itens", "Text, tags, properties, palette, and item cards")],
+        images: &[("items", "Text, tags, properties, palette, and item cards")],
     },
 ];
 
 pub fn photo(name: &str, description: &str) -> TaskResult<String> {
     let images: TaskResult<Vec<String>> = THEMES
         .iter()
-        .map(|(theme, suffix)| {
-            let image = with_extension(&format!("{name}-{suffix}"))?;
+        .map(|theme| {
+            let image = with_extension(&format!("{name}-{theme}"))?;
             let (width, height) = dimensions(&image)?;
             Ok(format!(
                 "<img class=\"in-{theme}\" src=\"images/{image}\" width=\"{width}\" \
@@ -127,8 +127,8 @@ pub fn photo(name: &str, description: &str) -> TaskResult<String> {
 pub fn motion(file: &str, name: &str, phrase: &str) -> TaskResult<String> {
     let images: TaskResult<Vec<String>> = THEMES
         .iter()
-        .map(|(theme, suffix)| {
-            let path = format!("movimentos/{file}-{suffix}");
+        .map(|theme| {
+            let path = format!("motions/{file}-{theme}");
             let image = with_extension(&path)?;
             let (width, height) = dimensions(&image)?;
             exists(&format!("{path}.gif"))?;
