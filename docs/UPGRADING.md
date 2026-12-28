@@ -1,0 +1,360 @@
+# From 0.2.0 to 0.3.0
+
+In 0.3.0 every name is in English: code, guides, texts on screen, search words, and names on disk. What the functions do is the same, except for what is in this first part. There is also a new component, `SuggestField`, and VoiceOver now reads each notice once.
+
+## Before you change the version
+
+- **A library made with 0.1 or 0.2 does not open in 0.3.** Every function returns `Error::MadeByTestVersion`, and nothing in the folder is changed. Open it with Rookery 0.2.0, and add the files again to a new library.
+- **Do not restore an old backup over a 0.3 library with a program made with 0.2.0.** That program accepts it. The 0.3 database is kept in `copias/antes-de-voltar-….db`.
+- **An app made with 0.2.0 does not find an update made with 0.3.0**, because the file it looks for has another name.
+- **The search only understands English words**, such as `type:image` and `until:yesterday`. The Portuguese ones are now ordinary text.
+
+## Outside the code
+
+| 0.2.0 | 0.3.0 |
+| :- | :- |
+| `docs/publica/` | `docs/public/` |
+| `docs/publica/referencia/` | `docs/public/reference/` |
+| `docs/ia/SKILL.md` | `docs/ai/SKILL.md` |
+| `exemplo.md`, `galeria.md`, `testes.md` | `example.md`, `gallery.md`, `testing.md` |
+| `CHAVE_DE_ATUALIZACAO`, in the example of the update guide | `UPDATE_KEY` |
+| `atualizacao.json`, `atualizacao.json.minisig` | `update.json`, `update.json.minisig` |
+| `atualizacao.key` | `update.key`. A key that you already have works under any name |
+| `cargo xtask verificar`, `comentarios`, `documentacao`, `ia` | `cargo xtask verify`, `comments`, `docs`, `ai` |
+| `cargo xtask testar-apps`, `medir`, `quedas` | `cargo xtask test-apps`, `measure`, `crashes` |
+| `cargo xtask chave`, `assinar` | `cargo xtask key`, `sign` |
+
+The commands and options of the `rookery` program are the same, and so are the names in its `--json` answers. There is one new exit code: 11, `made_by_test_version`.
+
+## Files of a library
+
+| 0.2.0 | 0.3.0 |
+| :- | :- |
+| `rookery.db` | same name, with tables and columns in English |
+| `miniaturas.db` | `thumbnails.db` |
+| `vetores.db` | `vectors.db` |
+| `originais/` | `originals/` |
+| `copias/` | `backups/` |
+| `Application Support/Rookery/biblioteca.json` | `library.json` |
+| `Application Support/Rookery/quedas/` | `crashes/` |
+
+An app reads a library through `rookery::store`, never through these files.
+
+# Names in the code
+
+Each table has the types and functions of one part. The last column has the fields, variants, and functions of the type. What is not here did not change its name.
+
+## `rookery::cli`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `contar` | `pluralize` | |
+| `criar_amostra` | `create_sample` | |
+| `escrever_bytes` | `format_bytes` | |
+| `escrever_numero` | `format_number` | |
+| `tabela` | `table` | |
+| `Argumento` | `Argument` | `nome` → `name`, `obrigatorio` → `required`, `resumo` → `summary` |
+| `Codigo` | `Code` | `Certo` → `Success`, `ProblemasEncontrados` → `ProblemsFound`, `UsoErrado` → `UsageError`, `BibliotecaNaoEncontrada` → `LibraryNotFound`, `BibliotecaEmUso` → `LibraryInUse`, `AppAntigo` → `AppTooOld`, `DiscoCheio` → `DiskFull`, `Arquivo` → `File`, `Banco` → `Database`, `NaoExiste` → `NotFound`, `Conflito` → `Conflict`, `numero` → `number`, `nome` → `name`, `quando` → `meaning` |
+| `Comando` | `Subcommand` | `nome` → `name`, `resumo` → `summary`, `argumentos` → `arguments`, `opcoes` → `options`, `exemplos` → `examples`, `fazer` → `run` |
+| `Falha` | `Failure` | `codigo` → `code`, `mensagem` → `message`, `proximo` → `next_step`, `nova` → `new` |
+| `Opcao` | `CommandOption` | `nome` → `name`, `valor` → `value`, `resumo` → `summary` |
+| `Pedido` | `Invocation` | `argumento` → `argument`, `tem` → `has`, `valor` → `value`, `numero` → `number`, `efeito` → `effect`, `biblioteca` → `library`, `progresso` → `progress` |
+| `Programa` | `Program` | `nome` → `name`, `versao` → `version`, `resumo` → `summary`, `comandos` → `commands`, `rodar` → `run` |
+| `Resposta` | `Reply` | `dados` → `data`, `texto` → `text`, `codigo` → `code`, `certa` → `ok`, `com_codigo` → `with_code` |
+
+## `rookery::indexer`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `NUMEROS` | `DIMENSIONS` | |
+| `conferir_modelo` | `verify_model` | |
+| `programa` | `run_program` | |
+| `Achado` | `Match` | `semelhanca` → `similarity` |
+| `Cliente` | `Client` | `novo` → `new`, `com_programa` → `with_program`, `aquecer` → `warm_up`, `vetor_da_frase` → `phrase_vector`, `vetor_do_conteudo` → `content_vector`, `vetor_guardado` → `stored_vector`, `pesquisar` → `search`, `proximos` → `nearest`, `indexar` → `index`, `esquecer` → `forget`, `esquecer_descricao` → `forget_description`, `faltam` → `missing`, `situacao` → `status`, `conferir_modelo` → `verify_model`, `com_descanso` → `with_idle_timeout`, `com_prazo` → `with_timeout` |
+| `Conteudo` | `Content` | `Imagem` → `Image`, `Texto` → `Text`, `Documento` → `Document` |
+| `Danificado` | `DamagedItem` | `motivo` → `reason` |
+| `Erro` | `Error` | `Programa` → `Program`, `Prazo` → `Timeout`, `Parou` → `Stopped`, `Arquivo` → `File`, `Conversa` → `Connection` |
+| `Falha` | `Failure` | `SemModelo` → `ModelMissing`, `Modelo` → `Model`, `Ilegivel` → `Unreadable`, `Banco` → `Database`, `Pedido` → `Request`, `Versao` → `Version` |
+| `Identidade` | `ItemKey` |  |
+| `Imagem` | `DecodedImage` | `abrir` → `open`, `cores` → `colors` |
+| `Leitor` | `Embedder` | `ler_frase` → `embed_phrase`, `ler_texto` → `embed_text`, `ler_imagem` → `embed_image` |
+| `Modelo` | `Model` | `abrir` → `open`, `sem_centros` → `without_centers` |
+| `Novo` | `NewItem` | `conteudo` → `content` |
+| `Onde` | `Candidates` | `EmTudo` → `All`, `Entre` → `Only` |
+| `Situacao` | `IndexStatus` | `prontos` → `ready`, `na_fila` → `queued`, `danificados` → `damaged` |
+| `Vetor` | `Vector` | `novo` → `new`, `semelhanca` → `similarity`, `unitario` → `unit` |
+
+## `rookery::macos`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `desenhar` | `draw` | |
+| `pintar` | `paint` | |
+| `texto_do_pdf` | `pdf_text` | |
+| `Falha` | `Failure` | `SemPrevia` → `NoPreview`, `Demorou` → `TimedOut` |
+| `Pintura` | `Bitmap` | `largura` → `width`, `altura` → `height` |
+
+## `rookery::preview`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `abrir` | `open` | |
+| `Desenho` | `Drawing` | `imagem` → `image`, `largura` → `width`, `altura` → `height` |
+| `Falha` | `Failure` | `SemPrevia` → `NoPreview`, `Danificado` → `Damaged` |
+
+## `rookery::report`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `instalar` | `install` | |
+| `ler` | `read_reports` | |
+| `pasta_do_usuario` | `user_folder` | |
+| `tentar` | `catch_panic` | |
+| `Identidade` | `AppIdentity` | `versao` → `version` |
+| `Relato` | `CrashReport` | `versao` → `version`, `em` → `at`, `arquivo` → `file`, `linha` → `line`, `funcoes` → `functions` |
+
+## `rookery::search`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `ler` | `parse` | |
+| `parecidos` | `similar` | |
+| `pesquisar` | `search` | |
+| `por_em_dia` | `bring_up_to_date` | |
+| `porque` | `match_reason` | |
+| `Achado` | `SearchMatch` | `entrada` → `entry`, `semelhanca` → `similarity` |
+| `Aviso` | `SearchNotice` | `escrito` → `source`, `dica` → `hint` |
+| `Escrito` | `ParsedSearch` | `filtros` → `filters`, `palavras` → `words`, `frase` → `phrase`, `lugar` → `place`, `avisos` → `notices`, `so_filtros` → `filters_only`, `com_palavras` → `with_words` |
+| `Falta` | `Unavailable` | `SemModelo` → `ModelMissing`, `Parado` → `Stopped`, `Biblioteca` → `Library` |
+| `Filtro` | `Filter` | `escrito` → `source`, `regras` → `rules` |
+| `Indice` | `SemanticIndex` | `procurar` → `search`, `parecidos` → `similar`, `faltam` → `missing`, `guardar` → `store`, `esquecer` → `forget`, `esquecer_descricao` → `forget_description` |
+| `Leitura` | `Reading` | `Imagem` → `Image`, `Texto` → `Text` |
+| `Modo` | `SearchMode` | `Texto` → `Text`, `Significado` → `Meaning`, `Tudo` → `Everything` |
+| `Motivo` | `MatchReason` | `Nome` → `Name`, `Etiqueta` → `Tag`, `Nota` → `Note`, `Anotacao` → `Annotation`, `Conteudo` → `Content` |
+| `ParaLer` | `ToRead` | `leitura` → `reading` |
+| `Pesquisa` | `Search` | `modo` → `mode`, `ordenacao` → `sort`, `quantos` → `limit`, `parecido` → `similar`, `pouco_parecido` → `weak_similarity` |
+| `Resultado` | `SearchResults` | `achados` → `matches`, `menos_parecidos` → `less_similar`, `sem_significado` → `semantic_unavailable` |
+| `Semelhante` | `SimilarItem` | `semelhanca` → `similarity` |
+
+## `rookery::store`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `LADO_DA_MINIATURA` | `THUMBNAIL_SIZE` | |
+| `PRAZO_DA_LIXEIRA` | `TRASH_RETENTION` | |
+| `consertar` | `repair` | |
+| `dia_escrito` | `format_day` | |
+| `em_paralelo` | `in_parallel` | |
+| `em_uso` | `in_use` | |
+| `examinar` | `check` | |
+| `restaurar` | `restore` | |
+| `simplificar` | `fold_text` | |
+| `Acao` | `ChangeKind` | `Guardou` → `Added`, `FoiParaLixeira` → `Trashed`, `Voltou` → `Restored`, `Mudou` → `Changed`, `Organizou` → `Organized`, `Apagou` → `Deleted`, `Trocou` → `Replaced`, `Restaurou` → `RolledBack` |
+| `Ajustes` | `UserSettings` | `do_usuario` → `for_user`, `em` → `at`, `biblioteca` → `library`, `lembrar` → `remember` |
+| `Anotacao` | `Annotation` | `ponto` → `point`, `texto` → `text`, `criada_em` → `created_at` |
+| `AnotacaoId` | `AnnotationId` | `dos_bytes` → `from_bytes` |
+| `Autor` | `Author` | `tela` → `screen`, `manutencao` → `maintenance` |
+| `Avaliacao` | `Rating` | `NENHUMA` → `NONE`, `MAIOR` → `MAX`, `nova` → `new`, `estrelas` → `stars` |
+| `Biblioteca` | `Library` | `criar_anotacao` → `create_annotation`, `mudar_anotacao` → `edit_annotation`, `mover_anotacao` → `move_annotation`, `apagar_anotacao` → `delete_annotation`, `abrir` → `open`, `abrir_ou_criar` → `open_or_create`, `pasta` → `folder`, `leitor` → `reader`, `preparar` → `prepare`, `guardar` → `add`, `registrar` → `add_prepared`, `mandar_para_lixeira` → `move_to_trash`, `trazer_da_lixeira` → `restore_from_trash`, `original` → `original_path`, `copiar_o_dia` → `back_up_today`, `copiar_tudo` → `back_up_to`, `guardar_dado` → `set_data`, `apagar_dado` → `delete_data`, `dizer_usos` → `set_usages`, `pasta_do_app` → `app_folder`, `com_efeito` → `with_effect`, `esvaziar_lixeira` → `empty_trash`, `renomear` → `rename`, `renomear_varios` → `rename_many`, `anotar` → `set_note`, `avaliar` → `set_rating`, `dizer_de_onde_veio` → `set_source_url`, `trocar_conteudo` → `replace_content`, `etiquetar` → `add_tags`, `tirar_etiqueta` → `remove_tag`, `renomear_etiqueta` → `rename_tag`, `criar_pasta` → `create_folder`, `renomear_pasta` → `rename_folder`, `mover_pasta` → `move_folder`, `apagar_pasta` → `delete_folder`, `trazer_pasta` → `restore_folder`, `por_na_pasta` → `add_to_folder`, `tirar_da_pasta` → `remove_from_folder`, `salvar_consulta` → `save_query`, `apagar_consulta` → `delete_query`, `refazer_miniaturas` → `rebuild_thumbnails`, `refazer_busca` → `rebuild_text_index`, `preparar_repetidos` → `prepare_duplicates`, `juntar` → `merge_duplicates`, `desfazer` → `undo`, `refazer` → `redo` |
+| `BibliotecaId` | `LibraryId` | `dos_bytes` → `from_bytes` |
+| `Conserto` | `RepairReport` | `exame` → `check`, `copia` → `backup`, `volta` → `recovery`, `miniaturas_de_lado` → `set_aside_thumbnails`, `miniaturas_salvas` → `rescued_thumbnails`, `ficaram` → `remaining` |
+| `Consulta` | `Query` | `regras` → `rules`, `juncao` → `combine`, `lugar` → `place`, `ordenacao` → `sort`, `com` → `with` |
+| `ConsultaId` | `QueryId` | `dos_bytes` → `from_bytes` |
+| `ConsultaSalva` | `SavedQuery` | `nome` → `name`, `consulta` → `query` |
+| `CopiaDoBanco` | `DatabaseBackup` | `caminho` → `path`, `feita_em` → `created_at`, `itens` → `items` |
+| `Copiado` | `CopySummary` | `originais` → `originals`, `faltando` → `missing`, `alterados` → `altered` |
+| `Efeito` | `Effect` | `Gravar` → `Apply`, `Simular` → `DryRun` |
+| `Endereco` | `LibraryLocation` | `biblioteca` → `library`, `caminho` → `path` |
+| `Entrada` | `ItemEntry` | `ordem` → `sequence`, `largura` → `width`, `altura` → `height`, `cor` → `color`, `tipo` → `kind`, `situacao` → `condition` |
+| `Erro` | `Error` | `Banco` → `Database`, `Arquivo` → `File`, `AppAntigo` → `AppTooOld`, `FormatoAntigo` → `OutdatedFormat`, `BibliotecaNaoEncontrada` → `LibraryNotFound`, `BancoPerdido` → `LostDatabase`, `CopiaDentroDaBiblioteca` → `BackupInsideLibrary`, `CopiaIlegivel` → `UnreadableBackup`, `PastaOcupada` → `FolderNotEmpty`, `BibliotecaEmUso` → `LibraryInUse`, `DiscoCheio` → `DiskFull`, `OriginalSumiu` → `MissingOriginal`, `ItemInexistente` → `ItemNotFound`, `PastaInexistente` → `FolderNotFound`, `EtiquetaInexistente` → `TagNotFound`, `AnotacaoInexistente` → `AnnotationNotFound`, `PastaDentroDela` → `FolderInsideItself`, `NomeVazio` → `EmptyName`, `AnotacaoVazia` → `EmptyAnnotation`, `MudouDepois` → `ChangedSince`, `NadaParaDesfazer` → `NothingToUndo`, `ConsultaIlegivel` → `UnreadableQuery`, `o_que_houve` → `what_happened`, `proximo_passo` → `next_step` |
+| `Etiqueta` | `Tag` | `nome` → `name`, `itens` → `items` |
+| `EtiquetaId` | `TagId` | `dos_bytes` → `from_bytes` |
+| `Exame` | `CheckReport` | `problemas` → `problems`, `itens` → `items`, `originais` → `originals`, `tudo_bem` → `is_ok` |
+| `Ficha` | `ItemDetails` | `ordem` → `sequence`, `nome` → `name`, `nota` → `note`, `avaliacao` → `rating`, `endereco` → `source_url`, `tipo` → `kind`, `formato` → `format`, `situacao` → `condition`, `largura` → `width`, `altura` → `height`, `cores` → `colors`, `guardado_em` → `added_at`, `guardado_por` → `added_by`, `lixeira_em` → `trashed_at`, `etiquetas` → `tags`, `pastas` → `folders`, `usos` → `usages`, `anotacoes` → `annotations`, `versoes` → `versions` |
+| `Formato` | `Format` | `atual` → `current`, `minimo` → `minimum` |
+| `Gesto` | `OperationKind` | `Guardar` → `Add`, `MandarParaLixeira` → `MoveToTrash`, `TrazerDaLixeira` → `RestoreFromTrash`, `Renomear` → `Rename`, `Anotar` → `SetNote`, `Avaliar` → `SetRating`, `TrocarConteudo` → `ReplaceContent`, `Etiquetar` → `AddTags`, `TirarEtiqueta` → `RemoveTag`, `RenomearEtiqueta` → `RenameTag`, `CriarPasta` → `CreateFolder`, `MudarPasta` → `EditFolder`, `ApagarPasta` → `DeleteFolder`, `TrazerPasta` → `RestoreFolder`, `PorNaPasta` → `AddToFolder`, `TirarDaPasta` → `RemoveFromFolder`, `SalvarConsulta` → `SaveQuery`, `ApagarConsulta` → `DeleteQuery`, `Consertar` → `Repair`, `Juntar` → `Merge`, `CriarAnotacao` → `CreateAnnotation`, `MudarAnotacao` → `EditAnnotation`, `ApagarAnotacao` → `DeleteAnnotation` |
+| `Guardado` | `Added` | `Novo` → `New`, `Repetido` → `Duplicate` |
+| `Impressao` | `Fingerprint` |  |
+| `ItemId` | same | `dos_bytes` → `from_bytes` |
+| `Juncao` | `Combine` | `Todas` → `All`, `Qualquer` → `Any` |
+| `Leitor` | `Reader` | `anotacoes` → `annotations`, `copia_de_outra_biblioteca` → `backup_from_another_library`, `abrir` → `open`, `pasta` → `folder`, `vigia` → `watcher`, `quantos` → `total`, `contar` → `count`, `procurar` → `find`, `percorrer` → `for_each`, `identificadores` → `item_ids`, `entrada` → `entry`, `entradas_de` → `entries_for`, `miniatura` → `thumbnail`, `identificador` → `item_id`, `original` → `original_path`, `ficha` → `details`, `usos` → `usages`, `pastas` → `folders`, `achar_pasta` → `find_folder`, `etiquetas` → `tags`, `consultas_salvas` → `saved_queries`, `dado` → `data`, `historico` → `history`, `mudancas_desde` → `changes_since`, `ultima_mudanca` → `last_change`, `nomes` → `names`, `procurar_com_nomes` → `find_with_names`, `repetidos` → `duplicates`, `resumo` → `summary` |
+| `Limpeza` | `CleanupSummary` | `itens` → `items`, `em_uso` → `in_use`, `originais` → `originals` |
+| `Lugar` | `Place` | `Biblioteca` → `Library`, `Lixeira` → `Trash` |
+| `MiniaturasSalvas` | `RescuedThumbnails` | `pasta` → `folder`, `quantas` → `count` |
+| `Mudanca` | `Change` | `numero` → `number`, `acao` → `kind` |
+| `Nomes` | `Names` | `quantos` → `total`, `nome` → `name`, `formato` → `format` |
+| `Operacao` | `Operation` | `numero` → `number`, `porta` → `channel`, `gesto` → `kind`, `em` → `at`, `desfeita` → `undone`, `itens` → `items` |
+| `Ordem` | `Sequence` |  |
+| `Ordenacao` | `SortOrder` | `MaisNovos` → `Newest`, `MaisAntigos` → `Oldest`, `Nome` → `Name`, `Maiores` → `Largest`, `MelhorAvaliados` → `TopRated` |
+| `Pasta` | `Folder` | `mae` → `parent`, `nome` → `name`, `itens` → `items` |
+| `PastaId` | `FolderId` | `dos_bytes` → `from_bytes` |
+| `Periodo` | `Period` | `inicio` → `start`, `fim` → `end`, `ler` → `parse` |
+| `Ponto` | `Spot` | `novo` → `new` |
+| `Porta` | `Channel` | `Tela` → `Screen`, `Manutencao` → `Maintenance` |
+| `Preparado` | `PreparedFile` | `tem_miniatura` → `has_thumbnail` |
+| `Problema` | `Problem` | `BancoDanificado` → `DamagedDatabase`, `RecomecouVazia` → `RestartedEmpty`, `FormatoAntigo` → `OutdatedFormat`, `OriginalSumiu` → `MissingOriginal`, `OriginalAlterado` → `AlteredOriginal`, `OriginalVoltou` → `ReturnedOriginal`, `ArquivoSemRegistro` → `UnregisteredFile`, `EntradaAbandonada` → `AbandonedImport`, `MiniaturasDanificadas` → `DamagedThumbnails`, `MiniaturaFaltando` → `MissingThumbnail`, `MiniaturaSolta` → `OrphanThumbnail`, `BuscaDesatualizada` → `StaleTextIndex`, `tem_conserto` → `is_repairable` |
+| `Progresso` | `ProgressFn` |  |
+| `Quais` | `ThumbnailScope` | `Faltando` → `Missing`, `Todas` → `All` |
+| `Referencia` | `Usage` | `documento` → `document` |
+| `Regra` | `Rule` | `Texto` → `Text`, `Frase` → `Phrase`, `Tipo` → `FileKind`, `Formato` → `Format`, `Etiqueta` → `Tag`, `EtiquetaSemAcento` → `TagIgnoringAccents`, `SemEtiqueta` → `Untagged`, `Pasta` → `Folder`, `SemPasta` → `Unfiled`, `AvaliacaoMinima` → `MinRating`, `PertoDaCor` → `NearColor`, `BytesDesde` → `BytesAtLeast`, `BytesAte` → `BytesAtMost`, `GuardadoDesde` → `AddedSince`, `GuardadoAte` → `AddedUntil`, `Nao` → `Not`, `Todas` → `All`, `Alguma` → `Any` |
+| `Repeticao` | `Similarity` | `Iguais` → `Identical`, `Parecidos` → `Similar` |
+| `Repetidos` | `Duplicates` | `repeticao` → `similarity`, `itens` → `items` |
+| `Resumo` | `Summary` | `formato` → `format`, `itens` → `items`, `na_lixeira` → `trashed`, `pastas` → `folders`, `etiquetas` → `tags`, `originais` → `originals`, `bytes_do_banco` → `database_bytes`, `bytes_das_miniaturas` → `thumbnail_bytes`, `por_tipo` → `by_kind` |
+| `Rigor` | `CheckDepth` | `Rapido` → `Quick`, `Completo` → `Full` |
+| `Situacao` | `Condition` | `Inteiro` → `Intact`, `SemPrevia` → `NoPreview`, `Danificado` → `Damaged`, `Sumiu` → `Missing`, `Alterado` → `Altered` |
+| `Tipo` | `FileKind` | `Outro` → `Other`, `Imagem` → `Image`, `Fonte` → `Font`, `Modelo3d` → `Model3d`, `Documento` → `Document`, `da_extensao` → `from_extension` |
+| `Tom` | `Tone` | `cor` → `color`, `parte` → `share` |
+| `Vigia` | `Watcher` | `esperar` → `wait` |
+| `Visita` | `AppVisit` | `formato` → `format`, `visto_em` → `seen_at`, `consegue_abrir` → `can_open` |
+| `Volta` | `Recovery` | `Copia` → `Backup`, `CopiaVazia` → `EmptyBackup`, `BancoNovo` → `NewDatabase` |
+
+## `rookery::tokens`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `FAMILIA` | `FAMILY` | |
+| `Acento` | `Accent` | `fundo` → `background`, `sobre` → `on_accent` |
+| `Bordas` | `Borders` | `sutil` → `subtle`, `forte` → `strong`, `amostra` → `swatch` |
+| `Chassi` | `Chrome` | `fundo` → `background`, `texto` → `text`, `texto_medio` → `text_medium`, `contorno` → `outline`, `ativo` → `active`, `ativo_contagem` → `active_count` |
+| `Cor` | `Color` | `contraste` → `contrast`, `com_opacidade` → `with_opacity` |
+| `Curva` | `Curve` |  |
+| `Estilo` | `TypeStyle` | `tamanho` → `size`, `peso` → `weight`, `linha` → `line_height`, `entre_letras` → `letter_spacing` |
+| `Fundos` | `Backgrounds` | `painel` → `panel`, `recuo` → `inset`, `controle` → `control`, `controle_hover` → `control_hover`, `flutuante` → `floating`, `inverso` → `inverse`, `veu` → `veil` |
+| `Marca` | `Brand` | `acento_no_claro` → `accent_light`, `acento_no_escuro` → `accent_dark`, `texto_no_claro` → `text_light`, `texto_no_escuro` → `text_dark`, `suave_no_claro` → `soft_light`, `suave_no_escuro` → `soft_dark`, `chassi_claro` → `chrome_light`, `chassi_escuro` → `chrome_dark` |
+| `Modo` | `ColorMode` | `Claro` → `Light`, `Escuro` → `Dark` |
+| `Selo` | `Badge` | `fundo` → `background`, `texto` → `text` |
+| `Sinais` | `Signals` | `erro` → `error` |
+| `Tema` | `Theme` | `modo` → `mode`, `fundo` → `background`, `texto` → `text`, `borda` → `border`, `selo` → `badge`, `sinal` → `signal`, `acento` → `accent`, `acento_hover` → `accent_hover`, `sobre_acento` → `on_accent`, `texto_acento` → `accent_text`, `suave` → `soft`, `chassi` → `chrome`, `novo` → `new` |
+| `Textos` | `TextColors` | `forte` → `strong`, `medio` → `medium`, `fraco` → `weak`, `inverso` → `inverse` |
+
+## `rookery::ui`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `acompanhar_sistema` | `follow_system` | |
+| `iniciar` | `init` | |
+| `migrar` | `fly_to` | |
+| `tinta` | `to_hsla` | |
+| `trocar_aspecto` | `set_appearance` | |
+| `trocar_glifo` | `set_glyph` | |
+| `trocar_marca` | `set_brand` | |
+| `trocar_modo` | `set_color_mode` | |
+| `trocar_movimento` | `set_motion` | |
+| `Abas` | `Tabs` | `novas` → `new`, `aba` → `tab`, `ao_escolher` → `on_choose` |
+| `Abertura` | `Reveal` | `nova` → `new`, `cabeca` → `head` |
+| `Acervo` | `TileSource` | `quadro` → `tile`, `miniatura` → `thumbnail`, `nome` → `name`, `formato` → `format`, `selo` → `badge`, `dado` → `data` |
+| `AmostraDeCor` | `ColorSwatch` | `nova` → `new` |
+| `Arco` | `Arc` | `novo` → `new` |
+| `AreaDeSoltar` | `DropArea` | `nova` → `new`, `aceitar` → `accept`, `ao_soltar` → `on_drop` |
+| `AreaDeTexto` | `TextArea` | `nova` → `new`, `linhas` → `rows`, `exemplo` → `placeholder`, `com_texto` → `with_text`, `texto` → `text`, `trocar_texto` → `set_text`, `escolher_tudo` → `select_all`, `mostrar_erro` → `show_error`, `desativar` → `disable`, `ativar` → `enable` |
+| `Aspecto` | `Appearance` | `DoSistema` → `System`, `Claro` → `Light`, `Escuro` → `Dark` |
+| `Aviso` | `Notice` | `novo` → `new`, `erro` → `error`, `andamento` → `progress`, `oferecer` → `offer` |
+| `Avisos` | `Notices` | `novos` → `new`, `aberto` → `is_open`, `mostrar` → `show`, `fechar` → `close` |
+| `BarraDeRolagem` | `ScrollBar` | `nova` → `new`, `da_alca` → `from_handle`, `ao_rolar` → `on_scroll` |
+| `Botao` | `Button` | `novo` → `new`, `destaque` → `emphasis`, `tamanho` → `size`, `icone` → `icon`, `desativado` → `disabled`, `foco` → `focus`, `ao_clicar` → `on_click` |
+| `BotaoDeIcone` | `IconButton` | `novo` → `new`, `onde` → `on`, `atalho` → `shortcut`, `estado` → `state`, `brilhar` → `sparkle`, `desativado` → `disabled`, `ao_clicar` → `on_click` |
+| `Busca` | `SearchBox` | `nova` → `new`, `texto` → `text`, `modo` → `mode`, `chamar` → `focus` |
+| `Campo` | `TextField` | `novo` → `new`, `exemplo` → `placeholder`, `com_texto` → `with_text`, `texto` → `text`, `trocar_texto` → `set_text`, `escolher_tudo` → `select_all`, `mostrar_erro` → `show_error`, `desativar` → `disable`, `ativar` → `enable` |
+| `CampoNumerico` | `NumberField` | `novo` → `new`, `numero` → `number`, `trocar_numero` → `set_number` |
+| `Canto` | `SoundBars` | `novo` → `new`, `tempo` → `time` |
+| `Carga` | `LoadState` | `Esperando` → `Loading`, `Pronta` → `Ready` |
+| `CartaoDeItem` | `ItemCard` | `novo` → `new`, `selo` → `badge`, `estado` → `state`, `acao` → `action`, `ao_escolher` → `on_choose`, `ao_abrir` → `on_open` |
+| `CartaoEmEspera` | `PlaceholderCard` | `novo` → `new`, `dizer` → `describe` |
+| `Chao` | `Backdrop` | `novo` → `new`, `raio` → `radius` |
+| `Chave` | `SwitchState` | `Desligada` → `Off`, `Ligada` → `On`, `outra` → `toggled` |
+| `Chegada` | `PhotoReveal` | `nova` → `new`, `ordem` → `order`, `raio` → `radius` |
+| `Coluna` | `ColumnState` | `Aberta` → `Open`, `Recolhida` → `Collapsed`, `outra` → `toggled` |
+| `ColunaDaLista` | `ListColumn` | `nova` → `new`, `numero` → `number` |
+| `ComMenu` | `MenuAnchor` | `novo` → `new` |
+| `ComTema` | `ThemeExt` | `tema` → `theme` |
+| `Contagem` | `TileCount` | `visiveis` → `visible`, `visiveis_prontas` → `visible_ready`, `na_memoria` → `in_memory` |
+| `Deslizante` | `Slider` | `novo` → `new`, `passo` → `step`, `dizer` → `describe`, `desativado` → `disabled`, `ao_mudar` → `on_change` |
+| `Destaque` | `Emphasis` | `Primario` → `Primary`, `Secundario` → `Secondary`, `Fantasma` → `Ghost` |
+| `Dialogo` | `Dialog` | `novo` → `new`, `natureza` → `intent`, `conteudo` → `content`, `aberto` → `is_open`, `abrir` → `open`, `fechar` → `close` |
+| `Dica` | `Tooltip` | `nova` → `new`, `atalho` → `shortcut`, `ao_passar` → `on_hover`, `espera` → `delay` |
+| `Disposicao` | `TileLayout` | `calcular` → `compute`, `altura` → `height`, `na_faixa` → `in_range` |
+| `Divisor` | `Divider` |  |
+| `Dobra` | `Fold` | `Aberta` → `Open`, `Fechada` → `Closed`, `outra` → `toggled` |
+| `Eixo` | `Axis` | `Deitado` → `Horizontal`, `EmPe` → `Vertical` |
+| `Entrada` | `MenuEntry` | `Item` → `Command`, `Grupo` → `Group`, `Divisor` → `Divider` |
+| `Escolheu` | `Chosen` |  |
+| `Estado` | `State` | `Comum` → `Normal`, `Ativo` → `Active` |
+| `Etiqueta` | `TagChip` | `nova` → `new`, `estado` → `state`, `ao_clicar` → `on_click`, `ao_remover` → `on_remove` |
+| `EventoDoCampo` | `TextFieldEvent` | `Mudou` → `Changed`, `Confirmou` → `Confirmed` |
+| `EventoDoMosaico` | `MosaicEvent` | `MudouSelecao` → `SelectionChanged`, `Abriu` → `Opened`, `PediuPrevia` → `PreviewRequested`, `PediuMenu` → `MenuRequested` |
+| `EventoDoVisor` | `ViewerEvent` | `Clicou` → `Clicked`, `NaoAbriu` → `FailedToOpen` |
+| `FechouPrevia` | `PreviewClosed` |  |
+| `Fila` | `AnimatedList` | `nova` → `new`, `vao` → `gap`, `raio` → `radius`, `peca` → `child` |
+| `Fio` | `Connector` | `novo` → `new`, `cor` → `color`, `ao_encostar` → `on_touch` |
+| `Foto` | `Photo` | `nova` → `new`, `com_imagem` → `with_image`, `origem` → `origin`, `cor` → `color` |
+| `Glifo` | `Glyph` | `TORRE` → `TOWER`, `novo` → `new` |
+| `Icone` | `Icon` | `AbrirFora` → `OpenExternal`, `Acao` → `Action`, `Agenda` → `Calendar`, `Ajuda` → `Help`, `Ajustes` → `Sliders`, `Ampliar` → `Enlarge`, `Arrastar` → `Drag`, `Atualizar` → `Refresh`, `Aviso` → `Alert`, `Baixo` → `Down`, `Barra` → `Sidebar`, `Biblioteca` → `Library`, `BibliotecaCheio` → `LibraryFilled`, `Blocos` → `Blocks`, `Bloquear` → `Lock`, `Buscar` → `Search`, `Certo` → `Check`, `Cima` → `Up`, `Citacao` → `Quote`, `Codigo` → `Code`, `Conectar` → `Connect`, `Configuracoes` → `Gear`, `Conversa` → `Chat`, `ConversaCheio` → `ChatFilled`, `Copiar` → `Copy`, `Cor` → `Color`, `Desfazer` → `Undo`, `Direita` → `Right`, `Duplicado` → `Duplicate`, `Editar` → `Edit`, `Entrada` → `Inbox`, `EntradaCheio` → `InboxFilled`, `Enviar` → `Send`, `Esquerda` → `Left`, `Estrela` → `Star`, `EstrelaCheio` → `StarFilled`, `Etiqueta` → `Tag`, `EtiquetaCheio` → `TagFilled`, `Exportar` → `Export`, `Fechar` → `Close`, `FecharPequeno` → `CloseSmall`, `Filtro` → `Filter`, `Fixar` → `Pin`, `FixarCheio` → `PinFilled`, `Fonte` → `Font`, `Grade` → `Grid`, `Imagem` → `Image`, `Importar` → `Import`, `Inicio` → `Home`, `InicioCheio` → `HomeFilled`, `Linha` → `Line`, `Lista` → `List`, `Lixeira` → `Trash`, `LixeiraCheio` → `TrashFilled`, `Mais` → `Plus`, `Menos` → `Minus`, `Microfone` → `Microphone`, `Modelo` → `Model`, `Modelo3d` → `Model3d`, `Mosaico` → `Mosaic`, `Navegador` → `Browser`, `Nota` → `Note`, `NotaCheio` → `NoteFilled`, `Ocultar` → `Hide`, `Opcoes` → `Options`, `Ordem` → `Sort`, `Parar` → `Stop`, `Pasta` → `Folder`, `PastaCheio` → `FolderFilled`, `PastaInteligente` → `SmartFolder`, `Pausar` → `Pause`, `Pessoa` → `Person`, `Recente` → `Recent`, `RecenteCheio` → `RecentFilled`, `Recortar` → `Cut`, `Refazer` → `Redo`, `Semente` → `Seed`, `Significado` → `Meaning`, `Sino` → `Bell`, `SinoCheio` → `BellFilled`, `Tabela` → `Table`, `Tarefa` → `Task`, `Titulo` → `Heading`, `Tocar` → `Play`, `Ver` → `Show`, `Proprio` → `Custom`, `cheio` → `filled` |
+| `Interruptor` | `Switch` | `novo` → `new`, `desativado` → `disabled`, `ao_trocar` → `on_toggle` |
+| `ItemDeMenu` | `MenuCommand` | `novo` → `new`, `icone` → `icon`, `atalho` → `shortcut`, `natureza` → `intent`, `marcado` → `checked`, `desativado` → `disabled`, `ao_escolher` → `on_choose` |
+| `ItemDeNavegacao` | `NavItem` | `novo` → `new`, `contagem` → `count`, `nivel` → `level`, `estado` → `state`, `ao_clicar` → `on_click`, `ao_soltar` → `on_drop`, `ao_receber` → `on_receive` |
+| `ItensArrastados` | `DraggedItems` |  |
+| `Lado` | `Side` | `Esquerda` → `Left`, `Direita` → `Right`, `Cima` → `Up`, `Baixo` → `Down` |
+| `Legenda` | `Captions` | `Oculta` → `Hidden`, `Visivel` → `Visible` |
+| `LinhaDeAjuste` | `SettingRow` | `nova` → `new`, `ajuda` → `help`, `desativada` → `disabled`, `ao_trocar` → `on_toggle` |
+| `Lugar` | `TileRect` | `indice` → `index`, `topo` → `top`, `largura` → `width`, `altura` → `height` |
+| `MarcaDeSelecao` | `Checkbox` | `nova` → `new`, `desativada` → `disabled`, `ao_marcar` → `on_toggle` |
+| `Marcacao` | `CheckState` | `Vazia` → `Empty`, `Parcial` → `Partial`, `Marcada` → `Checked`, `seguinte` → `next` |
+| `Medidor` | `Meter` | `novo` → `new`, `ao_mudar` → `on_change` |
+| `Menu` | `PopupMenu` | `novo` → `new`, `trocar_entradas` → `set_entries`, `aberto` → `is_open`, `abrir` → `open`, `abrir_em` → `open_at`, `fechar` → `close`, `alternador` → `toggler` |
+| `ModoDeBusca` | `SearchBoxMode` | `Texto` → `Text`, `Inteligente` → `Smart` |
+| `Moldura` | `WindowFrame` | `nova` → `new`, `na_barra` → `in_sidebar`, `ferramenta` → `tool`, `inspetor` → `inspector`, `por_cima` → `overlay`, `coluna_lateral` → `sidebar_column`, `coluna_do_inspetor` → `inspector_column`, `ao_recolher` → `on_collapse` |
+| `Mosaico` | `Mosaic` | `com_acoes` → `with_actions`, `mostrar_colunas` → `show_columns`, `novo` → `new`, `arrastar_arquivos` → `drag_files`, `trocar_coluna` → `set_column_width`, `coluna` → `column_width`, `vista` → `view`, `trocar_vista` → `set_view`, `mostrar_legendas` → `show_captions`, `esperar` → `show_waiting`, `selecao` → `selection`, `trocar_selecao` → `set_selection`, `revelar` → `reveal`, `foto` → `photo`, `contagem` → `count`, `rolagem` → `scroll_offset`, `rolagem_maxima` → `max_scroll`, `rolar_ate` → `scroll_to`, `trocar_acervo` → `set_source`, `rearrumar` → `rearrange`, `excluir` → `remove`, `farejar` → `highlight_matches` |
+| `Movimento` | `Motion` | `DoSistema` → `System`, `Completo` → `Full`, `Reduzido` → `Reduced` |
+| `Murmurio` | `Murmuration` | `novo` → `new` |
+| `Natureza` | `Intent` | `Comum` → `Normal`, `Apagar` → `Destructive` |
+| `Ninhada` | `Brood` | `nova` → `new` |
+| `NivelDaBarra` | `SidebarLevel` | `Primeiro` → `First`, `Segundo` → `Second` |
+| `Onde` | `Host` | `Painel` → `Panel`, `Chassi` → `Chrome`, `Placa` → `Plate` |
+| `Palco` | `Stage` | `novo` → `new` |
+| `Paleta` | `Palette` | `nova` → `new` |
+| `Placa` | `Plate` | `nova` → `new`, `no_canto` → `in_corner`, `acao` → `action` |
+| `PontoDaImagem` | `ImagePoint` |  |
+| `PorCima` | `Overlay` | `Nada` → `Nothing`, `Barra` → `Sidebar`, `Inspetor` → `Inspector` |
+| `Preso` | `Attached` | `novo` → `new` |
+| `Previa` | `Preview` | `nova` → `new`, `aberta` → `is_open`, `abrir` → `open`, `trocar_imagem` → `set_image`, `fechar` → `close` |
+| `Procurou` | `Searched` | `texto` → `text`, `modo` → `mode` |
+| `Progresso` | `ProgressBar` | `novo` → `new` |
+| `Propriedade` | `PropertyRow` | `nova` → `new` |
+| `Quadro` | `Tile` | `largura` → `width`, `altura` → `height`, `cor` → `color` |
+| `Quebra` | `Breakpoint` | `Compacta` → `Compact`, `Estreita` → `Narrow`, `Media` → `Medium`, `Larga` → `Wide`, `da_largura` → `from_width` |
+| `Ramo` | `Branch` | `novo` → `new` |
+| `Resposta` | `DialogAnswer` | `Confirmou` → `Confirmed`, `Cancelou` → `Canceled` |
+| `Rolagem` | `ScrollMetrics` | `posicao` → `position`, `visivel` → `visible` |
+| `Segmentado` | `SegmentedControl` | `novo` → `new`, `opcao` → `option`, `opcao_com_icone` → `option_with_icon`, `desativado` → `disabled`, `ao_escolher` → `on_choose` |
+| `Selecao` | `Selection` | `nenhuma` → `none`, `so` → `only`, `da_faixa` → `from_range`, `vazia` → `is_empty`, `quantos` → `len`, `contem` → `contains`, `faixas` → `ranges`, `juntar` → `add_range`, `tirar` → `remove` |
+| `Seletor` | `Select` | `novo` → `new`, `exemplo` → `placeholder`, `escolhida` → `chosen`, `escolher` → `choose`, `mostrar_erro` → `show_error`, `desativar` → `disable`, `ativar` → `enable` |
+| `Som` | `Playback` | `Tocando` → `Playing`, `Parado` → `Paused` |
+| `SuperficieFlutuante` | `FloatingSurface` | `nova` → `new`, `desdobrar` → `unfold` |
+| `Tamanho` | `ButtonSize` | `Medio` → `Medium`, `Grande` → `Large` |
+| `Tecer` | `Weave` | `novo` → `new`, `raio` → `radius`, `fundo` → `background` |
+| `Texto` | `Label` | `novo` → `new`, `mudo` → `silent`, `cor` → `color`, `cortado` → `truncated`, `cortado_no_meio` → `truncated_middle` |
+| `TituloDeGrupo` | `GroupTitle` | `novo` → `new`, `onde` → `on` |
+| `Trilha` | `Breadcrumbs` | `nova` → `new`, `anterior` → `ancestor` |
+| `Trinado` | `TypingDots` | `novo` → `new` |
+| `TrocouNumero` | `NumberChanged` |  |
+| `Vazio` | `EmptyState` | `novo` → `new`, `acao` → `action` |
+| `Visor` | `ImageViewer` | `novo` → `new`, `com_fundo` → `with_background`, `prender` → `attach`, `mostrar` → `show`, `tirar` → `clear`, `trocar_zoom` → `set_zoom`, `mostrar_inteira` → `fit`, `na_tela` → `on_screen`, `na_imagem` → `on_image`, `deslizante` → `zoom_slider` |
+| `Vista` | `ViewMode` | `Mosaico` → `Mosaic`, `Grade` → `Grid`, `Lista` → `List` |
+
+## `rookery::update`
+
+| 0.2.0 | 0.3.0 | Inside it |
+| :- | :- | :- |
+| `NOME_DA_ASSINATURA` | `SIGNATURE_NAME` | |
+| `NOME_DO_ANUNCIO` | `MANIFEST_NAME` | |
+| `descrever` | `describe` | |
+| `empacotar` | `package` | |
+| `Ajustes` | `UpdateSettings` | `endereco` → `url`, `versao` → `version`, `chave` → `key` |
+| `Andamento` | `UpdateStage` | `Baixando` → `Downloading`, `Extraindo` → `Extracting`, `Conferindo` → `Verifying`, `Gravando` → `Installing` |
+| `Atualizador` | `Updater` | `novo` → `new`, `do_app` → `for_app`, `procurar` → `find`, `adiar` → `postpone`, `baixar` → `download`, `limpar_sobras` → `remove_leftovers`, `receber_texto` → `take_message` |
+| `Erro` | `Error` | `EnderecoInvalido` → `InvalidUrl`, `VersaoInvalida` → `InvalidVersion`, `ChaveInvalida` → `InvalidKey`, `ForaDeUmApp` → `NotInsideApp`, `PastaProvisoria` → `TempFolder`, `AppMudouDeLugar` → `AppMoved`, `EmAndamento` → `AlreadyRunning`, `Cancelada` → `Canceled`, `SemResposta` → `NoResponse`, `Recusado` → `Rejected`, `RespostaGrande` → `ResponseTooLarge`, `AnuncioIlegivel` → `UnreadableManifest`, `AssinaturaInvalida` → `InvalidSignature`, `VersaoDiferente` → `VersionMismatch`, `DownloadCortado` → `DownloadCutShort`, `PacoteAdulterado` → `TamperedPackage`, `PacoteInvalido` → `InvalidPackage`, `OutroApp` → `DifferentApp`, `OutroDesenvolvedor` → `DifferentDeveloper`, `SeloQuebrado` → `BrokenSeal`, `DiscoSemTroca` → `DiskWithoutSwap`, `NaoReabriu` → `DidNotReopen`, `Programa` → `Program`, `Arquivo` → `File`, `o_que_fazer` → `next_step` |
+| `Novidade` | `Release` | `versao` → `version`, `novidades` → `release_notes`, `tamanho` → `size` |
+| `Ocasiao` | `Trigger` | `AoAbrir` → `OnLaunch`, `DeRotina` → `Scheduled` |
+| `Procura` | `UpdateCheck` | `Nova` → `New`, `EmDia` → `UpToDate`, `Adiada` → `Postponed`, `CedoDemais` → `TooSoon`, `SemResposta` → `NoResponse` |
+| `Pronta` | `Ready` | `trocar` → `swap` |
+| `Trocada` | `Swapped` | `reabrir` → `reopen` |

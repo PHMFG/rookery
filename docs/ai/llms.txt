@@ -2,7 +2,7 @@
 
 > The base of the by ph apps, in a single dependency. Each part is turned on by name.
 
-Components and functions have English names. macOS only. These guides are for version 0.2.0.
+Components and functions have English names. macOS only. These guides are for version 0.3.0.
 
 ## Get started
 
