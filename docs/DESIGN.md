@@ -839,7 +839,7 @@ Measurements in points. "Ids" are from Figma. States that are not listed follow 
 
 **Dialog** `22:249`. Width 440, radius 16, padding 16, `background/floating` with a 1 outline in `border/subtle`, over `background/veil`. A title that is a question, one sentence, up to two 36 buttons with the main one on the right. Focus starts on the first text field. When the action deletes, focus starts on "Cancel". If the action can be undone, do not ask: do it and offer "Undo".
 
-**Drop area** `22:291`. Radius 16. While waiting, a border of 4 cells in `border/strong`. With a file over it, the border grows up to 24 inward, 6 cells, in `accent/text`. Redraw the border at each size, without stretching it.
+**Drop area** `22:291`. Radius 16. While waiting, a border of 4 px cells in `border/strong`. With a file over it, the border grows up to 24 inward, 6 cells, in `accent/text`. Redraw the border at each size, without stretching it.
 
 **Empty state** `22:292`. Icon at 40 in `text/weak`, title in `title/small`, one sentence and one button. It says what is missing and how to start.
 
