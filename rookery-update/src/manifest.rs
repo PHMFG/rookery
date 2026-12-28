@@ -7,24 +7,18 @@ use crate::Error;
 use crate::github_release::Candidate;
 use crate::identity::Identity;
 
-pub const MANIFEST_NAME: &str = "atualizacao.json";
-pub const SIGNATURE_NAME: &str = "atualizacao.json.minisig";
+pub const MANIFEST_NAME: &str = "update.json";
+pub const SIGNATURE_NAME: &str = "update.json.minisig";
 
 pub(crate) const MAX_PACKAGE_SIZE: u64 = 1024 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Manifest {
-    #[serde(rename = "identificador")]
     pub identifier: String,
-    #[serde(rename = "versao")]
     pub version: Version,
-    #[serde(rename = "arquivo")]
     pub file: String,
-    #[serde(rename = "tamanho")]
     pub size: u64,
-    #[serde(rename = "impressao")]
     pub fingerprint: String,
-    #[serde(rename = "novidades")]
     pub release_notes: String,
 }
 
@@ -98,8 +92,8 @@ mod tests {
 
     #[test]
     fn a_field_that_does_not_exist_yet_does_not_stop_reading() {
-        let future = r#"{"identificador":"com.example.app","versao":"9.0.0","arquivo":"a.zip",
-            "tamanho":1,"impressao":"","novidades":"","future_field":{"a":[1]}}"#;
+        let future = r#"{"identifier":"com.example.app","version":"9.0.0","file":"a.zip",
+            "size":1,"fingerprint":"","release_notes":"","future_field":{"a":[1]}}"#;
         assert!(serde_json::from_str::<Manifest>(future).is_ok());
     }
 }

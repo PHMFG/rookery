@@ -59,7 +59,7 @@ fn with_only(sign: &str) -> TempDir {
     }
     drop(library);
     if sign != "thumbnails" {
-        fs::remove_file(root.join("miniaturas.db")).expect("the test sets up what it needs");
+        fs::remove_file(root.join("thumbnails.db")).expect("the test sets up what it needs");
     }
     inside
 }
@@ -117,7 +117,7 @@ fn an_unreadable_database_does_not_open_and_the_journal_stays_in_place() {
     let root = crash.path();
     let mut library = open(inside.path());
     add_text(&mut library, "a.txt", "one");
-    for name in ["rookery.db-wal", "miniaturas.db"] {
+    for name in ["rookery.db-wal", "thumbnails.db"] {
         fs::copy(inside.path().join(name), root.join(name)).unwrap();
     }
     fs::write(root.join("rookery.db"), [3; 60_000]).unwrap();
@@ -141,7 +141,7 @@ fn an_unreadable_database_does_not_open_and_the_journal_stays_in_place() {
 
 #[test]
 fn a_deleted_database_comes_back_from_the_backup_or_from_the_files() {
-    for (sign, expected) in [("backup", "Trip"), ("file", "Recuperados")] {
+    for (sign, expected) in [("backup", "Trip"), ("file", "Recovered")] {
         let inside = with_only(sign);
         delete(inside.path());
         let done = run_repair(inside.path());
@@ -156,8 +156,8 @@ fn a_deleted_database_comes_back_from_the_backup_or_from_the_files() {
 fn a_folder_that_was_never_a_library_does_not_become_a_lost_one() {
     let foreign = folder();
     let root = foreign.path();
-    fs::create_dir(root.join("originais")).unwrap();
-    text(&root.join("originais"), "wedding.txt", "important");
+    fs::create_dir(root.join("originals")).unwrap();
+    text(&root.join("originals"), "wedding.txt", "important");
     let before = snapshot(root);
     let author = || Author::screen("test");
     assert!(matches!(
@@ -182,7 +182,7 @@ fn make_daily_backup(library: &Library, day: &str) -> PathBuf {
         .back_up_today()
         .expect("the test sets up what it needs")
         .expect("there was no backup for today yet");
-    let destination = made.with_file_name(format!("dia-{day}.db"));
+    let destination = made.with_file_name(format!("day-{day}.db"));
     fs::rename(made, &destination).expect("the test sets up what it needs");
     destination
 }
@@ -211,7 +211,7 @@ fn the_daily_backup_of_a_new_database_does_not_delete_the_old_library_backups() 
         old.is_file(),
         "the backup with the organization was deleted"
     );
-    let from_new_database = files(&inside.path().join("copias")).len() - 1;
+    let from_new_database = files(&inside.path().join("backups")).len() - 1;
     assert_eq!(from_new_database, 7);
 }
 
@@ -312,7 +312,7 @@ fn a_repair_with_no_backup_with_content_says_the_organization_did_not_come_back(
     delete(inside.path());
     let done = run_repair(inside.path());
     assert_eq!(done.recovery, Some(Recovery::EmptyBackup(empty)));
-    assert_eq!(folder_names(inside.path()), ["Recuperados"]);
+    assert_eq!(folder_names(inside.path()), ["Recovered"]);
 
     let without_backup = with_only("file");
     delete(without_backup.path());
@@ -349,14 +349,14 @@ fn daily_backup_keeps_the_last_one_with_content_when_the_new_ones_are_empty() {
     library.delete_folder(trip).unwrap();
     drop(library);
     let database = Connection::open(inside.path().join("rookery.db")).unwrap();
-    database.execute("DELETE FROM pasta", []).unwrap();
+    database.execute("DELETE FROM folder", []).unwrap();
     let library = open(inside.path());
     for day in 1..=9 {
         make_daily_backup(&library, &format!("2026-12-0{day}"));
     }
     library.back_up_today().unwrap();
     assert!(full.is_file(), "the last backup with content was deleted");
-    assert_eq!(files(&inside.path().join("copias")).len(), 8);
+    assert_eq!(files(&inside.path().join("backups")).len(), 8);
 }
 
 #[test]
@@ -388,14 +388,14 @@ fn restore_keeps_the_unreadable_database_and_journal_as_they_were() {
     let mut library = open(old.path());
     library.back_up_to(&backup, &|_, _| {}).unwrap();
     add_text(&mut library, "b.txt", "two");
-    for name in ["rookery.db-wal", "miniaturas.db"] {
+    for name in ["rookery.db-wal", "thumbnails.db"] {
         fs::copy(old.path().join(name), root.join(name)).unwrap();
     }
     let journal = fs::read(root.join("rookery.db-wal")).unwrap();
     let unreadable = vec![3; 60_000];
     fs::write(root.join("rookery.db"), &unreadable).unwrap();
     restore(root, &backup, Effect::Apply, &|_, _| {}).unwrap();
-    let kept_files: Vec<Vec<u8>> = files(&root.join("copias"))
+    let kept_files: Vec<Vec<u8>> = files(&root.join("backups"))
         .iter()
         .map(|path| fs::read(path).unwrap())
         .collect();

@@ -21,6 +21,7 @@ mod library;
 mod location;
 mod migration;
 mod names;
+mod old_library;
 mod organize;
 mod original;
 mod parallel;

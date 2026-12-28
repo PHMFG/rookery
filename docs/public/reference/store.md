@@ -98,24 +98,17 @@ pub struct CleanupSummary {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Combine {
-    #[serde(rename = "todas")]
     #[default]
     All,
-    #[serde(rename = "qualquer")]
     Any,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Condition {
-    #[serde(rename = "inteiro")]
     Intact,
-    #[serde(rename = "sem_previa")]
     NoPreview,
-    #[serde(rename = "danificado")]
     Damaged,
-    #[serde(rename = "sumiu")]
     Missing,
-    #[serde(rename = "alterado")]
     Altered,
 }
 
@@ -153,6 +146,7 @@ pub enum Error {
     File { path: PathBuf, cause: io::Error },
     AppTooOld { library: u32, app: u32 },
     OutdatedFormat { library: u32 },
+    MadeByTestVersion,
     LibraryNotFound { path: PathBuf },
     LostDatabase { path: PathBuf },
     BackupInsideLibrary,
@@ -181,17 +175,12 @@ impl fmt::Display for Error {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FileKind {
-    #[serde(rename = "outro")]
     Other,
-    #[serde(rename = "imagem")]
     Image,
     Video,
     Audio,
-    #[serde(rename = "fonte")]
     Font,
-    #[serde(rename = "modelo3d")]
     Model3d,
-    #[serde(rename = "documento")]
     Document,
 }
 impl FileKind {
@@ -411,10 +400,8 @@ impl Period {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place {
-    #[serde(rename = "biblioteca")]
     #[default]
     Library,
-    #[serde(rename = "lixeira")]
     Trash,
 }
 
@@ -567,41 +554,23 @@ pub struct RescuedThumbnails {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Rule {
-    #[serde(rename = "texto")]
     Text(String),
-    #[serde(rename = "frase")]
     Phrase(String),
-    #[serde(rename = "tipo")]
     FileKind(FileKind),
-    #[serde(rename = "formato")]
     Format(String),
-    #[serde(rename = "etiqueta")]
     Tag(String),
-    #[serde(rename = "etiqueta_sem_acento")]
     TagIgnoringAccents(String),
-    #[serde(rename = "sem_etiqueta")]
     Untagged,
-    #[serde(rename = "pasta")]
     Folder(FolderId),
-    #[serde(rename = "sem_pasta")]
     Unfiled,
-    #[serde(rename = "avaliacao_minima")]
     MinRating(Rating),
-    #[serde(rename = "perto_da_cor")]
     NearColor([u8; 3]),
-    #[serde(rename = "bytes_desde")]
     BytesAtLeast(u64),
-    #[serde(rename = "bytes_ate")]
     BytesAtMost(u64),
-    #[serde(rename = "guardado_desde")]
     AddedSince(i64),
-    #[serde(rename = "guardado_ate")]
     AddedUntil(i64),
-    #[serde(rename = "nao")]
     Not(Box<Rule>),
-    #[serde(rename = "todas")]
     All(Vec<Rule>),
-    #[serde(rename = "alguma")]
     Any(Vec<Rule>),
 }
 
@@ -623,16 +592,11 @@ pub enum Similarity {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SortOrder {
-    #[serde(rename = "mais_novos")]
     #[default]
     Newest,
-    #[serde(rename = "mais_antigos")]
     Oldest,
-    #[serde(rename = "nome")]
     Name,
-    #[serde(rename = "maiores")]
     Largest,
-    #[serde(rename = "melhor_avaliados")]
     TopRated,
 }
 

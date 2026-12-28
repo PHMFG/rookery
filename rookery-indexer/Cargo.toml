@@ -49,7 +49,7 @@ test = false
 doc = false
 
 [[bin]]
-name = "rookery-indexer-falso"
+name = "rookery-indexer-fake"
 path = "tests/fake/program.rs"
 required-features = ["program"]
 test = false

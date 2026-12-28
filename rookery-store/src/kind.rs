@@ -13,17 +13,12 @@ const DOCUMENTS: [&str; 5] = ["pdf", "txt", "md", "rtf", "epub"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileKind {
-    #[serde(rename = "outro")]
     Other,
-    #[serde(rename = "imagem")]
     Image,
     Video,
     Audio,
-    #[serde(rename = "fonte")]
     Font,
-    #[serde(rename = "modelo3d")]
     Model3d,
-    #[serde(rename = "documento")]
     Document,
 }
 
@@ -81,15 +76,10 @@ impl FileKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Condition {
-    #[serde(rename = "inteiro")]
     Intact,
-    #[serde(rename = "sem_previa")]
     NoPreview,
-    #[serde(rename = "danificado")]
     Damaged,
-    #[serde(rename = "sumiu")]
     Missing,
-    #[serde(rename = "alterado")]
     Altered,
 }
 

@@ -68,9 +68,9 @@ An item can have an image and a text at the same time. Each one is a separate re
 
 | Name | What it holds |
 | :- | :- |
-| `vetores.db` | The vectors and the queue. With the program closed, you can delete it: `missing` returns everything and it can be rebuilt |
-| `indexador.trava` | Ensures only one program per library |
-| `indexador.sock` | The connection with the apps. If the path is too long or the disk does not accept it, it goes in the temporary folder |
+| `vectors.db` | The vectors and the queue. With the program closed, you can delete it: `missing` returns everything and it can be rebuilt |
+| `indexer.lock` | Ensures only one program per library |
+| `indexer.sock` | The connection with the apps. If the path is too long or the disk does not accept it, it goes in the temporary folder |
 
 ## The model
 

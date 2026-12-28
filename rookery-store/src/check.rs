@@ -179,9 +179,9 @@ pub(crate) fn check_without_locking(
 
 fn records(connection: &Connection) -> Result<HashMap<Fingerprint, Record>, Error> {
     let mut query = connection.prepare(
-        "SELECT impressao, extensao, bytes, situacao,
-                (SELECT count(*) FROM item WHERE item.impressao = conteudo.impressao)
-         FROM conteudo",
+        "SELECT fingerprint, extension, bytes, condition,
+                (SELECT count(*) FROM item WHERE item.fingerprint = content.fingerprint)
+         FROM content",
     )?;
     let records = query
         .query_map([], |row| {
@@ -263,12 +263,12 @@ fn find_leftovers(
         .map(|(fingerprint, record)| original::path(folder, *fingerprint, &record.extension))
         .collect();
     let to_delete: HashSet<Fingerprint> = connection
-        .prepare("SELECT impressao FROM a_apagar")?
+        .prepare("SELECT fingerprint FROM to_delete")?
         .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let incoming = original::incoming_folder(folder);
     let mut leftovers = Vec::new();
-    let mut present = connection.prepare("SELECT 1 FROM conteudo WHERE impressao = ?1")?;
+    let mut present = connection.prepare("SELECT 1 FROM content WHERE fingerprint = ?1")?;
     for path in original::files(&original::originals_folder(folder)) {
         let fingerprint = fingerprint_in_name(&path);
         let already_deleted =
@@ -320,7 +320,7 @@ fn check_thumbnails(
         return Ok(vec![Problem::DamagedThumbnails]);
     };
     let with_preview: HashSet<Fingerprint> = connection
-        .prepare("SELECT impressao FROM conteudo WHERE largura > 0 AND situacao = 0")?
+        .prepare("SELECT fingerprint FROM content WHERE width > 0 AND condition = 0")?
         .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let mut missing: Vec<_> = with_preview
@@ -363,18 +363,18 @@ pub(crate) fn present_thumbnails(folder: &Path) -> Result<Option<HashSet<Fingerp
 fn read_thumbnails(path: &Path) -> rusqlite::Result<HashSet<Fingerprint>> {
     let connection = Connection::open(path)?;
     connection.busy_timeout(CHECK_TIMEOUT)?;
-    if !connection.table_exists(Some("main"), "miniatura")? {
+    if !connection.table_exists(Some("main"), "thumbnail")? {
         return Ok(HashSet::new());
     }
-    let mut query = connection.prepare("SELECT impressao FROM miniatura")?;
+    let mut query = connection.prepare("SELECT fingerprint FROM thumbnail")?;
     query.query_map([], |row| row.get(0))?.collect()
 }
 
 fn is_text_index_current(connection: &Connection) -> Result<bool, Error> {
     let stale: usize = connection.query_row(
         &format!(
-            "SELECT count(*) FROM item LEFT JOIN texto ON texto.item = item.ordem
-             WHERE texto.conteudo IS NOT {ITEM_SEARCH_TEXT}"
+            "SELECT count(*) FROM item LEFT JOIN search_text ON search_text.item = item.sequence
+             WHERE search_text.content IS NOT {ITEM_SEARCH_TEXT}"
         ),
         [],
         |row| row.get(0),
@@ -394,7 +394,7 @@ fn index_responds(database: &Path) -> bool {
         register_functions(&connection).is_ok()
             && connection
                 .execute(
-                    "INSERT INTO busca (busca, rank) VALUES ('integrity-check', 1)",
+                    "INSERT INTO search_index (search_index, rank) VALUES ('integrity-check', 1)",
                     [],
                 )
                 .is_ok()

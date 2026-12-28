@@ -12,7 +12,7 @@ use rookery_search::{
 use rookery_store::{Author, ItemId, Library, Reader};
 use tempfile::TempDir;
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-fake");
 const PATIENCE: Duration = Duration::from_secs(30);
 const GREEN: [u8; 3] = [10, 200, 10];
 const RED: [u8; 3] = [200, 10, 10];

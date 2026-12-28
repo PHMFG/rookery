@@ -231,7 +231,7 @@ fn permanently_deleting_the_item_takes_its_annotations() {
     library.empty_trash(Duration::ZERO).unwrap();
     let saved_texts: Vec<String> = Connection::open(inside.path().join("rookery.db"))
         .unwrap()
-        .prepare("SELECT texto FROM anotacao")
+        .prepare("SELECT text FROM annotation")
         .unwrap()
         .query_map([], |row| row.get(0))
         .unwrap()

@@ -13,17 +13,17 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 const TABLES: [(&str, &str); 8] = [
-    ("item", "ordem"),
-    ("pasta", "hex(id)"),
-    ("etiqueta", "hex(id)"),
-    ("item_pasta", "item || ' ' || hex(pasta)"),
-    ("item_etiqueta", "item || ' ' || hex(etiqueta)"),
+    ("item", "sequence"),
+    ("folder", "hex(id)"),
+    ("tag", "hex(id)"),
+    ("item_folder", "item || ' ' || hex(folder)"),
+    ("item_tag", "item || ' ' || hex(tag)"),
     (
-        "item_versao",
-        "item || ' ' || hex(impressao) || ' ' || trocada_em",
+        "item_version",
+        "item || ' ' || hex(fingerprint) || ' ' || replaced_at",
     ),
-    ("consulta_salva", "hex(id)"),
-    ("anotacao", "hex(id)"),
+    ("saved_query", "hex(id)"),
+    ("annotation", "hex(id)"),
 ];
 const NAMES: [&str; 6] = ["céu", "Ceu", "sea", "blue beach", "street", "cat"];
 
@@ -91,7 +91,7 @@ fn take_snapshot(connection: &Connection) -> Snapshot {
 
 fn search_texts(connection: &Connection) -> Vec<(i64, String)> {
     connection
-        .prepare("SELECT item, conteudo FROM texto ORDER BY item")
+        .prepare("SELECT item, content FROM search_text ORDER BY item")
         .expect("the test sets up what it needs")
         .query_map([], |thread_index| {
             Ok((thread_index.get(0)?, thread_index.get(1)?))
@@ -423,16 +423,16 @@ fn lost_folders(database: &Connection) -> Vec<String> {
     let pragmas = [
         (
             "live folder inside a folder in the Trash",
-            "SELECT count(*) FROM pasta JOIN pasta AS mae ON mae.id = pasta.mae
-             WHERE pasta.lixeira_em IS NULL AND mae.lixeira_em IS NOT NULL",
+            "SELECT count(*) FROM folder JOIN folder AS parent ON parent.id = folder.parent
+             WHERE folder.trashed_at IS NULL AND parent.trashed_at IS NOT NULL",
         ),
         (
             "folders in a cycle",
-            "WITH RECURSIVE alcance (id) AS (
-                 SELECT id FROM pasta WHERE mae IS NULL
-                 UNION SELECT pasta.id FROM pasta JOIN alcance ON pasta.mae = alcance.id
+            "WITH RECURSIVE reachable (id) AS (
+                 SELECT id FROM folder WHERE parent IS NULL
+                 UNION SELECT folder.id FROM folder JOIN reachable ON folder.parent = reachable.id
              )
-             SELECT count(*) FROM pasta WHERE id NOT IN (SELECT id FROM alcance)",
+             SELECT count(*) FROM folder WHERE id NOT IN (SELECT id FROM reachable)",
         ),
     ];
     pragmas
@@ -488,9 +488,9 @@ fn random_dry_runs_do_not_change_the_database_and_reply_like_real_writes() {
         let count = || -> i64 {
             database
                 .query_row(
-                    "SELECT (SELECT count(*) FROM operacao) * 1000000
-                          + (SELECT count(*) FROM mudanca) * 1000
-                          + (SELECT sum(desfeita) FROM operacao)",
+                    "SELECT (SELECT count(*) FROM operation) * 1000000
+                          + (SELECT count(*) FROM change) * 1000
+                          + (SELECT sum(undone) FROM operation)",
                     [],
                     |thread_index| thread_index.get(0),
                 )

@@ -18,7 +18,7 @@ pub(crate) struct CopiedFile {
 }
 
 pub(crate) fn originals_folder(folder: &Path) -> PathBuf {
-    folder.join("originais")
+    folder.join("originals")
 }
 
 pub(crate) fn files(folder: &Path) -> Vec<PathBuf> {
@@ -54,7 +54,7 @@ pub(crate) fn move_altered_aside(folder: &Path, altered: &Path) -> Result<(), Er
     let Some(name) = altered.file_name() else {
         return Ok(());
     };
-    let altered_folder = folder.join("copias").join("alterados");
+    let altered_folder = folder.join("backups").join("altered");
     fs::create_dir_all(&altered_folder).map_err(Error::file(&altered_folder))?;
     let destination = altered_folder.join(format!("{}-{}", ItemId::new(), name.to_string_lossy()));
     match fs::rename(altered, &destination) {
@@ -64,7 +64,7 @@ pub(crate) fn move_altered_aside(folder: &Path, altered: &Path) -> Result<(), Er
 }
 
 pub(crate) fn incoming_folder(folder: &Path) -> PathBuf {
-    originals_folder(folder).join(".entrando")
+    originals_folder(folder).join(".incoming")
 }
 
 pub(crate) fn path(folder: &Path, fingerprint: Fingerprint, extension: &str) -> PathBuf {

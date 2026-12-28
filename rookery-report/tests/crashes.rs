@@ -6,7 +6,7 @@ use rookery_report::{AppIdentity, catch_panic, install, read_reports};
 #[test]
 fn crash_becomes_a_report_without_user_text_and_protected_section_does_not() {
     let folder = tempfile::tempdir().unwrap();
-    let crashes: PathBuf = folder.path().join("quedas");
+    let crashes: PathBuf = folder.path().join("crashes");
     let identity = AppIdentity {
         app: "gallery".into(),
         version: "0.1.0".into(),

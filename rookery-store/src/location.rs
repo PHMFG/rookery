@@ -6,13 +6,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, LibraryId};
 
-const FILE_NAME: &str = "biblioteca.json";
+const FILE_NAME: &str = "library.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryLocation {
-    #[serde(rename = "biblioteca")]
     pub library: LibraryId,
-    #[serde(rename = "caminho")]
     pub path: PathBuf,
 }
 

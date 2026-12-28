@@ -97,7 +97,7 @@ fn main() -> MeasureResult<()> {
 
 fn fill(client: &Client, library: &Path) -> MeasureResult<()> {
     client.status()?;
-    let mut database = Connection::open(library.join("vetores.db"))?;
+    let mut database = Connection::open(library.join("vectors.db"))?;
     let transaction = database.transaction()?;
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     for item in 0..VECTORS {
@@ -111,7 +111,7 @@ fn fill(client: &Client, library: &Path) -> MeasureResult<()> {
             .collect();
         transaction
             .prepare_cached(
-                "INSERT INTO vetor (item, parte, receita, resumo, numeros)
+                "INSERT INTO vector (item, part, recipe, digest, numbers)
                  VALUES (?1, 0, 3, zeroblob(32), ?2)",
             )?
             .execute(params![u128::from(item).to_be_bytes(), numbers])?;

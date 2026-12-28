@@ -79,6 +79,7 @@ fn error_code(error: &rookery_store::Error) -> &'static str {
         Error::File { .. } => "file",
         Error::AppTooOld { .. } => "app_too_old",
         Error::OutdatedFormat { .. } => "old_format",
+        Error::MadeByTestVersion => "made_by_test_version",
         Error::LibraryNotFound { .. } => "library_not_found",
         Error::LibraryInUse => "library_in_use",
         Error::DiskFull { .. } => "disk_full",

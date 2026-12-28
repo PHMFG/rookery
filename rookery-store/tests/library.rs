@@ -28,7 +28,7 @@ fn duplicate_content_takes_no_extra_space() {
     let mut library = open(inside.path());
     assert!(matches!(library.add(&first).unwrap(), Added::New(_)));
     assert!(matches!(library.add(&second).unwrap(), Added::Duplicate(_)));
-    assert_eq!(files(&inside.path().join("originais")).len(), 1);
+    assert_eq!(files(&inside.path().join("originals")).len(), 1);
     assert_eq!(
         library
             .reader()
@@ -101,7 +101,7 @@ fn a_file_that_does_not_exist_leaves_no_trace() {
         .add(&outside.path().join("vanished.png"))
         .unwrap_err();
     assert!(matches!(error, Error::File { .. }));
-    assert!(files(&inside.path().join("originais")).is_empty());
+    assert!(files(&inside.path().join("originals")).is_empty());
     assert!(
         library
             .reader()
@@ -257,7 +257,7 @@ fn same_content_under_another_extension_takes_a_single_file() {
     let jpeg = text(outside.path(), "b.jpeg", "same");
     library.add(&jpg).unwrap();
     let item = library.add(&jpeg).unwrap().item();
-    assert_eq!(files(&inside.path().join("originais")).len(), 1);
+    assert_eq!(files(&inside.path().join("originals")).len(), 1);
     assert!(library.original_path(item).unwrap().is_file());
 }
 
@@ -267,7 +267,7 @@ fn an_original_deleted_between_preparing_and_adding_is_refused() {
     let mut library = open(inside.path());
     let source = text(outside.path(), "a.txt", "some");
     let prepared = Library::prepare(inside.path(), &source).unwrap();
-    for original in files(&inside.path().join("originais")) {
+    for original in files(&inside.path().join("originals")) {
         fs::remove_file(original).unwrap();
     }
     assert!(matches!(
@@ -281,6 +281,6 @@ fn an_original_deleted_between_preparing_and_adding_is_refused() {
 fn corrupted_thumbnails_do_not_block_opening() {
     let inside = folder();
     add_text(&mut open(inside.path()), "a.txt", "one");
-    fs::write(inside.path().join("miniaturas.db"), [7; 9000]).unwrap();
+    fs::write(inside.path().join("thumbnails.db"), [7; 9000]).unwrap();
     assert_eq!(open(inside.path()).reader().unwrap().total().unwrap(), 1);
 }

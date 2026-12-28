@@ -14,12 +14,12 @@ pub(crate) const RESTORE: Subcommand = Subcommand {
     arguments: &[Argument {
         name: "backup",
         required: true,
-        summary: "The folder made by backup, or a database from the copias folder",
+        summary: "The folder made by backup, or a database from the backups folder",
     }],
     options: &[CommandOption::DRY_RUN],
     examples: &[
         "rookery restore /Volumes/Disk/december-backup --dry-run",
-        "rookery restore ~/my-library/copias/dia-2026-12-21.db",
+        "rookery restore ~/my-library/backups/dia-2026-12-21.db",
     ],
     run: run_restore,
 };

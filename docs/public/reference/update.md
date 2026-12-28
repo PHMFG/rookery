@@ -54,7 +54,7 @@ impl Error {
 }
 impl fmt::Display for Error {}
 
-pub const MANIFEST_NAME: &str = "atualizacao.json";
+pub const MANIFEST_NAME: &str = "update.json";
 
 #[derive(Debug)]
 pub struct Ready { .. }
@@ -70,7 +70,7 @@ impl Release {
     pub const fn size(&self) -> u64;
 }
 
-pub const SIGNATURE_NAME: &str = "atualizacao.json.minisig";
+pub const SIGNATURE_NAME: &str = "update.json.minisig";
 
 #[derive(Debug)]
 pub struct Swapped { .. }

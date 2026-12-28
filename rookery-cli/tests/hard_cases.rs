@@ -23,19 +23,16 @@ fn rookery(home: &Path, cwd: &Path, arguments: &[&str]) -> (Option<i32>, String)
 fn dry_run_does_not_upgrade_the_library_format() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("library");
-    std::fs::create_dir(&root).unwrap();
+    drop(Library::open_or_create(&root, Author::screen("gallery")).unwrap());
     let database = Connection::open(root.join("rookery.db")).unwrap();
     database
-        .execute_batch(include_str!("../../rookery-store/src/migrations/1.sql"))
-        .unwrap();
-    database
-        .execute("INSERT INTO versao VALUES (1, 1)", [])
+        .execute("UPDATE version SET current = 3, minimum = 3", [])
         .unwrap();
     let folder = root.to_string_lossy().into_owned();
     let destination = home.path().join("backup").to_string_lossy().into_owned();
     let version = || -> u32 {
         database
-            .query_row("SELECT atual FROM versao", [], |row| row.get(0))
+            .query_row("SELECT current FROM version", [], |row| row.get(0))
             .unwrap()
     };
     for arguments in [
@@ -43,7 +40,8 @@ fn dry_run_does_not_upgrade_the_library_format() {
         vec!["backup", &destination, "--dry-run", "--library", &folder],
     ] {
         let reply = rookery(home.path(), home.path(), &arguments);
-        assert_eq!(version(), 1, "{arguments:?}: {reply:?}");
+        assert_eq!(version(), 3, "{arguments:?}: {reply:?}");
+        assert_eq!(reply.0, Some(5), "{arguments:?}: {reply:?}");
     }
 }
 
@@ -61,4 +59,23 @@ fn sample_does_not_write_inside_the_persons_library_even_with_a_relative_path() 
     assert_eq!(refused.0, Some(10), "{refused:?}");
     let reply = rookery(home.path(), &root, &["sample", "test", "--items", "2"]);
     assert_eq!(reply.0, Some(10), "{reply:?}");
+}
+
+#[test]
+fn a_library_from_a_test_version_is_refused_with_its_own_code() {
+    let home = tempfile::tempdir().unwrap();
+    let old = home.path().join("library");
+    std::fs::create_dir(&old).unwrap();
+    let stored = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/libraries/v0.2.0/rookery.db");
+    let database = old.join("rookery.db");
+    std::fs::copy(stored, &database).unwrap();
+    let before = std::fs::read(&database).unwrap();
+    let folder = old.to_string_lossy().into_owned();
+    for command in ["status", "check", "repair", "rebuild"] {
+        let reply = rookery(home.path(), home.path(), &[command, "--library", &folder]);
+        assert_eq!(reply.0, Some(11), "{command}: {reply:?}");
+        assert!(reply.1.contains("Rookery 0.2.0"), "{command}: {reply:?}");
+    }
+    assert_eq!(std::fs::read_dir(&old).unwrap().count(), 1);
+    assert!(std::fs::read(&database).unwrap() == before);
 }

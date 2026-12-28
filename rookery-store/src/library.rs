@@ -165,7 +165,7 @@ impl Library {
     pub fn move_to_trash(&mut self, items: &[ItemId]) -> Result<(), Error> {
         self.run_operation(OperationKind::MoveToTrash, |record| {
             let mut swap = record.transaction.prepare_cached(
-                "UPDATE item SET lixeira_em = ?2 WHERE id = ?1 AND lixeira_em IS NULL",
+                "UPDATE item SET trashed_at = ?2 WHERE id = ?1 AND trashed_at IS NULL",
             )?;
             for item in items {
                 require(swap.execute(params![item, record.now])?)?;
@@ -178,7 +178,7 @@ impl Library {
     pub fn restore_from_trash(&mut self, items: &[ItemId]) -> Result<(), Error> {
         self.run_operation(OperationKind::RestoreFromTrash, |record| {
             let mut swap = record.transaction.prepare_cached(
-                "UPDATE item SET lixeira_em = NULL WHERE id = ?1 AND lixeira_em IS NOT NULL",
+                "UPDATE item SET trashed_at = NULL WHERE id = ?1 AND trashed_at IS NOT NULL",
             )?;
             for item in items {
                 require(swap.execute([item])?)?;
@@ -205,7 +205,7 @@ impl Library {
         });
         self.edit_thumbnails(|transaction| {
             let mut insert = transaction.prepare_cached(
-                "INSERT OR IGNORE INTO miniaturas.miniatura (impressao, dados) VALUES (?1, ?2)",
+                "INSERT OR IGNORE INTO thumbnails.thumbnail (fingerprint, data) VALUES (?1, ?2)",
             )?;
             for (fingerprint, image) in ready {
                 insert.execute(params![fingerprint, image.data])?;
@@ -259,8 +259,8 @@ pub(crate) fn register_content(
     let rows = record
         .transaction
         .prepare_cached(
-            "INSERT OR IGNORE INTO conteudo
-                 (impressao, extensao, bytes, largura, altura, cor, tipo, situacao)
+            "INSERT OR IGNORE INTO content
+                 (fingerprint, extension, bytes, width, height, color, kind, condition)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )?
         .execute(params![
@@ -275,7 +275,7 @@ pub(crate) fn register_content(
         ])?;
     record
         .transaction
-        .prepare_cached("DELETE FROM a_apagar WHERE impressao = ?1")?
+        .prepare_cached("DELETE FROM to_delete WHERE fingerprint = ?1")?
         .execute([prepared.fingerprint])?;
     if prepared.in_library {
         check_presence(record, folder, prepared)?;
@@ -292,7 +292,7 @@ pub(crate) fn register_content(
 fn recognize(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> {
     let (kind, condition) = record
         .transaction
-        .prepare_cached("SELECT tipo, situacao FROM conteudo WHERE impressao = ?1")?
+        .prepare_cached("SELECT kind, condition FROM content WHERE fingerprint = ?1")?
         .query_row([prepared.fingerprint], |row| {
             Ok((
                 FileKind::from_code(row.get(0)?),
@@ -301,7 +301,7 @@ fn recognize(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> 
         })?;
     if kind == FileKind::Other && prepared.kind() != FileKind::Other {
         record.transaction.execute(
-            "UPDATE conteudo SET tipo = ?2 WHERE impressao = ?1",
+            "UPDATE content SET kind = ?2 WHERE fingerprint = ?1",
             params![prepared.fingerprint, prepared.kind().code()],
         )?;
     }
@@ -313,7 +313,7 @@ fn recognize(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> 
 
 pub(crate) fn mark_as_put_back(record: &Record<'_>, prepared: &PreparedFile) -> Result<(), Error> {
     record.transaction.execute(
-        "UPDATE conteudo SET situacao = ?2 WHERE impressao = ?1",
+        "UPDATE content SET condition = ?2 WHERE fingerprint = ?1",
         params![prepared.fingerprint, prepared.preview.condition().code()],
     )?;
     write_colors(record.transaction, prepared)?;
@@ -327,7 +327,7 @@ pub(crate) fn notify_owners(
 ) -> Result<(), Error> {
     let owners: Vec<ItemId> = record
         .transaction
-        .prepare_cached("SELECT id FROM item WHERE impressao = ?1")?
+        .prepare_cached("SELECT id FROM item WHERE fingerprint = ?1")?
         .query_map([fingerprint], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     owners
@@ -340,8 +340,8 @@ pub(crate) fn write_colors(connection: &Connection, prepared: &PreparedFile) -> 
         return Ok(());
     };
     let mut insert = connection.prepare_cached(
-        "INSERT OR IGNORE INTO cor
-             (impressao, posicao, cor, parte, luz, verde_vermelho, azul_amarelo)
+        "INSERT OR IGNORE INTO color
+             (fingerprint, position, color, share, lightness, green_red, blue_yellow)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for (position, tone) in image.tones.iter().enumerate() {
@@ -366,7 +366,7 @@ fn check_presence(
 ) -> Result<(), Error> {
     let extension: String = record
         .transaction
-        .prepare_cached("SELECT extensao FROM conteudo WHERE impressao = ?1")?
+        .prepare_cached("SELECT extension FROM content WHERE fingerprint = ?1")?
         .query_row([prepared.fingerprint], |row| row.get(0))?;
     let registered = original::path(folder, prepared.fingerprint, &extension);
     let present = original::path(folder, prepared.fingerprint, &prepared.extension);
@@ -379,7 +379,7 @@ fn check_presence(
     }
     if !original::is_intact(&registered, prepared.fingerprint, prepared.bytes) {
         record.transaction.execute(
-            "UPDATE conteudo SET extensao = ?2 WHERE impressao = ?1",
+            "UPDATE content SET extension = ?2 WHERE fingerprint = ?1",
             params![prepared.fingerprint, prepared.extension],
         )?;
     }
@@ -391,7 +391,7 @@ fn register_item(record: &Record<'_>, prepared: &PreparedFile, app: &str) -> Res
     record
         .transaction
         .prepare_cached(
-            "INSERT INTO item (id, impressao, nome, origem, guardado_em)
+            "INSERT INTO item (id, fingerprint, name, origin, added_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
         )?
         .execute(params![
@@ -410,7 +410,7 @@ fn record_visit(connection: &Connection, author: &Author) -> Result<(), Error> {
     let now = now();
     let previous: Option<(u32, i64)> = connection
         .query_row(
-            "SELECT formato, visto_em FROM app WHERE nome = ?1",
+            "SELECT format, seen_at FROM app WHERE name = ?1",
             [&author.app],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -420,8 +420,8 @@ fn record_visit(connection: &Connection, author: &Author) -> Result<(), Error> {
         return Ok(());
     }
     connection.execute(
-        "INSERT INTO app (nome, formato, visto_em) VALUES (?1, ?2, ?3)
-         ON CONFLICT (nome) DO UPDATE SET formato = excluded.formato, visto_em = excluded.visto_em",
+        "INSERT INTO app (name, format, seen_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (name) DO UPDATE SET format = excluded.format, seen_at = excluded.seen_at",
         params![author.app, format, now],
     )?;
     Ok(())

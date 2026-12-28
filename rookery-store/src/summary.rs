@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::connection::{database_path, thumbnails_path, use_exclusively};
-use crate::{Error, FileKind, Format, Reader, migration};
+use crate::{Error, FileKind, Format, Reader, migration, old_library};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
@@ -28,7 +28,9 @@ pub struct AppVisit {
 }
 
 pub fn in_use(folder: &Path) -> bool {
-    database_path(folder).is_file() && use_exclusively(folder).is_err()
+    database_path(folder).is_file()
+        && !old_library::is_old(folder)
+        && use_exclusively(folder).is_err()
 }
 
 impl Reader {
@@ -39,28 +41,28 @@ impl Reader {
         };
         let bytes =
             self.connection
-                .query_row("SELECT ifnull(sum(bytes), 0) FROM conteudo", [], |row| {
+                .query_row("SELECT ifnull(sum(bytes), 0) FROM content", [], |row| {
                     row.get(0)
                 })?;
         Ok(Summary {
             format,
-            items: number("SELECT count(*) FROM item WHERE lixeira_em IS NULL")?,
-            trashed: number("SELECT count(*) FROM item WHERE lixeira_em IS NOT NULL")?,
-            folders: number("SELECT count(*) FROM pasta WHERE lixeira_em IS NULL")?,
-            tags: number("SELECT count(DISTINCT etiqueta) FROM item_etiqueta")?,
-            originals: number("SELECT count(*) FROM conteudo")?,
+            items: number("SELECT count(*) FROM item WHERE trashed_at IS NULL")?,
+            trashed: number("SELECT count(*) FROM item WHERE trashed_at IS NOT NULL")?,
+            folders: number("SELECT count(*) FROM folder WHERE trashed_at IS NULL")?,
+            tags: number("SELECT count(DISTINCT tag) FROM item_tag")?,
+            originals: number("SELECT count(*) FROM content")?,
             bytes,
             database_bytes: size(&database_path(self.folder())),
             thumbnail_bytes: size(&thumbnails_path(self.folder())),
             by_kind: self.list(
-                "SELECT tipo, count(*) FROM item JOIN conteudo USING (impressao)
-                 WHERE lixeira_em IS NULL AND ?1 GROUP BY tipo ORDER BY 2 DESC, 1",
+                "SELECT kind, count(*) FROM item JOIN content USING (fingerprint)
+                 WHERE trashed_at IS NULL AND ?1 GROUP BY kind ORDER BY 2 DESC, 1",
                 true,
                 |row| Ok((FileKind::from_code(row.get(0)?), row.get(1)?)),
             )?,
             apps: self.list(
-                "SELECT nome, formato, visto_em, formato >= (SELECT minima FROM versao)
-                 FROM app WHERE ?1 ORDER BY visto_em DESC, nome",
+                "SELECT name, format, seen_at, format >= (SELECT minimum FROM version)
+                 FROM app WHERE ?1 ORDER BY seen_at DESC, name",
                 true,
                 |row| {
                     Ok(AppVisit {

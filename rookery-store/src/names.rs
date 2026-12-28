@@ -82,7 +82,7 @@ impl Reader {
     pub fn names(&self, items: impl IntoIterator<Item = Sequence>) -> Result<Names, Error> {
         let snapshot = self.connection.unchecked_transaction()?;
         let mut search = snapshot.prepare_cached(
-            "SELECT nome, extensao FROM item JOIN conteudo USING (impressao) WHERE ordem = ?1",
+            "SELECT name, extension FROM item JOIN content USING (fingerprint) WHERE sequence = ?1",
         )?;
         let mut names = NameCollector::default();
         for sequence in items {
@@ -99,8 +99,8 @@ impl Reader {
     pub fn find_with_names(&self, query: &Query) -> Result<(Vec<ItemEntry>, Names), Error> {
         let sql_query = query.translate();
         let mut search = self.connection.prepare_cached(&format!(
-            "SELECT item.ordem, largura, altura, conteudo.cor, tipo, situacao, nome, extensao
-             FROM item JOIN conteudo USING (impressao) WHERE {} ORDER BY {}",
+            "SELECT item.sequence, width, height, content.color, kind, condition, name, extension
+             FROM item JOIN content USING (fingerprint) WHERE {} ORDER BY {}",
             sql_query.where_clause, sql_query.order_by
         ))?;
         let mut rows = search.query(params_from_iter(sql_query.values))?;

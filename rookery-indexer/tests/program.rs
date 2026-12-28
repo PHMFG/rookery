@@ -13,7 +13,7 @@ use rookery_indexer::{
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-falso");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_rookery-indexer-fake");
 const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -60,7 +60,7 @@ impl Workshop {
     }
 
     fn is_open(&self) -> bool {
-        File::open(self.library.join("indexador.trava")).is_ok_and(|lock| lock.try_lock().is_err())
+        File::open(self.library.join("indexer.lock")).is_ok_and(|lock| lock.try_lock().is_err())
     }
 
     fn crash(&self) {
@@ -301,7 +301,7 @@ fn closes_by_itself_after_being_idle_and_comes_back_when_called() {
     let client = workshop.client().with_idle_timeout(Duration::from_secs(1));
     client.index(&[text(1, "cat")]).unwrap();
     wait_for_queue(&client);
-    let address = workshop.library.join("indexador.sock");
+    let address = workshop.library.join("indexer.sock");
     assert!(workshop.is_open() && address.exists());
     wait("the program to close", || !workshop.is_open());
     assert!(!address.exists());
@@ -315,7 +315,7 @@ fn a_library_at_a_long_path_works() {
     let client = workshop.client().with_idle_timeout(Duration::from_secs(1));
     client.phrase_vector("cat").unwrap();
     assert!(workshop.is_open());
-    assert!(!workshop.library.join("indexador.sock").exists());
+    assert!(!workshop.library.join("indexer.sock").exists());
     wait("the program to close", || !workshop.is_open());
 }
 
@@ -328,8 +328,8 @@ fn a_copy_of_the_library_has_its_own_program() {
     let copy = workshop.folder.path().join("copy of café");
     fs::create_dir(&copy).unwrap();
     fs::copy(
-        workshop.library.join("indexador.trava"),
-        copy.join("indexador.trava"),
+        workshop.library.join("indexer.lock"),
+        copy.join("indexer.lock"),
     )
     .unwrap();
     let from_copy = Client::new(&copy, workshop.model())
@@ -380,7 +380,7 @@ fn without_the_program_the_error_names_the_path() {
 #[test]
 fn a_program_that_does_not_open_tells_why() {
     let workshop = Workshop::new();
-    fs::write(workshop.library.join("vetores.db"), "x".repeat(8192)).unwrap();
+    fs::write(workshop.library.join("vectors.db"), "x".repeat(8192)).unwrap();
     let error = workshop.client().warm_up().unwrap_err();
     assert!(
         matches!(&error, Error::Stopped(reason) if reason.contains("database")),
@@ -393,15 +393,15 @@ fn an_old_program_gives_way_to_a_newer_one() {
     let workshop = Workshop::new();
     let client = workshop.client();
     client.warm_up().unwrap();
-    let mut stream = UnixStream::connect(workshop.library.join("indexador.sock")).unwrap();
+    let mut stream = UnixStream::connect(workshop.library.join("indexer.sock")).unwrap();
     let reply = ask(
         &mut stream,
-        &json!({ "versao": 99, "corpo": "SomethingNew" }),
+        &json!({ "version": 99, "body": "SomethingNew" }),
     );
-    assert_eq!(reply["versao"], 1);
+    assert_eq!(reply["version"], 2);
     assert_eq!(
-        reply["corpo"],
-        json!({ "Falha": { "Versao": { "programa": 1 } } })
+        reply["body"],
+        json!({ "Failure": { "Version": { "program": 2 } } })
     );
     wait("the old program to close", || !workshop.is_open());
     client.warm_up().unwrap();
@@ -416,7 +416,7 @@ fn deleted_vectors_can_be_rebuilt() {
     wait_for_queue(&client);
     assert!(client.missing(&all).unwrap().is_empty());
     workshop.crash();
-    for file_name in ["vetores.db", "vetores.db-wal", "vetores.db-shm"] {
+    for file_name in ["vectors.db", "vectors.db-wal", "vectors.db-shm"] {
         fs::remove_file(workshop.library.join(file_name)).unwrap();
     }
     assert_eq!(client.missing(&all).unwrap(), all);

@@ -23,7 +23,7 @@ use crate::{
     ThumbnailScope, migration, original,
 };
 
-const RECOVERED_FOLDER: &str = "Recuperados";
+const RECOVERED_FOLDER: &str = "Recovered";
 const NAME_CODE_LENGTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +81,7 @@ pub fn repair(
     } else if report.problems.contains(&never_created) {
         None
     } else {
-        Some(set_current_aside(folder, "antes-do-conserto")?)
+        Some(set_current_aside(folder, "before-repair")?)
     };
     if let Some(recovery) = &recovery {
         apply_recovery(folder, recovery)?;
@@ -227,7 +227,7 @@ impl Library {
 
     fn reread(&self, fingerprint: Fingerprint) -> Result<PreparedFile, Error> {
         let extension: String = self.connection.query_row(
-            "SELECT extensao FROM conteudo WHERE impressao = ?1",
+            "SELECT extension FROM content WHERE fingerprint = ?1",
             [fingerprint],
             |row| row.get(0),
         )?;
@@ -255,8 +255,8 @@ impl Library {
         let rescued = self.rescue_orphan_thumbnails(&loose)?;
         for fingerprint in loose {
             self.connection.execute(
-                "DELETE FROM miniaturas.miniatura WHERE impressao = ?1
-                 AND impressao NOT IN (SELECT impressao FROM conteudo)",
+                "DELETE FROM thumbnails.thumbnail WHERE fingerprint = ?1
+                 AND fingerprint NOT IN (SELECT fingerprint FROM content)",
                 [fingerprint],
             )?;
         }
@@ -292,7 +292,7 @@ impl Library {
 
     fn registered_path(&self, fingerprint: Fingerprint) -> Result<PathBuf, Error> {
         let extension: String = self.connection.query_row(
-            "SELECT extensao FROM conteudo WHERE impressao = ?1",
+            "SELECT extension FROM content WHERE fingerprint = ?1",
             [fingerprint],
             |row| row.get(0),
         )?;
@@ -307,7 +307,7 @@ fn mark(record: &Record<'_>, problem: &Problem) -> Result<(), Error> {
         _ => return Ok(()),
     };
     record.transaction.execute(
-        "UPDATE conteudo SET situacao = ?2 WHERE impressao = ?1",
+        "UPDATE content SET condition = ?2 WHERE fingerprint = ?1",
         params![fingerprint, condition.code()],
     )?;
     notify_owners(record, *fingerprint, ChangeKind::Changed)
@@ -331,7 +331,7 @@ fn register_found_files(
         };
         let item = ItemId::new();
         record.transaction.execute(
-            "INSERT INTO item (id, impressao, nome, origem, guardado_em)
+            "INSERT INTO item (id, fingerprint, name, origin, added_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 item,
@@ -342,7 +342,7 @@ fn register_found_files(
             ],
         )?;
         record.transaction.execute(
-            "INSERT INTO item_pasta (item, pasta) SELECT ordem, ?2 FROM item WHERE id = ?1",
+            "INSERT INTO item_folder (item, folder) SELECT sequence, ?2 FROM item WHERE id = ?1",
             params![item, destination],
         )?;
         record.rebuild_search_text(item)?;
@@ -365,7 +365,7 @@ fn recovered_folder(record: &Record<'_>) -> Result<FolderId, Error> {
     let present = record
         .transaction
         .query_row(
-            "SELECT id FROM pasta WHERE nome = ?1 AND mae IS NULL AND lixeira_em IS NULL",
+            "SELECT id FROM folder WHERE name = ?1 AND parent IS NULL AND trashed_at IS NULL",
             [RECOVERED_FOLDER],
             |row| row.get(0),
         )
@@ -375,7 +375,7 @@ fn recovered_folder(record: &Record<'_>) -> Result<FolderId, Error> {
     }
     let new = FolderId::new();
     record.transaction.execute(
-        "INSERT INTO pasta (id, mae, nome, criada_em) VALUES (?1, NULL, ?2, ?3)",
+        "INSERT INTO folder (id, parent, name, created_at) VALUES (?1, NULL, ?2, ?3)",
         params![new, RECOVERED_FOLDER, record.now],
     )?;
     record.log_organized()?;

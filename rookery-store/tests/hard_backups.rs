@@ -80,7 +80,7 @@ fn what_was_permanently_deleted_does_not_come_back_in_repair_when_cleanup_fails_
     let first = library.empty_trash(Duration::ZERO);
     set_mode(stuck, 0o755);
     let second = library.empty_trash(Duration::ZERO);
-    let left_over = files(&inside.path().join("originais")).len();
+    let left_over = files(&inside.path().join("originals")).len();
     drop(library);
     repair(
         inside.path(),
@@ -108,7 +108,7 @@ fn thumbnails_corrupted_in_the_middle_do_not_block_adding() {
     drop(library);
     let mut database = fs::OpenOptions::new()
         .write(true)
-        .open(inside.path().join("miniaturas.db"))
+        .open(inside.path().join("thumbnails.db"))
         .unwrap();
     database.seek(SeekFrom::Start(4096)).unwrap();
     database.write_all(&[9; 60_000]).unwrap();

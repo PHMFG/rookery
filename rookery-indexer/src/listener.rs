@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Error, address};
 
-const LOCK_FILE: &str = "indexador.trava";
+const LOCK_FILE: &str = "indexer.lock";
 const OWNER_ONLY: u32 = 0o600;
 
 pub(crate) struct Listener {
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn a_socket_left_over_from_a_crash_is_replaced() {
         let folder = tempfile::tempdir().unwrap();
-        let leftover = folder.path().join("indexador.sock");
+        let leftover = folder.path().join("indexer.sock");
         drop(UnixListener::bind(&leftover).unwrap());
         assert!(leftover.exists());
         let listener = Listener::open(folder.path()).unwrap().unwrap();
@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn a_file_with_the_socket_name_is_never_deleted() {
         let folder = tempfile::tempdir().unwrap();
-        let document = folder.path().join("indexador.sock");
+        let document = folder.path().join("indexer.sock");
         fs::write(&document, "important").unwrap();
         let listener = Listener::open(folder.path()).unwrap().unwrap();
         assert!(listener.address.starts_with(std::env::temp_dir()));

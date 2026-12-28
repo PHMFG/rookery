@@ -5,9 +5,7 @@ In a `trait`, a function with `{ .. }` comes ready made, and the app only writes
 ```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Candidates {
-    #[serde(rename = "EmTudo")]
     All,
-    #[serde(rename = "Entre")]
     Only(Vec<ItemKey>),
 }
 
@@ -33,22 +31,14 @@ impl Client {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
-    #[serde(rename = "Imagem")]
     Image(PathBuf),
-    #[serde(rename = "Texto")]
     Text {
-        #[serde(rename = "titulo")]
         title: Option<String>,
-        #[serde(rename = "texto")]
         text: String,
     },
-    #[serde(rename = "Documento")]
     Document {
-        #[serde(rename = "titulo")]
         title: Option<String>,
-        #[serde(rename = "texto")]
         text: String,
-        #[serde(rename = "arquivo")]
         file: PathBuf,
     },
 }
@@ -85,21 +75,12 @@ impl fmt::Display for Error {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Failure {
-    #[serde(rename = "SemModelo")]
     ModelMissing,
-    #[serde(rename = "Modelo")]
     Model(String),
-    #[serde(rename = "Ilegivel")]
     Unreadable(String),
-    #[serde(rename = "Banco")]
     Database(String),
-    #[serde(rename = "Pedido")]
     Request(String),
-    #[serde(rename = "Versao")]
-    Version {
-        #[serde(rename = "programa")]
-        program: u32,
-    },
+    Version { program: u32 },
 }
 impl fmt::Display for Failure {}
 impl From<Error> for Failure {}

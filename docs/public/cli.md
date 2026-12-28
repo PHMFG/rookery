@@ -221,6 +221,7 @@ In code, `Code` gives the three columns in `number`, `name`, and `meaning`.
 | 8 | `database` | The library database failed |
 | 9 | `not_found` | What was asked for does not exist |
 | 10 | `conflict` | The request does not fit what is already there |
+| 11 | `made_by_test_version` | The library was made by a test version, before 0.3.0 |
 
 The `format` number only changes in an announced version. New fields can appear without changing the number.
 
