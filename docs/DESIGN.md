@@ -158,7 +158,7 @@ This book says how to build the interface of Magpie, Starling, Weaver and Finch.
 ## How to use this book
 
 1. Read "Laws" and "Overview" in full. Then read only the chapters for the component you are going to make.
-2. Take the values from `tokens.json`. Never copy a number or a color into the screen's code. The keys in `tokens.json` are still in Portuguese, such as `fundo/painel` for `background/panel`.
+2. Take the values from `tokens.json`. Never copy a number or a color into the screen's code.
 3. Look for the component in "Components". If it exists, use it. If it does not, follow "When a component is missing".
 4. Before you deliver, go through the "Checklist" at the end.
 
@@ -937,7 +937,6 @@ In components, the name is `icon/<name>`. In files, it is `<name>.svg`.
 
 ### Files
 
-- SVG and drawing guide: `/mnt/project-files/icones-pixel/biblioteca-9x9/`.
 - The library drawings start from Pixelarticons, by Gerrit Halfmann, MIT license. Keep the license notice with the files.
 
 ### Open questions

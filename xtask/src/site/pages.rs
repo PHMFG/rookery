@@ -26,7 +26,7 @@ const MOTIONS: Guide = Guide {
 };
 const PARTS_HEADING: &str = "The parts";
 const COVER: &str = "<figure class=\"photo cover\"><img src=\"images/cover.png\" width=\"1280\" \
-                    height=\"640\" alt=\"rookery: Components and assets for Rust apps\"></figure>";
+                    height=\"640\" alt=\"rookery: Components and assets for apps in Rust\"></figure>";
 
 pub struct Page {
     pub file: String,
@@ -46,23 +46,23 @@ pub fn order() -> Vec<Guide> {
 
 pub fn icon(file: &str) -> &'static str {
     match file {
-        "index" => "inicio",
-        "start" => "codigo",
-        "example" => "navegador",
-        "ai" => "robo",
-        "ui" => "blocos",
-        "motions" => "tocar",
-        "tokens" => "cor",
-        "gallery" => "mosaico",
-        "store" => "biblioteca",
-        "search" => "buscar",
-        "indexer" => "significado",
-        "preview" => "imagem",
+        "index" => "home",
+        "start" => "code",
+        "example" => "browser",
+        "ai" => "robot",
+        "ui" => "blocks",
+        "motions" => "play",
+        "tokens" => "color",
+        "gallery" => "mosaic",
+        "store" => "library",
+        "search" => "search",
+        "indexer" => "meaning",
+        "preview" => "image",
         "cli" => "terminal",
-        "testing" => "tarefa",
-        "update" => "atualizar",
-        "report" => "aviso",
-        _ => "janela",
+        "testing" => "task",
+        "update" => "refresh",
+        "report" => "alert",
+        _ => "window",
     }
 }
 
@@ -140,7 +140,7 @@ fn guide_page(guide: &Guide, text: &str, has_names: bool) -> TaskResult<String> 
     let (summary, rest) = text.split_once("\n\n").unwrap_or((&text, ""));
     let names = if has_names {
         let link = format!("reference/{}.html", guide.file);
-        buttons(&[("plain", "codigo", &link, "Names and types")])
+        buttons(&[("plain", "code", &link, "Names and types")])
     } else {
         String::new()
     };
@@ -261,7 +261,7 @@ fn neighbors(file: &str) -> String {
         links.push_str(&format!(
             "<a class=\"button sweep\" rel=\"prev\" href=\"{}.html\">{}{}</a>",
             guide.file,
-            drawing("esquerda"),
+            drawing("left"),
             guide.name
         ));
     }
@@ -270,7 +270,7 @@ fn neighbors(file: &str) -> String {
             "<a class=\"button sweep end\" rel=\"next\" href=\"{}.html\">{}{}</a>",
             guide.file,
             guide.name,
-            drawing("direita")
+            drawing("right")
         ));
     }
     format!("<nav class=\"neighbors\" aria-label=\"Neighboring pages\">{links}</nav>")
@@ -360,9 +360,9 @@ fn skill_buttons() -> TaskResult<String> {
     }
     Ok(format!(
         "<div class=\"buttons\"><button class=\"button sweep primary\" type=\"button\" \
-         id=\"copy-skill\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-copiar\"/></svg>\
+         id=\"copy-skill\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-copy\"/></svg>\
          <span>Copy the skill</span></button><a class=\"button sweep\" href=\"SKILL.md\" download=\"SKILL.md\">\
-         <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-importar\"/></svg>Download SKILL.md</a>\
+         <svg class=\"i\" aria-hidden=\"true\"><use href=\"#icon-import\"/></svg>Download SKILL.md</a>\
          </div>\n\n<script type=\"text/plain\" id=\"skill-text\">\n{skill}</script>"
     ))
 }

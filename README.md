@@ -1,10 +1,10 @@
-<img src="docs/brand/capa.png" alt="rookery: Components and assets for Rust apps" width="100%">
+<img src="docs/brand/cover.png" alt="rookery: Components and assets for apps in Rust" width="100%">
 
 **Rookery is the Rust base of the by ph apps.** It keeps each file only once, finds it later, and brings the interface components. It is written once, and what gets better here gets better in every app.
 
 A rook is a bird in the crow family and also the chess piece. A rookery is the colony where rooks nest together.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/biblioteca-escuro.svg"><img src="docs/brand/icons/biblioteca-claro.svg" width="20" height="20" alt=""></picture>&nbsp; What it does
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/library-dark.svg"><img src="docs/brand/icons/library-light.svg" width="20" height="20" alt=""></picture>&nbsp; What it does
 
 | Part | What it does |
 | :- | :- |
@@ -15,7 +15,7 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 | **Looks after** | Checks, repairs, backs up, and restores the library with one command |
 | **Updates** | The app tells you, downloads, verifies, and switches to the new version with one button |
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/blocos-escuro.svg"><img src="docs/brand/icons/blocos-claro.svg" width="20" height="20" alt=""></picture>&nbsp; The packages
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/blocks-dark.svg"><img src="docs/brand/icons/blocks-light.svg" width="20" height="20" alt=""></picture>&nbsp; The packages
 
 | Package | What it does |
 | :- | :- |
@@ -34,7 +34,7 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 
 The interface does not know the data, and the data does not know the interface. The app is what joins the two.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/tarefa-escuro.svg"><img src="docs/brand/icons/tarefa-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Status
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/task-dark.svg"><img src="docs/brand/icons/task-light.svg" width="20" height="20" alt=""></picture>&nbsp; Status
 
 Version 0.2.0 is ready for apps to use. It fixes faults in 0.1.1 that could delete thumbnails and library backups, gets the color of iPhone photos right, and brings annotations, a search for duplicates, and a zoomable image. The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
 
@@ -46,7 +46,7 @@ What is still missing:
 - Updating with an app approved by Apple. Until then, it has been tested with a stand-in server.
 - Reading the images takes close to 0.4 seconds per photo, in the background. A library of 100,000 photos takes hours the first time.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/codigo-escuro.svg"><img src="docs/brand/icons/codigo-claro.svg" width="20" height="20" alt=""></picture>&nbsp; Run it on your Mac
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/code-dark.svg"><img src="docs/brand/icons/code-light.svg" width="20" height="20" alt=""></picture>&nbsp; Run it on your Mac
 
 You need [Rust](https://rustup.rs) and Xcode. The right version of Rust is downloaded automatically.
 
@@ -86,23 +86,23 @@ To build the documentation site, after running `brew install mdbook`:
 cargo xtask site
 ```
 
-It comes out in `target/site/livro/index.html`. [`SKILL.md`](docs/ai/SKILL.md) teaches an AI agent to build an app with Rookery, from the same guides.
+It comes out in `target/site/book/index.html`. [`SKILL.md`](docs/ai/SKILL.md) teaches an AI agent to build an app with Rookery, from the same guides.
 
 The rule book of the interface is in [docs/DESIGN.md](docs/DESIGN.md), and the reason for each outside package is in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/cor-escuro.svg"><img src="docs/brand/icons/cor-claro.svg" width="20" height="20" alt=""></picture>&nbsp; The brand
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/color-dark.svg"><img src="docs/brand/icons/color-light.svg" width="20" height="20" alt=""></picture>&nbsp; The brand
 
 The rook exists only in black or in white. The colors are flat, with no gradient, and one color turns into another in square cells.
 
-<img src="docs/brand/paleta.png" alt="Black #131313, white #FFFFFF, and gray #EFEFEF" width="432">
+<img src="docs/brand/palette.png" alt="Black #131313, white #FFFFFF, and gray #EFEFEF" width="432">
 
 Apps made with it carry the badge:
 
-<img src="docs/brand/feito-com-rookery.svg" alt="made with rookery" width="209">
+<img src="docs/brand/made-with-rookery.svg" alt="made with rookery" width="217">
 
 ## The family
 
-<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/brand/capa.png" alt="rookery"></a><br>The Rust base</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/brand/family/magpie.png" alt="magpie"></a><br>Keeps and finds your references</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/brand/family/weaver.png" alt="weaver"></a><br>Notes you weave your own way</td></tr></table>
+<table><tr><td width="33%"><a href="https://github.com/PHMFG/rookery"><img src="docs/brand/cover.png" alt="rookery"></a><br>The Rust base</td><td width="33%"><a href="https://github.com/PHMFG/magpie"><img src="docs/brand/family/magpie.png" alt="magpie"></a><br>Keeps and finds your references</td><td width="33%"><a href="https://github.com/PHMFG/weaver"><img src="docs/brand/family/weaver.png" alt="weaver"></a><br>Notes you weave your own way</td></tr></table>
 
 ## License
 

@@ -1,16 +1,16 @@
 name: Improvement
 description: A new feature or a change to something that exists
 title: "[improvement] "
-labels: ["melhoria"]
+labels: ["enhancement"]
 body:
   - type: textarea
-    id: problema
+    id: problem
     attributes:
       label: What problem this solves
     validations:
       required: true
   - type: textarea
-    id: pronto
+    id: done
     attributes:
       label: It is done when
       placeholder: |
@@ -20,10 +20,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: fora
+    id: out_of_scope
     attributes:
       label: What is left out
   - type: input
-    id: desenho
+    id: design
     attributes:
       label: Link to the design in Figma

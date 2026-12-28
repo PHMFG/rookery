@@ -12,7 +12,7 @@ use crate::{TaskResult, ai, reference, root};
 const OUTPUT: &str = "target/site";
 const SITE_SOURCES: &str = "docs/site";
 const IMAGES: &str = "docs/public/images";
-const COVER: &str = "docs/brand/capa.png";
+const COVER: &str = "docs/brand/cover.png";
 const FONTS: [(&str, &str); 3] = [
     ("rookery-ui/fonts", "Sora-Regular.ttf"),
     ("rookery-ui/fonts", "Sora-SemiBold.ttf"),
@@ -37,7 +37,7 @@ language = "en"
 src = "src"
 
 [build]
-build-dir = "livro"
+build-dir = "book"
 create-missing = false
 
 [output.html]
@@ -68,7 +68,7 @@ pub fn build() -> TaskResult<()> {
     copy_non_text(&destination.join("src"))?;
     write_theme(&destination.join("theme"))?;
     run_mdbook(&destination)?;
-    let book = destination.join("livro");
+    let book = destination.join("book");
     remove_unused(&book)?;
     deliver_to_agents(&book)?;
     println!("{}", book.join("index.html").display());
