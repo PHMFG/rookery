@@ -260,7 +260,7 @@ fn a_repair_that_fails_midway_leaves_everything_as_it_was() {
     database(root)
         .execute_batch(
             "CREATE TRIGGER falhar BEFORE INSERT ON item BEGIN
-                 SELECT raise(ABORT, 'falha de propósito');
+                 SELECT raise(ABORT, 'failure on purpose');
              END",
         )
         .unwrap();

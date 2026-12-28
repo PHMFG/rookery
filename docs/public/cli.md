@@ -230,7 +230,7 @@ The `format` number only changes in an announced version. New fields can appear 
 It checks and repairs a library, and it does not come inside the apps. To install it, you need [Rust](https://rustup.rs) and Xcode:
 
 ```bash
-rustup run --install 1.100.1 cargo install --locked --git https://github.com/PHMFG/rookery --tag v0.2.0 rookery-cli
+rustup run --install 1.100.1 cargo install --locked --git https://github.com/PHMFG/rookery --tag v0.3.0 rookery-cli
 ```
 
 The first part of the command downloads the right version of Rust, if it is missing. Then, with the apps closed, see what the repair would do before you repair. Without `--library`, it uses the last library an app opened:

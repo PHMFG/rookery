@@ -7,7 +7,7 @@ description: Builds Rust apps for macOS with Rookery, the base with window, inte
 
 Rookery is a Rust library, for macOS only, built on GPUI. Components and functions have English names: `Button`, `TextField`, `on_click`.
 
-This skill is for version 0.2.0 of Rookery. If the app uses another one, follow the guides that come with its dependency.
+This skill is for version 0.3.0 of Rookery. If the app uses another one, follow the guides that come with its dependency.
 
 ## How to work
 
@@ -15,16 +15,16 @@ This skill is for version 0.2.0 of Rookery. If the app uses another one, follow 
 2. Find the guides folder. The guides come with the dependency, at the same version the app uses:
 
    ```bash
-   cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/publica|'
+   cargo metadata --format-version 1 | grep -o '[^"]*/rookery/Cargo.toml' | head -1 | sed 's|rookery/Cargo.toml|docs/public|'
    ```
 
 3. Read all of `example.md`. It is a complete app, with reading and writing off the screen thread, search, mosaic, preview, and Trash. Start from it when the request is similar.
 4. Before you use a part, read all of its guide, in the table below.
-5. To check a name, a type, or the variants of an `enum`, open the file in `referencia/` with the same name as the guide, such as `referencia/ui.md`. It is generated from the code and lists the public names with their types. Do not invent function names.
+5. To check a name, a type, or the variants of an `enum`, open the file in `reference/` with the same name as the guide, such as `reference/ui.md`. It is generated from the code and lists the public names with their types. Do not invent function names.
 6. Run `cargo check` after each finished part, not only at the end.
 7. Test what the person does on screen, and look at a picture of each screen, in light and dark. Compiling does not prove that the screen is right. The `testing.md` guide has the code ready.
 
-Without the downloaded dependency, read the same guides at https://github.com/PHMFG/rookery/tree/v0.2.0/docs/publica.
+Without the downloaded dependency, read the same guides at https://github.com/PHMFG/rookery/tree/v0.3.0/docs/public.
 
 ## The guides
 
@@ -54,7 +54,7 @@ The base of the by ph apps, in a single dependency. Each part is turned on by na
 
 ```toml
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.3.0" }
 ```
 
 | Part | What it brings |
@@ -70,7 +70,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0" }
 A command line tool does not need the interface. It turns on only what it uses:
 
 ```toml
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0", default-features = false, features = ["cli", "search"] }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.3.0", default-features = false, features = ["cli", "search"] }
 ```
 
 ### Start an app
@@ -92,7 +92,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.2.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.3.0" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 

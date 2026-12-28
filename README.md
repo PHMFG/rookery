@@ -36,7 +36,7 @@ The interface does not know the data, and the data does not know the interface. 
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/task-dark.svg"><img src="docs/brand/icons/task-light.svg" width="20" height="20" alt=""></picture>&nbsp; Status
 
-Version 0.2.0 is ready for apps to use. It fixes faults in 0.1.1 that could delete thumbnails and library backups, gets the color of iPhone photos right, and brings annotations, a search for duplicates, and a zoomable image. The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
+Version 0.3.0 is ready for apps to use. Everything is in English now: code, guides, texts on screen, search words, and names on disk. A library made with 0.1 or 0.2 does not open in it, and nothing in that library is changed. [From 0.2.0 to 0.3.0](docs/UPGRADING.md) has the old and the new names. The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
 
 On an M5 Pro, with 100,000 items, the window opens with its thumbnails in less than half a second and everything moves at 120 frames per second. At rest, it uses close to 80 MB. While scrolling, up to 170 MB, and most of that belongs to the graphics card.
 
