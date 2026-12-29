@@ -14,9 +14,10 @@ use crate::database::{DatabaseState, require_database};
 use crate::duplicates::write_signature;
 use crate::history::Record;
 use crate::open_database::OpenDatabase;
-use crate::organize::require;
+use crate::organize::{clean_name, require};
 use crate::prepare::{PreparedFile, pack_color, prepare, prepare_without_writing};
 use crate::reader::{ChangeKind, Reader, library_id, original_path_of};
+use crate::source::Source;
 use crate::watcher::ring;
 use crate::{
     Author, Channel, Condition, Effect, Error, FileKind, Fingerprint, ItemId, LibraryId,
@@ -124,6 +125,15 @@ impl Library {
     }
 
     pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error> {
+        Self::prepare_source(folder, Source::File(source))
+    }
+
+    pub fn prepare_bytes(folder: &Path, name: &str, content: &[u8]) -> Result<PreparedFile, Error> {
+        let name = &clean_name(name)?;
+        Self::prepare_source(folder, Source::Bytes { name, content })
+    }
+
+    fn prepare_source(folder: &Path, source: Source<'_>) -> Result<PreparedFile, Error> {
         let _use_lock = mark_in_use(folder)?;
         if !database_path(folder).is_file() {
             require_database(folder)?;
@@ -138,6 +148,15 @@ impl Library {
     }
 
     pub fn add(&mut self, source: &Path) -> Result<Added, Error> {
+        self.add_source(Source::File(source))
+    }
+
+    pub fn add_bytes(&mut self, name: &str, content: &[u8]) -> Result<Added, Error> {
+        let name = &clean_name(name)?;
+        self.add_source(Source::Bytes { name, content })
+    }
+
+    fn add_source(&mut self, source: Source<'_>) -> Result<Added, Error> {
         self.connection.require_unmoved()?;
         migration::check(&self.connection)?;
         let added_items = match self.effect {
