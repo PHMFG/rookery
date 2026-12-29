@@ -5,9 +5,10 @@ use gpui::{
 use rookery_tokens::text;
 use rookery_ui::{
     Button, Dialog, FloatingSurface, Icon, Intent, Label, MenuAnchor, MenuCommand, MenuEntry,
-    Notice, Notices, PopupMenu, State, TextField, Tooltip,
+    Modal, Notice, Notices, PopupMenu, State, TextField, Tooltip,
 };
 
+use super::chooser::chooser;
 use super::{group, row};
 
 pub(super) struct Floating {
@@ -15,6 +16,7 @@ pub(super) struct Floating {
     tooltip: Entity<Tooltip>,
     create: Entity<Dialog>,
     delete: Entity<Dialog>,
+    choose: Entity<Modal>,
     notices: Entity<Notices>,
 }
 
@@ -43,6 +45,7 @@ impl Floating {
                 )
                 .intent(Intent::Destructive)
             }),
+            choose: chooser(cx),
             notices,
         }
     }
@@ -61,6 +64,18 @@ impl Floating {
             open("create", "With a field", &self.create),
             open("delete", "That deletes", &self.delete),
         ]
+    }
+
+    fn modal(&self) -> AnyElement {
+        let opened = self.choose.clone();
+        div()
+            .child(
+                Button::new("choose", "Choose images").on_click(move |_, window, cx| {
+                    opened.update(cx, |modal, cx| modal.open(window, cx));
+                }),
+            )
+            .child(self.choose.clone())
+            .into_any_element()
     }
 
     fn notice_buttons(&self) -> Vec<AnyElement> {
@@ -140,6 +155,7 @@ impl Render for Floating {
                 ],
             ),
             row("Dialog", self.dialogs()),
+            row("Modal", vec![self.modal()]),
             row("Notice", self.notice_buttons()),
         ])
     }

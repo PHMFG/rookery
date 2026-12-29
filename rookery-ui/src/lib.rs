@@ -33,6 +33,7 @@ mod keyboard;
 mod label;
 mod layer;
 mod meter;
+mod modal;
 mod mosaic;
 mod motion;
 mod murmuration;
@@ -74,6 +75,7 @@ mod tile_layout;
 mod tooltip;
 mod typing_dots;
 mod unfold;
+mod veil;
 mod warning;
 mod weave;
 mod window_frame;
@@ -104,6 +106,7 @@ pub use image_viewer::{Attached, ImagePoint, ImageViewer, ViewerEvent};
 pub use item_card::ItemCard;
 pub use label::Label;
 pub use meter::Meter;
+pub use modal::{Modal, ModalClosed};
 pub use mosaic::{
     Captions, DraggedItems, ListColumn, LiveCard, Mosaic, MosaicEvent, Tile, TileCount, TileSource,
     ViewMode,
