@@ -15,6 +15,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 image.workspace = true
 rookery-cli.workspace = true
+rookery-measure.workspace = true
 rookery-search.workspace = true
 rookery-store.workspace = true
 rookery-tokens.workspace = true

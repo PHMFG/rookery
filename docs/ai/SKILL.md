@@ -40,6 +40,7 @@ Without the downloaded dependency, read the same guides at https://github.com/PH
 | `preview.md` | Opens almost any file as an image: photos, video, 3D models, PDF, and fonts. |
 | `cli.md` | What the apps' command line tools have in common, and the `rookery` program, which takes care of the library. |
 | `testing.md` | How to test an app without opening a window: press the keys, read what is on screen, and take a picture. |
+| `measure.md` | Measures an app in its own window: how long each frame took, how many thumbnails were ready when they appeared, and how much memory is in use. |
 | `update.md` | Looks for a new version of the app on GitHub, downloads it, checks who signed it, swaps the `.app`, and opens the new version. |
 | `report.md` | Records, on the Mac itself, where an app crashed. Nothing is sent. |
 | `macos.md` | The only package that calls macOS itself with `unsafe`. Everything that needs it stays here, so it is easy to review. The other packages forbid `unsafe`. |
