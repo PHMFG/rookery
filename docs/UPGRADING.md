@@ -6,7 +6,7 @@ Nothing public was removed or renamed, and a library made with 0.3 or 0.4 opens 
 
 - **`Library::open`, `Reader::open`, and `Reader::watcher` answer `LostJournal` or `ReplacedDatabase` while someone still has the library open from before.** In 0.4.0 they could open it and damage the database, or answer `disk I/O error`. To open the library again, drop the `Library`, every `Reader`, and every `Watcher` first, in every app that uses it.
 - **The changes made before `LostJournal` are saved when a `Library` or a waiting `Watcher` notices it.** In 0.4.0 they were lost if the app quit with a `Reader` or a `Watcher` open. With only a `Reader` open, they're saved when it's dropped.
-- **`Watcher::wait` answers `LostJournal` in about a second, even if nobody writes.** An app that ignores the errors of `wait` stops following the library without saying so. The `example.md` guide shows what to do.
+- **`Watcher::wait` answers `LostJournal`, `ReplacedDatabase`, `LostDatabase`, or `LibraryNotFound` in about a second, even if nobody writes.** In 0.4.0 it kept waiting, and the open `Reader` kept showing the old content. An app that ignores the errors of `wait` stops following the library without saying so. The `example.md` guide shows what to do.
 - **The advice of `LostJournal` no longer says that quitting saves the changes.** It asks the person to check what is in the library.
 
 ## What is new

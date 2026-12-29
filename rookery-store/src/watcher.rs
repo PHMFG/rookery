@@ -78,7 +78,7 @@ impl Watcher {
     pub fn wait(&mut self, limit: Duration) -> Result<bool, Error> {
         let end = Instant::now().checked_add(limit);
         loop {
-            self.connection.require_journal()?;
+            self.connection.require_unmoved()?;
             if self.stopper.is_stopped() {
                 return Ok(false);
             }

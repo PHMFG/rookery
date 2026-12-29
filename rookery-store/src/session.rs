@@ -293,13 +293,29 @@ impl SharedConnection {
         Ok(())
     }
 
-    pub fn require_journal(&self) -> Result<(), Error> {
+    pub fn require_unmoved(&self) -> Result<(), Error> {
         let standing = Standing::of(self.note, &self.folder);
-        if standing != Standing::LostJournal {
-            return Ok(());
+        match standing {
+            Standing::InPlace | Standing::Changing => Ok(()),
+            Standing::NoDatabase => self.require_database(),
+            Standing::AnotherDatabase => Err(standing.error(&self.folder)),
+            Standing::LostJournal => {
+                self.save_lost_journal();
+                Err(standing.error(&self.folder))
+            }
         }
-        self.save_lost_journal();
-        Err(standing.error(&self.folder))
+    }
+
+    fn require_database(&self) -> Result<(), Error> {
+        let path = database_path(&self.folder);
+        match path.try_exists() {
+            Ok(true) => Ok(()),
+            Ok(false) if self.folder.is_dir() => Err(Error::LostDatabase { path }),
+            Ok(false) => Err(Error::LibraryNotFound {
+                path: self.folder.clone(),
+            }),
+            Err(cause) => Err(Error::file(path)(cause)),
+        }
     }
 
     pub fn save_lost_journal(&self) {

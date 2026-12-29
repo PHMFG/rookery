@@ -116,7 +116,11 @@ impl Drop for Screen {
 }
 ```
 
-`library_lost` shows the error with its `next_step`, drops every `Reader` of the app, and stops the writes. `wait` answers `LostJournal` about a second after `rookery.db-wal` is deleted, even if nobody writes, and saves the changes made before. The library only opens again after the app drops every `Reader`, `Watcher`, and `Library` from before.
+`library_lost` shows the error with its `next_step`, drops every `Reader` of the app, and stops the writes. `wait` answers about a second after the database is deleted or replaced, its journal is deleted, or the folder is moved, even if nobody writes. A `Reader` from before doesn't notice, and goes on showing the old content. What comes next depends on the error:
+
+- **`LostJournal` and `ReplacedDatabase`:** open the library again, and read everything from the start. It only opens after the app drops every `Reader`, `Watcher`, and `Library` from before.
+- **`LibraryNotFound`:** ask for the new path, or for the disk.
+- **`LostDatabase`:** show the error, and don't open again by yourself. The person decides, with the repair that the `store.md` guide describes.
 
 A waiting `Watcher` only ends at its time limit, unless a `Stopper` ends it. Stop it when the window closes and when the app quits, so that nothing is left open.
 
