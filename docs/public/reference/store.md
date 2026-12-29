@@ -150,6 +150,7 @@ pub enum Error {
     LibraryNotFound { path: PathBuf },
     LostDatabase { path: PathBuf },
     ReplacedDatabase { path: PathBuf },
+    LostJournal { path: PathBuf },
     BackupInsideLibrary,
     UnreadableBackup { path: PathBuf },
     FolderNotEmpty { path: PathBuf },

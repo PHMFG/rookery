@@ -14,6 +14,7 @@ pub enum Error {
     LibraryNotFound { path: PathBuf },
     LostDatabase { path: PathBuf },
     ReplacedDatabase { path: PathBuf },
+    LostJournal { path: PathBuf },
     BackupInsideLibrary,
     UnreadableBackup { path: PathBuf },
     FolderNotEmpty { path: PathBuf },
@@ -78,6 +79,12 @@ impl Error {
                     path.display()
                 )
             }
+            Self::LostJournal { path } => {
+                format!(
+                    "{}, which holds the newest changes, was deleted while the library was open, and this change may not be saved",
+                    path.display()
+                )
+            }
             Self::BackupInsideLibrary => {
                 "the backup cannot be inside the library itself".to_owned()
             }
@@ -124,6 +131,9 @@ impl Error {
             }
             Self::ReplacedDatabase { .. } => {
                 "quit the app, open it again, and check what is in the library before making the change again"
+            }
+            Self::LostJournal { .. } => {
+                "quit the apps, which saves the changes made before this one, open them again, and check what is in the library"
             }
             Self::BackupInsideLibrary => "choose another folder",
             Self::UnreadableBackup { .. } => "choose another backup",

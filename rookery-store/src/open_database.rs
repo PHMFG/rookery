@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::connection::{database_path, journal_path, open_for_writing};
-use crate::{Effect, Error, migration};
+use crate::{Effect, Error, journal, migration};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileIdentity {
@@ -15,10 +15,17 @@ struct FileIdentity {
     number: u64,
 }
 
+#[derive(Clone, Copy)]
+enum Journal {
+    NotKept,
+    Empty,
+    Started(FileIdentity),
+}
+
 struct DatabaseFiles {
     folder: PathBuf,
     identity: FileIdentity,
-    has_journal: bool,
+    journal: Journal,
 }
 
 pub(crate) struct OpenDatabase {
@@ -40,30 +47,51 @@ impl From<Metadata> for FileIdentity {
     }
 }
 
+impl FileIdentity {
+    fn at(path: &Path) -> Result<Option<Self>, Error> {
+        match fs::metadata(path) {
+            Ok(data) => Ok(Some(data.into())),
+            Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(None),
+            Err(cause) => Err(Error::file(path)(cause)),
+        }
+    }
+}
+
+impl Journal {
+    fn on_disk(folder: &Path) -> Self {
+        match fs::metadata(journal_path(folder)) {
+            Err(_) => Self::NotKept,
+            Ok(data) if data.len() == 0 => Self::Empty,
+            Ok(data) => Self::Started(data.into()),
+        }
+    }
+}
+
 impl DatabaseFiles {
     fn require_unmoved(&self) -> Result<(), Error> {
-        if self.read_identity(&database_path(&self.folder))? != self.identity {
-            return Err(Error::ReplacedDatabase {
-                path: database_path(&self.folder),
-            });
+        let path = database_path(&self.folder);
+        match FileIdentity::at(&path)? {
+            Some(present) if present == self.identity => self.require_same_journal(),
+            Some(_) => Err(Error::ReplacedDatabase { path }),
+            None if self.folder.is_dir() => Err(Error::LostDatabase { path }),
+            None => Err(Error::LibraryNotFound {
+                path: self.folder.clone(),
+            }),
         }
-        if self.has_journal {
-            self.read_identity(&journal_path(&self.folder))?;
-        }
-        Ok(())
     }
 
-    fn read_identity(&self, path: &Path) -> Result<FileIdentity, Error> {
-        let data = fs::metadata(path).map_err(|cause| match cause.kind() {
-            ErrorKind::NotFound if self.folder.is_dir() => Error::LostDatabase {
-                path: path.to_path_buf(),
-            },
-            ErrorKind::NotFound => Error::LibraryNotFound {
-                path: self.folder.clone(),
-            },
-            _ => Error::file(path)(cause),
-        })?;
-        Ok(data.into())
+    fn require_same_journal(&self) -> Result<(), Error> {
+        let path = journal_path(&self.folder);
+        let is_same = match self.journal {
+            Journal::NotKept => true,
+            Journal::Empty => FileIdentity::at(&path)?.is_some(),
+            Journal::Started(journal) => FileIdentity::at(&path)? == Some(journal),
+        };
+        if is_same {
+            Ok(())
+        } else {
+            Err(Error::LostJournal { path })
+        }
     }
 }
 
@@ -77,12 +105,14 @@ impl OpenDatabase {
         let mut connection = open_for_writing(folder)?;
         let prepared = prepare(&mut connection)?;
         let after = fs::metadata(&path).map_err(Error::file(&path))?;
+        let identity = FileIdentity::from(before.unwrap_or(after));
+        journal::start(&connection, folder, identity.number)?;
         let database = Self {
             connection,
             files: DatabaseFiles {
                 folder: folder.to_path_buf(),
-                identity: before.unwrap_or(after).into(),
-                has_journal: journal_path(folder).exists(),
+                identity,
+                journal: Journal::on_disk(folder),
             },
         };
         database.require_unmoved()?;
@@ -171,6 +201,14 @@ mod tests {
                 .map_err(Error::file(folder.path()))
         });
         assert!(matches!(reply, Err(Error::ReplacedDatabase { .. })));
+        drop(reply);
+        drop(opened(folder.path()));
+        let backups = fs::read_dir(folder.path().join("backups")).expect("it was created");
+        assert!(
+            backups
+                .filter_map(Result::ok)
+                .any(|entry| { entry.file_name().to_string_lossy().starts_with("replaced-") })
+        );
     }
 
     #[test]

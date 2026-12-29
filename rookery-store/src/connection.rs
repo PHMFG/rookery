@@ -9,7 +9,7 @@ use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::text_folding::{compare_names, fold_text};
-use crate::{Error, old_library};
+use crate::{Error, journal, old_library};
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
@@ -50,6 +50,7 @@ pub(crate) fn open_for_writing(folder: &Path) -> Result<Connection, Error> {
 }
 
 pub(crate) fn open_for_reading(folder: &Path) -> Result<Connection, Error> {
+    journal::set_foreign_aside(folder)?;
     let connection = Connection::open_with_flags(
         database_path(folder),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -70,6 +71,7 @@ pub(crate) fn open_for_reading(folder: &Path) -> Result<Connection, Error> {
 }
 
 pub(crate) fn open_for_watching(folder: &Path) -> Result<Connection, Error> {
+    journal::set_foreign_aside(folder)?;
     let connection = Connection::open_with_flags(
         database_path(folder),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -241,7 +243,12 @@ fn lock_file(
     if !path.exists() {
         old_library::refuse(folder)?;
     }
-    let lock = File::create(&path).map_err(Error::file(&path))?;
+    let lock = File::options()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(Error::file(&path))?;
     retry(&path, timeout, || attempt(&lock))?;
     Ok(lock)
 }

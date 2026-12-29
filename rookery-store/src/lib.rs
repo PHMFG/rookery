@@ -16,6 +16,7 @@ mod duplicates;
 mod error;
 mod history;
 mod ids;
+mod journal;
 mod kind;
 mod library;
 mod location;

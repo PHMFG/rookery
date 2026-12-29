@@ -10,6 +10,7 @@ use crate::connection::{
     register_functions, require_readable, thumbnails_path, use_exclusively,
 };
 use crate::database::DatabaseState;
+use crate::journal::{self, SIDECARS};
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::reader::{ChangeKind, library_id};
 use crate::{
@@ -327,7 +328,7 @@ pub(crate) fn delete_set_aside_thumbnails(aside: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn with_suffix(path: &Path, sidecar: &str) -> PathBuf {
+pub(crate) fn with_suffix(path: &Path, sidecar: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(sidecar);
     PathBuf::from(name)
@@ -341,7 +342,8 @@ pub(crate) fn swap_database(folder: &Path, new: &Connection) -> Result<(), Error
     if let Ok(current) = Connection::open(&database) {
         let _ = current.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
-    for sidecar in ["-wal", "-shm"] {
+    journal::forget_owner(folder)?;
+    for sidecar in SIDECARS {
         let sidecar = with_suffix(&database, sidecar);
         if sidecar.exists() {
             fs::remove_file(&sidecar).map_err(Error::file(&sidecar))?;

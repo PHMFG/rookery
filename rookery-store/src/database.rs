@@ -8,7 +8,7 @@ use crate::connection::{
     TIMEOUT, database_path, is_busy, is_damaged, open_without_touching_journal, thumbnails_path,
     use_lock_path,
 };
-use crate::{Error, migration, old_library};
+use crate::{Error, journal, migration, old_library};
 
 #[derive(Debug)]
 pub(crate) enum DatabaseState {
@@ -21,6 +21,7 @@ pub(crate) enum DatabaseState {
 
 impl DatabaseState {
     pub(crate) fn inspect(folder: &Path, timeout: Duration) -> Result<Self, Error> {
+        journal::set_foreign_aside(folder)?;
         old_library::refuse(folder)?;
         match Self::probe(folder, timeout) {
             Err(Error::Database(cause)) if is_damaged(&cause) => Ok(Self::Unreadable(cause)),

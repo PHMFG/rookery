@@ -151,6 +151,7 @@ impl From<Error> for Failure {
             Error::Database(_)
             | Error::LostDatabase { .. }
             | Error::ReplacedDatabase { .. }
+            | Error::LostJournal { .. }
             | Error::UnreadableQuery(_) => Code::Database,
             Error::File { .. } | Error::MissingOriginal | Error::UnreadableBackup { .. } => {
                 Code::File

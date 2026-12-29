@@ -118,6 +118,7 @@ impl Library {
     }
 
     pub fn reader(&self) -> Result<Reader, Error> {
+        self.connection.require_unmoved()?;
         Reader::with_use_lock(&self.folder, self.use_lock.clone())
     }
 

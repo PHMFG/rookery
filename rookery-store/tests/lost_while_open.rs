@@ -5,9 +5,12 @@ use std::path::Path;
 use std::time::Duration;
 
 use common::{add_text, files, folder, open, text};
-use rookery_store::{Error, ItemId, Library, Query, Rating, Reader, Spot, ThumbnailScope};
+use rookery_store::{
+    CheckDepth, Error, ItemId, Library, Problem, Query, Rating, Reader, Spot, ThumbnailScope, check,
+};
 use tempfile::TempDir;
 
+type Step = fn(&mut Library);
 type Write = fn(&mut Library, ItemId, &Path) -> Result<(), Error>;
 
 const WRITES: [(&str, Write); 13] = [
@@ -110,7 +113,7 @@ fn no_write_is_reported_as_saved_after_the_database_is_deleted() {
 #[test]
 fn no_write_is_reported_as_saved_after_the_journal_is_deleted() {
     let wrong = wrong_replies(delete_journal, |error| {
-        matches!(error, Error::LostDatabase { .. })
+        matches!(error, Error::LostJournal { .. })
     });
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -187,4 +190,129 @@ fn a_library_in_place_keeps_writing_while_others_open_and_close_it() {
             .rename(opened.item, &number.to_string())
             .expect("the database is the same one");
     }
+}
+
+fn fill(library: &mut Library, prefix: &str, count: usize) {
+    let outside = folder();
+    for number in 0..count {
+        let name = format!("{prefix}{number}.txt");
+        let item = library
+            .add(&text(outside.path(), &name, &name))
+            .expect("it is in place")
+            .item();
+        library
+            .set_note(item, &prefix.repeat(300))
+            .expect("it is in place");
+    }
+}
+
+fn put_a_healthy_database_in_place(root: &Path, items: usize) {
+    let other = folder();
+    let mut library = open(other.path());
+    fill(&mut library, "new", items);
+    drop(library);
+    fs::rename(other.path().join("rookery.db"), root.join("rookery.db"))
+        .expect("both are in the temporary folder");
+}
+
+fn list_backups(root: &Path) -> Vec<String> {
+    files(&root.join("backups"))
+        .iter()
+        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .collect()
+}
+
+#[test]
+fn a_database_put_in_place_of_the_open_one_stays_healthy_whatever_comes_next() {
+    let next_steps: [(&str, Step); 5] = [
+        ("nothing", |_| {}),
+        ("write", |library| {
+            assert!(library.create_folder("Trip", None).is_err());
+        }),
+        ("read from the library", |library| {
+            assert!(library.reader().is_err());
+        }),
+        ("read from the folder", |library| {
+            let reader = Reader::open(library.folder()).expect("the new database is healthy");
+            assert_eq!(reader.total().expect("the new database is healthy"), 60);
+        }),
+        ("open again before closing", |library| {
+            drop(open(library.folder()));
+        }),
+    ];
+    for (name, next) in next_steps {
+        let inside = folder();
+        let root = inside.path();
+        let mut library = open(root);
+        fill(&mut library, "old", 80);
+        put_a_healthy_database_in_place(root, 60);
+        next(&mut library);
+        drop(library);
+        let reopened = open(root).reader().expect("the new database is healthy");
+        assert_eq!(reopened.total().expect("it reads"), 60, "{name}");
+        drop(reopened);
+        let report = check(root, CheckDepth::Full, &|_, _| {}).expect("it checks");
+        assert_eq!(report.items, 60, "{name}");
+        assert!(
+            !report.problems.contains(&Problem::DamagedDatabase),
+            "{name}: {:?}",
+            report.problems.first()
+        );
+        let kept = list_backups(root);
+        assert!(
+            kept.iter().any(|name| name.starts_with("replaced-")),
+            "{name}: {kept:?}"
+        );
+    }
+}
+
+#[test]
+fn a_journal_deleted_and_created_again_by_a_reader_is_still_noticed() {
+    let readers: [(&str, Step); 2] = [
+        ("of the library", |library| drop(library.reader())),
+        ("of the folder", |library| {
+            drop(Reader::open(library.folder()))
+        }),
+    ];
+    for (name, read) in readers {
+        for opened_before_today in [false, true] {
+            let mut opened = opened();
+            if opened_before_today {
+                let root = opened.inside.path().to_path_buf();
+                drop(opened.library);
+                opened.library = open(&root);
+            }
+            delete_journal(opened.inside.path());
+            read(&mut opened.library);
+            let reply = opened.library.rename(opened.item, "new");
+            assert!(
+                matches!(reply, Err(Error::LostJournal { .. })),
+                "{name}: {reply:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_the_folder_made_with_the_library_open_keeps_the_newest_changes() {
+    let mut opened = opened();
+    opened
+        .library
+        .rename(opened.item, "newest")
+        .expect("it is in place");
+    let copy = folder();
+    for path in files(opened.inside.path()) {
+        let inside = path
+            .strip_prefix(opened.inside.path())
+            .expect("it is inside the folder");
+        let destination = copy.path().join(inside);
+        fs::create_dir_all(destination.parent().expect("it has a folder"))
+            .expect("the temporary folder accepts writes");
+        fs::copy(&path, destination).expect("the temporary folder accepts writes");
+    }
+    let details = Reader::open(copy.path())
+        .and_then(|reader| reader.details(opened.item))
+        .expect("the copy opens");
+    assert_eq!(details.name, "newest");
+    assert_eq!(list_backups(copy.path()), Vec::<String>::new());
 }
