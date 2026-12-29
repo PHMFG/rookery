@@ -19,7 +19,7 @@ use crate::reader::{ChangeKind, Reader, library_id, original_path_of};
 use crate::watcher::ring;
 use crate::{
     Author, Channel, Condition, Effect, Error, FileKind, Fingerprint, ItemId, LibraryId,
-    OperationKind, journal, migration, original,
+    OperationKind, journal, migration, original, session,
 };
 
 const ONE_DAY: i64 = 24 * 60 * 60 * 1000;
@@ -132,6 +132,7 @@ impl Library {
                 path: database_path(folder),
             });
         }
+        session::require_in_place(folder)?;
         prepare(folder, source)
     }
 

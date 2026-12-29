@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::connection::{database_path, journal_path, open_for_writing};
-use crate::journal::JournalIdentity;
+use crate::journal::{JournalFiles, JournalIdentity, Note};
+use crate::session::SharedConnection;
 use crate::{Effect, Error, journal, migration};
 
 const LOOKS_AT_A_CHANGING_JOURNAL: usize = 2;
@@ -23,11 +24,12 @@ struct DatabaseFiles {
     folder: PathBuf,
     identity: FileIdentity,
     journal: Option<File>,
+    index: Option<i64>,
     noted: Cell<Option<JournalIdentity>>,
 }
 
 pub(crate) struct OpenDatabase {
-    connection: Connection,
+    connection: SharedConnection,
     files: DatabaseFiles,
 }
 
@@ -91,6 +93,22 @@ impl DatabaseFiles {
         Err(Error::LostJournal { path })
     }
 
+    fn require_journal(&self, noted: Option<JournalFiles>) -> Result<(), Error> {
+        let path = journal_path(&self.folder);
+        let opened = match &self.journal {
+            Some(journal) => Some(journal.metadata().map_err(Error::file(&path))?),
+            None => None,
+        };
+        let is_noted = noted.is_none_or(|files| {
+            opened.is_some_and(|data| JournalIdentity::of(&data).is_same_file(files.journal))
+        });
+        if is_noted {
+            Ok(())
+        } else {
+            Err(Error::LostJournal { path })
+        }
+    }
+
     fn note_journal(&self) -> Result<(), Error> {
         let Some(journal) = &self.journal else {
             return Ok(());
@@ -98,11 +116,18 @@ impl DatabaseFiles {
         let data = journal
             .metadata()
             .map_err(Error::file(journal_path(&self.folder)))?;
-        let present = JournalIdentity::of(&data);
-        if let Some(identity) = present
+        let present = JournalIdentity::with_content(&data);
+        if let Some(journal) = present
             && present != self.noted.get()
         {
-            journal::note_owner(&self.folder, self.identity.number, identity)?;
+            let note = Note {
+                database: self.identity.number,
+                files: Some(JournalFiles {
+                    journal,
+                    index: self.index,
+                }),
+            };
+            note.remember(&self.folder)?;
             self.noted.set(present);
         }
         Ok(())
@@ -116,20 +141,24 @@ impl OpenDatabase {
     ) -> Result<(Self, T), Error> {
         let path = database_path(folder);
         let before = fs::metadata(&path).ok().filter(|data| data.len() > 0);
-        let mut connection = open_for_writing(folder)?;
+        let mut connection = SharedConnection::enter(folder, open_for_writing)?;
         let prepared = prepare(&mut connection)?;
         let after = fs::metadata(&path).map_err(Error::file(&path))?;
         let identity = FileIdentity::from(before.unwrap_or(after));
         journal::start(&connection, folder);
+        connection.note_new_journal()?;
+        let noted = connection.files();
         let database = Self {
             connection,
             files: DatabaseFiles {
                 folder: folder.to_path_buf(),
                 identity,
                 journal: open_journal(folder)?,
+                index: noted.and_then(|files| files.index),
                 noted: Cell::new(None),
             },
         };
+        database.files.require_journal(noted)?;
         database.files.note_journal()?;
         database.require_unmoved()?;
         Ok((database, prepared))

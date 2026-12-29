@@ -7,6 +7,7 @@ use crate::colors::Tone;
 use crate::connection::{UseLock, mark_in_use, open_for_reading, report_if_in_use};
 use crate::database::require_database;
 use crate::prepare::split_color;
+use crate::session::SharedConnection;
 use crate::text_folding::tidy;
 use crate::watcher::Watcher;
 use crate::{
@@ -138,7 +139,7 @@ pub struct Operation {
 }
 
 pub struct Reader {
-    pub(crate) connection: Connection,
+    pub(crate) connection: SharedConnection,
     folder: PathBuf,
     use_lock: UseLock,
 }
@@ -148,7 +149,8 @@ impl Reader {
         let folder = folder.into();
         require_database(&folder)?;
         let use_lock = mark_in_use(&folder)?;
-        let connection = open_for_reading(&folder).map_err(report_if_in_use)?;
+        let connection =
+            SharedConnection::enter(&folder, open_for_reading).map_err(report_if_in_use)?;
         migration::require_current_format(&connection)?;
         Ok(Self {
             connection,
@@ -159,7 +161,7 @@ impl Reader {
 
     pub(crate) fn with_use_lock(folder: &Path, use_lock: UseLock) -> Result<Self, Error> {
         Ok(Self {
-            connection: open_for_reading(folder)?,
+            connection: SharedConnection::enter(folder, open_for_reading)?,
             folder: folder.to_path_buf(),
             use_lock,
         })
