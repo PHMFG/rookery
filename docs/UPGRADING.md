@@ -1,3 +1,9 @@
+# From 0.4 to 0.5.0
+
+## What works in another way
+
+- **`SuggestField` doesn't send `Confirmed` when Return comes right after choosing an option.** Before, the name of the option came as if it were new text, and an app that creates something in `Confirmed` made a duplicate. `Chosen` already said which option it was. The `Dialog` around the field still confirms.
+
 # From 0.4.0 to 0.4.1
 
 Nothing public changed, and a library made with 0.3 or 0.4 opens as it is.

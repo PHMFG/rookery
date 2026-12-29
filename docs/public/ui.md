@@ -254,10 +254,18 @@ impl Itinerary {
         cx.subscribe(&destination, |itinerary, _, event, cx| match event {
             SuggestFieldEvent::Changed(query) => itinerary.look_up(query.clone(), cx),
             SuggestFieldEvent::Chosen(key) => println!("city {key}"),
-            SuggestFieldEvent::Confirmed(name) => println!("new city: {name}"),
+            SuggestFieldEvent::Confirmed(name) => itinerary.add(name),
         })
         .detach();
         Self { destination, cities }
+    }
+
+    fn add(&self, name: &str) {
+        let is_same = |city: &&City| city.name.to_lowercase() == name.trim().to_lowercase();
+        match self.cities.iter().find(is_same) {
+            Some(city) => println!("city {}", city.key),
+            None => println!("new city: {name}"),
+        }
     }
 
     fn look_up(&mut self, query: SuggestionQuery, cx: &mut Context<Self>) {
@@ -291,6 +299,8 @@ fn matching(cities: &[City], text: &str) -> Vec<Suggestion<u32>> {
 - **Key:** it's your identifier for the option, and it comes back in `Chosen`. If the list changes while the person is choosing, the highlight and the click stay on the same option.
 - **After choosing,** the option's name stays in the field. To collect several, call `set_text("")` when you receive `Chosen`, and show the chosen ones in an `AnimatedList` of `TagChip`.
 - **Keyboard:** ↑ and ↓ move through the list, Return chooses, and Esc closes only the list. With no option highlighted, Return confirms the typed text.
+- **Return after choosing** reports nothing, because the text in the field is still the option. It counts as new text again when the person changes it, or when the app calls `set_text`.
+- **Before creating something in `Confirmed`,** look for the same name in what already exists, as `add` does in the example. The person can type the whole name of an option without choosing it.
 
 `Label` is text that can't be edited. `truncated` cuts off the end when it doesn't fit, `truncated_middle` keeps the end of the name, `silent` hides the text from the screen reader, for a label that the component next to it already says, `color` changes the color, as in `color(cx.theme().text.weak)`, and `id` helps when two identical texts sit side by side.
 
@@ -377,12 +387,111 @@ impl Render for Toolbar {
 | `Close` | Esc | `PopupMenu`, `Dialog`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
 | `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
-| `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
+| `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`, unless the text is the option just chosen; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
 | `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
 | `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
 | `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
 
 Outside a field, the keys in the last three rows are free for the app to bind to its own actions, except ⌘A in the mosaic.
+
+## Your own keys
+
+A key can already mean something else where the focus is: ⌫ deletes a letter in a field, and ⌘V pastes text there. Two rules keep your key from taking it away:
+
+- **Bind the key with a context,** not with `None`. A binding with `None` counts as much as the most specific one, and wins over the field because the app registers it later. With a context, the key only works inside the element with that `key_context`, and what is further inside, such as a field, wins.
+- **Listen in the element that wraps only the content,** with the menu, the dialog, and the preview outside it. A key that nobody uses in the dialog goes up to the root of the screen. If the root listens to the action, the key acts on the items behind the dialog.
+
+Here, ⌫ only works in the list, and ⌘V in the whole content, except in the field. With the question open, neither of them reaches the photos:
+
+```rust,ignore
+use std::sync::Arc;
+
+use gpui::{
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyBinding, ParentElement,
+    Render, Styled, Window, actions, div, px,
+};
+use rookery::tokens::space;
+use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource};
+
+actions!(photos, [DeletePhotos, PastePhoto]);
+
+const CONTENT: &str = "PhotosContent";
+const LIST: &str = "PhotosList";
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("backspace", DeletePhotos, Some(LIST)),
+        KeyBinding::new("cmd-v", PastePhoto, Some(CONTENT)),
+    ]);
+}
+
+pub struct Screen {
+    pub title: Entity<TextField>,
+    pub mosaic: Entity<Mosaic>,
+    pub question: Entity<Dialog>,
+    pub deleted: usize,
+    pub pasted: usize,
+}
+
+impl Screen {
+    pub fn new(source: Arc<dyn TileSource>, cx: &mut Context<Self>) -> Self {
+        let question = cx.new(|cx| {
+            Dialog::new("Delete the photos?", "They go to Trash.", "Delete", cx)
+                .intent(Intent::Destructive)
+        });
+        cx.subscribe(&question, |screen, _, answer, _| {
+            screen.deleted += usize::from(*answer == DialogAnswer::Confirmed);
+        })
+        .detach();
+        Self {
+            title: cx.new(|cx| TextField::new("Title", cx)),
+            mosaic: cx.new(|cx| Mosaic::new(source, cx)),
+            question,
+            deleted: 0,
+            pasted: 0,
+        }
+    }
+
+    fn delete(&mut self, _: &DeletePhotos, window: &mut Window, cx: &mut Context<Self>) {
+        self.question
+            .update(cx, |question, cx| question.open(window, cx));
+    }
+
+    fn paste(&mut self, _: &PastePhoto, _: &mut Window, _: &mut Context<Self>) {
+        self.pasted += 1;
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = div()
+            .key_context(LIST)
+            .on_action(cx.listener(Self::delete))
+            .flex_1()
+            .min_h_0()
+            .child(self.mosaic.clone());
+        let content = div()
+            .key_context(CONTENT)
+            .on_action(cx.listener(Self::paste))
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(space::S8))
+            .child(self.title.clone())
+            .child(list);
+        div()
+            .relative()
+            .size_full()
+            .child(content)
+            .child(self.question.clone())
+    }
+}
+```
+
+The tests in `rookery/tests/keys/main.rs` press these keys in the field, in the list, and with the question open.
+
+- **⌘ with a letter that no field uses,** such as ⌘Q, can keep `None`, because it has no other meaning on the screen.
+- **In the macOS menu,** the item takes the key of the action, and the key then works in the whole window. The menu prefers a binding without a context, but if every binding of the action has one, it takes the first anyway. So keep an action whose key has no ⌘ out of the menu, or give the menu item an action of its own.
 
 # Window frame
 

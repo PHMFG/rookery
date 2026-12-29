@@ -329,10 +329,9 @@ fn setting_the_text_from_the_app_does_not_request_options(cx: &mut TestAppContex
     assert_eq!(cx.update(|_, cx| scene.requests.read(cx).len()), 2);
 }
 
-#[gpui::test]
-fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) {
-    let (log, mut components) = (EventLog::default(), None);
-    let events = log.clone();
+fn in_a_dialog(cx: &mut TestAppContext) -> (Entity<Subjects>, EventLog, &mut VisualTestContext) {
+    let (events, mut kept) = (EventLog::default(), None);
+    let log = events.clone();
     let cx = build(cx, |window, cx| {
         let field = cx.new(|cx| Subjects::new("Subject", window, cx));
         let dialog = cx.new(|cx| {
@@ -356,11 +355,16 @@ fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) 
         })
         .detach();
         dialog.update(cx, |dialog, cx| dialog.open(window, cx));
-        components = Some((field, dialog.clone()));
+        kept = Some(field);
         Box::new(move |_, _| div().child(dialog.clone()))
     });
-    let (field, _) = components.expect("the dialog was built");
     cx.run_until_parked();
+    (kept.expect("the dialog was built"), events, cx)
+}
+
+#[gpui::test]
+fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) {
+    let (field, events, cx) = in_a_dialog(cx);
     cx.simulate_input("ga");
     press_key(cx, "escape");
     assert!(events.events().is_empty());
@@ -373,6 +377,17 @@ fn esc_and_enter_from_the_list_do_not_reach_the_dialog(cx: &mut TestAppContext) 
     );
     press_key(cx, "escape");
     assert_eq!(events.events(), ["Canceled"]);
+}
+
+#[gpui::test]
+fn the_second_enter_after_choosing_confirms_the_dialog(cx: &mut TestAppContext) {
+    let (_, events, cx) = in_a_dialog(cx);
+    cx.simulate_input("ga");
+    press_key(cx, "down");
+    press_key(cx, "enter");
+    assert!(events.events().is_empty());
+    press_key(cx, "enter");
+    assert_eq!(events.events(), ["Confirmed"]);
 }
 
 #[gpui::test]
@@ -458,4 +473,42 @@ fn without_room_below_the_list_opens_above(cx: &mut TestAppContext) {
     let last = top + point(px(40.0), px(-9.0 - ROW_HEIGHT / 2.0));
     cx.simulate_click(last, Modifiers::default());
     assert_eq!(scene.log.events(), ["chose 3"]);
+}
+
+#[gpui::test]
+fn enter_after_choosing_does_not_report_a_new_text(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ga", &THREE, cx);
+    press_key(cx, "down");
+    press_key(cx, "enter");
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["chose 1"]);
+    assert!(scene.has_focus(cx));
+}
+
+#[gpui::test]
+fn text_edited_after_choosing_is_new_again(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ga", &THREE, cx);
+    press_key(cx, "down");
+    press_key(cx, "enter");
+    let chosen = scene.text(cx);
+    cx.simulate_input("x");
+    press_key(cx, "backspace");
+    press_key(cx, "enter");
+    let created = format!("created {chosen}");
+    assert_eq!(scene.log.events(), ["chose 1", created.as_str()]);
+}
+
+#[gpui::test]
+fn text_the_app_writes_after_the_choice_is_new(cx: &mut TestAppContext) {
+    let (scene, cx) = Scene::build(cx);
+    scene.write("ga", &THREE, cx);
+    press_key(cx, "down");
+    press_key(cx, "enter");
+    scene
+        .field
+        .update(cx, |field, cx| field.set_text("river", cx));
+    press_key(cx, "enter");
+    assert_eq!(scene.log.events(), ["chose 1", "created river"]);
 }

@@ -91,6 +91,12 @@ enum Emphasis<C> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Written,
+    Chosen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Enter {
     Released,
     AlreadyHandled,
@@ -109,6 +115,7 @@ pub struct SuggestField<C> {
     editor: Entity<Editor>,
     focus: FocusHandle,
     announced_text: SharedString,
+    origin: Origin,
     turn: u64,
     waiting: bool,
     list: Option<List<C>>,
@@ -159,6 +166,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             editor,
             focus,
             announced_text: SharedString::default(),
+            origin: Origin::Written,
             turn: 0,
             waiting: false,
             list: None,
@@ -189,6 +197,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.field.update(cx, |field, cx| field.set_text(text, cx));
         self.announced_text = self.text(cx).to_owned().into();
+        self.origin = Origin::Written;
         self.finish(cx);
     }
 
@@ -247,6 +256,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         let text = SharedString::from(editor.text().to_owned());
         let is_composing = editor.is_composing();
         self.discard_options();
+        self.origin = Origin::Written;
         self.enter = Enter::Released;
         cx.notify();
         if is_composing {
@@ -267,8 +277,10 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     fn confirm_text(&mut self, cx: &mut Context<Self>) {
         self.finish(cx);
         self.enter = Enter::AlreadyHandled;
-        let text = self.text(cx).to_owned().into();
-        cx.emit(SuggestFieldEvent::Confirmed(text));
+        if self.origin == Origin::Written {
+            let text = self.text(cx).to_owned().into();
+            cx.emit(SuggestFieldEvent::Confirmed(text));
+        }
     }
 
     fn finish(&mut self, cx: &mut Context<Self>) {
@@ -289,6 +301,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             return;
         };
         self.set_text(&option.name, cx);
+        self.origin = Origin::Chosen;
         cx.emit(SuggestFieldEvent::Chosen(option.key));
     }
 
