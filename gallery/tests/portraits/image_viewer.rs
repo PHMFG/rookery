@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use gpui::{AppContext, Bounds, Entity, HeadlessAppContext, Pixels, Point, point, px, size};
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, load_from_memory};
 use rookery_tokens::{Brand, ColorMode, neutral};
-use rookery_ui::{ImagePoint, ImageViewer, Motion, Photo, init, set_motion};
+use rookery_ui::{
+    Contrast, ImagePoint, ImageViewer, Motion, Photo, init, set_contrast, set_motion,
+};
 
 use crate::image_page::ImagePage;
 use crate::stopwatch::{Probe, memory};
@@ -76,6 +78,7 @@ pub(crate) fn capture(zoom: Option<f32>) -> Vec<(RgbaImage, &'static str)> {
 fn prepare(cx: &mut HeadlessAppContext, mode: ColorMode) {
     cx.update(|cx| {
         init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
+        set_contrast(cx, Contrast::Standard);
         set_motion(cx, Motion::Reduced);
     });
 }

@@ -1,12 +1,14 @@
+use std::f32::consts::TAU;
 use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Corners, IntoElement, Pixels, RenderImage, RenderOnce, Styled, Window, canvas,
-    fill, point, px, size,
+    AnyView, App, AppContext, Bounds, Context, Corners, IntoElement, Pixels, Render, RenderImage,
+    RenderOnce, Styled, Window, canvas, fill, point, px, size,
 };
 use image::{Frame, ImageFormat, RgbaImage};
 use rookery_tokens::{Color, radius};
-use rookery_ui::{Tile, TileSource, to_hsla};
+use rookery_ui::{LiveCard, Tile, TileSource, to_hsla};
 
 pub(super) const COLORS: [Color; 6] = [
     Color::hex(0x3A5F8A),
@@ -19,6 +21,8 @@ pub(super) const COLORS: [Color; 6] = [
 
 const TOP: f32 = 0.0;
 const MIDDLE: f32 = 0.5;
+const ZOOM: f32 = 1.3;
+const SWAY: Duration = Duration::from_secs(4);
 
 struct Bird {
     name: &'static str,
@@ -177,6 +181,47 @@ fn covering(area: Bounds<Pixels>, ratio: f32, focus: f32) -> Bounds<Pixels> {
         (whole.height - area.size.height) * focus,
     );
     Bounds::new(area.origin - overflow, whole)
+}
+
+pub(crate) struct LivingBird {
+    number: usize,
+    since: Instant,
+}
+
+impl LivingBird {
+    pub fn new(number: usize, cx: &mut Context<Self>) -> Self {
+        Self {
+            number,
+            since: cx.background_executor().now(),
+        }
+    }
+
+    pub fn on_card(number: usize, card: LiveCard, cx: &mut App) -> Option<AnyView> {
+        let bird = cx.new(|cx| Self::new(number, cx));
+        card.ready(cx);
+        Some(bird.into())
+    }
+}
+
+impl Render for LivingBird {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        window.request_animation_frame();
+        let elapsed = cx.background_executor().now() - self.since;
+        let angle = elapsed.as_secs_f32() * TAU / SWAY.as_secs_f32();
+        let Revealed { image, .. } = revealed(self.number);
+        canvas(
+            |_, _, _| (),
+            move |area, (), window, _| {
+                let whole = area.size.map(|side| side * ZOOM);
+                let room = (whole.width - area.size.width) * 0.5;
+                let shift = point(room * angle.sin(), px(0.0));
+                let whole = Bounds::centered_at(area.center() + shift, whole);
+                let _no_gpu_space =
+                    window.paint_image(area, whole, Corners::default(), image.clone(), 0, false);
+            },
+        )
+        .size_full()
+    }
 }
 
 const FLYING_BIRD: [&str; 16] = [

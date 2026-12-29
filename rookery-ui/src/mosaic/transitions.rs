@@ -59,6 +59,7 @@ impl Mosaic {
     fn receive(&mut self, source: Arc<dyn TileSource>, cx: &mut Context<Self>) {
         self.source = source;
         self.generation += 1;
+        self.live = None;
         self.arrangement = None;
         self.anchor = None;
         self.to_reveal = None;

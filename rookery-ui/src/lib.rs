@@ -9,6 +9,7 @@ mod breadcrumbs;
 mod brood;
 mod button;
 mod card_frame;
+mod clipboard;
 mod color_copy;
 mod connector;
 mod control;
@@ -63,6 +64,7 @@ mod suggest_field;
 mod swatch;
 mod switch;
 mod switch_track;
+mod system;
 mod tabs;
 mod tag_chip;
 mod text_area;
@@ -78,8 +80,8 @@ mod window_frame;
 
 pub use animated_list::{AnimatedList, Axis};
 pub use appearance::{
-    Appearance, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
-    set_glyph, to_hsla,
+    Appearance, Contrast, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
+    set_contrast, set_glyph, to_hsla,
 };
 pub use arc::Arc;
 pub use backdrop::Backdrop;
@@ -87,6 +89,7 @@ pub use branch::{Branch, Fold};
 pub use breadcrumbs::Breadcrumbs;
 pub use brood::Brood;
 pub use button::{Button, ButtonSize, Emphasis};
+pub use clipboard::read_clipboard;
 pub use connector::Connector;
 pub use control::{Host, State};
 pub use dialog::{Dialog, DialogAnswer};
@@ -102,7 +105,8 @@ pub use item_card::ItemCard;
 pub use label::Label;
 pub use meter::Meter;
 pub use mosaic::{
-    Captions, DraggedItems, ListColumn, Mosaic, MosaicEvent, Tile, TileCount, TileSource, ViewMode,
+    Captions, DraggedItems, ListColumn, LiveCard, Mosaic, MosaicEvent, Tile, TileCount, TileSource,
+    ViewMode,
 };
 pub use motion::clock::{Motion, set_motion};
 pub use motion::front::Side;
