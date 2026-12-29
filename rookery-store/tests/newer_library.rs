@@ -7,7 +7,9 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use common::{add_text, files, folder, open};
-use rookery_store::{Author, Effect, Error, Library, Reader, RepairReport, repair, restore};
+use rookery_store::{
+    Author, Effect, Error, Library, Reader, RepairReport, ThumbnailScope, repair, restore,
+};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -310,4 +312,24 @@ fn repair_still_brings_back_a_library_whose_version_can_no_longer_be_read() {
         .iter()
         .any(|path| fs::read(path).unwrap() == unreadable);
     assert!(is_kept, "the damaged database was not kept");
+}
+
+#[test]
+fn rebuild_refuses_a_newer_format_even_when_the_library_was_already_open() {
+    for effect in EFFECTS {
+        let scene = Scene::new();
+        let mut library = open(scene.root()).with_effect(effect);
+        set_version(&Connection::open(scene.database()).unwrap(), KNOWN);
+        let before = contents(scene.root());
+        for scope in [ThumbnailScope::All, ThumbnailScope::Missing] {
+            let reply = library.rebuild_thumbnails(scope, &|_, _| {});
+            assert_too_new(reply, &format!("thumbnails, {scope:?}, {effect:?}"));
+        }
+        assert_too_new(library.rebuild_text_index(), &format!("index, {effect:?}"));
+        assert_eq!(
+            changed_files(&before, &contents(scene.root())),
+            Vec::<PathBuf>::new(),
+            "{effect:?}"
+        );
+    }
 }

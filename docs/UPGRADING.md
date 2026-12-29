@@ -16,7 +16,7 @@
 - **`Mosaic::scroll_offset` and `max_scroll` already answer for the new view** right after the change, before the next draw. Each call in that moment computes the layout, which takes about 1 ms with 100,000 items.
 - **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
 - **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
-- **`restore` and `repair` refuse a library made or updated by a newer version of Rookery.** They return `AppTooOld`, the same answer as opening a library that needs a newer app, and change nothing. The `rookery restore` and `rookery repair` commands end with code 5. Before, `restore` put the backup over it, and `repair` did the same when the database was damaged. A program made with 0.4 or earlier still does that, so update every app and the `rookery` program.
+- **`restore`, `repair`, `rebuild_thumbnails`, and `rebuild_text_index` refuse a library made or updated by a newer version of Rookery.** They return `AppTooOld`, the same answer as opening a library that needs a newer app, and change nothing. The `rookery restore`, `rookery repair`, and `rookery rebuild` commands end with code 5. Before, `restore` put the backup over it, and `repair` did the same when the database was damaged. The other two rebuilt it in the old way, if the older version could open it. A program made with 0.4 or earlier still does that, so update every app and the `rookery` program.
 
 # From 0.4.0 to 0.4.1
 

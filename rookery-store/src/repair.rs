@@ -6,7 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::backup::{
     DatabaseBackup, Recovery, best_recovery, delete_set_aside_thumbnails, go_back_to,
-    require_replaceable, set_current_aside, set_damaged_aside, set_thumbnails_aside, swap_database,
+    require_known_format, set_current_aside, set_damaged_aside, set_thumbnails_aside,
+    swap_database,
 };
 use crate::check::{CheckDepth, CheckReport, Problem, check_without_locking, present_thumbnails};
 use crate::connection::{register_functions, use_exclusively};
@@ -42,9 +43,9 @@ pub fn repair(
     effect: Effect,
     progress: ProgressFn<'_>,
 ) -> Result<RepairReport, Error> {
-    require_replaceable(folder)?;
+    require_known_format(folder)?;
     let exclusive = Arc::new(use_exclusively(folder)?);
-    require_replaceable(folder)?;
+    require_known_format(folder)?;
     let mut report = check_without_locking(folder, CheckDepth::Full, false, progress)?;
     let recovery = choose_recovery(folder, &report)?;
     let only_appeared_now = report.problems.iter().any(|problem| {

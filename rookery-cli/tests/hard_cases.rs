@@ -146,3 +146,34 @@ fn repair_refuses_a_damaged_library_from_a_newer_version_with_the_code_of_openin
     }
     assert_eq!(std::fs::read_dir(root.join("backups")).unwrap().count(), 1);
 }
+
+#[test]
+fn rebuild_refuses_a_library_from_a_newer_version_and_changes_no_file() {
+    for minimum in [4, 99] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("library");
+        drop(Library::open_or_create(&root, Author::screen("gallery")).unwrap());
+        Connection::open(root.join("rookery.db"))
+            .unwrap()
+            .execute("UPDATE version SET current = 99, minimum = ?1", [minimum])
+            .unwrap();
+        let contents = || {
+            ["rookery.db", "thumbnails.db", "use.lock"]
+                .map(|name| std::fs::read(root.join(name)).unwrap())
+        };
+        let before = contents();
+        let folder = root.to_string_lossy().into_owned();
+        for part in [&["thumbnails"][..], &["index"], &[]] {
+            for options in [&["--dry-run"][..], &[]] {
+                let arguments = [&["rebuild"], part, &["--library", &folder], options].concat();
+                let reply = rookery(home.path(), home.path(), &arguments);
+                assert_eq!(reply.0, Some(5), "{arguments:?}: {reply:?}");
+                assert!(
+                    reply.1.contains("the library is at version 99"),
+                    "{reply:?}"
+                );
+                assert!(contents() == before, "{arguments:?}");
+            }
+        }
+    }
+}

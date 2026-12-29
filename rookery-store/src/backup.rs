@@ -153,7 +153,7 @@ pub fn restore(
     effect: Effect,
     progress: ProgressFn<'_>,
 ) -> Result<CopySummary, Error> {
-    require_replaceable(folder)?;
+    require_known_format(folder)?;
     let current = database_path(folder);
     let whole = backup.is_dir();
     let database = if whole {
@@ -169,7 +169,7 @@ pub fn restore(
     }
     let connection = check_backup(&database)?;
     let _exclusive = use_exclusively(folder)?;
-    require_replaceable(folder)?;
+    require_known_format(folder)?;
     let contents = contents(&connection)?;
     if effect == Effect::DryRun {
         return if whole {
@@ -192,24 +192,18 @@ pub fn restore(
     Ok(copied)
 }
 
-pub(crate) fn require_replaceable(folder: &Path) -> Result<(), Error> {
+pub fn require_known_format(folder: &Path) -> Result<(), Error> {
     match DatabaseState::inspect(folder, CHECK_TIMEOUT)? {
         DatabaseState::Absent => Err(Error::LibraryNotFound {
             path: folder.to_path_buf(),
         }),
-        DatabaseState::Created => require_known_format(folder).map_err(report_if_in_use),
+        DatabaseState::Created => {
+            open_without_touching_journal(&database_path(folder), CHECK_TIMEOUT)
+                .map_err(Error::from)
+                .and_then(|connection| migration::require_known_format(&connection))
+                .map_err(report_if_in_use)
+        }
         DatabaseState::Lost | DatabaseState::NotYetCreated | DatabaseState::Unreadable(_) => Ok(()),
-    }
-}
-
-fn require_known_format(folder: &Path) -> Result<(), Error> {
-    let connection = open_without_touching_journal(&database_path(folder), CHECK_TIMEOUT)?;
-    let library = migration::check(&connection)?.current;
-    let app = migration::known_format();
-    if library > app {
-        Err(Error::AppTooOld { library, app })
-    } else {
-        Ok(())
     }
 }
 

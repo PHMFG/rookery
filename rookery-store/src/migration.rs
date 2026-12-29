@@ -46,6 +46,16 @@ pub(crate) fn check(connection: &Connection) -> Result<Format, Error> {
     }
 }
 
+pub(crate) fn require_known_format(connection: &Connection) -> Result<(), Error> {
+    let library = check(connection)?.current;
+    let app = known_format();
+    if library > app {
+        Err(Error::AppTooOld { library, app })
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn require_current_format(connection: &Connection) -> Result<Format, Error> {
     let format = check(connection)?;
     if format.current < known_format() {
