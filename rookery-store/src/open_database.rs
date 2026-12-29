@@ -1,4 +1,5 @@
-use std::fs::{self, Metadata};
+use std::cell::Cell;
+use std::fs::{self, File, Metadata};
 use std::io::ErrorKind;
 use std::ops::Deref;
 use std::os::unix::fs::MetadataExt;
@@ -7,7 +8,10 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::connection::{database_path, journal_path, open_for_writing};
+use crate::journal::JournalIdentity;
 use crate::{Effect, Error, journal, migration};
+
+const LOOKS_AT_A_CHANGING_JOURNAL: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileIdentity {
@@ -15,17 +19,11 @@ struct FileIdentity {
     number: u64,
 }
 
-#[derive(Clone, Copy)]
-enum Journal {
-    NotKept,
-    Empty,
-    Started(FileIdentity),
-}
-
 struct DatabaseFiles {
     folder: PathBuf,
     identity: FileIdentity,
-    journal: Journal,
+    journal: Option<File>,
+    noted: Cell<Option<JournalIdentity>>,
 }
 
 pub(crate) struct OpenDatabase {
@@ -57,13 +55,12 @@ impl FileIdentity {
     }
 }
 
-impl Journal {
-    fn on_disk(folder: &Path) -> Self {
-        match fs::metadata(journal_path(folder)) {
-            Err(_) => Self::NotKept,
-            Ok(data) if data.len() == 0 => Self::Empty,
-            Ok(data) => Self::Started(data.into()),
-        }
+fn open_journal(folder: &Path) -> Result<Option<File>, Error> {
+    let path = journal_path(folder);
+    match File::open(&path) {
+        Ok(journal) => Ok(Some(journal)),
+        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(None),
+        Err(cause) => Err(Error::file(path)(cause)),
     }
 }
 
@@ -81,17 +78,34 @@ impl DatabaseFiles {
     }
 
     fn require_same_journal(&self) -> Result<(), Error> {
-        let path = journal_path(&self.folder);
-        let is_same = match self.journal {
-            Journal::NotKept => true,
-            Journal::Empty => FileIdentity::at(&path)?.is_some(),
-            Journal::Started(journal) => FileIdentity::at(&path)? == Some(journal),
+        let Some(journal) = &self.journal else {
+            return Ok(());
         };
-        if is_same {
-            Ok(())
-        } else {
-            Err(Error::LostJournal { path })
+        let path = journal_path(&self.folder);
+        for _ in 0..LOOKS_AT_A_CHANGING_JOURNAL {
+            let opened = journal.metadata().map_err(Error::file(&path))?;
+            if FileIdentity::at(&path)? == Some(opened.into()) {
+                return Ok(());
+            }
         }
+        Err(Error::LostJournal { path })
+    }
+
+    fn note_journal(&self) -> Result<(), Error> {
+        let Some(journal) = &self.journal else {
+            return Ok(());
+        };
+        let data = journal
+            .metadata()
+            .map_err(Error::file(journal_path(&self.folder)))?;
+        let present = JournalIdentity::of(&data);
+        if let Some(identity) = present
+            && present != self.noted.get()
+        {
+            journal::note_owner(&self.folder, self.identity.number, identity)?;
+            self.noted.set(present);
+        }
+        Ok(())
     }
 }
 
@@ -106,15 +120,17 @@ impl OpenDatabase {
         let prepared = prepare(&mut connection)?;
         let after = fs::metadata(&path).map_err(Error::file(&path))?;
         let identity = FileIdentity::from(before.unwrap_or(after));
-        journal::start(&connection, folder, identity.number)?;
+        journal::start(&connection, folder);
         let database = Self {
             connection,
             files: DatabaseFiles {
                 folder: folder.to_path_buf(),
                 identity,
-                journal: Journal::on_disk(folder),
+                journal: open_journal(folder)?,
+                noted: Cell::new(None),
             },
         };
+        database.files.note_journal()?;
         database.require_unmoved()?;
         Ok((database, prepared))
     }
@@ -125,6 +141,7 @@ impl OpenDatabase {
 
     pub fn begin(&mut self) -> Result<WriteTransaction<'_>, Error> {
         self.files.require_unmoved()?;
+        self.files.note_journal()?;
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -154,6 +171,7 @@ impl WriteTransaction<'_> {
 
     pub fn commit(self) -> Result<(), Error> {
         self.transaction.commit()?;
+        let _the_next_write_notes_it = self.files.note_journal();
         self.files.require_unmoved()
     }
 }
