@@ -1,19 +1,21 @@
-use std::fs::{self, Metadata};
-use std::io::ErrorKind;
+use std::fs::{self, File, Metadata};
+use std::io::{self, ErrorKind, Seek, SeekFrom};
 use std::os::macos::fs::MetadataExt as _;
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{FileExt, MetadataExt as _};
 use std::path::Path;
 
 use rusqlite::Connection;
 
-use crate::Error;
 use crate::backup::{backups_folder, with_suffix};
 use crate::connection::{
     database_path, index_path, journal_path, lock_opening, now, use_lock_path,
 };
+use crate::{Error, ItemId, original};
 
 const NANOSECONDS: i64 = 1_000_000_000;
 const NO_JOURNAL: &str = "none";
+const UNKNOWN: &str = "-";
+const NOTE_SIZE: usize = 128;
 pub(crate) const SIDECARS: [&str; 2] = ["-wal", "-shm"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub(crate) struct JournalFiles {
 pub(crate) struct Note {
     pub database: u64,
     pub files: Option<JournalFiles>,
+    pub put_back: Option<i64>,
 }
 
 fn created(file: &Metadata) -> i64 {
@@ -67,7 +70,7 @@ impl JournalFiles {
         })
     }
 
-    fn remembered<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<Self> {
+    fn remembered<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<Self> {
         Some(Self {
             journal: JournalIdentity {
                 number: words.next()?.parse().ok()?,
@@ -89,6 +92,7 @@ impl Note {
         Some(Self {
             database: database.ino(),
             files: JournalFiles::on_disk(folder),
+            put_back: None,
         })
     }
 
@@ -99,9 +103,13 @@ impl Note {
         let mut words = words.peekable();
         let files = match words.peek()? {
             &NO_JOURNAL => None,
-            _ => Some(JournalFiles::remembered(words)?),
+            _ => Some(JournalFiles::remembered(&mut words)?),
         };
-        Some(Self { database, files })
+        Some(Self {
+            database,
+            files,
+            put_back: words.next().and_then(|word| word.parse().ok()),
+        })
     }
 
     pub(crate) fn remember(self, folder: &Path) -> Result<(), Error> {
@@ -110,8 +118,12 @@ impl Note {
             return write_note(folder, &format!("{database} {NO_JOURNAL}\n"));
         };
         let JournalIdentity { number, created } = journal;
-        let index = index.map_or_else(String::new, |index| index.to_string());
-        write_note(folder, &format!("{database} {number} {created} {index}\n"))
+        let [index, put_back] = [index, self.put_back]
+            .map(|time| time.map_or_else(|| UNKNOWN.to_owned(), |time| time.to_string()));
+        write_note(
+            folder,
+            &format!("{database} {number} {created} {index} {put_back}\n"),
+        )
     }
 }
 
@@ -128,7 +140,13 @@ pub(crate) fn forget_owner(folder: &Path) -> Result<(), Error> {
 
 fn write_note(folder: &Path, text: &str) -> Result<(), Error> {
     let path = use_lock_path(folder);
-    fs::write(&path, text).map_err(Error::file(path))
+    File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .and_then(|file| file.write_all_at(format!("{text:<NOTE_SIZE$}").as_bytes(), 0))
+        .map_err(Error::file(path))
 }
 
 pub(crate) fn set_foreign_aside(folder: &Path) -> Result<(), Error> {
@@ -156,6 +174,75 @@ pub(crate) fn set_foreign_aside_in_turn(folder: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn put_back(folder: &Path, note: Note, journal: &File) -> Result<(), Error> {
+    let _some_disks_have_no_locks = journal.lock();
+    let result = put_back_in_turn(folder, note, journal);
+    let _it_was_locked_here = journal.unlock();
+    result
+}
+
+fn put_back_in_turn(folder: &Path, note: Note, mut journal: &File) -> Result<(), Error> {
+    let path = journal_path(folder);
+    if is_already_there(folder, note, journal).map_err(Error::file(&path))? {
+        return Ok(());
+    }
+    let incoming = original::incoming_folder(folder);
+    fs::create_dir_all(&incoming).map_err(Error::file(&incoming))?;
+    let temporary = incoming.join(ItemId::new().to_string());
+    let placed = File::create_new(&temporary)
+        .and_then(|mut copy| {
+            journal.seek(SeekFrom::Start(0))?;
+            io::copy(&mut journal, &mut copy)?;
+            Ok((created(&copy.metadata()?), copy))
+        })
+        .map_err(Error::file(&temporary))
+        .and_then(|(created, copy)| {
+            let put_back = Some(created);
+            Note { put_back, ..note }.remember(folder)?;
+            fs::rename(&temporary, &path).map_err(Error::file(&path))?;
+            copy.sync_all().map_err(Error::file(&path))
+        });
+    if placed.is_err() {
+        let _cleaning_removes_it_later = fs::remove_file(&temporary);
+    }
+    placed
+}
+
+fn is_already_there(folder: &Path, note: Note, mut journal: &File) -> io::Result<bool> {
+    if journal.metadata()?.len() == 0 {
+        return Ok(true);
+    }
+    let present = match File::open(journal_path(folder)) {
+        Ok(present) => present,
+        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(cause) => return Err(cause),
+    };
+    let data = present.metadata()?;
+    let is_from_before = note
+        .files
+        .is_some_and(|files| JournalIdentity::of(&data).is_same_file(files.journal));
+    if data.len() == 0 || is_from_before {
+        return Ok(is_from_before);
+    }
+    if !is_put_back(folder) {
+        return Ok(true);
+    }
+    journal.seek(SeekFrom::Start(0))?;
+    Ok(digest(journal)? == digest(&present)?)
+}
+
+pub(crate) fn is_put_back(folder: &Path) -> bool {
+    let put_back = Note::remembered(folder).and_then(|note| note.put_back);
+    let present = fs::metadata(journal_path(folder)).ok();
+    put_back.is_some() && put_back == present.as_ref().map(created)
+}
+
+fn digest(content: &File) -> io::Result<blake3::Hash> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(content)?;
+    Ok(hasher.finalize())
+}
+
 pub(crate) fn is_foreign(folder: &Path) -> bool {
     let present = Note::on_disk(folder).zip(
         fs::metadata(journal_path(folder))
@@ -165,7 +252,8 @@ pub(crate) fn is_foreign(folder: &Path) -> bool {
     let before = Note::remembered(folder);
     match (present, before.and_then(|note| Some((note, note.files?)))) {
         (Some((present, journal)), Some((before, files))) => {
-            journal == files.journal && present.database != before.database
+            let is_known = journal == files.journal || Some(journal.created) == before.put_back;
+            is_known && present.database != before.database
         }
         _ => false,
     }
