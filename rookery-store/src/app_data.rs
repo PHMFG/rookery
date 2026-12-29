@@ -45,6 +45,24 @@ impl Library {
         })
     }
 
+    pub fn rename_document(&mut self, old: &str, new: &str) -> Result<(), Error> {
+        if old == new {
+            return Ok(());
+        }
+        self.write_app_data(|transaction, app| {
+            transaction.execute(
+                "INSERT OR IGNORE INTO usage (item, app, document)
+                 SELECT item, app, ?3 FROM usage WHERE app = ?1 AND document = ?2",
+                [app, old, new],
+            )?;
+            transaction.execute(
+                "DELETE FROM usage WHERE app = ?1 AND document = ?2",
+                [app, old],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn app_folder(&self) -> Result<PathBuf, Error> {
         let folder = self.folder.join("apps").join(folder_name(&self.author.app));
         fs::create_dir_all(&folder).map_err(Error::file(&folder))?;

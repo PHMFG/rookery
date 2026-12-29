@@ -210,7 +210,7 @@ Several changes in a row wake the screen only once. What the app itself writes a
 # Three conversions
 
 - **From `ItemEntry` to `Tile`:** the dimensions come as `u16`, and the color as `[u8; 3]`. An item without an image has zero size, and the mosaic needs some size: the example uses a gray square.
-- **From item to caption:** `ItemEntry` does not carry the name, to stay small. `find_with_names` reads the list and the names together, and both follow the same order. The mosaic asks for the name on the thread that draws, so the name has to be in memory already. Do not read one `ItemDetails` per item: with 100,000 items, they take 70 MB and several seconds, against 5 MB for the names.
+- **From item to caption:** `ItemEntry` does not carry the name, to stay small. `find_with_names` reads the list and the names together, and both follow the same order. The mosaic asks for the name on the thread that draws, so the name has to be in memory already. Do not read one `ItemDetails` per item: with 100,000 items, they take 70 MB and several seconds, against 7 MB for the names, which bring the file sizes too.
 - **From `Sequence` to identifier:** the functions that change the library ask for the `ItemId`. The example only asks for it at write time, on the other thread. While the library is open, the `Sequence` of an item does not change and does not move to another item. To save a reference in a file or in another app, use the `ItemId`.
 - **From `Drawing` to screen:** GPUI asks for pixels in blue, green, and red, and the image comes in red, green, and blue. Without the swap, the colors come out wrong and no error appears. `Frame` comes from the `image` crate, which has to be in `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
