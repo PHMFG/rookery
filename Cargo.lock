@@ -5136,6 +5136,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-image-io",
+ "objc2-metal 0.3.2",
  "objc2-pdf-kit",
  "objc2-quick-look-thumbnailing",
  "objc2-uniform-type-identifiers",
@@ -5145,7 +5146,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-measure"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gpui",
  "gpui_platform",

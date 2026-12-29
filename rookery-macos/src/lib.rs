@@ -3,6 +3,7 @@
 mod bitmap;
 mod block;
 mod error;
+mod model;
 mod movie;
 mod movie_file;
 mod movie_frames;
@@ -16,6 +17,7 @@ mod video_frame;
 pub use bitmap::Bitmap;
 pub use block::{Block, ModelVertex};
 pub use error::Failure;
+pub use model::{CameraRow, ModelCamera, ModelFrame, ModelMesh, ModelPart, ModelRenderer};
 pub use movie::{Movie, Precision};
 pub use movie_file::MovieFile;
 pub use movie_frames::{MovieFrame, movie_frames};

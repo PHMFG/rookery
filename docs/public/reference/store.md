@@ -271,6 +271,7 @@ impl Library {
     pub fn set_data(&mut self, key: &str, value: &[u8]) -> Result<(), Error>;
     pub fn delete_data(&mut self, key: &str) -> Result<(), Error>;
     pub fn set_usages(&mut self, document: &str, items: &[ItemId]) -> Result<(), Error>;
+    pub fn rename_document(&mut self, old: &str, new: &str) -> Result<(), Error>;
     pub fn app_folder(&self) -> Result<PathBuf, Error>;
 }
 impl Library {
@@ -353,6 +354,7 @@ impl Names {
     pub fn total(&self) -> usize;
     pub fn name(&self, index: usize) -> &str;
     pub fn format(&self, index: usize) -> &str;
+    pub fn bytes(&self, index: usize) -> u64;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -530,6 +532,7 @@ impl Reader {
     pub fn find_folder(&self, name: &str, parent: Option<FolderId>) -> Result<Option<FolderId>, Error>;
     pub fn tags(&self) -> Result<Vec<Tag>, Error>;
     pub fn saved_queries(&self) -> Result<Vec<SavedQuery>, Error>;
+    pub fn documents_of(&self, app: &str) -> Result<Vec<String>, Error>;
     pub fn data(&self, app: &str, key: &str) -> Result<Option<Vec<u8>>, Error>;
     pub fn history(&self, limit: usize) -> Result<Vec<Operation>, Error>;
     pub fn changes_since(&self, number: u64) -> Result<Vec<Change>, Error>;
