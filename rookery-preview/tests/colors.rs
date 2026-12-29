@@ -172,15 +172,16 @@ fn photo_drawn_by_macos_does_not_darken_for_having_a_vivid_color() {
     let width = BAND * u32::try_from(pairs.len()).expect("there are few colors");
     let bands = RgbImage::from_fn(width, BAND, |x, _| Rgb(pairs[(x / BAND) as usize].in_p3));
     let png = save(folder.path(), "bands.png", bands, Some(&display_p3()));
-    for extension in ["heic", "tiff"] {
-        let drawing = open(&convert_with_macos(&png, extension), 1024).expect("the image opens");
+    let cases = ["heic", "tiff"].map(|extension| [(extension, 1024), (extension, u32::MAX)]);
+    for (extension, side) in cases.into_iter().flatten() {
+        let drawing = open(&convert_with_macos(&png, extension), side).expect("the image opens");
         let image = drawing.image.into_rgb8();
         assert_eq!(image.dimensions(), (width, BAND));
         for (middle, pair) in (BAND / 2..).step_by(BAND as usize).zip(&pairs) {
             let Rgb(got) = *image.get_pixel(middle, BAND / 2);
             assert!(
                 is_close(got, pair.in_srgb, 3),
-                "{extension}: got {got:?}, expected {:?}",
+                "{extension}, {side}: got {got:?}, expected {:?}",
                 pair.in_srgb
             );
         }

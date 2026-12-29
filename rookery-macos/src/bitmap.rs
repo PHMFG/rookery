@@ -17,41 +17,52 @@ pub struct Bitmap {
 }
 
 impl Bitmap {
+    pub(crate) fn in_srgb(image: &CGImage) -> Option<Self> {
+        let width = u32::try_from(CGImage::width(Some(image))).ok()?;
+        let height = u32::try_from(CGImage::height(Some(image))).ok()?;
+        Self::draw(width, height, |context| {
+            CGContext::draw_image(Some(context), whole_area(width, height), Some(image));
+        })
+    }
+
     #[expect(
         unsafe_code,
         reason = "macOS paints into memory we own, of the exact size the request describes"
     )]
-    pub(crate) fn in_srgb(image: &CGImage) -> Option<Self> {
-        let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));
-        let bytes_per_row = width.checked_mul(CHANNELS)?;
-        let mut rgba = vec![0; bytes_per_row.checked_mul(height)?];
+    pub(crate) fn draw(width: u32, height: u32, paint: impl FnOnce(&CGContext)) -> Option<Self> {
+        let (columns, rows) = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
+        let bytes_per_row = columns.checked_mul(CHANNELS)?;
+        let mut rgba = vec![0; bytes_per_row.checked_mul(rows)?];
         let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
         let context = unsafe {
             CGBitmapContextCreate(
                 ptr::from_mut(rgba.as_mut_slice()).cast(),
-                width,
-                height,
+                columns,
+                rows,
                 BITS_PER_CHANNEL,
                 bytes_per_row,
                 Some(&srgb),
                 CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0,
             )
         }?;
-        let bounds = CGRect {
-            origin: CGPoint::ZERO,
-            size: CGSize {
-                width: width as f64,
-                height: height as f64,
-            },
-        };
-        CGContext::draw_image(Some(&context), bounds, Some(image));
+        paint(&context);
         drop(context);
         unpremultiply_alpha(&mut rgba);
         Some(Self {
-            width: u32::try_from(width).ok()?,
-            height: u32::try_from(height).ok()?,
+            width,
+            height,
             rgba,
         })
+    }
+}
+
+pub(crate) fn whole_area(width: u32, height: u32) -> CGRect {
+    CGRect {
+        origin: CGPoint::ZERO,
+        size: CGSize {
+            width: f64::from(width),
+            height: f64::from(height),
+        },
     }
 }
 

@@ -4,17 +4,21 @@ use std::time::Duration;
 
 use image::imageops;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits, RgbaImage};
+use rookery_macos::Bitmap;
 
 use crate::{color, dimensions, gltf};
 
 const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
+const LARGEST_SYSTEM_PREVIEW: u32 = 2048;
+const LARGEST_MODEL: u32 = 4096;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 const RENDERED_HERE: [&str; 2] = ["glb", "gltf"];
-const SYSTEM_IMAGES: [&str; 17] = [
-    "avif", "heic", "heif", "tif", "tiff", "bmp", "svg", "ico", "icns", "psd", "jxl", "raw", "dng",
-    "cr2", "cr3", "nef", "arw",
+const SYSTEM_PHOTOS: [&str; 14] = [
+    "avif", "heic", "heif", "tif", "tiff", "bmp", "psd", "jxl", "raw", "dng", "cr2", "cr3", "nef",
+    "arw",
 ];
+const SYSTEM_DRAWINGS: [&str; 3] = ["svg", "ico", "icns"];
 const SYSTEM_VIDEOS: [&str; 3] = ["mp4", "mov", "m4v"];
 const SYSTEM_OTHERS: [&str; 17] = [
     "pdf", "ttf", "otf", "ttc", "obj", "stl", "usdz", "usd", "usdc", "ply", "docx", "xlsx", "pptx",
@@ -60,11 +64,14 @@ fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {
     let extension = extension.as_str();
     if RENDERED_HERE.contains(&extension) {
         return gltf::read(path)
-            .and_then(|mesh| mesh.draw(side))
+            .and_then(|mesh| mesh.draw(side.min(LARGEST_MODEL)))
             .map(|image| Drawing::from_image(image.into()))
             .ok_or(Failure::NoPreview);
     }
-    if SYSTEM_IMAGES.contains(&extension) {
+    if SYSTEM_PHOTOS.contains(&extension) && side > LARGEST_SYSTEM_PREVIEW {
+        return whole_photo(path, side);
+    }
+    if SYSTEM_PHOTOS.contains(&extension) || SYSTEM_DRAWINGS.contains(&extension) {
         return from_system(path, side)
             .map(|drawing| drawing.with_dimensions(dimensions::of_image(path)));
     }
@@ -100,9 +107,29 @@ fn decode_here(path: &Path) -> Result<DynamicImage, ImageError> {
 }
 
 fn from_system(path: &Path, side: u32) -> Result<Drawing, Failure> {
-    let bitmap = rookery_macos::paint(path, side, TIMEOUT).map_err(|_| Failure::NoPreview)?;
+    let bitmap = match rookery_macos::paint(path, side, TIMEOUT) {
+        Err(rookery_macos::Failure::NoPreview(_)) if side > LARGEST_SYSTEM_PREVIEW => {
+            rookery_macos::paint(path, LARGEST_SYSTEM_PREVIEW, TIMEOUT)
+        }
+        painted => painted,
+    }
+    .map_err(|_| Failure::NoPreview)?;
+    into_image(bitmap).map(Drawing::from_image)
+}
+
+fn whole_photo(path: &Path, side: u32) -> Result<Drawing, Failure> {
+    let photo = rookery_macos::open_photo(path, side, DECODE_MEMORY_LIMIT)
+        .map_err(|_| Failure::NoPreview)?;
+    Ok(Drawing {
+        width: photo.width,
+        height: photo.height,
+        image: into_image(photo.bitmap)?,
+    })
+}
+
+fn into_image(bitmap: Bitmap) -> Result<DynamicImage, Failure> {
     RgbaImage::from_raw(bitmap.width, bitmap.height, bitmap.rgba)
-        .map(|image| Drawing::from_image(image.into()))
+        .map(DynamicImage::from)
         .ok_or(Failure::NoPreview)
 }
 
