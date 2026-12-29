@@ -12,6 +12,7 @@ use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
 
 const TIME_TO_CLOSE: Duration = Duration::from_millis(500);
+const TIME_TO_PUT_THE_JOURNAL_BACK: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(5);
 const JOURNAL_MODE: &str = "wal";
 
@@ -28,6 +29,7 @@ pub(crate) struct SharedConnection {
     connection: Connection,
     folder: PathBuf,
     note: Note,
+    journal: Option<File>,
     _lock: Option<File>,
 }
 
@@ -81,15 +83,33 @@ impl Standing {
     }
 }
 
-struct Patience(Instant);
+struct Patience {
+    since: Instant,
+    is_put_back: bool,
+}
 
 impl Patience {
     fn new() -> Self {
-        Self(Instant::now() + TIME_TO_CLOSE)
+        Self {
+            since: Instant::now(),
+            is_put_back: false,
+        }
     }
 
-    fn wait(&self, standing: Standing, folder: &Path) -> Result<(), Error> {
-        if Instant::now() >= self.0 {
+    fn wait(&mut self, standing: Standing, folder: &Path) -> Result<(), Error> {
+        let is_lost = standing == Standing::LostJournal;
+        if is_lost && !self.is_put_back && journal::is_put_back(folder) {
+            *self = Self {
+                since: Instant::now(),
+                is_put_back: true,
+            };
+        }
+        let limit = if is_lost && !self.is_put_back {
+            TIME_TO_PUT_THE_JOURNAL_BACK
+        } else {
+            TIME_TO_CLOSE
+        };
+        if self.since.elapsed() >= limit {
             return Err(standing.error(folder));
         }
         thread::sleep(PAUSE);
@@ -117,7 +137,7 @@ fn note_of_those_inside(folder: &Path) -> Result<Note, Standing> {
 }
 
 pub(crate) fn require_in_place(folder: &Path) -> Result<Option<Note>, Error> {
-    let patience = Patience::new();
+    let mut patience = Patience::new();
     loop {
         match note_of_those_inside(folder) {
             Ok(note) => return Ok(Some(note)),
@@ -159,6 +179,13 @@ fn keeps_a_journal(connection: &Connection) -> Result<bool, Error> {
     Ok(mode == JOURNAL_MODE)
 }
 
+fn open_journal(folder: &Path, note: Note) -> Option<File> {
+    let noted = note.files?.journal;
+    let journal = File::open(journal_path(folder)).ok()?;
+    let opened = JournalIdentity::of(&journal.metadata().ok()?);
+    opened.is_same_file(noted).then_some(journal)
+}
+
 fn leave_the_journal_alone(connection: &Connection) {
     let _closing_goes_on =
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
@@ -189,14 +216,24 @@ impl Visit {
             .map_or(Standing::InPlace, |note| Standing::of(note, folder))
     }
 
-    fn joined(&self, folder: &Path, keeps_a_journal: bool) -> Result<Note, Standing> {
+    fn joined(
+        &self,
+        folder: &Path,
+        keeps_a_journal: bool,
+    ) -> Result<(Note, Option<File>), Standing> {
         let present = Note::on_disk(folder).ok_or(Standing::NoDatabase)?;
         match self.standing(folder) {
             Standing::InPlace if journal::is_foreign(folder) => Err(Standing::AnotherDatabase),
             Standing::InPlace if keeps_a_journal && present.files.is_none() => {
                 Err(Standing::LostJournal)
             }
-            Standing::InPlace => Ok(present),
+            Standing::InPlace => {
+                let journal = open_journal(folder, present);
+                if journal.is_none() && present.files.is_some() {
+                    return Err(Standing::LostJournal);
+                }
+                Ok((present, journal))
+            }
             other => Err(other),
         }
     }
@@ -215,7 +252,7 @@ impl Visit {
             keep_for_the_next(note, folder);
         }
         match (connected, joined) {
-            (Ok((connection, _)), Ok(note)) => {
+            (Ok((connection, _)), Ok((note, journal))) => {
                 if self
                     .expected
                     .is_none_or(|expected| expected.files.is_none())
@@ -226,6 +263,7 @@ impl Visit {
                     connection,
                     folder: folder.to_path_buf(),
                     note,
+                    journal,
                     _lock: self.lock.filter(|lock| lock.lock_shared().is_ok()),
                 })
             }
@@ -246,7 +284,7 @@ impl SharedConnection {
         folder: &Path,
         open: impl Fn(&Path) -> Result<Connection, Error>,
     ) -> Result<Self, Error> {
-        let patience = Patience::new();
+        let mut patience = Patience::new();
         loop {
             match Visit::begin(folder).and_then(|visit| visit.enter(folder, &open)) {
                 Ok(shared) => return Ok(shared),
@@ -266,6 +304,7 @@ impl SharedConnection {
             connection,
             folder: folder.to_path_buf(),
             note,
+            journal: None,
             _lock: None,
         })
     }
@@ -279,9 +318,26 @@ impl SharedConnection {
         };
         if files.is_some() != self.note.files.is_some() {
             self.note.files = files;
+            self.journal = open_journal(&self.folder, self.note);
             let _the_files_themselves_are_compared = self.note.remember(&self.folder);
         }
         Ok(())
+    }
+
+    pub fn require_journal(&self) -> Result<(), Error> {
+        let standing = Standing::of(self.note, &self.folder);
+        if standing != Standing::LostJournal {
+            return Ok(());
+        }
+        self.put_journal_back();
+        Err(standing.error(&self.folder))
+    }
+
+    pub fn put_journal_back(&self) {
+        if let Some(journal) = &self.journal {
+            let _the_message_asks_to_check_what_is_there =
+                journal::put_back(&self.folder, self.note, journal);
+        }
     }
 
     pub const fn files(&self) -> Option<JournalFiles> {
@@ -314,8 +370,78 @@ impl DerefMut for SharedConnection {
 
 impl Drop for SharedConnection {
     fn drop(&mut self) {
+        if Standing::of(self.note, &self.folder) == Standing::LostJournal {
+            self.put_journal_back();
+        }
         if self.has_changes_in_another_journal() {
             leave_the_journal_alone(&self.connection);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::connection::open_for_reading;
+    use crate::{Author, CheckDepth, Library, Problem, Reader, check};
+
+    const BEFORE: usize = 145;
+
+    fn library(folder: &Path) -> Library {
+        Library::open_or_create(folder, Author::screen("test")).expect("it is in place")
+    }
+
+    fn folders_after_a_change_while_one_opens_and_the_other_closes(
+        folder: &Path,
+        change: impl Fn(),
+    ) -> usize {
+        drop(library(folder));
+        let held = RefCell::new(Some(Reader::open(folder).expect("it is in place")));
+        for number in 0..BEFORE {
+            library(folder)
+                .create_folder(&number.to_string(), None)
+                .expect("it is in place");
+        }
+        let opened = SharedConnection::enter(folder, |folder| {
+            let held = held.take();
+            if held.is_some() {
+                change();
+            }
+            let connection = open_for_reading(folder)?;
+            let _it_may_see_a_mixed_database =
+                connection.query_row("PRAGMA main.schema_version", [], |_| Ok(()));
+            drop(held);
+            Ok(connection)
+        });
+        drop(opened.expect("nobody else is in the library"));
+        let report = check(folder, CheckDepth::Full, &|_, _| {}).expect("it checks");
+        assert!(!report.problems.contains(&Problem::DamagedDatabase));
+        let folders = Reader::open(folder).and_then(|reader| reader.folders());
+        folders.expect("it reads").len()
+    }
+
+    #[test]
+    fn a_journal_deleted_while_one_opens_and_the_other_closes_loses_nothing() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        let folders = folders_after_a_change_while_one_opens_and_the_other_closes(folder, || {
+            fs::remove_file(journal_path(folder)).expect("the library is open");
+        });
+        assert_eq!(folders, BEFORE);
+    }
+
+    #[test]
+    fn a_database_replaced_while_one_opens_and_the_other_closes_is_not_changed() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let other = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        drop(library(other.path()));
+        let folders = folders_after_a_change_while_one_opens_and_the_other_closes(folder, || {
+            fs::rename(database_path(other.path()), database_path(folder))
+                .expect("both are in the temporary folder");
+        });
+        assert_eq!(folders, 0);
     }
 }
