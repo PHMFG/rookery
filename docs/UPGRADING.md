@@ -5,6 +5,7 @@
 | Before | Now | What to do |
 | :- | :- | :- |
 | `items.0`, in `DraggedItems` | `items.selection(cx)` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+| A `match` over every `Failure` of `rookery-macos` | Also `NotPlayable` and `NotDrawable` | `NotPlayable` is a video or a sound that macOS doesn't play, and `NotDrawable` is a 3D model the graphics card didn't draw. An app that doesn't use `Movie` or `ModelRenderer` never receives them |
 
 ## What works in another way
 
