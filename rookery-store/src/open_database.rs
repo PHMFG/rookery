@@ -126,6 +126,7 @@ impl DatabaseFiles {
                     journal,
                     index: self.index,
                 }),
+                put_back: Note::remembered(&self.folder).and_then(|note| note.put_back),
             };
             note.remember(&self.folder)?;
             self.noted.set(present);
@@ -173,7 +174,7 @@ impl OpenDatabase {
 
     fn saving_what_was_lost(&self, place: Result<(), Error>) -> Result<(), Error> {
         if matches!(place, Err(Error::LostJournal { .. })) {
-            self.connection.save_lost_journal();
+            self.connection.put_journal_back();
         }
         place
     }

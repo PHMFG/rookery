@@ -12,7 +12,7 @@ use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
 
 const TIME_TO_CLOSE: Duration = Duration::from_millis(500);
-const TIME_FOR_A_WATCHER_TO_SAVE: Duration = Duration::from_millis(1_200);
+const TIME_TO_PUT_THE_JOURNAL_BACK: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(5);
 const JOURNAL_MODE: &str = "wal";
 
@@ -29,6 +29,7 @@ pub(crate) struct SharedConnection {
     connection: Connection,
     folder: PathBuf,
     note: Note,
+    journal: Option<File>,
     _lock: Option<File>,
 }
 
@@ -84,19 +85,29 @@ impl Standing {
 
 struct Patience {
     since: Instant,
+    is_put_back: bool,
 }
 
 impl Patience {
     fn new() -> Self {
         Self {
             since: Instant::now(),
+            is_put_back: false,
         }
     }
 
-    fn wait(&self, standing: Standing, folder: &Path) -> Result<(), Error> {
-        let limit = match standing {
-            Standing::LostJournal => TIME_FOR_A_WATCHER_TO_SAVE,
-            _ => TIME_TO_CLOSE,
+    fn wait(&mut self, standing: Standing, folder: &Path) -> Result<(), Error> {
+        let is_lost = standing == Standing::LostJournal;
+        if is_lost && !self.is_put_back && journal::is_put_back(folder) {
+            *self = Self {
+                since: Instant::now(),
+                is_put_back: true,
+            };
+        }
+        let limit = if is_lost && !self.is_put_back {
+            TIME_TO_PUT_THE_JOURNAL_BACK
+        } else {
+            TIME_TO_CLOSE
         };
         if self.since.elapsed() >= limit {
             return Err(standing.error(folder));
@@ -126,7 +137,7 @@ fn note_of_those_inside(folder: &Path) -> Result<Note, Standing> {
 }
 
 pub(crate) fn require_in_place(folder: &Path) -> Result<Option<Note>, Error> {
-    let patience = Patience::new();
+    let mut patience = Patience::new();
     loop {
         match note_of_those_inside(folder) {
             Ok(note) => return Ok(Some(note)),
@@ -168,6 +179,13 @@ fn keeps_a_journal(connection: &Connection) -> Result<bool, Error> {
     Ok(mode == JOURNAL_MODE)
 }
 
+fn open_journal(folder: &Path, note: Note) -> Option<File> {
+    let noted = note.files?.journal;
+    let journal = File::open(journal_path(folder)).ok()?;
+    let opened = JournalIdentity::of(&journal.metadata().ok()?);
+    opened.is_same_file(noted).then_some(journal)
+}
+
 fn leave_the_journal_alone(connection: &Connection) {
     let _closing_goes_on =
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
@@ -198,14 +216,24 @@ impl Visit {
             .map_or(Standing::InPlace, |note| Standing::of(note, folder))
     }
 
-    fn joined(&self, folder: &Path, keeps_a_journal: bool) -> Result<Note, Standing> {
+    fn joined(
+        &self,
+        folder: &Path,
+        keeps_a_journal: bool,
+    ) -> Result<(Note, Option<File>), Standing> {
         let present = Note::on_disk(folder).ok_or(Standing::NoDatabase)?;
         match self.standing(folder) {
             Standing::InPlace if journal::is_foreign(folder) => Err(Standing::AnotherDatabase),
             Standing::InPlace if keeps_a_journal && present.files.is_none() => {
                 Err(Standing::LostJournal)
             }
-            Standing::InPlace => Ok(present),
+            Standing::InPlace => {
+                let journal = open_journal(folder, present);
+                if journal.is_none() && present.files.is_some() {
+                    return Err(Standing::LostJournal);
+                }
+                Ok((present, journal))
+            }
             other => Err(other),
         }
     }
@@ -224,7 +252,7 @@ impl Visit {
             keep_for_the_next(note, folder);
         }
         match (connected, joined) {
-            (Ok((connection, _)), Ok(note)) => {
+            (Ok((connection, _)), Ok((note, journal))) => {
                 if self
                     .expected
                     .is_none_or(|expected| expected.files.is_none())
@@ -235,6 +263,7 @@ impl Visit {
                     connection,
                     folder: folder.to_path_buf(),
                     note,
+                    journal,
                     _lock: self.lock.filter(|lock| lock.lock_shared().is_ok()),
                 })
             }
@@ -255,7 +284,7 @@ impl SharedConnection {
         folder: &Path,
         open: impl Fn(&Path) -> Result<Connection, Error>,
     ) -> Result<Self, Error> {
-        let patience = Patience::new();
+        let mut patience = Patience::new();
         loop {
             match Visit::begin(folder).and_then(|visit| visit.enter(folder, &open)) {
                 Ok(shared) => return Ok(shared),
@@ -275,6 +304,7 @@ impl SharedConnection {
             connection,
             folder: folder.to_path_buf(),
             note,
+            journal: None,
             _lock: None,
         })
     }
@@ -288,6 +318,7 @@ impl SharedConnection {
         };
         if files.is_some() != self.note.files.is_some() {
             self.note.files = files;
+            self.journal = open_journal(&self.folder, self.note);
             let _the_files_themselves_are_compared = self.note.remember(&self.folder);
         }
         Ok(())
@@ -298,27 +329,15 @@ impl SharedConnection {
         if standing != Standing::LostJournal {
             return Ok(());
         }
-        self.save_lost_journal();
+        self.put_journal_back();
         Err(standing.error(&self.folder))
     }
 
-    pub fn save_lost_journal(&self) {
-        let patience = Instant::now();
-        while !self.has_changes_in_another_journal()
-            && !self.copy_journal_to_the_database().unwrap_or(false)
-            && patience.elapsed() < TIME_TO_CLOSE
-        {
-            thread::sleep(PAUSE);
+    pub fn put_journal_back(&self) {
+        if let Some(journal) = &self.journal {
+            let _the_message_asks_to_check_what_is_there =
+                journal::put_back(&self.folder, self.note, journal);
         }
-    }
-
-    fn copy_journal_to_the_database(&self) -> rusqlite::Result<bool> {
-        self.connection
-            .query_row("PRAGMA main.wal_checkpoint(PASSIVE)", [], |row| {
-                let is_busy: bool = row.get(0)?;
-                let (in_the_journal, copied): (i64, i64) = (row.get(1)?, row.get(2)?);
-                Ok(!is_busy && copied == in_the_journal)
-            })
     }
 
     pub const fn files(&self) -> Option<JournalFiles> {
@@ -351,10 +370,11 @@ impl DerefMut for SharedConnection {
 
 impl Drop for SharedConnection {
     fn drop(&mut self) {
+        if Standing::of(self.note, &self.folder) == Standing::LostJournal {
+            self.put_journal_back();
+        }
         if self.has_changes_in_another_journal() {
             leave_the_journal_alone(&self.connection);
-        } else if Standing::of(self.note, &self.folder) == Standing::LostJournal {
-            self.save_lost_journal();
         }
     }
 }
