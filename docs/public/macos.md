@@ -27,6 +27,8 @@ let opening = pdf_text("recipe.pdf".as_ref(), 12_000);
 
 `pdf_text` returns the beginning of the text in a PDF, or `None` if the PDF only has images.
 
+`Block` is a list of numbers, such as the `ModelVertex` of a 3D model, whose memory goes back to macOS as soon as it is dropped. `Block::zeroed` starts it full of zeros, and returns `None` if there is no memory. Use it for tens of megabytes: a `Vec` that large stays counted against the app after it is gone.
+
 `MovieFile` and `Movie` play a video or a sound:
 
 ```no_run

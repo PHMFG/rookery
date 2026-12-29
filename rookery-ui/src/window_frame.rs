@@ -1,3 +1,5 @@
+mod focus_trail;
+
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -19,6 +21,8 @@ use crate::motion::playback::Slide;
 use crate::popup_menu::scrim;
 use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
+
+use focus_trail::FocusTrail;
 
 const INSPECTOR_WIDTH: f32 = 1120.0;
 const SIDEBAR_WIDTH: f32 = 800.0;
@@ -284,13 +288,25 @@ impl RenderOnce for WindowFrame {
                 inspector.filter(|_| self.overlay == Overlay::Inspector),
             )
         };
+        let shown = match (&floating_sidebar, &floating_inspector) {
+            (Some(_), _) => Overlay::Sidebar,
+            (None, Some(_)) => Overlay::Inspector,
+            (None, None) => Overlay::Nothing,
+        };
+        let focus = FocusTrail::follow(shown, window, cx);
         let floating = [
             floating_sidebar.map(|sidebar_panel| sidebar_panel.left_0()),
             floating_inspector.map(|inspector| inspector.right_0()),
         ]
         .into_iter()
         .flatten()
-        .map(overlay);
+        .map(|column| {
+            overlay(
+                column
+                    .track_focus(&focus)
+                    .on_mouse_down(MouseButton::Left, drag_window),
+            )
+        });
         let close = self
             .on_collapse
             .filter(|_| self.overlay != Overlay::Nothing && breakpoint != Breakpoint::Wide);

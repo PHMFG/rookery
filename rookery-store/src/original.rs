@@ -5,6 +5,7 @@ use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::source::Source;
 use crate::{Error, Fingerprint, ItemId, disk_space};
 
 const READ_ONLY: u32 = 0o444;
@@ -77,10 +78,10 @@ pub(crate) fn path(folder: &Path, fingerprint: Fingerprint, extension: &str) -> 
     }
 }
 
-pub(crate) fn copy(folder: &Path, source: &Path) -> Result<CopiedFile, Error> {
+pub(crate) fn copy(folder: &Path, source: Source<'_>) -> Result<CopiedFile, Error> {
     let entry = incoming_folder(folder);
     fs::create_dir_all(&entry).map_err(Error::file(&entry))?;
-    disk_space::require_space_to_copy(folder, source)?;
+    source.require_space(folder)?;
     let temporary = entry.join(ItemId::new().to_string());
     let result = receive(folder, source, &temporary);
     match fs::remove_file(&temporary) {
@@ -126,12 +127,15 @@ pub(crate) fn duplicate(source: &Path, destination: &Path) -> Result<u64, Error>
         fs::copy(source, destination)
     };
     let bytes = copied.map_err(|cause| disk_space::translate(cause, source, 0))?;
-    fs::set_permissions(destination, Permissions::from_mode(READ_ONLY))
-        .map_err(Error::file(destination))?;
-    let file = File::open(destination).map_err(Error::file(destination))?;
-    rustix::fs::fsync(&file)
-        .map_err(|cause| disk_space::translate(cause.into(), destination, bytes))?;
+    seal(destination, bytes)?;
     Ok(bytes)
+}
+
+pub(crate) fn seal(written: &Path, bytes: u64) -> Result<(), Error> {
+    fs::set_permissions(written, Permissions::from_mode(READ_ONLY))
+        .map_err(Error::file(written))?;
+    let file = File::open(written).map_err(Error::file(written))?;
+    rustix::fs::fsync(&file).map_err(|cause| disk_space::translate(cause.into(), written, bytes))
 }
 
 fn is_locked(source: &Path) -> bool {
@@ -152,8 +156,8 @@ pub(crate) fn put_in_place(temporary: &Path, destination: &Path) -> Result<(), E
     fs::rename(temporary, destination).map_err(Error::file(destination))
 }
 
-fn receive(folder: &Path, source: &Path, temporary: &Path) -> Result<CopiedFile, Error> {
-    duplicate(source, temporary)?;
+fn receive(folder: &Path, source: Source<'_>, temporary: &Path) -> Result<CopiedFile, Error> {
+    source.write_to(temporary)?;
     let (fingerprint, bytes) = compute(temporary)?;
     let present_files = find(folder, fingerprint);
     let good = present_files
@@ -166,7 +170,7 @@ fn receive(folder: &Path, source: &Path, temporary: &Path) -> Result<CopiedFile,
             move_altered_aside(folder, altered)?;
             altered.clone()
         } else {
-            path(folder, fingerprint, &extension(source))
+            path(folder, fingerprint, &source.extension())
         };
         put_in_place(temporary, &destination)?;
         destination

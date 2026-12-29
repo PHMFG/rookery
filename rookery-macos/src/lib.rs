@@ -1,6 +1,7 @@
 #![doc = include_str!("../../docs/public/macos.md")]
 
 mod bitmap;
+mod block;
 mod error;
 mod movie;
 mod movie_file;
@@ -13,6 +14,7 @@ mod time;
 mod video_frame;
 
 pub use bitmap::Bitmap;
+pub use block::{Block, ModelVertex};
 pub use error::Failure;
 pub use movie::{Movie, Precision};
 pub use movie_file::MovieFile;

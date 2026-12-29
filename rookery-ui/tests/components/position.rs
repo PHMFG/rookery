@@ -3,12 +3,12 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, Modifiers, ParentElement, Pixels, ScrollDelta,
-    ScrollEvent, ScrollSource, Styled, TestAppContext, TouchPhase, VisualTestContext, Window, div,
-    point, px,
+    AppContext, Context, Entity, InteractiveElement, Modifiers, ParentElement, Pixels,
+    PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, Styled, TestAppContext,
+    TouchPhase, VisualTestContext, Window, div, point, px,
 };
-use rookery_tokens::neutral;
-use rookery_ui::{Captions, Mosaic, Selection, Tile, TileSource, ViewMode};
+use rookery_tokens::{height, neutral};
+use rookery_ui::{Captions, ListColumn, Mosaic, Selection, Tile, TileSource, ViewMode};
 
 use crate::support::{build, place};
 
@@ -71,6 +71,15 @@ impl Screen<'_> {
         self.cx.run_until_parked();
     }
 
+    fn start_over(&mut self, position: f64) {
+        self.change(|mosaic, window, cx| {
+            mosaic.set_source(list_of(TOTAL), window, cx);
+            mosaic.set_view(ViewMode::Mosaic, cx);
+            mosaic.scroll_to(position, cx);
+        });
+        assert_eq!(self.scroll(), position);
+    }
+
     fn show(&mut self, on_screen: bool) {
         self.on_screen.set(on_screen);
         self.cx.update(|_, cx| cx.refresh_windows());
@@ -79,6 +88,17 @@ impl Screen<'_> {
 
     fn scroll(&mut self) -> f64 {
         self.cx.update(|_, cx| self.mosaic.read(cx).scroll_offset())
+    }
+
+    fn top(&mut self) -> usize {
+        let mosaic = self.mosaic.clone();
+        self.cx
+            .update(|_, cx| (0..TOTAL).find(|index| mosaic.read(cx).photo(*index).is_some()))
+            .expect("something is in sight")
+    }
+
+    fn in_sight(&mut self) -> Vec<usize> {
+        (0..TOTAL).filter(|index| self.shows(*index)).collect()
     }
 
     fn shows(&mut self, index: usize) -> bool {
@@ -101,7 +121,12 @@ impl Screen<'_> {
 }
 
 fn on_screen(cx: &mut TestAppContext) -> Screen<'_> {
-    let (on_screen, width) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(600.0)));
+    open(true, cx)
+}
+
+fn open(shown_at_first: bool, cx: &mut TestAppContext) -> Screen<'_> {
+    let on_screen = Rc::new(Cell::new(shown_at_first));
+    let width = Rc::new(Cell::new(600.0));
     let painted = Painted::default();
     let source = Arc::new(Photos {
         total: TOTAL,
@@ -126,6 +151,16 @@ fn on_screen(cx: &mut TestAppContext) -> Screen<'_> {
         width,
         painted,
         cx,
+    }
+}
+
+fn wheel(position: Point<Pixels>, distance: f32) -> ScrollEvent {
+    ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.0), px(distance))),
+        modifiers: Modifiers::default(),
+        touch_phase: TouchPhase::Moved,
+        source: ScrollSource::Pointer,
     }
 }
 
@@ -284,13 +319,7 @@ fn after_a_reveal_the_person_can_scroll_away(cx: &mut TestAppContext) {
     });
     let before = screen.scroll();
     let position = place(screen.cx, "mosaic").center();
-    screen.cx.simulate_event(ScrollEvent {
-        position,
-        delta: ScrollDelta::Pixels(point(px(0.0), px(2_000.0))),
-        modifiers: Modifiers::default(),
-        touch_phase: TouchPhase::Moved,
-        source: ScrollSource::Pointer,
-    });
+    screen.cx.simulate_event(wheel(position, 2_000.0));
     screen.cx.run_until_parked();
     assert_eq!(screen.scroll(), before - 2_000.0);
     screen.width.set(620.0);
@@ -307,4 +336,273 @@ fn an_index_that_no_longer_exists_is_ignored(cx: &mut TestAppContext) {
         mosaic.reveal(TOTAL - 1, cx);
     });
     assert_eq!(screen.scroll(), 3_000.0);
+}
+
+#[gpui::test]
+fn scroll_to_right_after_a_change_goes_to_the_place_asked_for(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    let mut wrong = Vec::new();
+    for (name, change) in CHANGES {
+        for asked in [1_234.0, 0.0, f64::MAX] {
+            screen.change(|mosaic, _, cx| {
+                mosaic.set_view(ViewMode::Mosaic, cx);
+                mosaic.scroll_to(6_000.0, cx);
+            });
+            screen.change(|mosaic, window, cx| {
+                change(mosaic, window, cx);
+                mosaic.scroll_to(asked, cx);
+            });
+            let end = screen
+                .cx
+                .update(|_, cx| screen.mosaic.read(cx).max_scroll());
+            let stopped = screen.scroll();
+            if stopped != asked.min(end) {
+                wrong.push((name, asked, stopped));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[gpui::test]
+fn scroll_to_before_the_first_draw_counts(cx: &mut TestAppContext) {
+    let mut screen = open(false, cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(1_234.0, cx));
+    screen.show(true);
+    assert_eq!(screen.scroll(), 1_234.0);
+}
+
+#[gpui::test]
+fn between_reveal_and_scroll_to_the_last_one_called_wins(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_view(ViewMode::Grid, cx);
+        mosaic.reveal(FAR, cx);
+        mosaic.scroll_to(1_234.0, cx);
+    });
+    assert_eq!(screen.scroll(), 1_234.0);
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic.scroll_to(1_234.0, cx);
+        mosaic.reveal(FAR, cx);
+    });
+    assert!(screen.shows(FAR));
+}
+
+#[gpui::test]
+fn the_wheel_right_after_a_change_of_view_starts_from_the_new_place(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    let position = place(screen.cx, "mosaic").center();
+    for view in [ViewMode::Grid, ViewMode::List] {
+        screen.change(|mosaic, _, cx| mosaic.scroll_to(9_000.0, cx));
+        screen.change(|mosaic, _, cx| mosaic.set_view(view, cx));
+        let there = screen.scroll();
+        screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+        let mosaic = screen.mosaic.clone();
+        screen.cx.update(|window, cx| {
+            mosaic.update(cx, |mosaic, cx| mosaic.set_view(view, cx));
+            assert_eq!(mosaic.read(cx).scroll_offset(), there);
+            window.dispatch_event(PlatformInput::Scroll(wheel(position, -40.0)), cx);
+        });
+        screen.cx.run_until_parked();
+        assert_eq!(screen.scroll(), there + 40.0);
+        screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+    }
+}
+
+#[gpui::test]
+fn scrolling_and_changing_the_view_together_keeps_the_new_place(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(9_000.0, cx));
+    screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::List, cx));
+    let apart = screen.scroll();
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_view(ViewMode::Mosaic, cx);
+        mosaic.scroll_to(0.0, cx);
+    });
+    screen.change(|mosaic, _, cx| {
+        mosaic.scroll_to(9_000.0, cx);
+        mosaic.set_view(ViewMode::List, cx);
+    });
+    assert_eq!(screen.scroll(), apart);
+}
+
+fn without(gone: &[usize]) -> impl Fn(usize) -> Option<usize> + Copy + 'static {
+    let first = gone.first().copied().unwrap_or(TOTAL);
+    let count = gone.len();
+    move |new| Some(if new < first { new } else { new + count })
+}
+
+#[gpui::test]
+fn changing_the_view_and_the_order_together_keeps_the_top_item(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+    screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::List, cx));
+    let one_row_less = screen.scroll() - f64::from(height::CONTROL_LARGE);
+    let together: [(&str, Change); 2] = [
+        ("rearrange", |mosaic, _, cx| {
+            mosaic.set_view(ViewMode::List, cx);
+            mosaic.rearrange(list_of(TOTAL - 1), without(&[0]), cx);
+        }),
+        ("remove", |mosaic, _, cx| {
+            mosaic.set_view(ViewMode::List, cx);
+            mosaic.remove(&Selection::only(0), list_of(TOTAL - 1), cx);
+        }),
+    ];
+    for (name, change) in together {
+        screen.start_over(6_000.0);
+        screen.change(change);
+        assert_eq!(screen.scroll(), one_row_less, "{name}");
+    }
+}
+
+#[gpui::test]
+fn changing_the_order_and_then_the_view_is_the_same_together_or_apart(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    let order: Change = |mosaic, _, cx| {
+        mosaic.rearrange(list_of(TOTAL - 1), without(&[0]), cx);
+    };
+    screen.start_over(6_000.0);
+    screen.change(order);
+    screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::List, cx));
+    let apart = screen.scroll();
+    screen.start_over(6_000.0);
+    screen.change(|mosaic, window, cx| {
+        order(mosaic, window, cx);
+        mosaic.set_view(ViewMode::List, cx);
+    });
+    assert_eq!(screen.scroll(), apart);
+}
+
+#[gpui::test]
+fn if_the_top_item_left_its_closest_neighbor_is_at_the_top(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+    let top = screen.top();
+    let gone: Vec<usize> = (top - 5..top + 2).collect();
+    screen.change(move |mosaic, _, cx| {
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic.rearrange(list_of(TOTAL - gone.len()), without(&gone), cx);
+    });
+    assert_eq!(screen.in_sight()[0], top - 5);
+}
+
+#[gpui::test]
+fn at_the_start_changing_the_view_and_the_order_stays_at_the_start(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic.rearrange(list_of(TOTAL), |new| Some(TOTAL - 1 - new), cx);
+    });
+    assert_eq!(screen.scroll(), 0.0);
+}
+
+#[gpui::test]
+fn a_selected_item_in_sight_stays_in_sight_and_the_way_back_is_exact(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.show_columns([ListColumn::new("Size", 60.0)], cx));
+    let mut wrong = Vec::new();
+    for start in [0.0, 1_500.0, 6_000.0, f64::MAX] {
+        screen.change(|mosaic, _, cx| mosaic.scroll_to(start, cx));
+        let start = screen.scroll();
+        let visible: Vec<usize> = {
+            let mosaic = screen.mosaic.clone();
+            screen.cx.update(|_, cx| {
+                (0..TOTAL)
+                    .filter(|index| mosaic.read(cx).photo(*index).is_some())
+                    .collect()
+            })
+        };
+        for index in visible {
+            screen.change(|mosaic, _, cx| mosaic.set_selection(Selection::only(index), cx));
+            for view in [ViewMode::Grid, ViewMode::List, ViewMode::Grid] {
+                screen.change(|mosaic, _, cx| mosaic.set_view(view, cx));
+                if !screen.shows(index) {
+                    wrong.push((start, index, format!("{view:?}")));
+                }
+            }
+            screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+            let back = screen.scroll();
+            if (back - start).abs() > 0.01 {
+                wrong.push((start, index, format!("back at {back}")));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} {wrong:?}", wrong.len());
+}
+
+#[gpui::test]
+fn after_scrolling_in_the_other_view_the_new_place_counts(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+    let last = screen.in_sight().pop().expect("something is in sight");
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_selection(Selection::only(last), cx);
+        mosaic.set_view(ViewMode::Grid, cx);
+    });
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(20_000.0, cx));
+    let top = screen.top();
+    screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+    assert!(screen.top().abs_diff(top) <= 3);
+}
+
+#[gpui::test]
+fn with_several_selected_the_last_one_chosen_stays_in_sight(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+    let visible = screen.in_sight();
+    let (first, last) = (visible[0], visible[visible.len() - 1]);
+    let click = |screen: &mut Screen, index: usize, modifiers: Modifiers| {
+        let center = screen
+            .cx
+            .update(|_, cx| screen.mosaic.read(cx).photo(index))
+            .expect("it is in sight")
+            .origin()
+            .center();
+        screen.cx.simulate_click(center, modifiers);
+        screen.cx.run_until_parked();
+    };
+    for (start, end) in [(first, last), (last, first)] {
+        click(&mut screen, start, Modifiers::default());
+        click(&mut screen, end, Modifiers::command());
+        screen.change(|mosaic, _, cx| {
+            assert_eq!(mosaic.selection().len(), 2);
+            mosaic.set_view(ViewMode::Grid, cx);
+        });
+        assert!(screen.shows(end), "{end} of {visible:?}");
+        screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+        assert_eq!(screen.scroll(), 6_000.0);
+    }
+}
+
+#[gpui::test]
+fn a_selected_item_off_the_screen_changes_nothing(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    let mut places = Vec::new();
+    for selection in [Selection::none(), Selection::only(0), Selection::only(FAR)] {
+        screen.change(|mosaic, _, cx| {
+            mosaic.scroll_to(6_000.0, cx);
+            mosaic.set_selection(selection, cx);
+        });
+        screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Grid, cx));
+        places.push(screen.scroll());
+        screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+    }
+    assert_eq!(places, [places[0]; 3]);
+}
+
+#[gpui::test]
+fn the_selected_item_stays_in_sight_when_the_window_changes_width(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+    let last = screen.in_sight().pop().expect("something is in sight");
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_selection(Selection::only(last), cx);
+        mosaic.set_view(ViewMode::Grid, cx);
+    });
+    for width in [620.0, 900.0, 400.0] {
+        screen.width.set(width);
+        screen.show(true);
+        assert!(screen.shows(last), "{width}");
+    }
 }
