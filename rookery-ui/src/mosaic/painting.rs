@@ -5,6 +5,7 @@ use gpui::{
 use rookery_tokens::{Color, height, radius, stroke, text};
 
 use super::arrangement::{Slot, ViewMode};
+use super::live::LivePainting;
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::card_frame::{paint_box, paint_choice};
 use crate::control::ring_color;
@@ -84,17 +85,21 @@ pub(super) fn write(
     fade_in(row, arrival).into_any_element()
 }
 
-pub(super) fn paint_item(painting: &ItemPainting, view: ViewMode, window: &mut Window, cx: &App) {
+pub(super) fn paint_item(
+    painting: &ItemPainting,
+    live: Option<LivePainting>,
+    view: ViewMode,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let Slot {
         photo,
         item,
         radius,
     } = painting.slot;
-    painting
-        .picture
-        .paint(photo, radius, painting.color, window, cx);
-    if painting.opening < 1.0 && painting.picture.arrives() {
-        paint_cover(photo, radius, painting.color, painting.opening, window);
+    let came_alive = live.is_some_and(|mut live| live.paint(photo, radius, window, cx));
+    if !came_alive {
+        paint_still(painting, window, cx);
     }
     match (view, painting.mark) {
         (_, SelectionMark::NoneYet) => {}
@@ -107,6 +112,16 @@ pub(super) fn paint_item(painting: &ItemPainting, view: ViewMode, window: &mut W
                 Bounds::centered_at(photo.center(), size(px(height::CHIP), px(height::CHIP)));
             paint_box(frame, CheckState::Checked, painting.landing, window, cx);
         }
+    }
+}
+
+fn paint_still(painting: &ItemPainting, window: &mut Window, cx: &App) {
+    let Slot { photo, radius, .. } = painting.slot;
+    painting
+        .picture
+        .paint(photo, radius, painting.color, window, cx);
+    if painting.opening < 1.0 && painting.picture.arrives() {
+        paint_cover(photo, radius, painting.color, painting.opening, window);
     }
 }
 
