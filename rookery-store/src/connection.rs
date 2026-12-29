@@ -1,4 +1,5 @@
 use std::fs::{File, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -47,9 +48,21 @@ pub(crate) fn thumbnails_path(folder: &Path) -> PathBuf {
     folder.join("thumbnails.db")
 }
 
+pub(crate) fn create_if_missing(path: &Path) -> Result<(), Error> {
+    match File::create_new(path) {
+        Err(cause) if cause.kind() != ErrorKind::AlreadyExists => Err(Error::file(path)(cause)),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn open_for_writing(folder: &Path) -> Result<Connection, Error> {
-    let connection = Connection::open(database_path(folder))?;
-    configure(&connection, &thumbnails_path(folder).to_string_lossy())?;
+    let connection = Connection::open_with_flags(
+        database_path(folder),
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let thumbnails = thumbnails_path(folder);
+    create_if_missing(&thumbnails)?;
+    configure(&connection, &thumbnails.to_string_lossy())?;
     Ok(connection)
 }
 

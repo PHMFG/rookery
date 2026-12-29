@@ -133,7 +133,7 @@ impl Error {
                 "quit the app, open it again, and check what is in the library before making the change again"
             }
             Self::LostJournal { .. } => {
-                "quit the apps, which saves the changes made before this one, open them again, and check what is in the library"
+                "quit the apps, open them again, and check what is in the library, because the last changes may be missing"
             }
             Self::BackupInsideLibrary => "choose another folder",
             Self::UnreadableBackup { .. } => "choose another backup",
