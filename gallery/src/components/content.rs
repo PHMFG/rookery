@@ -14,6 +14,7 @@ use crate::motions::photos::Photo;
 
 const PHOTO_HEIGHT: f32 = 120.0;
 const DROP_AREA_HEIGHT: f32 = 280.0;
+const EMPTY_STATE_WIDTH: f32 = 240.0;
 
 const AZURE_JAY: usize = 0;
 const JABIRU: usize = 1;
@@ -63,6 +64,7 @@ pub(super) fn waiting_and_empty() -> impl IntoElement {
         row("Placeholder card", placeholders()),
         row("Scroll bar", vec![scroll_bar()]),
         row("Drop area", vec![area()]),
+        row("Empty state", vec![empty_state()]),
     ])
 }
 
@@ -175,5 +177,16 @@ fn area() -> AnyElement {
                     .action(Button::new("choose", "Choose folder")),
                 ),
         )
+        .into_any_element()
+}
+
+fn empty_state() -> AnyElement {
+    div()
+        .w(px(EMPTY_STATE_WIDTH))
+        .child(EmptyState::new(
+            Icon::Import,
+            "Nothing here yet",
+            "Drop files or folders anywhere in the window.",
+        ))
         .into_any_element()
 }

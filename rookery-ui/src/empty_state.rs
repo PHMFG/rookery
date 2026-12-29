@@ -52,6 +52,7 @@ impl RenderOnce for EmptyState {
                     .flex_col()
                     .items_center()
                     .gap(px(space::S4))
+                    .text_center()
                     .child(Label::new(self.title, text::TITLE_SMALL))
                     .child(Label::new(self.phrase, text::BODY_MEDIUM).color(theme.text.medium)),
             )
