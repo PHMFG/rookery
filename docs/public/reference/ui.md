@@ -381,9 +381,11 @@ impl Mosaic {
     pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>);
     pub fn photo(&self, index: usize) -> Option<Photo>;
     pub fn count(&self) -> TileCount;
+    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>);
+}
+impl Mosaic {
     pub fn scroll_offset(&self) -> f64;
     pub fn max_scroll(&self) -> f64;
-    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>);
 }
 impl Mosaic {
     pub fn set_source(&mut self, source: Arc<dyn TileSource>, window: &mut Window, cx: &mut Context<Self>);

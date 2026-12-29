@@ -1,3 +1,13 @@
+# From 0.4 to 0.5.0
+
+Nothing public was removed or renamed.
+
+## What works in another way
+
+- **`Mosaic::set_view` keeps a selected item on the screen.** Before, the item could leave it, because each view fits a different number of items. An app that called `reveal` after `set_view` for this doesn't need it anymore. If it still does, the way back to the previous view stays exact.
+- **`Mosaic::scroll_to` counts right after the view, the list, or the columns change, and before the first draw.** Before, it was ignored, or went to the start. An app that waited for the draw to call it doesn't have to wait anymore.
+- **`Mosaic::scroll_offset` and `max_scroll` already answer for the new view** right after the change, before the next draw. Each call in that moment computes the layout, which takes about 1 ms with 100,000 items.
+
 # From 0.3.0 to 0.4.0
 
 Nothing public was removed or renamed. A library made with 0.3 opens as it is. An app has to change only what is in the first part.
