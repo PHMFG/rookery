@@ -6,7 +6,7 @@ It's a separate package, in the development dependencies, so nothing of it goes 
 
 ```toml
 [dev-dependencies]
-rookery-measure = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery-measure = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 ```
 
 # Write the steps
