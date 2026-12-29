@@ -52,8 +52,12 @@ fn child_that_writes_until_killed() {
     let mut library = open_as(&root.join("library"), Author::screen("child"));
     for number in 0..u64::MAX {
         let content = format!("{}-{number}", std::process::id()).repeat(20_000);
-        let source = text(root, "source.txt", &content);
-        let item = library.add(&source).unwrap().item();
+        let added = if number.is_multiple_of(2) {
+            library.add(&text(root, "source.txt", &content))
+        } else {
+            library.add_bytes("pasted.txt", content.as_bytes())
+        };
+        let item = added.unwrap().item();
         writeln!(output, "\nadded {item}").unwrap();
         library.add_tags(&[item], &["child", "crash"]).unwrap();
         writeln!(output, "\ntagged {item}").unwrap();

@@ -15,13 +15,51 @@ impl<T: Plain> Block<T> {
     pub fn zeroed(length: usize) -> Option<Self>;
 }
 
+pub type CameraRow = [f32; 4];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     NoPreview(String),
+    NotDrawable(String),
     NotPlayable(String),
     TimedOut,
 }
 impl fmt::Display for Failure {}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ModelCamera {
+    pub place: [CameraRow; 3],
+    pub turn: [CameraRow; 3],
+}
+
+#[derive(Clone, Debug)]
+pub struct ModelFrame(CFRetained<CVPixelBuffer>);
+impl ModelFrame {
+    pub fn to_bitmap(&self) -> Option<Bitmap>;
+}
+
+pub struct ModelMesh {
+    pub vertices: Arc<Block<ModelVertex>>,
+    pub triangles: Arc<Block<[u32; 3]>>,
+    pub parts: Vec<ModelPart>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelPart {
+    pub triangles: Range<usize>,
+    pub color: [f32; 4],
+    pub hole_below: Option<f32>,
+}
+
+pub struct ModelRenderer { .. }
+impl ModelRenderer {
+    pub fn prepare() -> Result<(), Failure>;
+    pub fn new(mesh: &ModelMesh, size: (u32, u32), wanted: impl Fn() -> bool) -> Result<Self, Failure>;
+    pub fn resize(&mut self, size: (u32, u32)) -> Result<bool, Failure>;
+    pub fn frame(&mut self, camera: ModelCamera, background: [u8; 3]) -> Option<ModelFrame>;
+    pub fn finished_frame(&mut self, camera: ModelCamera, background: [u8; 3]) -> Result<ModelFrame, Failure>;
+    pub fn is_drawing(&self) -> bool;
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ModelVertex {
