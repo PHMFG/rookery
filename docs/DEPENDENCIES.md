@@ -23,11 +23,11 @@ Everything Rookery uses from outside, what it solves, and why it is not worth wr
 | `jiff` | The day on the person's clock, for "Later" | Time zones and daylight saving time |
 | `candle-core`, `candle-nn` | Run the model of the search by meaning on the Mac's GPU | They are the math base for neural networks in Rust. They only go into the `rookery-indexer` program, never into the app |
 | `objc2` | Releases GPU memory after each reading | Talks to macOS with no `unsafe` of ours. Only in the `rookery-indexer` program |
-| `objc2-app-kit` | Reads the macOS "Reduce motion" setting | It is the only function the system offers for this, and the package already came with `gpui`. The call is safe: no `unsafe` of ours |
+| `objc2-app-kit` | Reads the macOS "Reduce motion" setting, and an image copied together with text | These are the only functions the system offers for this, and the package already came with `gpui`. The calls are safe: no `unsafe` of ours |
 | `objc2-quick-look-thumbnailing`, `objc2-pdf-kit` | The preview of HEIC, video, and PDF, and the text of the PDF | The decoders are already in macOS and are updated with it. Only in the `rookery-macos` package |
 | `objc2-image-io` | A HEIC, TIFF, PSD, AVIF, BMP, or RAW photo at its full size | The preview service of macOS only gives a reduced copy. The decoders are already in macOS and are updated with it, and no package in Rust alone opens HEIC. Only in the `rookery-macos` package |
 | `objc2-av-foundation`, `objc2-core-media`, `objc2-core-video` | Playing a video or a sound, and its frames for the window | The decoders are already in macOS, use the GPU, and are updated with it. `gpui` already brings `objc2-core-video`. Only in the `rookery-macos` package |
-| `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-uniform-type-identifiers` | The types that the calls above ask for | They come along with them. Only in the `rookery-macos` package |
+| `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-uniform-type-identifiers` | The types that the calls above ask for | They come along with them. Only in the `rookery-macos` package, except `objc2-foundation`, which `rookery-ui` uses to read the clipboard |
 | `imagesize` | The dimensions of a HEIC, AVIF, or TIFF photo without opening the image | There are many formats, and it brings nothing with it |
 | `base64` | The texture written inside a glTF file | It already came with other packages |
 | `sha2` | Checks that the model files are the published ones | The model is published with this checksum. Cryptography is not something to write yourself |
