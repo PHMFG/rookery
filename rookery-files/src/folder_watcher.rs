@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -13,6 +14,7 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher, recommended_watc
 use crate::Error;
 use crate::replace::DRAFT_EXTENSION;
 
+const DATA_VOLUME: &str = "/System/Volumes/Data";
 const FOLDER_CHECK: Duration = Duration::from_secs(1);
 const QUIET: Duration = Duration::from_millis(20);
 const LONGEST_GATHERING: Duration = Duration::from_millis(200);
@@ -59,6 +61,7 @@ impl FolderWatcher {
         let folder = folder.as_ref().to_owned();
         let real_folder = fs::canonicalize(&folder).map_err(Error::file(&folder))?;
         let identity = identity(&folder).map_err(Error::file(&folder))?;
+        let real_folder = path_macos_uses(real_folder, identity);
         let (bell, heard) = channel();
         let stopper = Stopper {
             bell: bell.clone(),
@@ -117,7 +120,15 @@ impl FolderWatcher {
             match heard {
                 Heard::Stop => break,
                 Heard::Event(Ok(event)) if !event.need_rescan() => {
-                    paths.extend(event.paths.iter().filter_map(|path| self.as_asked(path)));
+                    for path in &event.paths {
+                        match path.strip_prefix(&self.real_folder) {
+                            Ok(inside) if is_draft_or_empty(inside) => {}
+                            Ok(inside) => {
+                                paths.insert(self.folder.join(inside));
+                            }
+                            Err(_) => whole_folder = true,
+                        }
+                    }
                 }
                 Heard::Event(_) => whole_folder = true,
             }
@@ -132,13 +143,6 @@ impl FolderWatcher {
         }
     }
 
-    fn as_asked(&self, path: &Path) -> Option<PathBuf> {
-        let inside = path.strip_prefix(&self.real_folder).ok()?;
-        let is_draft = inside.extension().is_some_and(|it| it == DRAFT_EXTENSION);
-        let is_the_folder = inside.as_os_str().is_empty();
-        (!is_draft && !is_the_folder).then(|| self.folder.join(inside))
-    }
-
     fn require_folder(&self) -> Result<(), Error> {
         match identity(&self.folder) {
             Ok(current) if current == self.identity => Ok(()),
@@ -146,6 +150,21 @@ impl FolderWatcher {
                 path: self.folder.clone(),
             }),
         }
+    }
+}
+
+fn is_draft_or_empty(inside: &Path) -> bool {
+    let is_draft = |part: &OsStr| Path::new(part).extension() == Some(OsStr::new(DRAFT_EXTENSION));
+    inside.as_os_str().is_empty() || inside.iter().any(is_draft)
+}
+
+fn path_macos_uses(folder: PathBuf, expected: (u64, u64)) -> PathBuf {
+    let short = folder
+        .strip_prefix(DATA_VOLUME)
+        .map(|inside| Path::new("/").join(inside));
+    match short {
+        Ok(short) if identity(&short).is_ok_and(|it| it == expected) => short,
+        _ => folder,
     }
 }
 

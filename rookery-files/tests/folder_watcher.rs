@@ -159,3 +159,15 @@ fn a_folder_that_is_moved_or_replaced_is_not_followed_in_silence() {
         assert!(matches!(answer, Err(Error::FolderGone { .. })));
     }
 }
+
+#[test]
+fn a_folder_opened_through_the_data_volume_is_heard_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let real = fs::canonicalize(folder.path()).unwrap();
+    let inside_the_volume = real.strip_prefix("/").unwrap();
+    let through_the_volume = Path::new("/System/Volumes/Data").join(inside_the_volume);
+    let mut watcher = FolderWatcher::open(&through_the_volume).unwrap();
+    let page = through_the_volume.join("page.md");
+    fs::write(&page, "one").unwrap();
+    assert!(hears(&mut watcher, &page) < LIMIT);
+}
