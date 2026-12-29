@@ -192,7 +192,7 @@ pub fn restore(
     Ok(copied)
 }
 
-fn require_replaceable(folder: &Path) -> Result<(), Error> {
+pub(crate) fn require_replaceable(folder: &Path) -> Result<(), Error> {
     match DatabaseState::inspect(folder, CHECK_TIMEOUT)? {
         DatabaseState::Absent => Err(Error::LibraryNotFound {
             path: folder.to_path_buf(),

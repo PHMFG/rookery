@@ -1,12 +1,13 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::fmt::Debug;
 use std::fs;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use common::{add_text, files, folder, open};
-use rookery_store::{Author, Effect, Error, Library, Reader, restore};
+use rookery_store::{Author, Effect, Error, Library, Reader, RepairReport, repair, restore};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -61,27 +62,52 @@ impl Scene {
         self
     }
 
+    fn damage_the_items(&self) {
+        let database = Connection::open(self.database()).expect("the database opens");
+        let (page, size): (u64, usize) = database
+            .query_row(
+                "SELECT rootpage, (SELECT page_size FROM pragma_page_size)
+                 FROM sqlite_schema WHERE name = 'item'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("the table of the items exists");
+        drop(database);
+        fs::File::options()
+            .write(true)
+            .open(self.database())
+            .and_then(|file| file.write_all_at(&vec![7; size], (page - 1) * size as u64))
+            .expect("the page is overwritten");
+    }
+
     fn assert_refused_and_unchanged(&self, case: &str) {
         let before = contents(self.root());
         for backup in self.backups() {
             for effect in EFFECTS {
                 let reply = restore(self.root(), &backup, effect, &|_, _| {});
-                assert!(
-                    matches!(
-                        reply,
-                        Err(Error::AppTooOld {
-                            library: NEWER,
-                            app: KNOWN
-                        })
-                    ),
-                    "{case}, {effect:?}: {reply:?}"
-                );
+                assert_too_new(reply, &format!("{case}, {effect:?}"));
                 assert_eq!(
                     changed_files(&before, &contents(self.root())),
                     Vec::<PathBuf>::new(),
                     "{case}, {effect:?}"
                 );
             }
+        }
+    }
+
+    fn repair(&self, effect: Effect) -> Result<RepairReport, Error> {
+        repair(self.root(), Author::maintenance("test"), effect, &|_, _| {})
+    }
+
+    fn assert_repair_refused_and_unchanged(&self, case: &str) {
+        let before = contents(self.root());
+        for effect in EFFECTS {
+            assert_too_new(self.repair(effect), &format!("{case}, {effect:?}"));
+            assert_eq!(
+                changed_files(&before, &contents(self.root())),
+                Vec::<PathBuf>::new(),
+                "{case}, {effect:?}"
+            );
         }
     }
 
@@ -94,6 +120,19 @@ impl Scene {
         let total = Reader::open(self.root()).and_then(|reader| reader.total());
         assert!(matches!(total, Ok(60)), "{case}: {total:?}");
     }
+}
+
+fn assert_too_new<T: Debug>(reply: Result<T, Error>, case: &str) {
+    assert!(
+        matches!(
+            reply,
+            Err(Error::AppTooOld {
+                library: NEWER,
+                app: KNOWN
+            })
+        ),
+        "{case}: {reply:?}"
+    );
 }
 
 fn set_version(database: &Connection, minimum: u32) {
@@ -164,22 +203,7 @@ fn restore_refuses_a_newer_library_while_the_newer_app_is_using_it() {
 #[test]
 fn restore_refuses_a_damaged_library_when_its_newer_version_can_be_read() {
     let scene = Scene::new().made_by_a_newer_version(NEWER);
-    let database = Connection::open(scene.database()).unwrap();
-    let (page, size): (u64, usize) = database
-        .query_row(
-            "SELECT rootpage, (SELECT page_size FROM pragma_page_size)
-             FROM sqlite_schema WHERE name = 'item'",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap();
-    drop(database);
-    fs::File::options()
-        .write(true)
-        .open(scene.database())
-        .unwrap()
-        .write_all_at(&vec![7; size], (page - 1) * size as u64)
-        .unwrap();
+    scene.damage_the_items();
     scene.assert_refused_and_unchanged("damaged in another table");
 }
 
@@ -232,4 +256,58 @@ fn restore_changes_nothing_when_the_version_is_written_in_an_unknown_way() {
             Vec::<PathBuf>::new()
         );
     }
+}
+
+#[test]
+fn repair_refuses_a_damaged_library_when_its_newer_version_can_be_read() {
+    for minimum in [NEWER, KNOWN] {
+        let scene = Scene::new().made_by_a_newer_version(minimum);
+        scene.damage_the_items();
+        scene.assert_repair_refused_and_unchanged(&format!("minimum {minimum}"));
+    }
+}
+
+#[test]
+fn repair_refuses_a_newer_library_with_the_answer_of_opening_it() {
+    let scene = Scene::new().made_by_a_newer_version(NEWER);
+    let opening = Library::open(scene.root(), Author::screen("test"))
+        .map(drop)
+        .unwrap_err();
+    scene.damage_the_items();
+    let repairing = scene.repair(Effect::Apply).unwrap_err();
+    assert_eq!(repairing.to_string(), opening.to_string());
+}
+
+#[test]
+fn repair_does_not_mark_what_is_missing_in_a_newer_format() {
+    let scene = Scene::new().made_by_a_newer_version(KNOWN);
+    fs::remove_dir_all(scene.root().join("originals")).unwrap();
+    scene.assert_repair_refused_and_unchanged("without the originals");
+}
+
+#[test]
+fn repair_refuses_a_newer_library_while_the_newer_app_is_using_it() {
+    let scene = Scene::new();
+    let app = open(scene.root());
+    let newer = Connection::open(scene.database()).unwrap();
+    set_version(&newer, NEWER);
+    scene.assert_repair_refused_and_unchanged("in use");
+    drop((newer, app));
+}
+
+#[test]
+fn repair_still_brings_back_a_library_whose_version_can_no_longer_be_read() {
+    let scene = Scene::new().made_by_a_newer_version(NEWER);
+    let unreadable = vec![3; 60_000];
+    fs::write(scene.database(), &unreadable).unwrap();
+    for effect in EFFECTS {
+        let report = scene.repair(effect).unwrap();
+        assert!(report.recovery.is_some(), "{effect:?}: {report:?}");
+    }
+    let total = Reader::open(scene.root()).and_then(|reader| reader.total());
+    assert!(matches!(total, Ok(60)), "{total:?}");
+    let is_kept = files(&scene.root().join("backups"))
+        .iter()
+        .any(|path| fs::read(path).unwrap() == unreadable);
+    assert!(is_kept, "the damaged database was not kept");
 }

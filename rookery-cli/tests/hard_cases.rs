@@ -1,3 +1,4 @@
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -104,4 +105,44 @@ fn restore_refuses_a_library_from_a_newer_version_with_the_code_of_opening_it() 
         assert!(std::fs::read(&path).unwrap() == before, "{arguments:?}");
     }
     assert!(!root.join("backups").exists());
+}
+
+#[test]
+fn repair_refuses_a_damaged_library_from_a_newer_version_with_the_code_of_opening_it() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("library");
+    let library = Library::open_or_create(&root, Author::screen("gallery")).unwrap();
+    library.back_up_today().unwrap();
+    drop(library);
+    let path = root.join("rookery.db");
+    let database = Connection::open(&path).unwrap();
+    database
+        .execute("UPDATE version SET current = 99, minimum = 99", [])
+        .unwrap();
+    let (page, size): (u64, usize) = database
+        .query_row(
+            "SELECT rootpage, (SELECT page_size FROM pragma_page_size)
+             FROM sqlite_schema WHERE name = 'item'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    drop(database);
+    let folder = root.to_string_lossy().into_owned();
+    let opening = rookery(home.path(), home.path(), &["status", "--library", &folder]);
+    assert_eq!(opening.0, Some(5), "{opening:?}");
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .write_all_at(&vec![7; size], (page - 1) * size as u64)
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    for options in [&["--dry-run"][..], &[]] {
+        let arguments = [&["repair", "--library", &folder], options].concat();
+        let reply = rookery(home.path(), home.path(), &arguments);
+        assert_eq!(reply, opening, "{arguments:?}");
+        assert!(std::fs::read(&path).unwrap() == before, "{arguments:?}");
+    }
+    assert_eq!(std::fs::read_dir(root.join("backups")).unwrap().count(), 1);
 }

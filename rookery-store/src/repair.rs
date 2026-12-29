@@ -6,11 +6,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::backup::{
     DatabaseBackup, Recovery, best_recovery, delete_set_aside_thumbnails, go_back_to,
-    set_current_aside, set_damaged_aside, set_thumbnails_aside, swap_database,
+    require_replaceable, set_current_aside, set_damaged_aside, set_thumbnails_aside, swap_database,
 };
 use crate::check::{CheckDepth, CheckReport, Problem, check_without_locking, present_thumbnails};
-use crate::connection::{CHECK_TIMEOUT, register_functions, use_exclusively};
-use crate::database::DatabaseState;
+use crate::connection::{register_functions, use_exclusively};
 use crate::history::Record;
 use crate::library::{ContentStatus, IfStale, mark_as_put_back, notify_owners, register_content};
 use crate::parallel::{ProgressFn, in_parallel};
@@ -43,15 +42,9 @@ pub fn repair(
     effect: Effect,
     progress: ProgressFn<'_>,
 ) -> Result<RepairReport, Error> {
-    if matches!(
-        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
-        DatabaseState::Absent
-    ) {
-        return Err(Error::LibraryNotFound {
-            path: folder.to_path_buf(),
-        });
-    }
+    require_replaceable(folder)?;
     let exclusive = Arc::new(use_exclusively(folder)?);
+    require_replaceable(folder)?;
     let mut report = check_without_locking(folder, CheckDepth::Full, false, progress)?;
     let recovery = choose_recovery(folder, &report)?;
     let only_appeared_now = report.problems.iter().any(|problem| {
