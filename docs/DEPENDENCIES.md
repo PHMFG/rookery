@@ -10,7 +10,7 @@ Everything Rookery uses from outside, what it solves, and why it is not worth wr
 | `moxcms` | Converts to sRGB a photo that comes in another color profile, such as the iPhone's Display P3 | It already came with `image`, which reads the profile from the file and does not apply it. There are many kinds of profile, and reading a broken file is a source of flaws. Only in the `rookery-preview` package |
 | `gif` | Writes the animated motions of the documentation, saving only what changed in each frame | It already came with `image`, which does not let you choose this. Only in the image writer of `gallery` |
 | `blake3` | The fingerprint of each file | Cryptography is not something to write yourself |
-| `rustix` | Free disk space, durable writes, and atomic swap | Avoids `unsafe` in our code |
+| `rustix` | Free disk space, durable writes, atomic swap, and memory that goes back whole to macOS | Avoids `unsafe` in our code |
 | `uuid` | Identifiers that never repeat, in creation order | Small and standard |
 | `unicode-normalization` | Removes accents for search | The Unicode tables change every year |
 | `serde`, `serde_json` | Saved searches, reports, and CLI responses in JSON | Standard in Rust |

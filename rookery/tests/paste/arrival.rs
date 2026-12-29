@@ -25,16 +25,8 @@ fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
 }
 
 pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
-    let folder = tempfile::tempdir().map_err(|cause| Error::File {
-        path: std::env::temp_dir(),
-        cause,
-    })?;
-    let file = folder.path().join(todays_name(image)?);
-    std::fs::write(&file, &image.bytes).map_err(|cause| Error::File {
-        path: file.clone(),
-        cause,
-    })?;
-    Ok(library.add(&file)?.item())
+    let name = todays_name(image)?;
+    Ok(library.add_bytes(&name, &image.bytes)?.item())
 }
 
 fn todays_name(image: &Image) -> Result<String, Error> {

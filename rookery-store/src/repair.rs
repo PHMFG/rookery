@@ -18,6 +18,7 @@ use crate::prepare::{PreparedFile, prepare, preview};
 use crate::reader::ChangeKind;
 use crate::rebuild::rebuild_search_texts;
 use crate::rescued::RescuedThumbnails;
+use crate::source::Source;
 use crate::{
     Author, Condition, Effect, Error, Fingerprint, FolderId, ItemId, Library, OperationKind,
     ThumbnailScope, migration, original,
@@ -200,7 +201,7 @@ impl Library {
             .collect();
         let folder = &self.folder;
         let read_results = in_parallel(&paths, &|_, _| {}, |path| {
-            (path.to_path_buf(), prepare(folder, path))
+            (path.to_path_buf(), prepare(folder, Source::File(path)))
         });
         let (mut matches, mut unreadable_files) = (Vec::new(), Vec::new());
         for (from, read_result) in read_results {

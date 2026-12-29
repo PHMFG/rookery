@@ -294,7 +294,9 @@ impl Library {
     pub fn folder(&self) -> &Path;
     pub fn reader(&self) -> Result<Reader, Error>;
     pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error>;
+    pub fn prepare_bytes(folder: &Path, name: &str, content: &[u8]) -> Result<PreparedFile, Error>;
     pub fn add(&mut self, source: &Path) -> Result<Added, Error>;
+    pub fn add_bytes(&mut self, name: &str, content: &[u8]) -> Result<Added, Error>;
     pub fn add_prepared<'a>(&mut self, prepared_files: impl IntoIterator<Item = &'a PreparedFile>) -> Result<Vec<Added>, Error>;
     pub fn move_to_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
     pub fn restore_from_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
