@@ -1,5 +1,6 @@
 #![allow(dead_code, reason = "each test file uses a part")]
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -7,8 +8,12 @@ use image::{Rgb, RgbImage};
 use rookery_store::{Author, ItemId, Library};
 use tempfile::TempDir;
 
+const DISK: &str = "ROOKERY_TEST_DISK";
+
 pub fn folder() -> TempDir {
-    tempfile::tempdir().expect("the temporary folder opens")
+    env::var_os(DISK)
+        .map_or_else(tempfile::tempdir, tempfile::tempdir_in)
+        .expect("the temporary folder opens")
 }
 
 pub fn open(folder: &Path) -> Library {

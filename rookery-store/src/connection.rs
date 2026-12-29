@@ -9,7 +9,7 @@ use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::text_folding::{compare_names, fold_text};
-use crate::{Error, journal, old_library};
+use crate::{Error, old_library};
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
@@ -39,6 +39,10 @@ pub(crate) fn journal_path(folder: &Path) -> PathBuf {
     folder.join("rookery.db-wal")
 }
 
+pub(crate) fn index_path(folder: &Path) -> PathBuf {
+    folder.join("rookery.db-shm")
+}
+
 pub(crate) fn thumbnails_path(folder: &Path) -> PathBuf {
     folder.join("thumbnails.db")
 }
@@ -50,7 +54,6 @@ pub(crate) fn open_for_writing(folder: &Path) -> Result<Connection, Error> {
 }
 
 pub(crate) fn open_for_reading(folder: &Path) -> Result<Connection, Error> {
-    journal::set_foreign_aside(folder)?;
     let connection = Connection::open_with_flags(
         database_path(folder),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -71,7 +74,6 @@ pub(crate) fn open_for_reading(folder: &Path) -> Result<Connection, Error> {
 }
 
 pub(crate) fn open_for_watching(folder: &Path) -> Result<Connection, Error> {
-    journal::set_foreign_aside(folder)?;
     let connection = Connection::open_with_flags(
         database_path(folder),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
