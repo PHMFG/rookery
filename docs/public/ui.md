@@ -989,6 +989,94 @@ impl Render for Album {
 - **Margin:** inside the panel of the `WindowFrame`, leave 16 around it, as in the example. Against the edge, the viewer leaves tips showing in the bottom corners, because the panel is rounder than it is.
 - **Background:** the corners are rounded with the color of the panel. If the viewer sits on another color, say which one with `with_background(|theme| theme.background.inset)`.
 
+`ThumbnailRow` shows the neighbors of the open photo in a row, from the same `TileSource` as the mosaic. Put it below the `ImageViewer`:
+
+```no_run
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{
+    AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, Styled, Window, div, px,
+};
+use rookery_tokens::space;
+use rookery_ui::{Chosen, ImageViewer, Photo, ThumbnailRow, TileSource};
+
+struct OpenItem {
+    source: Arc<dyn TileSource>,
+    files: Vec<PathBuf>,
+    viewer: Entity<ImageViewer>,
+    row: Entity<ThumbnailRow>,
+}
+
+impl OpenItem {
+    fn new(
+        source: Arc<dyn TileSource>,
+        files: Vec<PathBuf>,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let row = cx.new(|cx| ThumbnailRow::new(source.clone(), index, cx));
+        cx.subscribe(&row, |item, _, Chosen(index), cx| item.show(*index, cx))
+            .detach();
+        let mut item = Self {
+            source,
+            files,
+            viewer: cx.new(ImageViewer::new),
+            row,
+        };
+        item.show(index, cx);
+        item
+    }
+
+    fn show(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(file) = self.files.get(index).cloned() else {
+            return;
+        };
+        let tile = self.source.tile(index);
+        let photo = Photo::new(
+            self.source.name(index),
+            tile.color,
+            Bounds::default(),
+            tile.height / tile.width,
+        );
+        let load = move || Some(rookery_preview::open(&file, u32::MAX).ok()?.image);
+        self.viewer
+            .update(cx, |viewer, cx| viewer.show(photo, load, cx));
+        self.row.update(cx, |row, cx| row.set_current(index, cx));
+    }
+
+    fn press_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let current = self.row.read(cx).current();
+        match event.keystroke.key.as_str() {
+            "left" => self.show(current.saturating_sub(1), cx),
+            "right" => self.show(current + 1, cx),
+            _ => {}
+        }
+    }
+}
+
+impl Render for OpenItem {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .p(px(space::S8))
+            .flex()
+            .flex_col()
+            .gap(px(space::S8))
+            .on_key_down(cx.listener(Self::press_key))
+            .child(div().flex_1().min_h_0().child(self.viewer.clone()))
+            .child(self.row.clone())
+    }
+}
+```
+
+- **What it shows:** as many photos as fit in the width, all of the same size, with the current one in the middle, except at the ends of the list. None is cut. `set_current` moves the row, and `set_source` changes the list.
+- **Choosing:** a click reports `Chosen` with the position, and nothing else changes. The app shows the photo and calls `set_current`.
+- **Keyboard:** the row isn't a stop for Tab, and doesn't use any key. The arrows go on to the app, which moves the row with `set_current`.
+- **Memory:** only the thumbnails on screen, and half as many on each side, stay in memory. While one is being read, its place shows the color of the photo. An item without an image shows its `TileSource::icon`.
+- **Room for the ring:** leave at least 4 points on each side of the row, because the ring of the current photo goes around it.
+
 # Scrolling and waiting
 
 `ScrollBar` sits on top of the content and disappears when scrolling stops, unless macOS asks to always show it. `from_handle` follows a GPUI `ScrollHandle`. For a scroll of your own, `new` takes the `ScrollMetrics`, and `on_scroll` says where to go. Put the bar in an element with `relative`.

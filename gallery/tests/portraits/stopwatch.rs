@@ -7,12 +7,13 @@ use gpui::{
 };
 use rookery_tokens::{Brand, ColorMode, duration};
 use rookery_ui::{
-    Backdrop, Button, Mosaic, Motion, Stage, ViewMode, init, set_color_mode, set_motion,
+    Backdrop, Button, Mosaic, Motion, Stage, ThumbnailRow, ViewMode, init, set_color_mode,
+    set_motion,
 };
 
 use crate::badges::{ManyBadgedTiles, columns};
-use crate::headless_context;
 use crate::motions::photos::Birds;
+use crate::{Background, headless_context};
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 800.0;
@@ -186,6 +187,35 @@ fn scroll_each_view(probe: &mut Probe, mosaic: &Entity<Mosaic>) {
     }
 }
 
+fn step_through_thumbnails(cx: &mut HeadlessAppContext) {
+    cx.update(|cx| set_motion(cx, Motion::Full));
+    let mut kept = None;
+    let window = cx
+        .open_window(size(px(WIDTH), px(HEIGHT)), |_, cx| {
+            let row = cx.new(|cx| ThumbnailRow::new(Birds::new(0..ITEMS), 0, cx));
+            kept = Some(row.clone());
+            cx.new(|_| Background {
+                content: row.into(),
+            })
+        })
+        .expect("the headless window opens");
+    let row = kept.expect("the row was built");
+    cx.run_until_parked();
+    let mut probe = Probe {
+        cx,
+        window: window.into(),
+    };
+    probe.measure_while_changing(
+        "thumbnail row: one step on each frame",
+        SCROLLING_FRAMES,
+        move |cx| {
+            cx.update(|cx| {
+                row.update(cx, |row, cx| row.set_current(row.current() + 1, cx));
+            });
+        },
+    );
+}
+
 pub(crate) fn run_timings() {
     let mut cx = headless_context();
     cx.update(|cx| {
@@ -220,4 +250,5 @@ pub(crate) fn run_timings() {
     scroll_each_view(&mut probe, &mosaic);
     scroll_with_badges(&mut probe, &mosaic);
     scroll_in_columns(&mut probe, &mosaic);
+    step_through_thumbnails(&mut cx);
 }

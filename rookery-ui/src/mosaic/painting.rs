@@ -5,7 +5,6 @@ use gpui::{
 use rookery_tokens::{Color, height, radius, stroke, text};
 
 use super::arrangement::{Slot, ViewMode};
-use super::picture::Picture;
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::card_frame::{paint_box, paint_choice};
 use crate::control::ring_color;
@@ -13,6 +12,7 @@ use crate::motion::entrance::fade_in;
 use crate::motion::outline::Departure;
 use crate::motion::painting::{Stroke, paint_plain, run_stroke};
 use crate::photo_reveal::paint_cover;
+use crate::picture::Picture;
 use crate::size;
 use crate::switch::CheckState;
 

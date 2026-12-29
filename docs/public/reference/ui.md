@@ -804,6 +804,15 @@ pub trait ThemeExt {
     fn theme(&self) -> Theme;
 }
 
+pub struct ThumbnailRow { .. }
+impl EventEmitter<Chosen> for ThumbnailRow {}
+impl ThumbnailRow {
+    pub fn new(source: Arc<dyn TileSource>, current: usize, cx: &mut Context<Self>) -> Self;
+    pub fn current(&self) -> usize;
+    pub fn set_current(&mut self, current: usize, cx: &mut Context<Self>);
+    pub fn set_source(&mut self, source: Arc<dyn TileSource>, current: usize, window: &mut Window, cx: &mut Context<Self>);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tile {
     pub width: f32,

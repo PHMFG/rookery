@@ -1,10 +1,12 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
+    AnyElement, App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, px,
 };
 use rookery_tokens::{Color, text};
 use rookery_ui::{
     Button, ColorSwatch, Divider, DropArea, EmptyState, Icon, IconButton, ItemCard, Label, Palette,
     PlaceholderCard, ProgressBar, PropertyRow, ScrollBar, ScrollMetrics, State, TagChip, ThemeExt,
+    ThumbnailRow,
 };
 
 use super::{group, row, with_width};
@@ -43,13 +45,15 @@ impl RenderOnce for Phrases {
     }
 }
 
-pub(super) fn items() -> impl IntoElement {
+pub(super) fn items(thumbnails: Entity<ThumbnailRow>) -> impl IntoElement {
+    let thumbnails = div().w_full().child(thumbnails).into_any_element();
     group(vec![
         row("Text and divider", vec![with_width(Phrases)]),
         row("Tag", tags()),
         row("Property", vec![with_width(properties())]),
         row("Color and palette", colors()),
         row("Item card", cards()),
+        row("Thumbnail row", vec![thumbnails]),
     ])
 }
 

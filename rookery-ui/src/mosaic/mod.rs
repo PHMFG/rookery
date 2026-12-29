@@ -7,7 +7,6 @@ mod marquee;
 mod menu;
 mod motions;
 mod painting;
-mod picture;
 mod position;
 mod preload;
 mod stack;
@@ -37,6 +36,7 @@ use crate::icon::Icon;
 use crate::image::{self, Thumbnail};
 use crate::motion::clock::{now, on_beat, on_next_frame, still};
 use crate::motion::playback::Timeline;
+use crate::picture::Picture;
 use crate::placeholder_card::PlaceholderGrid;
 use crate::preview::Photo;
 use crate::scroll_bar::{ScrollBar, ScrollMetrics};
@@ -53,7 +53,6 @@ use motions::{Arrivals, Leaving, Transition};
 use painting::{
     ItemPainting, SelectionMark, Wording, format, paint_item, paint_marquee, underline_row, write,
 };
-use picture::Picture;
 use position::Anchor;
 use preload::Preload;
 use transitions::Leftovers;

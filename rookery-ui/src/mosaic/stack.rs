@@ -7,11 +7,11 @@ use gpui::{
 use rookery_tokens::{Color, curve, duration, radius, space};
 
 use super::arrangement::on_the_way;
-use super::picture::Picture;
 use crate::brood::BETWEEN_CARDS;
 use crate::motion::clock::{now, on_next_frame};
 use crate::motion::entrance::fade_in;
 use crate::motion::playback::Slide;
+use crate::picture::Picture;
 use crate::tooltip::bubble;
 use crate::unfold::Unfold;
 

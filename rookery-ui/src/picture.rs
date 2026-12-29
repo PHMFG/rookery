@@ -9,7 +9,7 @@ use crate::motion::painting::paint_plain;
 const PHOTO_PER_ICON: f32 = 4.0;
 
 #[derive(Clone)]
-pub(super) enum Picture {
+pub(crate) enum Picture {
     Color,
     Icon(Icon),
     Image(Thumbnail),

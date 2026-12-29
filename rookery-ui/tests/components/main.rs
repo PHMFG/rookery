@@ -15,6 +15,7 @@ mod position;
 mod suggestions;
 mod support;
 mod text;
+mod thumbnail_row;
 mod thumbnails;
 mod views;
 mod window;
