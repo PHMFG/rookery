@@ -29,7 +29,7 @@ pub const FIGURES: [Figure; 10] = [
         section: "Buttons and choices",
         images: &[(
             "choices",
-            "Buttons, segmented control, slider, meter, switch, and checkbox",
+            "Buttons, segmented control, slider, meter, numbered mark, switch, and checkbox",
         )],
     },
     Figure {

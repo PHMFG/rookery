@@ -772,40 +772,68 @@ A `Selection` is created with `none`, `only`, or `from_range`, changes with `add
 ```no_run
 use std::path::PathBuf;
 
-use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
-use rookery_ui::{Button, ViewerEvent, Photo, ImagePoint, Attached, ImageViewer};
+use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use rookery_ui::{
+    Attached, Button, ImagePoint, ImageViewer, NumberedMark, Photo, State, ViewerEvent,
+};
+
+struct Notes {
+    list: Vec<(ImagePoint, &'static str)>,
+    open: Option<usize>,
+}
+
+impl Notes {
+    fn toggle(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.open = (self.open != Some(index)).then_some(index);
+        cx.notify();
+    }
+}
+
+fn marks(notes: &Entity<Notes>, cx: &App) -> Vec<Attached> {
+    let Notes { list, open } = notes.read(cx);
+    list.iter()
+        .enumerate()
+        .map(|(index, (point, text))| {
+            let notes = notes.clone();
+            let mark = NumberedMark::new(("note", index), index + 1, *text)
+                .state(State::from(*open == Some(index)))
+                .on_click(move |_, _, cx| notes.update(cx, |notes, cx| notes.toggle(index, cx)));
+            Attached::new(*point, mark)
+        })
+        .collect()
+}
 
 struct OpenPhoto {
     viewer: Entity<ImageViewer>,
+    notes: Entity<Notes>,
     annotating: bool,
 }
 
 impl OpenPhoto {
     fn new(photo: Photo, path: PathBuf, cx: &mut Context<Self>) -> Self {
-        let notes = cx.new(|_| vec![(ImagePoint { x: 0.5, y: 0.25 }, "The beak is blue")]);
+        let notes = cx.new(|_| Notes {
+            list: vec![(ImagePoint { x: 0.5, y: 0.25 }, "The beak is blue")],
+            open: None,
+        });
         let attached = notes.clone();
         let viewer = cx.new(|cx| {
-            let mut viewer = ImageViewer::new(cx).attach(move |cx| {
-                let notes = attached.read(cx).iter().enumerate();
-                notes
-                    .map(|(index, (point, text))| {
-                        let text = *text;
-                        let marker = Button::new(("note", index), format!("{}", index + 1))
-                            .on_click(move |_, _, _| println!("{text}"));
-                        Attached::new(*point, marker)
-                    })
-                    .collect()
-            });
+            let mut viewer = ImageViewer::new(cx).attach(move |cx| marks(&attached, cx));
             let load = move || Some(rookery_preview::open(&path, u32::MAX).ok()?.image);
             viewer.show(photo, load, cx);
             viewer
         });
         cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&viewer, move |open_photo, viewer, event, cx| match event {
+        cx.observe(&notes, |open_photo, _, cx| {
+            open_photo.viewer.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        cx.subscribe(&viewer, |open_photo, _, event, cx| match event {
             ViewerEvent::Clicked(point) => {
                 if std::mem::take(&mut open_photo.annotating) {
-                    notes.update(cx, |notes, _| notes.push((*point, "New note")));
-                    viewer.update(cx, |_, cx| cx.notify());
+                    open_photo.notes.update(cx, |notes, cx| {
+                        notes.list.push((*point, "New note"));
+                        cx.notify();
+                    });
                 }
             }
             ViewerEvent::FailedToOpen => println!("the image didn’t open"),
@@ -813,6 +841,7 @@ impl OpenPhoto {
         .detach();
         Self {
             viewer,
+            notes,
             annotating: false,
         }
     }
@@ -822,6 +851,8 @@ impl Render for OpenPhoto {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let annotate = Button::new("annotate", "Annotate")
             .on_click(cx.listener(|open_photo, _, _, _| open_photo.annotating = true));
+        let notes = self.notes.read(cx);
+        let text = notes.open.map(|index| notes.list[index].1);
         div()
             .size_full()
             .flex()
@@ -829,6 +860,7 @@ impl Render for OpenPhoto {
             .child(annotate)
             .child(div().w(px(96.0)).child(ImageViewer::zoom_slider(&self.viewer, cx)))
             .child(div().flex_1().min_h_0().child(self.viewer.clone()))
+            .children(text)
     }
 }
 ```
@@ -919,6 +951,7 @@ impl Render for Album {
 - **Mouse and trackpad:** pinching, and ⌘ with scrolling, zoom in where the pointer is. Scrolling and dragging move the image. A double-click switches between the whole image and actual size.
 - **Keyboard:** `+` and `-` change the zoom, `0` goes to actual size, and `9` shows the whole image, with or without ⌘. The arrow keys move the image, and with Shift they move it farther. When the image fits on screen, the viewer doesn't use the arrow keys: they reach the app, which can move to the next one.
 - **Attach to a point:** `attach` takes the function that returns what goes on top of the image, each component with an `ImagePoint`. The point goes from 0 to 1 across the width and the height, so it holds at any zoom and for any copy of the image. The component stays centered on that point, doesn't change size, and is drawn in the same frame as the image. Give it a name for the screen reader. When what's attached changes, tell the viewer with `cx.notify()`.
+- **Numbered mark:** `NumberedMark` is the mark to attach. It takes an id, the number, and a name for the screen reader, and reports the click. Give it `State::Active` while what it opens is on the screen: it swaps its two colors, and the screen reader says it is expanded. The square is 20 points, and the click counts 4 points around it. Two digits fit in the square, and from three on the mark gets wider, with the same height. If its color is close to white or black, it gets a thin edge, so that it does not disappear into the image. Tab follows the order of the list `attach` returns, so return the marks in the order of the numbers.
 - **Find the point:** `ViewerEvent::Clicked` carries the point of the click. The first click of a double-click sends it too, because the viewer doesn't wait to see whether another one is coming. If the click creates something, ask for the intent first, like the Annotate button in the example. `on_image` takes a place in the window and returns the point of the image, or `None` outside it. `on_screen` does the opposite.
 - **Replace and close:** another `show` replaces the image and goes back to the whole one. `clear` empties the viewer and frees the memory. If the file changes on disk, call `show` again.
 - **Margin:** inside the panel of the `WindowFrame`, leave 16 around it, as in the example. Against the edge, the viewer leaves tips showing in the bottom corners, because the panel is rounder than it is.

@@ -455,6 +455,14 @@ impl NumberField {
     pub fn set_number(&mut self, number: i64, cx: &mut Context<Self>);
 }
 
+#[derive(IntoElement)]
+pub struct NumberedMark { .. }
+impl NumberedMark {
+    pub fn new(id: impl Into<ElementId>, number: usize, name: impl Into<SharedString>) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Overlay {
     #[default]

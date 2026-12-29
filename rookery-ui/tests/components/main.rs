@@ -8,6 +8,7 @@ mod leaving;
 mod mosaic;
 mod motions;
 mod new_components;
+mod numbered_mark;
 mod painter;
 mod position;
 mod suggestions;
