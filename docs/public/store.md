@@ -25,6 +25,8 @@ The same can happen with the library already open, when a cleaning or syncing pr
 | `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
 | `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
 
+After `LostJournal` and `ReplacedDatabase`, nobody opens the library again while someone still has it open as it was before. `Library::open`, `Reader::open`, and `Reader::watcher` answer the same error, in every program, until the last `Library`, `Reader`, and `Watcher` from before is dropped. Otherwise, the old and the new would write over each other and damage the database. A program that was closed by force doesn't count. The error takes half a second to come, because another program may be in the middle of closing.
+
 When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
 
 Whoever gets this advice needs the `rookery` program, which doesn't come with the app. The command line guide shows how to install it. If the people who use your app don't use the terminal, offer the repair on screen, with `repair`.

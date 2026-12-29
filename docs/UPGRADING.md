@@ -1,3 +1,12 @@
+# From 0.4.0 to 0.4.1
+
+Nothing public changed, and a library made with 0.3 or 0.4 opens as it is.
+
+## What works in another way
+
+- **`Library::open`, `Reader::open`, and `Reader::watcher` answer `LostJournal` or `ReplacedDatabase` while someone still has the library open from before.** In 0.4.0 they could open it and damage the database, or answer `disk I/O error`. What to do is the same as before: drop the `Library`, every `Reader`, and every `Watcher`, and open the library again.
+- **Update every app that uses the same library.** An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database if `rookery.db-wal` is deleted while two of them have the library open.
+
 # From 0.3.0 to 0.4.0
 
 Nothing public was removed or renamed. A library made with 0.3 opens as it is. An app has to change only what is in the first part.
