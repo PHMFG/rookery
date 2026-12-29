@@ -7,12 +7,14 @@ mod motions;
 mod shelf;
 mod window;
 
+use std::error::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
 
+use gpui::App;
 use rookery_cli::create_sample;
-use rookery_store::{Author, Error, Library};
+use rookery_measure::Measurement;
+use rookery_store::{Author, Library};
 use window::View;
 
 const USAGE: &str = "usage: gallery [--measure | --create-only | --components | --motions | --image] [--dark] [--items N] [--folder PATH]";
@@ -29,12 +31,12 @@ pub(crate) struct Invocation {
 }
 
 fn main() -> ExitCode {
-    let opened_at = Instant::now();
+    let measurement = Measurement::new(NAME);
     let Some(invocation) = parse(std::env::args().skip(1)) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match show(invocation, opened_at) {
+    match show(invocation, measurement) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -43,16 +45,22 @@ fn main() -> ExitCode {
     }
 }
 
-fn show(invocation: Invocation, opened_at: Instant) -> Result<(), Error> {
+fn show(invocation: Invocation, measurement: Measurement) -> Result<(), Box<dyn Error>> {
     prepare(&invocation)?;
     if invocation.create_only {
         return Ok(());
     }
-    window::open(invocation, opened_at);
+    let is_measuring = invocation.measure;
+    let open = move |cx: &mut App| window::open(invocation, cx);
+    if is_measuring {
+        measurement.run(open, measurement::steps)?;
+    } else {
+        gpui_platform::application().run(open);
+    }
     Ok(())
 }
 
-fn prepare(invocation: &Invocation) -> Result<(), Error> {
+fn prepare(invocation: &Invocation) -> Result<(), rookery_store::Error> {
     let author = Author::screen(NAME);
     let ready = Library::open(&invocation.folder, author.clone())
         .and_then(|library| library.reader()?.total())
