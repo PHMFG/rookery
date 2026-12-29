@@ -14,6 +14,7 @@ mod image_page;
 mod image_viewer;
 #[path = "../../src/motions/mod.rs"]
 mod motions;
+mod no_image;
 mod stopwatch;
 mod strips;
 
@@ -38,6 +39,7 @@ use badges::ManyBadgedTiles;
 use components::{Components, Example, Subject};
 use motions::Motions;
 use motions::photos::Birds;
+use no_image::MixedFiles;
 
 const PORTRAITS_FLAG: &str = "--portraits";
 const DOCUMENT_FLAG: &str = "--document";
@@ -154,6 +156,18 @@ fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
         });
         mosaic.show_captions(Captions::Visible, cx);
         mosaic.set_selection(Selection::only(1), cx);
+        mosaic
+    });
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
+}
+
+fn with_icons(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(MixedFiles::new(18), cx);
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_view(view, cx);
+        mosaic.set_selection(Selection::only(3), cx);
         mosaic
     });
     mosaic.focus_handle(cx).focus(window, cx);
@@ -311,6 +325,15 @@ fn main() {
     save_portraits(&folder, "list", (640.0, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
+    for (name, view) in [
+        ("icons-mosaic", ViewMode::Mosaic),
+        ("icons-grid", ViewMode::Grid),
+        ("icons-list", ViewMode::List),
+    ] {
+        save_portraits(&folder, name, (640.0, 480.0), move |window, cx| {
+            with_icons(window, cx, view)
+        });
+    }
     save_portraits(&folder, "columns", (640.0, 320.0), with_columns);
     save_portraits(&folder, "columns-narrow", (400.0, 320.0), with_columns);
     for (name, width) in [("wide", 1180.0), ("medium", 840.0), ("compact", 400.0)] {

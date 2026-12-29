@@ -313,7 +313,7 @@ impl Mosaic {
             .map(|seen_item| DraggedCard {
                 photo: seen_item.photo,
                 color: self.source.tile(seen_item.index).color,
-                image: self.ready(seen_item.index),
+                picture: self.picture(seen_item.index),
             })
             .collect();
         Stack {

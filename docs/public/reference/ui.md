@@ -830,6 +830,7 @@ pub trait TileSource: Send + Sync + 'static {
     fn format(&self, _index: usize) -> String { .. }
     fn badge(&self, _index: usize) -> Option<String> { .. }
     fn data(&self, _index: usize, _column: usize) -> String { .. }
+    fn icon(&self, _index: usize) -> Option<Icon> { .. }
 }
 
 #[derive(Clone, Debug, PartialEq)]
