@@ -252,3 +252,24 @@ fn the_saved_changes_do_not_go_into_a_database_put_in_place_later() {
     let report = check(root, CheckDepth::Full, &|_, _| {}).expect("it checks");
     assert!(!report.problems.contains(&Problem::DamagedDatabase));
 }
+
+#[test]
+fn a_library_copied_after_a_loss_has_every_change_too() {
+    for copier in ["ditto", "cp -Rp"] {
+        let (inside, other) = (folder(), folder());
+        let root = inside.path();
+        library_with_its_journal_put_back(root);
+        let copy = other.path().join("copy");
+        let mut words = copier.split(' ');
+        let copied = Command::new(words.next().unwrap())
+            .args(words)
+            .args([root, &copy])
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        for place in [&copy, root] {
+            let folders = reader(place).folders().unwrap().len();
+            assert_eq!(folders, WRITES, "{copier}: {}", place.display());
+        }
+    }
+}

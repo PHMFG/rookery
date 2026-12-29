@@ -34,7 +34,33 @@ pub(crate) struct JournalFiles {
 pub(crate) struct Note {
     pub database: u64,
     pub files: Option<JournalFiles>,
-    pub put_back: Option<i64>,
+    pub put_back: Option<PutBack>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PutBack {
+    created: i64,
+    number: Option<u64>,
+}
+
+impl PutBack {
+    fn of(journal: &Metadata) -> Self {
+        Self {
+            created: created(journal),
+            number: Some(journal.ino()),
+        }
+    }
+
+    fn remembered<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<Self> {
+        Some(Self {
+            created: words.next()?.parse().ok()?,
+            number: words.next().and_then(|word| word.parse().ok()),
+        })
+    }
+
+    fn is(self, journal: JournalIdentity) -> bool {
+        self.created == journal.created && self.number.is_none_or(|number| number == journal.number)
+    }
 }
 
 fn created(file: &Metadata) -> i64 {
@@ -108,7 +134,7 @@ impl Note {
         Some(Self {
             database,
             files,
-            put_back: words.next().and_then(|word| word.parse().ok()),
+            put_back: PutBack::remembered(&mut words),
         })
     }
 
@@ -118,11 +144,16 @@ impl Note {
             return write_note(folder, &format!("{database} {NO_JOURNAL}\n"));
         };
         let JournalIdentity { number, created } = journal;
-        let [index, put_back] = [index, self.put_back]
-            .map(|time| time.map_or_else(|| UNKNOWN.to_owned(), |time| time.to_string()));
+        let word = |time: Option<i64>| time.map_or(UNKNOWN.to_owned(), |time| time.to_string());
+        let index = word(index);
+        let put_back = word(self.put_back.map(|it| it.created));
+        let put_back_number = self
+            .put_back
+            .and_then(|it| it.number)
+            .map_or(UNKNOWN.to_owned(), |number| number.to_string());
         write_note(
             folder,
-            &format!("{database} {number} {created} {index} {put_back}\n"),
+            &format!("{database} {number} {created} {index} {put_back} {put_back_number}\n"),
         )
     }
 }
@@ -193,11 +224,11 @@ fn put_back_in_turn(folder: &Path, note: Note, mut journal: &File) -> Result<(),
         .and_then(|mut copy| {
             journal.seek(SeekFrom::Start(0))?;
             io::copy(&mut journal, &mut copy)?;
-            Ok((created(&copy.metadata()?), copy))
+            Ok((PutBack::of(&copy.metadata()?), copy))
         })
         .map_err(Error::file(&temporary))
-        .and_then(|(created, copy)| {
-            let put_back = Some(created);
+        .and_then(|(put_back, copy)| {
+            let put_back = Some(put_back);
             Note { put_back, ..note }.remember(folder)?;
             fs::rename(&temporary, &path).map_err(Error::file(&path))?;
             copy.sync_all().map_err(Error::file(&path))
@@ -234,7 +265,7 @@ fn is_already_there(folder: &Path, note: Note, mut journal: &File) -> io::Result
 pub(crate) fn is_put_back(folder: &Path) -> bool {
     let put_back = Note::remembered(folder).and_then(|note| note.put_back);
     let present = fs::metadata(journal_path(folder)).ok();
-    put_back.is_some() && put_back == present.as_ref().map(created)
+    put_back.is_some_and(|it| Some(it.created) == present.as_ref().map(created))
 }
 
 fn digest(content: &File) -> io::Result<blake3::Hash> {
@@ -252,7 +283,8 @@ pub(crate) fn is_foreign(folder: &Path) -> bool {
     let before = Note::remembered(folder);
     match (present, before.and_then(|note| Some((note, note.files?)))) {
         (Some((present, journal)), Some((before, files))) => {
-            let is_known = journal == files.journal || Some(journal.created) == before.put_back;
+            let is_known =
+                journal == files.journal || before.put_back.is_some_and(|it| it.is(journal));
             is_known && present.database != before.database
         }
         _ => false,
