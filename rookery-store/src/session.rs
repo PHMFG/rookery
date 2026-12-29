@@ -353,6 +353,75 @@ impl Drop for SharedConnection {
     fn drop(&mut self) {
         if self.has_changes_in_another_journal() {
             leave_the_journal_alone(&self.connection);
+        } else if Standing::of(self.note, &self.folder) == Standing::LostJournal {
+            self.save_lost_journal();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::connection::open_for_reading;
+    use crate::{Author, CheckDepth, Library, Problem, Reader, check};
+
+    const BEFORE: usize = 145;
+
+    fn library(folder: &Path) -> Library {
+        Library::open_or_create(folder, Author::screen("test")).expect("it is in place")
+    }
+
+    fn folders_after_a_change_while_one_opens_and_the_other_closes(
+        folder: &Path,
+        change: impl Fn(),
+    ) -> usize {
+        drop(library(folder));
+        let held = RefCell::new(Some(Reader::open(folder).expect("it is in place")));
+        for number in 0..BEFORE {
+            library(folder)
+                .create_folder(&number.to_string(), None)
+                .expect("it is in place");
+        }
+        let opened = SharedConnection::enter(folder, |folder| {
+            let held = held.take();
+            if held.is_some() {
+                change();
+            }
+            let connection = open_for_reading(folder)?;
+            let _it_may_see_a_mixed_database =
+                connection.query_row("PRAGMA main.schema_version", [], |_| Ok(()));
+            drop(held);
+            Ok(connection)
+        });
+        drop(opened.expect("nobody else is in the library"));
+        let report = check(folder, CheckDepth::Full, &|_, _| {}).expect("it checks");
+        assert!(!report.problems.contains(&Problem::DamagedDatabase));
+        let folders = Reader::open(folder).and_then(|reader| reader.folders());
+        folders.expect("it reads").len()
+    }
+
+    #[test]
+    fn a_journal_deleted_while_one_opens_and_the_other_closes_loses_nothing() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        let folders = folders_after_a_change_while_one_opens_and_the_other_closes(folder, || {
+            fs::remove_file(journal_path(folder)).expect("the library is open");
+        });
+        assert_eq!(folders, BEFORE);
+    }
+
+    #[test]
+    fn a_database_replaced_while_one_opens_and_the_other_closes_is_not_changed() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let other = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        drop(library(other.path()));
+        let folders = folders_after_a_change_while_one_opens_and_the_other_closes(folder, || {
+            fs::rename(database_path(other.path()), database_path(folder))
+                .expect("both are in the temporary folder");
+        });
+        assert_eq!(folders, 0);
     }
 }

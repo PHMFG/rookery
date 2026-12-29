@@ -15,7 +15,7 @@ Nothing public was removed or renamed, and a library made with 0.3 or 0.4 opens 
 
 ## A limit
 
-Update every app that uses the same library. An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database if `rookery.db-wal` is deleted while two of them have the library open.
+Update every app that uses the same library. An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database, or lose the last changes of both, if `rookery.db-wal` is deleted while two of them have the library open.
 
 # From 0.3.0 to 0.4.0
 

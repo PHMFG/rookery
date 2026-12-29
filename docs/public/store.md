@@ -21,7 +21,7 @@ The same can happen with the library already open, when a cleaning or syncing pr
 | Error | What happened | What to do |
 | :- | :- | :- |
 | `LostDatabase` | `rookery.db` was deleted | Show the error and stop writing. The advice above applies |
-| `LostJournal` | `rookery.db-wal`, the journal that holds the newest changes, was deleted | Show the error, stop writing, drop the `Library` and every `Reader`, and open the library again. Then check what is in it, because the last changes may be missing |
+| `LostJournal` | `rookery.db-wal`, the journal that holds the newest changes, was deleted | Show the error, stop writing, drop the `Library`, every `Reader`, and the `Watcher`, and open the library again. The `example.md` guide shows the whole path. Then check what is in it, because the last changes may be missing |
 | `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
 | `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
 
