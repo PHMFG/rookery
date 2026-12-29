@@ -77,7 +77,10 @@ impl Standing {
                 path: journal_path(folder),
             },
             Self::AnotherDatabase => Error::ReplacedDatabase { path },
-            Self::NoDatabase => Error::LostDatabase { path },
+            Self::NoDatabase if folder.is_dir() => Error::LostDatabase { path },
+            Self::NoDatabase => Error::LibraryNotFound {
+                path: folder.to_path_buf(),
+            },
         }
     }
 }
@@ -194,8 +197,11 @@ impl Visit {
     }
 
     fn standing(&self, folder: &Path) -> Standing {
-        self.expected
-            .map_or(Standing::InPlace, |note| Standing::of(note, folder))
+        match self.expected {
+            Some(note) => Standing::of(note, folder),
+            None if database_path(folder).is_file() => Standing::InPlace,
+            None => Standing::NoDatabase,
+        }
     }
 
     fn joined(&self, folder: &Path, keeps_a_journal: bool) -> Result<Note, Standing> {

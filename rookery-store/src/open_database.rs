@@ -142,8 +142,14 @@ impl OpenDatabase {
         let path = database_path(folder);
         let before = fs::metadata(&path).ok().filter(|data| data.len() > 0);
         let mut connection = SharedConnection::enter(folder, open_for_writing)?;
-        let prepared = prepare(&mut connection)?;
-        let after = fs::metadata(&path).map_err(Error::file(&path))?;
+        let prepared = prepare(&mut connection).and_then(|prepared| {
+            let after = fs::metadata(&path).map_err(Error::file(&path))?;
+            Ok((prepared, after))
+        });
+        let (prepared, after) = prepared.or_else(|error| {
+            connection.require_unmoved()?;
+            Err(error)
+        })?;
         let identity = FileIdentity::from(before.unwrap_or(after));
         journal::start(&connection, folder);
         connection.note_new_journal()?;
@@ -244,6 +250,16 @@ mod tests {
             transaction.commit(),
             Err(Error::LostDatabase { .. })
         ));
+    }
+
+    #[test]
+    fn a_database_deleted_before_it_opens_is_not_created_again() {
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
+        drop(opened(folder.path()));
+        fs::remove_file(database_path(folder.path())).expect("it exists");
+        let reply = OpenDatabase::open(folder.path(), |_| Ok(()));
+        assert!(matches!(reply, Err(Error::LostDatabase { .. })));
+        assert!(!database_path(folder.path()).exists());
     }
 
     #[test]

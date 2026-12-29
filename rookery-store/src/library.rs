@@ -6,8 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::backup::set_thumbnails_aside;
 use crate::colors::perceptual;
 use crate::connection::{
-    TIMEOUT, UseLock, database_path, is_damaged, lock_opening, mark_in_use, mark_in_use_in_turn,
-    now, prepare_thumbnails, report_if_in_use, thumbnails_header_damaged, use_exclusively_in_turn,
+    TIMEOUT, UseLock, create_if_missing, database_path, is_damaged, lock_opening, mark_in_use,
+    mark_in_use_in_turn, now, prepare_thumbnails, report_if_in_use, thumbnails_header_damaged,
+    use_exclusively_in_turn,
 };
 use crate::database::{DatabaseState, require_database};
 use crate::duplicates::write_signature;
@@ -67,7 +68,7 @@ impl Library {
             DatabaseState::Absent if has_others => {
                 return Err(Error::FolderNotEmpty { path: folder });
             }
-            DatabaseState::Absent => {}
+            DatabaseState::Absent => create_if_missing(&database_path(&folder))?,
             _ => require_database(&folder)?,
         }
         Self::enter(folder, author, IfStale::Update)

@@ -18,6 +18,7 @@ const APPS: [&str; 2] = ["magpie", "weaver"];
 const PACKAGE_WITH_UNSAFE: &str = "rookery-macos";
 const SHARED_LINTS: &str = "[lints]\nworkspace = true";
 const CRASHES: &str = "1000";
+const MEDDLINGS: &str = "300";
 
 fn main() -> ExitCode {
     let command = std::env::args().nth(1).unwrap_or_default();
@@ -71,8 +72,10 @@ fn force_crashes() -> TaskResult<()> {
     run(Command::new(env!("CARGO"))
         .current_dir(root())
         .env("ROOKERY_CRASHES", CRASHES)
+        .env("ROOKERY_MEDDLINGS", MEDDLINGS)
         .args(["test", "--release", "--package", "rookery-store"])
-        .args(["--test", "crash", "--", "--nocapture"]))
+        .args(["--test", "crash", "--test", "meddling"])
+        .args(["--", "--nocapture"]))
 }
 
 fn measure() -> TaskResult<()> {
