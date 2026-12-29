@@ -68,7 +68,11 @@ impl Modal {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = self.first_focus.as_ref().unwrap_or(self.veil.focus());
-        self.veil.open(&first.clone(), window, cx);
+        let when_focus_is_lost = cx.on_focus_lost(window, |modal, window, cx| {
+            modal.veil.take_focus_back(window, cx);
+        });
+        self.veil
+            .open(&first.clone(), when_focus_is_lost, window, cx);
         cx.notify();
     }
 

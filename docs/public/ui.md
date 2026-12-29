@@ -435,7 +435,7 @@ impl Render for Screen {
 
 - **The name** isn't drawn. The screen reader says it.
 - **The size** is the outside one, with 16 of padding on each side. Without `height`, the modal is as tall as the content. In a window that is too small, it shrinks, so content that can grow needs its own scrolling.
-- **Focus** starts on `first_focus`, stays inside while the modal is open, and goes back to where it was.
+- **Focus** starts on `first_focus`, stays inside while the modal is open, and goes back to where it was. If the element with the focus goes away, such as a result that leaves the list when it's chosen, the focus goes to the modal, and the keys still don't reach what is behind it. The same goes for the content of a `Dialog`.
 - **Closing:** Esc, a click outside, or `Modal::close`, which you call when the person chooses something. All three report `ModalClosed`. Esc goes first to what is inside: it closes an open list, or clears the search, before it closes the modal.
 - **Keys of the app** still reach the elements around the modal. Put it outside the element that listens to them.
 

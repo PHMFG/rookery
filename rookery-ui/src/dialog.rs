@@ -86,7 +86,10 @@ impl Dialog {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = self.initial_focus();
-        self.veil.open(&first, window, cx);
+        let when_focus_is_lost = cx.on_focus_lost(window, |dialog, window, cx| {
+            dialog.veil.take_focus_back(window, cx);
+        });
+        self.veil.open(&first, when_focus_is_lost, window, cx);
         cx.notify();
     }
 

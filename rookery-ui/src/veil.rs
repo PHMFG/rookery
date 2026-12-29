@@ -1,4 +1,4 @@
-use gpui::{App, Div, FocusHandle, InteractiveElement, Styled, Window, div, px};
+use gpui::{App, Div, FocusHandle, InteractiveElement, Styled, Subscription, Window, div, px};
 use rookery_tokens::space;
 
 use crate::appearance::{ThemeExt, to_hsla};
@@ -10,6 +10,7 @@ const MAX_STEPS: usize = 10_000;
 struct Open {
     before: Option<FocusHandle>,
     unfold: Unfold,
+    _when_focus_is_lost: Subscription,
 }
 
 pub(crate) struct Veil {
@@ -39,14 +40,31 @@ impl Veil {
             .map_or(Unfold::ready(), |open| open.unfold)
     }
 
-    pub fn open(&mut self, first: &FocusHandle, window: &mut Window, cx: &mut App) {
+    pub fn open(
+        &mut self,
+        first: &FocusHandle,
+        when_focus_is_lost: Subscription,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         if self.open.is_none() {
             self.open = Some(Open {
                 before: window.focused(cx),
                 unfold: Unfold::from_pointer(window, cx),
+                _when_focus_is_lost: when_focus_is_lost,
             });
         }
         first.focus(window, cx);
+    }
+
+    pub fn take_focus_back(&self, window: &mut Window, cx: &mut App) {
+        if !self.focus.is_rendered(window) {
+            return;
+        }
+        let closest = window
+            .focus_lost_restore_target(cx)
+            .filter(|target| self.focus.contains(target, window));
+        closest.as_ref().unwrap_or(&self.focus).focus(window, cx);
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut App) -> bool {

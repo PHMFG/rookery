@@ -1,10 +1,14 @@
+use std::time::Duration;
+
 use gpui::{
     AppContext, Entity, Focusable, InteractiveElement, ParentElement, Pixels, Size, Styled,
     TestAppContext, VisualTestContext, div, point, px, size,
 };
-use rookery_ui::{Button, Modal, ModalClosed, Select, TextField};
+use rookery_ui::{Button, Dialog, DialogAnswer, Modal, ModalClosed, Select, TextField};
 
-use crate::support::{EventLog, build, click, click_at, place, press_key, tree};
+use crate::support::{
+    EventLog, advance, build, click, click_at, place, press_key, tree, with_motion,
+};
 
 const WIDTH: Pixels = px(320.0);
 const HEIGHT: Pixels = px(200.0);
@@ -147,4 +151,185 @@ fn it_has_the_size_the_app_asks_for_and_shrinks_with_the_window(cx: &mut TestApp
     let small = size(px(200.0), px(150.0));
     let available = small.map(|side| side - MARGIN * 2.0 - border_and_margin);
     assert_eq!(content_in(small).size, available);
+}
+
+struct Results {
+    has_first: bool,
+    question: Entity<Dialog>,
+}
+
+impl Results {
+    fn new(cx: &mut gpui::Context<Self>) -> Self {
+        let question = cx.new(|cx| Dialog::new("Remove it?", "It leaves the list.", "Remove", cx));
+        cx.subscribe(&question, |results, _, answer, cx| {
+            results.has_first = *answer != DialogAnswer::Confirmed;
+            cx.notify();
+        })
+        .detach();
+        Self {
+            has_first: true,
+            question,
+        }
+    }
+
+    fn choose(&mut self, cx: &mut gpui::Context<Self>) {
+        self.has_first = false;
+        cx.notify();
+    }
+
+    fn ask(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        self.question
+            .update(cx, |question, cx| question.open(window, cx));
+    }
+}
+
+impl gpui::Render for Results {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        let first = div()
+            .child(
+                div().debug_selector(|| "first".into()).child(
+                    Button::new("first", "First")
+                        .on_click(cx.listener(|results, _, _, cx| results.choose(cx))),
+                ),
+            )
+            .child(
+                Button::new("remove", "Remove first")
+                    .on_click(cx.listener(|results, _, window, cx| results.ask(window, cx))),
+            );
+        div()
+            .size_full()
+            .children(self.has_first.then_some(first))
+            .child(Button::new("second", "Second"))
+            .child(self.question.clone())
+    }
+}
+
+fn with_results(cx: &mut TestAppContext) -> (Entity<Modal>, EventLog, &mut VisualTestContext) {
+    let log = EventLog::default();
+    let events = log.clone();
+    let mut kept = None;
+    let cx = build(cx, |_, cx| {
+        let results = cx.new(Results::new);
+        let modal = cx.new(|cx| Modal::new("Results", WIDTH, results, cx).height(HEIGHT));
+        let closed = log.clone();
+        cx.subscribe(&modal, move |_, _: &ModalClosed, _| {
+            closed.annotate("closed");
+        })
+        .detach();
+        kept = Some(modal.clone());
+        Box::new(move |_, _| {
+            let (opened, erased) = (modal.clone(), log.clone());
+            div()
+                .size_full()
+                .child(
+                    Button::new("erase", "Erase everything")
+                        .on_click(move |_, _, _| erased.annotate("erased")),
+                )
+                .child(
+                    Button::new("choose", "Choose").on_click(move |_, window, cx| {
+                        opened.update(cx, |modal, cx| modal.open(window, cx));
+                    }),
+                )
+                .child(modal.clone())
+        })
+    });
+    (kept.expect("the modal was built"), events, cx)
+}
+
+fn assert_the_keyboard_is_inside(
+    modal: &Entity<Modal>,
+    events: &EventLog,
+    cx: &mut VisualTestContext,
+) {
+    assert_eq!(tree(cx).focused_name(), "Results");
+    for _ in 0..3 {
+        press_key(cx, "tab enter");
+        assert_eq!(tree(cx).focused_name(), "Second");
+    }
+    assert!(events.events().is_empty());
+    press_key(cx, "escape");
+    assert!(!is_open(modal, cx));
+    assert_eq!(events.events(), ["closed"]);
+}
+
+#[gpui::test]
+fn the_keyboard_stays_inside_when_the_focused_button_goes_away(cx: &mut TestAppContext) {
+    let (modal, events, cx) = with_results(cx);
+    press_key(cx, "tab tab enter tab");
+    assert_eq!(tree(cx).focused_name(), "First");
+    press_key(cx, "enter");
+    assert_the_keyboard_is_inside(&modal, &events, cx);
+}
+
+#[gpui::test]
+fn the_keyboard_stays_inside_when_the_clicked_button_goes_away(cx: &mut TestAppContext) {
+    let (modal, events, cx) = with_results(cx);
+    press_key(cx, "tab tab enter");
+    click(cx, "first");
+    assert_the_keyboard_is_inside(&modal, &events, cx);
+}
+
+#[gpui::test]
+fn esc_closes_it_right_after_the_focused_button_goes_away(cx: &mut TestAppContext) {
+    let (modal, events, cx) = with_results(cx);
+    press_key(cx, "tab tab enter tab enter escape");
+    assert!(!is_open(&modal, cx));
+    assert_eq!(tree(cx).focused_name(), "Choose");
+    assert_eq!(events.events(), ["closed"]);
+}
+
+#[gpui::test]
+fn a_question_that_takes_its_own_button_away_leaves_the_keyboard_in_the_modal(
+    cx: &mut TestAppContext,
+) {
+    let (modal, events, cx) = with_results(cx);
+    press_key(cx, "tab tab enter tab tab enter");
+    assert_eq!(tree(cx).focused_name(), "Remove");
+    press_key(cx, "enter");
+    assert_the_keyboard_is_inside(&modal, &events, cx);
+}
+
+#[gpui::test]
+fn a_question_over_the_modal_keeps_the_focus_while_it_unfolds(cx: &mut TestAppContext) {
+    let (modal, _, cx) = with_results(cx);
+    with_motion(cx);
+    press_key(cx, "tab tab enter");
+    advance(cx, Duration::from_secs(1));
+    press_key(cx, "tab tab enter");
+    assert_eq!(tree(cx).focused_name(), "Remove");
+    advance(cx, Duration::from_secs(1));
+    assert_eq!(tree(cx).focused_name(), "Remove");
+    press_key(cx, "escape");
+    assert!(is_open(&modal, cx));
+    assert_eq!(tree(cx).focused_name(), "Remove first");
+}
+
+#[gpui::test]
+fn esc_closes_a_modal_whose_first_field_is_not_on_the_screen_yet(cx: &mut TestAppContext) {
+    let mut kept = None;
+    let cx = build(cx, |_, cx| {
+        let late = cx.focus_handle();
+        let results = cx.new(Results::new);
+        let modal = cx.new(|cx| Modal::new("Results", WIDTH, results, cx).first_focus(&late));
+        kept = Some(modal.clone());
+        Box::new(move |_, _| {
+            let opened = modal.clone();
+            div()
+                .child(
+                    Button::new("choose", "Choose").on_click(move |_, window, cx| {
+                        opened.update(cx, |modal, cx| modal.open(window, cx));
+                    }),
+                )
+                .child(modal.clone())
+        })
+    });
+    let modal = kept.expect("the modal was built");
+    press_key(cx, "tab enter");
+    assert!(is_open(&modal, cx));
+    press_key(cx, "escape");
+    assert!(!is_open(&modal, cx));
 }
