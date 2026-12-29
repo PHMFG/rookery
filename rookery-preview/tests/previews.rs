@@ -1,9 +1,10 @@
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
-use rookery_preview::{Failure, open};
+use rookery_preview::{Failure, Model, open};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -27,12 +28,12 @@ fn texture(color: [u8; 3]) -> Vec<u8> {
     data.into_inner()
 }
 
-struct Model {
+struct Sample {
     description: Value,
     binary: Vec<u8>,
 }
 
-impl Model {
+impl Sample {
     fn square(color: [u8; 3]) -> Self {
         let mut binary = Vec::new();
         for point in [
@@ -113,7 +114,7 @@ fn center_color(image: &DynamicImage) -> [u8; 4] {
 #[test]
 fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
     let folder = folder();
-    let glb = Model::square([220, 30, 20]).to_glb();
+    let glb = Sample::square([220, 30, 20]).to_glb();
     let drawing = open(&save(folder.path(), "peça.GLB", &glb), SIDE).unwrap();
     assert_eq!(drawing.width.max(drawing.height), SIDE);
     let [red, green, blue, opacity] = center_color(&drawing.image);
@@ -126,7 +127,7 @@ fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
 fn model_with_data_inside_the_text_also_opens() {
     use base64::Engine;
     let folder = folder();
-    let mut model = Model::square([20, 200, 40]);
+    let mut model = Sample::square([20, 200, 40]);
     let data = base64::prelude::BASE64_STANDARD.encode(&model.binary);
     model.description["buffers"][0]["uri"] =
         json!(format!("data:application/octet-stream;base64,{data}"));
@@ -142,7 +143,7 @@ fn model_with_data_inside_the_text_also_opens() {
 #[test]
 fn corrupt_model_has_no_preview_and_does_not_crash() {
     let folder = folder();
-    let whole = Model::square([1, 2, 3]).to_glb();
+    let whole = Sample::square([1, 2, 3]).to_glb();
     for end in (0..whole.len()).step_by(97) {
         let path = save(folder.path(), "cut.glb", &whole[..end]);
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{end}");
@@ -159,7 +160,7 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
         ("/scenes/0/nodes", json!([7])),
     ];
     for (pointer, value) in corruptions {
-        let mut model = Model::square([1, 2, 3]);
+        let mut model = Sample::square([1, 2, 3]);
         match model.description.pointer_mut(pointer) {
             Some(slot) => *slot = value,
             None => {
@@ -174,6 +175,85 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
             "{pointer}"
         );
     }
+}
+
+#[test]
+fn a_square_in_a_strip_or_in_a_fan_is_the_same_square() {
+    let folder = folder();
+    let expected = open(
+        &save(
+            folder.path(),
+            "apart.glb",
+            &Sample::square([9, 99, 200]).to_glb(),
+        ),
+        SIDE,
+    )
+    .unwrap();
+    for (mode, order) in [(5, [1_u16, 2, 0, 3]), (6, [0, 1, 2, 3])] {
+        let mut sample = Sample::square([9, 99, 200]);
+        for (number, corner) in order.into_iter().enumerate() {
+            sample.binary[80 + number * 2..][..2].copy_from_slice(&corner.to_le_bytes());
+        }
+        sample.description["accessors"][2]["count"] = json!(4);
+        sample.description["meshes"][0]["primitives"][0]["mode"] = json!(mode);
+        let path = save(folder.path(), "joined.glb", &sample.to_glb());
+        let model = Model::open(&path, || true).unwrap();
+        assert_eq!(model.triangle_count(), 2);
+        assert_eq!(
+            center_color(&model.draw(SIDE).unwrap().into()),
+            center_color(&expected.image)
+        );
+    }
+}
+
+#[test]
+fn points_and_lines_do_not_hide_the_triangles() {
+    let folder = folder();
+    let mut sample = Sample::square([200, 0, 0]);
+    let primitives = &mut sample.description["meshes"][0]["primitives"];
+    let mut points = primitives[0].clone();
+    points["mode"] = json!(0);
+    primitives.as_array_mut().unwrap().insert(0, points);
+    let path = save(folder.path(), "points.glb", &sample.to_glb());
+    assert_eq!(Model::open(&path, || true).unwrap().triangle_count(), 2);
+}
+
+#[test]
+fn a_model_given_up_halfway_does_not_open() {
+    let folder = folder();
+    let path = save(
+        folder.path(),
+        "square.glb",
+        &Sample::square([1, 2, 3]).to_glb(),
+    );
+    let questions = Cell::new(0);
+    let answering = |yes: usize| {
+        questions.set(0);
+        Model::open(&path, || {
+            questions.set(questions.get() + 1);
+            questions.get() <= yes
+        })
+        .map(|model| model.triangle_count())
+    };
+    assert_eq!(answering(usize::MAX), Ok(2));
+    let all = questions.get();
+    assert!(all >= 3);
+    for yes in 0..all {
+        assert_eq!(answering(yes), Err(Failure::NoPreview), "{yes}");
+    }
+}
+
+#[test]
+fn a_tree_that_repeats_itself_without_end_is_refused_quickly() {
+    let folder = folder();
+    let mut sample = Sample::square([1, 2, 3]);
+    let mut nodes: Vec<Value> = (1..=60)
+        .map(|next| json!({ "children": [next, next] }))
+        .collect();
+    nodes.push(json!({}));
+    sample.description["nodes"] = json!(nodes);
+    let path = save(folder.path(), "tree.glb", &sample.to_glb());
+    assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview));
 }
 
 #[test]

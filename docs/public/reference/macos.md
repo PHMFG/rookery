@@ -10,12 +10,25 @@ pub struct Bitmap {
     pub rgba: Vec<u8>,
 }
 
+pub struct Block<T: Plain> { .. }
+impl<T: Plain> Block<T> {
+    pub fn zeroed(length: usize) -> Option<Self>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     NoPreview(String),
     TimedOut,
 }
 impl fmt::Display for Failure {}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ModelVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    pub color: [f32; 3],
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {

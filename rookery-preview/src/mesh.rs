@@ -1,6 +1,12 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
 use image::{Rgba, RgbaImage};
+use rookery_macos::{Block, ModelVertex};
 
 use crate::matrix::{Matrix, cross, unit_vector};
+use crate::model::Model;
+use crate::texture::open_texture;
 
 const YAW: f32 = -0.6;
 const PITCH: f32 = 0.35;
@@ -10,75 +16,94 @@ const AMBIENT_LIGHT: f32 = 0.6;
 const MAIN_LIGHT: f32 = 0.7;
 const LIGHT_DIRECTION: [f32; 3] = [-0.4, 0.65, 0.65];
 const GRAY: [f32; 3] = [0.6; 3];
+const NO_NORMAL: [f32; 3] = [0.0; 3];
 const OPAQUE: f32 = 0.5;
 
-pub(crate) struct Vertex {
-    pub position: [f32; 3],
-    pub normal: Option<[f32; 3]>,
-    pub uv: [f32; 2],
-    pub color: [f32; 3],
+struct Surface {
+    color: [f32; 4],
+    texture: Option<Rc<RgbaImage>>,
 }
 
-pub(crate) struct Triangle {
-    pub corners: [usize; 3],
-    pub finish: Option<usize>,
+struct Triangle<'a> {
+    vertices: [&'a ModelVertex; 3],
+    viewed: [[f32; 3]; 3],
 }
 
-pub(crate) struct Finish {
-    pub color: [f32; 4],
-    pub texture: Option<RgbaImage>,
-}
-
-pub(crate) struct Mesh {
-    pub vertices: Vec<Vertex>,
-    pub triangles: Vec<Triangle>,
-    pub finishes: Vec<Finish>,
-}
-
-impl Mesh {
-    pub fn draw(&self, side: u32) -> Option<RgbaImage> {
+impl Model {
+    pub(crate) fn paint(&self, side: u32) -> Option<RgbaImage> {
         let camera = Matrix::camera(YAW, PITCH);
-        let viewed: Vec<[f32; 3]> = self
-            .vertices
-            .iter()
-            .map(|vertex| camera.point(vertex.position))
-            .collect();
+        let mut viewed = Block::zeroed(self.vertices.len())?;
+        for (viewed, vertex) in viewed.iter_mut().zip(&*self.vertices) {
+            *viewed = camera.point(vertex.position);
+        }
         let framing = Framing::around(self, &viewed, side * SAMPLES_PER_PIXEL)?;
-        let mut canvas = Canvas::new(framing.width, framing.height);
-        for triangle in &self.triangles {
-            self.paint(triangle, &viewed, camera, &framing, &mut canvas);
+        let mut canvas = Canvas::new(framing.width, framing.height)?;
+        let surfaces = self.surfaces();
+        for part in &self.parts {
+            let surface = part
+                .finish
+                .and_then(|number| surfaces.get(number)?.as_ref());
+            for corners in self.triangles.get(part.triangles.clone())? {
+                let corners = corners.map(|corner| corner as usize);
+                let triangle = Triangle {
+                    vertices: corners.map(|corner| &self.vertices[corner]),
+                    viewed: corners.map(|corner| viewed[corner]),
+                };
+                triangle.paint(surface, camera, &framing, &mut canvas);
+            }
         }
         Some(canvas.downsample())
     }
 
+    fn surfaces(&self) -> Vec<Option<Surface>> {
+        let used: BTreeSet<usize> = self.parts.iter().filter_map(|part| part.finish).collect();
+        let mut opened: BTreeMap<usize, Option<Rc<RgbaImage>>> = BTreeMap::new();
+        let mut texture = |number: usize| {
+            opened
+                .entry(number)
+                .or_insert_with(|| open_texture(self.textures.get(number)?.as_ref()?).map(Rc::new))
+                .clone()
+        };
+        self.finishes
+            .iter()
+            .enumerate()
+            .map(|(number, finish)| {
+                used.contains(&number).then(|| Surface {
+                    color: finish.color,
+                    texture: finish.texture.and_then(&mut texture),
+                })
+            })
+            .collect()
+    }
+}
+
+impl Triangle<'_> {
     fn paint(
         &self,
-        triangle: &Triangle,
-        viewed: &[[f32; 3]],
+        surface: Option<&Surface>,
         camera: Matrix,
         framing: &Framing,
         canvas: &mut Canvas,
     ) {
-        let points = triangle
-            .corners
-            .map(|corner| framing.on_canvas(viewed[corner]));
+        let points = self.viewed.map(|point| framing.on_canvas(point));
         let [a, b, c] = points;
         let area = edge_function(a, b, c);
         let Some(face) = unit_vector(cross(
-            minus(viewed[triangle.corners[1]], viewed[triangle.corners[0]]),
-            minus(viewed[triangle.corners[2]], viewed[triangle.corners[0]]),
+            minus(self.viewed[1], self.viewed[0]),
+            minus(self.viewed[2], self.viewed[0]),
         )) else {
             return;
         };
         if area == 0.0 || !area.is_finite() {
             return;
         }
-        let normals = triangle.corners.map(|corner| {
-            self.vertices[corner]
-                .normal
-                .map_or(face, |normal| camera.direction(normal))
+        let normals = self.vertices.map(|vertex| {
+            if vertex.normal == NO_NORMAL {
+                face
+            } else {
+                camera.direction(vertex.normal)
+            }
         });
-        let finish = triangle.finish.and_then(|number| self.finishes.get(number));
         let (columns, rows) = canvas.covered_ranges(points);
         for y in rows {
             for x in columns.clone() {
@@ -95,8 +120,7 @@ impl Mesh {
                 if depth <= canvas.depth_at(x, y) {
                     continue;
                 }
-                let vertices = triangle.corners.map(|corner| &self.vertices[corner]);
-                let Some(color) = surface_color(finish, weights, vertices) else {
+                let Some(color) = surface_color(surface, weights, self.vertices) else {
                     continue;
                 };
                 canvas.put(x, y, depth, shade(color, blend(weights, normals)));
@@ -113,12 +137,13 @@ struct Framing {
 }
 
 impl Framing {
-    fn around(mesh: &Mesh, viewed: &[[f32; 3]], side: u32) -> Option<Self> {
+    fn around(model: &Model, viewed: &[[f32; 3]], side: u32) -> Option<Self> {
         let (mut min, mut max) = ([f32::MAX; 2], [f32::MIN; 2]);
-        for corner in mesh.triangles.iter().flat_map(|triangle| triangle.corners) {
+        for corner in model.triangles.iter().flatten() {
+            let point = viewed[*corner as usize];
             for axis in 0..2 {
-                min[axis] = min[axis].min(viewed[corner][axis]);
-                max[axis] = max[axis].max(viewed[corner][axis]);
+                min[axis] = min[axis].min(point[axis]);
+                max[axis] = max[axis].max(point[axis]);
             }
         }
         let size = [max[0] - min[0], max[1] - min[1]];
@@ -153,19 +178,21 @@ impl Framing {
 struct Canvas {
     width: u32,
     height: u32,
-    colors: Vec<[u8; 3]>,
-    depths: Vec<f32>,
+    colors: Block<[u8; 3]>,
+    depths: Block<f32>,
 }
 
 impl Canvas {
-    fn new(width: u32, height: u32) -> Self {
+    fn new(width: u32, height: u32) -> Option<Self> {
         let pixel_count = width as usize * height as usize;
-        Self {
+        let mut depths = Block::zeroed(pixel_count)?;
+        depths.fill(f32::NEG_INFINITY);
+        Some(Self {
             width,
             height,
-            colors: vec![[0; 3]; pixel_count],
-            depths: vec![f32::NEG_INFINITY; pixel_count],
-        }
+            colors: Block::zeroed(pixel_count)?,
+            depths,
+        })
     }
 
     fn covered_ranges(
@@ -219,17 +246,17 @@ impl Canvas {
 }
 
 fn surface_color(
-    finish: Option<&Finish>,
+    surface: Option<&Surface>,
     weights: [f32; 3],
-    vertices: [&Vertex; 3],
+    vertices: [&ModelVertex; 3],
 ) -> Option<[f32; 3]> {
     let vertex_color = blend(weights, vertices.map(|vertex| vertex.color));
-    let Some(finish) = finish else {
+    let Some(surface) = surface else {
         return Some(times(vertex_color, GRAY));
     };
-    let [red, green, blue, mut opacity] = finish.color;
+    let [red, green, blue, mut opacity] = surface.color;
     let mut color = times(vertex_color, [red, green, blue]);
-    if let Some(texture) = &finish.texture {
+    if let Some(texture) = &surface.texture {
         let uv = blend(weights, vertices.map(|vertex| vertex.uv));
         let [r, g, b, a] = texel(texture, uv);
         color = times(
