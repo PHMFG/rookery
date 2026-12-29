@@ -17,11 +17,11 @@ const MAIN_LIGHT: f32 = 0.7;
 const LIGHT_DIRECTION: [f32; 3] = [-0.4, 0.65, 0.65];
 const GRAY: [f32; 3] = [0.6; 3];
 const NO_NORMAL: [f32; 3] = [0.0; 3];
-const OPAQUE: f32 = 0.5;
 
 struct Surface {
     color: [f32; 4],
     texture: Option<Rc<RgbaImage>>,
+    hole_below: Option<f32>,
 }
 
 struct Triangle<'a> {
@@ -71,6 +71,7 @@ impl Model {
                 used.contains(&number).then(|| Surface {
                     color: finish.color,
                     texture: finish.texture.and_then(&mut texture),
+                    hole_below: finish.hole_below,
                 })
             })
             .collect()
@@ -265,7 +266,10 @@ fn surface_color(
         );
         opacity *= f32::from(a) / 255.0;
     }
-    (opacity >= OPAQUE).then_some(color)
+    surface
+        .hole_below
+        .is_none_or(|limit| opacity >= limit)
+        .then_some(color)
 }
 
 fn texel(texture: &RgbaImage, [u, v]: [f32; 2]) -> [u8; 4] {
