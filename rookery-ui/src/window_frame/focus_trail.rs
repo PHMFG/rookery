@@ -5,6 +5,7 @@ use super::Overlay;
 pub(super) struct FocusTrail {
     region: FocusHandle,
     shown: Overlay,
+    outside: Option<FocusHandle>,
     origin: Option<Origin>,
 }
 
@@ -18,14 +19,20 @@ impl FocusTrail {
         let trail = window.use_keyed_state("focus-trail", cx, |_, cx| Self {
             region: cx.focus_handle(),
             shown,
+            outside: None,
             origin: None,
         });
         let (region, before) = trail.read_with(cx, |trail, _| (trail.region.clone(), trail.shown));
         if before == shown {
+            if shown == Overlay::Nothing {
+                let outside = window.focused(cx);
+                trail.update(cx, |trail, _| trail.outside = outside);
+            }
             return region;
         }
         if before == Overlay::Nothing {
-            let origin = Origin::of_the_focus(window, cx);
+            let outside = trail.update(cx, |trail, _| trail.outside.take());
+            let origin = Origin::of_the_focus(outside, window, cx);
             trail.update(cx, |trail, _| trail.origin = origin);
         }
         trail.update(cx, |trail, _| trail.shown = shown);
@@ -49,6 +56,9 @@ impl FocusTrail {
 }
 
 fn enter(region: &FocusHandle, window: &mut Window, cx: &mut App) {
+    if region.contains_focused(window, cx) {
+        return;
+    }
     region.focus(window, cx);
     window.focus_next(cx);
     if !region.contains_focused(window, cx) {
@@ -57,10 +67,19 @@ fn enter(region: &FocusHandle, window: &mut Window, cx: &mut App) {
 }
 
 impl Origin {
-    fn of_the_focus(window: &mut Window, cx: &mut App) -> Option<Self> {
-        let focus = window.focused(cx)?;
+    fn of_the_focus(
+        outside: Option<FocusHandle>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Self> {
+        let current = window.focused(cx)?;
+        let focus = if current.is_rendered(window) {
+            current.clone()
+        } else {
+            outside?
+        };
         let tab_stop = tab_stop_of(&focus, window, cx);
-        focus.focus(window, cx);
+        current.focus(window, cx);
         Some(Self { focus, tab_stop })
     }
 

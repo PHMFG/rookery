@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use gpui::{
     AppContext, Context, Entity, ExternalPaths, FileDropEvent, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Render, Styled,
-    TestAppContext, VisualTestContext, Window, div, point, px, size,
+    InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
+    size,
 };
 use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{
@@ -291,6 +292,7 @@ impl Render for Receivers {
 
 struct Screen {
     root: FocusHandle,
+    entry: FocusHandle,
     overlay: Overlay,
     field: Entity<TextField>,
     on_choose: Option<FocusHandle>,
@@ -338,6 +340,13 @@ impl Render for Screen {
         let frame = frame
             .tool(details)
             .in_sidebar(all)
+            .in_sidebar(
+                div()
+                    .id("entry")
+                    .role(Role::Group)
+                    .aria_label("Entry")
+                    .track_focus(&self.entry),
+            )
             .inspector(
                 div().children((self.details).then(|| PropertyRow::new("format", "Format", "PNG"))),
             )
@@ -360,6 +369,7 @@ fn with_screen(width: f32, cx: &mut TestAppContext) -> (Entity<Screen>, &mut Vis
     });
     let (screen, cx) = cx.add_window_view(|_, cx| Screen {
         root: cx.focus_handle(),
+        entry: cx.focus_handle(),
         overlay: Overlay::Nothing,
         field: cx.new(|cx| TextField::new("Note", cx)),
         on_choose: None,
@@ -442,6 +452,24 @@ fn esc_closes_the_inspector_even_with_nothing_to_focus_in_it(cx: &mut TestAppCon
         assert_eq!(state(&screen, cx), expected);
         press_key(cx, "escape");
         assert_eq!(state(&screen, cx), (NOWHERE, "Details".to_owned()));
+    }
+}
+
+#[gpui::test]
+fn a_focus_the_app_moves_into_the_sidebar_stays_there_and_still_goes_back(cx: &mut TestAppContext) {
+    for width in [NARROW_WIDTH, 400.0] {
+        let (screen, cx) = with_screen(width, cx);
+        tab_to("Note", cx);
+        cx.update(|window, cx| {
+            screen.update(cx, |screen, cx| {
+                screen.toggle(Overlay::Sidebar, cx);
+                screen.entry.focus(window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(state(&screen, cx), (Overlay::Sidebar, "Entry".to_owned()));
+        press_key(cx, "escape");
+        assert_eq!(state(&screen, cx), (NOWHERE, "Note".to_owned()));
     }
 }
 
