@@ -14,6 +14,15 @@
 - **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
 - **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
 
+# From 0.4.0 to 0.4.1
+
+Nothing public changed, and a library made with 0.3 or 0.4 opens as it is.
+
+## What works in another way
+
+- **`Library::open`, `Reader::open`, and `Reader::watcher` answer `LostJournal` or `ReplacedDatabase` while someone still has the library open from before.** In 0.4.0 they could open it and damage the database, or answer `disk I/O error`. What to do is the same as before: drop the `Library`, every `Reader`, and every `Watcher`, and open the library again.
+- **Update every app that uses the same library.** An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database if `rookery.db-wal` is deleted while two of them have the library open.
+
 # From 0.3.0 to 0.4.0
 
 Nothing public was removed or renamed. A library made with 0.3 opens as it is. An app has to change only what is in the first part.

@@ -14,6 +14,7 @@ use crate::connection::{
 use crate::database::DatabaseState;
 use crate::history::ITEM_SEARCH_TEXT;
 use crate::parallel::{ProgressFn, in_parallel};
+use crate::session::SharedConnection;
 use crate::{Condition, Error, Fingerprint, ItemId, migration, original};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +147,7 @@ pub(crate) fn check_without_locking(
     if integrity == Integrity::Damaged {
         return Ok(lost());
     }
-    let connection = open_database_only(folder)?;
+    let connection = SharedConnection::without_a_trace(folder, open_database_only)?;
     let version = match migration::require_current_format(&connection) {
         Ok(_) => None,
         Err(Error::OutdatedFormat { library }) => Some(library),

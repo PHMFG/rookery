@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use common::{add_text, files, folder, open, text};
 use rookery_store::{
-    CheckDepth, Error, ItemId, Library, Problem, Query, Rating, Reader, Spot, ThumbnailScope, check,
+    Author, CheckDepth, Error, ItemId, Library, Problem, Query, Rating, Reader, Spot,
+    ThumbnailScope, check,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -275,11 +276,12 @@ fn a_database_put_in_place_of_the_open_one_stays_healthy_whatever_comes_next() {
             assert!(library.reader().is_err());
         }),
         ("read from the folder", |library| {
-            let reader = Reader::open(library.folder()).expect("the new database is healthy");
-            assert_eq!(reader.total().expect("the new database is healthy"), 60);
+            let reply = Reader::open(library.folder());
+            assert!(matches!(reply, Err(Error::ReplacedDatabase { .. })));
         }),
         ("open again before closing", |library| {
-            drop(open(library.folder()));
+            let reply = Library::open(library.folder(), Author::screen("test"));
+            assert!(matches!(reply, Err(Error::ReplacedDatabase { .. })));
         }),
     ];
     for (name, next) in next_steps {
