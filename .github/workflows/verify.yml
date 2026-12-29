@@ -17,3 +17,4 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask verify
+      - run: cargo xtask test-disks
