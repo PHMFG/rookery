@@ -38,7 +38,11 @@ fn small_blue_over_large_red() -> ModelMesh {
     }
     let mut triangles = Block::zeroed(4).expect("there is memory");
     triangles.copy_from_slice(&[[4, 5, 6], [4, 6, 7], [0, 1, 2], [0, 2, 3]]);
-    let part = |triangles: Range<usize>, color| ModelPart { triangles, color };
+    let part = |triangles: Range<usize>, color| ModelPart {
+        triangles,
+        color,
+        hole_below: None,
+    };
     ModelMesh {
         vertices: Arc::new(vertices),
         triangles: Arc::new(triangles),
@@ -66,6 +70,22 @@ fn the_nearest_part_covers_the_other_and_the_panel_shows_around() {
         panel.iter().all(|channel| channel.abs_diff(240) < 3),
         "{panel:?}"
     );
+}
+
+#[test]
+fn only_a_part_with_a_limit_has_holes() {
+    let middle = |hole_below: Option<f32>| {
+        let mut mesh = small_blue_over_large_red();
+        mesh.parts[0].color[3] = 0.4;
+        mesh.parts[0].hole_below = hole_below;
+        let mut renderer = ModelRenderer::new(&mesh, SIZE, || true).unwrap();
+        let frame = renderer.finished_frame(FROM_THE_FRONT, PANEL).unwrap();
+        at(&frame.to_bitmap().unwrap(), 0.5, 0.5)
+    };
+    let is_blue = |[red, _, blue]: [u8; 3]| blue > red;
+    assert!(is_blue(middle(None)));
+    assert!(is_blue(middle(Some(0.3))));
+    assert!(!is_blue(middle(Some(0.5))));
 }
 
 #[test]

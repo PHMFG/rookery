@@ -47,6 +47,7 @@ pub struct ModelMesh {
 pub struct ModelPart {
     pub triangles: Range<usize>,
     pub color: [f32; 4],
+    pub hole_below: Option<f32>,
 }
 
 pub struct ModelRenderer { .. }

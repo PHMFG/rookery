@@ -176,14 +176,21 @@ impl ModelRenderer {
     )]
     fn draw_part(&self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>, part: &ModelPart) {
         const CORNERS: usize = 3;
+        const NOWHERE: f32 = -1.0;
         if part.triangles.is_empty() {
             return;
         }
+        let hole_below = part.hole_below.unwrap_or(NOWHERE);
         unsafe {
             encoder.setFragmentBytes_length_atIndex(
                 NonNull::from(&part.color).cast(),
                 size_of_val(&part.color),
                 0,
+            );
+            encoder.setFragmentBytes_length_atIndex(
+                NonNull::from(&hole_below).cast(),
+                size_of_val(&hole_below),
+                1,
             );
             encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset(
                 MTLPrimitiveType::Triangle,

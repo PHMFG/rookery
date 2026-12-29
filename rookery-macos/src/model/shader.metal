@@ -41,9 +41,10 @@ float3 to_srgb(float3 value) {
 }
 
 fragment float4 model_fragment(Surface in [[stage_in]],
-                               constant float4 &tint [[buffer(0)]]) {
+                               constant float4 &tint [[buffer(0)]],
+                               constant float &hole_below [[buffer(1)]]) {
     float3 face = cross(dfdx(in.seen), dfdy(in.seen));
-    if (tint.a < 0.5) {
+    if (tint.a < hole_below) {
         discard_fragment();
     }
     float3 color = in.color * tint.rgb;
