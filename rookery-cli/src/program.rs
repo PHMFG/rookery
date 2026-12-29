@@ -64,7 +64,7 @@ impl Program {
             .iter()
             .take_while(|arg| *arg != "--")
             .any(|arg| arg == "--json");
-        let name = self.typed_name(&args);
+        let (name, _) = self.typed_name(&args);
         let (output, error, code) = match (self.dispatch(&args), as_json) {
             (Ok(reply), true) => {
                 let code = reply.code;
@@ -104,16 +104,15 @@ impl Program {
             }
             _ => {}
         }
-        let name = match first.starts_with('-') {
-            true => first.clone(),
+        let (name, pieces) = match first.starts_with('-') {
+            true => (first.clone(), 1),
             false => self.typed_name(args),
         };
         if self.is_group(&name) && rest.iter().any(|arg| arg == "--help") {
             return Ok(text(self.group_help(&name)));
         }
         let subcommand = self.find_subcommand(&name)?;
-        let words = name.split(' ').count();
-        let invocation = Invocation::parse(subcommand, args.iter().skip(words).cloned())
+        let invocation = Invocation::parse(subcommand, args.iter().skip(pieces).cloned())
             .map_err(|failure| self.add_program_name(failure))?;
         if invocation.has("help") {
             Ok(text(self.subcommand_help(subcommand)))
@@ -123,7 +122,7 @@ impl Program {
     }
 
     fn run_help(&self, rest: &[String]) -> Result<Reply, Failure> {
-        let name = self.typed_name(rest);
+        let (name, _) = self.typed_name(rest);
         if name.is_empty() {
             return Ok(self.show_help());
         }
@@ -133,20 +132,20 @@ impl Program {
         Ok(text(self.subcommand_help(self.find_subcommand(&name)?)))
     }
 
-    fn typed_name(&self, args: &[String]) -> String {
+    fn typed_name(&self, args: &[String]) -> (String, usize) {
         let mut words = args
             .iter()
             .skip_while(|arg| arg.starts_with('-'))
             .take_while(|arg| !arg.starts_with('-'));
         let first = words.next().cloned().unwrap_or_default();
         let Some(second) = words.next() else {
-            return first;
+            return (first, 1);
         };
         let both = format!("{first} {second}");
         if self.is_command(&both) || self.is_group(&first) {
-            both
+            (both, 2)
         } else {
-            first
+            (first, 1)
         }
     }
 
@@ -280,6 +279,16 @@ mod tests {
     }
 
     #[test]
+    fn a_name_typed_in_quotes_loses_nothing_of_what_comes_after_it() {
+        let text = answer(&["db query", "--where", "a=1", "Posters"]).unwrap();
+        assert_eq!(text, r#"["Posters",["a=1"],"a=1"]"#);
+        let help = answer(&["db query", "--help"]).unwrap();
+        assert_eq!(help, answer(&["help", "db query"]).unwrap());
+        let (code, _, _) = refusal(&["db set", "--where", "a"]);
+        assert_eq!(code, Code::UsageError);
+    }
+
+    #[test]
     fn every_value_of_an_option_arrives_in_order() {
         let typed = ["db", "query", "--where", "a=1", "Posters", "--where=b=2"];
         let text = answer(&typed).unwrap();
@@ -320,7 +329,7 @@ mod tests {
     fn the_json_says_the_whole_name() {
         let named = |typed: &[&str]| {
             let args: Vec<_> = typed.iter().map(|arg| (*arg).to_owned()).collect();
-            PROGRAM.typed_name(&args)
+            PROGRAM.typed_name(&args).0
         };
         assert_eq!(named(&["db", "query", "Posters"]), "db query");
         assert_eq!(named(&["db", "--json"]), "db");
