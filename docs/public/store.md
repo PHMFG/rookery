@@ -108,7 +108,7 @@ let added = library.add_bytes("Pasted image.png", &pasted)?;
 # Ok::<(), Error>(())
 ```
 
-It works as `add` does, and answers the same: the original is whole or isn't there, content that is already in the library takes no more space, and `undo` takes the item out. You don't need a temporary file. A name with no letters returns `Error::EmptyName`. `prepare_bytes` is the `prepare` of what is in memory, for `add_prepared` or `replace_content`. The `example.md` guide does it with what was copied, and `format_day` writes the day, to use in the name.
+It works as `add` does, and answers the same: the original is whole or isn't there, content that is already in the library takes no more space, and `undo` takes the item out. You don't need a temporary file. A name with no letters returns `Error::EmptyName`. The name can come from a web page and hold a path, such as `../x.png`. The original always stays inside the library, but clean the name before you use it as the path of a file, such as when exporting. `prepare_bytes` is the `prepare` of what is in memory, for `add_prepared` or `replace_content`. The `example.md` guide does it with what was copied, and `format_day` writes the day, to use in the name.
 
 The original never changes. An edit goes in with `replace_content`, which keeps the previous version.
 
@@ -244,14 +244,15 @@ if let Some(entry) = entries.first() {
 # Ok::<(), Error>(())
 ```
 
-`ItemDetails` is read one item at a time. To show the name and format of a whole list, read both along with it:
+`ItemDetails` is read one item at a time. To show the name, the format, and the file size of a whole list, read them along with it:
 
 ```no_run
 # use rookery_store::{Query, Error, Reader};
 # let reader = Reader::open("/path")?;
 let (entries, names) = reader.find_with_names(&Query::default())?;
 for index in 0..entries.len() {
-    println!("{} ({})", names.name(index), names.format(index));
+    let (name, format, bytes) = (names.name(index), names.format(index), names.bytes(index));
+    println!("{name} ({format}), {bytes} bytes");
 }
 
 let first_ten = entries.iter().take(10).map(|entry| entry.sequence);
@@ -260,7 +261,7 @@ assert!(names.total() <= 10);
 # Ok::<(), Error>(())
 ```
 
-`Names` follows the order of the list. `name` includes the extension, as in `cat.png`, and `format` is the extension alone, as in `png`. `names` is for a list that came from somewhere else, such as the results of a search by meaning. An item that was deleted permanently between the two reads gets an empty name, and the others stay where they are. Measured with 100,000 items: the names take 5 MB, and `find_with_names` takes as long as `find`.
+`Names` follows the order of the list. `name` includes the extension, as in `cat.png`, and `format` is the extension alone, as in `png`. `bytes` is the size of the file. `names` is for a list that came from somewhere else, such as the results of a search by meaning. An item that was deleted permanently between the two reads gets an empty name and zero bytes, and the others stay where they are. Measured with 100,000 items: the names and the sizes take 7 MB, and `find_with_names` takes as long as `find`.
 
 | To find out | Function |
 | :- | :- |
@@ -445,6 +446,29 @@ for usage in &usages {
 ```
 
 `set_usages` takes all the items the document uses now and replaces its previous list. Call it again when the document changes, and with an empty list when the document is deleted. `ItemDetails` also carries the `usages`: check them before moving an item to the Trash, to warn the person. The Trash never permanently deletes an item that's in use.
+
+When a document gets another name, or is deleted outside the app, tell the library too. Otherwise its items stay in use by a document that is gone, and the Trash keeps them forever:
+
+```no_run
+# use rookery_store::{Author, Library, Error};
+# let mut library = Library::open("/path", Author::screen("notebook"))?;
+# let pages = std::path::Path::new("/pages");
+library.rename_document("Trip.md", "Trip to the coast.md")?;
+
+if pages.try_exists()? {
+    for document in library.reader()?.documents_of("notebook")? {
+        if !pages.join(&document).try_exists()? {
+            library.set_usages(&document, &[])?;
+        }
+    }
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- `rename_document` changes the document in a single write, whole or not at all. If the document has no items, nothing happens. If the new name already had items, they stay in use too, until the next `set_usages`.
+- `documents_of` lists the documents of an app that use at least one item, in the order of their names. The argument is the name given to `Author`.
+- Clear the list of a document only when you know it was deleted. With the disk of the documents disconnected, every one of them seems to be gone, and the Trash could then delete images they still show. That's why the example checks the folder first.
+- Neither one enters the history: `undo` doesn't change what a document uses.
 
 # Delete
 

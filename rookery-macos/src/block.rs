@@ -1,14 +1,16 @@
+use std::ffi::c_void;
 use std::ops::{Deref, DerefMut};
 use std::ptr::{NonNull, null_mut};
 use std::slice;
 
 use rustix::mm::{MapFlags, ProtFlags, mmap_anonymous, munmap};
+use rustix::param::page_size;
 
 mod plain {
     pub trait Plain: Copy + Send + Sync + 'static {}
 }
 
-use plain::Plain;
+pub(crate) use plain::Plain;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
@@ -58,6 +60,13 @@ impl<T: Plain> Block<T> {
             start: NonNull::new(start.cast())?,
             length,
         })
+    }
+}
+
+impl<T: Plain> Block<T> {
+    pub(crate) fn pages(&self) -> (NonNull<c_void>, usize) {
+        let bytes = self.length.max(1) * size_of::<T>();
+        (self.start.cast(), bytes.next_multiple_of(page_size()))
     }
 }
 

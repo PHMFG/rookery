@@ -38,6 +38,7 @@ fn name_and_format_follow_the_list_order() {
             let details = reader.details(item).unwrap();
             assert_eq!(names.name(index), details.name);
             assert_eq!(names.format(index), details.format);
+            assert_eq!(names.bytes(index), details.bytes);
         }
     }
 }
@@ -76,6 +77,7 @@ fn an_item_deleted_between_the_two_reads_does_not_shift_the_others() {
         .collect();
     assert_eq!(read_results, ["a.txt", "", "c.txt"]);
     assert_eq!(names.format(1), "");
+    assert_eq!([0, 1, 2].map(|index| names.bytes(index)), [3, 0, 5]);
 }
 
 #[test]
@@ -90,4 +92,5 @@ fn an_index_outside_the_list_has_no_name() {
         .unwrap();
     assert_eq!((names.name(1), names.format(1)), ("", ""));
     assert_eq!((names.name(usize::MAX), names.format(9)), ("", ""));
+    assert_eq!((names.bytes(1), names.bytes(usize::MAX)), (0, 0));
 }

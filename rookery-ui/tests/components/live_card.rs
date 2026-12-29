@@ -408,6 +408,30 @@ fn a_mosaic_that_comes_back_under_no_pointer_shows_the_image(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_list_that_changes_off_the_screen_does_not_ask_for_an_old_position(cx: &mut TestAppContext) {
+    let mut probe = with_toys(cx, Ready::AtOnce);
+    let center = probe.center(5);
+    probe.move_to(center);
+    probe.wait(A_MOMENT);
+    probe.on_screen.set(false);
+    probe.redraw();
+    probe.change(|mosaic, window, cx| mosaic.set_source(Arc::new(Squares(2)), window, cx));
+    probe.wait(LONG_ENOUGH);
+    assert!(probe.asked().is_empty());
+}
+
+#[gpui::test]
+fn a_list_that_changes_off_the_screen_drops_the_content(cx: &mut TestAppContext) {
+    let mut probe = with_toys(cx, Ready::AtOnce);
+    probe.rest_on(5);
+    probe.on_screen.set(false);
+    probe.redraw();
+    assert_eq!(probe.alive(), [5]);
+    probe.change(|mosaic, window, cx| mosaic.set_source(Arc::new(Squares(2)), window, cx));
+    assert!(probe.alive().is_empty());
+}
+
+#[gpui::test]
 fn scrolling_with_the_wheel_brings_the_image_back(cx: &mut TestAppContext) {
     let mut probe = with_toys(cx, Ready::AtOnce);
     probe.rest_on(0);
