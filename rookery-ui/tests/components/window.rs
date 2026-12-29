@@ -2,14 +2,14 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Context, Entity, ExternalPaths, FileDropEvent, InteractiveElement, IntoElement,
-    Modifiers, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div,
-    point, px, size,
+    AppContext, Context, Entity, ExternalPaths, FileDropEvent, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Render, Styled,
+    TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{
-    Button, DropArea, Host, Icon, IconButton, ItemCard, NavItem, Overlay, Plate, PropertyRow,
-    Stage, WindowFrame,
+    Breakpoint, Button, DropArea, Host, Icon, IconButton, ItemCard, Motion, NavItem, Overlay,
+    Plate, PropertyRow, Stage, TextField, WindowFrame,
 };
 
 use crate::support::{
@@ -287,4 +287,199 @@ impl Render for Receivers {
                     .child(area),
             )
     }
+}
+
+struct Screen {
+    root: FocusHandle,
+    overlay: Overlay,
+    field: Entity<TextField>,
+    on_choose: Option<FocusHandle>,
+    details: bool,
+}
+
+impl Screen {
+    fn toggle(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
+        self.overlay = if self.overlay == overlay {
+            Overlay::Nothing
+        } else {
+            overlay
+        };
+        cx.notify();
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let button = |name: &'static str| Button::new(name, name);
+        let sidebar = button("Sidebar")
+            .on_click(cx.listener(|screen, _, _, cx| screen.toggle(Overlay::Sidebar, cx)));
+        let details = button("Details")
+            .on_click(cx.listener(|screen, _, _, cx| screen.toggle(Overlay::Inspector, cx)));
+        let on_plate = breakpoint == Breakpoint::Compact || self.overlay == Overlay::Sidebar;
+        let (plate, frame) = (Plate::new("example"), div().child(self.field.clone()));
+        let frame = if on_plate {
+            WindowFrame::new(plate.in_corner(sidebar), frame).tool(button("Back"))
+        } else {
+            WindowFrame::new(plate, frame)
+                .tool(button("Back"))
+                .tool(sidebar)
+        };
+        let all = NavItem::new("all", Icon::Library, "All").on_click(cx.listener(
+            |screen, _, window, cx| {
+                if let Some(focus) = &screen.on_choose {
+                    focus.focus(window, cx);
+                }
+                screen.overlay = Overlay::Nothing;
+                cx.notify();
+            },
+        ));
+        let screen = cx.weak_entity();
+        let frame = frame
+            .tool(details)
+            .in_sidebar(all)
+            .inspector(
+                div().children((self.details).then(|| PropertyRow::new("format", "Format", "PNG"))),
+            )
+            .overlay(self.overlay)
+            .on_collapse(move |_, cx| {
+                let _screen_gone = screen.update(cx, |screen, cx| {
+                    screen.overlay = Overlay::Nothing;
+                    cx.notify();
+                });
+            });
+        div().size_full().track_focus(&self.root).child(frame)
+    }
+}
+
+fn with_screen(width: f32, cx: &mut TestAppContext) -> (Entity<Screen>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        rookery_ui::init(cx, Brand::NEUTRAL, ColorMode::Light)
+            .expect("the fonts come with the package");
+        rookery_ui::set_motion(cx, Motion::Reduced);
+    });
+    let (screen, cx) = cx.add_window_view(|_, cx| Screen {
+        root: cx.focus_handle(),
+        overlay: Overlay::Nothing,
+        field: cx.new(|cx| TextField::new("Note", cx)),
+        on_choose: None,
+        details: true,
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    widen(width, cx);
+    (screen, cx)
+}
+
+fn tab_to(name: &str, cx: &mut VisualTestContext) {
+    let reached = (0..10).any(|_| {
+        press_key(cx, "tab");
+        tree(cx).focused_name() == name
+    });
+    assert!(reached, "Tab does not reach {name}");
+}
+
+fn state(screen: &Entity<Screen>, cx: &mut VisualTestContext) -> (Overlay, String) {
+    let focused = tree(cx).focused_name();
+    (cx.update(|_, cx| screen.read(cx).overlay), focused)
+}
+
+const NOWHERE: Overlay = Overlay::Nothing;
+
+#[gpui::test]
+fn esc_closes_the_sidebar_opened_from_the_keyboard(cx: &mut TestAppContext) {
+    for (width, first_inside) in [(NARROW_WIDTH, "Sidebar"), (400.0, "All")] {
+        let (screen, cx) = with_screen(width, cx);
+        for close in ["escape", "escape", "enter"] {
+            tab_to("Sidebar", cx);
+            press_key(cx, "enter");
+            let inside = first_inside.to_owned();
+            assert_eq!(state(&screen, cx), (Overlay::Sidebar, inside), "{width}");
+            press_key(cx, close);
+            let back = "Sidebar".to_owned();
+            assert_eq!(state(&screen, cx), (NOWHERE, back), "{width} {close}");
+        }
+    }
+}
+
+#[gpui::test]
+fn an_app_that_takes_a_lost_focus_to_its_root_does_not_get_in_the_way(cx: &mut TestAppContext) {
+    let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+    cx.update(|window, cx| {
+        screen.update(cx, |_, cx| {
+            cx.on_focus_lost(window, |screen, window, cx| screen.root.focus(window, cx))
+                .detach();
+        });
+    });
+    tab_to("Sidebar", cx);
+    for (key, overlay) in [("enter", Overlay::Sidebar), ("escape", NOWHERE)] {
+        press_key(cx, key);
+        assert_eq!(state(&screen, cx), (overlay, "Sidebar".to_owned()), "{key}");
+    }
+}
+
+#[gpui::test]
+fn the_focus_goes_back_to_where_it_was_when_the_app_opens_the_sidebar(cx: &mut TestAppContext) {
+    let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+    tab_to("Note", cx);
+    for overlay in [Overlay::Sidebar, Overlay::Inspector] {
+        cx.update(|_, cx| screen.update(cx, |screen, cx| screen.toggle(overlay, cx)));
+        cx.run_until_parked();
+        assert_ne!(state(&screen, cx).1, "Note", "{overlay:?}");
+        press_key(cx, "escape");
+        assert_eq!(state(&screen, cx), (NOWHERE, "Note".to_owned()));
+    }
+}
+
+#[gpui::test]
+fn esc_closes_the_inspector_even_with_nothing_to_focus_in_it(cx: &mut TestAppContext) {
+    for (details, inside) in [(true, "Copy Format"), (false, "Inspector")] {
+        let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+        cx.update(|_, cx| screen.update(cx, |screen, _| screen.details = details));
+        tab_to("Details", cx);
+        press_key(cx, "enter");
+        let expected = (Overlay::Inspector, inside.to_owned());
+        assert_eq!(state(&screen, cx), expected);
+        press_key(cx, "escape");
+        assert_eq!(state(&screen, cx), (NOWHERE, "Details".to_owned()));
+    }
+}
+
+#[gpui::test]
+fn a_focus_the_app_moves_when_it_closes_the_sidebar_stays_there(cx: &mut TestAppContext) {
+    let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+    cx.update(|_, cx| {
+        screen.update(cx, |screen, cx| {
+            screen.on_choose = Some(screen.field.focus_handle(cx));
+        });
+    });
+    tab_to("Sidebar", cx);
+    press_key(cx, "enter");
+    tab_to("All", cx);
+    press_key(cx, "enter");
+    assert_eq!(state(&screen, cx), (NOWHERE, "Note".to_owned()));
+}
+
+#[gpui::test]
+fn a_wider_window_keeps_the_focus_on_the_sidebar_item(cx: &mut TestAppContext) {
+    let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+    tab_to("Sidebar", cx);
+    press_key(cx, "enter");
+    tab_to("All", cx);
+    widen(900.0, cx);
+    assert_eq!(state(&screen, cx).1, "All");
+}
+
+#[gpui::test]
+fn esc_still_works_after_a_click_on_an_empty_place_of_the_sidebar(cx: &mut TestAppContext) {
+    let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+    tab_to("Note", cx);
+    cx.update(|_, cx| screen.update(cx, |screen, cx| screen.toggle(Overlay::Sidebar, cx)));
+    cx.run_until_parked();
+    let empty = point(px(MARGIN + 60.0), px(HEIGHT - 40.0));
+    cx.simulate_mouse_down(empty, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(empty, MouseButton::Right, Modifiers::default());
+    assert_eq!(state(&screen, cx).0, Overlay::Sidebar);
+    press_key(cx, "escape");
+    assert_eq!(state(&screen, cx), (NOWHERE, "Note".to_owned()));
 }

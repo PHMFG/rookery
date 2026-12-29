@@ -137,5 +137,6 @@ pub use window_frame::{Breakpoint, ColumnState, Overlay, Plate, WindowFrame};
 pub mod actions {
     pub use crate::editor::{CopyText, CutText, PasteText, Redo, SelectAll, Undo};
     pub use crate::keyboard::{Close, Confirm, FocusNext, FocusPrevious};
+    pub use crate::mosaic::OpenItemMenu;
     pub use crate::search_box::Find;
 }

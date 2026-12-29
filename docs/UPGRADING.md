@@ -11,6 +11,8 @@
 - **Return and Space in the `Mosaic` act only on a selected item**, and once each time the key is pressed. Before, with nothing selected, they opened the first photo on the screen. The focus ring and the screen reader now say the same: with nothing selected, the focus is on the whole mosaic.
 - **`NavItem::on_receive` isn't called when there is nothing to receive**, such as when the list changed during the drag and nothing was selected again.
 - **A file dropped right after a key arrives.** An app with a `Stage` that sent the mouse movement again by itself can take that out.
+- **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
+- **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
 
 # From 0.3.0 to 0.4.0
 
