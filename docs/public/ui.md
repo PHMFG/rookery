@@ -743,11 +743,13 @@ use gpui::Context;
 use rookery_tokens::Color;
 use rookery_ui::{TileSource, ListColumn, Mosaic, Tile, ViewMode};
 
-struct Photos;
+struct Photos {
+    sizes: Vec<u64>,
+}
 
 impl TileSource for Photos {
     fn total(&self) -> usize {
-        300
+        self.sizes.len()
     }
 
     fn tile(&self, _index: usize) -> Tile {
@@ -762,20 +764,31 @@ impl TileSource for Photos {
         None
     }
 
-    fn data(&self, _index: usize, column: usize) -> String {
+    fn data(&self, index: usize, column: usize) -> String {
         match column {
             0 => "PNG".to_owned(),
-            1 => "4032 × 3024".to_owned(),
+            1 => file_size(self.sizes[index]),
+            2 => "4032 × 3024".to_owned(),
             _ => String::new(),
         }
     }
 }
 
-fn list(cx: &mut Context<Mosaic>) -> Mosaic {
-    let mut mosaic = Mosaic::new(Arc::new(Photos), cx);
+fn file_size(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} B"),
+        1_000..1_000_000 => format!("{} KB", bytes / 1_000),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9),
+    }
+}
+
+fn list(sizes: Vec<u64>, cx: &mut Context<Mosaic>) -> Mosaic {
+    let mut mosaic = Mosaic::new(Arc::new(Photos { sizes }), cx);
     mosaic.show_columns(
         [
             ListColumn::new("Format", 56.0),
+            ListColumn::new("Size", 72.0).number(),
             ListColumn::new("Dimensions", 88.0).number(),
         ],
         cx,
@@ -790,7 +803,7 @@ fn list(cx: &mut Context<Mosaic>) -> Mosaic {
 - When not all of them fit, the last ones go first. Put the most important ones at the start.
 - The screen reader reads the column name before each value. An empty value isn't read. A column that didn't fit is read.
 - `data` runs on every render, once for each visible cell. With a screen reader on, it also runs for the columns that didn't fit. Have the text ready beforehand, without reading the disk there.
-- The file size comes only in `ItemDetails`, one item at a time. Today there's no batch read, like the one for names. For a size column, read the details off the thread that draws the screen and keep the text.
+- The library gives the file sizes of the whole list along with the names: `find_with_names`, and then `Names::bytes`. The example keeps only the sizes. An app can keep the `Names` in their place.
 - With columns, `TileSource::format` doesn't appear on its own. Without them, the list shows the name and the format.
 
 A `Selection` is created with `none`, `only`, or `from_range`, changes with `add_range` and `remove`, and is read with `len`, `contains`, `indices`, and `ranges`.

@@ -351,6 +351,7 @@ impl Names {
     pub fn total(&self) -> usize;
     pub fn name(&self, index: usize) -> &str;
     pub fn format(&self, index: usize) -> &str;
+    pub fn bytes(&self, index: usize) -> u64;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
