@@ -511,6 +511,7 @@ const NOT_COMPONENTS: &[&str] = &[
     "CheckState",
     "Chosen",
     "ColumnState",
+    "Contrast",
     "DialogAnswer",
     "DraggedItems",
     "Emphasis",

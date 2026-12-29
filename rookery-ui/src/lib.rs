@@ -64,6 +64,7 @@ mod suggest_field;
 mod swatch;
 mod switch;
 mod switch_track;
+mod system;
 mod tabs;
 mod tag_chip;
 mod text_area;
@@ -79,8 +80,8 @@ mod window_frame;
 
 pub use animated_list::{AnimatedList, Axis};
 pub use appearance::{
-    Appearance, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
-    set_glyph, to_hsla,
+    Appearance, Contrast, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
+    set_contrast, set_glyph, to_hsla,
 };
 pub use arc::Arc;
 pub use backdrop::Backdrop;

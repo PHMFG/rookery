@@ -144,6 +144,14 @@ impl Connector {
     pub fn on_touch(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contrast {
+    #[default]
+    System,
+    Standard,
+    Increased,
+}
+
 pub struct Dialog { .. }
 impl EventEmitter<DialogAnswer> for Dialog {}
 impl Focusable for Dialog {}
@@ -933,6 +941,8 @@ pub fn set_appearance(cx: &mut App, appearance: Appearance);
 pub fn set_brand(cx: &mut App, brand: Brand, glyph: Glyph);
 
 pub fn set_color_mode(cx: &mut App, mode: ColorMode);
+
+pub fn set_contrast(cx: &mut App, contrast: Contrast);
 
 pub fn set_glyph(cx: &mut App, glyph: Glyph);
 
