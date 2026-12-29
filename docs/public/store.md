@@ -515,6 +515,8 @@ When the database comes back from a backup, there may be a leftover thumbnail of
 
 `restore` goes back to a full backup or to the database of a given day. First, it saves in `backups/` the current database and the folder of each app it's going to replace. `CopySummary` counts the files that were missing and the ones that were altered.
 
+If a newer version of Rookery made or updated the library, `restore`, `repair`, `rebuild_thumbnails`, and `rebuild_text_index` return `Error::AppTooOld` and change nothing, also with `Effect::DryRun`. This includes a newer format that this version can still open, because what they write could leave out what only the newer version knows. Use an up-to-date app. A library with its database damaged, empty, or missing can still be restored or repaired. If the database is damaged but its version can be read, the version counts. `require_known_format` gives the same answer without opening the library: `Library::open` records the visit of the app, so call it first when nothing may be written.
+
 # When something goes wrong
 
 Every `Error`, when displayed, says what happened and what to do. To show the two in separate places, use `what_happened`, which returns a `String`, and `next_step`, which returns a fixed text:

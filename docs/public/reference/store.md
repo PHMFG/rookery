@@ -707,5 +707,7 @@ pub fn in_use(folder: &Path) -> bool;
 
 pub fn repair(folder: &Path, author: Author, effect: Effect, progress: ProgressFn<'_>) -> Result<RepairReport, Error>;
 
+pub fn require_known_format(folder: &Path) -> Result<(), Error>;
+
 pub fn restore(folder: &Path, backup: &Path, effect: Effect, progress: ProgressFn<'_>) -> Result<CopySummary, Error>;
 ```
