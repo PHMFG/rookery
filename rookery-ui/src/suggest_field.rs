@@ -4,10 +4,10 @@ use std::ops::Range;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Action, App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyBinding, KeyUpEvent, MouseButton, ParentElement, Pixels,
-    Point, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, point, px,
+    Action, AnyElement, App, AppContext, Bounds, Context, Div, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, KeyBinding, KeyUpEvent, MouseButton, ParentElement,
+    Pixels, Point, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, Subscription, Window, canvas, div, point, px,
 };
 use rookery_tokens::{height, space, stroke};
 
@@ -15,7 +15,7 @@ use crate::appearance::{ThemeExt, to_hsla};
 use crate::control::State;
 use crate::editor::{Editor, Hanging};
 use crate::keyboard::{Close, Confirm, Direction, neighbor};
-use crate::layer::{Layer, Placement, suspend};
+use crate::layer::{Layer, Placement, room_beside, suspend};
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
 use crate::popup_menu::{Scrollable, silent_row};
@@ -91,6 +91,12 @@ enum Emphasis<C> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Written,
+    Chosen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Enter {
     Released,
     AlreadyHandled,
@@ -109,6 +115,7 @@ pub struct SuggestField<C> {
     editor: Entity<Editor>,
     focus: FocusHandle,
     announced_text: SharedString,
+    origin: Origin,
     turn: u64,
     waiting: bool,
     list: Option<List<C>>,
@@ -159,6 +166,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             editor,
             focus,
             announced_text: SharedString::default(),
+            origin: Origin::Written,
             turn: 0,
             waiting: false,
             list: None,
@@ -189,6 +197,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.field.update(cx, |field, cx| field.set_text(text, cx));
         self.announced_text = self.text(cx).to_owned().into();
+        self.origin = Origin::Written;
         self.finish(cx);
     }
 
@@ -247,6 +256,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         let text = SharedString::from(editor.text().to_owned());
         let is_composing = editor.is_composing();
         self.discard_options();
+        self.origin = Origin::Written;
         self.enter = Enter::Released;
         cx.notify();
         if is_composing {
@@ -267,8 +277,10 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     fn confirm_text(&mut self, cx: &mut Context<Self>) {
         self.finish(cx);
         self.enter = Enter::AlreadyHandled;
-        let text = self.text(cx).to_owned().into();
-        cx.emit(SuggestFieldEvent::Confirmed(text));
+        if self.origin == Origin::Written {
+            let text = self.text(cx).to_owned().into();
+            cx.emit(SuggestFieldEvent::Confirmed(text));
+        }
     }
 
     fn finish(&mut self, cx: &mut Context<Self>) {
@@ -289,6 +301,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             return;
         };
         self.set_text(&option.name, cx);
+        self.origin = Origin::Chosen;
         cx.emit(SuggestFieldEvent::Chosen(option.key));
     }
 
@@ -361,9 +374,37 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         if !self.focus.is_focused(window) {
             self.list = None;
         }
+        let total = self.list.as_ref()?.options.len();
+        let element = cx.entity();
+        let content = canvas(
+            move |field, window, cx| {
+                let mut list =
+                    element.update(cx, |element, cx| element.list_beside(field, window, cx))?;
+                list.prepaint_as_root(field.origin, field.size.map(Into::into), window, cx);
+                Some(list)
+            },
+            |_, list, window, cx| {
+                if let Some(mut list) = list {
+                    list.paint(window, cx);
+                }
+            },
+        );
+        Some(Hanging {
+            description: count_label(total),
+            content: content.absolute().inset_0().into_any_element(),
+        })
+    }
+
+    fn list_beside(
+        &mut self,
+        field: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let highlighted = self.highlighted();
         let list = self.list.as_mut()?;
-        let visible = visible_height(list.options.len(), window);
+        let room = room_beside(field, window.viewport_size());
+        let visible = visible_height(list.options.len(), room);
         list.adjust_scroll(highlighted, visible);
         let list = self.list.as_ref()?;
         let view = suspend(
@@ -374,15 +415,14 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         let announced = window
             .is_a11y_active()
             .then(|| self.announced(list, visible, cx));
-        Some(Hanging {
-            description: count_label(list.options.len()),
-            content: div()
-                .absolute()
-                .inset_0()
+        Some(
+            div()
+                .relative()
+                .size_full()
                 .child(view)
                 .children(announced)
                 .into_any_element(),
-        })
+        )
     }
 
     fn list_view(
@@ -525,9 +565,9 @@ fn top_of(index: usize) -> Pixels {
     px(height::CONTROL) * index as f32
 }
 
-fn visible_height(total: usize, window: &Window) -> Pixels {
-    let margins = px(2.0 * (space::S8 + MARGIN));
-    top_of(total.min(VISIBLE_ROWS)).min(window.viewport_size().height - margins)
+fn visible_height(total: usize, room: Pixels) -> Pixels {
+    let fitting = (room - px(2.0 * MARGIN)) / px(height::CONTROL);
+    top_of(total.min(VISIBLE_ROWS).min(fitting.max(1.0) as usize))
 }
 
 impl<C: Clone + PartialEq + 'static> Render for SuggestField<C> {
@@ -594,6 +634,69 @@ mod tests {
         let visible = top_of(VISIBLE_ROWS);
         assert_eq!(padding(VISIBLE_ROWS, visible), px(space::S8));
         assert!(padding(VISIBLE_ROWS + 1, visible) > px(scroll_bar::WIDTH));
+    }
+
+    struct AtHeight {
+        element: Subject,
+        descent: Pixels,
+    }
+
+    impl Render for AtHeight {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(240.0))
+                .pt(self.descent)
+                .child(self.element.clone())
+        }
+    }
+
+    #[gpui::test]
+    fn the_list_opens_on_the_side_with_more_room_and_never_over_the_field(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
+            .expect("the fonts come with the package");
+        for (descent, below, rows) in [
+            (0.0, true, 8),
+            (40.0, true, 7),
+            (150.0, false, 4),
+            (260.0, false, 8),
+        ] {
+            let mut kept = None;
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let element = cx.new(|cx| SuggestField::new("Subject", window, cx));
+                element.read(cx).focus.clone().focus(window, cx);
+                kept = Some(element.clone());
+                let descent = px(descent);
+                AtHeight { element, descent }
+            });
+            let element = kept.expect("the field was built");
+            cx.simulate_resize(gpui::size(px(400.0), px(300.0)));
+            cx.simulate_input("a");
+            element.update(cx, |element, cx| {
+                let (turn, text) = (element.turn, element.announced_text.clone());
+                let options = (0..20).map(|key| Suggestion::new(key, "option"));
+                element.suggest(&SuggestionQuery { turn, text }, options, cx);
+            });
+            cx.run_until_parked();
+            let field = Bounds::new(
+                point(px(0.0), px(descent)),
+                gpui::size(px(240.0), px(height::CONTROL)),
+            );
+            let list = element.read_with(cx, |element, _| {
+                let list = element.list.as_ref().expect("the list opened");
+                list.handle.bounds().dilate(px(MARGIN))
+            });
+            if below {
+                assert!(list.top() >= field.bottom(), "{descent}: {list:?}");
+            } else {
+                assert!(list.bottom() <= field.top(), "{descent}: {list:?}");
+            }
+            assert!(list.top() >= px(0.0) && list.bottom() <= px(300.0));
+            assert_eq!(
+                list.size.height - px(2.0 * MARGIN),
+                top_of(rows),
+                "{descent}"
+            );
+        }
     }
 
     #[gpui::test]

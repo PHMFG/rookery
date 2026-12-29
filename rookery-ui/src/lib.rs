@@ -9,9 +9,11 @@ mod breadcrumbs;
 mod brood;
 mod button;
 mod card_frame;
+mod clipboard;
 mod color_copy;
 mod connector;
 mod control;
+mod control_place;
 mod dialog;
 mod divider;
 mod drop_area;
@@ -39,7 +41,9 @@ mod nav_item;
 mod nest;
 mod notice;
 mod number_field;
+mod numbered_mark;
 mod photo_reveal;
+mod picture;
 mod placeholder_card;
 mod popup_menu;
 mod preview;
@@ -61,10 +65,12 @@ mod suggest_field;
 mod swatch;
 mod switch;
 mod switch_track;
+mod system;
 mod tabs;
 mod tag_chip;
 mod text_area;
 mod text_field;
+mod thumbnail_row;
 mod tile_layout;
 mod tooltip;
 mod typing_dots;
@@ -76,8 +82,8 @@ mod window_frame;
 
 pub use animated_list::{AnimatedList, Axis};
 pub use appearance::{
-    Appearance, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
-    set_glyph, to_hsla,
+    Appearance, Contrast, ThemeExt, follow_system, init, set_appearance, set_brand, set_color_mode,
+    set_contrast, set_glyph, to_hsla,
 };
 pub use arc::Arc;
 pub use backdrop::Backdrop;
@@ -85,6 +91,7 @@ pub use branch::{Branch, Fold};
 pub use breadcrumbs::Breadcrumbs;
 pub use brood::Brood;
 pub use button::{Button, ButtonSize, Emphasis};
+pub use clipboard::read_clipboard;
 pub use connector::Connector;
 pub use control::{Host, State};
 pub use dialog::{Dialog, DialogAnswer};
@@ -101,7 +108,8 @@ pub use label::Label;
 pub use meter::Meter;
 pub use modal::{Modal, ModalClosed};
 pub use mosaic::{
-    Captions, DraggedItems, ListColumn, Mosaic, MosaicEvent, Tile, TileCount, TileSource, ViewMode,
+    Captions, DraggedItems, ListColumn, LiveCard, Mosaic, MosaicEvent, Tile, TileCount, TileSource,
+    ViewMode,
 };
 pub use motion::clock::{Motion, set_motion};
 pub use motion::front::Side;
@@ -109,6 +117,7 @@ pub use murmuration::Murmuration;
 pub use nav_item::{NavItem, SidebarLevel};
 pub use notice::{Notice, Notices};
 pub use number_field::{NumberChanged, NumberField};
+pub use numbered_mark::NumberedMark;
 pub use photo_reveal::{LoadState, PhotoReveal};
 pub use placeholder_card::PlaceholderCard;
 pub use popup_menu::{Intent, MenuAnchor, MenuCommand, MenuEntry, PopupMenu};
@@ -131,6 +140,7 @@ pub use tabs::Tabs;
 pub use tag_chip::TagChip;
 pub use text_area::TextArea;
 pub use text_field::{TextField, TextFieldEvent};
+pub use thumbnail_row::ThumbnailRow;
 pub use tile_layout::{TileLayout, TileRect};
 pub use tooltip::Tooltip;
 pub use typing_dots::TypingDots;
@@ -140,5 +150,6 @@ pub use window_frame::{Breakpoint, ColumnState, Overlay, Plate, WindowFrame};
 pub mod actions {
     pub use crate::editor::{CopyText, CutText, PasteText, Redo, SelectAll, Undo};
     pub use crate::keyboard::{Close, Confirm, FocusNext, FocusPrevious};
+    pub use crate::mosaic::OpenItemMenu;
     pub use crate::search_box::Find;
 }

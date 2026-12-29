@@ -190,6 +190,9 @@ impl RenderOnce for NavItem {
                 let on_release_nest = nest.clone();
                 listen_for_items(element, &nest).on_drop(move |items: &DraggedItems, window, cx| {
                     leave(&on_release_nest, cx);
+                    if items.selection().is_empty() {
+                        return;
+                    }
                     light_up(folder.clone(), now(cx), window, cx);
                     action(items, window, cx);
                 })

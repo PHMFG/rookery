@@ -31,10 +31,7 @@ pub const GROUPS: [Group; 3] = [
     Group {
         name: "Interface",
         guides: &[
-            Guide {
-                file: "ui",
-                name: "Components",
-            },
+            COMPONENTS,
             Guide {
                 file: "tokens",
                 name: "Colors and sizes",
@@ -71,6 +68,7 @@ pub const GROUPS: [Group; 3] = [
         guides: &[
             TERMINAL,
             TESTING,
+            MEASURING,
             Guide {
                 file: "update",
                 name: "Updates",
@@ -98,9 +96,19 @@ impl Guide {
     }
 }
 
+const COMPONENTS: Guide = Guide {
+    file: "ui",
+    name: "Components",
+};
+
 const TESTING: Guide = Guide {
     file: "testing",
     name: "Testing",
+};
+
+const MEASURING: Guide = Guide {
+    file: "measure",
+    name: "Measuring",
 };
 
 const TERMINAL: Guide = Guide {
@@ -108,12 +116,15 @@ const TERMINAL: Guide = Guide {
     name: "Command line",
 };
 
-const EXAMPLES: [(&Guide, &str); 6] = [
+const EXAMPLES: [(&Guide, &str); 9] = [
     (&MAIN, "rookery/examples/start.rs"),
     (&COMPLETE, "rookery/examples/album.rs"),
+    (&COMPONENTS, "rookery/tests/keys/screen.rs"),
+    (&COMPLETE, "rookery/tests/paste/arrival.rs"),
     (&TESTING, "rookery/tests/screen.rs"),
     (&TESTING, "rookery/tests/right_click.rs"),
     (&TESTING, "rookery/examples/photo.rs"),
+    (&MEASURING, "rookery-measure/examples/measure.rs"),
     (&TERMINAL, "rookery-cli/examples/shelf.rs"),
 ];
 

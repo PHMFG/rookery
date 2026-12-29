@@ -9,6 +9,8 @@ let theme = Theme::new(&Brand::NEUTRAL, ColorMode::Light);
 assert!(theme.text.strong.contrast(theme.background.panel) > 4.5);
 ```
 
+`Theme::with_more_contrast` gives the same theme with the weak text and the thin borders easier to see, for whoever turned on "Increase contrast" in macOS. An app that uses `rookery-ui` doesn't call it: the window follows the setting by itself.
+
 The values come from `docs/tokens.json`, and a test fails on any difference.
 
 Each app builds its own `Brand`. The accent is given twice, `accent_light` and `accent_dark`, so that it never disappears on the panel. An app with a single color repeats it.

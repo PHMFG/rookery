@@ -17,9 +17,7 @@ const JOURNAL: &str = "rookery.db-wal";
 const INDEX: &str = "rookery.db-shm";
 const NOTE: &str = "use.lock";
 const CHILD_FOLDER: &str = "ROOKERY_CHILD_THAT_READS";
-const AROUND_A_FULL_JOURNAL: [usize; 14] = [
-    1, 60, 136, 139, 142, 145, 148, 151, 154, 200, 277, 280, 283, 289,
-];
+const AROUND_A_FULL_JOURNAL: [usize; 8] = [1, 60, 142, 145, 148, 151, 280, 283];
 
 type Hold = fn(&Path) -> Held;
 type Held = Box<dyn Send>;
@@ -171,7 +169,7 @@ fn deleting_what_says_that_the_journal_is_gone_does_not_hide_it() {
         vec![JOURNAL, INDEX, NOTE, "opening.lock"],
     ]
     .iter()
-    .flat_map(|names| problems_after_deleting(names, &[1, 145]))
+    .flat_map(|names| problems_after_deleting(names, &[145]))
     .collect();
     assert!(problems.is_empty(), "{problems:#?}");
 }

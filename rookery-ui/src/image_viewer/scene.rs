@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, BorderStyle, Bounds, ContentMask, Entity, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, RenderImage, Styled, Window, canvas, div, px,
-    quad, transparent_black,
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, Entity, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, RenderImage, Styled, Window, canvas, div, px,
 };
 use rookery_tokens::{Color, radius};
 
 use super::ImageViewer;
 use super::gestures::listen_for_drag;
-use crate::appearance::{ThemeExt, to_hsla};
+use crate::appearance::ThemeExt;
+use crate::card_frame::round_corners;
 use crate::preview::Photo;
 
 pub(super) struct Block {
@@ -85,23 +85,11 @@ fn paint(scene: Scene, area: Bounds<Pixels>, background: Color, window: &mut Win
                 false,
             );
         }
-        round_corners(area, background, window);
+        round_corners(area, radius::CONTROL, background, window);
         for mut attached in scene.attached {
             attached.paint(window, cx);
         }
     });
-}
-
-fn round_corners(area: Bounds<Pixels>, background: Color, window: &mut Window) {
-    let corner = px(radius::CONTROL);
-    window.paint_quad(quad(
-        area.dilate(corner),
-        corner * 2.0,
-        transparent_black(),
-        corner,
-        to_hsla(background),
-        BorderStyle::Solid,
-    ));
 }
 
 pub(super) fn viewer_canvas(viewer: Entity<ImageViewer>) -> impl IntoElement {

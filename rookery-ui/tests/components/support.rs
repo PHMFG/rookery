@@ -129,6 +129,18 @@ pub fn press_key(cx: &mut VisualTestContext, keys: &'static str) {
     }
 }
 
+pub fn hold_key(cx: &mut VisualTestContext, key: &'static str, times: usize) {
+    let keystroke = Keystroke::parse(key).expect("a known key");
+    for turn in 0..times {
+        cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: turn > 0,
+            prefer_character_input: false,
+        });
+    }
+    cx.simulate_event(KeyUpEvent { keystroke });
+}
+
 pub fn place(cx: &mut VisualTestContext, mark: &'static str) -> Bounds<Pixels> {
     cx.debug_bounds(mark)
         .expect("the marked component is on screen")

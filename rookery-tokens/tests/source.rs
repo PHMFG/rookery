@@ -193,6 +193,30 @@ fn text_on_background_exceeds_4_5_contrast_in_both_modes() {
 }
 
 #[test]
+fn more_contrast_makes_the_faintest_text_and_borders_stand_out() {
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        let normal = Theme::new(&Brand::NEUTRAL, mode);
+        let theme = normal.with_more_contrast();
+        let backgrounds = [
+            theme.background.panel,
+            theme.background.inset,
+            theme.background.floating,
+            theme.background.control,
+            theme.background.control_hover,
+        ];
+        for background in backgrounds {
+            let contrast = theme.text.weak.contrast(background);
+            assert!(contrast >= 4.5, "text on {background:?} in {mode:?}");
+            assert!(contrast > normal.text.weak.contrast(background));
+        }
+        let (border, panel) = (theme.border.subtle, theme.background.panel);
+        assert!(border.contrast(panel) >= 3.0, "border in {mode:?}");
+        assert_eq!(theme.border.panel, Some(border));
+        assert_eq!(normal.border.panel, None);
+    }
+}
+
+#[test]
 fn accent_stands_out_against_the_panel_in_both_modes() {
     for mode in [ColorMode::Light, ColorMode::Dark] {
         let theme = Theme::new(&Brand::NEUTRAL, mode);

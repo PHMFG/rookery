@@ -4,8 +4,8 @@ use std::rc::Rc;
 use gpui::accesskit::{self, NodeId};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, Pixels, Role,
-    StatefulInteractiveElement, Styled, Window, div,
+    AccessibleAction, AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement,
+    Pixels, Role, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 
 use super::Mosaic;
@@ -30,7 +30,7 @@ impl Mosaic {
         &self,
         paintings: &[ItemPainting],
         window: &Window,
-    ) -> (Vec<Announced>, Option<AnyElement>) {
+    ) -> (Vec<Announced>, Option<Stateful<Div>>) {
         let focused = self.focused().filter(|_| self.focus.is_focused(window));
         let total = self.source.total();
         let announced = paintings
@@ -66,7 +66,7 @@ impl Mosaic {
         }
     }
 
-    fn has_drawn_this_source(&self) -> bool {
+    pub(super) fn has_drawn_this_source(&self) -> bool {
         self.first_visible.is_some()
     }
 }
@@ -94,10 +94,11 @@ fn item_node(
         y1: to_pixels(painting.slot.item.bottom()),
     });
     node.add_action(accesskit::Action::Click);
+    node.add_action(accesskit::Action::ShowContextMenu);
     node
 }
 
-fn focused_item(painting: &ItemPainting, spoken: Spoken, total: usize) -> AnyElement {
+fn focused_item(painting: &ItemPainting, spoken: Spoken, total: usize) -> Stateful<Div> {
     div()
         .id(("item", painting.index))
         .role(Role::ListBoxOption)
@@ -109,7 +110,6 @@ fn focused_item(painting: &ItemPainting, spoken: Spoken, total: usize) -> AnyEle
         .aria_active_descendant()
         .w(painting.slot.item.size.width)
         .h(painting.slot.item.size.height)
-        .into_any_element()
 }
 
 pub(super) fn announce(
@@ -124,12 +124,20 @@ pub(super) fn announce(
     }
     let (items, current) = mosaic.read(cx).announce(paintings, window);
     *announced.borrow_mut() = items;
-    let mut current = current?;
+    let index = mosaic.read(cx).focused()?;
     let place = paintings
         .iter()
-        .find(|painting| mosaic.read(cx).focused() == Some(painting.index))?
+        .find(|painting| painting.index == index)?
         .slot
         .item;
+    let to_open = mosaic.clone();
+    let mut current = current?
+        .on_a11y_action(AccessibleAction::ShowContextMenu, move |_, window, cx| {
+            to_open.update(cx, |mosaic, cx| {
+                mosaic.request_menu_from_reader(index, window, cx);
+            });
+        })
+        .into_any_element();
     current.prepaint_as_root(place.origin, place.size.map(Into::into), window, cx);
     Some(current)
 }
@@ -143,12 +151,22 @@ pub(super) fn listen_for_clicks(
         let Some(key) = announced_item.key else {
             continue;
         };
-        let (mosaic, index) = (mosaic.clone(), announced_item.index);
+        let index = announced_item.index;
+        let (to_select, to_open) = (mosaic.clone(), mosaic.clone());
         window.on_a11y_action(key, accesskit::Action::Click, move |_, window, cx| {
-            mosaic.update(cx, |mosaic, cx| {
+            to_select.update(cx, |mosaic, cx| {
                 mosaic.select_from_reader(index, window, cx);
             });
         });
+        window.on_a11y_action(
+            key,
+            accesskit::Action::ShowContextMenu,
+            move |_, window, cx| {
+                to_open.update(cx, |mosaic, cx| {
+                    mosaic.request_menu_from_reader(index, window, cx);
+                });
+            },
+        );
     }
 }
 
@@ -156,11 +174,11 @@ pub(super) fn listen_for_clicks(
 mod tests {
     use std::sync::Arc;
 
-    use gpui::TestAppContext;
+    use gpui::{KeyDownEvent, Keystroke, TestAppContext};
     use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
-    use crate::mosaic::{Tile, TileSource};
+    use crate::mosaic::{MosaicEvent, Tile, TileSource};
     use crate::selection::Selection;
 
     struct Squares(usize);
@@ -181,6 +199,62 @@ mod tests {
         fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
             None
         }
+    }
+
+    #[gpui::test]
+    fn the_area_shows_the_focus_only_while_no_item_has_it(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
+            .expect("the fonts come with the package");
+        let (mosaic, cx) = cx.add_window_view(|_, cx| Mosaic::new(Arc::new(Squares(5)), cx));
+        cx.update(|window, _| window.activate_window());
+        for (keys, area, item) in [
+            ("a", false, None),
+            ("tab", true, None),
+            ("right", false, Some(0)),
+            ("escape", true, None),
+        ] {
+            cx.simulate_event(KeyDownEvent {
+                keystroke: Keystroke::parse(keys).expect("a known key"),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            cx.update(|window, cx| {
+                let mosaic = mosaic.read(cx);
+                assert_eq!(mosaic.area_has_the_focus(window), area, "{keys}");
+                assert_eq!(mosaic.focused(), item, "{keys}");
+            });
+        }
+    }
+
+    #[gpui::test]
+    fn the_menu_from_the_reader_takes_the_item_or_the_whole_selection(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
+            .expect("the fonts come with the package");
+        let (mosaic, cx) = cx.add_window_view(|_, cx| Mosaic::new(Arc::new(Squares(5)), cx));
+        let requests = Rc::<RefCell<usize>>::default();
+        let counted = Rc::clone(&requests);
+        cx.update(|_, cx| {
+            cx.subscribe(&mosaic, move |_, event, _| {
+                if let MosaicEvent::MenuRequested(_) = event {
+                    *counted.borrow_mut() += 1;
+                }
+            })
+            .detach();
+        });
+        for (before, index, after) in [
+            (Selection::none(), 3, Selection::only(3)),
+            (Selection::only(3), 1, Selection::only(1)),
+            (Selection::from_range(1..4), 2, Selection::from_range(1..4)),
+        ] {
+            cx.update(|window, cx| {
+                mosaic.update(cx, |mosaic, cx| {
+                    mosaic.set_selection(before, cx);
+                    mosaic.request_menu_from_reader(index, window, cx);
+                    assert_eq!(*mosaic.selection(), after);
+                });
+            });
+        }
+        assert_eq!(*requests.borrow(), 3);
     }
 
     #[gpui::test]

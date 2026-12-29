@@ -14,7 +14,7 @@ use rookery_ui::{
     ViewMode, Weave, WindowFrame, fly_to, set_brand, set_color_mode,
 };
 
-use super::photos::{Birds, COLORS, FlyingBird, Photo};
+use super::photos::{Birds, COLORS, FlyingBird, LivingBird, Photo};
 use super::{Demo, Scene, Trigger};
 
 const SWEEP: &str = "sweep";
@@ -303,7 +303,8 @@ fn arrival(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement 
 
 fn with_mosaic(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
     demo.actors.mosaic = Some(cx.new(|cx| {
-        let mut mosaic = Mosaic::new(Birds::new(0..PHOTOS), cx);
+        let mut mosaic =
+            Mosaic::new(Birds::new(0..PHOTOS), cx).with_live_cards(LivingBird::on_card);
         mosaic.set_column_width(120.0, cx);
         mosaic
     }));

@@ -1,3 +1,5 @@
+mod focus_trail;
+
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -7,7 +9,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, deferred, div, px,
 };
-use rookery_tokens::{curve, duration, height, radius, space};
+use rookery_tokens::{curve, duration, height, radius, space, stroke};
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::backdrop::Backdrop;
@@ -19,6 +21,8 @@ use crate::motion::playback::Slide;
 use crate::popup_menu::scrim;
 use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
+
+use focus_trail::FocusTrail;
 
 const INSPECTOR_WIDTH: f32 = 1120.0;
 const SIDEBAR_WIDTH: f32 = 800.0;
@@ -252,10 +256,10 @@ impl RenderOnce for WindowFrame {
                 space::S8 + (WINDOW_BUTTONS_WIDTH - space::S8) * closed
             }
         };
-        let panel = panel(self.tools, self.panel, tools_inset);
+        let panel = panel(self.tools, self.panel, tools_inset, cx);
         let inspector = self.inspector.map(|content| {
             let scroll = scroll_handle("inspector-scroll".into(), window, cx);
-            inspector(content, &scroll)
+            inspector(content, &scroll, cx)
         });
         let (at_top, at_side) = match breakpoint {
             Breakpoint::Compact => (Some(self.plate), None),
@@ -284,13 +288,25 @@ impl RenderOnce for WindowFrame {
                 inspector.filter(|_| self.overlay == Overlay::Inspector),
             )
         };
+        let shown = match (&floating_sidebar, &floating_inspector) {
+            (Some(_), _) => Overlay::Sidebar,
+            (None, Some(_)) => Overlay::Inspector,
+            (None, None) => Overlay::Nothing,
+        };
+        let focus = FocusTrail::follow(shown, window, cx);
         let floating = [
             floating_sidebar.map(|sidebar_panel| sidebar_panel.left_0()),
             floating_inspector.map(|inspector| inspector.right_0()),
         ]
         .into_iter()
         .flatten()
-        .map(overlay);
+        .map(|column| {
+            overlay(
+                column
+                    .track_focus(&focus)
+                    .on_mouse_down(MouseButton::Left, drag_window),
+            )
+        });
         let close = self
             .on_collapse
             .filter(|_| self.overlay != Overlay::Nothing && breakpoint != Breakpoint::Wide);
@@ -445,7 +461,18 @@ fn sidebar_panel(
         )
 }
 
-fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<Div> {
+fn panel_outline(cx: &App) -> Option<Div> {
+    cx.theme().border.panel.map(|color| {
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(radius::PANEL))
+            .border(px(stroke::THIN))
+            .border_color(to_hsla(color))
+    })
+}
+
+fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32, cx: &App) -> Stateful<Div> {
     let tools = region("tools", Role::Toolbar, "Tools")
         .flex_none()
         .flex_row()
@@ -463,17 +490,19 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<D
         .min_h_0()
         .relative()
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+        .children(panel_outline(cx))
         .child(tools)
         .child(div().relative().flex_1().min_h_0().child(content))
 }
 
-fn inspector(content: AnyElement, scroll: &ScrollHandle) -> Stateful<Div> {
+fn inspector(content: AnyElement, scroll: &ScrollHandle, cx: &App) -> Stateful<Div> {
     region("inspector", Role::Complementary, "Inspector")
         .flex_none()
         .w(px(size::INSPECTOR))
         .p(px(space::S16))
         .relative()
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+        .children(panel_outline(cx))
         .child(
             div()
                 .id("details")

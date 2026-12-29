@@ -12,5 +12,4 @@ pub(crate) mod outline;
 pub(crate) mod painting;
 pub(crate) mod playback;
 pub(crate) mod shift;
-mod system;
 pub(crate) mod unravel;

@@ -7,9 +7,10 @@ use gpui::{
 use rookery_tokens::{duration, space};
 
 use super::arrangement::MARGIN;
+use super::dragged::{Drag, DraggedItems};
 use super::marquee::Marquee;
 use super::stack::{CARDS_IN_STACK, DraggedCard, Stack};
-use super::{DraggedItems, MAX_COLUMN, MIN_COLUMN, Mosaic, MosaicEvent, Seen};
+use super::{MAX_COLUMN, MIN_COLUMN, Mosaic, MosaicEvent, Seen};
 use crate::editor::SelectAll;
 use crate::keyboard::Close;
 use crate::motion::clock::{now, on_next_frame, still};
@@ -85,6 +86,7 @@ impl Mosaic {
         };
         if event.click_count == 2 {
             if self.first_click.is_none() {
+                self.drop_live(cx);
                 cx.emit(MosaicEvent::Opened(index));
             }
             return;
@@ -113,10 +115,11 @@ impl Mosaic {
 
     pub(super) fn release(
         &mut self,
-        _: &MouseUpEvent,
+        event: &MouseUpEvent,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.pointer_released(event.position, cx);
         if self.marquee.take().is_some() {
             cx.notify();
         }
@@ -165,6 +168,7 @@ impl Mosaic {
             "end" => last,
             "pagedown" => return self.turn_page(1.0, cx),
             "pageup" => return self.turn_page(-1.0, cx),
+            "enter" | "space" if event.is_held => return cx.stop_propagation(),
             "enter" => return self.emit_from_focus(MosaicEvent::Opened, cx),
             "space" => return self.emit_from_focus(MosaicEvent::PreviewRequested, cx),
             _ => return,
@@ -194,7 +198,7 @@ impl Mosaic {
     fn turn_page(&mut self, direction: f64, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let step = self.window_height * PAGE_CONTENT * direction;
-        self.scroll_to(self.scroll_offset + step, cx);
+        self.scroll_to(self.scroll_offset() + step, cx);
     }
 
     pub(super) fn pinch(
@@ -212,9 +216,7 @@ impl Mosaic {
     fn emit_from_focus(&mut self, event: fn(usize) -> MosaicEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         if let Some(index) = self.focused() {
-            if !self.selection().contains(index) {
-                self.select(cx, |choice| choice.only(index));
-            }
+            self.drop_live(cx);
             cx.emit(event(index));
         }
     }
@@ -243,7 +245,7 @@ impl Mosaic {
         cx: &mut Context<Self>,
     ) {
         let step = event.delta.pixel_delta(px(WHEEL_LINE)).y;
-        self.scroll_to(self.scroll_offset - f64::from(f32::from(step)), cx);
+        self.scroll_to(self.scroll_offset() - f64::from(f32::from(step)), cx);
     }
 
     pub(super) fn follow_marquee(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -252,7 +254,7 @@ impl Mosaic {
         };
         let step = marquee.edge_step(self.area);
         if step != 0.0 {
-            self.scroll_to(self.scroll_offset + step, cx);
+            self.scroll_to(self.scroll_offset() + step, cx);
             self.select_in_marquee(cx);
             on_next_frame(window);
         }
@@ -273,27 +275,35 @@ impl Mosaic {
         self.set_selection(selected, cx);
     }
 
-    pub(super) fn with_drag(&self, area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn with_drag(
+        &mut self,
+        area: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let area = remember_press_point(area);
         if self.pressed.is_none() || self.selection().is_empty() {
             return area;
         }
         let mosaic = cx.entity();
-        area.on_drag(
-            DraggedItems(self.selection().clone()),
-            move |items, _, _, cx| {
-                let count = items.0.len();
-                let stack = mosaic.update(cx, |mosaic, cx| {
-                    let stack = mosaic.stack_up(count, cx);
-                    mosaic.pressed = None;
-                    stack
-                });
-                cx.new(|_| stack)
-            },
-        )
+        let drag = Drag::new(self.selection().clone(), self.generation);
+        let items = drag.items();
+        self.drag = Some(drag);
+        area.on_drag(items, move |items, _, _, cx| {
+            let count = items.selection().len();
+            let stack = mosaic.update(cx, |mosaic, cx| {
+                let stack = mosaic.stack_up(count, cx);
+                mosaic.pressed = None;
+                stack
+            });
+            cx.new(|_| stack)
+        })
         .when_some(self.paths.clone(), |area, paths| {
             area.external_drag_payload(move |items: &DraggedItems, _, cx| {
-                let files = paths(&items.0, cx).into_iter().map(|path| (path, false));
+                let selection = items.selection();
+                if selection.is_empty() {
+                    return None;
+                }
+                let files = paths(&selection, cx).into_iter().map(|path| (path, false));
                 Some(ExternalDragPayload::Files(FileDragPaths::new(files)))
             })
         })
@@ -313,7 +323,7 @@ impl Mosaic {
             .map(|seen_item| DraggedCard {
                 photo: seen_item.photo,
                 color: self.source.tile(seen_item.index).color,
-                image: self.ready(seen_item.index),
+                picture: self.picture(seen_item.index),
             })
             .collect();
         Stack {

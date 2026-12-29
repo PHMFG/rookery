@@ -2,15 +2,19 @@ mod actions;
 mod announcements;
 mod arrangement;
 mod columns;
+mod dragged;
 mod gestures;
+mod live;
 mod marquee;
+mod menu;
 mod motions;
 mod painting;
+mod position;
 mod preload;
 mod stack;
 mod transitions;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,17 +25,22 @@ use gpui::{
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
     Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
 };
-use rookery_tokens::{Color, curve, space};
+use rookery_tokens::{Color, curve, radius, space};
 
 pub use arrangement::{Captions, ViewMode};
 pub use columns::ListColumn;
+pub use dragged::DraggedItems;
+pub use live::LiveCard;
+pub use menu::OpenItemMenu;
 
 use crate::appearance::ThemeExt;
-use crate::control::focus_visible;
+use crate::control::{focus_visible, inner_outline, ring_color};
 use crate::editor::SelectAll;
+use crate::icon::Icon;
 use crate::image::{self, Thumbnail};
 use crate::motion::clock::{now, on_beat, on_next_frame, still};
 use crate::motion::playback::Timeline;
+use crate::picture::Picture;
 use crate::placeholder_card::PlaceholderGrid;
 use crate::preview::Photo;
 use crate::scroll_bar::{ScrollBar, ScrollMetrics};
@@ -42,12 +51,15 @@ use actions::{ActionOwner, Actions, actions_layer, badge_only};
 use announcements::{AnnouncedList, announce, listen_for_clicks};
 use arrangement::{Arrangement, MARGIN, Slot, Viewport};
 use columns::header;
+use dragged::Drag;
 use gestures::{Pressed, listen_for_marquee};
+use live::{Live, LiveContent, LivePainting};
 use marquee::Marquee;
 use motions::{Arrivals, Leaving, Transition};
 use painting::{
     ItemPainting, SelectionMark, Wording, format, paint_item, paint_marquee, underline_row, write,
 };
+use position::Anchor;
 use preload::Preload;
 use transitions::Leftovers;
 
@@ -84,10 +96,15 @@ pub trait TileSource: Send + Sync + 'static {
     fn data(&self, _index: usize, _column: usize) -> String {
         String::new()
     }
+
+    fn icon(&self, _index: usize) -> Option<Icon> {
+        None
+    }
 }
 
 pub(crate) fn register(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT))]);
+    cx.bind_keys(menu::keys());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,9 +114,6 @@ pub enum MosaicEvent {
     PreviewRequested(usize),
     MenuRequested(Point<Pixels>),
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DraggedItems(pub Selection);
 
 type Paths = Rc<dyn Fn(&Selection, &mut App) -> Vec<PathBuf>>;
 
@@ -123,15 +137,10 @@ struct Seen {
     item: Bounds<Pixels>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Anchor {
-    index: usize,
-    progress: f64,
-}
-
 struct PaintFrame {
     paintings: Vec<ItemPainting>,
     marquee: Option<Bounds<Pixels>>,
+    live: Option<LivePainting>,
 }
 
 pub struct Mosaic {
@@ -144,6 +153,7 @@ pub struct Mosaic {
     anchor: Option<Anchor>,
     to_reveal: Option<usize>,
     images: HashMap<usize, ImageState>,
+    without_image: HashSet<usize>,
     leftovers: Option<Leftovers>,
     to_release: Vec<Thumbnail>,
     seen: Vec<Seen>,
@@ -164,6 +174,7 @@ pub struct Mosaic {
     count: TileCount,
     first_visible: Option<usize>,
     choice: Choice,
+    drag: Option<Drag>,
     pressed: Option<Pressed>,
     paths: Option<Paths>,
     actions: Option<Actions>,
@@ -174,6 +185,8 @@ pub struct Mosaic {
     action_focus: Option<FocusHandle>,
     acting: bool,
     first_click: Option<ActionOwner>,
+    live_content: Option<LiveContent>,
+    live: Option<Live>,
 }
 
 impl EventEmitter<MosaicEvent> for Mosaic {}
@@ -196,6 +209,7 @@ impl Mosaic {
             anchor: None,
             to_reveal: None,
             images: HashMap::new(),
+            without_image: HashSet::new(),
             leftovers: None,
             to_release: Vec::new(),
             seen: Vec::new(),
@@ -216,6 +230,7 @@ impl Mosaic {
             count: TileCount::default(),
             first_visible: None,
             choice: Choice::default(),
+            drag: None,
             pressed: None,
             paths: None,
             actions: None,
@@ -226,6 +241,8 @@ impl Mosaic {
             action_focus: None,
             acting: false,
             first_click: None,
+            live_content: None,
+            live: None,
         }
     }
 
@@ -252,28 +269,15 @@ impl Mosaic {
         cx.notify();
     }
 
-    fn set_anchor(&mut self) {
-        if self.anchor.is_some() || self.scroll_offset <= 0.0 {
-            return;
-        }
-        let place = self
-            .first_visible
-            .zip(self.arrangement.as_ref())
-            .and_then(|(index, arrangement)| arrangement.layout.rect_of(index));
-        self.anchor = place.map(|place| Anchor {
-            index: place.index,
-            progress: (self.scroll_offset - place.top) / f64::from(place.height),
-        });
-    }
-
     pub fn view(&self) -> ViewMode {
         self.view
     }
 
     pub fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
         if view != self.view {
-            self.view = view;
             self.set_anchor();
+            self.keep_selected_in_sight();
+            self.view = view;
             self.form(Rc::new(Some), Duration::ZERO, cx);
             self.rebuild_layout(cx);
         }
@@ -288,6 +292,7 @@ impl Mosaic {
 
     pub fn show_waiting(&mut self, phrase: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.wait = Some(phrase.into());
+        self.live = None;
         cx.notify();
     }
 
@@ -300,21 +305,16 @@ impl Mosaic {
     }
 
     pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(position) = self.position_showing(index) {
+        if let Some(position) = self.position_to_reveal(index) {
             self.scroll_to(position, cx);
         }
         self.to_reveal = Some(index);
         cx.notify();
     }
 
-    fn position_showing(&self, index: usize) -> Option<f64> {
-        let place = self.arrangement.as_ref()?.layout.rect_of(index)?;
-        let end = place.top + f64::from(place.height) + 2.0 * MARGIN;
-        let nearest = self
-            .scroll_offset
-            .max(end - self.window_height)
-            .min(place.top);
-        Some(nearest.clamp(0.0, self.max_scroll()))
+    fn position_to_reveal(&self, index: usize) -> Option<f64> {
+        let arrangement = self.arrangement.as_ref()?;
+        self.position_showing(index, arrangement, self.scroll_offset)
     }
 
     fn select(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Choice)) {
@@ -326,11 +326,20 @@ impl Mosaic {
                 .retain(|index, _| choice.selection().contains(*index));
             cx.emit(MosaicEvent::SelectionChanged);
         }
+        if let Some(drag) = &self.drag {
+            drag.follow(self.choice.selection(), self.generation);
+        }
         cx.notify();
     }
 
     fn focused(&self) -> Option<usize> {
-        self.choice.focused().or(self.first_visible)
+        self.choice
+            .focused()
+            .filter(|index| self.selection().contains(*index))
+    }
+
+    fn area_has_the_focus(&self, window: &Window) -> bool {
+        focus_visible(&self.focus, window) && self.focused().is_none()
     }
 
     fn ready(&self, index: usize) -> Option<Thumbnail> {
@@ -340,16 +349,24 @@ impl Mosaic {
         }
     }
 
+    fn picture(&self, index: usize) -> Picture {
+        match self.ready(index) {
+            Some(image) => Picture::Image(image),
+            None if self.without_image.contains(&index) => self
+                .source
+                .icon(index)
+                .map_or(Picture::Color, Picture::Icon),
+            None => Picture::Color,
+        }
+    }
+
     pub fn photo(&self, index: usize) -> Option<Photo> {
-        let seen_item = self
-            .seen
-            .iter()
-            .find(|seen_item| seen_item.index == index)?;
+        let place = self.photo_of(index)?;
         let tile = self.source.tile(index);
         let photo = Photo::new(
             self.source.name(index),
             tile.color,
-            seen_item.photo,
+            place,
             tile.height / tile.width,
         );
         Some(match self.ready(index) {
@@ -362,27 +379,19 @@ impl Mosaic {
         self.count
     }
 
-    pub fn scroll_offset(&self) -> f64 {
-        self.scroll_offset
-    }
-
-    pub fn max_scroll(&self) -> f64 {
-        let height = self
-            .arrangement
-            .as_ref()
-            .map_or(0.0, |arrangement| arrangement.layout.height());
-        (height + 2.0 * MARGIN - self.window_height).max(0.0)
-    }
-
     pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>) {
         self.to_reveal = None;
-        let new = position.clamp(0.0, self.max_scroll());
-        if new != self.scroll_offset {
+        let waits_for_the_draw = self.arrangement.is_none();
+        let end = if waits_for_the_draw {
+            f64::MAX
+        } else {
+            self.drawn_end()
+        };
+        let new = position.clamp(0.0, end);
+        if waits_for_the_draw || new != self.scroll_offset {
             self.preload.scrolled(self.scroll_offset, new, now(cx));
             self.scroll_offset = new;
-            if self.arrangement.is_some() {
-                self.anchor = None;
-            }
+            self.anchor = None;
             self.arrivals.scrolled(now(cx));
             self.release_when_still(cx);
             cx.notify();
@@ -411,6 +420,7 @@ impl Mosaic {
             return PaintFrame {
                 paintings: Vec::new(),
                 marquee: None,
+                live: None,
             };
         };
         let start = self.scroll_offset - MARGIN;
@@ -434,22 +444,24 @@ impl Mosaic {
         self.open_from_queue(cx);
         self.first_visible = visible.first().map(|place| place.index);
         self.set_highlight(&visible, window, cx);
-        let focused = self
-            .focused()
-            .filter(|_| focus_visible(&self.focus, window));
-        let paintings = self.paint_visible(&visible, focused, window, cx);
+        let paintings = self.paint_visible(&visible, window, cx);
         self.count = TileCount {
             visible: paintings.len(),
-            visible_ready: paintings.iter().filter(|p| p.image.is_some()).count(),
+            visible_ready: paintings
+                .iter()
+                .filter(|painting| painting.picture.image().is_some())
+                .count(),
             in_memory: self.images.len(),
         };
         self.note_seen(&paintings);
+        self.drop_live_if_the_card_moved(window, cx);
         PaintFrame {
             paintings,
             marquee: self
                 .marquee
                 .as_ref()
                 .map(|marquee| marquee.frame(self.corner, self.scroll_offset)),
+            live: None,
         }
     }
 
@@ -462,7 +474,7 @@ impl Mosaic {
         if !ready {
             self.arrange(area.width);
         }
-        self.scroll_offset = self.scroll_offset.min(self.max_scroll());
+        self.scroll_offset = self.scroll_offset.min(self.drawn_end());
         self.apply_reveal();
     }
 
@@ -470,7 +482,7 @@ impl Mosaic {
         let position = self
             .to_reveal
             .take()
-            .and_then(|index| self.position_showing(index));
+            .and_then(|index| self.position_to_reveal(index));
         if let Some(position) = position
             && position != self.scroll_offset
         {
@@ -480,20 +492,19 @@ impl Mosaic {
     }
 
     fn arrange(&mut self, width: Pixels) {
-        let arrangement = Arrangement::new(
+        let arrangement = self.arrangement_in(width);
+        self.scroll_offset = self.resting_place(&arrangement);
+        self.arrangement = Some(arrangement);
+    }
+
+    fn arrangement_in(&self, width: Pixels) -> Arrangement {
+        Arrangement::new(
             self.source.as_ref(),
             width,
             self.min_column,
             self.view,
             self.caption,
-        );
-        if let Some((anchor, place)) = self.anchor.and_then(|anchor| {
-            let place = arrangement.layout.rect_of(anchor.index)?;
-            Some((anchor, place))
-        }) {
-            self.scroll_offset = place.top + anchor.progress * f64::from(place.height);
-        }
-        self.arrangement = Some(arrangement);
+        )
     }
 
     fn note_seen(&mut self, paintings: &[ItemPainting]) {
@@ -527,6 +538,7 @@ impl Mosaic {
                 let _already_gone = window.drop_image(image.plate);
             }
         }
+        self.without_image.retain(|index| nearby.contains(index));
     }
 
     fn open_from_queue(&mut self, cx: &mut Context<Self>) {
@@ -553,10 +565,9 @@ impl Mosaic {
             .background_executor()
             .spawn(async move { image::open(&source.thumbnail(index)?) });
         cx.spawn(async move |mosaic, cx| {
-            let image = read.await.map_or(ImageState::Missing, ImageState::Ready);
+            let image = read.await;
             let _window_closed = mosaic.update(cx, |mosaic, cx| {
-                let arrived = matches!(image, ImageState::Ready(_));
-                mosaic.images.insert(index, image);
+                let arrived = mosaic.receive_image(index, image);
                 let in_view = mosaic.seen.iter().any(|seen_item| seen_item.index == index);
                 if arrived && in_view && !still(cx) {
                     mosaic.arrivals.arrive(index, now(cx));
@@ -567,10 +578,29 @@ impl Mosaic {
         })
     }
 
+    fn receive_image(&mut self, index: usize, image: Option<Thumbnail>) -> bool {
+        let had_an_icon = matches!(self.picture(index), Picture::Icon(_));
+        let state = match image {
+            Some(image) => {
+                self.without_image.remove(&index);
+                ImageState::Ready(image)
+            }
+            None => {
+                self.without_image.insert(index);
+                ImageState::Missing
+            }
+        };
+        self.images.insert(index, state);
+        match self.picture(index) {
+            Picture::Image(_) => true,
+            Picture::Icon(_) => !had_an_icon,
+            Picture::Color => false,
+        }
+    }
+
     fn paint_visible(
         &mut self,
         visible: &[TileRect],
-        focused: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<ItemPainting> {
@@ -578,7 +608,7 @@ impl Mosaic {
         visible
             .iter()
             .enumerate()
-            .filter_map(|(turn, place)| self.painting(turn, place, focused, now, window, cx))
+            .filter_map(|(turn, place)| self.painting(turn, place, now, window, cx))
             .collect()
     }
 
@@ -586,7 +616,6 @@ impl Mosaic {
         &mut self,
         turn: usize,
         place: &TileRect,
-        focused: Option<usize>,
         now: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -607,8 +636,6 @@ impl Mosaic {
         };
         let mark = if self.selection().contains(index) {
             SelectionMark::Selected
-        } else if focused == Some(index) {
-            SelectionMark::Focused
         } else {
             SelectionMark::NoneYet
         };
@@ -642,7 +669,7 @@ impl Mosaic {
             index,
             slot,
             color: tile.color,
-            image: self.ready(index),
+            picture: self.picture(index),
             mark,
             opening: self.arrivals.progress(index, now),
             landing,
@@ -691,7 +718,7 @@ impl Mosaic {
 }
 
 impl Render for Mosaic {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = div().relative().size_full().overflow_hidden();
         let announced = AnnouncedList::default();
         let to_announce = Rc::clone(&announced);
@@ -720,6 +747,7 @@ impl Render for Mosaic {
             .on_key_down(cx.listener(Self::press_key))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::on_close))
+            .on_action(cx.listener(Self::on_menu_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::request_menu))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
@@ -736,7 +764,7 @@ impl Render for Mosaic {
         let scroll = ScrollMetrics {
             position: self.scroll_offset,
             visible: self.window_height,
-            total: self.window_height + self.max_scroll(),
+            total: self.window_height + self.drawn_end(),
         };
         let bar = ScrollBar::new("scroll", scroll)
             .on_scroll(cx.processor(|mosaic, position: f64, _, cx| mosaic.scroll_to(position, cx)));
@@ -761,9 +789,13 @@ impl Render for Mosaic {
                     .child(items)
                     .child(bar),
             );
+        let outline = self
+            .area_has_the_focus(window)
+            .then(|| inner_outline(radius::CONTROL, ring_color(window, cx)));
         frame
             .child(area)
             .children(self.actions.is_some().then(|| actions_layer(mosaic)))
+            .children(outline)
     }
 }
 
@@ -771,8 +803,9 @@ fn mosaic_canvas(mosaic: Entity<Mosaic>, announced: AnnouncedList) -> impl IntoE
     let (to_paint, to_announce) = (mosaic.clone(), Rc::clone(&announced));
     canvas(
         move |area, window, cx| {
-            let paint_frame =
+            let mut paint_frame =
                 mosaic.update(cx, |mosaic, cx| mosaic.prepare_frame(area, window, cx));
+            paint_frame.live = live::lay_out(&mosaic, window, cx);
             let current = announce(&mosaic, &paint_frame.paintings, &to_announce, window, cx);
             (paint_frame, current)
         },
@@ -804,12 +837,12 @@ fn request_frames(mosaic: &Entity<Mosaic>, window: &mut Window, cx: &App) {
     }
 }
 
-fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, cx: &mut App) {
+fn paint(mosaic: &Entity<Mosaic>, mut paint_frame: PaintFrame, window: &mut Window, cx: &mut App) {
     let (now, gray) = (now(cx), cx.theme().background.control);
     let mosaic = mosaic.read(cx);
     let (view, in_columns) = (mosaic.view, mosaic.in_columns());
     if let Some(leaving) = &mosaic.leaving {
-        leaving.paint(mosaic.scroll_offset, gray, now, window);
+        leaving.paint(mosaic.scroll_offset, gray, now, window, cx);
         if leaving.hides_new {
             return;
         }
@@ -818,7 +851,10 @@ fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, 
         if in_columns && painting.text.is_some() {
             underline_row(painting.slot.item, window, cx);
         }
-        paint_item(&painting, view, window, cx);
+        let live = paint_frame
+            .live
+            .take_if(|live| live.index == painting.index);
+        paint_item(&painting, live, view, window, cx);
         for overlay in [&mut painting.text, &mut painting.badge]
             .into_iter()
             .flatten()

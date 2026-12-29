@@ -11,7 +11,9 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use rookery_tokens::{space, text};
-use rookery_ui::{Label, Notices};
+use rookery_ui::{Chosen, Label, Notices, ThumbnailRow};
+
+use crate::motions::photos::Birds;
 
 pub(crate) use window_frame::Example;
 
@@ -22,6 +24,7 @@ use writing::Writing;
 
 const NAME_WIDTH: f32 = 136.0;
 const COMPONENT_WIDTH: f32 = 240.0;
+const PHOTOS: usize = 18;
 const REASON: &str = "Select an item first";
 
 #[derive(Clone, Copy)]
@@ -51,18 +54,25 @@ pub(crate) struct Components {
     writing: Entity<Writing>,
     navigation: Entity<Navigation>,
     floating: Entity<Floating>,
+    thumbnails: Entity<ThumbnailRow>,
     notices: Entity<Notices>,
 }
 
 impl Components {
     pub fn new(subjects: &'static [Subject], window: &mut Window, cx: &mut Context<Self>) -> Self {
         let notices = cx.new(Notices::new);
+        let thumbnails = cx.new(|cx| ThumbnailRow::new(Birds::new(0..PHOTOS), 4, cx));
+        cx.subscribe(&thumbnails, |_, thumbnails, Chosen(index), cx| {
+            thumbnails.update(cx, |row, cx| row.set_current(*index, cx));
+        })
+        .detach();
         Self {
             subjects,
             choices: cx.new(|_| Choices::new()),
             writing: cx.new(|cx| Writing::new(window, cx)),
             navigation: cx.new(|_| Navigation::default()),
             floating: cx.new(|cx| Floating::new(notices.clone(), cx)),
+            thumbnails,
             notices,
         }
     }
@@ -72,7 +82,7 @@ impl Components {
             Subject::Choices => self.choices.clone().into_any_element(),
             Subject::Writing => self.writing.clone().into_any_element(),
             Subject::Navigation => self.navigation.clone().into_any_element(),
-            Subject::Items => content::items().into_any_element(),
+            Subject::Items => content::items(self.thumbnails.clone()).into_any_element(),
             Subject::Waiting => content::waiting_and_empty().into_any_element(),
             Subject::Floating => self.floating.clone().into_any_element(),
         }

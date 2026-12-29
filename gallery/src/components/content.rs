@@ -1,10 +1,12 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
+    AnyElement, App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, px,
 };
 use rookery_tokens::{Color, text};
 use rookery_ui::{
     Button, ColorSwatch, Divider, DropArea, EmptyState, Icon, IconButton, ItemCard, Label, Palette,
     PlaceholderCard, ProgressBar, PropertyRow, ScrollBar, ScrollMetrics, State, TagChip, ThemeExt,
+    ThumbnailRow,
 };
 
 use super::{group, row, with_width};
@@ -12,6 +14,7 @@ use crate::motions::photos::Photo;
 
 const PHOTO_HEIGHT: f32 = 120.0;
 const DROP_AREA_HEIGHT: f32 = 280.0;
+const EMPTY_STATE_WIDTH: f32 = 240.0;
 
 const AZURE_JAY: usize = 0;
 const JABIRU: usize = 1;
@@ -43,13 +46,15 @@ impl RenderOnce for Phrases {
     }
 }
 
-pub(super) fn items() -> impl IntoElement {
+pub(super) fn items(thumbnails: Entity<ThumbnailRow>) -> impl IntoElement {
+    let thumbnails = div().w_full().child(thumbnails).into_any_element();
     group(vec![
         row("Text and divider", vec![with_width(Phrases)]),
         row("Tag", tags()),
         row("Property", vec![with_width(properties())]),
         row("Color and palette", colors()),
         row("Item card", cards()),
+        row("Thumbnail row", vec![thumbnails]),
     ])
 }
 
@@ -59,6 +64,7 @@ pub(super) fn waiting_and_empty() -> impl IntoElement {
         row("Placeholder card", placeholders()),
         row("Scroll bar", vec![scroll_bar()]),
         row("Drop area", vec![area()]),
+        row("Empty state", vec![empty_state()]),
     ])
 }
 
@@ -171,5 +177,16 @@ fn area() -> AnyElement {
                     .action(Button::new("choose", "Choose folder")),
                 ),
         )
+        .into_any_element()
+}
+
+fn empty_state() -> AnyElement {
+    div()
+        .w(px(EMPTY_STATE_WIDTH))
+        .child(EmptyState::new(
+            Icon::Import,
+            "Nothing here yet",
+            "Drop files or folders anywhere in the window.",
+        ))
         .into_any_element()
 }

@@ -46,6 +46,67 @@ Closing the window cancels the writes still waiting in line. A write that has al
 
 The "Undo" of a notice calls the opposite function with the same items, such as `restore_from_trash`. `Library::undo` does not work there: it undoes the app's last operation, which may already be a different one when the person clicks.
 
+# Paste an image
+
+⌘V can bring files or an image. Read what was copied with `read_clipboard`, not with GPUI's `read_from_clipboard`, which gives only the text when an image comes together with one, such as its address.
+
+An item is always a file, so the image goes to a temporary file first, with the name the item should have:
+
+```rust,ignore
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui::{App, ClipboardEntry, Image, Task};
+use rookery::store::{Error, ItemId, Library, format_day};
+use rookery::ui::read_clipboard;
+
+pub enum Arrival {
+    Files(Vec<PathBuf>),
+    Image(Image),
+}
+
+pub fn copied(cx: &App) -> Task<Option<Arrival>> {
+    let reading = read_clipboard(cx);
+    cx.background_executor()
+        .spawn(async move { reading.await?.into_entries().find_map(arrival) })
+}
+
+fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
+    match entry {
+        ClipboardEntry::ExternalPaths(files) => Some(Arrival::Files(files.paths().to_vec())),
+        ClipboardEntry::Image(image) => Some(Arrival::Image(image)),
+        ClipboardEntry::String(_) => None,
+    }
+}
+
+pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
+    let folder = tempfile::tempdir().map_err(|cause| Error::File {
+        path: std::env::temp_dir(),
+        cause,
+    })?;
+    let file = folder.path().join(todays_name(image)?);
+    std::fs::write(&file, &image.bytes).map_err(|cause| Error::File {
+        path: file.clone(),
+        cause,
+    })?;
+    Ok(library.add(&file)?.item())
+}
+
+fn todays_name(image: &Image) -> Result<String, Error> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let day = format_day(now.as_millis() as i64)?;
+    Ok(format!("Pasted image {day}.{}", image.format.extension()))
+}
+```
+
+- **`copied`** runs in the action that answers ⌘V. It reads on another thread, because an image can be large, so wait for it inside `cx.spawn`. The files come first, and then the image. An app that writes text may want the text instead: it's still there, after the image. A spreadsheet, for example, may copy its cells as text and as an image.
+- **`add_image`** writes to the disk, so call it on the thread of the other writes. The library keeps its own copy, and the temporary folder disappears at the end of the function. `tempfile` has to be in `Cargo.toml`.
+- **The key:** in a text field, ⌘V has to keep pasting text. The `ui.md` guide shows how, in "Built-in keys".
+
+The tests are in `rookery/tests/paste/main.rs`.
+
 # Follow another program
 
 Another app or the command line can change the library while the window is open. The `Watcher` sleeps on another thread until someone writes, and then the screen reads again:
@@ -55,42 +116,102 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{AppContext, Context, Window};
-use rookery::store::Reader;
+use rookery::store::{Error, Reader, Stopper};
 
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-struct Screen;
+struct Screen {
+    folder: PathBuf,
+    reader: Option<Reader>,
+    watching: Option<Stopper>,
+    lost: Option<String>,
+}
 
 impl Screen {
-    fn follow(folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn stop_when_the_app_quits(cx: &mut Context<Self>) {
+        cx.on_app_quit(|screen, _| {
+            screen.let_go();
+            async {}
+        })
+        .detach();
+    }
+
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
         let opening = cx.background_spawn(async move { Reader::open(folder)?.watcher() });
         cx.spawn_in(window, async move |screen, cx| {
-            let mut watcher = opening.await;
-            while let Ok(mut awake) = watcher {
-                let waiting = cx.background_spawn(async move {
-                    let changed = awake.wait(WAIT_LIMIT);
-                    (changed, awake)
-                });
-                let (changed, returned) = waiting.await;
+            let mut waiting = opening.await.map(|watcher| (true, watcher));
+            if let Ok((_, watcher)) = &waiting {
+                let stopper = watcher.stopper();
+                let _the_window_closed =
+                    screen.update(cx, |screen, _| screen.watching = Some(stopper));
+            }
+            loop {
+                let (changed, mut watcher) = match waiting {
+                    Ok(ready) => ready,
+                    Err(error) => {
+                        let _the_window_closed =
+                            screen.update(cx, |screen, cx| screen.library_lost(&error, cx));
+                        return;
+                    }
+                };
                 let on_screen = screen.update_in(cx, |screen, window, cx| {
-                    if matches!(changed, Ok(true)) {
+                    if changed {
                         screen.reload(window, cx);
                     }
                 });
-                if on_screen.is_err() {
+                if on_screen.is_err() || watcher.stopper().is_stopped() {
                     return;
                 }
-                watcher = changed.map(|_| returned);
+                waiting = cx
+                    .background_spawn(async move {
+                        watcher.wait(WAIT_LIMIT).map(|changed| (changed, watcher))
+                    })
+                    .await;
             }
         })
         .detach();
     }
 
+    fn let_go(&mut self) {
+        self.reader = None;
+        if let Some(stopper) = self.watching.take() {
+            stopper.stop();
+        }
+    }
+
+    fn library_lost(&mut self, error: &Error, cx: &mut Context<Self>) {
+        self.let_go();
+        self.lost = Some(format!("{error}. {}", error.next_step()));
+        cx.notify();
+    }
+
+    fn try_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.lost = None;
+        self.follow(window, cx);
+    }
+
     fn reload(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.let_go();
+    }
 }
 ```
 
-Call `follow` only when the library already exists, such as after the first read that worked. Before that, `Reader::open` fails, and the loop ends without saying so.
+`follow` reads once as soon as it starts, and again on each change.
+
+If another program deletes `rookery.db-wal`, `wait` answers `LostJournal` about a second later, even if nobody writes, and saves the changes made before. A write can answer it first. Both call `library_lost`, and the way back is always the same:
+
+1. Stop the wait with the `Stopper`, and drop the `Library`, every `Reader`, and the `Watcher`. The library doesn't open again while one of them is still open, in any program.
+2. Show the error with its `next_step`, and don't write while it's on screen.
+3. When the person asks, open the library again and read everything from the start, as `try_again` does. Nothing in memory from before is worth keeping.
+
+A waiting `Watcher` only ends at its time limit, unless a `Stopper` ends it. That's why `let_go` also runs when the window closes and when the app quits.
+
+Call `follow` only when the library already exists. Before that, `Reader::open` fails, and the screen shows the error.
 
 Several changes in a row wake the screen only once. What the app itself writes also wakes it. In screen tests, do not start the `Watcher`: everything there runs on a single thread, and its wait freezes the test. Change the library from outside and trigger the read some other way, such as typing in the search. The `testing.md` guide has this test. The code below does not use the `Watcher`.
 

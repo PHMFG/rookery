@@ -126,6 +126,12 @@ fn side_that_fits(first: Pixels, opposite: Pixels, size: Pixels, limit: Pixels) 
     }
 }
 
+pub(crate) fn room_beside(target: Bounds<Pixels>, screen: Size<Pixels>) -> Pixels {
+    let above = target.top();
+    let below = screen.height - target.bottom();
+    above.max(below) - px(space::S4 + space::S8)
+}
+
 fn inside(start: Pixels, size: Pixels, limit: Pixels) -> Pixels {
     let margin = px(space::S8);
     start.min(limit - margin - size).max(margin).round()
