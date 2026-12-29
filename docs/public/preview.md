@@ -22,7 +22,7 @@ match open("chair.glb".as_ref(), 1024) {
 
 The second argument of `open` is the longest side of the image, for the files that are drawn when you open them. `Drawing` carries the image and the true dimensions of the photo or video, which can be larger.
 
-To see a photo with all its pixels, ask for `u32::MAX`. The photo comes out at its own size, never larger. The other files come out at 4,096 pixels at most. When macOS refuses to draw one that large, it comes out at half, and then at half again, down to 1,024: a square SVG comes out at 2,048 on macOS 27, and at 1,024 on macOS 26.
+To see a photo with all its pixels, ask for `u32::MAX`. The photo comes out at its own size, never larger. The other files come out at 4,096 pixels at most. When macOS refuses to draw one that large, it comes out at 2,048, or at 1,024 if that is refused too: a square SVG comes out at 2,048 on macOS 27, and at 1,024 on macOS 26.
 
 Up to 2,048 pixels, a photo that macOS opens is read in a system process, so a broken file does not take the app down with it. Above that, macOS reads it inside the app. Ask for a large side only for the photo the person opened, and keep thumbnails small.
 
