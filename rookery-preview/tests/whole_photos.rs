@@ -273,10 +273,19 @@ fn a_photo_that_does_not_fit_in_memory_is_refused() {
 }
 
 #[test]
-fn a_drawing_asked_for_too_large_comes_out_smaller_and_not_empty() {
+fn a_document_asked_for_too_large_comes_out_smaller_and_not_empty() {
     let folder = folder();
-    let square = br#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="red"/></svg>"#;
-    let path = save(folder.path(), "square.svg", square);
-    let drawing = open(&path, u32::MAX).unwrap();
-    assert_eq!(drawing.image.width().max(drawing.image.height()), 2048);
+    let page = b"%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R>>endobj
+4 0 obj<</Length 28>>stream
+1 0 0 rg 20 20 260 260 re f
+endstream endobj
+trailer<</Root 1 0 R/Size 5>>
+%%EOF";
+    let path = save(folder.path(), "page.pdf", page);
+    let reduced = open(&path, 2048).unwrap();
+    let largest = open(&path, u32::MAX).unwrap();
+    assert_eq!(sizes(&largest), sizes(&reduced));
 }
