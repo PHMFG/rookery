@@ -4,7 +4,7 @@
 
 | Before | Now | What to do |
 | :- | :- | :- |
-| `items.0`, in `DraggedItems` | `items.selection(cx)` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+| `items.0`, in `DraggedItems` | `items.selection()` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
 
 ## What works in another way
 

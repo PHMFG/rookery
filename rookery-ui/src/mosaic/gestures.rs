@@ -7,9 +7,10 @@ use gpui::{
 use rookery_tokens::{duration, space};
 
 use super::arrangement::MARGIN;
+use super::dragged::{Drag, DraggedItems};
 use super::marquee::Marquee;
 use super::stack::{CARDS_IN_STACK, DraggedCard, Stack};
-use super::{DraggedItems, MAX_COLUMN, MIN_COLUMN, Mosaic, MosaicEvent, Seen};
+use super::{MAX_COLUMN, MIN_COLUMN, Mosaic, MosaicEvent, Seen};
 use crate::editor::SelectAll;
 use crate::keyboard::Close;
 use crate::motion::clock::{now, on_next_frame, still};
@@ -271,31 +272,31 @@ impl Mosaic {
         self.set_selection(selected, cx);
     }
 
-    pub(super) fn with_drag(&self, area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn with_drag(
+        &mut self,
+        area: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let area = remember_press_point(area);
         if self.pressed.is_none() || self.selection().is_empty() {
             return area;
         }
         let mosaic = cx.entity();
-        area.on_drag(
-            DraggedItems {
-                at_start: self.selection().clone(),
-                generation: self.generation,
-                mosaic: mosaic.downgrade(),
-            },
-            move |items, _, _, cx| {
-                let count = items.at_start.len();
-                let stack = mosaic.update(cx, |mosaic, cx| {
-                    let stack = mosaic.stack_up(count, cx);
-                    mosaic.pressed = None;
-                    stack
-                });
-                cx.new(|_| stack)
-            },
-        )
+        let drag = Drag::new(self.selection().clone(), self.generation);
+        let items = drag.items();
+        self.drag = Some(drag);
+        area.on_drag(items, move |items, _, _, cx| {
+            let count = items.selection().len();
+            let stack = mosaic.update(cx, |mosaic, cx| {
+                let stack = mosaic.stack_up(count, cx);
+                mosaic.pressed = None;
+                stack
+            });
+            cx.new(|_| stack)
+        })
         .when_some(self.paths.clone(), |area, paths| {
             area.external_drag_payload(move |items: &DraggedItems, _, cx| {
-                let selection = items.selection(cx);
+                let selection = items.selection();
                 if selection.is_empty() {
                     return None;
                 }

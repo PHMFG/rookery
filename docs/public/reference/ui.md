@@ -166,9 +166,9 @@ pub enum DialogAnswer {
 pub struct Divider;
 
 #[derive(Clone, Debug)]
-pub struct DraggedItems { .. }
+pub struct DraggedItems(Weak<RefCell<Selection>>);
 impl DraggedItems {
-    pub fn selection(&self, cx: &App) -> Selection;
+    pub fn selection(&self) -> Selection;
 }
 
 #[derive(IntoElement)]

@@ -69,6 +69,7 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
         kept = Some(mosaic.clone());
         Box::new(move |_, _| {
             let (floating, received) = (floating.clone(), received.clone());
+            let changed = mosaic.clone();
             div()
                 .flex()
                 .child(
@@ -83,7 +84,8 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
                         .debug_selector(|| "folder".into())
                         .size(px(100.0))
                         .on_drop(move |items: &DraggedItems, _, cx| {
-                            floating.annotate(format!("dropped {}", items.selection(cx).len()));
+                            let total = changed.update(cx, |_, _| items.selection().len());
+                            floating.annotate(format!("dropped {total}"));
                         }),
                 )
                 .child(
@@ -91,8 +93,8 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
                         .w(px(120.0))
                         .child(div().debug_selector(|| "trash".into()).child(
                             NavItem::new("trash", Icon::Trash, "Trash").on_receive(
-                                move |items, _, cx| {
-                                    let items: Vec<_> = items.selection(cx).indices().collect();
+                                move |items, _, _| {
+                                    let items: Vec<_> = items.selection().indices().collect();
                                     received.annotate(format!("received {items:?}"));
                                 },
                             ),
