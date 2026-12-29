@@ -10,7 +10,7 @@ use crate::{color, dimensions, gltf};
 
 const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 const LARGEST_SYSTEM_PREVIEW: u32 = 2048;
-const LARGEST_MODEL: u32 = 4096;
+const LARGEST_DRAWING: u32 = 4096;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 const RENDERED_HERE: [&str; 2] = ["glb", "gltf"];
@@ -64,7 +64,7 @@ fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {
     let extension = extension.as_str();
     if RENDERED_HERE.contains(&extension) {
         return gltf::read(path)
-            .and_then(|mesh| mesh.draw(side.min(LARGEST_MODEL)))
+            .and_then(|mesh| mesh.draw(side.min(LARGEST_DRAWING)))
             .map(|image| Drawing::from_image(image.into()))
             .ok_or(Failure::NoPreview);
     }
@@ -107,6 +107,7 @@ fn decode_here(path: &Path) -> Result<DynamicImage, ImageError> {
 }
 
 fn from_system(path: &Path, side: u32) -> Result<Drawing, Failure> {
+    let side = side.min(LARGEST_DRAWING);
     let bitmap = match rookery_macos::paint(path, side, TIMEOUT) {
         Err(rookery_macos::Failure::NoPreview(_)) if side > LARGEST_SYSTEM_PREVIEW => {
             rookery_macos::paint(path, LARGEST_SYSTEM_PREVIEW, TIMEOUT)
