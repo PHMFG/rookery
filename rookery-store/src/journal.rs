@@ -90,7 +90,7 @@ pub(crate) fn set_foreign_aside(folder: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn is_foreign(folder: &Path) -> bool {
+pub(crate) fn is_foreign(folder: &Path) -> bool {
     match (Pair::on_disk(folder), Pair::remembered(folder)) {
         (Some(present), Some(before)) => {
             let same_journal = (present.journal, present.journal_created)

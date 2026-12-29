@@ -1,4 +1,4 @@
-use std::fs::{self, Metadata};
+use std::fs::{self, File, Metadata};
 use std::io::ErrorKind;
 use std::ops::Deref;
 use std::os::unix::fs::MetadataExt;
@@ -15,17 +15,10 @@ struct FileIdentity {
     number: u64,
 }
 
-#[derive(Clone, Copy)]
-enum Journal {
-    NotKept,
-    Empty,
-    Started(FileIdentity),
-}
-
 struct DatabaseFiles {
     folder: PathBuf,
     identity: FileIdentity,
-    journal: Journal,
+    journal: Option<File>,
 }
 
 pub(crate) struct OpenDatabase {
@@ -57,13 +50,12 @@ impl FileIdentity {
     }
 }
 
-impl Journal {
-    fn on_disk(folder: &Path) -> Self {
-        match fs::metadata(journal_path(folder)) {
-            Err(_) => Self::NotKept,
-            Ok(data) if data.len() == 0 => Self::Empty,
-            Ok(data) => Self::Started(data.into()),
-        }
+fn open_journal(folder: &Path) -> Result<Option<File>, Error> {
+    let path = journal_path(folder);
+    match File::open(&path) {
+        Ok(journal) => Ok(Some(journal)),
+        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(None),
+        Err(cause) => Err(Error::file(path)(cause)),
     }
 }
 
@@ -81,13 +73,12 @@ impl DatabaseFiles {
     }
 
     fn require_same_journal(&self) -> Result<(), Error> {
-        let path = journal_path(&self.folder);
-        let is_same = match self.journal {
-            Journal::NotKept => true,
-            Journal::Empty => FileIdentity::at(&path)?.is_some(),
-            Journal::Started(journal) => FileIdentity::at(&path)? == Some(journal),
+        let Some(journal) = &self.journal else {
+            return Ok(());
         };
-        if is_same {
+        let path = journal_path(&self.folder);
+        let opened = journal.metadata().map_err(Error::file(&path))?;
+        if FileIdentity::at(&path)? == Some(opened.into()) {
             Ok(())
         } else {
             Err(Error::LostJournal { path })
@@ -112,7 +103,7 @@ impl OpenDatabase {
             files: DatabaseFiles {
                 folder: folder.to_path_buf(),
                 identity,
-                journal: Journal::on_disk(folder),
+                journal: open_journal(folder)?,
             },
         };
         database.require_unmoved()?;

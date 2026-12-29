@@ -19,7 +19,7 @@ use crate::reader::{ChangeKind, Reader, library_id, original_path_of};
 use crate::watcher::ring;
 use crate::{
     Author, Channel, Condition, Effect, Error, FileKind, Fingerprint, ItemId, LibraryId,
-    OperationKind, migration, original,
+    OperationKind, journal, migration, original,
 };
 
 const ONE_DAY: i64 = 24 * 60 * 60 * 1000;
@@ -126,6 +126,11 @@ impl Library {
         let _use_lock = mark_in_use(folder)?;
         if !database_path(folder).is_file() {
             require_database(folder)?;
+        }
+        if journal::is_foreign(folder) {
+            return Err(Error::ReplacedDatabase {
+                path: database_path(folder),
+            });
         }
         prepare(folder, source)
     }

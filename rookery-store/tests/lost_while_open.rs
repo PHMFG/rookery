@@ -8,6 +8,7 @@ use common::{add_text, files, folder, open, text};
 use rookery_store::{
     CheckDepth, Error, ItemId, Library, Problem, Query, Rating, Reader, Spot, ThumbnailScope, check,
 };
+use rusqlite::Connection;
 use tempfile::TempDir;
 
 type Step = fn(&mut Library);
@@ -151,6 +152,22 @@ fn a_file_added_after_the_database_is_deleted_leaves_no_copy_behind() {
 }
 
 #[test]
+fn a_file_added_after_the_database_is_replaced_leaves_no_copy_behind() {
+    let mut opened = opened();
+    let root = opened.inside.path().to_path_buf();
+    let new = text(&root, "new.txt", "two");
+    replace_database(&root);
+    let before = files(&root);
+    assert!(opened.library.add(&new).is_err());
+    let prepared = Library::prepare(&root, &new);
+    assert!(
+        matches!(prepared, Err(Error::ReplacedDatabase { .. })),
+        "{prepared:?}"
+    );
+    assert_eq!(files(&root), before);
+}
+
+#[test]
 fn a_database_put_in_place_of_the_open_one_is_not_changed() {
     let mut opened = opened();
     let root = opened.inside.path().to_path_buf();
@@ -189,6 +206,31 @@ fn a_library_in_place_keeps_writing_while_others_open_and_close_it() {
             .library
             .rename(opened.item, &number.to_string())
             .expect("the database is the same one");
+    }
+}
+
+#[test]
+fn a_checkpoint_or_another_program_closing_the_library_is_not_a_false_alarm() {
+    let mut opened = opened();
+    let root = opened.inside.path().to_path_buf();
+    let large = vec![7; 9_000_000];
+    for round in 0..3 {
+        for mode in ["PASSIVE", "FULL", "RESTART", "TRUNCATE"] {
+            let other = Connection::open(root.join("rookery.db")).expect("it is in place");
+            other
+                .query_row(&format!("PRAGMA wal_checkpoint({mode})"), [], |_| Ok(()))
+                .expect("nobody is writing");
+            drop(other);
+            let name = format!("{mode} {round}");
+            let reply = opened.library.rename(opened.item, &name);
+            assert!(reply.is_ok(), "{name}: {reply:?}");
+        }
+        let reply = opened.library.set_data("larger than the journal", &large);
+        assert!(reply.is_ok(), "{round}: {reply:?}");
+        drop(open(&root));
+        drop(Reader::open(&root).expect("it is in place"));
+        let reply = opened.library.rename(opened.item, "after the others");
+        assert!(reply.is_ok(), "{round}: {reply:?}");
     }
 }
 
