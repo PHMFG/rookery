@@ -16,7 +16,7 @@ const BINARY_CHUNK: u32 = 0x004E_4942;
 const MAX_DEPTH: usize = 64;
 const MAX_VISITS: usize = 1_000_000;
 const MAX_TRIANGLES: usize = 6_000_000;
-const MAX_VERTICES: usize = 3 * MAX_TRIANGLES;
+const CORNERS: usize = 3;
 const ROWS_BETWEEN_QUESTIONS: usize = 4_096;
 pub(crate) const HALF_OPAQUE: f32 = 0.5;
 const COMPRESSIONS: [&str; 2] = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
@@ -82,6 +82,7 @@ struct Primitive<'a> {
 struct Plan<'a> {
     primitives: Vec<Primitive<'a>>,
     visits: usize,
+    parts: usize,
     vertices: usize,
     triangles: usize,
 }
@@ -117,7 +118,7 @@ impl<'a> Document<'a> {
         let mut parts = Vec::with_capacity(plan.primitives.len());
         let (mut first_vertex, mut first_triangle) = (0, 0);
         for primitive in &plan.primitives {
-            let next_vertex = first_vertex + primitive.positions.rows();
+            let next_vertex = first_vertex + primitive.vertices();
             let next_triangle = first_triangle + primitive.triangles();
             let range = first_triangle..next_triangle;
             self.fill_vertices(primitive, vertices.get_mut(first_vertex..next_vertex)?)?;
@@ -171,6 +172,8 @@ impl<'a> Document<'a> {
         transform: Matrix,
         plan: &mut Plan<'a>,
     ) -> Option<()> {
+        self.ask(plan.parts)?;
+        plan.parts += 1;
         let positions = self.accessor(part["attributes"].get("POSITION")?)?;
         let indices = match part.get("indices") {
             Some(indices) => Some(self.accessor(indices)?),
@@ -186,10 +189,10 @@ impl<'a> Document<'a> {
         if primitive.triangles() == 0 {
             return Some(());
         }
-        plan.vertices += primitive.positions.rows();
+        plan.vertices += primitive.vertices();
         plan.triangles += primitive.triangles();
         plan.primitives.push(primitive);
-        (plan.triangles <= MAX_TRIANGLES && plan.vertices <= MAX_VERTICES).then_some(())
+        (plan.triangles <= MAX_TRIANGLES).then_some(())
     }
 
     fn fill_vertices(&self, primitive: &Primitive, vertices: &mut [ModelVertex]) -> Option<()> {
@@ -197,20 +200,21 @@ impl<'a> Document<'a> {
         let (normals, uvs, colors) = (read("NORMAL"), read("TEXCOORD_0"), read("COLOR_0"));
         for (number, vertex) in vertices.iter_mut().enumerate() {
             self.ask(number)?;
+            let row = primitive.row_of(number)?;
             *vertex = ModelVertex {
-                position: primitive.transform.point(primitive.positions.row(number)?),
+                position: primitive.transform.point(primitive.positions.row(row)?),
                 normal: normals
                     .as_ref()
-                    .and_then(|normals| normals.row(number))
+                    .and_then(|normals| normals.row(row))
                     .and_then(|normal| unit_vector(primitive.transform.direction(normal)))
                     .unwrap_or_default(),
                 uv: uvs
                     .as_ref()
-                    .and_then(|uvs| uvs.row(number))
+                    .and_then(|uvs| uvs.row(row))
                     .unwrap_or_default(),
                 color: colors
                     .as_ref()
-                    .and_then(|colors| colors.row(number))
+                    .and_then(|colors| colors.row(row))
                     .unwrap_or([1.0; 3]),
             };
         }
@@ -223,15 +227,16 @@ impl<'a> Document<'a> {
         first: u32,
         triangles: &mut [[u32; 3]],
     ) -> Option<()> {
-        let rows = u32::try_from(primitive.positions.rows()).ok()?;
+        let vertices = u32::try_from(primitive.vertices()).ok()?;
         for (number, triangle) in triangles.iter_mut().enumerate() {
             self.ask(number)?;
-            for (corner, place) in triangle.iter_mut().zip(primitive.order.corners(number)) {
-                let vertex = match &primitive.indices {
-                    Some(indices) => indices.index(place)?,
-                    None => u32::try_from(place).ok()?,
+            for (side, corner) in triangle.iter_mut().enumerate() {
+                let vertex = if primitive.has_a_vertex_for_each_corner() {
+                    u32::try_from(CORNERS * number + side).ok()?
+                } else {
+                    primitive.row_at(number, side)?
                 };
-                *corner = (vertex < rows).then(|| first + vertex)?;
+                *corner = (vertex < vertices).then(|| first + vertex)?;
             }
         }
         Some(())
@@ -308,6 +313,31 @@ impl Primitive<'_> {
             .map_or_else(|| self.positions.rows(), Accessor::rows);
         self.order.triangles(corners)
     }
+
+    fn vertices(&self) -> usize {
+        self.positions.rows().min(CORNERS * self.triangles())
+    }
+
+    fn has_a_vertex_for_each_corner(&self) -> bool {
+        self.vertices() < self.positions.rows()
+    }
+
+    fn row_of(&self, vertex: usize) -> Option<usize> {
+        if self.has_a_vertex_for_each_corner() {
+            let row = self.row_at(vertex / CORNERS, vertex % CORNERS)?;
+            usize::try_from(row).ok()
+        } else {
+            Some(vertex)
+        }
+    }
+
+    fn row_at(&self, triangle: usize, corner: usize) -> Option<u32> {
+        let place = self.order.corners(triangle)[corner];
+        match &self.indices {
+            Some(indices) => indices.index(place),
+            None => u32::try_from(place).ok(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -330,13 +360,13 @@ impl Order {
 
     const fn triangles(self, corners: usize) -> usize {
         match self {
-            Self::Apart => corners / 3,
+            Self::Apart => corners / CORNERS,
             Self::Strip | Self::Fan => corners.saturating_sub(2),
             Self::NoTriangles => 0,
         }
     }
 
-    const fn corners(self, triangle: usize) -> [usize; 3] {
+    const fn corners(self, triangle: usize) -> [usize; CORNERS] {
         match self {
             Self::Apart => [3 * triangle, 3 * triangle + 1, 3 * triangle + 2],
             Self::Strip if triangle % 2 == 1 => [triangle + 1, triangle, triangle + 2],
