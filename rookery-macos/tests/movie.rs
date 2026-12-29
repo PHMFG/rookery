@@ -49,7 +49,7 @@ const HDR: [Color; 12] = [
 ];
 
 fn main() -> Checked {
-    let tests: [Test; 9] = [
+    let tests: [Test; 10] = [
         (
             "a_video_in_hd_has_the_colors_macos_gives_it",
             a_video_in_hd_has_the_colors_macos_gives_it,
@@ -77,6 +77,10 @@ fn main() -> Checked {
         (
             "a_sound_plays_without_a_picture",
             a_sound_plays_without_a_picture,
+        ),
+        (
+            "a_sound_that_does_not_say_its_duration_is_measured",
+            a_sound_that_does_not_say_its_duration_is_measured,
         ),
         (
             "a_file_macos_cannot_play_becomes_a_failure",
@@ -193,6 +197,31 @@ fn a_sound_plays_without_a_picture() -> Checked {
     assert_eq!(playing.next_frame(), None);
     until(|| !playing.is_playing())?;
     assert!(playing.position() >= Duration::from_millis(900));
+    Ok(())
+}
+
+fn a_sound_that_does_not_say_its_duration_is_measured() -> Checked {
+    const QUIET: ([u8; 4], usize) = ([0xFF, 0xF3, 0x10, 0xC4], 26);
+    const LOUD: ([u8; 4], usize) = ([0xFF, 0xF3, 0xE0, 0xC4], 522);
+    const SECONDS_IN_A_PIECE: f64 = 576.0 / 22_050.0;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("uneven.mp3");
+    let sound: Vec<u8> = [QUIET; 200]
+        .into_iter()
+        .chain([LOUD; 200])
+        .flat_map(|(header, bytes)| {
+            let mut piece = vec![0; bytes];
+            piece[..header.len()].copy_from_slice(&header);
+            piece
+        })
+        .collect();
+    fs::write(&path, sound)?;
+    let duration = MovieFile::open(&path, PATIENCE)?.duration();
+    let real = Duration::from_secs_f64(400.0 * SECONDS_IN_A_PIECE);
+    assert!(
+        duration.abs_diff(real) < Duration::from_millis(100),
+        "{duration:?}, and not {real:?}"
+    );
     Ok(())
 }
 

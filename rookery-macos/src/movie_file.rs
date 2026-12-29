@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::AnyObject;
 use objc2_av_foundation::{
     AVAssetTrack, AVAsynchronousKeyValueLoading, AVMediaType, AVMediaTypeAudio, AVMediaTypeVideo,
-    AVURLAsset,
+    AVURLAsset, AVURLAssetPreferPreciseDurationAndTimingKey,
 };
 use objc2_core_foundation::{CGAffineTransform, CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString};
 
 use crate::Failure;
 use crate::preview::{cause, file_url};
@@ -41,7 +42,9 @@ impl MovieFile {
     )]
     pub fn open(source: &Path, timeout: Duration) -> Result<Self, Failure> {
         autoreleasepool(|_| {
-            let asset = unsafe { AVURLAsset::URLAssetWithURL_options(&file_url(source), None) };
+            let asset = unsafe {
+                AVURLAsset::URLAssetWithURL_options(&file_url(source), Some(&exact_times()))
+            };
             wait_for_values(&asset, timeout)?;
             let picture = unsafe { AVMediaTypeVideo }
                 .map(|video| first_track(&asset, video, timeout, Picture::of))
@@ -193,6 +196,13 @@ fn first_track<T: Send + 'static>(
     receiver
         .recv_timeout(timeout)
         .unwrap_or(Err(Failure::TimedOut))
+}
+
+#[expect(unsafe_code, reason = "the name of the option is a constant of macOS")]
+fn exact_times() -> Retained<NSDictionary<NSString, AnyObject>> {
+    let name = unsafe { AVURLAssetPreferPreciseDurationAndTimingKey };
+    let wanted: Retained<AnyObject> = NSNumber::new_bool(true).into();
+    NSDictionary::from_retained_objects(&[name], &[wanted])
 }
 
 #[cfg(test)]
