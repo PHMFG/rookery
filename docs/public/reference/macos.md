@@ -50,6 +50,7 @@ pub struct ModelPart {
     pub triangles: Range<usize>,
     pub color: [f32; 4],
     pub texture: Option<usize>,
+    pub hole_below: Option<f32>,
 }
 
 pub struct ModelRenderer { .. }

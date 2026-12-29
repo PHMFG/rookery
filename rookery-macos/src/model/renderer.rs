@@ -163,8 +163,8 @@ impl ModelRenderer {
                 1,
             );
         }
-        for part in &self.shape.parts {
-            self.draw_part(&encoder, part);
+        for (part, texture) in &self.shape.parts {
+            self.draw_part(&encoder, part, texture);
         }
         encoder.endEncoding();
         Some(())
@@ -174,15 +174,18 @@ impl ModelRenderer {
         unsafe_code,
         reason = "`Shape` checked that the part is inside the list of triangles"
     )]
-    fn draw_part(&self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>, part: &ModelPart) {
+    fn draw_part(
+        &self,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        part: &ModelPart,
+        texture: &ProtocolObject<dyn MTLTexture>,
+    ) {
         const CORNERS: usize = 3;
+        const NOWHERE: f32 = -1.0;
         if part.triangles.is_empty() {
             return;
         }
-        let texture = part
-            .texture
-            .and_then(|number| self.shape.textures.get(number)?.as_ref())
-            .unwrap_or(&self.shape.white);
+        let hole_below = part.hole_below.unwrap_or(NOWHERE);
         unsafe {
             encoder.setFragmentBytes_length_atIndex(
                 NonNull::from(&part.color).cast(),
@@ -190,6 +193,11 @@ impl ModelRenderer {
                 0,
             );
             encoder.setFragmentTexture_atIndex(Some(texture), 0);
+            encoder.setFragmentBytes_length_atIndex(
+                NonNull::from(&hole_below).cast(),
+                size_of_val(&hole_below),
+                1,
+            );
             encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset(
                 MTLPrimitiveType::Triangle,
                 part.triangles.len() * CORNERS,

@@ -18,6 +18,7 @@ const MAX_VISITS: usize = 1_000_000;
 const MAX_TRIANGLES: usize = 6_000_000;
 const MAX_VERTICES: usize = 3 * MAX_TRIANGLES;
 const ROWS_BETWEEN_QUESTIONS: usize = 4_096;
+pub(crate) const HALF_OPAQUE: f32 = 0.5;
 const COMPRESSIONS: [&str; 2] = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
 const TRIANGLE_STRIP: u64 = 5;
 const TRIANGLE_FAN: u64 = 6;
@@ -256,6 +257,7 @@ impl<'a> Document<'a> {
                 Finish {
                     color: [0, 1, 2, 3].map(channel),
                     texture: index(&base["baseColorTexture"]["index"]),
+                    hole_below: hole_below(material),
                 }
             })
             .collect()
@@ -365,4 +367,14 @@ fn node_transform(node: &Value) -> Matrix {
         &list("rotation", &[0.0, 0.0, 0.0, 1.0]),
         &list("scale", &[1.0; 3]),
     )
+}
+
+fn hole_below(material: &Value) -> Option<f32> {
+    match material["alphaMode"].as_str()? {
+        "MASK" => material["alphaCutoff"]
+            .as_f64()
+            .map_or(Some(HALF_OPAQUE), |cutoff| Some(cutoff as f32)),
+        "BLEND" => Some(HALF_OPAQUE),
+        _ => None,
+    }
 }

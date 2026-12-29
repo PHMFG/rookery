@@ -50,6 +50,7 @@ fn first_frame(mesh: &ModelMesh, camera: ModelCamera) -> Result<(), rookery_maco
 - **`ModelRenderer::prepare` gets the shader ready.** The first time on a Mac it takes about 100 ms, and a few after that. Call it outside the thread of the screen, before the first model.
 - **`ModelRenderer::new` checks the whole mesh and opens the textures**, at 1,024 pixels at most, so call it outside the thread of the screen, and then take it there. It asks the function between textures, and stops when the answer is no. A texture that macOS does not read is left out, and the part keeps its color.
 - **`frame` never waits.** It asks for a drawing from this camera, and returns the last one that is ready. While `is_drawing` says yes, ask again in the next frame of the window. `finished_frame` waits for the exact one, and is for the first frame and for tests.
+- A part only has holes if it has `hole_below`: what is less opaque than that is not drawn, and the rest is solid. With `None`, the part is whole, whatever its color and its texture say.
 - The background is part of the frame, because `gpui::surface` has no transparency: give it the color of the panel.
 - `Failure::NotDrawable` has the reason, such as a mesh that points outside itself.
 

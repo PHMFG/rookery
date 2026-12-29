@@ -48,11 +48,12 @@ float3 to_srgb(float3 value) {
 
 fragment float4 model_fragment(Surface in [[stage_in]],
                                constant float4 &tint [[buffer(0)]],
+                               constant float &hole_below [[buffer(1)]],
                                texture2d<float> skin [[texture(0)]]) {
     constexpr sampler repeating(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(4));
     float4 texel = skin.sample(repeating, in.uv);
     float3 face = cross(dfdx(in.seen), dfdy(in.seen));
-    if (texel.a * tint.a < 0.5) {
+    if (texel.a * tint.a < hole_below) {
         discard_fragment();
     }
     float3 color = in.color * tint.rgb * to_linear(texel.rgb / max(texel.a, 0.001));

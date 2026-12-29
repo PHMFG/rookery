@@ -4,6 +4,7 @@ use std::sync::Arc;
 use rookery_macos::{Block, ModelVertex};
 
 use crate::bytes::Bytes;
+use crate::gltf::HALF_OPAQUE;
 use crate::model::{Finish, Model, Part};
 
 const ROWS: usize = 48;
@@ -40,6 +41,7 @@ pub(crate) fn with_texture(texture: Bytes) -> Option<Model> {
         finishes: vec![Finish {
             color: [1.0; 4],
             texture: Some(0),
+            hole_below: Some(HALF_OPAQUE),
         }],
         textures: vec![Some(texture)],
     })

@@ -1,10 +1,13 @@
+use std::ptr;
+
 use objc2::runtime::ProtocolObject;
 use objc2_core_foundation::{
     CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFType, CGPoint, CGRect, CGSize,
     kCFAllocatorNull,
 };
 use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
+    CGBitmapContextCreate, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGContext, CGImage,
+    CGImageAlphaInfo, CGInterpolationQuality, kCGColorSpaceSRGB,
 };
 use objc2_image_io::{
     CGImageSource, kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceShouldCache,
@@ -18,9 +21,10 @@ use objc2_metal::{
 
 use super::gpu::{Gpu, Object};
 
-const SIDE: i32 = 1024;
+const SIDE: usize = 1024;
 const BYTES_PER_PIXEL: usize = 4;
 const ROW_STEP: usize = 256;
+const LARGEST_WHOLE_IMAGE: usize = 512 * 1024 * 1024;
 
 struct Pixels {
     memory: Object<dyn MTLBuffer>,
@@ -29,9 +33,15 @@ struct Pixels {
     row: usize,
 }
 
-pub(super) fn read(gpu: &Gpu, data: &[u8]) -> Option<Object<dyn MTLTexture>> {
-    let image = open(data)?;
-    let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Opacity {
+    Ignored,
+    Kept,
+}
+
+pub(super) fn read(gpu: &Gpu, data: &[u8], opacity: Opacity) -> Option<Object<dyn MTLTexture>> {
+    let image = open(data, opacity)?;
+    let (width, height) = reduced(&image);
     let pixels = Pixels::new(gpu, width, height)?;
     pixels.draw(&image)?;
     pixels.upload(gpu)
@@ -57,12 +67,12 @@ pub(super) fn white(gpu: &Gpu) -> Option<Object<dyn MTLTexture>> {
     unsafe_code,
     reason = "the data outlives the image source, and the options have the types macOS documents"
 )]
-fn open(data: &[u8]) -> Option<CFRetained<CGImage>> {
+fn open(data: &[u8], opacity: Opacity) -> Option<CFRetained<CGImage>> {
     let length = isize::try_from(data.len()).ok()?;
     let data =
         unsafe { CFData::with_bytes_no_copy(None, data.as_ptr(), length, kCFAllocatorNull) }?;
     let source = unsafe { CGImageSource::with_data(&data, None) }?;
-    let side = CFNumber::new_i32(SIDE);
+    let side = CFNumber::new_i32(SIDE as i32);
     let options = unsafe {
         CFDictionary::<CFType, CFType>::from_slices(
             &[
@@ -77,10 +87,60 @@ fn open(data: &[u8]) -> Option<CFRetained<CGImage>> {
             ],
         )
     };
-    let image = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }?;
+    let options = Some(options.as_opaque());
+    let solid = (opacity == Opacity::Ignored)
+        .then(|| without_opacity(&*unsafe { source.image_at_index(0, options) }?))
+        .flatten();
+    let image = solid.or_else(|| unsafe { source.thumbnail_at_index(0, options) })?;
     let space = srgb()?;
     let without_profile = CGImage::new_copy_with_color_space(Some(&image), Some(&space));
     Some(without_profile.unwrap_or(image))
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the new image reads the same pixels in the same shape, and only stops looking at the opacity"
+)]
+fn without_opacity(image: &CGImage) -> Option<CFRetained<CGImage>> {
+    let image = Some(image);
+    let skipped = match CGImage::alpha_info(image) {
+        CGImageAlphaInfo::Last => CGImageAlphaInfo::NoneSkipLast,
+        CGImageAlphaInfo::First => CGImageAlphaInfo::NoneSkipFirst,
+        _ => return None,
+    };
+    let (height, row) = (CGImage::height(image), CGImage::bytes_per_row(image));
+    if row.checked_mul(height)? > LARGEST_WHOLE_IMAGE {
+        return None;
+    }
+    let kept = CGImage::bitmap_info(image).0 & !CGBitmapInfo::AlphaInfoMask.0;
+    unsafe {
+        CGImage::new(
+            CGImage::width(image),
+            height,
+            CGImage::bits_per_component(image),
+            CGImage::bits_per_pixel(image),
+            row,
+            CGImage::color_space(image).as_deref(),
+            CGBitmapInfo(kept | skipped.0),
+            CGImage::data_provider(image).as_deref(),
+            ptr::null(),
+            true,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
+    }
+}
+
+fn reduced(image: &CGImage) -> (usize, usize) {
+    let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));
+    let longest = width.max(height).max(1);
+    let side = |length: usize| {
+        if longest > SIDE {
+            (length * SIDE / longest).max(1)
+        } else {
+            length
+        }
+    };
+    (side(width), side(height))
 }
 
 #[expect(
@@ -126,6 +186,7 @@ impl Pixels {
             CGPoint::new(0.0, 0.0),
             CGSize::new(self.width as f64, self.height as f64),
         );
+        CGContext::set_interpolation_quality(Some(&context), CGInterpolationQuality::High);
         CGContext::draw_image(Some(&context), whole, Some(image));
         Some(())
     }

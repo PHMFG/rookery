@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use rookery_preview::{Failure, Model, open};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -20,9 +20,9 @@ fn save(folder: &Path, name: &str, data: &[u8]) -> PathBuf {
     path
 }
 
-fn texture(color: [u8; 3]) -> Vec<u8> {
+fn texture(color: [u8; 4]) -> Vec<u8> {
     let mut data = std::io::Cursor::new(Vec::new());
-    DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb(color)))
+    DynamicImage::from(RgbaImage::from_pixel(4, 4, Rgba(color)))
         .write_to(&mut data, ImageFormat::Png)
         .expect("the test texture is written");
     data.into_inner()
@@ -34,7 +34,11 @@ struct Sample {
 }
 
 impl Sample {
-    fn square(color: [u8; 3]) -> Self {
+    fn square([red, green, blue]: [u8; 3]) -> Self {
+        Self::square_of([red, green, blue, 255])
+    }
+
+    fn square_of(color: [u8; 4]) -> Self {
         let mut binary = Vec::new();
         for point in [
             [0.0_f32, 0.0, 0.0],
@@ -121,6 +125,29 @@ fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
     assert!(red > 100 && green < 80 && blue < 80, "{red} {green} {blue}");
     assert_eq!(opacity, 255);
     assert_eq!(drawing.image.to_rgba8().get_pixel(0, 0).0[3], 0);
+}
+
+#[test]
+fn only_a_material_that_asks_for_transparency_has_holes() {
+    let folder = folder();
+    let opacity = |texture_opacity: u8, material: Value| {
+        let mut sample = Sample::square_of([220, 30, 20, texture_opacity]);
+        let written = sample.description["materials"][0].as_object_mut().unwrap();
+        written.extend(material.as_object().unwrap().clone());
+        let path = save(folder.path(), "holes.glb", &sample.to_glb());
+        let drawing = Model::open(&path, || true).unwrap().draw(SIDE).unwrap();
+        let [red, _, _, opacity] = center_color(&drawing.into());
+        assert!(opacity == 0 || red > 100, "the color was lost: {red}");
+        opacity
+    };
+    assert_eq!(opacity(0, json!({})), 255);
+    assert_eq!(opacity(0, json!({ "alphaMode": "OPAQUE" })), 255);
+    assert_eq!(opacity(100, json!({ "alphaMode": "MASK" })), 0);
+    assert_eq!(opacity(150, json!({ "alphaMode": "MASK" })), 255);
+    let low = json!({ "alphaMode": "MASK", "alphaCutoff": 0.2 });
+    assert_eq!(opacity(100, low), 255);
+    assert_eq!(opacity(100, json!({ "alphaMode": "BLEND" })), 0);
+    assert_eq!(opacity(150, json!({ "alphaMode": "BLEND" })), 255);
 }
 
 #[test]
@@ -306,6 +333,6 @@ fn corrupt_common_image_is_damaged_and_file_without_an_image_has_no_preview() {
         let path = save(folder.path(), name, b"nothing to see");
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{name}");
     }
-    let unnamed = save(folder.path(), "download", &texture([1, 2, 3]));
+    let unnamed = save(folder.path(), "download", &texture([1, 2, 3, 255]));
     assert!(open(&unnamed, SIDE).is_ok());
 }

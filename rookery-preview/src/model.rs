@@ -27,6 +27,7 @@ pub(crate) struct Part {
 pub(crate) struct Finish {
     pub color: [f32; 4],
     pub texture: Option<usize>,
+    pub hole_below: Option<f32>,
 }
 
 impl Model {
@@ -60,6 +61,7 @@ impl Model {
                 triangles: part.triangles.clone(),
                 color: finish.map_or([red, green, blue, 1.0], |finish| finish.color),
                 texture: finish.and_then(|finish| finish.texture),
+                hole_below: finish.and_then(|finish| finish.hole_below),
             }
         };
         ModelMesh {

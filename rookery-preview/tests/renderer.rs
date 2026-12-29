@@ -18,7 +18,7 @@ const CORNERS: [[f32; 3]; 5] = [
 ];
 const FACES: [[u32; 3]; 5] = [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0], [1, 4, 2]];
 
-fn textured_square(texture: &[u8]) -> String {
+fn textured_square(texture: &[u8], mode: &str) -> String {
     let data: Vec<u8> = [
         [0.0_f32, 0.0, 0.0, 0.0, 1.0],
         [1.0, 0.0, 0.0, 1.0, 1.0],
@@ -36,7 +36,10 @@ fn textured_square(texture: &[u8]) -> String {
         "meshes": [{ "primitives": [
             { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "material": 0, "mode": 5 }
         ] }],
-        "materials": [{ "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } }],
+        "materials": [{
+            "alphaMode": mode,
+            "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } }
+        }],
         "textures": [{ "source": 0 }],
         "images": [{ "uri": uri(texture) }],
         "accessors": [
@@ -162,34 +165,52 @@ fn no_angle_cuts_the_model_or_makes_it_vanish() {
 }
 
 #[test]
-fn a_texture_shows_its_colors_and_its_holes_like_the_still_image() {
+fn a_texture_has_the_colors_and_the_holes_of_the_still_image() {
     let folder = tempfile::tempdir().unwrap();
-    let stripes = |format: ImageFormat, name: &str| {
+    let size = (200, 200);
+    for (format, side, mode) in [
+        (ImageFormat::Png, 64, "OPAQUE"),
+        (ImageFormat::Png, 64, "BLEND"),
+        (ImageFormat::Png, 2048, "OPAQUE"),
+        (ImageFormat::WebP, 64, "OPAQUE"),
+        (ImageFormat::WebP, 64, "MASK"),
+    ] {
         let mut data = Cursor::new(Vec::new());
-        let picture = RgbaImage::from_fn(64, 64, |x, _| match x / 16 {
+        let picture = RgbaImage::from_fn(side, side, |x, _| match x * 4 / side {
             0 => Rgba([200, 30, 30, 255]),
-            1 => Rgba([0, 0, 0, 0]),
+            1 => Rgba([20, 60, 200, 0]),
             2 => Rgba([30, 160, 60, 255]),
             _ => Rgba([120, 120, 220, 180]),
         });
         picture.write_to(&mut data, format).unwrap();
-        let path = folder.path().join(name);
-        fs::write(&path, textured_square(&data.into_inner())).unwrap();
-        Model::open(&path, || true).unwrap()
-    };
-    let size = (200, 200);
-    for model in [
-        stripes(ImageFormat::Png, "png.gltf"),
-        stripes(ImageFormat::WebP, "webp.gltf"),
-    ] {
+        let path = folder.path().join("stripes.gltf");
+        fs::write(&path, textured_square(&data.into_inner(), mode)).unwrap();
+        let model = Model::open(&path, || true).unwrap();
         let still = over_the_panel(&model.draw(400).unwrap(), size);
         let live = live(&model, Angle::START, size);
-        let differences = still
-            .pixels()
-            .zip(live.rgba.as_chunks::<4>().0)
-            .map(|(one, other)| one.0.iter().zip(other).map(|(a, b)| a.abs_diff(*b)).max());
-        let different = differences.filter(|worst| *worst > Some(16)).count();
-        assert!(different < 10 * size.0 as usize, "{different} pixels");
+        let pixels = live.rgba.as_chunks::<4>().0;
+        let far_from_a_border = |x: u32, y: u32| {
+            let color = still.get_pixel(x, y);
+            let around = [(x - 4, y), (x + 4, y), (x, y - 4), (x, y + 4)];
+            around.iter().all(|(x, y)| still.get_pixel(*x, *y) == color)
+        };
+        for (x, y) in (4..size.0 - 4).flat_map(|x| (4..size.1 - 4).map(move |y| (x, y))) {
+            let (one, other) = (still.get_pixel(x, y).0, pixels[(y * size.0 + x) as usize]);
+            let farthest = one.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
+            assert!(
+                farthest <= Some(8) || !far_from_a_border(x, y),
+                "{one:?} {other:?} at {x} {y} in {format:?} {side} {mode}"
+            );
+        }
+        let blue = pixels
+            .iter()
+            .filter(|[red, _, blue, _]| *red < 90 && *blue > 120)
+            .count();
+        assert_eq!(
+            blue > 1_000,
+            mode == "OPAQUE",
+            "{blue} in {format:?} {mode}"
+        );
     }
 }
 
