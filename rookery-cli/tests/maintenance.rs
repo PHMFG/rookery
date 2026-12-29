@@ -1,8 +1,9 @@
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use rookery_store::{Author, Library};
+use rookery_store::{Author, Library, Query, Reader};
 use rusqlite::Connection;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -320,4 +321,33 @@ fn every_help_has_an_example() {
         assert!(text(&help.stdout).contains(&format!("rookery {command}")));
         assert!(text(&help.stdout).contains("Examples"));
     }
+}
+
+#[test]
+fn check_and_repair_say_why_a_file_could_not_be_read() {
+    let home = Home::fresh();
+    let reader = Reader::open(home.library()).unwrap();
+    let item = reader.item_ids(&Query::default()).unwrap()[0];
+    let original = reader.original_path(item).unwrap();
+    drop(reader);
+    fs::set_permissions(&original, Permissions::from_mode(0o000)).unwrap();
+    let (code, checked) = home.json(&["check"]);
+    let readable = text(&home.run(&["check"]).stdout);
+    let (repair_code, repaired) = home.json(&["repair"]);
+    let readable_repair = text(&home.run(&["repair"]).stdout);
+    fs::set_permissions(&original, Permissions::from_mode(0o444)).unwrap();
+
+    let problem = &checked["data"]["problems"][0];
+    assert_eq!((code, &problem["code"]), (1, &"file_unreadable".into()));
+    assert_eq!(problem["repairable"], false);
+    assert_eq!(
+        (repair_code, &repaired["data"]["applied"]),
+        (1, &false.into())
+    );
+    assert_eq!(&repaired["data"]["unreadable"][0], problem);
+    for output in [readable, readable_repair] {
+        assert!(output.contains("Permission denied"), "{output}");
+        assert!(!output.contains("rookery restore"), "{output}");
+    }
+    assert_eq!(home.json(&["check"]).0, 0);
 }

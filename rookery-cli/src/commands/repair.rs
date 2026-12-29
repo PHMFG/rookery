@@ -3,7 +3,7 @@ use rookery_store::{Author, Effect, Problem, Recovery, format_day, repair};
 use serde_json::{Value, json};
 
 use crate::AUTHOR;
-use crate::problems::{format_groups, group, to_json};
+use crate::problems::{each_to_json, explain_unreadable, format_groups, group, to_json};
 
 pub(crate) const REPAIR: Subcommand = Subcommand {
     name: "repair",
@@ -35,12 +35,20 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
             Problem::MissingOriginal { .. } | Problem::AlteredOriginal { .. }
         )
     }));
+    let unreadable: Vec<Problem> = report
+        .check
+        .problems
+        .iter()
+        .filter(|problem| matches!(problem, Problem::UnreadableOriginal { .. }))
+        .cloned()
+        .collect();
     let data = json!({
         "applied": effect == Effect::Apply && !repairable.is_empty(),
         "backup": report.backup,
         "restored": report.recovery.as_ref().map_or(Ok(Value::Null), recovery_to_json)?,
         "changes": to_json(&repairable),
         "lost": to_json(&lost),
+        "unreadable": each_to_json(&unreadable),
         "thumbnails_backup": report.set_aside_thumbnails,
         "orphan_thumbnails": report.rescued_thumbnails.as_ref().map(|rescued| json!({
             "path": rescued.folder,
@@ -87,6 +95,7 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
             format_groups(&lost)
         ));
     }
+    parts.extend(explain_unreadable(&unreadable));
     if !report.remaining.is_empty() {
         let paths: Vec<String> = report
             .remaining
@@ -99,11 +108,13 @@ fn run_repair(invocation: &Invocation) -> Result<Reply, Failure> {
         ));
     }
     let reply = Reply::ok(data, parts.join("\n\n"));
-    Ok(if lost.is_empty() && report.remaining.is_empty() {
-        reply
-    } else {
-        reply.with_code(Code::ProblemsFound)
-    })
+    Ok(
+        if lost.is_empty() && unreadable.is_empty() && report.remaining.is_empty() {
+            reply
+        } else {
+            reply.with_code(Code::ProblemsFound)
+        },
+    )
 }
 
 fn recovery_to_json(recovery: &Recovery) -> Result<Value, Failure> {

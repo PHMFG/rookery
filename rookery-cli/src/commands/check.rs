@@ -2,7 +2,7 @@ use rookery_cli::{Code, CommandOption, Failure, Invocation, Reply, Subcommand, p
 use rookery_store::{CheckDepth, CheckReport, DatabaseBackup, Problem, Reader, check, format_day};
 use serde_json::{Value, json};
 
-use crate::problems::{each_to_json, format_groups, group, to_json};
+use crate::problems::{each_to_json, explain_unreadable, format_groups, group, to_json};
 
 pub(crate) const CHECK: Subcommand = Subcommand {
     name: "check",
@@ -54,11 +54,24 @@ fn run_check(invocation: &Invocation) -> Result<Reply, Failure> {
             format!("All good. Checked {}.{warning}", format_totals(&report)),
         ));
     }
-    let next_step = if report.problems.iter().any(Problem::is_repairable) {
-        "To see what the repair would do: rookery repair --dry-run"
-    } else {
-        "What is missing only comes back from a backup: rookery restore <backup>"
+    let is_lost = |problem: &Problem| {
+        matches!(
+            problem,
+            Problem::MissingOriginal { .. } | Problem::AlteredOriginal { .. }
+        )
     };
+    let repairable = report.problems.iter().any(Problem::is_repairable);
+    let next_steps: Vec<String> = [
+        explain_unreadable(&report.problems),
+        repairable.then(|| "To see what the repair would do: rookery repair --dry-run".to_owned()),
+        (!repairable && report.problems.iter().any(is_lost)).then(|| {
+            "What is missing only comes back from a backup: rookery restore <backup>".to_owned()
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let next_step = next_steps.join("\n\n");
     let wait_hint = if report.problems.contains(&Problem::DamagedDatabase) {
         "If the folder is still being copied or synced, wait for it to finish and check again.\n"
     } else {
