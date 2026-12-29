@@ -5078,6 +5078,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "rookery-cli",
+ "rookery-files",
  "rookery-indexer",
  "rookery-preview",
  "rookery-report",
@@ -5100,6 +5101,15 @@ dependencies = [
  "rookery-store",
  "rusqlite",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rookery-files"
+version = "0.4.1"
+dependencies = [
+ "blake3",
+ "rustix",
  "tempfile",
 ]
 
