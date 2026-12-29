@@ -42,6 +42,8 @@
 - `Names::bytes` gives the file size of each item of a list, in the same reading as the names.
 - `Library::rename_document` and `Reader::documents_of` keep up with the documents of an app that use items.
 
+**For ordinary files**, explained in the `files.md` guide, the new `files` module comes turned on. `files::write` replaces a file only if it still has the content the app read, and answers `Error::Changed` if another program saved it in the meantime. `files::read` gives the content with its `Revision`.
+
 **In video, sound, and 3D**, explained in the `macos.md` and `preview.md` guides:
 
 - `MovieFile` and `Movie`, in the `rookery-macos` package, play a video or a sound, as frames for the window.
