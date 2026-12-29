@@ -321,6 +321,12 @@ impl ListColumn {
     pub fn number(mut self) -> Self;
 }
 
+#[derive(Clone)]
+pub struct LiveCard { .. }
+impl LiveCard {
+    pub fn ready(&self, cx: &mut App);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadState {
     Loading,
@@ -366,6 +372,9 @@ impl Mosaic {
 }
 impl Mosaic {
     pub fn show_columns(&mut self, columns: impl IntoIterator<Item = ListColumn>, cx: &mut Context<Self>);
+}
+impl Mosaic {
+    pub fn with_live_cards(mut self, content: impl Fn(usize, LiveCard, &mut App) -> Option<AnyView> + 'static) -> Self;
 }
 pub struct Mosaic { .. }
 impl EventEmitter<MosaicEvent> for Mosaic {}

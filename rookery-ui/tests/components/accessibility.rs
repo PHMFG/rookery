@@ -521,6 +521,7 @@ const NOT_COMPONENTS: &[&str] = &[
     "ImagePoint",
     "Intent",
     "ListColumn",
+    "LiveCard",
     "LoadState",
     "MenuCommand",
     "MenuEntry",

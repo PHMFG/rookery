@@ -571,6 +571,7 @@ impl Library {
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
 - **Item without an image:** `TileSource::icon` gives the `Icon` that appears in the middle of the tile when `thumbnail` answers `None`, such as `Icon::Audio` for a sound. It uses the colors of the theme, and not the color of the `Tile`. While the thumbnail is being read, the tile has only its color. Without an icon, it stays that way. The example is below.
 - **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.
+- **Live card:** `with_live_cards` puts content that moves in the place of the photo under the pointer, such as a video or a 3D model. The example is below.
 - **Data in the list:** `show_columns` takes the columns the app chose, in order. `TileSource::data` gives the text of each one, by the column's position. The example is below.
 - **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top. Called right after `set_view`, before the next draw, `rearrange` and `remove` keep the item that is at the top, or its closest neighbor if it left.
 - **Wait:** `show_waiting` shows empty cards in place until the next `set_source`, and the message appears after five seconds.
@@ -683,6 +684,59 @@ impl Render for Album {
 - The right-click menu also opens from the keyboard, with Shift-F10 or Control-Return, and in the list too. No extra code is needed: it is the same `MenuRequested`.
 - When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
 - Two or three buttons fit. If there isn't enough width, they move down below the badge.
+
+To bring the card under the pointer to life, give the mosaic a view for that item, or `None` if the item only has its image:
+
+```no_run
+use std::sync::Arc;
+
+use gpui::{
+    AnyView, App, AppContext, Context, Entity, IntoElement, Render, Styled, Window, canvas, fill,
+};
+use rookery_tokens::{Color, neutral};
+use rookery_ui::{LiveCard, Mosaic, TileSource, to_hsla};
+
+struct Blink {
+    colors: [Color; 2],
+    turn: usize,
+}
+
+impl Render for Blink {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        window.request_animation_frame();
+        self.turn += 1;
+        let color = self.colors[self.turn / 30 % 2];
+        canvas(
+            |_, _, _| {},
+            move |area, _, window, _| window.paint_quad(fill(area, to_hsla(color))),
+        )
+        .size_full()
+    }
+}
+
+fn blinking(index: usize, card: LiveCard, cx: &mut App) -> Option<AnyView> {
+    if index % 2 == 1 {
+        return None;
+    }
+    let blink = cx.new(|_| Blink {
+        colors: [neutral::N300, neutral::N700],
+        turn: 0,
+    });
+    card.ready(cx);
+    Some(blink.into())
+}
+
+fn album(photos: Arc<dyn TileSource>, cx: &mut App) -> Entity<Mosaic> {
+    cx.new(|cx| Mosaic::new(photos, cx).with_live_cards(blinking))
+}
+```
+
+- **When it is asked for:** the pointer has to rest on the card for 0.2 s, so crossing the mosaic asks for nothing. There is one live card at a time. The list keeps the image, and so does "Reduce motion".
+- **Ready:** the image stays until you call `LiveCard::ready`. Content that has to load keeps the `LiveCard` and calls it when the first frame is there. Until then, the content is already laid out and painted at its place, but nothing of it shows, so it can find out its size and load. If it fails, don't call `ready`: the image stays.
+- **When it leaves:** the mosaic drops the view as soon as the pointer leaves, the list scrolls, the item is dragged or opened, or the list changes. Don't keep the view somewhere else, or its memory doesn't leave with it. After scrolling, the card comes alive again when the pointer moves.
+- **Clicks and keys** stay with the item: selecting, dragging, opening, and the menu work as on the image. Listeners on the elements of the content, such as `on_click` and `on_hover`, never run. To follow the pointer, use `window.on_mouse_event` with a `MouseMoveEvent` inside a `canvas`, and check whether the point is in its area.
+- **Only to look at:** don't give the content a Tab stop, a role, or a name. Tab would stop inside the mosaic, and the screen reader already reads the item.
+- **Shape:** the content gets the size of the photo, and the mosaic rounds its corners with the color of the panel. The badge, the actions, and the selection stay on top.
 
 To show an icon for the items without an image:
 

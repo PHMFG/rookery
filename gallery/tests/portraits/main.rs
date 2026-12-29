@@ -40,7 +40,7 @@ use badges::ManyBadgedTiles;
 use components::{Components, Example, Subject};
 use marks::Marks;
 use motions::Motions;
-use motions::photos::Birds;
+use motions::photos::{Birds, LivingBird};
 use no_image::MixedFiles;
 
 const PORTRAITS_FLAG: &str = "--portraits";
@@ -49,6 +49,11 @@ const TIME_FLAG: &str = "--time";
 const TIME_VIEWER_FLAG: &str = "--time-viewer";
 const UNTIL_TOOLTIP: Duration = Duration::from_secs(6);
 const OVER_JABIRU: [InputStep; 1] = [InputStep::Hover(point(px(260.0), px(230.0)))];
+const RESTING_ON_JABIRU: [InputStep; 3] = [
+    InputStep::Hover(point(px(260.0), px(230.0))),
+    InputStep::Wait(Duration::from_secs(1)),
+    InputStep::Wait(Duration::from_secs(1)),
+];
 const TYPE_SA: [InputStep; 4] = [
     InputStep::PressKey("s"),
     InputStep::PressKey("a"),
@@ -164,6 +169,17 @@ fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
     mosaic.into()
 }
 
+fn with_live_cards(_: &mut Window, cx: &mut App) -> AnyView {
+    set_motion(cx, Motion::Full);
+    cx.new(|cx| {
+        let mut mosaic =
+            Mosaic::new(ManyBadgedTiles::new(18), cx).with_live_cards(LivingBird::on_card);
+        mosaic.set_selection(Selection::only(1), cx);
+        mosaic
+    })
+    .into()
+}
+
 fn with_icons(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
     let mosaic = cx.new(|cx| {
         let mut mosaic = Mosaic::new(MixedFiles::new(18), cx);
@@ -246,6 +262,7 @@ fn capture(
 enum InputStep {
     Hover(Point<Pixels>),
     PressKey(&'static str),
+    Wait(Duration),
 }
 
 impl InputStep {
@@ -262,6 +279,7 @@ impl InputStep {
                 let key = Keystroke::parse(key).expect("known key");
                 window.dispatch_keystroke(key, cx);
             }
+            Self::Wait(_) => window.refresh(),
         }
     }
 }
@@ -289,6 +307,9 @@ fn capture_after(
             cx.advance_clock(UNTIL_TOOLTIP);
             cx.run_until_parked();
             for step in steps {
+                if let InputStep::Wait(time) = step {
+                    cx.advance_clock(*time);
+                }
                 cx.update_window(window.into(), |_, window, cx| step.perform(window, cx))
                     .expect("the headless window is open");
                 cx.run_until_parked();
@@ -340,6 +361,11 @@ fn main() {
     for (image, suffix) in capture_after((640.0, 480.0), &OVER_JABIRU, with_badges) {
         image
             .save(folder.join(format!("selos-{suffix}.png")))
+            .expect("the temporary folder is writable");
+    }
+    for (image, suffix) in capture_after((640.0, 480.0), &RESTING_ON_JABIRU, with_live_cards) {
+        image
+            .save(folder.join(format!("live-{suffix}.png")))
             .expect("the temporary folder is writable");
     }
     save_portraits(&folder, "grid", (640.0, 480.0), |window, cx| {

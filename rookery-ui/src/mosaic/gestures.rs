@@ -85,6 +85,7 @@ impl Mosaic {
         };
         if event.click_count == 2 {
             if self.first_click.is_none() {
+                self.drop_live(cx);
                 cx.emit(MosaicEvent::Opened(index));
             }
             return;
@@ -113,10 +114,11 @@ impl Mosaic {
 
     pub(super) fn release(
         &mut self,
-        _: &MouseUpEvent,
+        event: &MouseUpEvent,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.pointer_released(event.position, cx);
         if self.marquee.take().is_some() {
             cx.notify();
         }
@@ -213,6 +215,7 @@ impl Mosaic {
     fn emit_from_focus(&mut self, event: fn(usize) -> MosaicEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         if let Some(index) = self.focused() {
+            self.drop_live(cx);
             cx.emit(event(index));
         }
     }

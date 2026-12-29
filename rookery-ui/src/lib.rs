@@ -102,7 +102,8 @@ pub use item_card::ItemCard;
 pub use label::Label;
 pub use meter::Meter;
 pub use mosaic::{
-    Captions, DraggedItems, ListColumn, Mosaic, MosaicEvent, Tile, TileCount, TileSource, ViewMode,
+    Captions, DraggedItems, ListColumn, LiveCard, Mosaic, MosaicEvent, Tile, TileCount, TileSource,
+    ViewMode,
 };
 pub use motion::clock::{Motion, set_motion};
 pub use motion::front::Side;
