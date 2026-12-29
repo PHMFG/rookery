@@ -1940,7 +1940,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gif",
  "gpui",
@@ -5019,7 +5019,7 @@ dependencies = [
 
 [[package]]
 name = "rookery"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gpui",
  "gpui_platform",
@@ -5039,7 +5039,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-cli"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "image",
  "rookery-report",
@@ -5052,7 +5052,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-indexer"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -5071,7 +5071,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-macos"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-preview"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -5101,7 +5101,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-report"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5110,7 +5110,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-search"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "image",
  "rookery-indexer",
@@ -5120,7 +5120,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "blake3",
  "image",
@@ -5136,14 +5136,14 @@ dependencies = [
 
 [[package]]
 name = "rookery-tokens"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rookery-ui"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gpui",
  "image",
@@ -5155,7 +5155,7 @@ dependencies = [
 
 [[package]]
 name = "rookery-update"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "blake3",
  "jiff",
@@ -7419,7 +7419,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace-checks"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "tempfile",
 ]
@@ -7466,7 +7466,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "imagesize",
  "minisign",
