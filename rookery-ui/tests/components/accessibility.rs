@@ -10,10 +10,11 @@ use rookery_ui::{
     CheckState, Checkbox, ColorSwatch, Connector, Dialog, Divider, DropArea, EmptyState,
     FloatingSurface, Fold, GroupTitle, Icon, IconButton, ImageViewer, ItemCard, Label, LoadState,
     MenuAnchor, MenuCommand, Meter, Mosaic, Murmuration, NavItem, Notice, Notices, NumberField,
-    Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar,
-    PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox, SegmentedControl, Select, SettingRow,
-    Slider, SoundBars, Stage, SuggestField, Switch, SwitchState, Tabs, TagChip, TextArea,
-    TextField, Tile, TileSource, TypingDots, Weave, WindowFrame,
+    NumberedMark, Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu,
+    Preview, ProgressBar, PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox,
+    SegmentedControl, Select, SettingRow, Slider, SoundBars, Stage, SuggestField, Switch,
+    SwitchState, Tabs, TagChip, TextArea, TextField, Tile, TileSource, TypingDots, Weave,
+    WindowFrame,
 };
 
 use crate::support::{Node, build, press_key, tree};
@@ -60,6 +61,13 @@ const CHECKS: &[Check] = &[
         component: "NumberField",
         setup: |window, cx| live(cx.new(|cx| NumberField::new("Columns", 4, 1..=9, window, cx))),
         stops: &[("NumberInput", "Columns")],
+    },
+    Check {
+        component: "NumberedMark",
+        setup: |_, _| {
+            always_visible(|| NumberedMark::new("mark", 2, "Open wing").on_click(|_, _, _| {}))
+        },
+        stops: &[("Button", "2, Open wing")],
     },
     Check {
         component: "TextArea",

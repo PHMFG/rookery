@@ -12,6 +12,7 @@ mod files;
 #[path = "../../src/image_page.rs"]
 mod image_page;
 mod image_viewer;
+mod marks;
 #[path = "../../src/motions/mod.rs"]
 mod motions;
 mod no_image;
@@ -37,6 +38,7 @@ use rookery_ui::{
 
 use badges::ManyBadgedTiles;
 use components::{Components, Example, Subject};
+use marks::Marks;
 use motions::Motions;
 use motions::photos::Birds;
 use no_image::MixedFiles;
@@ -302,6 +304,9 @@ fn main() {
     });
     save_portraits(&folder, "motions", (1160.0, 3240.0), |window, cx| {
         Motions::new(window, cx).into()
+    });
+    save_portraits(&folder, "marks", (320.0, 192.0), |_, cx| {
+        cx.new(|_| Marks).into()
     });
     save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
     save_portraits(&folder, "dialog", (640.0, 320.0), with_dialog);
