@@ -1948,6 +1948,7 @@ dependencies = [
  "image",
  "rookery",
  "rookery-cli",
+ "rookery-measure",
  "rookery-search",
  "rookery-store",
  "rookery-tokens",
@@ -5139,6 +5140,19 @@ dependencies = [
  "objc2-quick-look-thumbnailing",
  "objc2-uniform-type-identifiers",
  "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "rookery-measure"
+version = "0.4.0"
+dependencies = [
+ "gpui",
+ "gpui_platform",
+ "image",
+ "rookery",
+ "rookery-tokens",
+ "rookery-ui",
  "tempfile",
 ]
 

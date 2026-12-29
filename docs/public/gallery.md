@@ -16,7 +16,7 @@ The screen follows what another program writes. With the window open, run this i
 cargo run --release -p gallery -- --create-only --folder "$TMPDIR/rookery-gallery/library" --items 100300
 ```
 
-`cargo xtask measure` builds the `.app` in that same folder, scrolls the screen on its own, switches the theme, reloads the photos, and changes views for about 35 seconds, then shows the numbers. Keep the window in front while it runs: out of focus, GPUI draws at most 30 frames per second.
+`cargo xtask measure` opens the gallery in an `.app`, scrolls the screen on its own, switches the theme, reloads the photos, and changes views for about 35 seconds, then shows the numbers. Keep the window in front while it runs: out of focus, GPUI draws at most 30 frames per second. The `measure.md` guide shows how to do the same with your app.
 
 `cargo test -p gallery --test theme -- --check` opens a macOS window that never appears on screen, changes the appearance of the app, and checks that the theme follows.
 

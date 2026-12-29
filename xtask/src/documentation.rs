@@ -126,7 +126,10 @@ pub fn block_owner(line: &str, public_names: &BTreeSet<String>) -> Owner {
 
 fn function_name<'a>(line: &'a str, indent: &str) -> Option<&'a str> {
     let rest = line.strip_prefix(indent)?.strip_prefix("pub ")?;
-    let rest = rest.strip_prefix("const ").unwrap_or(rest);
+    let rest = ["const ", "async "]
+        .iter()
+        .find_map(|kind| rest.strip_prefix(kind))
+        .unwrap_or(rest);
     rest.strip_prefix("fn ").map(first_identifier)
 }
 
@@ -168,13 +171,13 @@ mod tests {
         let public_names =
             exported_names("mod a;\npub use a::{Card, open};\npub use b::Contract;\n");
         let code = "pub fn open() {}\npub fn hidden() {}\n\
-                      impl<'a> Card<'a> {\n    pub const fn side(&self) {}\n    fn inside() {}\n}\n\
+                      impl<'a> Card<'a> {\n    pub const fn side(&self) {}\n    pub async fn rest(&self) {}\n    fn inside() {}\n}\n\
                       impl Clone for Card {\n    fn clone() {}\n}\n\
                       impl Other {\n    pub fn far() {}\n}\n\
                       pub trait Contract {\n    fn fulfill(&self);\n}\n\
                       #[cfg(test)]\nmod tests {\n    pub fn open() {}\n}\n";
         let functions: Vec<_> = public_functions(code, &public_names).into_iter().collect();
-        assert_eq!(functions, ["fulfill", "open", "side"]);
+        assert_eq!(functions, ["fulfill", "open", "rest", "side"]);
     }
 
     #[test]

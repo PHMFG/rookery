@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render,
@@ -16,11 +16,12 @@ use rookery_ui::{
     SegmentedControl, Slider, Stage, State, Tabs, ThemeExt, TileSource, init, set_color_mode,
 };
 
+use crate::Invocation;
 use crate::components::{Components, Example, Subject};
 use crate::image_page::ImagePage;
+use crate::measurement::Measured;
 use crate::motions::Motions;
 use crate::shelf::Shelf;
-use crate::{Invocation, measurement};
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 800.0;
@@ -61,49 +62,42 @@ pub(crate) struct Gallery {
     nothing_found: bool,
 }
 
-pub(crate) fn open(invocation: Invocation, opened_at: Instant) {
-    gpui_platform::application().run(move |cx: &mut App| {
-        let mode = if invocation.dark {
-            ColorMode::Dark
-        } else {
-            ColorMode::Light
-        };
-        if let Err(error) = init(cx, Brand::NEUTRAL, mode) {
-            eprintln!("{error}");
-            return cx.quit();
-        }
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        let area = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(area)),
-            titlebar: Some(TitlebarOptions {
-                title: Some("gallery".into()),
-                ..TitlebarOptions::default()
-            }),
-            ..WindowOptions::default()
-        };
-        let opening = cx.open_window(options, move |window, cx| {
-            let gallery = cx.new(|cx| Gallery::new(invocation, opened_at, window, cx));
-            cx.new(|cx| Stage::new(gallery, window, cx))
-        });
-        cx.spawn(async move |cx| {
-            if let Err(error) = opening.await {
-                eprintln!("{error}");
-                cx.update(|cx| cx.quit());
-            }
-        })
-        .detach();
-        cx.activate(true);
+pub(crate) fn open(invocation: Invocation, cx: &mut App) {
+    let mode = if invocation.dark {
+        ColorMode::Dark
+    } else {
+        ColorMode::Light
+    };
+    if let Err(error) = init(cx, Brand::NEUTRAL, mode) {
+        eprintln!("{error}");
+        return cx.quit();
+    }
+    cx.on_window_closed(|cx, _| cx.quit()).detach();
+    let area = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(area)),
+        titlebar: Some(TitlebarOptions {
+            title: Some("gallery".into()),
+            ..TitlebarOptions::default()
+        }),
+        ..WindowOptions::default()
+    };
+    let opening = cx.open_window(options, move |window, cx| {
+        let gallery = cx.new(|cx| Gallery::new(invocation, window, cx));
+        cx.new(|cx| Stage::new(gallery, window, cx))
     });
+    cx.spawn(async move |cx| {
+        if let Err(error) = opening.await {
+            eprintln!("{error}");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
+    cx.activate(true);
 }
 
 impl Gallery {
-    fn new(
-        invocation: Invocation,
-        opened_at: Instant,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn new(invocation: Invocation, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let gallery = cx.weak_entity();
         let mosaic = cx.new(|cx| {
             let mut mosaic = Mosaic::new(Arc::new(NoItems), cx)
@@ -116,7 +110,8 @@ impl Gallery {
         });
         cx.observe(&mosaic, |_, _, cx| cx.notify()).detach();
         if invocation.measure {
-            measurement::init(mosaic.clone(), opened_at, window, cx);
+            let measured = Measured(cx.weak_entity());
+            cx.set_global(measured);
         }
         let search_box = cx.new(|cx| SearchBox::new("cat type:image stars:5", cx));
         cx.subscribe_in(
