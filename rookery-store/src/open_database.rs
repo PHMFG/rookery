@@ -35,7 +35,7 @@ pub(crate) struct OpenDatabase {
 
 pub(crate) struct WriteTransaction<'a> {
     transaction: Transaction<'a>,
-    files: &'a DatabaseFiles,
+    database: &'a OpenDatabase,
 }
 
 impl From<Metadata> for FileIdentity {
@@ -126,6 +126,7 @@ impl DatabaseFiles {
                     journal,
                     index: self.index,
                 }),
+                put_back: Note::remembered(&self.folder).and_then(|note| note.put_back),
             };
             note.remember(&self.folder)?;
             self.noted.set(present);
@@ -158,26 +159,35 @@ impl OpenDatabase {
                 noted: Cell::new(None),
             },
         };
-        database.files.require_journal(noted)?;
-        database.files.note_journal()?;
-        database.require_unmoved()?;
+        let place = database
+            .files
+            .require_journal(noted)
+            .and_then(|()| database.files.note_journal())
+            .and_then(|()| database.files.require_unmoved());
+        database.saving_what_was_lost(place)?;
         Ok((database, prepared))
     }
 
     pub fn require_unmoved(&self) -> Result<(), Error> {
-        self.files.require_unmoved()
+        self.saving_what_was_lost(self.files.require_unmoved())
+    }
+
+    fn saving_what_was_lost(&self, place: Result<(), Error>) -> Result<(), Error> {
+        if matches!(place, Err(Error::LostJournal { .. })) {
+            self.connection.put_journal_back();
+        }
+        place
     }
 
     pub fn begin(&mut self) -> Result<WriteTransaction<'_>, Error> {
-        self.files.require_unmoved()?;
+        self.require_unmoved()?;
         self.files.note_journal()?;
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction =
+            Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
         migration::check(&transaction)?;
         Ok(WriteTransaction {
             transaction,
-            files: &self.files,
+            database: self,
         })
     }
 }
@@ -200,8 +210,8 @@ impl WriteTransaction<'_> {
 
     pub fn commit(self) -> Result<(), Error> {
         self.transaction.commit()?;
-        let _the_next_write_notes_it = self.files.note_journal();
-        self.files.require_unmoved()
+        let _the_next_write_notes_it = self.database.files.note_journal();
+        self.database.require_unmoved()
     }
 }
 
@@ -235,6 +245,16 @@ mod tests {
             transaction.commit(),
             Err(Error::LostDatabase { .. })
         ));
+    }
+
+    #[test]
+    fn a_database_deleted_before_it_opens_is_not_created_again() {
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
+        drop(opened(folder.path()));
+        fs::remove_file(database_path(folder.path())).expect("it exists");
+        let reply = OpenDatabase::open(folder.path(), |_| Ok(()));
+        assert!(matches!(reply, Err(Error::LostDatabase { .. })));
+        assert!(!database_path(folder.path()).exists());
     }
 
     #[test]

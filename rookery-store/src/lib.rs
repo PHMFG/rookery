@@ -68,4 +68,4 @@ pub use repair::{RepairReport, repair};
 pub use rescued::RescuedThumbnails;
 pub use summary::{AppVisit, Summary, in_use};
 pub use text_folding::fold_text;
-pub use watcher::Watcher;
+pub use watcher::{Stopper, Watcher};
