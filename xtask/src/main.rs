@@ -1,5 +1,6 @@
 mod ai;
 mod apps;
+mod disks;
 mod documentation;
 mod guides;
 mod reference;
@@ -29,12 +30,13 @@ fn main() -> ExitCode {
         "site" => site::build(),
         "verify" => verify(),
         "test-apps" => apps::test_all(),
+        "test-disks" => disks::test_all(),
         "measure" => measure(),
         "crashes" => force_crashes(),
         "key" => signing::create_key(&arguments),
         "sign" => signing::sign(&arguments),
         _ => Err(
-            "usage: cargo xtask verify | comments | docs | ai | site | test-apps | measure | crashes | key | sign"
+            "usage: cargo xtask verify | comments | docs | ai | site | test-apps | test-disks | measure | crashes | key | sign"
                 .into(),
         ),
     };
