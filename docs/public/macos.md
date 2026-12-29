@@ -79,4 +79,24 @@ if let Some(frame) = movie.next_frame() {
 - **`seek` with `Precision::Nearby`** goes to a place where the video can start quickly, which may be seconds away, and is for while the person drags. `Precision::Exact` lands on the frame of that time, and takes longer.
 - A damaged video plays the parts that macOS can read. The others give no frame.
 
+`movie_frames` gets still frames of a video, as a `Bitmap`, for a strip that follows the mouse or for finding its colors:
+
+```no_run
+use std::time::Duration;
+
+use rookery_macos::{MovieFile, movie_frames};
+
+let patience = Duration::from_secs(20);
+let file = MovieFile::open("movie.mov".as_ref(), patience)?;
+let moments = (0..10).map(|tenth| file.duration() * tenth / 10);
+for frame in movie_frames(&file, moments, 400, patience).flatten() {
+    println!("{:?}: {} x {}", frame.shown_at, frame.bitmap.width, frame.bitmap.height);
+}
+# Ok::<(), rookery_macos::Failure>(())
+```
+
+- **Each `MovieFrame` is the exact frame of its moment**, upright, in sRGB, with no side longer than the one asked for. `shown_at` is when that frame starts. A moment after the picture ends brings the last frame, and one before it starts brings the first, even if the sound is longer.
+- **It reads one frame each time the loop asks**, and waits for it, so call it outside the thread of the screen, and stop whenever you want. A frame takes 10 to 100 ms, more in videos with few complete frames.
+- A frame that can't be read is a `Failure`, and the next ones still come. In a sound, all of them are.
+
 An app almost never uses this package directly. To open any file as an image, use `rookery-preview`.
