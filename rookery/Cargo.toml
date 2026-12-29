@@ -14,6 +14,7 @@ workspace = true
 default = ["store", "ui", "search", "update", "report"]
 store = ["preview", "dep:rookery-store"]
 preview = ["dep:rookery-preview"]
+media = ["ui", "dep:rookery-media"]
 ui = ["dep:rookery-tokens", "dep:rookery-ui"]
 search = ["store", "dep:rookery-indexer", "dep:rookery-search"]
 update = ["dep:rookery-update"]
@@ -23,6 +24,7 @@ cli = ["store", "report", "dep:rookery-cli"]
 [dependencies]
 rookery-cli = { workspace = true, optional = true }
 rookery-indexer = { workspace = true, optional = true }
+rookery-media = { workspace = true, optional = true }
 rookery-preview = { workspace = true, optional = true }
 rookery-report = { workspace = true, optional = true }
 rookery-search = { workspace = true, optional = true }

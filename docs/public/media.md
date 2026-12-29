@@ -1,0 +1,98 @@
+Plays a video in the app's window, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen.
+
+It comes in the `rookery` package, turned on by the `media` feature.
+
+# Play a video
+
+`Player` is what plays, and `VideoView` is where it shows. They are apart so that a bar, a title, or a shortcut of the app can talk to the same `Player`:
+
+```no_run
+use std::path::PathBuf;
+
+use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
+use rookery_media::{Player, PlayerEvent, VideoView};
+
+struct Screen {
+    video: Entity<VideoView>,
+}
+
+impl Screen {
+    fn new(path: PathBuf, cx: &mut Context<Self>) -> Self {
+        let player = cx.new(Player::new);
+        cx.subscribe(&player, |_, _, event: &PlayerEvent, _| match event {
+            PlayerEvent::Opened => println!("ready"),
+            PlayerEvent::Ended => println!("it reached the end"),
+            PlayerEvent::Failed(cause) => println!("{cause}"),
+        })
+        .detach();
+        player.update(cx, |player, cx| {
+            player.open(path, cx);
+            player.play(cx);
+        });
+        Self {
+            video: cx.new(|cx| VideoView::new("Waves at sunset", player, cx)),
+        }
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.video.clone())
+    }
+}
+
+fn open(path: PathBuf, cx: &mut App) -> Entity<Screen> {
+    cx.new(|cx| Screen::new(path, cx))
+}
+```
+
+The view takes the size of what is around it, and shows the whole video in the middle, with round corners. A click plays or pauses. The first argument is what the screen reader says.
+
+# Player
+
+- **`open` returns at once.** `play`, called before the file is ready, waits for it. From `PlayerEvent::Opened` on, `is_open` answers yes, and `duration`, `dimensions`, and `has_sound` can be read. Opening another file closes the one before.
+- **`close` gives back the memory** and stops the sound. Dropping the `Player` does the same. Call it when the person leaves the video, and keep only one `Player` open at a time.
+- **`play`, `pause`, and `toggle`** act at once, and `is_playing` says what the person chose. `position` is the time of now. At the end the player stops, sends `PlayerEvent::Ended`, and the next `play` starts from the beginning.
+- **`seek` goes to a time.** While the person drags, use `Precision::Nearby`, which is quick and may land seconds away. When they let go, use `Precision::Exact`, which lands on the frame of that time. Calls that arrive while it is still going to a place do not pile up: only the last one counts.
+- **`set_muted`** also works before the file is ready, and stays for the next file. `is_muted` says how it is.
+- **When it can't play**, `failure` has the reason, the player sends `PlayerEvent::Failed`, and the view says that the video can't play. The app keeps running.
+
+`Player` notifies whoever observes it ten times per second while it plays, which is enough for a clock or a bar.
+
+# Show an image while it opens
+
+`placeholder` draws what the app wants until the first frame is ready. Use the preview the app already has, so that the change doesn't blink:
+
+```no_run
+use std::sync::Arc;
+
+use gpui::{Context, Entity, ObjectFit, RenderImage, Styled, StyledImage, img};
+use rookery_media::{Player, VideoView};
+
+fn view(preview: Arc<RenderImage>, player: Entity<Player>, cx: &mut Context<VideoView>) -> VideoView {
+    VideoView::new("Waves at sunset", player, cx).placeholder(move |_, _| {
+        img(preview.clone()).size_full().object_fit(ObjectFit::Contain)
+    })
+}
+```
+
+The round corners are made with the color around the video. If the view is not on the panel of the theme, say which color it is on, with `with_background(|theme| theme.background.window)`.
+
+# What plays
+
+What macOS plays: MP4, MOV, and M4V, with H.264, HEVC, or ProRes, in HDR too. WebM, MKV, and AVI do not play.
+
+The colors are the ones macOS gives the video in sRGB. One limit is known: in old videos in standard definition, pure green and pure cyan come out stronger than macOS shows them.
+
+# A window without the focus
+
+GPUI draws a window that is not in front at about 30 frames per second, and a video at 60 loses frames there. If the video should stay smooth while the person works in another app, open the window with `inactive_frame_interval` at `None`:
+
+```no_run
+use gpui::WindowOptions;
+
+let options = WindowOptions {
+    inactive_frame_interval: None,
+    ..WindowOptions::default()
+};
+```

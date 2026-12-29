@@ -4,6 +4,8 @@
 pub use rookery_cli as cli;
 #[cfg(feature = "search")]
 pub use rookery_indexer as indexer;
+#[cfg(feature = "media")]
+pub use rookery_media as media;
 #[cfg(feature = "preview")]
 pub use rookery_preview as preview;
 #[cfg(feature = "report")]

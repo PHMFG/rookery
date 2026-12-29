@@ -1,0 +1,325 @@
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use gpui::{AppContext, Context, EventEmitter, SharedString, Task};
+use rookery_macos::{Failure, Movie, MovieFile, Precision, VideoFrame};
+
+const OPENING_LIMIT: Duration = Duration::from_secs(20);
+const BETWEEN_CHECKS: Duration = Duration::from_millis(100);
+const LAST_MOMENT: Duration = Duration::from_millis(100);
+const FRAME_LIMIT: Duration = Duration::from_secs(1);
+const FIRST_SIDE: u32 = 1920;
+const SIZE_AT_REST: Duration = Duration::from_millis(150);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlayerEvent {
+    Opened,
+    Ended,
+    Failed(SharedString),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wish {
+    Play,
+    Hold,
+}
+
+enum Stage {
+    Empty,
+    Opening { _reading: Task<()> },
+    Open(Open),
+    Failed(SharedString),
+}
+
+struct Open {
+    movie: Movie,
+    duration: Duration,
+    dimensions: Option<(u32, u32)>,
+    has_sound: bool,
+    next_seek: Option<(Duration, Precision)>,
+    going_to: Option<Duration>,
+    frame: Option<VideoFrame>,
+    frame_expected_since: Option<Instant>,
+}
+
+pub struct Player {
+    stage: Stage,
+    wish: Wish,
+    muted: bool,
+    side: u32,
+    side_changed_at: Option<Instant>,
+    watch: Option<Task<()>>,
+}
+
+impl EventEmitter<PlayerEvent> for Player {}
+
+impl Player {
+    pub fn new(_cx: &mut Context<Self>) -> Self {
+        Self {
+            stage: Stage::Empty,
+            wish: Wish::Hold,
+            muted: false,
+            side: FIRST_SIDE,
+            side_changed_at: None,
+            watch: None,
+        }
+    }
+
+    pub fn open(&mut self, path: impl Into<PathBuf>, cx: &mut Context<Self>) {
+        self.close(cx);
+        let path = path.into();
+        let reading = cx.background_spawn(async move { MovieFile::open(&path, OPENING_LIMIT) });
+        self.stage = Stage::Opening {
+            _reading: cx.spawn(async move |player, cx| {
+                let file = reading.await;
+                let _player_dropped = player.update(cx, |player, cx| player.receive(file, cx));
+            }),
+        };
+    }
+
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.stage = Stage::Empty;
+        self.wish = Wish::Hold;
+        self.watch = None;
+        cx.notify();
+    }
+
+    pub fn play(&mut self, cx: &mut Context<Self>) {
+        self.wish = Wish::Play;
+        if let Stage::Open(open) = &mut self.stage {
+            if open.is_at_the_end() {
+                open.seek(Duration::ZERO, Precision::Exact);
+            }
+            open.movie.play();
+            self.watch(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn pause(&mut self, cx: &mut Context<Self>) {
+        self.wish = Wish::Hold;
+        if let Stage::Open(open) = &self.stage {
+            open.movie.pause();
+        }
+        cx.notify();
+    }
+
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        match self.wish {
+            Wish::Play => self.pause(cx),
+            Wish::Hold => self.play(cx),
+        }
+    }
+
+    pub fn seek(&mut self, to: Duration, precision: Precision, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage {
+            open.seek(to.min(open.duration), precision);
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn set_muted(&mut self, muted: bool, cx: &mut Context<Self>) {
+        self.muted = muted;
+        if let Stage::Open(open) = &self.stage {
+            open.movie.set_muted(muted);
+        }
+        cx.notify();
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.muted
+    }
+
+    pub fn is_open(&self) -> bool {
+        matches!(self.stage, Stage::Open(_))
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.wish == Wish::Play && !matches!(self.stage, Stage::Empty | Stage::Failed(_))
+    }
+
+    pub fn failure(&self) -> Option<SharedString> {
+        match &self.stage {
+            Stage::Failed(cause) => Some(cause.clone()),
+            Stage::Empty | Stage::Opening { .. } | Stage::Open(_) => None,
+        }
+    }
+
+    pub fn position(&self) -> Duration {
+        self.opened().map_or(Duration::ZERO, |open| {
+            open.going_to.unwrap_or_else(|| open.movie.position())
+        })
+    }
+
+    pub fn duration(&self) -> Duration {
+        self.opened().map_or(Duration::ZERO, |open| open.duration)
+    }
+
+    pub fn dimensions(&self) -> Option<(u32, u32)> {
+        self.opened()?.dimensions
+    }
+
+    pub fn has_sound(&self) -> bool {
+        self.opened().is_some_and(|open| open.has_sound)
+    }
+
+    pub(crate) fn frame(&mut self, side: u32) -> Option<VideoFrame> {
+        if self.side != side {
+            self.side = side;
+            self.side_changed_at = Some(Instant::now());
+        }
+        let Stage::Open(open) = &mut self.stage else {
+            return None;
+        };
+        if self
+            .side_changed_at
+            .is_some_and(|changed_at| open.frame.is_none() || changed_at.elapsed() >= SIZE_AT_REST)
+        {
+            self.side_changed_at = None;
+            if open.movie.resize(side) {
+                open.expect_a_frame();
+            }
+        }
+        open.advance();
+        open.frame.clone()
+    }
+
+    pub(crate) fn has_frame(&self) -> bool {
+        self.opened().is_some_and(|open| open.frame.is_some())
+    }
+
+    pub(crate) fn needs_every_frame(&self) -> bool {
+        self.opened().is_some_and(|open| {
+            open.dimensions.is_some()
+                && (self.side_changed_at.is_some()
+                    || open.movie.is_playing()
+                    || open.movie.is_seeking()
+                    || open.waits_for_a_frame())
+        })
+    }
+
+    fn opened(&self) -> Option<&Open> {
+        match &self.stage {
+            Stage::Open(open) => Some(open),
+            Stage::Empty | Stage::Opening { .. } | Stage::Failed(_) => None,
+        }
+    }
+
+    fn receive(&mut self, file: Result<MovieFile, Failure>, cx: &mut Context<Self>) {
+        let opened = file.and_then(|file| Open::new(&file, self.side));
+        match opened {
+            Ok(open) => {
+                open.movie.set_muted(self.muted);
+                self.stage = Stage::Open(open);
+                self.watch(cx);
+                cx.emit(PlayerEvent::Opened);
+                if self.wish == Wish::Play {
+                    self.play(cx);
+                }
+                cx.notify();
+            }
+            Err(failure) => self.fail(&failure, cx),
+        }
+    }
+
+    fn fail(&mut self, failure: &Failure, cx: &mut Context<Self>) {
+        let cause = SharedString::from(failure.to_string());
+        self.stage = Stage::Failed(cause.clone());
+        self.wish = Wish::Hold;
+        cx.emit(PlayerEvent::Failed(cause));
+        cx.notify();
+    }
+
+    fn watch(&mut self, cx: &mut Context<Self>) {
+        if self.watch.is_some() {
+            return;
+        }
+        self.watch = Some(cx.spawn(async move |player, cx| {
+            loop {
+                cx.background_executor().timer(BETWEEN_CHECKS).await;
+                let going_on = player.update(cx, Self::check);
+                if !matches!(going_on, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn check(&mut self, cx: &mut Context<Self>) -> bool {
+        cx.notify();
+        let Stage::Open(open) = &mut self.stage else {
+            self.watch = None;
+            return false;
+        };
+        if let Some(failure) = open.movie.failure() {
+            self.watch = None;
+            self.fail(&failure, cx);
+            return false;
+        }
+        open.advance();
+        let seeking = open.movie.is_seeking();
+        if self.wish == Wish::Play && !seeking && !open.movie.is_playing() {
+            self.wish = Wish::Hold;
+            if open.is_at_the_end() {
+                cx.emit(PlayerEvent::Ended);
+            }
+        }
+        let going_on = self.wish == Wish::Play || seeking || open.waits_for_a_frame();
+        if !going_on {
+            self.watch = None;
+        }
+        going_on
+    }
+}
+
+impl Open {
+    fn new(file: &MovieFile, side: u32) -> Result<Self, Failure> {
+        Ok(Self {
+            movie: Movie::new(file, side)?,
+            duration: file.duration(),
+            dimensions: file.dimensions(),
+            has_sound: file.has_sound(),
+            next_seek: None,
+            going_to: None,
+            frame: None,
+            frame_expected_since: Some(Instant::now()),
+        })
+    }
+
+    fn is_at_the_end(&self) -> bool {
+        !self.movie.is_playing() && self.movie.position() + LAST_MOMENT >= self.duration
+    }
+
+    fn seek(&mut self, to: Duration, precision: Precision) {
+        self.going_to = Some(to);
+        self.next_seek = Some((to, precision));
+        self.advance();
+    }
+
+    fn waits_for_a_frame(&self) -> bool {
+        self.frame_expected_since
+            .is_some_and(|since| since.elapsed() < FRAME_LIMIT)
+    }
+
+    fn expect_a_frame(&mut self) {
+        self.frame_expected_since = Some(Instant::now());
+    }
+
+    fn advance(&mut self) {
+        if !self.movie.is_seeking() {
+            if let Some((to, precision)) = self.next_seek.take() {
+                self.movie.seek(to, precision);
+                self.expect_a_frame();
+            } else {
+                self.going_to = None;
+            }
+        }
+        if let Some(frame) = self.movie.next_frame() {
+            self.frame = Some(frame);
+            if !self.movie.is_seeking() {
+                self.frame_expected_since = None;
+            }
+        }
+    }
+}

@@ -11,6 +11,7 @@ members = [
     "rookery-report",
     "rookery-macos",
     "rookery-preview",
+    "rookery-media",
     "rookery-cli",
     "gallery",
     "workspace-checks",
@@ -34,6 +35,7 @@ rookery-indexer = { path = "rookery-indexer", default-features = false }
 rookery-update = { path = "rookery-update" }
 rookery-report = { path = "rookery-report" }
 rookery-macos = { path = "rookery-macos" }
+rookery-media = { path = "rookery-media" }
 rookery-preview = { path = "rookery-preview" }
 rookery-cli = { path = "rookery-cli" }
 workspace-checks = { path = "workspace-checks" }
