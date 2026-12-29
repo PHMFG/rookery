@@ -309,6 +309,48 @@ fn a_database_put_in_place_of_the_open_one_stays_healthy_whatever_comes_next() {
 }
 
 #[test]
+fn a_database_put_in_place_stays_healthy_after_another_program_empties_the_journal() {
+    let writes: [(&str, Step); 2] = [
+        ("one write", |library| {
+            fill(library, "newest", 1);
+        }),
+        ("many writes", |library| {
+            fill(library, "newest", 60);
+        }),
+    ];
+    for (name, write) in writes {
+        let inside = folder();
+        let root = inside.path();
+        let mut library = open(root);
+        fill(&mut library, "old", 80);
+        empty_journal(root);
+        write(&mut library);
+        put_a_healthy_database_in_place(root, 40);
+        let new = text(root, "new.txt", "two");
+        let prepared = Library::prepare(root, &new);
+        assert!(
+            matches!(prepared, Err(Error::ReplacedDatabase { .. })),
+            "{name}: {prepared:?}"
+        );
+        drop(library);
+        drop(open(root));
+        let report = check(root, CheckDepth::Full, &|_, _| {}).expect("it checks");
+        assert_eq!(report.items, 40, "{name}: {:?}", report.problems.first());
+        assert!(
+            !report.problems.contains(&Problem::DamagedDatabase),
+            "{name}"
+        );
+    }
+}
+
+fn empty_journal(root: &Path) {
+    let other = Connection::open(root.join("rookery.db")).expect("it is in place");
+    other
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        .expect("nobody is writing");
+}
+
+#[test]
 fn a_journal_deleted_and_created_again_by_a_reader_is_still_noticed() {
     let readers: [(&str, Step); 2] = [
         ("of the library", |library| drop(library.reader())),
