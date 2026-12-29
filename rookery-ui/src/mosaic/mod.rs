@@ -142,6 +142,7 @@ pub struct Mosaic {
     caption: Captions,
     columns: Vec<ListColumn>,
     anchor: Option<Anchor>,
+    to_reveal: Option<usize>,
     images: HashMap<usize, ImageState>,
     leftovers: Option<Leftovers>,
     to_release: Vec<Thumbnail>,
@@ -193,6 +194,7 @@ impl Mosaic {
             caption: Captions::default(),
             columns: Vec::new(),
             anchor: None,
+            to_reveal: None,
             images: HashMap::new(),
             leftovers: None,
             to_release: Vec::new(),
@@ -298,17 +300,23 @@ impl Mosaic {
     }
 
     pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(arrangement) = &self.arrangement else {
-            return;
-        };
-        if let Some(place) = arrangement.layout.rect_of(index) {
-            let end = place.top + f64::from(place.height) + 2.0 * MARGIN;
-            let new = self
-                .scroll_offset
-                .max(end - self.window_height)
-                .min(place.top);
-            self.scroll_to(new, cx);
+        if let Some(position) = self.position_showing(index) {
+            self.scroll_to(position, cx);
         }
+        self.to_reveal = Some(index);
+        if self.arrangement.is_none() {
+            cx.notify();
+        }
+    }
+
+    fn position_showing(&self, index: usize) -> Option<f64> {
+        let place = self.arrangement.as_ref()?.layout.rect_of(index)?;
+        let end = place.top + f64::from(place.height) + 2.0 * MARGIN;
+        let nearest = self
+            .scroll_offset
+            .max(end - self.window_height)
+            .min(place.top);
+        Some(nearest.clamp(0.0, self.max_scroll()))
     }
 
     fn select(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Choice)) {
@@ -369,6 +377,7 @@ impl Mosaic {
     }
 
     pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>) {
+        self.to_reveal = None;
         let new = position.clamp(0.0, self.max_scroll());
         if new != self.scroll_offset {
             self.preload.scrolled(self.scroll_offset, new, now(cx));
@@ -456,6 +465,20 @@ impl Mosaic {
             self.arrange(area.width);
         }
         self.scroll_offset = self.scroll_offset.min(self.max_scroll());
+        self.apply_reveal();
+    }
+
+    fn apply_reveal(&mut self) {
+        let position = self
+            .to_reveal
+            .take()
+            .and_then(|index| self.position_showing(index));
+        if let Some(position) = position
+            && position != self.scroll_offset
+        {
+            self.scroll_offset = position;
+            self.anchor = None;
+        }
     }
 
     fn arrange(&mut self, width: Pixels) {

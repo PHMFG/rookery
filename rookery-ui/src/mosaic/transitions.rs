@@ -60,6 +60,7 @@ impl Mosaic {
         self.generation += 1;
         self.arrangement = None;
         self.anchor = None;
+        self.to_reveal = None;
         self.wait = None;
         self.marquee = None;
         self.pressed = None;
