@@ -373,6 +373,27 @@ After a restore, a `ChangeKind::RolledBack` change appears: read everything agai
 
 `set_data`, `delete_data`, and `app_folder` reach only the data of the app that opened the library. `data` reads the data of any app. None of this goes into the history or into `undo`. The `cli.md` guide uses both so that the terminal knows what's selected in the window.
 
+Use it to remember what the person chose, such as the view of each folder. Give each choice its own key, and store a word of your own instead of a number, so the value still makes sense in the next version of the app:
+
+```
+# use rookery_store::{Author, Library};
+# let place = tempfile::tempdir()?;
+# let mut library = Library::open_or_create(place.path(), Author::screen("gallery"))?;
+let folder = library.create_folder("Trips", None)?;
+let key = format!("view of {folder}");
+library.set_data(&key, b"grid")?;
+
+let view = match library.reader()?.data("gallery", &key)?.as_deref() {
+    Some(b"grid") => "grid",
+    Some(b"list") => "list",
+    _ => "mosaic",
+};
+assert_eq!(view, "grid");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The first argument of `data` is the name given to `Author`. A key that was never stored returns `None`, so the folder opens in the usual view.
+
 # Know who uses an item
 
 A document that shows an item, such as a page with a photo, tells the library. Keep the identifier of the item in the document: it doesn't change when the item gets another name, folder, or content.
