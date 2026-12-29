@@ -24,7 +24,10 @@ impl DatabaseState {
         journal::set_foreign_aside(folder)?;
         let before = session::require_in_place(folder)?;
         old_library::refuse(folder)?;
-        let probed = Self::probe(folder, timeout);
+        let probed = match Self::probe(folder, timeout) {
+            Err(_) if !database_path(folder).is_file() => Self::probe(folder, timeout),
+            reply => reply,
+        };
         session::require_unchanged(folder, before)?;
         match probed {
             Err(Error::Database(cause)) if is_damaged(&cause) => Ok(Self::Unreadable(cause)),

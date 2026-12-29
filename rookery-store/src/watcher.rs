@@ -4,6 +4,8 @@ use std::io::ErrorKind;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -15,11 +17,29 @@ use crate::{Error, LibraryId};
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const OWNER_ONLY: u32 = 0o700;
 
+#[derive(Clone, Debug)]
+pub struct Stopper {
+    path: PathBuf,
+    is_stopped: Arc<AtomicBool>,
+}
+
+impl Stopper {
+    pub fn stop(&self) {
+        self.is_stopped.store(true, Ordering::Relaxed);
+        let _it_also_looks_every_second =
+            UnixDatagram::unbound().and_then(|socket| socket.send_to(&[1], &self.path));
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.is_stopped.load(Ordering::Relaxed)
+    }
+}
+
 pub struct Watcher {
     connection: SharedConnection,
     seen: i64,
     bell: UnixDatagram,
-    path: PathBuf,
+    stopper: Stopper,
     _use_lock: UseLock,
 }
 
@@ -43,14 +63,25 @@ impl Watcher {
             connection,
             seen,
             bell,
-            path,
+            stopper: Stopper {
+                path,
+                is_stopped: Arc::default(),
+            },
             _use_lock: use_lock,
         })
+    }
+
+    pub fn stopper(&self) -> Stopper {
+        self.stopper.clone()
     }
 
     pub fn wait(&mut self, limit: Duration) -> Result<bool, Error> {
         let end = Instant::now().checked_add(limit);
         loop {
+            self.connection.require_unmoved()?;
+            if self.stopper.is_stopped() {
+                return Ok(false);
+            }
             let current = data_version(&self.connection)?;
             if current != self.seen {
                 self.seen = current;
@@ -69,7 +100,7 @@ impl Watcher {
     fn listen(&self, time: Duration) -> Result<(), Error> {
         self.bell
             .set_read_timeout(Some(time))
-            .map_err(Error::file(&self.path))?;
+            .map_err(Error::file(&self.stopper.path))?;
         match self.bell.recv(&mut [0; 1]) {
             Ok(_) => Ok(()),
             Err(cause)
@@ -80,14 +111,14 @@ impl Watcher {
             {
                 Ok(())
             }
-            Err(cause) => Err(Error::file(&self.path)(cause)),
+            Err(cause) => Err(Error::file(&self.stopper.path)(cause)),
         }
     }
 }
 
 impl Drop for Watcher {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        let _ = fs::remove_file(&self.stopper.path);
     }
 }
 

@@ -12,6 +12,7 @@ use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
 
 const TIME_TO_CLOSE: Duration = Duration::from_millis(500);
+const TIME_FOR_A_WATCHER_TO_SAVE: Duration = Duration::from_millis(1_200);
 const PAUSE: Duration = Duration::from_millis(5);
 const JOURNAL_MODE: &str = "wal";
 
@@ -76,20 +77,31 @@ impl Standing {
                 path: journal_path(folder),
             },
             Self::AnotherDatabase => Error::ReplacedDatabase { path },
-            Self::NoDatabase => Error::LostDatabase { path },
+            Self::NoDatabase if folder.is_dir() => Error::LostDatabase { path },
+            Self::NoDatabase => Error::LibraryNotFound {
+                path: folder.to_path_buf(),
+            },
         }
     }
 }
 
-struct Patience(Instant);
+struct Patience {
+    since: Instant,
+}
 
 impl Patience {
     fn new() -> Self {
-        Self(Instant::now() + TIME_TO_CLOSE)
+        Self {
+            since: Instant::now(),
+        }
     }
 
     fn wait(&self, standing: Standing, folder: &Path) -> Result<(), Error> {
-        if Instant::now() >= self.0 {
+        let limit = match standing {
+            Standing::LostJournal => TIME_FOR_A_WATCHER_TO_SAVE,
+            _ => TIME_TO_CLOSE,
+        };
+        if self.since.elapsed() >= limit {
             return Err(standing.error(folder));
         }
         thread::sleep(PAUSE);
@@ -185,8 +197,11 @@ impl Visit {
     }
 
     fn standing(&self, folder: &Path) -> Standing {
-        self.expected
-            .map_or(Standing::InPlace, |note| Standing::of(note, folder))
+        match self.expected {
+            Some(note) => Standing::of(note, folder),
+            None if database_path(folder).is_file() => Standing::InPlace,
+            None => Standing::NoDatabase,
+        }
     }
 
     fn joined(&self, folder: &Path, keeps_a_journal: bool) -> Result<Note, Standing> {
@@ -282,6 +297,50 @@ impl SharedConnection {
             let _the_files_themselves_are_compared = self.note.remember(&self.folder);
         }
         Ok(())
+    }
+
+    pub fn require_unmoved(&self) -> Result<(), Error> {
+        let standing = Standing::of(self.note, &self.folder);
+        match standing {
+            Standing::InPlace | Standing::Changing => Ok(()),
+            Standing::NoDatabase => self.require_database(),
+            Standing::AnotherDatabase => Err(standing.error(&self.folder)),
+            Standing::LostJournal => {
+                self.save_lost_journal();
+                Err(standing.error(&self.folder))
+            }
+        }
+    }
+
+    fn require_database(&self) -> Result<(), Error> {
+        let path = database_path(&self.folder);
+        match path.try_exists() {
+            Ok(true) => Ok(()),
+            Ok(false) if self.folder.is_dir() => Err(Error::LostDatabase { path }),
+            Ok(false) => Err(Error::LibraryNotFound {
+                path: self.folder.clone(),
+            }),
+            Err(cause) => Err(Error::file(path)(cause)),
+        }
+    }
+
+    pub fn save_lost_journal(&self) {
+        let patience = Instant::now();
+        while !self.has_changes_in_another_journal()
+            && !self.copy_journal_to_the_database().unwrap_or(false)
+            && patience.elapsed() < TIME_TO_CLOSE
+        {
+            thread::sleep(PAUSE);
+        }
+    }
+
+    fn copy_journal_to_the_database(&self) -> rusqlite::Result<bool> {
+        self.connection
+            .query_row("PRAGMA main.wal_checkpoint(PASSIVE)", [], |row| {
+                let is_busy: bool = row.get(0)?;
+                let (in_the_journal, copied): (i64, i64) = (row.get(1)?, row.get(2)?);
+                Ok(!is_busy && copied == in_the_journal)
+            })
     }
 
     pub const fn files(&self) -> Option<JournalFiles> {
