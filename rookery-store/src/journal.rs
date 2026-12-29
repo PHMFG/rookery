@@ -1,4 +1,4 @@
-use std::fs;
+use std::fs::{self, Metadata};
 use std::io::ErrorKind;
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::MetadataExt as _;
@@ -14,26 +14,35 @@ const NANOSECONDS: i64 = 1_000_000_000;
 pub(crate) const SIDECARS: [&str; 2] = ["-wal", "-shm"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct JournalIdentity {
+    number: u64,
+    created: i64,
+}
+
 struct Pair {
     database: u64,
-    journal: u64,
-    journal_created: i64,
+    journal: JournalIdentity,
+}
+
+impl JournalIdentity {
+    pub(crate) fn of(journal: &Metadata) -> Option<Self> {
+        (journal.len() > 0).then(|| Self {
+            number: journal.ino(),
+            created: journal
+                .st_birthtime()
+                .saturating_mul(NANOSECONDS)
+                .saturating_add(journal.st_birthtime_nsec()),
+        })
+    }
 }
 
 impl Pair {
     fn on_disk(folder: &Path) -> Option<Self> {
         let journal = fs::metadata(journal_path(folder)).ok()?;
-        if journal.len() == 0 {
-            return None;
-        }
         let database = fs::metadata(database_path(folder)).ok()?;
         Some(Self {
             database: database.ino(),
-            journal: journal.ino(),
-            journal_created: journal
-                .st_birthtime()
-                .saturating_mul(NANOSECONDS)
-                .saturating_add(journal.st_birthtime_nsec()),
+            journal: JournalIdentity::of(&journal)?,
         })
     }
 
@@ -42,22 +51,28 @@ impl Pair {
         let mut numbers = text.split_whitespace();
         Some(Self {
             database: numbers.next()?.parse().ok()?,
-            journal: numbers.next()?.parse().ok()?,
-            journal_created: numbers.next()?.parse().ok()?,
+            journal: JournalIdentity {
+                number: numbers.next()?.parse().ok()?,
+                created: numbers.next()?.parse().ok()?,
+            },
         })
     }
 }
 
-pub(crate) fn start(connection: &Connection, folder: &Path, database: u64) -> Result<(), Error> {
+pub(crate) fn start(connection: &Connection, folder: &Path) {
     let is_empty = fs::metadata(journal_path(folder)).is_ok_and(|data| data.len() == 0);
     if is_empty {
         let _another_app_may_be_writing = connection.pragma_update(None, "user_version", 0);
     }
-    let Some(pair) = Pair::on_disk(folder) else {
-        return Ok(());
-    };
-    let text = format!("{database} {} {}\n", pair.journal, pair.journal_created);
-    remember(folder, &text)
+}
+
+pub(crate) fn note_owner(
+    folder: &Path,
+    database: u64,
+    journal: JournalIdentity,
+) -> Result<(), Error> {
+    let JournalIdentity { number, created } = journal;
+    remember(folder, &format!("{database} {number} {created}\n"))
 }
 
 pub(crate) fn forget_owner(folder: &Path) -> Result<(), Error> {
@@ -93,9 +108,7 @@ pub(crate) fn set_foreign_aside(folder: &Path) -> Result<(), Error> {
 pub(crate) fn is_foreign(folder: &Path) -> bool {
     match (Pair::on_disk(folder), Pair::remembered(folder)) {
         (Some(present), Some(before)) => {
-            let same_journal = (present.journal, present.journal_created)
-                == (before.journal, before.journal_created);
-            same_journal && present.database != before.database
+            present.journal == before.journal && present.database != before.database
         }
         _ => false,
     }
