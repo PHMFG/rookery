@@ -108,9 +108,10 @@ const TERMINAL: Guide = Guide {
     name: "Command line",
 };
 
-const EXAMPLES: [(&Guide, &str); 6] = [
+const EXAMPLES: [(&Guide, &str); 7] = [
     (&MAIN, "rookery/examples/start.rs"),
     (&COMPLETE, "rookery/examples/album.rs"),
+    (&COMPLETE, "rookery/tests/paste/arrival.rs"),
     (&TESTING, "rookery/tests/screen.rs"),
     (&TESTING, "rookery/tests/right_click.rs"),
     (&TESTING, "rookery/examples/photo.rs"),

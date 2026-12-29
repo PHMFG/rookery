@@ -902,6 +902,8 @@ pub fn follow_system(window: &Window, cx: &mut App);
 
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
 
+pub fn read_clipboard(cx: &App) -> Option<ClipboardItem>;
+
 pub fn set_appearance(cx: &mut App, appearance: Appearance);
 
 pub fn set_brand(cx: &mut App, brand: Brand, glyph: Glyph);

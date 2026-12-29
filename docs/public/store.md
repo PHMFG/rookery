@@ -94,7 +94,7 @@ library.add_prepared(&prepared)?;
 
 `in_parallel` splits a list across the cores of the Mac and returns the results in the same order. `has_thumbnail` says whether a preview could be drawn. The file types that have a preview are listed in the `rookery-preview` guide.
 
-You can only add a file that's on disk. For a pasted or downloaded image, write it to a temporary file, with the name the item should have, and add that file.
+You can only add a file that's on disk. For a pasted or downloaded image, write it to a temporary file, with the name the item should have, and add that file. The `example.md` guide shows how to do it with what was copied. `format_day` writes the day, to use in the name.
 
 The original never changes. An edit goes in with `replace_content`, which keeps the previous version.
 
