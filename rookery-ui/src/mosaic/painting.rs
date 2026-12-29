@@ -7,7 +7,7 @@ use rookery_tokens::{Color, height, radius, stroke, text};
 use super::arrangement::{Slot, ViewMode};
 use super::motions::paint_photo;
 use crate::appearance::{ThemeExt, to_hsla, with_style};
-use crate::card_frame::{paint_box, paint_choice, paint_ring};
+use crate::card_frame::{paint_box, paint_choice};
 use crate::control::ring_color;
 use crate::image::Thumbnail;
 use crate::motion::entrance::fade_in;
@@ -20,7 +20,6 @@ use crate::switch::CheckState;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SelectionMark {
     NoneYet,
-    Focused,
     Selected,
 }
 
@@ -61,7 +60,7 @@ pub(super) fn write(
     let theme = cx.theme();
     let name_color = match mark {
         SelectionMark::Selected => theme.accent_text,
-        SelectionMark::NoneYet | SelectionMark::Focused => theme.text.strong,
+        SelectionMark::NoneYet => theme.text.strong,
     };
     let style = match view {
         ViewMode::Mosaic | ViewMode::Grid => text::LABEL_SMALL,
@@ -104,13 +103,9 @@ pub(super) fn paint_item(painting: &ItemPainting, view: ViewMode, window: &mut W
     }
     match (view, painting.mark) {
         (_, SelectionMark::NoneYet) => {}
-        (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Focused) => {
-            paint_ring(photo, radius, 1.0, window, cx)
-        }
         (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Selected) => {
             paint_choice(photo, painting.landing, window, cx)
         }
-        (ViewMode::List, SelectionMark::Focused) => outline_row(item, 1.0, window, cx),
         (ViewMode::List, SelectionMark::Selected) => {
             outline_row(item, painting.landing, window, cx);
             let frame =

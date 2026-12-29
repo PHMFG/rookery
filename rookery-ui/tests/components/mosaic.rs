@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Entity, Focusable, InteractiveElement, Modifiers, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Context, Entity, Focusable, InteractiveElement, Modifiers, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Point, Styled, TestAppContext, VisualTestContext,
+    Window, div, point, px,
 };
 use rookery_tokens::neutral;
-use rookery_ui::{DraggedItems, Mosaic, MosaicEvent, Selection, Tile, TileSource};
+use rookery_ui::{DraggedItems, Icon, Mosaic, MosaicEvent, NavItem, Selection, Tile, TileSource};
 
-use crate::support::{EventLog, build, place, press_key, tree};
+use crate::support::{EventLog, build, hold_key, place, press_key, tree};
 
 const TOTAL: usize = 100_000;
 const STEP: f32 = 196.0;
@@ -27,11 +28,11 @@ const NO_MODIFIERS: Modifiers = Modifiers {
     function: false,
 };
 
-struct Squares;
+struct Squares(usize);
 
 impl TileSource for Squares {
     fn total(&self) -> usize {
-        TOTAL
+        self.0
     }
 
     fn tile(&self, _index: usize) -> Tile {
@@ -53,10 +54,10 @@ impl TileSource for Squares {
 
 fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut VisualTestContext) {
     let log = EventLog::default();
-    let (events, floating) = (log.clone(), log.clone());
+    let (events, floating, received) = (log.clone(), log.clone(), log.clone());
     let mut kept = None;
     let cx = build(cx, |window, cx| {
-        let mosaic = cx.new(|cx| Mosaic::new(Arc::new(Squares), cx));
+        let mosaic = cx.new(|cx| Mosaic::new(Arc::new(Squares(TOTAL)), cx));
         cx.subscribe(&mosaic, move |_, event, _| match event {
             MosaicEvent::SelectionChanged => {}
             MosaicEvent::Opened(index) => log.annotate(format!("opened {index}")),
@@ -67,7 +68,7 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
         mosaic.focus_handle(cx).focus(window, cx);
         kept = Some(mosaic.clone());
         Box::new(move |_, _| {
-            let floating = floating.clone();
+            let (floating, received) = (floating.clone(), received.clone());
             div()
                 .flex()
                 .child(
@@ -81,9 +82,21 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
                     div()
                         .debug_selector(|| "folder".into())
                         .size(px(100.0))
-                        .on_drop(move |items: &DraggedItems, _, _| {
-                            floating.annotate(format!("dropped {}", items.0.len()));
+                        .on_drop(move |items: &DraggedItems, _, cx| {
+                            floating.annotate(format!("dropped {}", items.selection(cx).len()));
                         }),
+                )
+                .child(
+                    div()
+                        .w(px(120.0))
+                        .child(div().debug_selector(|| "trash".into()).child(
+                            NavItem::new("trash", Icon::Trash, "Trash").on_receive(
+                                move |items, _, cx| {
+                                    let items: Vec<_> = items.selection(cx).indices().collect();
+                                    received.annotate(format!("received {items:?}"));
+                                },
+                            ),
+                        )),
                 )
         })
     });
@@ -261,4 +274,141 @@ fn replacing_the_selection_from_outside_moves_focus_to_the_first(cx: &mut TestAp
     });
     press_key(cx, "enter");
     assert_eq!(events.events(), ["opened 3"]);
+}
+
+#[gpui::test]
+fn a_held_enter_or_space_acts_only_once(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    press_key(cx, "right");
+    hold_key(cx, "enter", 5);
+    assert_eq!(events.events(), ["opened 0"]);
+    hold_key(cx, "space", 5);
+    assert_eq!(events.events(), ["opened 0", "preview 0"]);
+    hold_key(cx, "right", 2);
+    assert_eq!(selected(&mosaic, cx), [2]);
+}
+
+type Change = fn(&mut Mosaic, &mut Window, &mut Context<Mosaic>);
+
+const WITHOUT_SELECTION: [(&str, Change); 5] = [
+    ("at first", |_, _, _| {}),
+    ("set_source", |mosaic, window, cx| {
+        mosaic.set_source(Arc::new(Squares(TOTAL)), window, cx);
+    }),
+    ("remove", |mosaic, _, cx| {
+        mosaic.remove(&Selection::only(0), Arc::new(Squares(TOTAL - 1)), cx);
+    }),
+    ("rearrange", |mosaic, _, cx| {
+        mosaic.rearrange(Arc::new(Squares(TOTAL)), Some, cx);
+    }),
+    ("cleared", |mosaic, _, cx| {
+        mosaic.set_selection(Selection::none(), cx);
+    }),
+];
+
+#[gpui::test]
+fn without_a_selected_item_enter_and_space_do_nothing(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    for (name, change) in WITHOUT_SELECTION {
+        cx.update(|window, cx| mosaic.update(cx, |mosaic, cx| change(mosaic, window, cx)));
+        cx.run_until_parked();
+        press_key(cx, "enter space");
+        assert_eq!(events.events(), Vec::<String>::new(), "{name}");
+        assert_eq!(tree(cx).focused_name(), "Items", "{name}");
+        press_key(cx, "right");
+        assert_eq!(selected(&mosaic, cx), [0], "{name}");
+        assert_eq!(tree(cx).focused_name(), "photo 0", "{name}");
+    }
+}
+
+#[gpui::test]
+fn an_item_taken_out_of_the_selection_does_not_open(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    click_on(cx, 1, 0, CMD);
+    click_on(cx, 1, 0, CMD);
+    press_key(cx, "enter space");
+    assert_eq!(events.events(), Vec::<String>::new());
+    assert_eq!(selected(&mosaic, cx), [0]);
+    press_key(cx, "right");
+    assert_eq!(selected(&mosaic, cx), [2]);
+}
+
+fn drag_and_change(
+    cx: &mut VisualTestContext,
+    mosaic: &Entity<Mosaic>,
+    to: &'static str,
+    change: impl FnOnce(&mut Mosaic, &mut Window, &mut Context<Mosaic>),
+) {
+    let (start, end) = (item(cx, 1, 0), place(cx, to).center());
+    cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
+    let away = start + point(px(9.0), px(0.0));
+    cx.simulate_mouse_move(away, MouseButton::Left, NO_MODIFIERS);
+    cx.update(|window, cx| mosaic.update(cx, |mosaic, cx| change(mosaic, window, cx)));
+    cx.run_until_parked();
+    cx.simulate_mouse_move(end, MouseButton::Left, NO_MODIFIERS);
+    cx.simulate_mouse_up(end, MouseButton::Left, NO_MODIFIERS);
+}
+
+#[gpui::test]
+fn a_list_changed_during_the_drag_delivers_the_same_items(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    drag_and_change(cx, &mosaic, "trash", |mosaic, window, cx| {
+        mosaic.set_source(Arc::new(Squares(TOTAL + 1)), window, cx);
+        mosaic.set_selection(Selection::only(2), cx);
+    });
+    assert_eq!(events.events(), ["received [2]"]);
+}
+
+#[gpui::test]
+fn a_list_changed_without_a_new_selection_delivers_nothing(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    for to in ["trash", "folder"] {
+        drag_and_change(cx, &mosaic, to, |mosaic, window, cx| {
+            mosaic.set_source(Arc::new(Squares(TOTAL + 1)), window, cx);
+        });
+    }
+    assert_eq!(events.events(), ["dropped 0"]);
+}
+
+#[gpui::test]
+fn a_list_changed_before_the_drag_leaves_the_window_gives_the_right_files(cx: &mut TestAppContext) {
+    let asked = EventLog::default();
+    let log = asked.clone();
+    let mut kept = None;
+    let cx = build(cx, |_, cx| {
+        let mosaic = cx.new(|cx| {
+            Mosaic::new(Arc::new(Squares(TOTAL)), cx).drag_files(move |selection, _| {
+                let items: Vec<_> = selection.indices().collect();
+                log.annotate(format!("files of {items:?}"));
+                Vec::new()
+            })
+        });
+        kept = Some(mosaic.clone());
+        Box::new(move |_, _| {
+            div()
+                .debug_selector(|| "mosaic".into())
+                .w(px(600.0))
+                .h(px(400.0))
+                .child(mosaic.clone())
+        })
+    });
+    let mosaic = kept.expect("the mosaic was built");
+    let outside = point(px(-20.0), px(100.0));
+    for selected_again in [Selection::none(), Selection::only(2)] {
+        let start = item(cx, 1, 0);
+        cx.simulate_mouse_down(start, MouseButton::Left, NO_MODIFIERS);
+        let away = start + point(px(9.0), px(0.0));
+        cx.simulate_mouse_move(away, MouseButton::Left, NO_MODIFIERS);
+        cx.update(|window, cx| {
+            mosaic.update(cx, |mosaic, cx| {
+                mosaic.set_source(Arc::new(Squares(TOTAL + 1)), window, cx);
+                mosaic.set_selection(selected_again, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_move(outside, MouseButton::Left, NO_MODIFIERS);
+        cx.simulate_mouse_up(outside, MouseButton::Left, NO_MODIFIERS);
+    }
+    assert_eq!(asked.events(), ["files of [2]"]);
 }

@@ -287,7 +287,7 @@ fn matching(cities: &[City], text: &str) -> Vec<Suggestion<u32>> {
 
 - **Answer every `Changed`,** even when you find nothing. Until the answer arrives, the list shows the previous options. An empty list closes it.
 - **Late answer:** return the options with the `SuggestionQuery` you received. The component rejects on its own the answer to old text, and any answer that arrives after Esc.
-- **Order:** the list shows the options in the order you give them, eight at a time.
+- **Order:** the list shows the options in the order you give them, eight at a time, or fewer in a short window. It opens below the field, or above when there is more room there, and never covers the field.
 - **Key:** it's your identifier for the option, and it comes back in `Chosen`. If the list changes while the person is choosing, the highlight and the click stay on the same option.
 - **After choosing,** the option's name stays in the field. To collect several, call `set_text("")` when you receive `Chosen`, and show the chosen ones in an `AnimatedList` of `TagChip`.
 - **Keyboard:** ↑ and ↓ move through the list, Return chooses, and Esc closes only the list. With no option highlighted, Return confirms the typed text.
@@ -400,7 +400,7 @@ fn window(over: Overlay) -> impl IntoElement {
             NavItem::new("all", Icon::Library, "All")
                 .count("300")
                 .state(State::Active)
-                .on_receive(|items, _, _| println!("{} items", items.0.len())),
+                .on_receive(|items, _, cx| println!("{} items", items.selection(cx).len())),
         )
         .inspector(PropertyRow::new("format", "Format", "PNG"))
         .overlay(over)
@@ -584,8 +584,8 @@ impl Library {
 ```
 
 - **Select:** click, ⌘ adds or removes, Shift extends, ⌘A selects everything, and Esc clears. Right-click selects the photo under the pointer before it reports `MenuRequested`, unless the photo is already among the selected ones: then the menu applies to all of them. Dragging from a gap draws a rectangle that selects everything it touches, and dragging past the edge scrolls the screen. `Selection` stores ranges, so selecting 100,000 items costs little.
-- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview. A double-click also opens.
-- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`. To drop on another app, `Mosaic::drag_files` gives the paths.
+- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview, once each time the key is pressed. With no item selected, the two do nothing: the focus ring goes around the whole mosaic, the screen reader reads "Items", and the first arrow key selects an item. A double-click also opens.
+- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
 - **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point. A selected item that is on the screen stays on the screen; with several, it is the last one chosen, or the first one on the screen when that one is out of sight. Going back to the previous view, without scrolling in between, returns to exactly the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
 - **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.

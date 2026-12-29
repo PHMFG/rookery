@@ -156,7 +156,7 @@ pub(super) fn listen_for_clicks(
 mod tests {
     use std::sync::Arc;
 
-    use gpui::TestAppContext;
+    use gpui::{KeyDownEvent, Keystroke, TestAppContext};
     use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
@@ -180,6 +180,31 @@ mod tests {
 
         fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
             None
+        }
+    }
+
+    #[gpui::test]
+    fn the_area_shows_the_focus_only_while_no_item_has_it(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx, Brand::NEUTRAL, ColorMode::Light))
+            .expect("the fonts come with the package");
+        let (mosaic, cx) = cx.add_window_view(|_, cx| Mosaic::new(Arc::new(Squares(5)), cx));
+        cx.update(|window, _| window.activate_window());
+        for (keys, area, item) in [
+            ("a", false, None),
+            ("tab", true, None),
+            ("right", false, Some(0)),
+            ("escape", true, None),
+        ] {
+            cx.simulate_event(KeyDownEvent {
+                keystroke: Keystroke::parse(keys).expect("a known key"),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            cx.update(|window, cx| {
+                let mosaic = mosaic.read(cx);
+                assert_eq!(mosaic.area_has_the_focus(window), area, "{keys}");
+                assert_eq!(mosaic.focused(), item, "{keys}");
+            });
         }
     }
 

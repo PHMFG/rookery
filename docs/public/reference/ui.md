@@ -165,8 +165,11 @@ pub enum DialogAnswer {
 #[derive(IntoElement)]
 pub struct Divider;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DraggedItems(pub Selection);
+#[derive(Clone, Debug)]
+pub struct DraggedItems { .. }
+impl DraggedItems {
+    pub fn selection(&self, cx: &App) -> Selection;
+}
 
 #[derive(IntoElement)]
 pub struct DropArea { .. }
