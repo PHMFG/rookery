@@ -1,14 +1,29 @@
 # From 0.3.0 to 0.4.0
 
-Three errors and problems are new. A `match` that lists every variant of `Error` or `Problem`, with no `_`, has to include them:
+Nothing public was removed or renamed. A library made with 0.3 opens as it is. An app has to change only what is in the first part.
+
+## What an app has to change
+
+Three variants are new. A `match` that lists every variant of `store::Error` or `store::Problem`, with no `_`, has to include them:
 
 | New | When it comes | What to do |
 | :- | :- | :- |
-| `store::Error::ReplacedDatabase` | Another file took the place of `rookery.db` while the library was open | Show it, drop the `Library` and every `Reader`, and open the library again |
-| `store::Error::LostJournal` | `rookery.db-wal` was deleted while the library was open | Show it, stop writing, and close the app the normal way, which saves the earlier changes |
-| `store::Problem::UnreadableOriginal` | The original exists, but can't be read now | Show the `reason`, and check again later |
+| `Error::ReplacedDatabase { path }` | Another file took the place of `rookery.db` while the library was open | Show it, drop the `Library` and every `Reader`, and open the library again |
+| `Error::LostJournal { path }` | `rookery.db-wal` was deleted while the library was open | Show it, stop writing, and close the app the normal way, which saves the earlier changes |
+| `Problem::UnreadableOriginal { fingerprint, items, path, reason }` | The original exists, but can't be read now | Show the `reason`, and check again later |
 
-A write can now also return `Error::LostDatabase` and `Error::LibraryNotFound`, when the database or the folder is gone. Before, it returned `Ok`, and the change was lost. An app that goes on to the next file after an error should stop at these four.
+## What works in another way
+
+- **Every write can answer that the database is gone.** Besides the two new errors, it can return `Error::LostDatabase` and `Error::LibraryNotFound`. Before, it returned `Ok`, and the change was lost. `Library::reader` can return the four too, and `Library::prepare` can return `ReplacedDatabase`. An app that goes on to the next file after an error should stop at these four.
+- **`check` and `repair` don't mark an original that can't be read now.** Before, it was marked as altered, or as missing if its folder had no permission.
+- **`preview::open` returns photos opened by macOS at full size.** HEIC, AVIF, TIFF, PSD, BMP, and RAW returned `Failure::NoPreview` when asked for above about 2,400 pixels. Now they come out as large as `side` allows, and a photo of 48 megapixels takes 195 MB. Pass `u32::MAX` only for the photo the person opened.
+- **What macOS draws comes out at 4,096 pixels at most**, such as a PDF or a video. Before, `side` had no limit, and one too large returned `Failure::NoPreview`. Now it comes out smaller.
+- **`Mosaic::reveal` counts right after the view or the list changes.** Before, it did nothing until the next draw. An app that waited for the draw to call it doesn't have to wait anymore.
+- **In the `rookery` program**, `check --json` has the problem `file_unreadable`, with `path` and `reason`, and `repair --json` has the list `unreadable`. With a file like that, `repair` ends with code 1. The new database errors end with the same code as `LostDatabase`.
+
+## What is new
+
+`macos::open_photo` opens a photo with all its pixels, and returns a `macos::Photo`.
 
 # From 0.2.0 to 0.3.0
 
