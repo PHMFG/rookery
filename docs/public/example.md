@@ -55,29 +55,41 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{AppContext, Context, Window};
-use rookery::store::Reader;
+use rookery::store::{Error, Reader, Stopper};
 
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-struct Screen;
+struct Screen {
+    watching: Option<Stopper>,
+}
 
 impl Screen {
     fn follow(folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        cx.on_app_quit(|screen, _| {
+            screen.stop_watching();
+            async {}
+        })
+        .detach();
         let opening = cx.background_spawn(async move { Reader::open(folder)?.watcher() });
         cx.spawn_in(window, async move |screen, cx| {
             let mut watcher = opening.await;
+            if let Ok(ready) = &watcher {
+                let stopper = ready.stopper();
+                let _the_window_closed =
+                    screen.update(cx, |screen, _| screen.watching = Some(stopper));
+            }
             while let Ok(mut awake) = watcher {
                 let waiting = cx.background_spawn(async move {
                     let changed = awake.wait(WAIT_LIMIT);
                     (changed, awake)
                 });
                 let (changed, returned) = waiting.await;
-                let on_screen = screen.update_in(cx, |screen, window, cx| {
-                    if matches!(changed, Ok(true)) {
-                        screen.reload(window, cx);
-                    }
+                let on_screen = screen.update_in(cx, |screen, window, cx| match &changed {
+                    Ok(true) => screen.reload(window, cx),
+                    Ok(false) => {}
+                    Err(error) => screen.library_lost(error, window, cx),
                 });
-                if on_screen.is_err() {
+                if on_screen.is_err() || returned.stopper().is_stopped() {
                     return;
                 }
                 watcher = changed.map(|_| returned);
@@ -86,9 +98,31 @@ impl Screen {
         .detach();
     }
 
+    fn stop_watching(&mut self) {
+        if let Some(stopper) = self.watching.take() {
+            stopper.stop();
+        }
+    }
+
     fn reload(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+
+    fn library_lost(&mut self, _: &Error, _: &mut Window, _: &mut Context<Self>) {}
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.stop_watching();
+    }
 }
 ```
+
+`library_lost` shows the error with its `next_step`, drops every `Reader` of the app, and stops the writes. `wait` answers about a second after the database is deleted or replaced, its journal is deleted, or the folder is moved, even if nobody writes. A `Reader` from before doesn't notice, and goes on showing the old content. What comes next depends on the error:
+
+- **`LostJournal` and `ReplacedDatabase`:** open the library again, and read everything from the start. It only opens after the app drops every `Reader`, `Watcher`, and `Library` from before.
+- **`LibraryNotFound`:** ask for the new path, or for the disk.
+- **`LostDatabase`:** show the error, and don't open again by yourself. The person decides, with the repair that the `store.md` guide describes.
+
+A waiting `Watcher` only ends at its time limit, unless a `Stopper` ends it. Stop it when the window closes and when the app quits, so that nothing is left open.
 
 Call `follow` only when the library already exists, such as after the first read that worked. Before that, `Reader::open` fails, and the loop ends without saying so.
 

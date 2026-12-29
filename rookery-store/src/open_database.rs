@@ -35,7 +35,7 @@ pub(crate) struct OpenDatabase {
 
 pub(crate) struct WriteTransaction<'a> {
     transaction: Transaction<'a>,
-    files: &'a DatabaseFiles,
+    database: &'a OpenDatabase,
 }
 
 impl From<Metadata> for FileIdentity {
@@ -158,26 +158,35 @@ impl OpenDatabase {
                 noted: Cell::new(None),
             },
         };
-        database.files.require_journal(noted)?;
-        database.files.note_journal()?;
-        database.require_unmoved()?;
+        let place = database
+            .files
+            .require_journal(noted)
+            .and_then(|()| database.files.note_journal())
+            .and_then(|()| database.files.require_unmoved());
+        database.saving_what_was_lost(place)?;
         Ok((database, prepared))
     }
 
     pub fn require_unmoved(&self) -> Result<(), Error> {
-        self.files.require_unmoved()
+        self.saving_what_was_lost(self.files.require_unmoved())
+    }
+
+    fn saving_what_was_lost(&self, place: Result<(), Error>) -> Result<(), Error> {
+        if matches!(place, Err(Error::LostJournal { .. })) {
+            self.connection.save_lost_journal();
+        }
+        place
     }
 
     pub fn begin(&mut self) -> Result<WriteTransaction<'_>, Error> {
-        self.files.require_unmoved()?;
+        self.require_unmoved()?;
         self.files.note_journal()?;
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction =
+            Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
         migration::check(&transaction)?;
         Ok(WriteTransaction {
             transaction,
-            files: &self.files,
+            database: self,
         })
     }
 }
@@ -200,8 +209,8 @@ impl WriteTransaction<'_> {
 
     pub fn commit(self) -> Result<(), Error> {
         self.transaction.commit()?;
-        let _the_next_write_notes_it = self.files.note_journal();
-        self.files.require_unmoved()
+        let _the_next_write_notes_it = self.database.files.note_journal();
+        self.database.require_unmoved()
     }
 }
 

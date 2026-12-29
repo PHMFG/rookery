@@ -21,11 +21,15 @@ The same can happen with the library already open, when a cleaning or syncing pr
 | Error | What happened | What to do |
 | :- | :- | :- |
 | `LostDatabase` | `rookery.db` was deleted | Show the error and stop writing. The advice above applies |
-| `LostJournal` | `rookery.db-wal`, the journal that holds the newest changes, was deleted | Show the error and stop writing. Close the app the normal way, because closing saves the changes made before this one. If it crashes first, they are lost |
+| `LostJournal` | `rookery.db-wal`, the journal that holds the newest changes, was deleted | Show the error, stop writing, drop the `Library` and every `Reader`, and open the library again. Then check what is in it, because the last changes may be missing |
 | `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
 | `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
 
-After `LostJournal` and `ReplacedDatabase`, nobody opens the library again while someone still has it open as it was before. `Library::open`, `Reader::open`, and `Reader::watcher` answer the same error, in every program, until the last `Library`, `Reader`, and `Watcher` from before is dropped. Otherwise, the old and the new would write over each other and damage the database. A program that was closed by force doesn't count. The error takes half a second to come, because another program may be in the middle of closing.
+A waiting `Watcher` answers these four errors too, within about a second, even if nobody writes. A `Reader` keeps answering with what the old database had, so stop using it when one of them comes.
+
+The changes made before `LostJournal` are saved as soon as an open `Library` or a waiting `Watcher` notices that the journal is gone, even if the app crashes later. A `Reader` doesn't look, so an app with only a `Reader` open saves them when it drops the `Reader`. If the app ends without dropping it, they're lost.
+
+After `LostJournal` and `ReplacedDatabase`, nobody opens the library again while someone still has it open as it was before. `Library::open`, `Reader::open`, and `Reader::watcher` answer the same error, in every program, until the last `Library`, `Reader`, and `Watcher` from before is dropped. Otherwise, the old and the new would write over each other and damage the database. A program that was closed by force doesn't count. The error takes about a second to come, because another program may be in the middle of closing, and a `Watcher` may be saving the changes.
 
 When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
 
@@ -367,7 +371,25 @@ while watcher.wait(Duration::from_secs(60))? {
 # Ok::<(), Error>(())
 ```
 
-A `Watcher` sleeps until someone writes and uses no processor time while it waits. Use it on a separate thread. The `example.md` guide shows how to connect it to the screen.
+A `Watcher` sleeps until someone writes and uses almost no processor time while it waits. Use it on a separate thread. The `example.md` guide shows how to connect it to the screen.
+
+To end the wait before its limit, such as when the app quits, use a `Stopper`, from any thread:
+
+```no_run
+# use rookery_store::{Error, Reader};
+use std::time::Duration;
+
+# let mut watcher = Reader::open("/path/to/library")?.watcher()?;
+let stopper = watcher.stopper();
+let from_outside = stopper.clone();
+std::thread::spawn(move || {
+    while !stopper.is_stopped() && watcher.wait(Duration::from_secs(60)).is_ok() {}
+});
+from_outside.stop();
+# Ok::<(), Error>(())
+```
+
+After `stop`, `wait` returns `Ok(false)` at once, every time, so check `is_stopped` before waiting again.
 
 After a restore, a `ChangeKind::RolledBack` change appears: read everything again.
 
