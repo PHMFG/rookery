@@ -19,15 +19,15 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
-    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
+    Size, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, canvas, div, px,
 };
-use rookery_tokens::{Color, curve, space};
+use rookery_tokens::{Color, curve, radius, space};
 
 pub use arrangement::{Captions, ViewMode};
 pub use columns::ListColumn;
 
 use crate::appearance::ThemeExt;
-use crate::control::focus_visible;
+use crate::control::{focus_visible, inner_outline, ring_color};
 use crate::editor::SelectAll;
 use crate::image::{self, Thumbnail};
 use crate::motion::clock::{now, on_beat, on_next_frame, still};
@@ -98,8 +98,26 @@ pub enum MosaicEvent {
     MenuRequested(Point<Pixels>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DraggedItems(pub Selection);
+#[derive(Clone, Debug)]
+pub struct DraggedItems {
+    at_start: Selection,
+    generation: usize,
+    mosaic: WeakEntity<Mosaic>,
+}
+
+impl DraggedItems {
+    pub fn selection(&self, cx: &App) -> Selection {
+        let Some(mosaic) = self.mosaic.upgrade() else {
+            return Selection::none();
+        };
+        let mosaic = mosaic.read(cx);
+        if mosaic.generation == self.generation {
+            self.at_start.clone()
+        } else {
+            mosaic.selection().clone()
+        }
+    }
+}
 
 type Paths = Rc<dyn Fn(&Selection, &mut App) -> Vec<PathBuf>>;
 
@@ -330,7 +348,13 @@ impl Mosaic {
     }
 
     fn focused(&self) -> Option<usize> {
-        self.choice.focused().or(self.first_visible)
+        self.choice
+            .focused()
+            .filter(|index| self.selection().contains(*index))
+    }
+
+    fn area_has_the_focus(&self, window: &Window) -> bool {
+        focus_visible(&self.focus, window) && self.focused().is_none()
     }
 
     fn ready(&self, index: usize) -> Option<Thumbnail> {
@@ -434,10 +458,7 @@ impl Mosaic {
         self.open_from_queue(cx);
         self.first_visible = visible.first().map(|place| place.index);
         self.set_highlight(&visible, window, cx);
-        let focused = self
-            .focused()
-            .filter(|_| focus_visible(&self.focus, window));
-        let paintings = self.paint_visible(&visible, focused, window, cx);
+        let paintings = self.paint_visible(&visible, window, cx);
         self.count = TileCount {
             visible: paintings.len(),
             visible_ready: paintings.iter().filter(|p| p.image.is_some()).count(),
@@ -570,7 +591,6 @@ impl Mosaic {
     fn paint_visible(
         &mut self,
         visible: &[TileRect],
-        focused: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<ItemPainting> {
@@ -578,7 +598,7 @@ impl Mosaic {
         visible
             .iter()
             .enumerate()
-            .filter_map(|(turn, place)| self.painting(turn, place, focused, now, window, cx))
+            .filter_map(|(turn, place)| self.painting(turn, place, now, window, cx))
             .collect()
     }
 
@@ -586,7 +606,6 @@ impl Mosaic {
         &mut self,
         turn: usize,
         place: &TileRect,
-        focused: Option<usize>,
         now: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -607,8 +626,6 @@ impl Mosaic {
         };
         let mark = if self.selection().contains(index) {
             SelectionMark::Selected
-        } else if focused == Some(index) {
-            SelectionMark::Focused
         } else {
             SelectionMark::NoneYet
         };
@@ -691,7 +708,7 @@ impl Mosaic {
 }
 
 impl Render for Mosaic {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = div().relative().size_full().overflow_hidden();
         let announced = AnnouncedList::default();
         let to_announce = Rc::clone(&announced);
@@ -761,9 +778,13 @@ impl Render for Mosaic {
                     .child(items)
                     .child(bar),
             );
+        let outline = self
+            .area_has_the_focus(window)
+            .then(|| inner_outline(radius::CONTROL, ring_color(window, cx)));
         frame
             .child(area)
             .children(self.actions.is_some().then(|| actions_layer(mosaic)))
+            .children(outline)
     }
 }
 

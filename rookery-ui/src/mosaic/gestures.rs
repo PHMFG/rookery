@@ -165,6 +165,7 @@ impl Mosaic {
             "end" => last,
             "pagedown" => return self.turn_page(1.0, cx),
             "pageup" => return self.turn_page(-1.0, cx),
+            "enter" | "space" if event.is_held => return cx.stop_propagation(),
             "enter" => return self.emit_from_focus(MosaicEvent::Opened, cx),
             "space" => return self.emit_from_focus(MosaicEvent::PreviewRequested, cx),
             _ => return,
@@ -212,9 +213,6 @@ impl Mosaic {
     fn emit_from_focus(&mut self, event: fn(usize) -> MosaicEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         if let Some(index) = self.focused() {
-            if !self.selection().contains(index) {
-                self.select(cx, |choice| choice.only(index));
-            }
             cx.emit(event(index));
         }
     }
@@ -280,9 +278,13 @@ impl Mosaic {
         }
         let mosaic = cx.entity();
         area.on_drag(
-            DraggedItems(self.selection().clone()),
+            DraggedItems {
+                at_start: self.selection().clone(),
+                generation: self.generation,
+                mosaic: mosaic.downgrade(),
+            },
             move |items, _, _, cx| {
-                let count = items.0.len();
+                let count = items.at_start.len();
                 let stack = mosaic.update(cx, |mosaic, cx| {
                     let stack = mosaic.stack_up(count, cx);
                     mosaic.pressed = None;
@@ -293,7 +295,11 @@ impl Mosaic {
         )
         .when_some(self.paths.clone(), |area, paths| {
             area.external_drag_payload(move |items: &DraggedItems, _, cx| {
-                let files = paths(&items.0, cx).into_iter().map(|path| (path, false));
+                let selection = items.selection(cx);
+                if selection.is_empty() {
+                    return None;
+                }
+                let files = paths(&selection, cx).into_iter().map(|path| (path, false));
                 Some(ExternalDragPayload::Files(FileDragPaths::new(files)))
             })
         })

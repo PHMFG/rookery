@@ -239,7 +239,7 @@ const CHECKS: &[Check] = &[
                     .into_any_element()
             })
         },
-        stops: &[("ListBoxOption", "Item 1")],
+        stops: &[("ListBox", "Items")],
     },
     Check {
         component: "ImageViewer",

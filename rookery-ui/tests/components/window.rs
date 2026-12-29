@@ -1,15 +1,21 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui::{
-    AppContext, Entity, ExternalPaths, FileDropEvent, InteractiveElement, Modifiers, ParentElement,
-    Styled, TestAppContext, VisualTestContext, div, point, px, size,
+    AppContext, Context, Entity, ExternalPaths, FileDropEvent, InteractiveElement, IntoElement,
+    Modifiers, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div,
+    point, px, size,
 };
+use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{
     Button, DropArea, Host, Icon, IconButton, ItemCard, NavItem, Overlay, Plate, PropertyRow,
-    WindowFrame,
+    Stage, WindowFrame,
 };
 
-use crate::support::{EventLog, build, click, click_times, draw, place, press_key, remember, tree};
+use crate::support::{
+    EventLog, advance, build, click, click_times, draw, place, press_key, remember,
+    requested_frames, tree, with_motion,
+};
 
 const HEIGHT: f32 = 600.0;
 const NARROW_WIDTH: f32 = 700.0;
@@ -230,4 +236,55 @@ fn the_area_and_the_sidebar_item_accept_files(cx: &mut TestAppContext) {
         log.events(),
         ["folder: toucan.png", "drop area: toucan.png"]
     );
+}
+
+#[gpui::test]
+fn a_file_dropped_right_after_a_key_arrives(cx: &mut TestAppContext) {
+    let log = EventLog::default();
+    let (in_folder, in_area) = (log.clone(), log.clone());
+    let content = cx.update(|cx| {
+        rookery_ui::init(cx, Brand::NEUTRAL, ColorMode::Light)
+            .expect("the fonts come with the package");
+        cx.new(|_| Receivers { in_folder, in_area })
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| Stage::new(content, window, cx));
+    cx.update(|window, _| window.activate_window());
+    with_motion(cx);
+    for (mark, arrived) in [("folder", "folder"), ("area", "drop area")] {
+        press_key(cx, "tab");
+        advance(cx, Duration::from_secs(2));
+        let position = place(cx, mark).center();
+        let paths = ExternalPaths([PathBuf::from("toucan.png")].into_iter().collect());
+        assert_eq!(requested_frames(cx), 0);
+        cx.simulate_event(FileDropEvent::Entered { position, paths });
+        assert!(requested_frames(cx) > 0, "the border lights up: {mark}");
+        cx.simulate_event(FileDropEvent::Submit { position });
+        advance(cx, Duration::from_secs(2));
+        assert_eq!(log.events().last().map(String::as_str), Some(arrived));
+    }
+    assert_eq!(log.events().len(), 2);
+}
+
+struct Receivers {
+    in_folder: EventLog,
+    in_area: EventLog,
+}
+
+impl Render for Receivers {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let (in_folder, in_area) = (self.in_folder.clone(), self.in_area.clone());
+        let folder = NavItem::new("folder", Icon::Folder, "Photos")
+            .on_drop(move |_, _, _| in_folder.annotate("folder"));
+        let area = DropArea::new("area", "Drop files")
+            .on_drop(move |_, _, _| in_area.annotate("drop area"));
+        div()
+            .w(px(300.0))
+            .child(div().debug_selector(|| "folder".into()).child(folder))
+            .child(
+                div()
+                    .h(px(200.0))
+                    .debug_selector(|| "area".into())
+                    .child(area),
+            )
+    }
 }

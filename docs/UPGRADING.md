@@ -1,3 +1,17 @@
+# From 0.4 to 0.5.0
+
+## What an app has to change
+
+| Before | Now | What to do |
+| :- | :- | :- |
+| `items.0`, in `DraggedItems` | `items.selection(cx)` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+
+## What works in another way
+
+- **Return and Space in the `Mosaic` act only on a selected item**, and once each time the key is pressed. Before, with nothing selected, they opened the first photo on the screen. The focus ring and the screen reader now say the same: with nothing selected, the focus is on the whole mosaic.
+- **`NavItem::on_receive` isn't called when there is nothing to receive**, such as when the list changed during the drag and nothing was selected again.
+- **A file dropped right after a key arrives.** An app with a `Stage` that sent the mouse movement again by itself can take that out.
+
 # From 0.3.0 to 0.4.0
 
 Nothing public was removed or renamed. A library made with 0.3 opens as it is. An app has to change only what is in the first part.
