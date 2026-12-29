@@ -31,13 +31,14 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 | [`rookery-update`](docs/public/update.md) | One-button updating |
 | [`rookery-report`](docs/public/report.md) | Crash reports, which stay on your Mac |
 | [`rookery-cli`](docs/public/cli.md) | The maintenance command line and the base for the others |
+| [`rookery-measure`](docs/public/measure.md) | Measures an app in its own window: frames, thumbnails, and memory |
 | [`gallery`](docs/public/gallery.md) | A minimal app, to see the components and measure memory |
 
 The interface does not know the data, and the data does not know the interface. The app is what joins the two.
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/icons/task-dark.svg"><img src="docs/brand/icons/task-light.svg" width="20" height="20" alt=""></picture>&nbsp; Status
 
-Version 0.4.0 is ready for apps to use. A write never says it was saved when the library's database is gone, HEIC, TIFF, and similar photos open at full size, and a file that can't be read now isn't shown as damaged. [From 0.3.0 to 0.4.0](docs/UPGRADING.md) says what an app has to change. A library made with 0.1 or 0.2 does not open in it, and nothing in that library is changed: see [From 0.2.0 to 0.3.0](docs/UPGRADING.md#from-020-to-030). The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
+Version 0.4.1 is ready for apps to use. It protects the library when another program, such as a cleaning one, deletes or replaces its files while an app has it open. [From 0.4.0 to 0.4.1](docs/UPGRADING.md) says what works in another way. A library made with 0.1 or 0.2 does not open in it, and nothing in that library is changed: see [From 0.2.0 to 0.3.0](docs/UPGRADING.md#from-020-to-030). The [`rookery`](docs/public/rookery.md) guide shows how to start an app, there is [a complete app](docs/public/example.md) to start from, and [Testing](docs/public/testing.md) teaches you to test without opening a window.
 
 On an M5 Pro, with 100,000 items, the window opens with its thumbnails in less than half a second and everything moves at 120 frames per second. At rest, it uses close to 80 MB. While scrolling, up to 170 MB, and most of that belongs to the graphics card.
 

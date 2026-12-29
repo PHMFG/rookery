@@ -8,7 +8,8 @@ use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::card_frame::CardChoice;
-use crate::control::{Availability, ControlParts, State, handle, part};
+use crate::control::{Availability, ControlParts, State, part};
+use crate::control_place::control_focus;
 use crate::size;
 
 const GROUP: &str = "card";
@@ -129,7 +130,7 @@ pub(crate) fn top_corner(badge: Option<AnyElement>, actions: Option<AnyElement>)
 impl RenderOnce for ItemCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let focus = handle(&self.id, window, cx);
+        let focus = control_focus(&self.id, window, cx);
         let by_keyboard = window.last_input_was_keyboard() && focus.contains_focused(window, cx);
         let active = self.state == State::Active;
         let name_color = if active {

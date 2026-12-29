@@ -271,6 +271,7 @@ impl Library {
     pub fn set_data(&mut self, key: &str, value: &[u8]) -> Result<(), Error>;
     pub fn delete_data(&mut self, key: &str) -> Result<(), Error>;
     pub fn set_usages(&mut self, document: &str, items: &[ItemId]) -> Result<(), Error>;
+    pub fn rename_document(&mut self, old: &str, new: &str) -> Result<(), Error>;
     pub fn app_folder(&self) -> Result<PathBuf, Error>;
 }
 impl Library {
@@ -294,7 +295,9 @@ impl Library {
     pub fn folder(&self) -> &Path;
     pub fn reader(&self) -> Result<Reader, Error>;
     pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error>;
+    pub fn prepare_bytes(folder: &Path, name: &str, content: &[u8]) -> Result<PreparedFile, Error>;
     pub fn add(&mut self, source: &Path) -> Result<Added, Error>;
+    pub fn add_bytes(&mut self, name: &str, content: &[u8]) -> Result<Added, Error>;
     pub fn add_prepared<'a>(&mut self, prepared_files: impl IntoIterator<Item = &'a PreparedFile>) -> Result<Vec<Added>, Error>;
     pub fn move_to_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
     pub fn restore_from_trash(&mut self, items: &[ItemId]) -> Result<(), Error>;
@@ -351,6 +354,7 @@ impl Names {
     pub fn total(&self) -> usize;
     pub fn name(&self, index: usize) -> &str;
     pub fn format(&self, index: usize) -> &str;
+    pub fn bytes(&self, index: usize) -> u64;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -528,6 +532,7 @@ impl Reader {
     pub fn find_folder(&self, name: &str, parent: Option<FolderId>) -> Result<Option<FolderId>, Error>;
     pub fn tags(&self) -> Result<Vec<Tag>, Error>;
     pub fn saved_queries(&self) -> Result<Vec<SavedQuery>, Error>;
+    pub fn documents_of(&self, app: &str) -> Result<Vec<String>, Error>;
     pub fn data(&self, app: &str, key: &str) -> Result<Option<Vec<u8>>, Error>;
     pub fn history(&self, limit: usize) -> Result<Vec<Operation>, Error>;
     pub fn changes_since(&self, number: u64) -> Result<Vec<Change>, Error>;
@@ -616,6 +621,13 @@ impl Spot {
     pub fn y(self) -> f32;
 }
 
+#[derive(Clone, Debug)]
+pub struct Stopper { .. }
+impl Stopper {
+    pub fn stop(&self);
+    pub fn is_stopped(&self) -> bool;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
     pub format: Format,
@@ -679,6 +691,7 @@ impl UserSettings {
 
 pub struct Watcher { .. }
 impl Watcher {
+    pub fn stopper(&self) -> Stopper;
     pub fn wait(&mut self, limit: Duration) -> Result<bool, Error>;
 }
 

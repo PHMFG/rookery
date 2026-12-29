@@ -287,7 +287,7 @@ fn matching(cities: &[City], text: &str) -> Vec<Suggestion<u32>> {
 
 - **Answer every `Changed`,** even when you find nothing. Until the answer arrives, the list shows the previous options. An empty list closes it.
 - **Late answer:** return the options with the `SuggestionQuery` you received. The component rejects on its own the answer to old text, and any answer that arrives after Esc.
-- **Order:** the list shows the options in the order you give them, eight at a time.
+- **Order:** the list shows the options in the order you give them, eight at a time, or fewer in a short window. It opens below the field, or above when there is more room there, and never covers the field.
 - **Key:** it's your identifier for the option, and it comes back in `Chosen`. If the list changes while the person is choosing, the highlight and the click stay on the same option.
 - **After choosing,** the option's name stays in the field. To collect several, call `set_text("")` when you receive `Chosen`, and show the chosen ones in an `AnimatedList` of `TagChip`.
 - **Keyboard:** ↑ and ↓ move through the list, Return chooses, and Esc closes only the list. With no option highlighted, Return confirms the typed text.
@@ -378,6 +378,7 @@ impl Render for Toolbar {
 | `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
 | `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
+| `OpenItemMenu` | Shift-F10 or Control-Return in the mosaic | `Mosaic` with an item selected, which reports `MosaicEvent::MenuRequested` |
 | `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
 | `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
 | `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
@@ -400,7 +401,7 @@ fn window(over: Overlay) -> impl IntoElement {
             NavItem::new("all", Icon::Library, "All")
                 .count("300")
                 .state(State::Active)
-                .on_receive(|items, _, _| println!("{} items", items.0.len())),
+                .on_receive(|items, _, cx| println!("{} items", items.selection(cx).len())),
         )
         .inspector(PropertyRow::new("format", "Format", "PNG"))
         .overlay(over)
@@ -413,33 +414,18 @@ fn window(over: Overlay) -> impl IntoElement {
 When the sidebar collapses, the plate goes with it, and the button disappears too. While the plate isn't showing, show the same button in the tools. What it changes depends on the width: in a narrow or compact window, `overlay`; in the others, `sidebar_column`.
 
 ```no_run
-use gpui::{
-    Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
-    div,
-};
+use gpui::{Context, IntoElement, Render, Window, div};
 use rookery_ui::{
-    IconButton, ColumnState, Icon, NavItem, WindowFrame, Host, Plate, Overlay, Breakpoint, actions,
+    IconButton, ColumnState, Icon, NavItem, WindowFrame, Host, Plate, Overlay, Breakpoint,
 };
 
+#[derive(Default)]
 struct Screen {
-    focus: FocusHandle,
     sidebar: ColumnState,
     overlay: Overlay,
 }
 
 impl Screen {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        focus.focus(window, cx);
-        cx.on_focus_lost(window, |screen, window, cx| screen.focus.focus(window, cx))
-            .detach();
-        Self {
-            focus,
-            sidebar: ColumnState::Open,
-            overlay: Overlay::Nothing,
-        }
-    }
-
     fn plate_is_visible(&self, breakpoint: Breakpoint) -> bool {
         match breakpoint {
             Breakpoint::Compact => true,
@@ -484,23 +470,18 @@ impl Render for Screen {
             WindowFrame::new(plate, div()).tool(button)
         };
         let screen = cx.weak_entity();
-        let frame = frame
+        frame
             .in_sidebar(NavItem::new("all", Icon::Library, "All"))
             .sidebar_column(self.sidebar)
             .overlay(self.overlay)
             .on_collapse(move |_, cx| {
                 let _screen_may_be_gone = screen.update(cx, |screen, cx| screen.close(cx));
-            });
-        div()
-            .size_full()
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|screen, _: &actions::Close, _, cx| screen.close(cx)))
-            .child(frame)
+            })
     }
 }
 ```
 
-Today, whoever opens the sidebar from the keyboard loses focus, because the button moves, and Esc doesn't reach the `WindowFrame`. That's why the example does two things: it returns focus to the root with `on_focus_lost` and handles `actions::Close` there. One without the other isn't enough.
+With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to the same control, even when that is the button that moved. If that control is gone, nothing has the focus, and Tab starts at the first one: the frame never gives the focus to another control. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
 
 The frame leaves room for the three window buttons, and they sit on top of the plate. For that, the title bar has to be transparent. With `WindowOptions::default()`, the macOS title bar appears and leaves a gap:
 
@@ -584,17 +565,18 @@ impl Library {
 ```
 
 - **Select:** click, ⌘ adds or removes, Shift extends, ⌘A selects everything, and Esc clears. Right-click selects the photo under the pointer before it reports `MenuRequested`, unless the photo is already among the selected ones: then the menu applies to all of them. Dragging from a gap draws a rectangle that selects everything it touches, and dragging past the edge scrolls the screen. `Selection` stores ranges, so selecting 100,000 items costs little.
-- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview. A double-click also opens.
-- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`. To drop on another app, `Mosaic::drag_files` gives the paths.
-- **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point, and going back to the previous view returns to the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
+- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview, once each time the key is pressed. With no item selected, the two do nothing: the focus ring goes around the whole mosaic, the screen reader reads "Items", and the first arrow key selects an item. A double-click also opens. Shift-F10 or Control-Return asks for the menu of the selected items: `MenuRequested` comes as with the right button, with the point below the photo, and an item that was off the screen comes back to it.
+- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
+- **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point. A selected item that is on the screen stays on the screen; with several, it is the last one chosen, or the first one on the screen when that one is out of sight. Going back to the previous view, without scrolling in between, returns to exactly the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
+- **Item without an image:** `TileSource::icon` gives the `Icon` that appears in the middle of the tile when `thumbnail` answers `None`, such as `Icon::Audio` for a sound. It uses the colors of the theme, and not the color of the `Tile`. While the thumbnail is being read, the tile has only its color. Without an icon, it stays that way. The example is below.
 - **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.
 - **Data in the list:** `show_columns` takes the columns the app chose, in order. `TileSource::data` gives the text of each one, by the column's position. The example is below.
-- **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top.
+- **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top. Called right after `set_view`, before the next draw, `rearrange` and `remove` keep the item that is at the top, or its closest neighbor if it left.
 - **Wait:** `show_waiting` shows empty cards in place until the next `set_source`, and the message appears after five seconds.
 - **Open:** `photo` returns the `Photo` of an item that's on screen, with its place in `origin`, for `Preview` and for `fly_to`. After you change the list, it answers again only when the screen redraws: to use the `Photo` of an item that's about to leave, ask for it first.
 - **Change what appears:** `set_source` takes the list in an `Arc`, the window, and the context, shows the new list, clears the selection, and keeps the scroll position. When you change folders, also call `scroll_to(0.0)`. `rearrange`, `remove`, and `highlight_matches` also clear the selection, and all four report `SelectionChanged`. To start before you have anything to show, create the mosaic with a `TileSource` whose total is zero and call `show_waiting`. To keep the selection, build the `Selection` with the new positions and pass it to `set_selection`.
-- **Position:** `reveal` brings an item onto the screen, and does nothing if it's already in sight. It also works right after the view or the list changes, or with the mosaic off the screen: it counts on the next draw, unless there is a `scroll_to` or another list first. `scroll_offset`, `max_scroll`, and `scroll_to` work with the position in points.
+- **Position:** `reveal` brings an item onto the screen, and does nothing if it's already in sight. It also works right after the view or the list changes, or with the mosaic off the screen: it counts on the next draw, unless there is a `scroll_to` or another list first. `scroll_offset`, `max_scroll`, and `scroll_to` work with the position in points, and they also count right after a change. Between `reveal` and `scroll_to`, the last one called wins.
 - **Columns:** `set_column_width` changes the minimum width, from 120 to 320.
 - **Name:** the screen reader reads `TileSource::name`. Without it, it reads the position of the item.
 
@@ -698,9 +680,59 @@ impl Render for Album {
 - When you change the list, change the numbers too. A click that started on the old list does nothing on the new one.
 - Tab moves from the item to its actions, and Shift-Tab goes back. When the menu or dialog that the action opened closes, the keyboard focus returns to the action. If the item is gone, it returns to the mosaic.
 - Actions disappear while scrolling and don't appear in the list. Put everything they do in the right-click menu.
-- Today no key opens the right-click menu. For people who use the keyboard, keep a button such as "More actions" visible: Tab reaches it, and Return opens the menu. In the list, put that button in the tools of the `WindowFrame`.
+- The right-click menu also opens from the keyboard, with Shift-F10 or Control-Return, and in the list too. No extra code is needed: it is the same `MenuRequested`.
 - When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
 - Two or three buttons fit. If there isn't enough width, they move down below the badge.
+
+To show an icon for the items without an image:
+
+```
+use rookery_tokens::Color;
+use rookery_ui::{Icon, Tile, TileSource};
+
+enum File {
+    Photo { path: &'static str },
+    Sound,
+    Unknown,
+}
+
+struct Files(Vec<File>);
+
+impl TileSource for Files {
+    fn total(&self) -> usize {
+        self.0.len()
+    }
+
+    fn tile(&self, _index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: Color::hex(0x3A5F8A),
+        }
+    }
+
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        match self.0.get(index)? {
+            File::Photo { path } => std::fs::read(path).ok(),
+            File::Sound | File::Unknown => None,
+        }
+    }
+
+    fn icon(&self, index: usize) -> Option<Icon> {
+        Some(match self.0.get(index)? {
+            File::Photo { .. } => Icon::Image,
+            File::Sound => Icon::Audio,
+            File::Unknown => Icon::Note,
+        })
+    }
+}
+
+let files = Files(vec![File::Photo { path: "heron.jpg" }, File::Sound, File::Unknown]);
+assert_eq!(files.icon(1), Some(Icon::Audio));
+assert_eq!(files.icon(2), Some(Icon::Note));
+```
+
+The photo has an icon too: it appears if the file can't be read.
 
 To make the list show the items' data in columns:
 
@@ -711,11 +743,13 @@ use gpui::Context;
 use rookery_tokens::Color;
 use rookery_ui::{TileSource, ListColumn, Mosaic, Tile, ViewMode};
 
-struct Photos;
+struct Photos {
+    sizes: Vec<u64>,
+}
 
 impl TileSource for Photos {
     fn total(&self) -> usize {
-        300
+        self.sizes.len()
     }
 
     fn tile(&self, _index: usize) -> Tile {
@@ -730,20 +764,31 @@ impl TileSource for Photos {
         None
     }
 
-    fn data(&self, _index: usize, column: usize) -> String {
+    fn data(&self, index: usize, column: usize) -> String {
         match column {
             0 => "PNG".to_owned(),
-            1 => "4032 × 3024".to_owned(),
+            1 => file_size(self.sizes[index]),
+            2 => "4032 × 3024".to_owned(),
             _ => String::new(),
         }
     }
 }
 
-fn list(cx: &mut Context<Mosaic>) -> Mosaic {
-    let mut mosaic = Mosaic::new(Arc::new(Photos), cx);
+fn file_size(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} B"),
+        1_000..1_000_000 => format!("{} KB", bytes / 1_000),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9),
+    }
+}
+
+fn list(sizes: Vec<u64>, cx: &mut Context<Mosaic>) -> Mosaic {
+    let mut mosaic = Mosaic::new(Arc::new(Photos { sizes }), cx);
     mosaic.show_columns(
         [
             ListColumn::new("Format", 56.0),
+            ListColumn::new("Size", 72.0).number(),
             ListColumn::new("Dimensions", 88.0).number(),
         ],
         cx,
@@ -758,7 +803,7 @@ fn list(cx: &mut Context<Mosaic>) -> Mosaic {
 - When not all of them fit, the last ones go first. Put the most important ones at the start.
 - The screen reader reads the column name before each value. An empty value isn't read. A column that didn't fit is read.
 - `data` runs on every render, once for each visible cell. With a screen reader on, it also runs for the columns that didn't fit. Have the text ready beforehand, without reading the disk there.
-- The file size comes only in `ItemDetails`, one item at a time. Today there's no batch read, like the one for names. For a size column, read the details off the thread that draws the screen and keep the text.
+- The library gives the file sizes of the whole list along with the names: `find_with_names`, and then `Names::bytes`. The example keeps only the sizes. An app can keep the `Names` in their place.
 - With columns, `TileSource::format` doesn't appear on its own. Without them, the list shows the name and the format.
 
 A `Selection` is created with `none`, `only`, or `from_range`, changes with `add_range` and `remove`, and is read with `len`, `contains`, `indices`, and `ranges`.
@@ -772,40 +817,68 @@ A `Selection` is created with `none`, `only`, or `from_range`, changes with `add
 ```no_run
 use std::path::PathBuf;
 
-use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
-use rookery_ui::{Button, ViewerEvent, Photo, ImagePoint, Attached, ImageViewer};
+use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use rookery_ui::{
+    Attached, Button, ImagePoint, ImageViewer, NumberedMark, Photo, State, ViewerEvent,
+};
+
+struct Notes {
+    list: Vec<(ImagePoint, &'static str)>,
+    open: Option<usize>,
+}
+
+impl Notes {
+    fn toggle(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.open = (self.open != Some(index)).then_some(index);
+        cx.notify();
+    }
+}
+
+fn marks(notes: &Entity<Notes>, cx: &App) -> Vec<Attached> {
+    let Notes { list, open } = notes.read(cx);
+    list.iter()
+        .enumerate()
+        .map(|(index, (point, text))| {
+            let notes = notes.clone();
+            let mark = NumberedMark::new(("note", index), index + 1, *text)
+                .state(State::from(*open == Some(index)))
+                .on_click(move |_, _, cx| notes.update(cx, |notes, cx| notes.toggle(index, cx)));
+            Attached::new(*point, mark)
+        })
+        .collect()
+}
 
 struct OpenPhoto {
     viewer: Entity<ImageViewer>,
+    notes: Entity<Notes>,
     annotating: bool,
 }
 
 impl OpenPhoto {
     fn new(photo: Photo, path: PathBuf, cx: &mut Context<Self>) -> Self {
-        let notes = cx.new(|_| vec![(ImagePoint { x: 0.5, y: 0.25 }, "The beak is blue")]);
+        let notes = cx.new(|_| Notes {
+            list: vec![(ImagePoint { x: 0.5, y: 0.25 }, "The beak is blue")],
+            open: None,
+        });
         let attached = notes.clone();
         let viewer = cx.new(|cx| {
-            let mut viewer = ImageViewer::new(cx).attach(move |cx| {
-                let notes = attached.read(cx).iter().enumerate();
-                notes
-                    .map(|(index, (point, text))| {
-                        let text = *text;
-                        let marker = Button::new(("note", index), format!("{}", index + 1))
-                            .on_click(move |_, _, _| println!("{text}"));
-                        Attached::new(*point, marker)
-                    })
-                    .collect()
-            });
+            let mut viewer = ImageViewer::new(cx).attach(move |cx| marks(&attached, cx));
             let load = move || Some(rookery_preview::open(&path, u32::MAX).ok()?.image);
             viewer.show(photo, load, cx);
             viewer
         });
         cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&viewer, move |open_photo, viewer, event, cx| match event {
+        cx.observe(&notes, |open_photo, _, cx| {
+            open_photo.viewer.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        cx.subscribe(&viewer, |open_photo, _, event, cx| match event {
             ViewerEvent::Clicked(point) => {
                 if std::mem::take(&mut open_photo.annotating) {
-                    notes.update(cx, |notes, _| notes.push((*point, "New note")));
-                    viewer.update(cx, |_, cx| cx.notify());
+                    open_photo.notes.update(cx, |notes, cx| {
+                        notes.list.push((*point, "New note"));
+                        cx.notify();
+                    });
                 }
             }
             ViewerEvent::FailedToOpen => println!("the image didn’t open"),
@@ -813,6 +886,7 @@ impl OpenPhoto {
         .detach();
         Self {
             viewer,
+            notes,
             annotating: false,
         }
     }
@@ -822,6 +896,8 @@ impl Render for OpenPhoto {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let annotate = Button::new("annotate", "Annotate")
             .on_click(cx.listener(|open_photo, _, _, _| open_photo.annotating = true));
+        let notes = self.notes.read(cx);
+        let text = notes.open.map(|index| notes.list[index].1);
         div()
             .size_full()
             .flex()
@@ -829,6 +905,7 @@ impl Render for OpenPhoto {
             .child(annotate)
             .child(div().w(px(96.0)).child(ImageViewer::zoom_slider(&self.viewer, cx)))
             .child(div().flex_1().min_h_0().child(self.viewer.clone()))
+            .children(text)
     }
 }
 ```
@@ -919,10 +996,99 @@ impl Render for Album {
 - **Mouse and trackpad:** pinching, and ⌘ with scrolling, zoom in where the pointer is. Scrolling and dragging move the image. A double-click switches between the whole image and actual size.
 - **Keyboard:** `+` and `-` change the zoom, `0` goes to actual size, and `9` shows the whole image, with or without ⌘. The arrow keys move the image, and with Shift they move it farther. When the image fits on screen, the viewer doesn't use the arrow keys: they reach the app, which can move to the next one.
 - **Attach to a point:** `attach` takes the function that returns what goes on top of the image, each component with an `ImagePoint`. The point goes from 0 to 1 across the width and the height, so it holds at any zoom and for any copy of the image. The component stays centered on that point, doesn't change size, and is drawn in the same frame as the image. Give it a name for the screen reader. When what's attached changes, tell the viewer with `cx.notify()`.
+- **Numbered mark:** `NumberedMark` is the mark to attach. It takes an id, the number, and a name for the screen reader, and reports the click. Give it `State::Active` while what it opens is on the screen: it swaps its two colors, and the screen reader says it is expanded. The square is 20 points, and the click counts 4 points around it. Two digits fit in the square, and from three on the mark gets wider, with the same height. If its color is close to white or black, it gets a thin edge, so that it does not disappear into the image. Tab follows the order of the list `attach` returns, so return the marks in the order of the numbers.
 - **Find the point:** `ViewerEvent::Clicked` carries the point of the click. The first click of a double-click sends it too, because the viewer doesn't wait to see whether another one is coming. If the click creates something, ask for the intent first, like the Annotate button in the example. `on_image` takes a place in the window and returns the point of the image, or `None` outside it. `on_screen` does the opposite.
 - **Replace and close:** another `show` replaces the image and goes back to the whole one. `clear` empties the viewer and frees the memory. If the file changes on disk, call `show` again.
 - **Margin:** inside the panel of the `WindowFrame`, leave 16 around it, as in the example. Against the edge, the viewer leaves tips showing in the bottom corners, because the panel is rounder than it is.
 - **Background:** the corners are rounded with the color of the panel. If the viewer sits on another color, say which one with `with_background(|theme| theme.background.inset)`.
+
+`ThumbnailRow` shows the neighbors of the open photo in a row, from the same `TileSource` as the mosaic. Put it below the `ImageViewer`:
+
+```no_run
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{
+    AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, Styled, Window, div, px,
+};
+use rookery_tokens::space;
+use rookery_ui::{Chosen, ImageViewer, Photo, ThumbnailRow, TileSource};
+
+struct OpenItem {
+    source: Arc<dyn TileSource>,
+    files: Vec<PathBuf>,
+    viewer: Entity<ImageViewer>,
+    row: Entity<ThumbnailRow>,
+}
+
+impl OpenItem {
+    fn new(
+        source: Arc<dyn TileSource>,
+        files: Vec<PathBuf>,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let row = cx.new(|cx| ThumbnailRow::new(source.clone(), index, cx));
+        cx.subscribe(&row, |item, _, Chosen(index), cx| item.show(*index, cx))
+            .detach();
+        let mut item = Self {
+            source,
+            files,
+            viewer: cx.new(ImageViewer::new),
+            row,
+        };
+        item.show(index, cx);
+        item
+    }
+
+    fn show(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(file) = self.files.get(index).cloned() else {
+            return;
+        };
+        let tile = self.source.tile(index);
+        let photo = Photo::new(
+            self.source.name(index),
+            tile.color,
+            Bounds::default(),
+            tile.height / tile.width,
+        );
+        let load = move || Some(rookery_preview::open(&file, u32::MAX).ok()?.image);
+        self.viewer
+            .update(cx, |viewer, cx| viewer.show(photo, load, cx));
+        self.row.update(cx, |row, cx| row.set_current(index, cx));
+    }
+
+    fn press_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let current = self.row.read(cx).current();
+        match event.keystroke.key.as_str() {
+            "left" => self.show(current.saturating_sub(1), cx),
+            "right" => self.show(current + 1, cx),
+            _ => {}
+        }
+    }
+}
+
+impl Render for OpenItem {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .p(px(space::S8))
+            .flex()
+            .flex_col()
+            .gap(px(space::S8))
+            .on_key_down(cx.listener(Self::press_key))
+            .child(div().flex_1().min_h_0().child(self.viewer.clone()))
+            .child(self.row.clone())
+    }
+}
+```
+
+- **What it shows:** as many photos as fit in the width, all of the same size, with the current one in the middle, except at the ends of the list. None is cut. `set_current` moves the row, and `set_source` changes the list.
+- **Choosing:** a click reports `Chosen` with the position, and nothing else changes. The app shows the photo and calls `set_current`.
+- **Keyboard:** the row isn't a stop for Tab, and doesn't use any key. The arrows go on to the app, which moves the row with `set_current`.
+- **Memory:** only the thumbnails on screen, and half as many on each side, stay in memory. While one is being read, its place shows the color of the photo. An item without an image shows its `TileSource::icon`.
+- **Room for the ring:** leave at least 4 points on each side of the row, because the ring of the current photo goes around it.
 
 # Scrolling and waiting
 

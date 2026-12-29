@@ -1,29 +1,32 @@
 use std::path::Path;
 
-use base64::Engine;
-use base64::prelude::BASE64_STANDARD;
-use image::{RgbaImage, imageops};
+use rookery_macos::{Block, ModelVertex};
 use serde_json::Value;
 
+use crate::accessor::{Accessor, index, size};
+use crate::bytes::Bytes;
 use crate::matrix::{Matrix, unit_vector};
-use crate::mesh::{Finish, Mesh, Triangle, Vertex};
+use crate::model::{Finish, Model, Part, Wanted};
 
 const FILE_HEADER: usize = 12;
 const CHUNK_HEADER: usize = 8;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BINARY_CHUNK: u32 = 0x004E_4942;
 const MAX_DEPTH: usize = 64;
+const MAX_VISITS: usize = 1_000_000;
 const MAX_TRIANGLES: usize = 6_000_000;
-const TEXTURE_SIDE: u32 = 1024;
+const CORNERS: usize = 3;
+const ROWS_BETWEEN_QUESTIONS: usize = 4_096;
+const HALF_OPAQUE: f32 = 0.5;
 const COMPRESSIONS: [&str; 2] = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
 const TRIANGLE_STRIP: u64 = 5;
 const TRIANGLE_FAN: u64 = 6;
 const TRIANGLES: u64 = 4;
 
-pub(crate) fn read(path: &Path) -> Option<Mesh> {
-    let data = std::fs::read(path).ok()?;
+pub(crate) fn read(path: &Path, wanted: Wanted) -> Option<Model> {
+    let data = Bytes::read(path, wanted)?;
     let (text, binary) = split_chunks(&data)?;
-    let description: Value = serde_json::from_slice(text).ok()?;
+    let description: Value = serde_json::from_slice(&text).ok()?;
     let required = description["extensionsRequired"].as_array();
     let compressed = required.is_some_and(|names| {
         names
@@ -34,25 +37,24 @@ pub(crate) fn read(path: &Path) -> Option<Mesh> {
     if compressed {
         return None;
     }
-    Document::new(&description, binary)?.build()
+    Document::new(&description, binary, wanted)?.build()
 }
 
-fn split_chunks(data: &[u8]) -> Option<(&[u8], Option<&[u8]>)> {
+fn split_chunks(data: &Bytes) -> Option<(Bytes, Option<Bytes>)> {
     if !data.starts_with(b"glTF") {
-        return Some((data, None));
+        return Some((data.clone(), None));
     }
     let (mut text, mut binary) = (None, None);
-    let mut rest = data.get(FILE_HEADER..)?;
+    let mut rest = data.from(FILE_HEADER)?;
     while rest.len() >= CHUNK_HEADER {
-        let (header, after) = rest.split_at(CHUNK_HEADER);
-        let size = usize::try_from(whole(header.get(..4)?)?).ok()?;
-        let chunk = after.get(..size)?;
-        match whole(header.get(4..)?)? {
+        let size = usize::try_from(whole(rest.get(..4)?)?).ok()?;
+        let chunk = rest.part(CHUNK_HEADER, size)?;
+        match whole(rest.get(4..CHUNK_HEADER)?)? {
             JSON_CHUNK => text = Some(chunk),
             BINARY_CHUNK => binary = Some(chunk),
             _ => {}
         }
-        rest = after.get(size..)?;
+        rest = rest.from(CHUNK_HEADER + size)?;
     }
     Some((text?, binary))
 }
@@ -63,36 +65,77 @@ fn whole(bytes: &[u8]) -> Option<u32> {
 
 struct Document<'a> {
     description: &'a Value,
-    buffers: Vec<Vec<u8>>,
+    buffers: Vec<Bytes>,
+    wanted: Wanted<'a>,
+}
+
+struct Primitive<'a> {
+    part: &'a Value,
+    transform: Matrix,
+    positions: Accessor,
+    indices: Option<Accessor>,
+    order: Order,
+}
+
+#[derive(Default)]
+struct Plan<'a> {
+    primitives: Vec<Primitive<'a>>,
+    visits: usize,
+    parts: usize,
+    vertices: usize,
+    triangles: usize,
 }
 
 impl<'a> Document<'a> {
-    fn new(description: &'a Value, binary: Option<&[u8]>) -> Option<Self> {
+    fn new(description: &'a Value, binary: Option<Bytes>, wanted: Wanted<'a>) -> Option<Self> {
         let mut buffers = Vec::new();
         for buffer in description["buffers"].as_array()? {
             buffers.push(match buffer["uri"].as_str() {
-                Some(uri) => decode_data_uri(uri)?,
-                None => binary?.to_vec(),
+                Some(uri) => Bytes::from_data_uri(uri)?,
+                None => binary.clone()?,
             });
         }
         Some(Self {
             description,
             buffers,
+            wanted,
         })
     }
 
-    fn build(&self) -> Option<Mesh> {
-        let mut mesh = Mesh {
-            vertices: Vec::new(),
-            triangles: Vec::new(),
-            finishes: self.finishes(),
-        };
+    fn build(&self) -> Option<Model> {
         let scene = self.description["scene"].as_u64().unwrap_or(0);
         let roots = &self.description["scenes"][usize::try_from(scene).ok()?]["nodes"];
+        let mut plan = Plan::default();
         for root in roots.as_array()? {
-            self.visit(root, Matrix::IDENTITY, 0, &mut mesh)?;
+            self.visit(root, Matrix::IDENTITY, 0, &mut plan)?;
         }
-        (!mesh.triangles.is_empty()).then_some(mesh)
+        if plan.triangles == 0 {
+            return None;
+        }
+        let mut vertices = Block::zeroed(plan.vertices)?;
+        let mut triangles = Block::zeroed(plan.triangles)?;
+        let mut parts = Vec::with_capacity(plan.primitives.len());
+        let (mut first_vertex, mut first_triangle) = (0, 0);
+        for primitive in &plan.primitives {
+            let next_vertex = first_vertex + primitive.vertices();
+            let next_triangle = first_triangle + primitive.triangles();
+            let range = first_triangle..next_triangle;
+            self.fill_vertices(primitive, vertices.get_mut(first_vertex..next_vertex)?)?;
+            let first = u32::try_from(first_vertex).ok()?;
+            self.fill_triangles(primitive, first, triangles.get_mut(range.clone())?)?;
+            parts.push(Part {
+                triangles: range,
+                finish: primitive.part.get("material").and_then(index),
+            });
+            (first_vertex, first_triangle) = (next_vertex, next_triangle);
+        }
+        Some(Model {
+            vertices,
+            triangles,
+            parts,
+            finishes: self.finishes(),
+            textures: self.textures(),
+        })
     }
 
     fn visit(
@@ -100,9 +143,10 @@ impl<'a> Document<'a> {
         number: &Value,
         parent_transform: Matrix,
         depth: usize,
-        mesh: &mut Mesh,
+        plan: &mut Plan<'a>,
     ) -> Option<()> {
-        if depth > MAX_DEPTH {
+        plan.visits += 1;
+        if depth > MAX_DEPTH || plan.visits > MAX_VISITS {
             return None;
         }
         let node = self.description["nodes"].get(index(number)?)?;
@@ -112,69 +156,96 @@ impl<'a> Document<'a> {
             let transform = if skinned { Matrix::IDENTITY } else { transform };
             let parts = &self.description["meshes"][index(mesh_index)?]["primitives"];
             for part in parts.as_array()? {
-                self.append_primitive(part, transform, mesh)?;
+                self.plan_primitive(part, transform, plan)?;
             }
         }
         for child in node["children"].as_array().into_iter().flatten() {
-            self.visit(child, transform, depth + 1, mesh)?;
+            self.visit(child, transform, depth + 1, plan)?;
         }
         Some(())
     }
 
-    fn append_primitive(&self, part: &Value, transform: Matrix, mesh: &mut Mesh) -> Option<()> {
-        let attributes = &part["attributes"];
-        let positions = self.numbers(attributes.get("POSITION")?)?;
-        let read = |name: &str| {
-            attributes
-                .get(name)
-                .and_then(|accessor| self.numbers(accessor))
+    fn plan_primitive(
+        &self,
+        part: &'a Value,
+        transform: Matrix,
+        plan: &mut Plan<'a>,
+    ) -> Option<()> {
+        self.ask(plan.parts)?;
+        plan.parts += 1;
+        let positions = self.accessor(part["attributes"].get("POSITION")?)?;
+        let indices = match part.get("indices") {
+            Some(indices) => Some(self.accessor(indices)?),
+            None => None,
         };
+        let primitive = Primitive {
+            part,
+            transform,
+            positions,
+            indices,
+            order: Order::from_mode(part["mode"].as_u64().unwrap_or(TRIANGLES)),
+        };
+        if primitive.triangles() == 0 {
+            return Some(());
+        }
+        plan.vertices += primitive.vertices();
+        plan.triangles += primitive.triangles();
+        plan.primitives.push(primitive);
+        (plan.triangles <= MAX_TRIANGLES).then_some(())
+    }
+
+    fn fill_vertices(&self, primitive: &Primitive, vertices: &mut [ModelVertex]) -> Option<()> {
+        let read = |name: &str| self.accessor(primitive.part["attributes"].get(name)?);
         let (normals, uvs, colors) = (read("NORMAL"), read("TEXCOORD_0"), read("COLOR_0"));
-        let first = mesh.vertices.len();
-        for number in 0..positions.rows() {
-            mesh.vertices.push(Vertex {
-                position: transform.point(positions.columns(number)?),
+        for (number, vertex) in vertices.iter_mut().enumerate() {
+            self.ask(number)?;
+            let row = primitive.row_of(number)?;
+            *vertex = ModelVertex {
+                position: primitive.transform.point(primitive.positions.row(row)?),
                 normal: normals
                     .as_ref()
-                    .and_then(|normals| normals.columns(number))
-                    .and_then(|normal| unit_vector(transform.direction(normal))),
+                    .and_then(|normals| normals.row(row))
+                    .and_then(|normal| unit_vector(primitive.transform.direction(normal)))
+                    .unwrap_or_default(),
                 uv: uvs
                     .as_ref()
-                    .and_then(|uvs| uvs.columns(number))
+                    .and_then(|uvs| uvs.row(row))
                     .unwrap_or_default(),
                 color: colors
                     .as_ref()
-                    .and_then(|colors| colors.columns(number))
+                    .and_then(|colors| colors.row(row))
                     .unwrap_or([1.0; 3]),
-            });
-        }
-        let order = match part.get("indices") {
-            Some(indices) => self.indices(indices)?,
-            None => (0..positions.rows()).collect(),
-        };
-        let mode = part["mode"].as_u64().unwrap_or(TRIANGLES);
-        let finish = part.get("material").and_then(index);
-        for corners in in_triples(&order, mode) {
-            if mesh.triangles.len() >= MAX_TRIANGLES
-                || corners.iter().any(|corner| *corner >= positions.rows())
-            {
-                return None;
-            }
-            mesh.triangles.push(Triangle {
-                corners: corners.map(|corner| first + corner),
-                finish,
-            });
+            };
         }
         Some(())
     }
 
+    fn fill_triangles(
+        &self,
+        primitive: &Primitive,
+        first: u32,
+        triangles: &mut [[u32; 3]],
+    ) -> Option<()> {
+        let vertices = u32::try_from(primitive.vertices()).ok()?;
+        for (number, triangle) in triangles.iter_mut().enumerate() {
+            self.ask(number)?;
+            for (side, corner) in triangle.iter_mut().enumerate() {
+                let vertex = if primitive.has_a_vertex_for_each_corner() {
+                    u32::try_from(CORNERS * number + side).ok()?
+                } else {
+                    primitive.row_at(number, side)?
+                };
+                *corner = (vertex < vertices).then(|| first + vertex)?;
+            }
+        }
+        Some(())
+    }
+
+    fn ask(&self, row: usize) -> Option<()> {
+        (!row.is_multiple_of(ROWS_BETWEEN_QUESTIONS) || (self.wanted)()).then_some(())
+    }
+
     fn finishes(&self) -> Vec<Finish> {
-        let textures: Vec<Option<RgbaImage>> = self.description["textures"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|texture| self.texture(texture))
-            .collect();
         self.description["materials"]
             .as_array()
             .into_iter()
@@ -189,182 +260,118 @@ impl<'a> Document<'a> {
                 };
                 Finish {
                     color: [0, 1, 2, 3].map(channel),
-                    texture: index(&base["baseColorTexture"]["index"])
-                        .and_then(|number| textures.get(number)?.clone()),
+                    texture: index(&base["baseColorTexture"]["index"]),
+                    hole_below: hole_below(material),
                 }
             })
             .collect()
     }
 
-    fn texture(&self, texture: &Value) -> Option<RgbaImage> {
+    fn textures(&self) -> Vec<Option<Bytes>> {
+        self.description["textures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|texture| self.texture(texture))
+            .collect()
+    }
+
+    fn texture(&self, texture: &Value) -> Option<Bytes> {
         let webp_source = &texture["extensions"]["EXT_texture_webp"]["source"];
         let number = index(webp_source).or_else(|| index(&texture["source"]))?;
         let image = &self.description["images"][number];
-        let data = match image["uri"].as_str() {
-            Some(uri) => decode_data_uri(uri)?,
-            None => self.view_bytes(&image["bufferView"])?.to_vec(),
-        };
-        let image = image::load_from_memory(&data).ok()?;
-        let oversized = image.width().max(image.height()) > TEXTURE_SIDE;
-        Some(if oversized {
-            let filter = imageops::FilterType::Triangle;
-            image
-                .resize(TEXTURE_SIDE, TEXTURE_SIDE, filter)
-                .into_rgba8()
-        } else {
-            image.into_rgba8()
-        })
+        match image["uri"].as_str() {
+            Some(uri) => Bytes::from_data_uri(uri),
+            None => self.view_bytes(&image["bufferView"]),
+        }
     }
 
-    fn view_bytes(&self, view: &Value) -> Option<&[u8]> {
+    fn view_bytes(&self, view: &Value) -> Option<Bytes> {
         let view = self.description["bufferViews"].get(index(view)?)?;
         let buffer = self.buffers.get(index(&view["buffer"])?)?;
-        let start = size(&view["byteOffset"]);
-        buffer.get(start..start.checked_add(size(&view["byteLength"]))?)
+        buffer.part(size(&view["byteOffset"]), size(&view["byteLength"]))
     }
 
-    fn numbers(&self, accessor: &Value) -> Option<Numbers> {
+    fn accessor(&self, accessor: &Value) -> Option<Accessor> {
         let accessor = self.description["accessors"].get(index(accessor)?)?;
-        let columns = match accessor["type"].as_str()? {
-            "SCALAR" => 1,
-            "VEC2" => 2,
-            "VEC3" => 3,
-            "VEC4" => 4,
-            _ => return None,
-        };
-        let component_type = ComponentType::from_code(accessor["componentType"].as_u64()?)?;
-        let rows = size(&accessor["count"]);
-        let width = columns * component_type.bytes();
-        let view = &self.description["bufferViews"][index(&accessor["bufferView"])?];
-        let stride = match size(&view["byteStride"]) {
-            0 => width,
-            stride => stride,
-        };
-        let view_bytes = self
-            .view_bytes(&accessor["bufferView"])?
-            .get(size(&accessor["byteOffset"])..)?;
-        let end = rows.checked_sub(1)?.checked_mul(stride)?;
-        if view_bytes.len() < end.checked_add(width)? {
-            return None;
-        }
-        let normalized = accessor["normalized"].as_bool().unwrap_or(false);
-        let values = (0..rows)
-            .flat_map(|row| {
-                view_bytes[row * stride..][..width]
-                    .chunks_exact(component_type.bytes())
-                    .map(|bytes| component_type.read(bytes, normalized))
-            })
-            .collect();
-        Some(Numbers { values, columns })
-    }
-
-    fn indices(&self, accessor: &Value) -> Option<Vec<usize>> {
-        let numbers = self.numbers(accessor)?;
-        Some(
-            numbers
-                .values
-                .into_iter()
-                .map(|value| value as usize)
-                .collect(),
+        let view = &accessor["bufferView"];
+        let bytes = self.view_bytes(view)?;
+        Accessor::new(
+            accessor,
+            &self.description["bufferViews"][index(view)?],
+            &bytes,
         )
     }
 }
 
-struct Numbers {
-    values: Vec<f64>,
-    columns: usize,
-}
-
-impl Numbers {
-    fn rows(&self) -> usize {
-        self.values.len() / self.columns
+impl Primitive<'_> {
+    fn triangles(&self) -> usize {
+        let corners = self
+            .indices
+            .as_ref()
+            .map_or_else(|| self.positions.rows(), Accessor::rows);
+        self.order.triangles(corners)
     }
 
-    fn columns<const N: usize>(&self, number: usize) -> Option<[f32; N]> {
-        let start = number.checked_mul(self.columns)?;
-        let row = self.values.get(start..start + self.columns)?;
-        let row: &[f64; N] = row.first_chunk()?;
-        Some(row.map(|value| value as f32))
+    fn vertices(&self) -> usize {
+        self.positions.rows().min(CORNERS * self.triangles())
+    }
+
+    fn has_a_vertex_for_each_corner(&self) -> bool {
+        self.vertices() < self.positions.rows()
+    }
+
+    fn row_of(&self, vertex: usize) -> Option<usize> {
+        if self.has_a_vertex_for_each_corner() {
+            let row = self.row_at(vertex / CORNERS, vertex % CORNERS)?;
+            usize::try_from(row).ok()
+        } else {
+            Some(vertex)
+        }
+    }
+
+    fn row_at(&self, triangle: usize, corner: usize) -> Option<u32> {
+        let place = self.order.corners(triangle)[corner];
+        match &self.indices {
+            Some(indices) => indices.index(place),
+            None => u32::try_from(place).ok(),
+        }
     }
 }
 
 #[derive(Clone, Copy)]
-enum ComponentType {
-    SignedByte,
-    UnsignedByte,
-    SignedShort,
-    UnsignedShort,
-    UnsignedInt,
-    Float,
+enum Order {
+    Apart,
+    Strip,
+    Fan,
+    NoTriangles,
 }
 
-impl ComponentType {
-    const fn from_code(code: u64) -> Option<Self> {
-        match code {
-            5120 => Some(Self::SignedByte),
-            5121 => Some(Self::UnsignedByte),
-            5122 => Some(Self::SignedShort),
-            5123 => Some(Self::UnsignedShort),
-            5125 => Some(Self::UnsignedInt),
-            5126 => Some(Self::Float),
-            _ => None,
+impl Order {
+    const fn from_mode(mode: u64) -> Self {
+        match mode {
+            TRIANGLES => Self::Apart,
+            TRIANGLE_STRIP => Self::Strip,
+            TRIANGLE_FAN => Self::Fan,
+            _ => Self::NoTriangles,
         }
     }
 
-    const fn bytes(self) -> usize {
+    const fn triangles(self, corners: usize) -> usize {
         match self {
-            Self::SignedByte | Self::UnsignedByte => 1,
-            Self::SignedShort | Self::UnsignedShort => 2,
-            Self::UnsignedInt | Self::Float => 4,
+            Self::Apart => corners / CORNERS,
+            Self::Strip | Self::Fan => corners.saturating_sub(2),
+            Self::NoTriangles => 0,
         }
     }
 
-    fn read(self, bytes: &[u8], normalized: bool) -> f64 {
-        let four = |bytes: &[u8]| bytes.try_into().unwrap_or([0; 4]);
-        let two = |bytes: &[u8]| bytes.try_into().unwrap_or([0; 2]);
-        let first = bytes.first().copied().unwrap_or(0);
-        let (value, max) = match self {
-            Self::SignedByte => (f64::from(first.cast_signed()), f64::from(i8::MAX)),
-            Self::UnsignedByte => (f64::from(first), f64::from(u8::MAX)),
-            Self::SignedShort => (
-                f64::from(i16::from_le_bytes(two(bytes))),
-                f64::from(i16::MAX),
-            ),
-            Self::UnsignedShort => (
-                f64::from(u16::from_le_bytes(two(bytes))),
-                f64::from(u16::MAX),
-            ),
-            Self::UnsignedInt => (f64::from(u32::from_le_bytes(four(bytes))), 1.0),
-            Self::Float => (f64::from(f32::from_le_bytes(four(bytes))), 1.0),
-        };
-        if normalized {
-            (value / max).max(-1.0)
-        } else {
-            value
+    const fn corners(self, triangle: usize) -> [usize; CORNERS] {
+        match self {
+            Self::Apart => [3 * triangle, 3 * triangle + 1, 3 * triangle + 2],
+            Self::Strip if triangle % 2 == 1 => [triangle + 1, triangle, triangle + 2],
+            Self::Strip | Self::NoTriangles => [triangle, triangle + 1, triangle + 2],
+            Self::Fan => [0, triangle + 1, triangle + 2],
         }
-    }
-}
-
-fn in_triples(order: &[usize], mode: u64) -> Vec<[usize; 3]> {
-    match mode {
-        TRIANGLES => order.as_chunks::<3>().0.to_vec(),
-        TRIANGLE_STRIP => order
-            .array_windows::<3>()
-            .enumerate()
-            .map(|(number, [a, b, c])| {
-                if number % 2 == 0 {
-                    [*a, *b, *c]
-                } else {
-                    [*b, *a, *c]
-                }
-            })
-            .collect(),
-        TRIANGLE_FAN => order
-            .array_windows::<2>()
-            .skip(1)
-            .map(|[b, c]| [order[0], *b, *c])
-            .collect(),
-        _ => Vec::new(),
     }
 }
 
@@ -391,15 +398,12 @@ fn node_transform(node: &Value) -> Matrix {
     )
 }
 
-fn index(value: &Value) -> Option<usize> {
-    usize::try_from(value.as_u64()?).ok()
-}
-
-fn size(value: &Value) -> usize {
-    index(value).unwrap_or(0)
-}
-
-fn decode_data_uri(uri: &str) -> Option<Vec<u8>> {
-    let (_, data) = uri.strip_prefix("data:")?.split_once(";base64,")?;
-    BASE64_STANDARD.decode(data).ok()
+fn hole_below(material: &Value) -> Option<f32> {
+    match material["alphaMode"].as_str()? {
+        "MASK" => material["alphaCutoff"]
+            .as_f64()
+            .map_or(Some(HALF_OPAQUE), |cutoff| Some(cutoff as f32)),
+        "BLEND" => Some(HALF_OPAQUE),
+        _ => None,
+    }
 }

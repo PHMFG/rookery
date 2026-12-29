@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -24,10 +24,10 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const FRAME: Duration = Duration::from_millis(8);
 const VIEW: (f32, f32) = (384.0, 216.0);
 const TOLERANCE: u8 = 8;
-const WAITING: u32 = 0x0012_3456;
+const WAITING: Color = [0x12, 0x34, 0x56];
 
 fn main() -> Checked {
-    let tests: [Test; 8] = [
+    let tests: [Test; 9] = [
         (
             "the_video_shows_its_colors_and_round_corners",
             the_video_shows_its_colors_and_round_corners,
@@ -48,6 +48,10 @@ fn main() -> Checked {
         (
             "the_end_is_told_once_and_playing_again_starts_over",
             the_end_is_told_once_and_playing_again_starts_over,
+        ),
+        (
+            "a_paused_player_that_expects_no_frame_is_quiet",
+            a_paused_player_that_expects_no_frame_is_quiet,
         ),
         (
             "a_file_that_does_not_play_tells_the_app",
@@ -111,17 +115,16 @@ fn a_video_of_another_shape_is_centered_whole() -> Checked {
 
 fn the_placeholder_stays_until_the_first_frame() -> Checked {
     let mut screen = Screen::open(VIEW, ColorMode::Light)?;
-    let waiting = [0x12, 0x34, 0x56];
     let picture = screen.picture()?;
     let middle = (picture.width() / 2, picture.height() / 2);
-    assert_close(color(&picture, middle.0, middle.1), waiting, 1);
+    assert_close(color(&picture, middle.0, middle.1), WAITING, 1);
     screen.start("steps.mp4");
     let started = Instant::now();
     loop {
         screen.tick();
         let picture = screen.picture()?;
         let seen = color(&picture, middle.0, middle.1);
-        if seen != waiting {
+        if seen != WAITING {
             assert_close(seen, [seen[0]; 3], 4);
             return Ok(());
         }
@@ -173,6 +176,19 @@ fn the_end_is_told_once_and_playing_again_starts_over() -> Checked {
     screen.until(|screen| screen.position() > Duration::ZERO)?;
     assert!(screen.position() < Duration::from_millis(700));
     assert!(screen.is_playing());
+    Ok(())
+}
+
+fn a_paused_player_that_expects_no_frame_is_quiet() -> Checked {
+    for name in ["tone.m4a", "steps.mp4"] {
+        let mut screen = Screen::open(VIEW, ColorMode::Light)?;
+        screen.show(name)?;
+        for to in [1, 1, 60, 60] {
+            screen.seek(Duration::from_secs(to), Precision::Exact);
+            screen.wait(Duration::from_millis(400));
+            assert_eq!(screen.notices(), 0, "{name}, at {to} s");
+        }
+    }
     Ok(())
 }
 
@@ -248,9 +264,11 @@ impl Screen {
             .detach();
         });
         let window = cx.open_window(size(px(width), px(height)), move |_, cx| {
+            let [red, green, blue] = WAITING;
+            let waiting = gpui::rgb(u32::from_be_bytes([0, red, green, blue]));
             let view = cx.new(|cx| {
                 VideoView::new("bars", shown, cx)
-                    .placeholder(|_, _| div().size_full().bg(gpui::rgb(WAITING)))
+                    .placeholder(move |_, _| div().size_full().bg(waiting))
             });
             cx.new(|_| Page { view })
         })?;
@@ -286,7 +304,9 @@ impl Screen {
         self.start(name);
         self.until(|screen| screen.cx.update(|cx| player.read(cx).is_open()))?;
         assert!(self.cx.update(|cx| player.read(cx).is_muted()));
-        self.wait(Duration::from_millis(250));
+        if self.cx.update(|cx| player.read(cx).dimensions()).is_some() {
+            self.until(|screen| screen.middle().is_ok_and(|seen| seen != WAITING))?;
+        }
         Ok(())
     }
 
@@ -351,6 +371,16 @@ impl Screen {
         let player = self.player.clone();
         self.cx
             .update(|cx| player.update(cx, |player, cx| player.seek(to, precision, cx)));
+    }
+
+    fn notices(&mut self) -> usize {
+        let seen = Rc::new(Cell::new(0));
+        let (counter, player) = (Rc::clone(&seen), self.player.clone());
+        let _watching = self
+            .cx
+            .update(|cx| cx.observe(&player, move |_, _| counter.set(counter.get() + 1)));
+        self.wait(Duration::from_millis(400));
+        seen.get()
     }
 
     fn click(&mut self) -> Checked {

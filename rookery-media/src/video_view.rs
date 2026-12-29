@@ -4,7 +4,8 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ContentMask, Context, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px, quad, size, transparent_black,
+    StatefulInteractiveElement, Styled, Window, canvas, div, fill, px, quad, size,
+    transparent_black,
 };
 use rookery_macos::VideoFrame;
 use rookery_tokens::{Color, Theme, radius};
@@ -140,14 +141,16 @@ fn paint(
 ) {
     let place = ObjectFit::Contain.get_bounds(area, size(width.into(), height.into()));
     let corner = px(radius::CONTROL);
+    let background = to_hsla(background);
     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
+        window.paint_quad(fill(area, background));
         window.paint_surface(place, frame.into());
         window.paint_quad(quad(
             place.dilate(corner),
             corner * 2.0,
             transparent_black(),
             corner,
-            to_hsla(background),
+            background,
             BorderStyle::Solid,
         ));
     });

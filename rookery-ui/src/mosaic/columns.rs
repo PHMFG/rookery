@@ -135,8 +135,6 @@ impl Mosaic {
             .border_b(px(stroke::THIN))
             .border_color(to_hsla(theme.border.subtle))
             .text_color(to_hsla(theme.text.weak))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .flex_1()
@@ -148,7 +146,7 @@ impl Mosaic {
 }
 
 pub(super) fn header(mosaic: Entity<Mosaic>) -> impl IntoElement {
-    canvas(
+    let titles = canvas(
         move |area, window, cx| {
             let headers = mosaic.read(cx).headers(area.size.width, cx);
             let mut headers = headers.into_any_element();
@@ -157,9 +155,15 @@ pub(super) fn header(mosaic: Entity<Mosaic>) -> impl IntoElement {
         },
         |_, mut headers, window, cx| headers.paint(window, cx),
     )
-    .flex_none()
-    .h(px(size::LIST_HEADER))
-    .mx(px(space::S12))
+    .size_full();
+    div()
+        .flex_none()
+        .w_full()
+        .h(px(size::LIST_HEADER))
+        .px(px(space::S12))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .child(titles)
 }
 
 #[cfg(test)]

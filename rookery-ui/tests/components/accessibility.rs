@@ -10,10 +10,11 @@ use rookery_ui::{
     CheckState, Checkbox, ColorSwatch, Connector, Dialog, Divider, DropArea, EmptyState,
     FloatingSurface, Fold, GroupTitle, Icon, IconButton, ImageViewer, ItemCard, Label, LoadState,
     MenuAnchor, MenuCommand, Meter, Mosaic, Murmuration, NavItem, Notice, Notices, NumberField,
-    Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar,
-    PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox, SegmentedControl, Select, SettingRow,
-    Slider, SoundBars, Stage, SuggestField, Switch, SwitchState, Tabs, TagChip, TextArea,
-    TextField, Tile, TileSource, TypingDots, Weave, WindowFrame,
+    NumberedMark, Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu,
+    Preview, ProgressBar, PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox,
+    SegmentedControl, Select, SettingRow, Slider, SoundBars, Stage, SuggestField, Switch,
+    SwitchState, Tabs, TagChip, TextArea, TextField, ThumbnailRow, Tile, TileSource, TypingDots,
+    Weave, WindowFrame,
 };
 
 use crate::support::{Node, build, press_key, tree};
@@ -62,6 +63,13 @@ const CHECKS: &[Check] = &[
         stops: &[("NumberInput", "Columns")],
     },
     Check {
+        component: "NumberedMark",
+        setup: |_, _| {
+            always_visible(|| NumberedMark::new("mark", 2, "Open wing").on_click(|_, _, _| {}))
+        },
+        stops: &[("Button", "2, Open wing")],
+    },
+    Check {
         component: "TextArea",
         setup: |_, cx| live(cx.new(|cx| TextArea::new("Notes", cx))),
         stops: &[("MultilineTextInput", "Notes")],
@@ -92,6 +100,11 @@ const CHECKS: &[Check] = &[
             ("Button", "Copy #FFFFFF"),
             ("Button", "Copy #131313"),
         ],
+    },
+    Check {
+        component: "ThumbnailRow",
+        setup: |_, cx| live(cx.new(|cx| ThumbnailRow::new(Arc::new(ThreeTiles), 1, cx))),
+        stops: &[],
     },
     Check {
         component: "ScrollBar and PlaceholderCard",
@@ -239,7 +252,7 @@ const CHECKS: &[Check] = &[
                     .into_any_element()
             })
         },
-        stops: &[("ListBoxOption", "Item 1")],
+        stops: &[("ListBox", "Items")],
     },
     Check {
         component: "ImageViewer",

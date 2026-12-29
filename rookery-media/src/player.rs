@@ -7,7 +7,9 @@ use rookery_macos::{Failure, Movie, MovieFile, Precision, VideoFrame};
 const OPENING_LIMIT: Duration = Duration::from_secs(20);
 const BETWEEN_CHECKS: Duration = Duration::from_millis(100);
 const LAST_MOMENT: Duration = Duration::from_millis(100);
-const FRAME_LIMIT: Duration = Duration::from_secs(1);
+const SAME_PLACE: Duration = Duration::from_millis(1);
+const SOON: Duration = Duration::from_secs(1);
+const FRAME_LIMIT: Duration = Duration::from_secs(20);
 const SCRUB_AT_REST: Duration = Duration::from_millis(250);
 const FIRST_SIDE: u32 = 1920;
 const SIZE_AT_REST: Duration = Duration::from_millis(150);
@@ -30,6 +32,25 @@ enum Stage {
     Opening { _reading: Task<()> },
     Open(Box<Open>),
     Failed(SharedString),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FrameWait {
+    EachDraw,
+    EachCheck,
+    Over,
+}
+
+impl FrameWait {
+    fn after(waited: Duration) -> Self {
+        if waited < SOON {
+            Self::EachDraw
+        } else if waited < FRAME_LIMIT {
+            Self::EachCheck
+        } else {
+            Self::Over
+        }
+    }
 }
 
 struct Open {
@@ -232,7 +253,7 @@ impl Player {
                     || open.movie.is_playing()
                     || open.plays_when_there
                     || open.movie.is_seeking()
-                    || open.waits_for_a_frame())
+                    || open.wait_for_a_frame() == FrameWait::EachDraw)
         })
     }
 
@@ -308,7 +329,8 @@ impl Player {
                 cx.emit(PlayerEvent::Ended);
             }
         }
-        let going_on = self.wish == Wish::Play || on_the_way || open.waits_for_a_frame();
+        let going_on =
+            self.wish == Wish::Play || on_the_way || open.wait_for_a_frame() != FrameWait::Over;
         if !going_on {
             self.watch = None;
         }
@@ -329,7 +351,7 @@ impl Open {
             held: false,
             plays_when_there: false,
             frame: None,
-            frame_expected_since: Some(Instant::now()),
+            frame_expected_since: file.dimensions().map(|_| Instant::now()),
         })
     }
 
@@ -368,20 +390,23 @@ impl Open {
         self.movie.pause();
     }
 
-    fn waits_for_a_frame(&self) -> bool {
+    fn wait_for_a_frame(&self) -> FrameWait {
         self.frame_expected_since
-            .is_some_and(|since| since.elapsed() < FRAME_LIMIT)
+            .map_or(FrameWait::Over, |since| FrameWait::after(since.elapsed()))
     }
 
     fn expect_a_frame(&mut self) {
-        self.frame_expected_since = Some(Instant::now());
+        self.frame_expected_since = self.dimensions.map(|_| Instant::now());
     }
 
     fn advance(&mut self) {
         if !self.movie.is_seeking() {
             if let Some((to, precision)) = self.next_seek.take() {
+                let is_there = self.movie.position().abs_diff(to) < SAME_PLACE;
                 self.movie.seek(to, precision);
-                self.expect_a_frame();
+                if !is_there {
+                    self.expect_a_frame();
+                }
             } else if self.scrubbed_at.is_none() {
                 self.going_to = None;
                 if std::mem::take(&mut self.plays_when_there) {
@@ -395,5 +420,19 @@ impl Open {
                 self.frame_expected_since = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_that_takes_seconds_is_still_looked_for_without_drawing_each_time() {
+        let waits = [0, 5, 60].map(|seconds| FrameWait::after(Duration::from_secs(seconds)));
+        assert_eq!(
+            waits,
+            [FrameWait::EachDraw, FrameWait::EachCheck, FrameWait::Over]
+        );
     }
 }

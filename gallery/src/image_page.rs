@@ -1,12 +1,12 @@
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Window, div, px,
+    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled, Window,
+    div, px,
 };
 use image::{Rgb, RgbImage};
-use rookery_tokens::{Color, height, radius, space, text};
+use rookery_tokens::{Color, space, text};
 use rookery_ui::{
-    Attached, Button, ImagePoint, ImageViewer, Label, Photo, ThemeExt, Tooltip, ViewerEvent,
-    to_hsla,
+    Attached, Button, ImagePoint, ImageViewer, Label, NumberedMark, Photo, State, ThemeExt,
+    ViewerEvent,
 };
 
 const SKY: Color = Color::hex(0xE8C9A8);
@@ -19,6 +19,33 @@ const INITIAL_POINTS: [ImagePoint; 2] = [
     ImagePoint { x: 0.33, y: 0.389 },
 ];
 
+struct Marks {
+    points: Vec<ImagePoint>,
+    open: Option<usize>,
+}
+
+impl Marks {
+    fn toggle(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.open = (self.open != Some(index)).then_some(index);
+        cx.notify();
+    }
+}
+
+fn attach(marks: &Entity<Marks>, cx: &App) -> Vec<Attached> {
+    let Marks { points, open } = marks.read(cx);
+    points
+        .iter()
+        .enumerate()
+        .map(|(index, point)| {
+            let marks = marks.clone();
+            let mark = NumberedMark::new(("annotation", index), index + 1, "Annotation")
+                .state(State::from(*open == Some(index)))
+                .on_click(move |_, _, cx| marks.update(cx, |marks, cx| marks.toggle(index, cx)));
+            Attached::new(*point, mark)
+        })
+        .collect()
+}
+
 pub(crate) struct ImagePage {
     pub viewer: Entity<ImageViewer>,
     annotating: bool,
@@ -26,17 +53,13 @@ pub(crate) struct ImagePage {
 
 impl ImagePage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let marks = cx.new(|_| INITIAL_POINTS.to_vec());
+        let marks = cx.new(|_| Marks {
+            points: INITIAL_POINTS.to_vec(),
+            open: None,
+        });
         let attached = marks.clone();
         let viewer = cx.new(|cx| {
-            let mut viewer = ImageViewer::new(cx).attach(move |cx| {
-                let points = attached.read(cx).clone();
-                points
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, point)| Attached::new(point, marker(index + 1, cx)))
-                    .collect()
-            });
+            let mut viewer = ImageViewer::new(cx).attach(move |cx| attach(&attached, cx));
             let ratio = PICTURE_SIZE.1 as f32 / PICTURE_SIZE.0 as f32;
             let photo = Photo::new("jabiru-on-the-nest.png", HILL, Bounds::default(), ratio);
             let (width, height) = PICTURE_SIZE;
@@ -44,12 +67,18 @@ impl ImagePage {
             viewer
         });
         cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&viewer, move |image, viewer, event, cx| {
+        cx.observe(&marks, |image, _, cx| {
+            image.viewer.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        cx.subscribe(&viewer, move |image, _, event, cx| {
             if let ViewerEvent::Clicked(point) = event
                 && std::mem::take(&mut image.annotating)
             {
-                marks.update(cx, |marks, _| marks.push(*point));
-                viewer.update(cx, |_, cx| cx.notify());
+                marks.update(cx, |marks, cx| {
+                    marks.points.push(*point);
+                    cx.notify();
+                });
                 cx.notify();
             }
         })
@@ -78,27 +107,6 @@ fn color_at(x: f32, y: f32) -> Color {
     } else {
         SKY
     }
-}
-
-fn marker(number: usize, cx: &App) -> impl IntoElement {
-    let theme = cx.theme();
-    let name = format!("Annotation {number}");
-    div()
-        .id(("annotation", number))
-        .role(Role::Button)
-        .aria_label(name.clone())
-        .tooltip(Tooltip::new(name).on_hover())
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(height::CHIP))
-        .rounded(px(radius::CELL))
-        .bg(to_hsla(theme.accent))
-        .child(
-            Label::new(number.to_string(), text::LABEL_SMALL)
-                .color(theme.on_accent)
-                .silent(),
-        )
 }
 
 impl Render for ImagePage {

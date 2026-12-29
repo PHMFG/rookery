@@ -1,7 +1,7 @@
 use gpui::{
     AppContext, Bounds, Entity, Focusable, InteractiveElement, KeyDownEvent, KeyUpEvent, Keystroke,
     Modifiers, MouseButton, ParentElement, Pixels, Point, Styled, TestAppContext,
-    VisualTestContext, div, point, px,
+    VisualTestContext, div, point, px, size,
 };
 use rookery_ui::{
     Button, Dialog, DialogAnswer, SuggestField, SuggestFieldEvent, Suggestion, SuggestionQuery,
@@ -458,4 +458,26 @@ fn without_room_below_the_list_opens_above(cx: &mut TestAppContext) {
     let last = top + point(px(40.0), px(-9.0 - ROW_HEIGHT / 2.0));
     cx.simulate_click(last, Modifiers::default());
     assert_eq!(scene.log.events(), ["chose 3"]);
+}
+
+#[gpui::test]
+fn in_a_short_window_a_click_on_the_field_never_picks_an_option(cx: &mut TestAppContext) {
+    for height in [480.0, 320.0, 240.0] {
+        for descent in [0.0, height / 3.0, height / 2.0, height - 80.0] {
+            for part in [0.1, 0.5, 0.9] {
+                let (scene, cx) = Scene::at(cx, descent);
+                cx.simulate_resize(size(px(800.0), px(height)));
+                many(cx, &scene);
+                assert!(!announced_options(&tree(cx)).is_empty());
+                let field = place(cx, "field");
+                let spot = point(field.center().x, field.top() + field.size.height * part);
+                cx.simulate_click(spot, Modifiers::default());
+                assert_eq!(
+                    scene.log.events(),
+                    Vec::<String>::new(),
+                    "{height} {descent}"
+                );
+            }
+        }
+    }
 }

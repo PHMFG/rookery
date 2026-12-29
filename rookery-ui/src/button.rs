@@ -6,7 +6,8 @@ use gpui::{
 use rookery_tokens::{Color, height, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
-use crate::control::{Availability, ControlParts, handle};
+use crate::control::{Availability, ControlParts};
+use crate::control_place::control_focus;
 use crate::icon::Icon;
 use crate::motion::background::Tones;
 
@@ -130,7 +131,7 @@ impl RenderOnce for Button {
         let colors = self.colors(cx);
         let focus = match self.focus {
             Some(focus) => focus,
-            None => handle(&self.id, window, cx),
+            None => control_focus(&self.id, window, cx),
         };
         let left_padding = match self.icon {
             Some(_) => space::S8,

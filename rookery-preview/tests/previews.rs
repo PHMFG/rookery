@@ -1,9 +1,10 @@
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
-use rookery_preview::{Failure, open};
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
+use rookery_preview::{Failure, Model, open};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -19,21 +20,25 @@ fn save(folder: &Path, name: &str, data: &[u8]) -> PathBuf {
     path
 }
 
-fn texture(color: [u8; 3]) -> Vec<u8> {
+fn texture(color: [u8; 4]) -> Vec<u8> {
     let mut data = std::io::Cursor::new(Vec::new());
-    DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb(color)))
+    DynamicImage::from(RgbaImage::from_pixel(4, 4, Rgba(color)))
         .write_to(&mut data, ImageFormat::Png)
         .expect("the test texture is written");
     data.into_inner()
 }
 
-struct Model {
+struct Sample {
     description: Value,
     binary: Vec<u8>,
 }
 
-impl Model {
-    fn square(color: [u8; 3]) -> Self {
+impl Sample {
+    fn square([red, green, blue]: [u8; 3]) -> Self {
+        Self::square_of([red, green, blue, 255])
+    }
+
+    fn square_of(color: [u8; 4]) -> Self {
         let mut binary = Vec::new();
         for point in [
             [0.0_f32, 0.0, 0.0],
@@ -113,7 +118,7 @@ fn center_color(image: &DynamicImage) -> [u8; 4] {
 #[test]
 fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
     let folder = folder();
-    let glb = Model::square([220, 30, 20]).to_glb();
+    let glb = Sample::square([220, 30, 20]).to_glb();
     let drawing = open(&save(folder.path(), "peça.GLB", &glb), SIDE).unwrap();
     assert_eq!(drawing.width.max(drawing.height), SIDE);
     let [red, green, blue, opacity] = center_color(&drawing.image);
@@ -123,10 +128,33 @@ fn model_3d_comes_out_with_its_texture_and_a_transparent_background() {
 }
 
 #[test]
+fn only_a_material_that_asks_for_transparency_has_holes() {
+    let folder = folder();
+    let opacity = |texture_opacity: u8, material: Value| {
+        let mut sample = Sample::square_of([220, 30, 20, texture_opacity]);
+        let written = sample.description["materials"][0].as_object_mut().unwrap();
+        written.extend(material.as_object().unwrap().clone());
+        let path = save(folder.path(), "holes.glb", &sample.to_glb());
+        let drawing = Model::open(&path, || true).unwrap().draw(SIDE).unwrap();
+        let [red, _, _, opacity] = center_color(&drawing.into());
+        assert!(opacity == 0 || red > 100, "the color was lost: {red}");
+        opacity
+    };
+    assert_eq!(opacity(0, json!({})), 255);
+    assert_eq!(opacity(0, json!({ "alphaMode": "OPAQUE" })), 255);
+    assert_eq!(opacity(100, json!({ "alphaMode": "MASK" })), 0);
+    assert_eq!(opacity(150, json!({ "alphaMode": "MASK" })), 255);
+    let low = json!({ "alphaMode": "MASK", "alphaCutoff": 0.2 });
+    assert_eq!(opacity(100, low), 255);
+    assert_eq!(opacity(100, json!({ "alphaMode": "BLEND" })), 0);
+    assert_eq!(opacity(150, json!({ "alphaMode": "BLEND" })), 255);
+}
+
+#[test]
 fn model_with_data_inside_the_text_also_opens() {
     use base64::Engine;
     let folder = folder();
-    let mut model = Model::square([20, 200, 40]);
+    let mut model = Sample::square([20, 200, 40]);
     let data = base64::prelude::BASE64_STANDARD.encode(&model.binary);
     model.description["buffers"][0]["uri"] =
         json!(format!("data:application/octet-stream;base64,{data}"));
@@ -142,7 +170,7 @@ fn model_with_data_inside_the_text_also_opens() {
 #[test]
 fn corrupt_model_has_no_preview_and_does_not_crash() {
     let folder = folder();
-    let whole = Model::square([1, 2, 3]).to_glb();
+    let whole = Sample::square([1, 2, 3]).to_glb();
     for end in (0..whole.len()).step_by(97) {
         let path = save(folder.path(), "cut.glb", &whole[..end]);
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{end}");
@@ -159,7 +187,7 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
         ("/scenes/0/nodes", json!([7])),
     ];
     for (pointer, value) in corruptions {
-        let mut model = Model::square([1, 2, 3]);
+        let mut model = Sample::square([1, 2, 3]);
         match model.description.pointer_mut(pointer) {
             Some(slot) => *slot = value,
             None => {
@@ -174,6 +202,141 @@ fn corrupt_model_has_no_preview_and_does_not_crash() {
             "{pointer}"
         );
     }
+}
+
+#[test]
+fn a_square_in_a_strip_or_in_a_fan_is_the_same_square() {
+    let folder = folder();
+    let expected = open(
+        &save(
+            folder.path(),
+            "apart.glb",
+            &Sample::square([9, 99, 200]).to_glb(),
+        ),
+        SIDE,
+    )
+    .unwrap();
+    for (mode, order) in [(5, [1_u16, 2, 0, 3]), (6, [0, 1, 2, 3])] {
+        let mut sample = Sample::square([9, 99, 200]);
+        for (number, corner) in order.into_iter().enumerate() {
+            sample.binary[80 + number * 2..][..2].copy_from_slice(&corner.to_le_bytes());
+        }
+        sample.description["accessors"][2]["count"] = json!(4);
+        sample.description["meshes"][0]["primitives"][0]["mode"] = json!(mode);
+        let path = save(folder.path(), "joined.glb", &sample.to_glb());
+        let model = Model::open(&path, || true).unwrap();
+        assert_eq!(model.triangle_count(), 2);
+        assert_eq!(
+            center_color(&model.draw(SIDE).unwrap().into()),
+            center_color(&expected.image)
+        );
+    }
+}
+
+#[test]
+fn many_parts_can_take_a_few_points_each_from_the_same_long_list() {
+    const POINTS: usize = 100_000;
+    const PARTS: usize = 200;
+    let folder = folder();
+    let whole = Sample::square([9, 99, 200]);
+    let mut sample = Sample::square([9, 99, 200]);
+    let start = sample.binary.len().next_multiple_of(4);
+    sample.binary.resize(start + POINTS * 20, 0);
+    for (stride, from, view) in [(12, 0, 0), (8, 48, 1)] {
+        let list = start + view * POINTS * 12;
+        let end = list + POINTS * stride;
+        let points = whole.binary[from..from + 4 * stride].to_vec();
+        sample.binary[end - points.len()..end].copy_from_slice(&points);
+        sample.description["bufferViews"][view] =
+            json!({ "buffer": 0, "byteOffset": list, "byteLength": POINTS * stride });
+        sample.description["accessors"][view]["count"] = json!(POINTS);
+    }
+    let last = u32::try_from(POINTS - 4).unwrap();
+    let corners = sample.binary.len();
+    for corner in [0, 1, 2, 0, 2, 3] {
+        sample.binary.extend((last + corner).to_le_bytes());
+    }
+    sample.description["bufferViews"][2] =
+        json!({ "buffer": 0, "byteOffset": corners, "byteLength": 24 });
+    sample.description["accessors"][2]["componentType"] = json!(5125);
+    sample.description["buffers"][0]["byteLength"] = json!(sample.binary.len());
+    let primitives = sample.description["meshes"][0]["primitives"]
+        .as_array_mut()
+        .unwrap();
+    primitives.resize(PARTS, primitives[0].clone());
+    let model = |sample: &Sample| {
+        let path = save(folder.path(), "shared.glb", &sample.to_glb());
+        Model::open(&path, || true).unwrap()
+    };
+    let shared = model(&sample);
+    assert_eq!(shared.triangle_count(), 2 * PARTS);
+    assert_eq!(
+        shared.draw(SIDE).unwrap(),
+        model(&whole).draw(SIDE).unwrap()
+    );
+}
+
+#[test]
+fn a_model_is_never_drawn_larger_than_the_largest_drawing() {
+    let folder = folder();
+    let mut strip = Sample::square([9; 3]);
+    strip.description["nodes"][0]["rotation"] = json!([0, 0.295_52, 0, 0.955_34]);
+    strip.description["nodes"][0]["scale"] = json!([1, 0.001, 1]);
+    let path = save(folder.path(), "strip.glb", &strip.to_glb());
+    let model = Model::open(&path, || true).unwrap();
+    let drawing = model.draw(u32::MAX).unwrap();
+    assert_eq!(drawing.width().max(drawing.height()), 4_096);
+    assert_eq!(model.draw(0), Err(Failure::NoPreview));
+}
+
+#[test]
+fn points_and_lines_do_not_hide_the_triangles() {
+    let folder = folder();
+    let mut sample = Sample::square([200, 0, 0]);
+    let primitives = &mut sample.description["meshes"][0]["primitives"];
+    let mut points = primitives[0].clone();
+    points["mode"] = json!(0);
+    primitives.as_array_mut().unwrap().insert(0, points);
+    let path = save(folder.path(), "points.glb", &sample.to_glb());
+    assert_eq!(Model::open(&path, || true).unwrap().triangle_count(), 2);
+}
+
+#[test]
+fn a_model_given_up_halfway_does_not_open() {
+    let folder = folder();
+    let path = save(
+        folder.path(),
+        "square.glb",
+        &Sample::square([1, 2, 3]).to_glb(),
+    );
+    let questions = Cell::new(0);
+    let answering = |yes: usize| {
+        questions.set(0);
+        Model::open(&path, || {
+            questions.set(questions.get() + 1);
+            questions.get() <= yes
+        })
+        .map(|model| model.triangle_count())
+    };
+    assert_eq!(answering(usize::MAX), Ok(2));
+    let all = questions.get();
+    assert!(all >= 3);
+    for yes in 0..all {
+        assert_eq!(answering(yes), Err(Failure::NoPreview), "{yes}");
+    }
+}
+
+#[test]
+fn a_tree_that_repeats_itself_without_end_is_refused_quickly() {
+    let folder = folder();
+    let mut sample = Sample::square([1, 2, 3]);
+    let mut nodes: Vec<Value> = (1..=60)
+        .map(|next| json!({ "children": [next, next] }))
+        .collect();
+    nodes.push(json!({}));
+    sample.description["nodes"] = json!(nodes);
+    let path = save(folder.path(), "tree.glb", &sample.to_glb());
+    assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview));
 }
 
 #[test]
@@ -226,6 +389,6 @@ fn corrupt_common_image_is_damaged_and_file_without_an_image_has_no_preview() {
         let path = save(folder.path(), name, b"nothing to see");
         assert_eq!(open(&path, SIDE).err(), Some(Failure::NoPreview), "{name}");
     }
-    let unnamed = save(folder.path(), "download", &texture([1, 2, 3]));
+    let unnamed = save(folder.path(), "download", &texture([1, 2, 3, 255]));
     assert!(open(&unnamed, SIDE).is_ok());
 }
