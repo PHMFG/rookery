@@ -24,12 +24,14 @@ block2.workspace = true
 objc2.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
+objc2-core-video.workspace = true
 objc2-foundation.workspace = true
 objc2-image-io.workspace = true
+objc2-metal.workspace = true
 objc2-pdf-kit.workspace = true
 objc2-quick-look-thumbnailing.workspace = true
 objc2-uniform-type-identifiers.workspace = true
-rustix = { workspace = true, features = ["mm"] }
+rustix = { workspace = true, features = ["mm", "param"] }
 
 [dev-dependencies]
 tempfile.workspace = true
