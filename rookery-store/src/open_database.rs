@@ -248,6 +248,16 @@ mod tests {
     }
 
     #[test]
+    fn a_database_deleted_before_it_opens_is_not_created_again() {
+        let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
+        drop(opened(folder.path()));
+        fs::remove_file(database_path(folder.path())).expect("it exists");
+        let reply = OpenDatabase::open(folder.path(), |_| Ok(()));
+        assert!(matches!(reply, Err(Error::LostDatabase { .. })));
+        assert!(!database_path(folder.path()).exists());
+    }
+
+    #[test]
     fn a_database_replaced_while_it_opens_does_not_open() {
         let folder = tempfile::tempdir().expect("the temporary folder accepts writes");
         let other = tempfile::tempdir().expect("the temporary folder accepts writes");
