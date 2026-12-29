@@ -12,6 +12,7 @@ use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
 
 const TIME_TO_CLOSE: Duration = Duration::from_millis(500);
+const TIME_FOR_A_WATCHER_TO_SAVE: Duration = Duration::from_millis(1_200);
 const PAUSE: Duration = Duration::from_millis(5);
 const JOURNAL_MODE: &str = "wal";
 
@@ -81,15 +82,23 @@ impl Standing {
     }
 }
 
-struct Patience(Instant);
+struct Patience {
+    since: Instant,
+}
 
 impl Patience {
     fn new() -> Self {
-        Self(Instant::now() + TIME_TO_CLOSE)
+        Self {
+            since: Instant::now(),
+        }
     }
 
     fn wait(&self, standing: Standing, folder: &Path) -> Result<(), Error> {
-        if Instant::now() >= self.0 {
+        let limit = match standing {
+            Standing::LostJournal => TIME_FOR_A_WATCHER_TO_SAVE,
+            _ => TIME_TO_CLOSE,
+        };
+        if self.since.elapsed() >= limit {
             return Err(standing.error(folder));
         }
         thread::sleep(PAUSE);
@@ -282,6 +291,34 @@ impl SharedConnection {
             let _the_files_themselves_are_compared = self.note.remember(&self.folder);
         }
         Ok(())
+    }
+
+    pub fn require_journal(&self) -> Result<(), Error> {
+        let standing = Standing::of(self.note, &self.folder);
+        if standing != Standing::LostJournal {
+            return Ok(());
+        }
+        self.save_lost_journal();
+        Err(standing.error(&self.folder))
+    }
+
+    pub fn save_lost_journal(&self) {
+        let patience = Instant::now();
+        while !self.has_changes_in_another_journal()
+            && !self.copy_journal_to_the_database().unwrap_or(false)
+            && patience.elapsed() < TIME_TO_CLOSE
+        {
+            thread::sleep(PAUSE);
+        }
+    }
+
+    fn copy_journal_to_the_database(&self) -> rusqlite::Result<bool> {
+        self.connection
+            .query_row("PRAGMA main.wal_checkpoint(PASSIVE)", [], |row| {
+                let is_busy: bool = row.get(0)?;
+                let (in_the_journal, copied): (i64, i64) = (row.get(1)?, row.get(2)?);
+                Ok(!is_busy && copied == in_the_journal)
+            })
     }
 
     pub const fn files(&self) -> Option<JournalFiles> {

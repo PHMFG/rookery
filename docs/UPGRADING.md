@@ -1,11 +1,21 @@
 # From 0.4.0 to 0.4.1
 
-Nothing public changed, and a library made with 0.3 or 0.4 opens as it is.
+Nothing public was removed or renamed, and a library made with 0.3 or 0.4 opens as it is. An app doesn't have to change to compile.
 
 ## What works in another way
 
-- **`Library::open`, `Reader::open`, and `Reader::watcher` answer `LostJournal` or `ReplacedDatabase` while someone still has the library open from before.** In 0.4.0 they could open it and damage the database, or answer `disk I/O error`. What to do is the same as before: drop the `Library`, every `Reader`, and every `Watcher`, and open the library again.
-- **Update every app that uses the same library.** An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database if `rookery.db-wal` is deleted while two of them have the library open.
+- **`Library::open`, `Reader::open`, and `Reader::watcher` answer `LostJournal` or `ReplacedDatabase` while someone still has the library open from before.** In 0.4.0 they could open it and damage the database, or answer `disk I/O error`. To open the library again, drop the `Library`, every `Reader`, and every `Watcher` first, in every app that uses it.
+- **The changes made before `LostJournal` are saved when a `Library` or a waiting `Watcher` notices it.** In 0.4.0 they were lost if the app quit with a `Reader` or a `Watcher` open. With only a `Reader` open, they're saved when it's dropped.
+- **`Watcher::wait` answers `LostJournal` in about a second, even if nobody writes.** An app that ignores the errors of `wait` stops following the library without saying so. The `example.md` guide shows what to do.
+- **The advice of `LostJournal` no longer says that quitting saves the changes.** It asks the person to check what is in the library.
+
+## What is new
+
+`Watcher::stopper` returns a `Stopper`, which ends a wait from any thread. Use it when the app quits.
+
+## A limit
+
+Update every app that uses the same library. An app made with 0.4.0 or earlier doesn't notice the others, and can still damage the database if `rookery.db-wal` is deleted while two of them have the library open.
 
 # From 0.3.0 to 0.4.0
 

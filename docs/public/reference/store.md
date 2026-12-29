@@ -616,6 +616,13 @@ impl Spot {
     pub fn y(self) -> f32;
 }
 
+#[derive(Clone, Debug)]
+pub struct Stopper { .. }
+impl Stopper {
+    pub fn stop(&self);
+    pub fn is_stopped(&self) -> bool;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
     pub format: Format,
@@ -679,6 +686,7 @@ impl UserSettings {
 
 pub struct Watcher { .. }
 impl Watcher {
+    pub fn stopper(&self) -> Stopper;
     pub fn wait(&mut self, limit: Duration) -> Result<bool, Error>;
 }
 
