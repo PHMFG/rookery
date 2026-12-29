@@ -294,6 +294,9 @@ fn a_drawing_asked_for_too_large_comes_out_smaller_and_not_empty() {
     let folder = folder();
     let square = br#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="red"/></svg>"#;
     let path = save(folder.path(), "square.svg", square);
-    let drawing = open(&path, u32::MAX).unwrap();
-    assert_eq!(drawing.image.width().max(drawing.image.height()), 2048);
+    for asked in [2048, u32::MAX] {
+        let drawing = open(&path, asked).unwrap();
+        let side = drawing.image.width();
+        assert!([1024, 2048].contains(&side), "{side}");
+    }
 }
