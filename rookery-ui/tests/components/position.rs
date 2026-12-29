@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, Modifiers, ParentElement, ScrollDelta,
+    AppContext, Context, Entity, InteractiveElement, Modifiers, ParentElement, Pixels, ScrollDelta,
     ScrollEvent, ScrollSource, Styled, TestAppContext, TouchPhase, VisualTestContext, Window, div,
     point, px,
 };
@@ -14,6 +14,7 @@ use crate::support::{build, place};
 
 const TOTAL: usize = 1_000;
 const FAR: usize = 700;
+const MARGIN: f32 = 12.0;
 
 type Painted = Arc<Mutex<Vec<usize>>>;
 type Change = fn(&mut Mosaic, &mut Window, &mut Context<Mosaic>);
@@ -81,12 +82,20 @@ impl Screen<'_> {
     }
 
     fn shows(&mut self, index: usize) -> bool {
+        self.shows_inside(index, px(0.0))
+    }
+
+    fn shows_with_margin(&mut self, index: usize) -> bool {
+        self.shows_inside(index, px(MARGIN))
+    }
+
+    fn shows_inside(&mut self, index: usize, margin: Pixels) -> bool {
         let area = place(self.cx, "mosaic");
         self.cx
             .update(|_, cx| self.mosaic.read(cx).photo(index))
             .is_some_and(|photo| {
                 let photo = photo.origin();
-                photo.top() >= area.top() && photo.bottom() <= area.bottom()
+                photo.top() >= area.top() + margin && photo.bottom() <= area.bottom() - margin
             })
     }
 }
@@ -215,6 +224,35 @@ fn an_item_already_in_sight_does_not_move_the_screen(cx: &mut TestAppContext) {
     assert_eq!(screen.scroll(), without);
     screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
     assert_eq!(screen.scroll(), 9_000.0);
+}
+
+#[gpui::test]
+fn a_reveal_of_an_item_in_sight_does_not_count_for_a_later_change_of_view(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.width.set(1_200.0);
+    screen.change(|mosaic, _, cx| mosaic.set_column_width(120.0, cx));
+    let mut moved = Vec::new();
+    for view in [ViewMode::Grid, ViewMode::List] {
+        let mut positions = Vec::new();
+        for reveals in [false, true] {
+            screen.change(|mosaic, _, cx| mosaic.scroll_to(6_000.0, cx));
+            if reveals {
+                let last = (0..TOTAL)
+                    .rfind(|index| screen.shows_with_margin(*index))
+                    .expect("something is in sight");
+                screen.change(|mosaic, _, cx| mosaic.reveal(last, cx));
+                assert_eq!(screen.scroll(), 6_000.0);
+            }
+            screen.change(|mosaic, _, cx| mosaic.set_view(view, cx));
+            let there = screen.scroll();
+            screen.change(|mosaic, _, cx| mosaic.set_view(ViewMode::Mosaic, cx));
+            positions.push((there, screen.scroll()));
+        }
+        if positions[0] != positions[1] {
+            moved.push((view, positions));
+        }
+    }
+    assert!(moved.is_empty(), "{moved:?}");
 }
 
 #[gpui::test]
