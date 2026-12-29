@@ -13,6 +13,7 @@ members = [
     "rookery-preview",
     "rookery-media",
     "rookery-cli",
+    "rookery-measure",
     "gallery",
     "workspace-checks",
     "xtask",
@@ -38,6 +39,7 @@ rookery-macos = { path = "rookery-macos" }
 rookery-media = { path = "rookery-media" }
 rookery-preview = { path = "rookery-preview" }
 rookery-cli = { path = "rookery-cli" }
+rookery-measure = { path = "rookery-measure", default-features = false }
 workspace-checks = { path = "workspace-checks" }
 base64 = "0.23.1"
 blake3 = "1.8.9"

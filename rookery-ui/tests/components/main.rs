@@ -2,6 +2,7 @@ mod accessibility;
 mod columns;
 mod commands;
 mod corners;
+mod empty_state;
 mod floating;
 mod image_viewer;
 mod leaving;

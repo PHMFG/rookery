@@ -31,6 +31,7 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 | [`rookery-update`](docs/public/update.md) | One-button updating |
 | [`rookery-report`](docs/public/report.md) | Crash reports, which stay on your Mac |
 | [`rookery-cli`](docs/public/cli.md) | The maintenance command line and the base for the others |
+| [`rookery-measure`](docs/public/measure.md) | Measures an app in its own window: frames, thumbnails, and memory |
 | [`gallery`](docs/public/gallery.md) | A minimal app, to see the components and measure memory |
 
 The interface does not know the data, and the data does not know the interface. The app is what joins the two.

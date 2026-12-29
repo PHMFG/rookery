@@ -75,6 +75,7 @@ pub const GROUPS: [Group; 3] = [
         guides: &[
             TERMINAL,
             TESTING,
+            MEASURING,
             Guide {
                 file: "update",
                 name: "Updates",
@@ -107,17 +108,23 @@ const TESTING: Guide = Guide {
     name: "Testing",
 };
 
+const MEASURING: Guide = Guide {
+    file: "measure",
+    name: "Measuring",
+};
+
 const TERMINAL: Guide = Guide {
     file: "cli",
     name: "Command line",
 };
 
-const EXAMPLES: [(&Guide, &str); 6] = [
+const EXAMPLES: [(&Guide, &str); 7] = [
     (&MAIN, "rookery/examples/start.rs"),
     (&COMPLETE, "rookery/examples/album.rs"),
     (&TESTING, "rookery/tests/screen.rs"),
     (&TESTING, "rookery/tests/right_click.rs"),
     (&TESTING, "rookery/examples/photo.rs"),
+    (&MEASURING, "rookery-measure/examples/measure.rs"),
     (&TERMINAL, "rookery-cli/examples/shelf.rs"),
 ];
 
