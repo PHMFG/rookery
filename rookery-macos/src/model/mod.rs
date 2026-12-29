@@ -2,6 +2,7 @@ mod gpu;
 mod renderer;
 mod shape;
 mod targets;
+mod texture;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -11,16 +12,18 @@ use crate::block::{Block, ModelVertex};
 pub use renderer::ModelRenderer;
 pub use targets::ModelFrame;
 
-pub struct ModelMesh {
+pub struct ModelMesh<'a> {
     pub vertices: Arc<Block<ModelVertex>>,
     pub triangles: Arc<Block<[u32; 3]>>,
     pub parts: Vec<ModelPart>,
+    pub textures: Vec<Option<&'a [u8]>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelPart {
     pub triangles: Range<usize>,
     pub color: [f32; 4],
+    pub texture: Option<usize>,
 }
 
 pub type CameraRow = [f32; 4];

@@ -179,12 +179,17 @@ impl ModelRenderer {
         if part.triangles.is_empty() {
             return;
         }
+        let texture = part
+            .texture
+            .and_then(|number| self.shape.textures.get(number)?.as_ref())
+            .unwrap_or(&self.shape.white);
         unsafe {
             encoder.setFragmentBytes_length_atIndex(
                 NonNull::from(&part.color).cast(),
                 size_of_val(&part.color),
                 0,
             );
+            encoder.setFragmentTexture_atIndex(Some(texture), 0);
             encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset(
                 MTLPrimitiveType::Triangle,
                 part.triangles.len() * CORNERS,

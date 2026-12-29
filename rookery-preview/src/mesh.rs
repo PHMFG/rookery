@@ -8,14 +8,14 @@ use crate::matrix::{Matrix, cross, unit_vector};
 use crate::model::Model;
 use crate::texture::open_texture;
 
-const YAW: f32 = -0.6;
-const PITCH: f32 = 0.35;
-const FILL_RATIO: f32 = 0.94;
+pub(crate) const YAW: f32 = -0.6;
+pub(crate) const PITCH: f32 = 0.35;
+pub(crate) const FILL_RATIO: f32 = 0.94;
 const SAMPLES_PER_PIXEL: u32 = 2;
 const AMBIENT_LIGHT: f32 = 0.6;
 const MAIN_LIGHT: f32 = 0.7;
 const LIGHT_DIRECTION: [f32; 3] = [-0.4, 0.65, 0.65];
-const GRAY: [f32; 3] = [0.6; 3];
+pub(crate) const GRAY: [f32; 3] = [0.6; 3];
 const NO_NORMAL: [f32; 3] = [0.0; 3];
 const OPAQUE: f32 = 0.5;
 
@@ -33,7 +33,7 @@ impl Model {
     pub(crate) fn paint(&self, side: u32) -> Option<RgbaImage> {
         let camera = Matrix::camera(YAW, PITCH);
         let mut viewed = Block::zeroed(self.vertices.len())?;
-        for (viewed, vertex) in viewed.iter_mut().zip(&*self.vertices) {
+        for (viewed, vertex) in viewed.iter_mut().zip(self.vertices.iter()) {
             *viewed = camera.point(vertex.position);
         }
         let framing = Framing::around(self, &viewed, side * SAMPLES_PER_PIXEL)?;

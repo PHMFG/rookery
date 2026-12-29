@@ -3,9 +3,10 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 use block2::RcBlock;
-use objc2_metal::{MTLBuffer, MTLDevice, MTLResourceOptions};
+use objc2_metal::{MTLBuffer, MTLDevice, MTLResourceOptions, MTLTexture};
 
 use super::gpu::{Gpu, Object, missing};
+use super::texture;
 use super::{ModelMesh, ModelPart};
 use crate::Failure;
 use crate::block::{Block, Plain};
@@ -14,6 +15,8 @@ pub(super) struct Shape {
     pub vertices: Object<dyn MTLBuffer>,
     pub triangles: Object<dyn MTLBuffer>,
     pub parts: Vec<ModelPart>,
+    pub textures: Vec<Option<Object<dyn MTLTexture>>>,
+    pub white: Object<dyn MTLTexture>,
 }
 
 impl Shape {
@@ -28,13 +31,25 @@ impl Shape {
                 "a triangle points outside the model".to_owned(),
             ));
         }
-        if !wanted() {
-            return Err(Failure::NotDrawable("it was given up".to_owned()));
+        let still_wanted = || {
+            let given_up = || Failure::NotDrawable("it was given up".to_owned());
+            wanted().then_some(()).ok_or_else(given_up)
+        };
+        still_wanted()?;
+        let mut textures = vec![None; mesh.textures.len()];
+        for number in mesh.parts.iter().filter_map(|part| part.texture) {
+            still_wanted()?;
+            let data = mesh.textures.get(number).copied().flatten();
+            if let (Some(place @ None), Some(data)) = (textures.get_mut(number), data) {
+                *place = texture::read(gpu, data);
+            }
         }
         Ok(Self {
             vertices: share(gpu, &mesh.vertices)?,
             triangles: share(gpu, &mesh.triangles)?,
             parts: mesh.parts.clone(),
+            textures,
+            white: texture::white(gpu).ok_or_else(|| missing("a texture"))?,
         })
     }
 }

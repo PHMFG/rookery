@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use rookery_macos::{Block, ModelVertex};
 use serde_json::Value;
@@ -128,8 +129,8 @@ impl<'a> Document<'a> {
             (first_vertex, first_triangle) = (next_vertex, next_triangle);
         }
         Some(Model {
-            vertices,
-            triangles,
+            vertices: Arc::new(vertices),
+            triangles: Arc::new(triangles),
             parts,
             finishes: self.finishes(),
             textures: self.textures(),
