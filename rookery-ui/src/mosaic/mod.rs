@@ -4,6 +4,7 @@ mod arrangement;
 mod columns;
 mod gestures;
 mod marquee;
+mod menu;
 mod motions;
 mod painting;
 mod position;
@@ -26,6 +27,7 @@ use rookery_tokens::{Color, curve, radius, space};
 
 pub use arrangement::{Captions, ViewMode};
 pub use columns::ListColumn;
+pub use menu::OpenItemMenu;
 
 use crate::appearance::ThemeExt;
 use crate::control::{focus_visible, inner_outline, ring_color};
@@ -90,6 +92,7 @@ pub trait TileSource: Send + Sync + 'static {
 
 pub(crate) fn register(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("cmd-a", SelectAll, Some(CONTEXT))]);
+    cx.bind_keys(menu::keys());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -706,6 +709,7 @@ impl Render for Mosaic {
             .on_key_down(cx.listener(Self::press_key))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::on_close))
+            .on_action(cx.listener(Self::on_menu_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::request_menu))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))

@@ -898,6 +898,7 @@ pub mod actions {
     pub struct Confirm;
     pub struct FocusNext;
     pub struct FocusPrevious;
+    pub struct OpenItemMenu;
     pub struct Find;
 }
 

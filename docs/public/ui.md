@@ -378,6 +378,7 @@ impl Render for Toolbar {
 | `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
 | `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
+| `OpenItemMenu` | Shift-F10 or Control-Return in the mosaic | `Mosaic` with an item selected, which reports `MosaicEvent::MenuRequested` |
 | `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
 | `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
 | `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
@@ -413,33 +414,18 @@ fn window(over: Overlay) -> impl IntoElement {
 When the sidebar collapses, the plate goes with it, and the button disappears too. While the plate isn't showing, show the same button in the tools. What it changes depends on the width: in a narrow or compact window, `overlay`; in the others, `sidebar_column`.
 
 ```no_run
-use gpui::{
-    Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
-    div,
-};
+use gpui::{Context, IntoElement, Render, Window, div};
 use rookery_ui::{
-    IconButton, ColumnState, Icon, NavItem, WindowFrame, Host, Plate, Overlay, Breakpoint, actions,
+    IconButton, ColumnState, Icon, NavItem, WindowFrame, Host, Plate, Overlay, Breakpoint,
 };
 
+#[derive(Default)]
 struct Screen {
-    focus: FocusHandle,
     sidebar: ColumnState,
     overlay: Overlay,
 }
 
 impl Screen {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        focus.focus(window, cx);
-        cx.on_focus_lost(window, |screen, window, cx| screen.focus.focus(window, cx))
-            .detach();
-        Self {
-            focus,
-            sidebar: ColumnState::Open,
-            overlay: Overlay::Nothing,
-        }
-    }
-
     fn plate_is_visible(&self, breakpoint: Breakpoint) -> bool {
         match breakpoint {
             Breakpoint::Compact => true,
@@ -484,23 +470,18 @@ impl Render for Screen {
             WindowFrame::new(plate, div()).tool(button)
         };
         let screen = cx.weak_entity();
-        let frame = frame
+        frame
             .in_sidebar(NavItem::new("all", Icon::Library, "All"))
             .sidebar_column(self.sidebar)
             .overlay(self.overlay)
             .on_collapse(move |_, cx| {
                 let _screen_may_be_gone = screen.update(cx, |screen, cx| screen.close(cx));
-            });
-        div()
-            .size_full()
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|screen, _: &actions::Close, _, cx| screen.close(cx)))
-            .child(frame)
+            })
     }
 }
 ```
 
-Today, whoever opens the sidebar from the keyboard loses focus, because the button moves, and Esc doesn't reach the `WindowFrame`. That's why the example does two things: it returns focus to the root with `on_focus_lost` and handles `actions::Close` there. One without the other isn't enough.
+With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to the same control, even when that is the button that moved. If that control is gone, nothing has the focus, and Tab starts at the first one: the frame never gives the focus to another control. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
 
 The frame leaves room for the three window buttons, and they sit on top of the plate. For that, the title bar has to be transparent. With `WindowOptions::default()`, the macOS title bar appears and leaves a gap:
 
@@ -584,7 +565,7 @@ impl Library {
 ```
 
 - **Select:** click, ⌘ adds or removes, Shift extends, ⌘A selects everything, and Esc clears. Right-click selects the photo under the pointer before it reports `MenuRequested`, unless the photo is already among the selected ones: then the menu applies to all of them. Dragging from a gap draws a rectangle that selects everything it touches, and dragging past the edge scrolls the screen. `Selection` stores ranges, so selecting 100,000 items costs little.
-- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview, once each time the key is pressed. With no item selected, the two do nothing: the focus ring goes around the whole mosaic, the screen reader reads "Items", and the first arrow key selects an item. A double-click also opens.
+- **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview, once each time the key is pressed. With no item selected, the two do nothing: the focus ring goes around the whole mosaic, the screen reader reads "Items", and the first arrow key selects an item. A double-click also opens. Shift-F10 or Control-Return asks for the menu of the selected items: `MenuRequested` comes as with the right button, with the point below the photo, and an item that was off the screen comes back to it.
 - **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
 - **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point. A selected item that is on the screen stays on the screen; with several, it is the last one chosen, or the first one on the screen when that one is out of sight. Going back to the previous view, without scrolling in between, returns to exactly the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
@@ -698,7 +679,7 @@ impl Render for Album {
 - When you change the list, change the numbers too. A click that started on the old list does nothing on the new one.
 - Tab moves from the item to its actions, and Shift-Tab goes back. When the menu or dialog that the action opened closes, the keyboard focus returns to the action. If the item is gone, it returns to the mosaic.
 - Actions disappear while scrolling and don't appear in the list. Put everything they do in the right-click menu.
-- Today no key opens the right-click menu. For people who use the keyboard, keep a button such as "More actions" visible: Tab reaches it, and Return opens the menu. In the list, put that button in the tools of the `WindowFrame`.
+- The right-click menu also opens from the keyboard, with Shift-F10 or Control-Return, and in the list too. No extra code is needed: it is the same `MenuRequested`.
 - When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
 - Two or three buttons fit. If there isn't enough width, they move down below the badge.
 

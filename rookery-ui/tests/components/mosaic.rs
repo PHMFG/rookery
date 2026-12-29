@@ -6,7 +6,9 @@ use gpui::{
     Window, div, point, px,
 };
 use rookery_tokens::neutral;
-use rookery_ui::{DraggedItems, Icon, Mosaic, MosaicEvent, NavItem, Selection, Tile, TileSource};
+use rookery_ui::{
+    DraggedItems, Icon, Mosaic, MosaicEvent, NavItem, Selection, Tile, TileSource, ViewMode,
+};
 
 use crate::support::{EventLog, build, hold_key, place, press_key, tree};
 
@@ -62,7 +64,7 @@ fn with_mosaic(cx: &mut TestAppContext) -> (Entity<Mosaic>, EventLog, &mut Visua
             MosaicEvent::SelectionChanged => {}
             MosaicEvent::Opened(index) => log.annotate(format!("opened {index}")),
             MosaicEvent::PreviewRequested(index) => log.annotate(format!("preview {index}")),
-            MosaicEvent::MenuRequested(_) => log.annotate("menu"),
+            MosaicEvent::MenuRequested(point) => log.annotate(format!("menu {point:?}")),
         })
         .detach();
         mosaic.focus_handle(cx).focus(window, cx);
@@ -242,7 +244,7 @@ fn right_click_selects_the_item_and_asks_for_the_menu(cx: &mut TestAppContext) {
     let (mosaic, events, cx) = with_mosaic(cx);
     let point = item(cx, 1, 0);
     cx.simulate_mouse_down(point, MouseButton::Right, NO_MODIFIERS);
-    assert_eq!(events.events(), ["menu"]);
+    assert_eq!(events.events(), [format!("menu {point:?}")]);
     assert_eq!(selected(&mosaic, cx), [1]);
 }
 
@@ -411,4 +413,75 @@ fn a_list_changed_before_the_drag_leaves_the_window_gives_the_right_files(cx: &m
         cx.simulate_mouse_up(outside, MouseButton::Left, NO_MODIFIERS);
     }
     assert_eq!(asked.events(), ["files of [2]"]);
+}
+
+fn below_the_photo(
+    mosaic: &Entity<Mosaic>,
+    index: usize,
+    cx: &mut VisualTestContext,
+) -> Point<Pixels> {
+    let photo = cx.update(|_, cx| mosaic.read(cx).photo(index));
+    let photo = photo.expect("the item is on screen").origin();
+    point(photo.left(), photo.bottom() + px(4.0))
+}
+
+#[gpui::test]
+fn a_key_asks_for_the_menu_of_the_selected_item(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    press_key(cx, "shift-f10 ctrl-enter");
+    assert_eq!(events.events(), Vec::<String>::new());
+    press_key(cx, "right right");
+    let expected = below_the_photo(&mosaic, 1, cx);
+    press_key(cx, "shift-f10 ctrl-enter");
+    assert_eq!(
+        events.events(),
+        [format!("menu {expected:?}"), format!("menu {expected:?}")]
+    );
+    assert_eq!(selected(&mosaic, cx), [1]);
+}
+
+#[gpui::test]
+fn the_menu_key_applies_to_all_the_selected_items(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    click_on(cx, 2, 0, SHIFT);
+    let expected = below_the_photo(&mosaic, 2, cx);
+    press_key(cx, "shift-f10");
+    assert_eq!(events.events(), [format!("menu {expected:?}")]);
+    assert_eq!(selected(&mosaic, cx), [0, 1, 2]);
+}
+
+#[gpui::test]
+fn the_menu_key_brings_the_item_back_to_the_screen(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    press_key(cx, "right");
+    cx.update(|_, cx| mosaic.update(cx, |mosaic, cx| mosaic.scroll_to(9_000.0, cx)));
+    cx.run_until_parked();
+    press_key(cx, "shift-f10");
+    let expected = below_the_photo(&mosaic, 0, cx);
+    assert_eq!(events.events(), [format!("menu {expected:?}")]);
+}
+
+#[gpui::test]
+fn in_the_list_the_menu_key_points_below_the_row(cx: &mut TestAppContext) {
+    let (mosaic, events, cx) = with_mosaic(cx);
+    cx.update(|_, cx| mosaic.update(cx, |mosaic, cx| mosaic.set_view(ViewMode::List, cx)));
+    press_key(cx, "right down shift-f10");
+    let below_the_second_row = point(px(12.0), px(12.0 + 2.0 * 36.0 + 4.0));
+    let expected = place(cx, "mosaic").origin + below_the_second_row;
+    assert_eq!(events.events(), [format!("menu {expected:?}")]);
+}
+
+#[gpui::test]
+fn the_reader_offers_the_menu_of_every_item_on_the_screen(cx: &mut TestAppContext) {
+    let (_, _, cx) = with_mosaic(cx);
+    press_key(cx, "right");
+    let tree = tree(cx);
+    let items = tree
+        .nodes()
+        .into_iter()
+        .filter(|node| node.role() == "ListBoxOption");
+    let (offering, silent): (Vec<_>, Vec<_>) =
+        items.partition(|node| node.accepts("ShowContextMenu"));
+    assert_eq!((offering.len(), silent.len()), (6, 0));
 }

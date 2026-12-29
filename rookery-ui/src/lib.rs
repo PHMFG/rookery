@@ -12,6 +12,7 @@ mod card_frame;
 mod color_copy;
 mod connector;
 mod control;
+mod control_place;
 mod dialog;
 mod divider;
 mod drop_area;
@@ -137,5 +138,6 @@ pub use window_frame::{Breakpoint, ColumnState, Overlay, Plate, WindowFrame};
 pub mod actions {
     pub use crate::editor::{CopyText, CutText, PasteText, Redo, SelectAll, Undo};
     pub use crate::keyboard::{Close, Confirm, FocusNext, FocusPrevious};
+    pub use crate::mosaic::OpenItemMenu;
     pub use crate::search_box::Find;
 }

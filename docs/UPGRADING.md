@@ -14,6 +14,8 @@
 - **`Mosaic::set_view` keeps a selected item on the screen.** Before, the item could leave it, because each view fits a different number of items. An app that called `reveal` after `set_view` for this doesn't need it anymore. If it still does, the way back to the previous view stays exact.
 - **`Mosaic::scroll_to` counts right after the view, the list, or the columns change, and before the first draw.** Before, it was ignored, or went to the start. An app that waited for the draw to call it doesn't have to wait anymore.
 - **`Mosaic::scroll_offset` and `max_scroll` already answer for the new view** right after the change, before the next draw. Each call in that moment computes the layout, which takes about 1 ms with 100,000 items.
+- **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
+- **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
 
 # From 0.4.0 to 0.4.1
 
