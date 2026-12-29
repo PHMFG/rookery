@@ -13,7 +13,7 @@ use rookery_ui::{
     Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar,
     PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox, SegmentedControl, Select, SettingRow,
     Slider, SoundBars, Stage, SuggestField, Switch, SwitchState, Tabs, TagChip, TextArea,
-    TextField, Tile, TileSource, TypingDots, Weave, WindowFrame,
+    TextField, ThumbnailRow, Tile, TileSource, TypingDots, Weave, WindowFrame,
 };
 
 use crate::support::{Node, build, press_key, tree};
@@ -92,6 +92,11 @@ const CHECKS: &[Check] = &[
             ("Button", "Copy #FFFFFF"),
             ("Button", "Copy #131313"),
         ],
+    },
+    Check {
+        component: "ThumbnailRow",
+        setup: |_, cx| live(cx.new(|cx| ThumbnailRow::new(Arc::new(ThreeTiles), 1, cx))),
+        stops: &[],
     },
     Check {
         component: "ScrollBar and PlaceholderCard",

@@ -27,6 +27,8 @@ pub(crate) const DIALOG_WIDTH: f32 = 440.0;
 pub(crate) const SIDEBAR_WIDTH: f32 = 184.0;
 pub(crate) const INSPECTOR: f32 = 240.0;
 pub(crate) const PLATE_HEIGHT: f32 = 80.0;
+pub(crate) const THUMBNAIL_HEIGHT: f32 = 56.0;
+pub(crate) const THUMBNAIL_MIN_WIDTH: f32 = 80.0;
 pub(crate) const EMPTY_STATE_ICON: f32 = 40.0;
 pub(crate) const SMALL_ICON: f32 = 16.0;
 

@@ -6,12 +6,12 @@ use gpui::{App, Bounds, Pixels, Window, px};
 use rookery_tokens::{Color, curve, duration, front, radius};
 
 use super::arrangement::{Arrangement, Slot, Viewport, on_the_way};
-use super::picture::Picture;
 use crate::brood::BETWEEN_CARDS;
 use crate::motion::front::{Advance, Side};
 use crate::motion::painting::{clip, grid_of, paint_cells};
 use crate::motion::playback::{Slide, Timeline};
 use crate::motion::unravel::Unravel;
+use crate::picture::Picture;
 
 const CARDS_IN_QUEUE: usize = 7;
 const BEATS_BETWEEN_PHOTOS: u32 = 3;

@@ -31,8 +31,8 @@ use image::RgbaImage;
 use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
     Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
-    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ViewMode, init,
-    set_motion, to_hsla,
+    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ThumbnailRow,
+    ViewMode, init, set_motion, to_hsla,
 };
 
 use badges::ManyBadgedTiles;
@@ -186,6 +186,24 @@ fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
     mosaic.into()
 }
 
+fn with_thumbnails(_window: &mut Window, cx: &mut App) -> AnyView {
+    let row = cx.new(|cx| ThumbnailRow::new(MixedFiles::new(18), 8, cx));
+    cx.new(|_| Margins {
+        content: row.into(),
+    })
+    .into()
+}
+
+struct Margins {
+    content: AnyView,
+}
+
+impl Render for Margins {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().p(px(space::S12)).child(self.content.clone())
+    }
+}
+
 fn with_notice(window: &mut Window, cx: &mut App) -> AnyView {
     let notices = cx.new(Notices::new);
     notices.update(cx, |notices, cx| {
@@ -334,6 +352,7 @@ fn main() {
             with_icons(window, cx, view)
         });
     }
+    save_portraits(&folder, "thumbnails", (992.0, 88.0), with_thumbnails);
     save_portraits(&folder, "columns", (640.0, 320.0), with_columns);
     save_portraits(&folder, "columns-narrow", (400.0, 320.0), with_columns);
     for (name, width) in [("wide", 1180.0), ("medium", 840.0), ("compact", 400.0)] {

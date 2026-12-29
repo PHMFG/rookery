@@ -10,6 +10,7 @@ use crate::motions::photos::Birds;
 use crate::{
     OVER_JABIRU, TYPE_SA, album, capture, capture_after, image_viewer, strips, with_badges,
     with_birds, with_columns, with_dialog, with_icons, with_menu, with_notice, with_suggestions,
+    with_thumbnails,
 };
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/public/images");
@@ -73,6 +74,12 @@ fn illustrate_components(folder: &Path) {
     illustrate_one(folder, "list", (TEXT_COLUMN_WIDTH, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
+    illustrate_one(
+        folder,
+        "thumbnails",
+        (TEXT_COLUMN_WIDTH, 88.0),
+        with_thumbnails,
+    );
     illustrate_one(folder, "columns", (TEXT_COLUMN_WIDTH, 320.0), with_columns);
     for (name, zoom) in image_viewer::ZOOMS {
         for (image, suffix) in image_viewer::capture(zoom) {

@@ -93,6 +93,10 @@ pub const FIGURES: [Figure; 10] = [
                 "viewer-close-up",
                 "The same image at actual size, with the annotations at the same spot",
             ),
+            (
+                "thumbnails",
+                "Row of thumbnails, with a ring around the current photo",
+            ),
         ],
     },
     Figure {
