@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use std::fs;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use common::{add_text, files, folder, open};
 use rookery_store::{
@@ -121,6 +122,35 @@ impl Scene {
         }
         let total = Reader::open(self.root()).and_then(|reader| reader.total());
         assert!(matches!(total, Ok(60)), "{case}: {total:?}");
+    }
+}
+
+fn updated_after_the_first_look<T: Send>(
+    root: &Path,
+    run: impl Fn() -> Result<T, Error> + Sync,
+) -> Result<T, Error> {
+    let newer = Connection::open(root.join("rookery.db")).expect("the database opens");
+    let started = root.join("opening.lock");
+    loop {
+        newer
+            .execute("UPDATE version SET current = ?1, minimum = ?1", [KNOWN])
+            .expect("the version is written");
+        fs::remove_file(&started).expect("the library was opened before");
+        let in_use = fs::File::open(root.join("use.lock")).expect("the library was opened before");
+        in_use.lock_shared().expect("nobody else is using it");
+        let reply = thread::scope(|scope| {
+            let running = scope.spawn(&run);
+            while !started.exists() && !running.is_finished() {
+                thread::yield_now();
+            }
+            assert!(started.exists(), "it ended before asking for the library");
+            set_version(&newer, NEWER);
+            drop(in_use);
+            running.join().expect("it does not panic")
+        });
+        if !matches!(reply, Err(Error::LibraryInUse)) {
+            return reply;
+        }
     }
 }
 
@@ -331,5 +361,28 @@ fn rebuild_refuses_a_newer_format_even_when_the_library_was_already_open() {
             Vec::<PathBuf>::new(),
             "{effect:?}"
         );
+    }
+}
+
+#[test]
+fn restore_refuses_a_library_updated_after_the_first_look() {
+    for effect in EFFECTS {
+        let scene = Scene::new();
+        for backup in scene.backups() {
+            let reply = updated_after_the_first_look(scene.root(), || {
+                restore(scene.root(), &backup, effect, &|_, _| {})
+            });
+            assert_too_new(reply, &format!("{effect:?}, {}", backup.display()));
+        }
+    }
+}
+
+#[test]
+fn repair_refuses_a_damaged_library_updated_after_the_first_look() {
+    for effect in EFFECTS {
+        let scene = Scene::new();
+        scene.damage_the_items();
+        let reply = updated_after_the_first_look(scene.root(), || scene.repair(effect));
+        assert_too_new(reply, &format!("{effect:?}"));
     }
 }
