@@ -2,7 +2,7 @@ The base of the by ph apps, in a single dependency. Each part is turned on by na
 
 ```toml
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 ```
 
 | Part | What it brings |
@@ -18,7 +18,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
 A command line tool does not need the interface. It turns on only what it uses:
 
 ```toml
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0", default-features = false, features = ["cli", "search"] }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1", default-features = false, features = ["cli", "search"] }
 ```
 
 # Start an app
@@ -40,7 +40,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 

@@ -7,7 +7,7 @@ description: Builds Rust apps for macOS with Rookery, the base with window, inte
 
 Rookery is a Rust library, for macOS only, built on GPUI. Components and functions have English names: `Button`, `TextField`, `on_click`.
 
-This skill is for version 0.4.0 of Rookery. If the app uses another one, follow the guides that come with its dependency.
+This skill is for version 0.4.1 of Rookery. If the app uses another one, follow the guides that come with its dependency.
 
 ## How to work
 
@@ -24,7 +24,7 @@ This skill is for version 0.4.0 of Rookery. If the app uses another one, follow 
 6. Run `cargo check` after each finished part, not only at the end.
 7. Test what the person does on screen, and look at a picture of each screen, in light and dark. Compiling does not prove that the screen is right. The `testing.md` guide has the code ready.
 
-Without the downloaded dependency, read the same guides at https://github.com/PHMFG/rookery/tree/v0.4.0/docs/public.
+Without the downloaded dependency, read the same guides at https://github.com/PHMFG/rookery/tree/v0.4.1/docs/public.
 
 ## The guides
 
@@ -54,7 +54,7 @@ The base of the by ph apps, in a single dependency. Each part is turned on by na
 
 ```toml
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 ```
 
 | Part | What it brings |
@@ -70,7 +70,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
 A command line tool does not need the interface. It turns on only what it uses:
 
 ```toml
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0", default-features = false, features = ["cli", "search"] }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1", default-features = false, features = ["cli", "search"] }
 ```
 
 ### Start an app
@@ -92,7 +92,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 

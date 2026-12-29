@@ -55,42 +55,102 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{AppContext, Context, Window};
-use rookery::store::Reader;
+use rookery::store::{Error, Reader, Stopper};
 
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
 
-struct Screen;
+struct Screen {
+    folder: PathBuf,
+    reader: Option<Reader>,
+    watching: Option<Stopper>,
+    lost: Option<String>,
+}
 
 impl Screen {
-    fn follow(folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn stop_when_the_app_quits(cx: &mut Context<Self>) {
+        cx.on_app_quit(|screen, _| {
+            screen.let_go();
+            async {}
+        })
+        .detach();
+    }
+
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
         let opening = cx.background_spawn(async move { Reader::open(folder)?.watcher() });
         cx.spawn_in(window, async move |screen, cx| {
-            let mut watcher = opening.await;
-            while let Ok(mut awake) = watcher {
-                let waiting = cx.background_spawn(async move {
-                    let changed = awake.wait(WAIT_LIMIT);
-                    (changed, awake)
-                });
-                let (changed, returned) = waiting.await;
+            let mut waiting = opening.await.map(|watcher| (true, watcher));
+            if let Ok((_, watcher)) = &waiting {
+                let stopper = watcher.stopper();
+                let _the_window_closed =
+                    screen.update(cx, |screen, _| screen.watching = Some(stopper));
+            }
+            loop {
+                let (changed, mut watcher) = match waiting {
+                    Ok(ready) => ready,
+                    Err(error) => {
+                        let _the_window_closed =
+                            screen.update(cx, |screen, cx| screen.library_lost(&error, cx));
+                        return;
+                    }
+                };
                 let on_screen = screen.update_in(cx, |screen, window, cx| {
-                    if matches!(changed, Ok(true)) {
+                    if changed {
                         screen.reload(window, cx);
                     }
                 });
-                if on_screen.is_err() {
+                if on_screen.is_err() || watcher.stopper().is_stopped() {
                     return;
                 }
-                watcher = changed.map(|_| returned);
+                waiting = cx
+                    .background_spawn(async move {
+                        watcher.wait(WAIT_LIMIT).map(|changed| (changed, watcher))
+                    })
+                    .await;
             }
         })
         .detach();
     }
 
+    fn let_go(&mut self) {
+        self.reader = None;
+        if let Some(stopper) = self.watching.take() {
+            stopper.stop();
+        }
+    }
+
+    fn library_lost(&mut self, error: &Error, cx: &mut Context<Self>) {
+        self.let_go();
+        self.lost = Some(format!("{error}. {}", error.next_step()));
+        cx.notify();
+    }
+
+    fn try_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.lost = None;
+        self.follow(window, cx);
+    }
+
     fn reload(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.let_go();
+    }
 }
 ```
 
-Call `follow` only when the library already exists, such as after the first read that worked. Before that, `Reader::open` fails, and the loop ends without saying so.
+`follow` reads once as soon as it starts, and again on each change.
+
+If another program deletes `rookery.db-wal`, `wait` answers `LostJournal` about a second later, even if nobody writes, and saves the changes made before. A write can answer it first. Both call `library_lost`, and the way back is always the same:
+
+1. Stop the wait with the `Stopper`, and drop the `Library`, every `Reader`, and the `Watcher`. The library doesn't open again while one of them is still open, in any program.
+2. Show the error with its `next_step`, and don't write while it's on screen.
+3. When the person asks, open the library again and read everything from the start, as `try_again` does. Nothing in memory from before is worth keeping.
+
+A waiting `Watcher` only ends at its time limit, unless a `Stopper` ends it. That's why `let_go` also runs when the window closes and when the app quits.
+
+Call `follow` only when the library already exists. Before that, `Reader::open` fails, and the screen shows the error.
 
 Several changes in a row wake the screen only once. What the app itself writes also wakes it. In screen tests, do not start the `Watcher`: everything there runs on a single thread, and its wait freezes the test. Change the library from outside and trigger the read some other way, such as typing in the search. The `testing.md` guide has this test. The code below does not use the `Watcher`.
 
