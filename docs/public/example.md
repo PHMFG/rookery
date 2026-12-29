@@ -50,7 +50,7 @@ The "Undo" of a notice calls the opposite function with the same items, such as 
 
 ⌘V can bring files or an image. Read what was copied with `read_clipboard`, not with GPUI's `read_from_clipboard`, which gives only the text when an image comes together with one, such as its address.
 
-An item is always a file, so the image goes to a temporary file first, with the name the item should have:
+A copied image has no name, so the app gives it one:
 
 ```rust,ignore
 use std::path::PathBuf;
@@ -80,16 +80,8 @@ fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
 }
 
 pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
-    let folder = tempfile::tempdir().map_err(|cause| Error::File {
-        path: std::env::temp_dir(),
-        cause,
-    })?;
-    let file = folder.path().join(todays_name(image)?);
-    std::fs::write(&file, &image.bytes).map_err(|cause| Error::File {
-        path: file.clone(),
-        cause,
-    })?;
-    Ok(library.add(&file)?.item())
+    let name = todays_name(image)?;
+    Ok(library.add_bytes(&name, &image.bytes)?.item())
 }
 
 fn todays_name(image: &Image) -> Result<String, Error> {
@@ -102,7 +94,7 @@ fn todays_name(image: &Image) -> Result<String, Error> {
 ```
 
 - **`copied`** runs in the action that answers ⌘V. It reads on another thread, because an image can be large, so wait for it inside `cx.spawn`. The files come first, and then the image. An app that writes text may want the text instead: it's still there, after the image. A spreadsheet, for example, may copy its cells as text and as an image.
-- **`add_image`** writes to the disk, so call it on the thread of the other writes. The library keeps its own copy, and the temporary folder disappears at the end of the function. `tempfile` has to be in `Cargo.toml`.
+- **`add_image`** writes to the disk, so call it on the thread of the other writes. The original is the image as it was copied, and pasting the same one twice makes two items that share it.
 - **The key:** in a text field, ⌘V has to keep pasting text. The `ui.md` guide shows how, in "Built-in keys".
 
 The tests are in `rookery/tests/paste/main.rs`.
