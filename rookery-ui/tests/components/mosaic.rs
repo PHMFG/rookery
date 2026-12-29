@@ -331,11 +331,45 @@ fn an_item_taken_out_of_the_selection_does_not_open(cx: &mut TestAppContext) {
     click_on(cx, 0, 0, NO_MODIFIERS);
     click_on(cx, 1, 0, CMD);
     click_on(cx, 1, 0, CMD);
-    press_key(cx, "enter space");
-    assert_eq!(events.events(), Vec::<String>::new());
     assert_eq!(selected(&mosaic, cx), [0]);
+    press_key(cx, "enter space");
+    assert_eq!(events.events(), ["opened 0", "preview 0"]);
+    assert_eq!(tree(cx).focused_name(), "photo 0");
     press_key(cx, "right");
-    assert_eq!(selected(&mosaic, cx), [2]);
+    assert_eq!(selected(&mosaic, cx), [1]);
+}
+
+fn has_an_outline(cx: &mut VisualTestContext) -> bool {
+    let mosaic = place(cx, "mosaic");
+    cx.update(|window, _| {
+        let area = mosaic.scale(window.scale_factor());
+        let quads = window.painted_quads();
+        quads
+            .iter()
+            .any(|quad| quad.bounds == area && quad.border_widths.top.0 > 0.0)
+    })
+}
+
+#[gpui::test]
+fn the_keyboard_outlines_the_mosaic_only_without_a_selected_item(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    press_key(cx, "right");
+    assert!(!has_an_outline(cx), "with an item selected");
+    press_key(cx, "escape");
+    assert!(selected(&mosaic, cx).is_empty());
+    assert!(has_an_outline(cx), "with nothing selected");
+    click_on(cx, 0, 0, NO_MODIFIERS);
+    click_on(cx, 0, 0, CMD);
+    assert!(selected(&mosaic, cx).is_empty());
+    assert!(!has_an_outline(cx), "with the mouse");
+}
+
+#[gpui::test]
+fn an_item_without_an_image_does_not_count_as_waiting_for_one(cx: &mut TestAppContext) {
+    let (mosaic, _, cx) = with_mosaic(cx);
+    let count = cx.update(|_, cx| mosaic.read(cx).count());
+    assert!(count.visible > 0);
+    assert_eq!(count.visible_ready, count.visible);
 }
 
 fn drag_and_change(
