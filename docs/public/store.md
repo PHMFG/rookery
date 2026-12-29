@@ -16,6 +16,14 @@ A library is a folder:
 
 `open` never creates a new library: if the folder was moved or the disk was removed, it returns `Error::LibraryNotFound`, and the app asks for the new path. `open_or_create` is for the first time, and it refuses a folder that already has other files. If the database is gone or empty and the library has been used before, both return `Error::LostDatabase`, and nothing is written: opening it that way would start a new library on top of the old one. One sign of use is enough, such as an original, a backup, the folder of an app, or the thumbnails. Show the error and let the person decide with `rookery repair`, which goes back to the best backup. The `path` in `LostDatabase` is that of the `rookery.db` file, not of the folder.
 
+The same can happen with the library already open, when a cleaning or syncing program touches the folder. Every write looks at the database on disk before it starts and after it finishes, so nothing is reported as saved when it wasn't:
+
+| Error | What happened | What to do |
+| :- | :- | :- |
+| `LostDatabase` | `rookery.db`, or the `rookery.db-wal` journal next to it, was deleted. `path` says which one | Show the error and stop writing. The advice above applies |
+| `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
+| `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
+
 Whoever gets this advice needs the `rookery` program, which doesn't come with the app. The command line guide shows how to install it. If the people who use your app don't use the terminal, offer the repair on screen, with `repair`.
 
 A library in an old format is updated when it's opened, and the database is backed up first. That backup is never deleted or replaced by another. With `Author::maintenance`, the library isn't updated, and the result is `Error::OutdatedFormat`.

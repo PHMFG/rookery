@@ -1,4 +1,4 @@
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, params};
 
 use crate::connection::now;
 use crate::duplicates::write_signature;
@@ -8,7 +8,7 @@ use crate::migration::SEARCH_TRIGGERS;
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::prepare::{PreparedFile, preview};
 use crate::reader::ChangeKind;
-use crate::{Condition, Effect, Error, Fingerprint, Library, migration, original};
+use crate::{Condition, Effect, Error, Fingerprint, Library, original};
 
 const BATCH: usize = 256;
 
@@ -54,17 +54,11 @@ impl Library {
     }
 
     pub fn rebuild_text_index(&mut self) -> Result<usize, Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         rebuild_search_texts(&transaction)?;
         let items =
             transaction.query_row("SELECT count(*) FROM search_text", [], |row| row.get(0))?;
-        match self.effect {
-            Effect::Apply => transaction.commit()?,
-            Effect::DryRun => transaction.rollback()?,
-        }
+        transaction.finish(self.effect)?;
         self.notify();
         Ok(items)
     }
@@ -87,10 +81,7 @@ impl Library {
     }
 
     fn replace_thumbnails(&mut self, prepared_files: &[PreparedFile]) -> Result<usize, Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         let mut done_count = 0;
         for prepared in prepared_files {
             let Some(image) = prepared.preview.thumbnail() else {

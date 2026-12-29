@@ -2,13 +2,13 @@ use std::collections::HashSet;
 
 use rusqlite::hooks::Action;
 use rusqlite::session::{ChangesetItem, ConflictAction, ConflictType, invert_strm};
-use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::changeset::{self, ChangedRow, TouchedRows, inserted_rows};
 use crate::connection::now;
 use crate::history::{Record, UndoState};
 use crate::reader::ChangeKind;
-use crate::{Error, ItemId, Library, OperationKind, migration};
+use crate::{Error, ItemId, Library, OperationKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Direction {
@@ -57,10 +57,7 @@ impl Library {
     }
 
     fn step_history(&mut self, direction: Direction) -> Result<OperationKind, Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         let (number, kind) = find_operation(&transaction, &self.author.app, direction)?;
         let record = Record {
             transaction: &transaction,
@@ -81,7 +78,7 @@ impl Library {
             "UPDATE operation SET undone = ?2 WHERE number = ?1",
             params![number, state.code()],
         )?;
-        self.effect.finish(transaction)?;
+        transaction.finish(self.effect)?;
         self.notify();
         reply
     }

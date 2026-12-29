@@ -13,6 +13,7 @@ pub enum Error {
     MadeByTestVersion,
     LibraryNotFound { path: PathBuf },
     LostDatabase { path: PathBuf },
+    ReplacedDatabase { path: PathBuf },
     BackupInsideLibrary,
     UnreadableBackup { path: PathBuf },
     FolderNotEmpty { path: PathBuf },
@@ -71,6 +72,12 @@ impl Error {
                     path.display()
                 )
             }
+            Self::ReplacedDatabase { path } => {
+                format!(
+                    "the library database, {}, was replaced while the library was open, and this change was not saved",
+                    path.display()
+                )
+            }
             Self::BackupInsideLibrary => {
                 "the backup cannot be inside the library itself".to_owned()
             }
@@ -114,6 +121,9 @@ impl Error {
             Self::LibraryNotFound { .. } => "connect the disk or choose the new folder",
             Self::LostDatabase { .. } => {
                 "if the folder is still being copied or synced, wait for it to finish and check that the database arrived. If it does not arrive, quit the apps and use `rookery repair`, which goes back to the best backup"
+            }
+            Self::ReplacedDatabase { .. } => {
+                "quit the app, open it again, and check what is in the library before making the change again"
             }
             Self::BackupInsideLibrary => "choose another folder",
             Self::UnreadableBackup { .. } => "choose another backup",

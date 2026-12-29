@@ -35,6 +35,10 @@ pub(crate) fn database_path(folder: &Path) -> PathBuf {
     folder.join("rookery.db")
 }
 
+pub(crate) fn journal_path(folder: &Path) -> PathBuf {
+    folder.join("rookery.db-wal")
+}
+
 pub(crate) fn thumbnails_path(folder: &Path) -> PathBuf {
     folder.join("thumbnails.db")
 }

@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rusqlite::{TransactionBehavior, params};
+use rusqlite::params;
 
-use crate::{Effect, Error, ItemId, Library, migration};
+use crate::{Error, ItemId, Library};
 
 const CODE_LENGTH: usize = 8;
 
@@ -55,15 +55,9 @@ impl Library {
         &mut self,
         write: impl FnOnce(&rusqlite::Transaction<'_>, &str) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         write(&transaction, &self.author.app)?;
-        match self.effect {
-            Effect::Apply => transaction.commit()?,
-            Effect::DryRun => transaction.rollback()?,
-        }
+        transaction.finish(self.effect)?;
         self.notify();
         Ok(())
     }

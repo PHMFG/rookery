@@ -1,10 +1,10 @@
 use rusqlite::session::Session;
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, Transaction, params};
 
 use crate::author::{Author, Channel};
 use crate::connection::now;
 use crate::reader::ChangeKind;
-use crate::{Error, ItemId, Library, migration};
+use crate::{Error, ItemId, Library};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UndoState {
@@ -177,10 +177,7 @@ impl Library {
         } else {
             UndoMethod::ByChanges
         };
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         abandon_undone_operations(&transaction, &self.author)?;
         let now = now();
         let operation = open_operation(&transaction, &self.author, kind, now)?;
@@ -200,19 +197,9 @@ impl Library {
                 reply
             }
         };
-        self.effect.finish(transaction)?;
+        transaction.finish(self.effect)?;
         self.notify();
         Ok(reply)
-    }
-}
-
-impl Effect {
-    pub(crate) fn finish(self, transaction: Transaction<'_>) -> Result<(), Error> {
-        match self {
-            Self::Apply => transaction.commit()?,
-            Self::DryRun => transaction.rollback()?,
-        }
-        Ok(())
     }
 }
 
