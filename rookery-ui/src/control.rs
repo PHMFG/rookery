@@ -8,6 +8,7 @@ use gpui::{
 use rookery_tokens::Color;
 
 use crate::appearance::{StagePart, ThemeExt, stage_part, to_hsla};
+use crate::control_place::control_focus;
 use crate::motion::background::{Background, Tones};
 use crate::size;
 use crate::tooltip::Tooltip;
@@ -96,7 +97,7 @@ impl ControlParts {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        let focus = handle(&self.id, window, cx);
+        let focus = control_focus(&self.id, window, cx);
         self.build_with_focus(base, availability, &focus, window, cx)
     }
 
@@ -154,15 +155,6 @@ pub(crate) fn disable(element: Stateful<Div>, reason: SharedString) -> Stateful<
 pub(crate) fn with_min_target(element: Stateful<Div>, height: f32) -> Stateful<Div> {
     let leftover = (size::MIN_TARGET - height) / 2.0;
     element.p(px(leftover)).m(px(-leftover))
-}
-
-pub(crate) fn handle(id: &ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
-    window
-        .use_keyed_state(part(id, "focus"), cx, |_, cx| {
-            cx.focus_handle().tab_stop(true)
-        })
-        .read(cx)
-        .clone()
 }
 
 pub(crate) fn part(id: &ElementId, name: &'static str) -> ElementId {
