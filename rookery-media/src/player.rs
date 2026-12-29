@@ -40,6 +40,8 @@ struct Open {
     next_seek: Option<(Duration, Precision)>,
     going_to: Option<Duration>,
     scrubbed_at: Option<Instant>,
+    held: bool,
+    plays_when_there: bool,
     frame: Option<VideoFrame>,
     frame_expected_since: Option<Instant>,
 }
@@ -89,10 +91,12 @@ impl Player {
     pub fn play(&mut self, cx: &mut Context<Self>) {
         self.wish = Wish::Play;
         if let Stage::Open(open) = &mut self.stage {
-            if open.is_at_the_end() {
-                open.seek(Duration::ZERO, Precision::Exact);
+            if !open.is_scrubbing() {
+                if open.is_at_the_end() {
+                    open.seek(Duration::ZERO, Precision::Exact);
+                }
+                open.play_when_there();
             }
-            open.movie.play();
             self.watch(cx);
         }
         cx.notify();
@@ -100,8 +104,8 @@ impl Player {
 
     pub fn pause(&mut self, cx: &mut Context<Self>) {
         self.wish = Wish::Hold;
-        if let Stage::Open(open) = &self.stage {
-            open.movie.pause();
+        if let Stage::Open(open) = &mut self.stage {
+            open.pause();
         }
         cx.notify();
     }
@@ -121,9 +125,29 @@ impl Player {
         }
     }
 
+    pub fn hold(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage {
+            open.held = true;
+            open.pause();
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn let_go(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage
+            && open.held
+        {
+            open.held = false;
+            open.settle(self.wish);
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
     pub fn scrub(&mut self, to: Duration, cx: &mut Context<Self>) {
         if let Stage::Open(open) = &mut self.stage {
-            open.movie.pause();
+            open.pause();
             open.scrubbed_at = Some(Instant::now());
             open.seek(to.min(open.duration), Precision::Nearby);
             self.watch(cx);
@@ -206,6 +230,7 @@ impl Player {
             open.dimensions.is_some()
                 && (self.side_changed_at.is_some()
                     || open.movie.is_playing()
+                    || open.plays_when_there
                     || open.movie.is_seeking()
                     || open.waits_for_a_frame())
         })
@@ -276,14 +301,14 @@ impl Player {
         {
             open.settle(self.wish);
         }
-        let seeking = open.movie.is_seeking() || open.scrubbed_at.is_some();
-        if self.wish == Wish::Play && !seeking && !open.movie.is_playing() {
+        let on_the_way = open.movie.is_seeking() || open.plays_when_there || open.is_scrubbing();
+        if self.wish == Wish::Play && !on_the_way && !open.movie.is_playing() {
             self.wish = Wish::Hold;
             if open.is_at_the_end() {
                 cx.emit(PlayerEvent::Ended);
             }
         }
-        let going_on = self.wish == Wish::Play || seeking || open.waits_for_a_frame();
+        let going_on = self.wish == Wish::Play || on_the_way || open.waits_for_a_frame();
         if !going_on {
             self.watch = None;
         }
@@ -301,6 +326,8 @@ impl Open {
             next_seek: None,
             going_to: None,
             scrubbed_at: None,
+            held: false,
+            plays_when_there: false,
             frame: None,
             frame_expected_since: Some(Instant::now()),
         })
@@ -317,13 +344,28 @@ impl Open {
     }
 
     fn settle(&mut self, wish: Wish) {
-        self.scrubbed_at = None;
-        if let Some(to) = self.going_to {
+        if self.scrubbed_at.take().is_some()
+            && let Some(to) = self.going_to
+        {
             self.seek(to, Precision::Exact);
         }
-        if wish == Wish::Play {
-            self.movie.play();
+        if wish == Wish::Play && !self.held {
+            self.play_when_there();
         }
+    }
+
+    const fn is_scrubbing(&self) -> bool {
+        self.held || self.scrubbed_at.is_some()
+    }
+
+    fn play_when_there(&mut self) {
+        self.plays_when_there = true;
+        self.advance();
+    }
+
+    fn pause(&mut self) {
+        self.plays_when_there = false;
+        self.movie.pause();
     }
 
     fn waits_for_a_frame(&self) -> bool {
@@ -342,6 +384,9 @@ impl Open {
                 self.expect_a_frame();
             } else if self.scrubbed_at.is_none() {
                 self.going_to = None;
+                if std::mem::take(&mut self.plays_when_there) {
+                    self.movie.play();
+                }
             }
         }
         if let Some(frame) = self.movie.next_frame() {

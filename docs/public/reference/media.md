@@ -3,13 +3,6 @@ The names and types of `rookery::media`, taken from the code. The `media.md` gui
 In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
-pub struct AudioView { .. }
-impl Focusable for AudioView {}
-impl AudioView {
-    pub fn new(name: impl Into<SharedString>, player: Entity<Player>, cx: &mut Context<Self>) -> Self;
-    pub fn cover<E: IntoElement>(mut self, cover: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self;
-}
-
 pub struct PlaybackBar { .. }
 impl PlaybackBar {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self;
@@ -25,6 +18,8 @@ impl Player {
     pub fn pause(&mut self, cx: &mut Context<Self>);
     pub fn toggle(&mut self, cx: &mut Context<Self>);
     pub fn seek(&mut self, to: Duration, precision: Precision, cx: &mut Context<Self>);
+    pub fn hold(&mut self, cx: &mut Context<Self>);
+    pub fn let_go(&mut self, cx: &mut Context<Self>);
     pub fn scrub(&mut self, to: Duration, cx: &mut Context<Self>);
     pub fn set_muted(&mut self, muted: bool, cx: &mut Context<Self>);
     pub fn is_muted(&self) -> bool;

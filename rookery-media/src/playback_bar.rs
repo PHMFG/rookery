@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled,
-    Window, div, px,
+    Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
+    ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 use rookery_tokens::{space, text};
 use rookery_ui::{Icon, IconButton, Label, Slider, ThemeExt};
@@ -23,6 +23,8 @@ pub struct PlaybackBar {
 impl PlaybackBar {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         cx.observe(&player, |_, _, cx| cx.notify()).detach();
+        cx.on_release(|bar, cx| bar.player.update(cx, Player::let_go))
+            .detach();
         Self { player }
     }
 
@@ -66,6 +68,28 @@ impl PlaybackBar {
         }
     }
 
+    fn time_under_the_hand(&self, cx: &Context<Self>) -> impl IntoElement {
+        let on_key = self.player.clone();
+        div()
+            .flex_1()
+            .min_w_0()
+            .on_key_down(move |event, _, cx| {
+                on_key.update(cx, |player, cx| keys::press(player, event, cx));
+            })
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::hold))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::let_go))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
+            .child(self.time_slider(cx))
+    }
+
+    fn hold(&mut self, _: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.player.update(cx, Player::hold);
+    }
+
+    fn let_go(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.player.update(cx, Player::let_go);
+    }
+
     fn sound_button(&self, cx: &Context<Self>) -> Option<IconButton> {
         let player = self.player.read(cx);
         let muted = player.is_muted();
@@ -98,7 +122,7 @@ impl PlaybackBar {
 
 impl Render for PlaybackBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (on_slider, on_buttons) = (self.player.clone(), self.player.clone());
+        let on_buttons = self.player.clone();
         div()
             .id("playback")
             .flex()
@@ -109,15 +133,7 @@ impl Render for PlaybackBar {
                 on_buttons.update(cx, |player, cx| keys::press_letter(player, event, cx));
             })
             .child(self.play_button(cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .on_key_down(move |event, _, cx| {
-                        on_slider.update(cx, |player, cx| keys::press(player, event, cx));
-                    })
-                    .child(self.time_slider(cx)),
-            )
+            .child(self.time_under_the_hand(cx))
             .child(self.time(cx))
             .children(self.sound_button(cx))
     }

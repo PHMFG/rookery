@@ -1,15 +1,15 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyView, AppContext, Context, Entity, InteractiveElement, IntoElement, Modifiers,
+    AnyView, AppContext, Context, Entity, InteractiveElement, IntoElement, Modifiers, MouseButton,
     ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use objc2_foundation::{NSDate, NSRunLoop};
-use rookery_media::{AudioView, PlaybackBar, Player, VideoView};
+use rookery_media::{PlaybackBar, Player, PlayerEvent, VideoView};
 use rookery_tokens::{Brand, ColorMode, height};
 use serde_json::Value;
 
@@ -21,7 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const NARROW: f32 = 344.0;
 
 fn main() -> Checked {
-    let tests: [Test; 6] = [
+    let tests: [Test; 7] = [
         (
             "tab_goes_through_the_bar_and_keys_work",
             tab_goes_through_the_bar_and_keys_work,
@@ -39,8 +39,12 @@ fn main() -> Checked {
             dragging_the_time_holds_it_and_goes_on_playing,
         ),
         (
-            "a_sound_plays_with_the_keyboard",
-            a_sound_plays_with_the_keyboard,
+            "a_drag_that_touches_the_end_goes_on_playing",
+            a_drag_that_touches_the_end_goes_on_playing,
+        ),
+        (
+            "letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go",
+            letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go,
         ),
         (
             "arrows_on_the_video_reach_the_app",
@@ -58,10 +62,6 @@ fn main() -> Checked {
 
 fn bar(player: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
     cx.new(|cx| PlaybackBar::new(player, cx)).into()
-}
-
-fn sound(player: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
-    cx.new(|cx| AudioView::new("Waves.m4a", player, cx)).into()
 }
 
 fn video(player: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
@@ -144,14 +144,60 @@ fn dragging_the_time_holds_it_and_goes_on_playing() -> Checked {
     Ok(())
 }
 
-fn a_sound_plays_with_the_keyboard() -> Checked {
-    let mut screen = Screen::open(sound, "tone.m4a")?;
-    screen.press("tab");
-    assert_eq!(screen.focused(), "Waves.m4a");
-    screen.press("space");
-    assert!(screen.player(Player::is_playing));
-    screen.press("space");
-    assert!(!screen.player(Player::is_playing));
+fn a_drag_that_touches_the_end_goes_on_playing() -> Checked {
+    for file in ["steps.mp4", "tone.m4a"] {
+        for rest_at_the_end in [0, 60, 400] {
+            let mut screen = Screen::open(bar, file)?;
+            let ended = screen.count_ends();
+            let player = screen.player.clone();
+            screen.cx.update(|_, cx| player.update(cx, Player::play));
+            screen.wait(Duration::from_millis(300));
+            screen.hand(Hand::Press, 100.0);
+            for x in [140.0, 200.0, 300.0, NARROW] {
+                screen.hand(Hand::Drag, x);
+                screen.tick();
+            }
+            screen.wait(Duration::from_millis(rest_at_the_end));
+            for x in [200.0, 100.0, 60.0] {
+                screen.hand(Hand::Drag, x);
+                screen.tick();
+            }
+            screen.hand(Hand::LetGo, 60.0);
+            let let_go_at = screen.player(Player::position);
+            screen.wait(Duration::from_millis(500));
+            let case = format!("{file}, {rest_at_the_end} ms at the end");
+            assert!(screen.player(Player::is_playing), "{case}");
+            assert!(screen.player(Player::position) > let_go_at, "{case}");
+            assert_eq!(ended.get(), 0, "{case}");
+        }
+    }
+    Ok(())
+}
+
+fn letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go() -> Checked {
+    let mut screen = Screen::open(bar, "steps.mp4")?;
+    let ended = screen.count_ends();
+    let player = screen.player.clone();
+    screen.cx.update(|_, cx| player.update(cx, Player::play));
+    screen.hand(Hand::Press, NARROW / 2.0);
+    screen.hand(Hand::Drag, NARROW);
+    screen.wait(Duration::from_millis(400));
+    assert_eq!((ended.get(), screen.player(Player::is_playing)), (0, true));
+    screen.hand(Hand::LetGo, NARROW);
+    screen.wait(Duration::from_millis(500));
+    assert_eq!((ended.get(), screen.player(Player::is_playing)), (1, false));
+    screen.hand(Hand::Press, NARROW / 3.0);
+    screen.press("k");
+    let held_at = screen.player(Player::position);
+    screen.wait(Duration::from_millis(400));
+    let moved = screen.player(Player::position).abs_diff(held_at);
+    assert!(moved < Duration::from_millis(1), "{moved:?}");
+    let page = screen.page.clone();
+    screen
+        .cx
+        .update(|_, cx| page.update(cx, |page, _| page.content = None));
+    screen.wait(Duration::from_millis(500));
+    assert!(screen.player(Player::position) > held_at);
     Ok(())
 }
 
@@ -168,8 +214,15 @@ fn arrows_on_the_video_reach_the_app() -> Checked {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum Hand {
+    Press,
+    Drag,
+    LetGo,
+}
+
 struct Page {
-    content: AnyView,
+    content: Option<AnyView>,
     unused_keys: Rc<RefCell<Vec<String>>>,
 }
 
@@ -181,12 +234,13 @@ impl Render for Page {
             .on_key_down(move |event, _, _| {
                 unused_keys.borrow_mut().push(event.keystroke.key.clone());
             })
-            .child(self.content.clone())
+            .children(self.content.clone())
     }
 }
 
 struct Screen {
     cx: VisualTestContext,
+    page: Entity<Page>,
     player: Entity<Player>,
     unused_keys: Rc<RefCell<Vec<String>>>,
     last_tick: Instant,
@@ -200,8 +254,8 @@ impl Screen {
         let player = cx.update(|cx| cx.new(Player::new));
         let unused_keys = Rc::new(RefCell::new(Vec::new()));
         let (shown, unused) = (player.clone(), Rc::clone(&unused_keys));
-        let (_, window) = cx.add_window_view(|window, cx| Page {
-            content: build(shown, window, cx),
+        let (page, window) = cx.add_window_view(|window, cx| Page {
+            content: Some(build(shown, window, cx)),
             unused_keys: unused,
         });
         window.simulate_resize(size(px(NARROW), px(300.0)));
@@ -219,6 +273,7 @@ impl Screen {
         });
         let mut screen = Self {
             cx: window.clone(),
+            page,
             player,
             unused_keys,
             last_tick: Instant::now(),
@@ -261,6 +316,30 @@ impl Screen {
             .simulate_click(point(px(x), px(y)), Modifiers::default());
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
+    }
+
+    fn hand(&mut self, hand: Hand, x: f32) {
+        let (place, left) = (point(px(x), px(height::CONTROL / 2.0)), MouseButton::Left);
+        let none = Modifiers::default();
+        match hand {
+            Hand::Press => self.cx.simulate_mouse_down(place, left, none),
+            Hand::Drag => self.cx.simulate_mouse_move(place, left, none),
+            Hand::LetGo => self.cx.simulate_mouse_up(place, left, none),
+        }
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+
+    fn count_ends(&mut self) -> Rc<Cell<usize>> {
+        let ends = Rc::new(Cell::new(0));
+        let (player, count) = (self.player.clone(), Rc::clone(&ends));
+        self.cx.update(|_, cx| {
+            cx.subscribe(&player, move |_, event: &PlayerEvent, _| {
+                count.set(count.get() + usize::from(*event == PlayerEvent::Ended));
+            })
+            .detach();
+        });
+        ends
     }
 
     fn press(&mut self, keys: &str) {
