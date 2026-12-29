@@ -46,6 +46,7 @@ impl Mosaic {
         cx: &mut Context<Self>,
     ) {
         self.mouse = Some(event.position);
+        self.follow_pointer(event, cx);
         if self.offers_actions() && self.item_at(event.position) != self.highlighted {
             cx.notify();
         }
@@ -57,7 +58,11 @@ impl Mosaic {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !inside && self.mouse.take().is_some() && self.highlighted.is_some() {
+        if *inside {
+            return;
+        }
+        self.pointer_left(cx);
+        if self.mouse.take().is_some() && self.highlighted.is_some() {
             cx.notify();
         }
     }
