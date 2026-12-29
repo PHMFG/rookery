@@ -902,7 +902,7 @@ pub fn follow_system(window: &Window, cx: &mut App);
 
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
 
-pub fn read_clipboard(cx: &App) -> Option<ClipboardItem>;
+pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>>;
 
 pub fn set_appearance(cx: &mut App, appearance: Appearance);
 

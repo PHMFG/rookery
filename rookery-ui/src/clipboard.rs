@@ -1,4 +1,4 @@
-use gpui::{App, ClipboardEntry, ClipboardItem, Image, ImageFormat};
+use gpui::{App, ClipboardEntry, ClipboardItem, Image, ImageFormat, Task};
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::NSString;
 
@@ -13,9 +13,10 @@ const IMAGES: [(ImageFormat, &str); 7] = [
     (ImageFormat::Tiff, "public.tiff"),
 ];
 
-pub fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
-    let copied = cx.read_from_clipboard()?;
-    Some(with_image(copied, &NSPasteboard::generalPasteboard()))
+pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>> {
+    let copied = cx.read_from_clipboard();
+    cx.background_executor()
+        .spawn(async move { Some(with_image(copied?, &NSPasteboard::generalPasteboard())) })
 }
 
 fn with_image(mut copied: ClipboardItem, pasteboard: &NSPasteboard) -> ClipboardItem {

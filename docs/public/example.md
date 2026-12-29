@@ -56,7 +56,7 @@ An item is always a file, so the image goes to a temporary file first, with the 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::{App, ClipboardEntry, Image};
+use gpui::{App, ClipboardEntry, Image, Task};
 use rookery::store::{Error, ItemId, Library, format_day};
 use rookery::ui::read_clipboard;
 
@@ -65,14 +65,18 @@ pub enum Arrival {
     Image(Image),
 }
 
-pub fn copied(cx: &App) -> Option<Arrival> {
-    read_clipboard(cx)?
-        .into_entries()
-        .find_map(|entry| match entry {
-            ClipboardEntry::ExternalPaths(files) => Some(Arrival::Files(files.paths().to_vec())),
-            ClipboardEntry::Image(image) => Some(Arrival::Image(image)),
-            ClipboardEntry::String(_) => None,
-        })
+pub fn copied(cx: &App) -> Task<Option<Arrival>> {
+    let reading = read_clipboard(cx);
+    cx.background_executor()
+        .spawn(async move { reading.await?.into_entries().find_map(arrival) })
+}
+
+fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
+    match entry {
+        ClipboardEntry::ExternalPaths(files) => Some(Arrival::Files(files.paths().to_vec())),
+        ClipboardEntry::Image(image) => Some(Arrival::Image(image)),
+        ClipboardEntry::String(_) => None,
+    }
 }
 
 pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
@@ -97,7 +101,7 @@ fn todays_name(image: &Image) -> Result<String, Error> {
 }
 ```
 
-- **`copied`** runs in the action that answers ⌘V. The files come first, and then the image. An app that writes text may want the text instead: it's still there, after the image. A spreadsheet, for example, may copy its cells as text and as an image.
+- **`copied`** runs in the action that answers ⌘V. It reads on another thread, because an image can be large, so wait for it inside `cx.spawn`. The files come first, and then the image. An app that writes text may want the text instead: it's still there, after the image. A spreadsheet, for example, may copy its cells as text and as an image.
 - **`add_image`** writes to the disk, so call it on the thread of the other writes. The library keeps its own copy, and the temporary folder disappears at the end of the function. `tempfile` has to be in `Cargo.toml`.
 - **The key:** in a text field, ⌘V has to keep pasting text. The `ui.md` guide shows how, in "Built-in keys".
 
