@@ -7,7 +7,7 @@ use rookery_ui::{Modal, Mosaic, SearchBox, Selection, ViewMode};
 
 use crate::motions::photos::Birds;
 
-const WIDTH: Pixels = px(560.0);
+const WIDTH: Pixels = px(536.0);
 const HEIGHT: Pixels = px(400.0);
 
 struct Chooser {
@@ -38,8 +38,8 @@ impl Render for Chooser {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(space::S16))
-            .child(self.search.clone())
+            .gap(px(space::S4))
+            .child(div().px(px(space::S12)).child(self.search.clone()))
             .child(div().flex_1().min_h_0().child(self.images.clone()))
     }
 }
