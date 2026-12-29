@@ -1,12 +1,12 @@
 use gpui::{
     App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled, Window,
-    div, px,
+    div,
 };
 use image::{Rgb, RgbImage};
 use rookery_tokens::{Color, space, text};
 use rookery_ui::{
     Attached, Button, ImagePoint, ImageViewer, Label, NumberedMark, Photo, State, ThemeExt,
-    ViewerEvent,
+    ViewerEvent, scaled,
 };
 
 const SKY: Color = Color::hex(0xE8C9A8);
@@ -125,26 +125,26 @@ impl Render for ImagePage {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(space::S8))
-            .p(px(space::S12))
+            .gap(scaled(space::S8))
+            .p(scaled(space::S12))
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .gap(px(space::S12))
+                    .gap(scaled(space::S12))
                     .child(Label::new(message, text::LABEL_SMALL).color(cx.theme().text.weak))
                     .child(
                         div()
                             .flex()
                             .flex_none()
                             .items_center()
-                            .gap(px(space::S12))
+                            .gap(scaled(space::S12))
                             .child(annotate)
                             .child(
                                 div()
-                                    .w(px(ZOOM_WIDTH))
+                                    .w(scaled(ZOOM_WIDTH))
                                     .child(ImageViewer::zoom_slider(&self.viewer, cx)),
                             ),
                     ),

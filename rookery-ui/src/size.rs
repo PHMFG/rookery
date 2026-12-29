@@ -4,6 +4,7 @@ use gpui::{BoxShadow, px};
 use rookery_tokens::{Color, height, space};
 
 use crate::appearance::to_hsla;
+use crate::scale::UiScale;
 
 pub(crate) const RING: f32 = 2.0;
 pub(crate) const RING_GAP: f32 = 2.0;
@@ -40,15 +41,15 @@ pub(crate) const SIMPLE_NOTICE_DURATION: Duration = Duration::from_secs(5);
 
 const BLACK: Color = Color::hex(0x000000);
 
-pub(crate) fn float_shadows() -> Vec<BoxShadow> {
+pub(crate) fn float_shadows(scale: UiScale) -> Vec<BoxShadow> {
     vec![
-        shadow(2.0, 4.0, 0.0, BLACK.with_opacity(8)),
-        shadow(16.0, 40.0, -8.0, BLACK.with_opacity(18)),
+        shadow(2.0, 4.0, 0.0, BLACK.with_opacity(8), scale),
+        shadow(16.0, 40.0, -8.0, BLACK.with_opacity(18), scale),
     ]
 }
 
-fn shadow(descent: f32, blur: f32, spread_radius: f32, color: Color) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(descent), to_hsla(color))
-        .blur_radius(px(blur))
-        .spread_radius(px(spread_radius))
+fn shadow(descent: f32, blur: f32, spread_radius: f32, color: Color, scale: UiScale) -> BoxShadow {
+    BoxShadow::new(px(0.0), scale.draw(descent), to_hsla(color))
+        .blur_radius(scale.draw(blur))
+        .spread_radius(scale.draw(spread_radius))
 }

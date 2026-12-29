@@ -11,6 +11,7 @@ use crate::motion::entrance::fade_in;
 use crate::motion::outline::Departure;
 use crate::motion::painting::{Stroke, run_stroke};
 use crate::motion::playback::{Slide, Timeline};
+use crate::scale::scaled;
 use crate::size;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -72,7 +73,7 @@ impl Warning {
         }
         let row = div()
             .flex()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .child(Icon::Alert.at_size(size::SMALL_ICON, color))
             .child(
                 Label::new(phrase, text::LABEL_SMALL)

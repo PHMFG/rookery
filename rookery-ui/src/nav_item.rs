@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, ElementId, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -15,6 +15,7 @@ use crate::mosaic::DraggedItems;
 use crate::motion::background::Tones;
 use crate::motion::clock::now;
 use crate::nest::{Edge, Nest, leave, listen_for_files, listen_for_items, nest_border};
+use crate::scale::scaled;
 use crate::size;
 use crate::stage::{Landing, landing_of, light_up, mark_place};
 
@@ -168,12 +169,12 @@ impl RenderOnce for NavItem {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .w_full()
-            .h(px(height::CONTROL))
-            .pl(px(indent))
-            .pr(px(space::S8))
-            .rounded(px(radius::CONTROL))
+            .h(scaled(height::CONTROL))
+            .pl(scaled(indent))
+            .pr(scaled(space::S8))
+            .rounded(scaled(radius::CONTROL))
             .text_color(to_hsla(color))
             .child(place)
             .child(nest_border(&nest, border, landing == Landing::Lit))

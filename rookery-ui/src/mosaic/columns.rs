@@ -1,12 +1,13 @@
 use gpui::{
     AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, SharedString, Styled, Text, canvas, div, px,
+    ParentElement, Pixels, SharedString, Styled, Text, canvas, div,
 };
 use rookery_tokens::{space, stroke, text};
 
 use super::Mosaic;
 use super::arrangement::{NAME_INDENT, ViewMode};
 use crate::appearance::{ThemeExt, to_hsla, with_style};
+use crate::scale::scaled;
 use crate::size;
 
 const NAME_HEADER: &str = "Name";
@@ -36,7 +37,7 @@ impl ListColumn {
     fn cell(&self, describe: SharedString) -> Div {
         let cell = div()
             .flex_none()
-            .w(px(self.width))
+            .w(scaled(self.width))
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
@@ -76,7 +77,7 @@ impl Mosaic {
 
     pub(super) fn visible_columns(&self, width: Pixels) -> &[ListColumn] {
         if self.in_columns() {
-            &self.columns[..how_many_fit(&self.columns, f32::from(width))]
+            &self.columns[..how_many_fit(&self.columns, self.scale.points(width))]
         } else {
             &[]
         }
@@ -128,11 +129,11 @@ impl Mosaic {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(GAP))
+            .gap(scaled(GAP))
             .size_full()
-            .pl(px(NAME_INDENT))
-            .pr(px(space::S8))
-            .border_b(px(stroke::THIN))
+            .pl(scaled(NAME_INDENT))
+            .pr(scaled(space::S8))
+            .border_b(scaled(stroke::THIN))
             .border_color(to_hsla(theme.border.subtle))
             .text_color(to_hsla(theme.text.weak))
             .child(
@@ -159,8 +160,8 @@ pub(super) fn header(mosaic: Entity<Mosaic>) -> impl IntoElement {
     div()
         .flex_none()
         .w_full()
-        .h(px(size::LIST_HEADER))
-        .px(px(space::S12))
+        .h(scaled(size::LIST_HEADER))
+        .px(scaled(space::S12))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .child(titles)

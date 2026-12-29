@@ -13,6 +13,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::front::bayer;
 use crate::motion::painting::paint_cells;
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 
 pub(crate) const DEPTH: usize = 6;
 const CLOSE_SPEEDUP: f32 = 2.0;
@@ -125,9 +126,9 @@ enum Shading {
 }
 
 impl Grid {
-    fn from(area: Bounds<Pixels>, radius: f32) -> Self {
+    fn from(area: Bounds<Pixels>, radius: f32, scale: UiScale) -> Self {
         let count = |size: Pixels| {
-            let fitting = (f32::from(size) / cell::MOTION).floor() as usize;
+            let fitting = scale.cells(size).floor() as usize;
             fitting - usize::from(fitting.is_multiple_of(2) && fitting > 0)
         };
         Self {
@@ -137,8 +138,8 @@ impl Grid {
         }
     }
 
-    fn area(self, within: Bounds<Pixels>) -> Bounds<Pixels> {
-        let side = |count: usize| px(cell::MOTION * count as f32);
+    fn area(self, within: Bounds<Pixels>, scale: UiScale) -> Bounds<Pixels> {
+        let side = |count: usize| scale.cell() * count as f32;
         let leftover = |size: Pixels, count| ((size - side(count)) / 2.0).floor();
         let origin = within.origin
             + point(
@@ -245,8 +246,9 @@ pub(crate) fn nest_border(
 }
 
 fn paint(area: Bounds<Pixels>, border: &Edge, progress: f32, window: &mut Window) {
-    let grid = Grid::from(area, border.radius);
-    let area = grid.area(area);
+    let scale = UiScale::of(window);
+    let grid = Grid::from(area, border.radius, scale);
+    let area = grid.area(area, scale);
     let mut with = |shade: Shading, color: Color| {
         paint_cells(
             area,
@@ -357,7 +359,7 @@ mod tests {
     #[test]
     fn a_tiny_grid_does_not_break() {
         let nothing = Bounds::new(point(px(0.0), px(0.0)), gpui::size(px(1.0), px(9.0)));
-        let grid = Grid::from(nothing, radius::PANEL);
+        let grid = Grid::from(nothing, radius::PANEL, UiScale::default());
         assert_eq!((grid.columns, grid.rows), (0, 1));
     }
 

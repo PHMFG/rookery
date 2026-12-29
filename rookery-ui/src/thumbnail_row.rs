@@ -16,6 +16,7 @@ use crate::mosaic::TileSource;
 use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::playback::Slide;
 use crate::picture::Picture;
+use crate::scale::{UiScale, scaled};
 use crate::select::Chosen;
 use crate::size::{RING, RING_GAP, THUMBNAIL_HEIGHT, THUMBNAIL_MIN_WIDTH};
 use crate::tooltip::Tooltip;
@@ -300,7 +301,8 @@ impl ThumbnailRow {
         cx: &mut Context<Self>,
     ) -> Vec<(Bounds<Pixels>, AnyElement)> {
         let total = self.source.total();
-        let fit = Fit::new(f32::from(area.size.width), total);
+        let scale = UiScale::of(window);
+        let fit = Fit::new(scale.points(area.size.width), total);
         let position = self.position(&fit, cx);
         if self.moving.is_some() {
             on_next_frame(window);
@@ -309,10 +311,10 @@ impl ThumbnailRow {
         self.read_nearby(&visible, fit.count / 2, window, cx);
         visible
             .map(|index| {
-                let corner = point(px(fit.left(index, position)), px(RING_ROOM));
+                let corner = point(scale.draw(fit.left(index, position)), scale.draw(RING_ROOM));
                 let place = Bounds::new(
                     area.origin + corner,
-                    size(px(fit.photo), px(THUMBNAIL_HEIGHT)),
+                    size(scale.draw(fit.photo), scale.draw(THUMBNAIL_HEIGHT)),
                 );
                 (place, self.photo(index, cx).into_any_element())
             })
@@ -320,8 +322,8 @@ impl ThumbnailRow {
     }
 }
 
-fn mask(area: Bounds<Pixels>) -> ContentMask<Pixels> {
-    let room = point(px(RING_ROOM), px(0.0));
+fn mask(area: Bounds<Pixels>, scale: UiScale) -> ContentMask<Pixels> {
+    let room = point(scale.draw(RING_ROOM), px(0.0));
     ContentMask {
         bounds: Bounds::from_corners(area.origin - room, area.bottom_right() + room),
     }
@@ -331,7 +333,7 @@ fn photos(row: Entity<ThumbnailRow>) -> impl IntoElement {
     canvas(
         move |area, window, cx| {
             let laid_out = row.update(cx, |row, cx| row.lay_out(area, window, cx));
-            window.with_content_mask(Some(mask(area)), |window| {
+            window.with_content_mask(Some(mask(area, UiScale::of(window))), |window| {
                 laid_out
                     .into_iter()
                     .map(|(place, mut photo)| {
@@ -344,7 +346,7 @@ fn photos(row: Entity<ThumbnailRow>) -> impl IntoElement {
             })
         },
         |area, photos, window, cx| {
-            window.with_content_mask(Some(mask(area)), |window| {
+            window.with_content_mask(Some(mask(area, UiScale::of(window))), |window| {
                 for mut photo in photos {
                     photo.paint(window, cx);
                 }
@@ -362,7 +364,7 @@ impl Render for ThumbnailRow {
             .aria_label("Thumbnails")
             .flex_none()
             .w_full()
-            .h(px(THUMBNAIL_HEIGHT + 2.0 * RING_ROOM))
+            .h(scaled(THUMBNAIL_HEIGHT + 2.0 * RING_ROOM))
             .child(photos(cx.entity()))
     }
 }

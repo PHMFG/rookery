@@ -319,7 +319,7 @@ impl Screen {
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let breakpoint = Breakpoint::of(window);
         let button = |name: &'static str| Button::new(name, name);
         let sidebar = button("Sidebar")
             .on_click(cx.listener(|screen, _, _, cx| screen.toggle(Overlay::Sidebar, cx)));

@@ -12,6 +12,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::front::{Advance, Origin, Side, in_ring};
 use crate::motion::painting::{grid_of, paint_cells, paint_plain, to_cells};
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ink {
@@ -148,13 +149,14 @@ impl Tones {
         if let Some(color) = self.rest {
             paint_plain(area, radius, color, window);
         }
-        let grid = grid_of(area);
+        let scale = UiScale::of(window);
+        let grid = grid_of(area, scale);
         if let Some(color) = self.hover {
             let hover_cells = response.hover_cells(grid, now);
             paint_cells(area, radius, color, hover_cells, window);
         }
         if let (Some(color), Some(peck)) = (self.peck, response.peck) {
-            let (column, row) = to_cells(area, area.origin + peck.point);
+            let (column, row) = to_cells(area, area.origin + peck.point, scale);
             let origin = Origin::Point { column, row };
             let progress = peck.timeline.progress(curve::EASE_OUT, now);
             let extent = progress * (origin.max_distance(grid) + front::SMALL);

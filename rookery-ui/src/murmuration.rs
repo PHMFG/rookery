@@ -5,7 +5,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point,
     px,
 };
-use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
+use rookery_tokens::{Color, curve, duration, front, radius, space, text};
 
 use crate::appearance::ThemeExt;
 use crate::control::part;
@@ -19,6 +19,7 @@ use crate::motion::painting::{grid_of, paint_cell, paint_cells, paint_plain};
 use crate::motion::playback::{Timeline, beats, lap};
 use crate::photo_reveal::LoadState;
 use crate::placeholder_card::{Delay, Patience};
+use crate::scale::{UiScale, scaled};
 
 const START_VANISHING: f32 = 0.3;
 
@@ -44,9 +45,10 @@ fn lap_position(elapsed: Duration) -> f32 {
 }
 
 fn paint_flock(area: Bounds<Pixels>, lap: f32, opening: f32, color: Color, window: &mut Window) {
+    let scale = UiScale::of(window);
     let to_cells = |size: Pixels, part: f32| {
-        let half = f32::from(size) / 2.0;
-        px(((half + half * part) / cell::MOTION).floor() * cell::MOTION)
+        let half = scale.cells(size) / 2.0;
+        scale.cell() * (half + half * part).floor()
     };
     let gone = span(opening, START_VANISHING, 1.0);
     for number in (0..BIRDS).filter(|number| jitter(*number) >= gone) {
@@ -103,7 +105,7 @@ impl RenderOnce for Murmuration {
                     (fly_again.timeline, fly_again.last_lap)
                 });
                 if let Some(timeline) = timeline {
-                    let grid = grid_of(area);
+                    let grid = grid_of(area, UiScale::of(window));
                     let middle = (grid.0 as f32 / 2.0, grid.1 as f32 / 2.0);
                     let progress = timeline.progress(curve::EASE_OUT, now);
                     let opened = Advance::from_point(middle, front::MEDIUM, progress).on_grid(grid);
@@ -133,8 +135,8 @@ impl RenderOnce for Murmuration {
             .children(explains.then(|| {
                 div()
                     .absolute()
-                    .left(px(space::S12))
-                    .bottom(px(space::S12))
+                    .left(scaled(space::S12))
+                    .bottom(scaled(space::S12))
                     .child(
                         Label::new(self.step, text::LABEL_SMALL)
                             .silent()

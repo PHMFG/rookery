@@ -1,12 +1,13 @@
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, px,
+    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div,
 };
 use rookery_tokens::{radius, space, text};
 
 use crate::control::Availability;
 use crate::editing::Rows;
 use crate::editor::{Editor, EditorEvent};
+use crate::scale::scaled;
 use crate::scroll_bar::ScrollBar;
 use crate::text_field::{TextFieldEvent, frame};
 use crate::warning::Warning;
@@ -121,13 +122,13 @@ impl Render for TextArea {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .child(
                 frame(&focus, &self.availability, window, cx)
                     .h_auto()
                     .items_stretch()
-                    .min_h(px(text_area_height(min)))
-                    .max_h(px(text_area_height(max)))
+                    .min_h(scaled(text_area_height(min)))
+                    .max_h(scaled(text_area_height(max)))
                     .child(self.editor.clone())
                     .child(ScrollBar::from_handle("scroll", &scroll))
                     .children(self.warning.outline(radius::CONTROL)),

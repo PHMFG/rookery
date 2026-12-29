@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    Styled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -15,6 +15,7 @@ use crate::motion::background::Tones;
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
 use crate::popup_menu::{Scrollable, list_row, scrim, starts_with};
+use crate::scale::{UiScale, scaled};
 use crate::unfold::{Unfold, surface};
 use crate::warning::Warning;
 
@@ -188,7 +189,7 @@ impl Select {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let limit = window.viewport_size().height - px(2.0 * space::S8);
+        let limit = window.viewport_size().height - UiScale::of(window).draw(2.0 * space::S8);
         let (unfold, now) = (self.unfold, now(cx));
         unfold.follow(self.options.len(), window, cx);
         let options: Vec<_> = self
@@ -203,11 +204,14 @@ impl Select {
                     .flex_1()
                     .min_w_0()
                     .items_center()
-                    .gap(px(space::S4))
+                    .gap(scaled(space::S4))
                     .child(if chosen {
                         Icon::Check.draw(color).into_any_element()
                     } else {
-                        div().flex_none().size(px(height::ICON)).into_any_element()
+                        div()
+                            .flex_none()
+                            .size(scaled(height::ICON))
+                            .into_any_element()
                     })
                     .child(div().flex_1().min_w_0().truncate().child(option.clone()));
                 list_row(
@@ -228,7 +232,7 @@ impl Select {
                 .into_any_element()
             })
             .collect();
-        surface(unfold, cx)
+        surface(unfold, window, cx)
             .id("list")
             .role(Role::ListBox)
             .aria_label(self.name.clone())
@@ -275,12 +279,12 @@ impl Render for Select {
                 })
                 .flex()
                 .items_center()
-                .gap(px(space::S4))
+                .gap(scaled(space::S4))
                 .w_full()
-                .h(px(height::CONTROL))
-                .pl(px(space::S8))
-                .pr(px(space::S4))
-                .rounded(px(radius::CONTROL))
+                .h(scaled(height::CONTROL))
+                .pl(scaled(space::S8))
+                .pr(scaled(space::S4))
+                .rounded(scaled(radius::CONTROL))
                 .child(
                     div()
                         .flex_1()
@@ -317,7 +321,7 @@ impl Render for Select {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .w_full()
             .child(root)
             .children(self.warning.caption(window, cx))

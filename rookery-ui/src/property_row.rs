@@ -1,12 +1,13 @@
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::color_copy::{CopyFeedback, copy_value, feedback};
 use crate::control::{Availability, ControlParts, part};
+use crate::scale::scaled;
 use crate::size;
 
 #[derive(IntoElement)]
@@ -48,9 +49,9 @@ impl RenderOnce for PropertyRow {
         .items_center()
         .min_w_0()
         .h_full()
-        .px(px(space::S4))
-        .mr(px(-space::S4))
-        .rounded(px(radius::CELL))
+        .px(scaled(space::S4))
+        .mr(scaled(-space::S4))
+        .rounded(scaled(radius::CELL))
         .hover(|element| element.bg(to_hsla(theme.background.control)))
         .child(
             div()
@@ -66,8 +67,8 @@ impl RenderOnce for PropertyRow {
             .w_full()
             .items_center()
             .justify_between()
-            .gap(px(space::S8))
-            .h(px(size::PROPERTY_HEIGHT))
+            .gap(scaled(space::S8))
+            .h(scaled(size::PROPERTY_HEIGHT))
             .child(
                 div()
                     .flex_none()

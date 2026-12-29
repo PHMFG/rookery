@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui::{
     App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, size,
+    Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, size,
 };
 use rookery_tokens::{Color, cell, curve, duration, height, space, text};
 
@@ -14,6 +14,7 @@ use crate::motion::curve::{progress, span};
 use crate::motion::painting::paint_plain;
 use crate::motion::playback::{beats, lap};
 use crate::placeholder_card::{Delay, Patience};
+use crate::scale::{UiScale, scaled};
 
 const DOTS: usize = 3;
 const SIDE: f32 = 2.0 * cell::MOTION;
@@ -58,13 +59,14 @@ fn paint(
     elapsed: Option<Duration>,
     window: &mut Window,
 ) {
+    let scale = UiScale::of(window);
     for (index, color) in colors.into_iter().enumerate() {
         let shifted_up = elapsed.map_or(0.0, |elapsed| component_height(index, elapsed));
         let origin = point(
-            area.left() + px((SIDE + space::S4) * index as f32),
-            area.bottom() - px(SIDE + shifted_up * cell::MOTION),
+            area.left() + scale.draw((SIDE + space::S4) * index as f32),
+            area.bottom() - scale.draw(SIDE + shifted_up * cell::MOTION),
         );
-        let dot = Bounds::new(origin, size(px(SIDE), px(SIDE)));
+        let dot = Bounds::new(origin, size(scale.draw(SIDE), scale.draw(SIDE)));
         paint_plain(dot, 0.0, color, window);
     }
 }
@@ -88,9 +90,9 @@ impl RenderOnce for TypingDots {
             .aria_label(self.phrase.clone())
             .flex()
             .items_center()
-            .gap(px(space::S8))
-            .h(px(height::CONTROL))
-            .child(dots.w(px(width)).h(px(SIDE + LIFT * cell::MOTION)))
+            .gap(scaled(space::S8))
+            .h(scaled(height::CONTROL))
+            .child(dots.w(scaled(width)).h(scaled(SIDE + LIFT * cell::MOTION)))
             .children(explains.then(|| {
                 Label::new(self.phrase, text::BODY_MEDIUM)
                     .silent()

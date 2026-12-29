@@ -7,8 +7,9 @@ use gpui::{
 use rookery_tokens::{curve, duration, space};
 
 use crate::motion::clock::{now, on_next_frame, still};
-use crate::motion::curve::{between, progress};
+use crate::motion::curve::progress;
 use crate::motion::playback::fraction;
+use crate::scale::{UiScale, scaled};
 
 const MAX_ANIMATED: usize = 12;
 
@@ -79,9 +80,10 @@ impl Twig {
         self.height = Some(height);
     }
 
-    fn height(&self, now: Instant) -> f32 {
-        let natural = self.height.map_or(0.0, f32::from);
-        between(0.0, natural, progress(curve::SPRING, self.time(now)))
+    fn height(&self, scale: UiScale, now: Instant) -> f32 {
+        let natural = self.height.unwrap_or(Pixels::ZERO);
+        let progress = progress(curve::SPRING, self.time(now));
+        scale.between(Pixels::ZERO, natural, progress).into()
     }
 }
 
@@ -121,12 +123,13 @@ impl RenderOnce for Branch {
             height: None,
         });
         let now = now(cx);
+        let scale = UiScale::of(window);
         let still = still(cx) || total > MAX_ANIMATED;
         let (height, natural) = twig.update(cx, |twig, _| {
             twig.set_fold(fold, now, still);
             let moving = twig.travel.is_some();
             (
-                moving.then(|| twig.height(now)),
+                moving.then(|| twig.height(scale, now)),
                 twig.height.map_or(0.0, f32::from),
             )
         });
@@ -145,7 +148,7 @@ impl RenderOnce for Branch {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(space::S2))
+            .gap(scaled(space::S2))
             .child(measure.absolute().inset(px(0.0)));
         let Some(height) = height else {
             return root.child(column.children(self.children));
@@ -185,7 +188,7 @@ mod tests {
     fn the_rows_below_overshoot_a_little_and_come_back() {
         let start = Instant::now();
         let twig = open_with(90.0, start);
-        let at = |ms| twig.height(start + Duration::from_millis(ms));
+        let at = |ms| twig.height(UiScale::default(), start + Duration::from_millis(ms));
         assert_eq!(at(0), 0.0);
         assert!((0..47).any(|step| at(step * 10) > 92.0));
         assert_eq!(at(467), 90.0);
@@ -196,10 +199,13 @@ mod tests {
         let start = Instant::now();
         let mut twig = open_with(90.0, start);
         let middle = start + Duration::from_millis(120);
-        let before = twig.height(middle);
+        let before = twig.height(UiScale::default(), middle);
         twig.set_fold(Fold::Closed, middle, false);
-        assert!((twig.height(middle) - before).abs() < 0.01);
-        assert_eq!(twig.height(middle + Duration::from_millis(121)), 0.0);
+        assert!((twig.height(UiScale::default(), middle) - before).abs() < 0.01);
+        assert_eq!(
+            twig.height(UiScale::default(), middle + Duration::from_millis(121)),
+            0.0
+        );
     }
 
     #[test]

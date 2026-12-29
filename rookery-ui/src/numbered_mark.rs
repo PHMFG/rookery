@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, Div, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Text, Window, div, px,
+    StatefulInteractiveElement, Styled, Text, Window, div,
 };
 use rookery_tokens::{Color, Theme, height, neutral, radius, space, stroke, text};
 
@@ -10,6 +10,7 @@ use crate::button::OnClick;
 use crate::control::{Availability, ControlParts, State, focus_visible, part};
 use crate::control_place::control_focus;
 use crate::motion::background::{Background, Tones};
+use crate::scale::scaled;
 use crate::size;
 use crate::tooltip::Tooltip;
 
@@ -86,16 +87,16 @@ fn edge(color: Color) -> Div {
     div()
         .absolute()
         .inset_0()
-        .rounded(px(radius::CELL))
-        .border(px(stroke::THIN))
+        .rounded(scaled(radius::CELL))
+        .border(scaled(stroke::THIN))
         .border_color(to_hsla(color))
 }
 
 fn plate_behind_the_ring(color: Color) -> Div {
     div()
         .absolute()
-        .inset(px(TARGET_INSET - size::RING_GAP))
-        .rounded(px(radius::CELL + size::RING_GAP))
+        .inset(scaled(TARGET_INSET - size::RING_GAP))
+        .rounded(scaled(radius::CELL + size::RING_GAP))
         .bg(to_hsla(color))
 }
 
@@ -110,10 +111,10 @@ impl RenderOnce for NumberedMark {
             .flex()
             .items_center()
             .justify_center()
-            .h(px(height::CHIP))
-            .min_w(px(height::CHIP))
-            .px(px(space::S2))
-            .rounded(px(radius::CELL))
+            .h(scaled(height::CHIP))
+            .min_w(scaled(height::CHIP))
+            .px(scaled(space::S2))
+            .rounded(scaled(radius::CELL))
             .text_color(to_hsla(number))
             .child(Background::new(
                 part(&self.id, "background"),
@@ -133,7 +134,7 @@ impl RenderOnce for NumberedMark {
             .build_with_focus(div(), &Availability::Enabled, &focus, window, cx)
             .aria_expanded(self.state == State::Active)
             .flex_none()
-            .p(px(TARGET_INSET))
+            .p(scaled(TARGET_INSET))
             .when(self.state == State::Normal, |mark| {
                 mark.tooltip_show_delay(Tooltip::delay(cx))
                     .tooltip(Tooltip::new(self.name).on_hover())

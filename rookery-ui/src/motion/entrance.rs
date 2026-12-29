@@ -3,6 +3,8 @@ use gpui::{
     IntoElement, LayoutId, Pixels, Styled, Window, px, size,
 };
 
+use crate::scale::scaled;
+
 const RISE: f32 = 4.0;
 
 pub(crate) fn fade_in<E: Styled>(element: E, progress: f32) -> E {
@@ -11,7 +13,7 @@ pub(crate) fn fade_in<E: Styled>(element: E, progress: f32) -> E {
     } else {
         element
             .relative()
-            .top(px(RISE * (1.0 - progress)))
+            .top(scaled(RISE * (1.0 - progress)))
             .opacity(progress)
     }
 }

@@ -1,11 +1,12 @@
 use std::time::Instant;
 
-use gpui::{Bounds, Pixels, Point, Window, point, px};
+use gpui::{Bounds, Pixels, Point, Window, point};
 use rookery_tokens::{Color, cell, curve, duration};
 
 use crate::motion::curve::{progress, span};
 use crate::motion::painting::paint_cell;
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 
 const CELLS: usize = 60;
 const GOLDEN_ANGLE: f32 = 0.618_034;
@@ -48,14 +49,14 @@ impl Flight {
         self.timeline.finished(now)
     }
 
-    fn place(&self, number: usize, time: f32) -> Option<Point<f32>> {
+    fn place(&self, number: usize, time: f32, scale: UiScale) -> Option<Point<f32>> {
         let exit = (1.0 - TIME_IN_AIR) * number as f32 / CELLS as f32;
         let part = span(time, exit, exit + TIME_IN_AIR);
         if part >= 1.0 {
             return None;
         }
         let progress = progress(curve::S, part);
-        let to_f32 = |size: Pixels| f32::from(size);
+        let to_f32 = |size: Pixels| scale.points(size);
         let (x0, y0) = (
             to_f32(self.origin.left()) + to_f32(self.origin.size.width) * jitter(number * 3 + 1),
             to_f32(self.origin.top()) + to_f32(self.origin.size.height) * jitter(number * 5 + 2),
@@ -75,12 +76,12 @@ impl Flight {
     }
 
     pub fn paint(&self, now: Instant, window: &mut Window) {
-        let time = self.timeline.fraction(now);
+        let (time, scale) = (self.timeline.fraction(now), UiScale::of(window));
         for number in 0..CELLS {
-            let Some(place) = self.place(number, time) else {
+            let Some(place) = self.place(number, time, scale) else {
                 continue;
             };
-            let snap_to_grid = |side: f32| px((side / cell::MOTION).round() * cell::MOTION);
+            let snap_to_grid = |side: f32| scale.cell() * (side / cell::MOTION).round();
             let color = self.colors[number % self.colors.len()];
             paint_cell(
                 point(snap_to_grid(place.x), snap_to_grid(place.y)),
@@ -93,7 +94,7 @@ impl Flight {
 
 #[cfg(test)]
 mod tests {
-    use gpui::size;
+    use gpui::{px, size};
     use rookery_tokens::neutral;
 
     use super::*;
@@ -112,24 +113,32 @@ mod tests {
     fn all_leave_the_card_and_land_near_the_folder() {
         let flight = flight(Instant::now());
         for number in 0..CELLS {
-            let exit = flight.place(number, 0.0).expect("has not arrived yet");
+            let exit = flight
+                .place(number, 0.0, UiScale::default())
+                .expect("has not arrived yet");
             let landing_point = point(px(exit.x), px(exit.y));
             assert!(flight.origin.contains(&landing_point), "{number}");
-            assert!(flight.place(number, 1.0).is_none());
+            assert!(flight.place(number, 1.0, UiScale::default()).is_none());
         }
     }
 
     #[test]
     fn path_is_an_arc_above_the_straight_line() {
         let flight = flight(Instant::now());
-        let middle = flight.place(0, TIME_IN_AIR * 0.45).expect("is in the air");
+        let middle = flight
+            .place(0, TIME_IN_AIR * 0.45, UiScale::default())
+            .expect("is in the air");
         assert!(middle.y < 200.0);
     }
 
     #[test]
     fn they_take_off_slowly_and_cross_fast() {
         let flight = flight(Instant::now());
-        let at = |time| flight.place(0, time).map_or(0.0, |place| place.x);
+        let at = |time| {
+            flight
+                .place(0, time, UiScale::default())
+                .map_or(0.0, |place| place.x)
+        };
         let (start, middle) = (at(0.0) - at(0.05), at(0.30) - at(0.35));
         assert!(middle > 3.0 * start);
     }

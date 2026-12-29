@@ -14,6 +14,7 @@ use crate::motion::entrance::fade_in;
 use crate::motion::front::bayer;
 use crate::motion::painting::{grid_of, paint_cells};
 use crate::motion::playback::{Slide, Timeline};
+use crate::scale::UiScale;
 use crate::size;
 use crate::tooltip::bubble;
 use crate::unfold::Unfold;
@@ -80,7 +81,7 @@ fn paint(area: Bounds<Pixels>, timeline: Timeline, color: Color, window: &mut Wi
     if timeline.finished(now) {
         return;
     }
-    let (grid, time) = (grid_of(area), timeline.fraction(now));
+    let (grid, time) = (grid_of(area, UiScale::of(window)), timeline.fraction(now));
     paint_cells(
         area,
         0.0,
@@ -110,7 +111,10 @@ pub(crate) fn feedback(
         on_next_frame(window);
     }
     let tooltip = suspend(
-        fade_in(bubble("Copied".into(), None, Unfold::ready(), cx), arrival),
+        fade_in(
+            bubble("Copied".into(), None, Unfold::ready(), window, cx),
+            arrival,
+        ),
         Placement::Below,
         Layer::Notice,
     );

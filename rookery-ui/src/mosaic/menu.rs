@@ -1,4 +1,4 @@
-use gpui::{Context, KeyBinding, Pixels, Point, Window, actions, point, px};
+use gpui::{Context, KeyBinding, Pixels, Point, Window, actions, point};
 use rookery_tokens::space;
 
 use super::arrangement::{ViewMode, Viewport};
@@ -58,6 +58,6 @@ impl Mosaic {
             ViewMode::Mosaic | ViewMode::Grid => slot.photo.bottom(),
             ViewMode::List => slot.item.bottom(),
         };
-        Some(point(slot.item.left(), bottom + px(space::S4)))
+        Some(point(slot.item.left(), bottom + self.scale.draw(space::S4)))
     }
 }

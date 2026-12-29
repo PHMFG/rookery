@@ -4,7 +4,7 @@ use gpui::{
     App, Bounds, ElementId, IntoElement, Pixels, Point, RenderOnce, Styled, Window, canvas, point,
     px, size,
 };
-use rookery_tokens::{Color, cell, curve, duration};
+use rookery_tokens::{Color, curve, duration};
 
 use crate::appearance::ThemeExt;
 use crate::control::part;
@@ -13,6 +13,7 @@ use crate::motion::clock::{birth, now, on_beat};
 use crate::motion::curve::progress;
 use crate::motion::painting::paint_cells;
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 
 type OnTouch = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -47,8 +48,8 @@ impl Connector {
     }
 }
 
-fn to_cells(point: Point<Pixels>) -> (i32, i32) {
-    let to = |size: Pixels| (f32::from(size) / cell::MOTION).floor() as i32;
+fn to_cells(point: Point<Pixels>, scale: UiScale) -> (i32, i32) {
+    let to = |size: Pixels| scale.cells(size).floor() as i32;
     (to(point.x), to(point.y))
 }
 
@@ -91,7 +92,8 @@ fn paint(origin: Point<Pixels>, cells: &[(i32, i32)], color: Color, window: &mut
     for (column, row) in cells {
         lit_cells[(row - top) as usize * grid.0 + (column - left) as usize] = true;
     }
-    let side = |count: f32| px(cell::MOTION * count);
+    let cell = UiScale::of(window).cell();
+    let side = |count: f32| cell * count;
     let area = Bounds::new(
         origin + point(side(left as f32), side(top as f32)),
         size(side(grid.0 as f32), side(grid.1 as f32)),
@@ -106,7 +108,8 @@ impl RenderOnce for Connector {
         let notified = window.use_keyed_state(part(&self.id, "notified"), cx, |_, _| false);
         let born_at = birth(self.id, window, cx);
         let timeline = born_at.map(|born_at| Timeline::new(duration::CONTENT, born_at));
-        let cells = route(to_cells(self.exit), to_cells(self.arrival));
+        let scale = UiScale::of(window);
+        let cells = route(to_cells(self.exit, scale), to_cells(self.arrival, scale));
         let on_touch = self.on_touch;
         canvas(
             |_, _, _| (),

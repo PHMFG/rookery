@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    StatefulInteractiveElement, Styled, Window, canvas, div,
 };
 use rookery_tokens::{cell, curve};
 
@@ -14,6 +14,7 @@ use crate::motion::curve::between;
 use crate::motion::front::bayer;
 use crate::motion::painting::{paint_cells, paint_plain};
 use crate::motion::playback::Timeline;
+use crate::scale::scaled;
 
 const COLUMNS: usize = 36;
 const ROWS: usize = 2;
@@ -119,8 +120,8 @@ impl RenderOnce for ProgressBar {
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(100.0)
             .flex_none()
-            .w(px(cell::MOTION * COLUMNS as f32))
-            .h(px(cell::MOTION * ROWS as f32))
+            .w(scaled(cell::MOTION * COLUMNS as f32))
+            .h(scaled(cell::MOTION * ROWS as f32))
             .child(
                 canvas(
                     |_, _, _| (),

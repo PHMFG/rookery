@@ -10,22 +10,20 @@ use crate::appearance::to_hsla;
 use crate::motion::bands::{Band, GridCell, merge_cells_within};
 use crate::motion::clip::Clip;
 use crate::motion::outline::{Departure, Outline};
+use crate::scale::UiScale;
 
-pub(crate) fn grid_of(area: Bounds<Pixels>) -> (usize, usize) {
-    let count = |size: Pixels| (f32::from(size) / cell::MOTION).ceil().max(0.0) as usize;
+pub(crate) fn grid_of(area: Bounds<Pixels>, scale: UiScale) -> (usize, usize) {
+    let count = |size: Pixels| scale.cells(size).ceil().max(0.0) as usize;
     (count(area.size.width), count(area.size.height))
 }
 
-pub(crate) fn to_cells(area: Bounds<Pixels>, point: Point<Pixels>) -> (f32, f32) {
+pub(crate) fn to_cells(area: Bounds<Pixels>, point: Point<Pixels>, scale: UiScale) -> (f32, f32) {
     let inside = point - area.origin;
-    (
-        f32::from(inside.x) / cell::MOTION,
-        f32::from(inside.y) / cell::MOTION,
-    )
+    (scale.cells(inside.x), scale.cells(inside.y))
 }
 
-fn band_bounds(band: Band, area: Bounds<Pixels>) -> Bounds<Pixels> {
-    let side = px(cell::MOTION);
+fn band_bounds(band: Band, area: Bounds<Pixels>, scale: UiScale) -> Bounds<Pixels> {
+    let side = scale.cell();
     let origin = area.origin + point(side * band.column as f32, side * band.row as f32);
     let extent = size(side * band.columns as f32, side * band.rows as f32);
     Bounds::new(origin, extent).intersect(&area)
@@ -40,17 +38,12 @@ fn visible_range(
     if visible.size.width <= px(0.0) || visible.size.height <= px(0.0) {
         return (0..0, 0..0);
     }
+    let scale = UiScale::of(window);
     let start = |position_along: Pixels, base: Pixels, limit: usize| {
-        ((f32::from(position_along - base) / cell::MOTION)
-            .floor()
-            .max(0.0) as usize)
-            .min(limit)
+        (scale.cells(position_along - base).floor().max(0.0) as usize).min(limit)
     };
     let end = |position_along: Pixels, base: Pixels, limit: usize| {
-        ((f32::from(position_along - base) / cell::MOTION)
-            .ceil()
-            .max(0.0) as usize)
-            .min(limit)
+        (scale.cells(position_along - base).ceil().max(0.0) as usize).min(limit)
     };
     (
         start(visible.left(), area.left(), columns)..end(visible.right(), area.left(), columns),
@@ -64,19 +57,24 @@ pub(crate) fn clip(
     window: &mut Window,
     mut paint: impl FnMut(&mut Window),
 ) {
-    let (columns, rows) = visible_range(area, grid_of(area), window);
+    let scale = UiScale::of(window);
+    let (columns, rows) = visible_range(area, grid_of(area, scale), window);
     for band in merge_cells_within(columns, rows, lit) {
         let mask = ContentMask {
-            bounds: band_bounds(band, area),
+            bounds: band_bounds(band, area, scale),
         };
         window.with_content_mask(Some(mask), &mut paint);
     }
 }
 
-pub(crate) fn cells_only(area: Bounds<Pixels>, lit: impl Fn(GridCell) -> bool) -> Clip {
-    let (columns, rows) = grid_of(area);
+pub(crate) fn cells_only(
+    area: Bounds<Pixels>,
+    scale: UiScale,
+    lit: impl Fn(GridCell) -> bool,
+) -> Clip {
+    let (columns, rows) = grid_of(area, scale);
     let bands = merge_cells_within(0..columns, 0..rows, lit);
-    Clip::from_parts(bands.into_iter().map(|band| band_bounds(band, area)))
+    Clip::from_parts(bands.into_iter().map(|band| band_bounds(band, area, scale)))
 }
 
 pub(crate) fn paint_cells(
@@ -86,11 +84,13 @@ pub(crate) fn paint_cells(
     lit: impl Fn(GridCell) -> bool,
     window: &mut Window,
 ) {
-    let (columns, rows) = visible_range(area, grid_of(area), window);
-    let full = fill(area, to_hsla(color)).corner_radii(px(radius));
+    let scale = UiScale::of(window);
+    let (columns, rows) = visible_range(area, grid_of(area, scale), window);
+    let radius = scale.draw(radius);
+    let full = fill(area, to_hsla(color)).corner_radii(radius);
     for band in merge_cells_within(columns, rows, lit) {
-        let place = band_bounds(band, area);
-        if touches_corner(place, area, px(radius)) {
+        let place = band_bounds(band, area, scale);
+        if touches_corner(place, area, radius) {
             let mask = ContentMask { bounds: place };
             window.with_content_mask(Some(mask), |window| window.paint_quad(full.clone()));
         } else {
@@ -108,11 +108,12 @@ fn touches_corner(place: Bounds<Pixels>, area: Bounds<Pixels>, radius: Pixels) -
 }
 
 pub(crate) fn paint_plain(area: Bounds<Pixels>, radius: f32, color: Color, window: &mut Window) {
-    window.paint_quad(fill(area, to_hsla(color)).corner_radii(px(radius)));
+    let radius = UiScale::of(window).draw(radius);
+    window.paint_quad(fill(area, to_hsla(color)).corner_radii(radius));
 }
 
 pub(crate) fn paint_cell(origin: Point<Pixels>, color: Color, window: &mut Window) {
-    let side = px(cell::MOTION);
+    let side = UiScale::of(window).cell();
     window.paint_quad(fill(Bounds::new(origin, size(side, side)), to_hsla(color)));
 }
 
@@ -123,11 +124,12 @@ pub(crate) struct Stroke {
 }
 
 pub(crate) fn paint_stroke(area: Bounds<Pixels>, stroke: &Stroke, window: &mut Window) {
+    let scale = UiScale::of(window);
     window.paint_quad(quad(
         area,
-        px(stroke.radius),
+        scale.draw(stroke.radius),
         transparent_black(),
-        px(stroke.thickness),
+        scale.draw(stroke.thickness),
         to_hsla(stroke.color),
         BorderStyle::Solid,
     ));
@@ -144,7 +146,7 @@ pub(crate) fn run_stroke(
         return paint_stroke(area, stroke, window);
     }
     let outline = Outline {
-        grid: grid_of(area),
+        grid: grid_of(area, UiScale::of(window)),
         corner: (stroke.radius / cell::MOTION).ceil() as usize,
         departure,
     };
@@ -166,9 +168,9 @@ mod tests {
 
     #[test]
     fn the_grid_covers_the_whole_component() {
-        assert_eq!(grid_of(area(28.0, 28.0)), (7, 7));
-        assert_eq!(grid_of(area(29.0, 1.0)), (8, 1));
-        assert_eq!(grid_of(area(0.0, 0.0)), (0, 0));
+        assert_eq!(grid_of(area(28.0, 28.0), UiScale::default()), (7, 7));
+        assert_eq!(grid_of(area(29.0, 1.0), UiScale::default()), (8, 1));
+        assert_eq!(grid_of(area(0.0, 0.0), UiScale::default()), (0, 0));
     }
 
     #[test]
@@ -179,7 +181,7 @@ mod tests {
             columns: 2,
             rows: 1,
         };
-        let place = band_bounds(band, area(29.0, 28.0));
+        let place = band_bounds(band, area(29.0, 28.0), UiScale::default());
         assert_eq!(place.right(), px(39.0));
     }
 

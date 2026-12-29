@@ -93,6 +93,12 @@ Every component that responds to an action has a role and a name for the screen 
 
 `theme`, from the `ThemeExt` trait, gives you the colors of the current mode in any `App` or `Context`, and `to_hsla` converts a `Color` for the screen. Use them when the app draws something of its own without hard-coding a color.
 
+`scaled` does the same for the measures. It turns a number, such as `space::S8`, into a length that keeps its proportion to the components, which all use it: `div().p(scaled(space::S12))`. Give the measures of your own screens with it instead of `px`:
+
+- **What a component takes** as a number without a unit, such as the `gap` of an `AnimatedList`, already follows. `Modal` takes the length, so pass `scaled(640.0)`.
+- **Drawing by hand,** `scaled(8.0).to_pixels(window.rem_size())` gives the pixels.
+- **What comes from the window,** such as the point of a click or the bounds of an element, is already in pixels. Use it as it is.
+
 # Buttons and choices
 
 ```no_run
@@ -387,9 +393,8 @@ impl Render for Toolbar {
 ```no_run
 use gpui::{
     AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled, Window, div,
-    px,
 };
-use rookery_ui::{Button, Modal, ModalClosed, SearchBox};
+use rookery_ui::{Button, Modal, ModalClosed, SearchBox, scaled};
 
 struct Finder {
     search: Entity<SearchBox>,
@@ -411,8 +416,8 @@ impl Screen {
         let first = search.focus_handle(cx);
         let finder = cx.new(|_| Finder { search });
         let find = cx.new(|cx| {
-            Modal::new("Search", px(640.0), finder, cx)
-                .height(px(400.0))
+            Modal::new("Search", scaled(640.0), finder, cx)
+                .height(scaled(400.0))
                 .first_focus(&first)
         });
         cx.subscribe(&find, |_, _, _: &ModalClosed, _| println!("closed"))
@@ -470,10 +475,10 @@ use std::sync::Arc;
 
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyBinding, ParentElement,
-    Render, Styled, Window, actions, div, px,
+    Render, Styled, Window, actions, div,
 };
 use rookery::tokens::space;
-use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource};
+use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource, scaled};
 
 actions!(photos, [DeletePhotos, PastePhoto]);
 
@@ -538,7 +543,7 @@ impl Render for Screen {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .child(self.title.clone())
             .child(list);
         div()
@@ -605,7 +610,7 @@ impl Screen {
     }
 
     fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match Breakpoint::from_width(window.viewport_size().width) {
+        match Breakpoint::of(window) {
             Breakpoint::Compact | Breakpoint::Narrow => {
                 self.overlay = match self.overlay {
                     Overlay::Sidebar => Overlay::Nothing,
@@ -630,7 +635,7 @@ impl Screen {
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let breakpoint = Breakpoint::of(window);
         let button = IconButton::new("sidebar", Icon::Sidebar, "Sidebar")
             .on_click(cx.listener(|screen, _, window, cx| screen.toggle_sidebar(window, cx)));
         let plate = Plate::new("example");
@@ -676,7 +681,7 @@ With a button in the plate's corner, use 19 instead of 15: the middle of the win
 
 `in_sidebar` and `tool` add up: call them once for each component. `inspector` keeps only the last call: put everything together in a `div`. `tool` puts the search and the buttons at the top of the panel, and `level` indents one folder inside another. There are two indents: from the third level on, folders line up with those of the second.
 
-The frame paints its own background, and the window is dragged by the `Plate`. It arranges itself by the width of the window. Below 1120, the inspector goes away. Below 800, the sidebar does too. Below 560, the plate moves to the top. What went away comes back over the panel with `overlay`, which takes `Overlay::Sidebar`, `Overlay::Inspector`, or `Overlay::Nothing`, and Esc or a click outside calls `on_collapse`. `Breakpoint::from_width` takes the width of the window and returns `Compact`, `Narrow`, `Medium`, or `Wide`.
+The frame paints its own background, and the window is dragged by the `Plate`. It arranges itself by the width of the window. Below 1120, the inspector goes away. Below 800, the sidebar does too. Below 560, the plate moves to the top. What went away comes back over the panel with `overlay`, which takes `Overlay::Sidebar`, `Overlay::Inspector`, or `Overlay::Nothing`, and Esc or a click outside calls `on_collapse`. `Breakpoint::of` looks at the window and returns `Compact`, `Narrow`, `Medium`, or `Wide`.
 
 # Mosaic
 
@@ -1041,9 +1046,10 @@ A `Selection` is created with `none`, `only`, or `from_range`, changes with `add
 ```no_run
 use std::path::PathBuf;
 
-use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 use rookery_ui::{
     Attached, Button, ImagePoint, ImageViewer, NumberedMark, Photo, State, ViewerEvent,
+    scaled,
 };
 
 struct Notes {
@@ -1127,7 +1133,7 @@ impl Render for OpenPhoto {
             .flex()
             .flex_col()
             .child(annotate)
-            .child(div().w(px(96.0)).child(ImageViewer::zoom_slider(&self.viewer, cx)))
+            .child(div().w(scaled(96.0)).child(ImageViewer::zoom_slider(&self.viewer, cx)))
             .child(div().flex_1().min_h_0().child(self.viewer.clone()))
             .children(text)
     }
@@ -1141,10 +1147,10 @@ use std::path::PathBuf;
 
 use gpui::{
     AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Window, div, px,
+    Styled, Window, div,
 };
 use rookery_tokens::space;
-use rookery_ui::{MosaicEvent, Mosaic, ImageViewer, actions};
+use rookery_ui::{MosaicEvent, Mosaic, ImageViewer, actions, scaled};
 
 struct Album {
     mosaic: Entity<Mosaic>,
@@ -1204,7 +1210,7 @@ impl Render for Album {
         }
         div()
             .size_full()
-            .p(px(space::S16))
+            .p(scaled(space::S16))
             .on_action(cx.listener(|album, _: &actions::Close, window, cx| album.close(window, cx)))
             .child(self.viewer.clone())
     }
@@ -1234,10 +1240,10 @@ use std::sync::Arc;
 
 use gpui::{
     AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Styled, Window, div, px,
+    ParentElement, Render, Styled, Window, div,
 };
 use rookery_tokens::space;
-use rookery_ui::{Chosen, ImageViewer, Photo, ThumbnailRow, TileSource};
+use rookery_ui::{Chosen, ImageViewer, Photo, ThumbnailRow, TileSource, scaled};
 
 struct OpenItem {
     source: Arc<dyn TileSource>,
@@ -1297,10 +1303,10 @@ impl Render for OpenItem {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .p(px(space::S8))
+            .p(scaled(space::S8))
             .flex()
             .flex_col()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .on_key_down(cx.listener(Self::press_key))
             .child(div().flex_1().min_h_0().child(self.viewer.clone()))
             .child(self.row.clone())

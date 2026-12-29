@@ -14,6 +14,7 @@ use rookery_tokens::{height, radius};
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::control::{Availability, ControlParts, part};
 use crate::layer::{Layer, Placement, suspend};
+use crate::scale::{UiScale, scaled};
 use crate::tooltip::bubble;
 use crate::unfold::Unfold;
 
@@ -65,9 +66,9 @@ impl Scale {
         }
     }
 
-    fn at_point(self, x: Pixels, area: Bounds<Pixels>) -> f32 {
-        let route = f32::from(area.size.width) - KNOB;
-        let fraction = (f32::from(x - area.left()) - KNOB / 2.0) / route.max(1.0);
+    fn at_point(self, x: Pixels, area: Bounds<Pixels>, scale: UiScale) -> f32 {
+        let route = scale.points(area.size.width) - KNOB;
+        let fraction = (scale.points(x - area.left()) - KNOB / 2.0) / route.max(1.0);
         self.snap(self.min + fraction.clamp(0.0, 1.0) * (self.max - self.min))
     }
 
@@ -153,7 +154,11 @@ fn follow_hand(
                 *hand = Hand::Dragging;
                 cx.notify();
             });
-            on_press(scale.at_point(event.position.x, area), window, cx);
+            on_press(
+                scale.at_point(event.position.x, area, UiScale::of(window)),
+                window,
+                cx,
+            );
         }
     });
     if *hand.read(cx) == Hand::Released {
@@ -162,7 +167,11 @@ fn follow_hand(
     let on_move = Rc::clone(action);
     window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-            on_move(scale.at_point(event.position.x, area), window, cx);
+            on_move(
+                scale.at_point(event.position.x, area, UiScale::of(window)),
+                window,
+                cx,
+            );
         }
     });
     let release = hand.clone();
@@ -189,27 +198,27 @@ impl RenderOnce for Slider {
             .absolute()
             .left_0()
             .right_0()
-            .top(px((height::CONTROL - TRACK) / 2.0))
-            .h(px(TRACK))
-            .rounded(px(radius::CELL))
+            .top(scaled((height::CONTROL - TRACK) / 2.0))
+            .h(scaled(TRACK))
+            .rounded(scaled(radius::CELL))
             .bg(to_hsla(theme.background.control_hover))
             .child(
                 div()
                     .h_full()
                     .w(relative(fraction))
-                    .rounded(px(radius::CELL))
+                    .rounded(scaled(radius::CELL))
                     .bg(to_hsla(theme.accent_text)),
             );
         let key = div()
             .absolute()
-            .top(px((height::CONTROL - KNOB) / 2.0))
+            .top(scaled((height::CONTROL - KNOB) / 2.0))
             .left(relative(fraction))
-            .ml(px(-KNOB * fraction))
-            .size(px(KNOB))
-            .rounded(px(radius::CELL))
+            .ml(scaled(-KNOB * fraction))
+            .size(scaled(KNOB))
+            .rounded(scaled(radius::CELL))
             .bg(to_hsla(theme.accent_text))
             .children(dragging.then(|| {
-                let tooltip = bubble(spoken.clone(), None, Unfold::ready(), cx);
+                let tooltip = bubble(spoken.clone(), None, Unfold::ready(), window, cx);
                 suspend(tooltip, Placement::Below, Layer::Notice)
             }));
         let from_pointer = action.clone().map(|action| {
@@ -228,7 +237,7 @@ impl RenderOnce for Slider {
             .aria_max_numeric_value(f64::from(scale.max))
             .aria_numeric_value_step(f64::from(scale.step))
             .w_full()
-            .h(px(height::CONTROL))
+            .h(scaled(height::CONTROL))
             .child(track)
             .child(key)
             .children(from_pointer)
@@ -274,7 +283,7 @@ mod tests {
     #[test]
     fn point_becomes_a_value_snapped_to_the_step() {
         let area = Bounds::new(point(px(50.0), px(0.0)), size(px(212.0), px(28.0)));
-        let at = |x: f32| SCALE.at_point(px(x), area);
+        let at = |x: f32| SCALE.at_point(px(x), area, UiScale::default());
         assert_eq!((at(0.0), at(56.0)), (120.0, 120.0));
         assert_eq!(at(156.0), 220.0);
         assert_eq!(at(160.0), 220.0);

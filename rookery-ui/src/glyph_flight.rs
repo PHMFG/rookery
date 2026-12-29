@@ -2,7 +2,7 @@ use std::f32::consts::{PI, TAU};
 
 use gpui::{
     App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, canvas,
-    div, point, px,
+    div, point,
 };
 use rookery_tokens::{Color, cell, curve, duration, text};
 
@@ -12,6 +12,7 @@ use crate::motion::clock::{now, on_beat, on_next_frame};
 use crate::motion::curve::progress;
 use crate::motion::painting::paint_cell;
 use crate::motion::playback::fraction;
+use crate::scale::{UiScale, scaled};
 use crate::stage::mark_glyph;
 
 const SIDE: f32 = 5.0;
@@ -63,7 +64,8 @@ impl RenderOnce for PlateGlyph {
                     return glyph(cx).paint(area, color, window);
                 };
                 let progress = glyph_flight.timeline.progress(curve::S, now(cx));
-                let step = |cells: f32| px(cells.round() * cell::MOTION);
+                let side = UiScale::of(window).cell();
+                let step = |cells: f32| side * cells.round();
                 for (x, y) in cells_in_flight(glyph_flight.glyph_before, glyph(cx), progress) {
                     paint_cell(area.origin + point(step(x), step(y)), color, window);
                 }
@@ -71,7 +73,7 @@ impl RenderOnce for PlateGlyph {
             },
         )
         .flex_none()
-        .size(px(cell::MOTION * SIDE))
+        .size(scaled(cell::MOTION * SIDE))
     }
 }
 

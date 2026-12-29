@@ -8,12 +8,13 @@ use gpui::{
     IntoElement, LayoutId, ParentElement, Pixels, PlatformInput, Point, Render, Style, Styled,
     WeakEntity, Window, WindowId, canvas, div, point, px, relative,
 };
-use rookery_tokens::{Color, Theme, cell, curve, duration, front};
+use rookery_tokens::{Color, Theme, curve, duration, front};
 
 use crate::appearance::{Nightfall, StagePart, final_theme, in_scene, nightfall, nightfall_side};
 use crate::motion::clock::{now, on_beat, still};
 use crate::motion::flight::Flight;
 use crate::motion::front::Side;
+use crate::scale::UiScale;
 
 #[derive(Default)]
 struct Backstage {
@@ -233,12 +234,17 @@ impl Scene {
         done
     }
 
-    fn split_areas(&self, area: Bounds<Pixels>, now: Instant) -> Option<[Bounds<Pixels>; 2]> {
+    fn split_areas(
+        &self,
+        area: Bounds<Pixels>,
+        scale: UiScale,
+        now: Instant,
+    ) -> Option<[Bounds<Pixels>; 2]> {
         let nightfall = self.nightfall?;
-        let rows = f32::from(area.size.height) / cell::MOTION;
+        let rows = scale.cells(area.size.height);
         let progress = nightfall.timeline.progress(curve::S, now);
         let passed_cells = progress * (rows + front::WINDOW) - front::WINDOW / 2.0;
-        let passed_cells = px(passed_cells.round() * cell::MOTION)
+        let passed_cells = (scale.cell() * passed_cells.round())
             .max(px(0.0))
             .min(area.size.height);
         let cut = |y: Pixels| {
@@ -325,7 +331,7 @@ impl Element for Scene {
     ) {
         let now = now(cx);
         let mut masks = self
-            .split_areas(area, now)
+            .split_areas(area, UiScale::of(window), now)
             .into_iter()
             .flatten()
             .map(|bounds| ContentMask { bounds });
