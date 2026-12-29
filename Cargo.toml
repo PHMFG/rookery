@@ -5,6 +5,7 @@ members = [
     "rookery-tokens",
     "rookery-ui",
     "rookery-store",
+    "rookery-files",
     "rookery-search",
     "rookery-indexer",
     "rookery-update",
@@ -30,6 +31,7 @@ repository = "https://github.com/PHMFG/rookery"
 rookery-tokens = { path = "rookery-tokens" }
 rookery-ui = { path = "rookery-ui" }
 rookery-store = { path = "rookery-store" }
+rookery-files = { path = "rookery-files" }
 rookery-search = { path = "rookery-search" }
 rookery-indexer = { path = "rookery-indexer", default-features = false }
 rookery-update = { path = "rookery-update" }

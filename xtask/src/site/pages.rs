@@ -55,6 +55,7 @@ pub fn icon(file: &str) -> &'static str {
         "tokens" => "color",
         "gallery" => "mosaic",
         "store" => "library",
+        "files" => "note",
         "search" => "search",
         "indexer" => "meaning",
         "preview" => "image",

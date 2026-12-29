@@ -11,17 +11,19 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["store", "ui", "search", "update", "report"]
+default = ["store", "ui", "search", "update", "report", "files"]
 store = ["preview", "dep:rookery-store"]
 preview = ["dep:rookery-preview"]
 ui = ["dep:rookery-tokens", "dep:rookery-ui"]
 search = ["store", "dep:rookery-indexer", "dep:rookery-search"]
 update = ["dep:rookery-update"]
 report = ["dep:rookery-report"]
+files = ["dep:rookery-files"]
 cli = ["store", "report", "dep:rookery-cli"]
 
 [dependencies]
 rookery-cli = { workspace = true, optional = true }
+rookery-files = { workspace = true, optional = true }
 rookery-indexer = { workspace = true, optional = true }
 rookery-preview = { workspace = true, optional = true }
 rookery-report = { workspace = true, optional = true }

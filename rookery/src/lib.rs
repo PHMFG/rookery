@@ -2,6 +2,8 @@
 
 #[cfg(feature = "cli")]
 pub use rookery_cli as cli;
+#[cfg(feature = "files")]
+pub use rookery_files as files;
 #[cfg(feature = "search")]
 pub use rookery_indexer as indexer;
 #[cfg(feature = "preview")]
