@@ -66,11 +66,19 @@ fn a_moment_after_the_end_brings_the_last_frame() -> Checked {
         return Err("two frames were asked for".into());
     };
     assert_eq!(end, after);
-    assert!(
-        end.shown_at > Duration::from_millis(3_900),
-        "{:?}",
-        end.shown_at
-    );
+    assert_eq!(end.shown_at.as_millis(), 3_966);
+    Ok(())
+}
+
+#[test]
+fn a_sound_longer_than_the_picture_still_brings_the_first_and_the_last_frames() -> Checked {
+    let moments = [0, 500, 1_000, 1_980, 2_000, 2_500, 3_000, 60_000];
+    let frames = frames("late-picture.mp4", &moments, 96)?;
+    let (before, after) = frames.split_at(3);
+    assert!(before.iter().all(|frame| *frame == before[0]));
+    assert!(after.iter().all(|frame| *frame == after[0]));
+    let shown_at = [before[0].shown_at, after[0].shown_at].map(|at| at.as_millis());
+    assert_eq!(shown_at, [1_000, 1_966]);
     Ok(())
 }
 

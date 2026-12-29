@@ -70,7 +70,7 @@ for frame in movie_frames(&file, moments, 400, patience).flatten() {
 # Ok::<(), rookery_macos::Failure>(())
 ```
 
-- **Each `MovieFrame` is the exact frame of its moment**, upright, in sRGB, with no side longer than the one asked for. `shown_at` is when that frame starts. A moment after the end brings the last frame.
+- **Each `MovieFrame` is the exact frame of its moment**, upright, in sRGB, with no side longer than the one asked for. `shown_at` is when that frame starts. A moment after the picture ends brings the last frame, and one before it starts brings the first, even if the sound is longer.
 - **It reads one frame each time the loop asks**, and waits for it, so call it outside the thread of the screen, and stop whenever you want. A frame takes 10 to 100 ms, more in videos with few complete frames.
 - A frame that can't be read is a `Failure`, and the next ones still come. In a sound, all of them are.
 

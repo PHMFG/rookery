@@ -26,17 +26,11 @@ pub fn movie_frames(
     timeout: Duration,
 ) -> impl Iterator<Item = Result<MovieFrame, Failure>> {
     let generator = generator(file, side);
-    let last = last_frame(file);
-    moments
-        .into_iter()
-        .map(move |at| frame_at(&generator, at.min(last), timeout))
-}
-
-fn last_frame(file: &MovieFile) -> Duration {
-    let one_frame = file.picture.map_or(Duration::ZERO, |picture| {
-        Duration::from_secs_f32(picture.frames_per_second.recip())
-    });
-    file.duration().saturating_sub(one_frame)
+    let picture = file.picture;
+    moments.into_iter().map(move |at| {
+        let at = picture.map_or(at, |picture| picture.nearest_moment(at));
+        frame_at(&generator, at, timeout)
+    })
 }
 
 #[expect(
