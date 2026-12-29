@@ -73,6 +73,7 @@ fn open(appearance: usize, cx: &mut App) {
 - **The person's choice:** `Appearance::Light` and `Appearance::Dark` last until the next choice, even if macOS switches. After the first `set_appearance`, `set_color_mode` does the same with a `ColorMode`. Rookery doesn't store the choice: save it in the app and pass it again at launch.
 - **Without `follow_system`:** the app opens in the macOS mode and doesn't change again. In a fixed mode, the call does nothing, so you can always leave it in.
 - **What belongs to macOS:** after `set_appearance`, the window border and the open and save panels follow the app's mode.
+- **More contrast:** with "Increase contrast" on in macOS, weak text and thin borders become darker, or lighter in the dark mode, and the panels get an outline. It needs nothing from the app: with `follow_system`, turning the setting on or off changes a window that is already open. `set_contrast`, with `Contrast::Standard` or `Contrast::Increased`, fixes the choice.
 - **An app that already followed macOS on its own:** with `observe_window_appearance` and `set_color_mode`, it keeps working. To move to `Appearance`, remove that code and add the two calls from the example. Don't use both together: the `set_color_mode` in the old code would count as the person's choice, and the app would stay in the current mode.
 
 # Two ways to use components

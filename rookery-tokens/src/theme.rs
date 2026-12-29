@@ -118,6 +118,7 @@ pub struct Borders {
     pub subtle: Color,
     pub strong: Color,
     pub swatch: Color,
+    pub panel: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +157,13 @@ impl Theme {
         }
     }
 
+    pub const fn with_more_contrast(mut self) -> Self {
+        self.text.weak = self.text.medium;
+        self.border.subtle = self.border.strong;
+        self.border.panel = Some(self.border.strong);
+        self
+    }
+
     const fn light(brand: &Brand) -> Self {
         Self {
             mode: ColorMode::Light,
@@ -178,6 +186,7 @@ impl Theme {
                 subtle: neutral::N200,
                 strong: neutral::N450,
                 swatch: neutral::N900,
+                panel: None,
             },
             badge: Badge {
                 background: neutral::N900,
@@ -218,6 +227,7 @@ impl Theme {
                 subtle: neutral::N700,
                 strong: neutral::N450,
                 swatch: neutral::N450,
+                panel: None,
             },
             badge: Badge {
                 background: neutral::N900,

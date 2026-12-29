@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use gpui::{App, ElementId, EntityId, Global, Window, WindowId};
 
 use crate::motion::playback::Cycle;
-use crate::motion::system;
+use crate::system;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Motion {

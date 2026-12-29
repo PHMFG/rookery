@@ -29,9 +29,9 @@ use gpui::{
 use image::RgbaImage;
 use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
-    Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
-    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ViewMode, init,
-    set_motion, to_hsla,
+    Button, Captions, Contrast, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand,
+    MenuEntry, Mosaic, Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt,
+    ViewMode, init, set_contrast, set_motion, to_hsla,
 };
 
 use badges::ManyBadgedTiles;
@@ -109,6 +109,11 @@ fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
     });
     dialog.update(cx, |dialog, cx| dialog.open(window, cx));
     dialog.into()
+}
+
+fn with_more_contrast(_: &mut Window, cx: &mut App) -> AnyView {
+    set_contrast(cx, Contrast::Increased);
+    cx.new(Example::new).into()
 }
 
 fn with_suggestions(window: &mut Window, cx: &mut App) -> AnyView {
@@ -243,6 +248,7 @@ fn capture_after(
         .map(|(mode, suffix)| {
             cx.update(|cx| {
                 init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
+                set_contrast(cx, Contrast::Standard);
                 set_motion(cx, Motion::Reduced);
             });
             let window = cx
@@ -318,6 +324,7 @@ fn main() {
             cx.new(Example::new).into()
         });
     }
+    save_portraits(&folder, "contrast", (1180.0, 420.0), with_more_contrast);
     for (name, zoom) in image_viewer::ZOOMS {
         for (image, suffix) in image_viewer::capture(zoom) {
             image

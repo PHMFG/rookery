@@ -32,6 +32,7 @@ pub struct Borders {
     pub subtle: Color,
     pub strong: Color,
     pub swatch: Color,
+    pub panel: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +114,7 @@ pub struct Theme {
 }
 impl Theme {
     pub const fn new(brand: &Brand, mode: ColorMode) -> Self;
+    pub const fn with_more_contrast(mut self) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
