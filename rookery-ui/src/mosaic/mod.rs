@@ -2,6 +2,7 @@ mod actions;
 mod announcements;
 mod arrangement;
 mod columns;
+mod dragged;
 mod gestures;
 mod marquee;
 mod menu;
@@ -21,12 +22,13 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
-    Size, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, canvas, div, px,
+    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
 };
 use rookery_tokens::{Color, curve, radius, space};
 
 pub use arrangement::{Captions, ViewMode};
 pub use columns::ListColumn;
+pub use dragged::DraggedItems;
 pub use menu::OpenItemMenu;
 
 use crate::appearance::ThemeExt;
@@ -47,6 +49,7 @@ use actions::{ActionOwner, Actions, actions_layer, badge_only};
 use announcements::{AnnouncedList, announce, listen_for_clicks};
 use arrangement::{Arrangement, MARGIN, Slot, Viewport};
 use columns::header;
+use dragged::Drag;
 use gestures::{Pressed, listen_for_marquee};
 use marquee::Marquee;
 use motions::{Arrivals, Leaving, Transition};
@@ -109,27 +112,6 @@ pub enum MosaicEvent {
     MenuRequested(Point<Pixels>),
 }
 
-#[derive(Clone, Debug)]
-pub struct DraggedItems {
-    at_start: Selection,
-    generation: usize,
-    mosaic: WeakEntity<Mosaic>,
-}
-
-impl DraggedItems {
-    pub fn selection(&self, cx: &App) -> Selection {
-        let Some(mosaic) = self.mosaic.upgrade() else {
-            return Selection::none();
-        };
-        let mosaic = mosaic.read(cx);
-        if mosaic.generation == self.generation {
-            self.at_start.clone()
-        } else {
-            mosaic.selection().clone()
-        }
-    }
-}
-
 type Paths = Rc<dyn Fn(&Selection, &mut App) -> Vec<PathBuf>>;
 
 enum ImageState {
@@ -188,6 +170,7 @@ pub struct Mosaic {
     count: TileCount,
     first_visible: Option<usize>,
     choice: Choice,
+    drag: Option<Drag>,
     pressed: Option<Pressed>,
     paths: Option<Paths>,
     actions: Option<Actions>,
@@ -241,6 +224,7 @@ impl Mosaic {
             count: TileCount::default(),
             first_visible: None,
             choice: Choice::default(),
+            drag: None,
             pressed: None,
             paths: None,
             actions: None,
@@ -332,6 +316,9 @@ impl Mosaic {
             self.landings
                 .retain(|index, _| choice.selection().contains(*index));
             cx.emit(MosaicEvent::SelectionChanged);
+        }
+        if let Some(drag) = &self.drag {
+            drag.follow(self.choice.selection(), self.generation);
         }
         cx.notify();
     }

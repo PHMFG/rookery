@@ -20,6 +20,5 @@ rookery-tokens.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-objc2.workspace = true
 rookery-preview.workspace = true
 serde_json.workspace = true
