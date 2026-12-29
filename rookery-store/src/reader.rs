@@ -389,6 +389,14 @@ impl Reader {
             .collect())
     }
 
+    pub fn documents_of(&self, app: &str) -> Result<Vec<String>, Error> {
+        self.list(
+            "SELECT DISTINCT document FROM usage WHERE app = ?1 ORDER BY document",
+            app,
+            |row| row.get(0),
+        )
+    }
+
     pub fn data(&self, app: &str, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let value = self
             .connection

@@ -447,6 +447,29 @@ for usage in &usages {
 
 `set_usages` takes all the items the document uses now and replaces its previous list. Call it again when the document changes, and with an empty list when the document is deleted. `ItemDetails` also carries the `usages`: check them before moving an item to the Trash, to warn the person. The Trash never permanently deletes an item that's in use.
 
+When a document gets another name, or is deleted outside the app, tell the library too. Otherwise its items stay in use by a document that is gone, and the Trash keeps them forever:
+
+```no_run
+# use rookery_store::{Author, Library, Error};
+# let mut library = Library::open("/path", Author::screen("notebook"))?;
+# let pages = std::path::Path::new("/pages");
+library.rename_document("Trip.md", "Trip to the coast.md")?;
+
+if pages.try_exists()? {
+    for document in library.reader()?.documents_of("notebook")? {
+        if !pages.join(&document).try_exists()? {
+            library.set_usages(&document, &[])?;
+        }
+    }
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- `rename_document` changes the document in a single write, whole or not at all. If the document has no items, nothing happens. If the new name already had items, they stay in use too, until the next `set_usages`.
+- `documents_of` lists the documents of an app that use at least one item, in the order of their names. The argument is the name given to `Author`.
+- Clear the list of a document only when you know it was deleted. With the disk of the documents disconnected, every one of them seems to be gone, and the Trash could then delete images they still show. That's why the example checks the folder first.
+- Neither one enters the history: `undo` doesn't change what a document uses.
+
 # Delete
 
 `move_to_trash` and `restore_from_trash` don't touch the files. If an item in the list is already where it should end up, the result is `Error::ItemNotFound` and no item changes: read the list again and try with what's left. `empty_trash(TRASH_RETENTION)` permanently deletes what has been there for more than 30 days and isn't used by anyone. If a file can't be deleted, the next cleanup tries again, and a repair doesn't bring it back. What can still be undone from the last 30 days is still kept, unless the whole item was deleted.
