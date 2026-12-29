@@ -52,7 +52,7 @@ model.draw(1024)?.save("chair.png").ok();
 ```
 
 - **`Model::open` reads the file, and waits for it**, so call it outside the thread of the screen. It asks the function many times along the way. When the answer is no, it stops and returns `Failure::NoPreview`.
-- **`draw`** makes the same image as `open`.
+- **`draw`** makes the same image as `open`, with 4,096 pixels at most on its longest side.
 - Dropping a `Model` gives its memory back to macOS at once. A file with more than 6 million triangles has no preview.
 
 # What has no preview

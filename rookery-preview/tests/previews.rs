@@ -234,6 +234,62 @@ fn a_square_in_a_strip_or_in_a_fan_is_the_same_square() {
 }
 
 #[test]
+fn many_parts_can_take_a_few_points_each_from_the_same_long_list() {
+    const POINTS: usize = 100_000;
+    const PARTS: usize = 200;
+    let folder = folder();
+    let whole = Sample::square([9, 99, 200]);
+    let mut sample = Sample::square([9, 99, 200]);
+    let start = sample.binary.len().next_multiple_of(4);
+    sample.binary.resize(start + POINTS * 20, 0);
+    for (stride, from, view) in [(12, 0, 0), (8, 48, 1)] {
+        let list = start + view * POINTS * 12;
+        let end = list + POINTS * stride;
+        let points = whole.binary[from..from + 4 * stride].to_vec();
+        sample.binary[end - points.len()..end].copy_from_slice(&points);
+        sample.description["bufferViews"][view] =
+            json!({ "buffer": 0, "byteOffset": list, "byteLength": POINTS * stride });
+        sample.description["accessors"][view]["count"] = json!(POINTS);
+    }
+    let last = u32::try_from(POINTS - 4).unwrap();
+    let corners = sample.binary.len();
+    for corner in [0, 1, 2, 0, 2, 3] {
+        sample.binary.extend((last + corner).to_le_bytes());
+    }
+    sample.description["bufferViews"][2] =
+        json!({ "buffer": 0, "byteOffset": corners, "byteLength": 24 });
+    sample.description["accessors"][2]["componentType"] = json!(5125);
+    sample.description["buffers"][0]["byteLength"] = json!(sample.binary.len());
+    let primitives = sample.description["meshes"][0]["primitives"]
+        .as_array_mut()
+        .unwrap();
+    primitives.resize(PARTS, primitives[0].clone());
+    let model = |sample: &Sample| {
+        let path = save(folder.path(), "shared.glb", &sample.to_glb());
+        Model::open(&path, || true).unwrap()
+    };
+    let shared = model(&sample);
+    assert_eq!(shared.triangle_count(), 2 * PARTS);
+    assert_eq!(
+        shared.draw(SIDE).unwrap(),
+        model(&whole).draw(SIDE).unwrap()
+    );
+}
+
+#[test]
+fn a_model_is_never_drawn_larger_than_the_largest_drawing() {
+    let folder = folder();
+    let mut strip = Sample::square([9; 3]);
+    strip.description["nodes"][0]["rotation"] = json!([0, 0.295_52, 0, 0.955_34]);
+    strip.description["nodes"][0]["scale"] = json!([1, 0.001, 1]);
+    let path = save(folder.path(), "strip.glb", &strip.to_glb());
+    let model = Model::open(&path, || true).unwrap();
+    let drawing = model.draw(u32::MAX).unwrap();
+    assert_eq!(drawing.width().max(drawing.height()), 4_096);
+    assert_eq!(model.draw(0), Err(Failure::NoPreview));
+}
+
+#[test]
 fn points_and_lines_do_not_hide_the_triangles() {
     let folder = folder();
     let mut sample = Sample::square([200, 0, 0]);

@@ -5,6 +5,7 @@ use image::RgbaImage;
 use rookery_macos::{Block, ModelVertex};
 
 use crate::bytes::Bytes;
+use crate::preview::LARGEST_DRAWING;
 use crate::{Failure, gltf};
 
 pub(crate) type Wanted<'a> = &'a dyn Fn() -> bool;
@@ -36,7 +37,10 @@ impl Model {
     }
 
     pub fn draw(&self, side: u32) -> Result<RgbaImage, Failure> {
-        rookery_report::catch_panic(|| self.paint(side))
+        if side == 0 {
+            return Err(Failure::NoPreview);
+        }
+        rookery_report::catch_panic(|| self.paint(side.min(LARGEST_DRAWING)))
             .flatten()
             .ok_or(Failure::NoPreview)
     }
