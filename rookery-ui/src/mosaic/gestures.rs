@@ -194,7 +194,7 @@ impl Mosaic {
     fn turn_page(&mut self, direction: f64, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let step = self.window_height * PAGE_CONTENT * direction;
-        self.scroll_to(self.scroll_offset + step, cx);
+        self.scroll_to(self.scroll_offset() + step, cx);
     }
 
     pub(super) fn pinch(
@@ -243,7 +243,7 @@ impl Mosaic {
         cx: &mut Context<Self>,
     ) {
         let step = event.delta.pixel_delta(px(WHEEL_LINE)).y;
-        self.scroll_to(self.scroll_offset - f64::from(f32::from(step)), cx);
+        self.scroll_to(self.scroll_offset() - f64::from(f32::from(step)), cx);
     }
 
     pub(super) fn follow_marquee(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -252,7 +252,7 @@ impl Mosaic {
         };
         let step = marquee.edge_step(self.area);
         if step != 0.0 {
-            self.scroll_to(self.scroll_offset + step, cx);
+            self.scroll_to(self.scroll_offset() + step, cx);
             self.select_in_marquee(cx);
             on_next_frame(window);
         }

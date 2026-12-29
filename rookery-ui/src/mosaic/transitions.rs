@@ -95,10 +95,12 @@ impl Mosaic {
         cx: &mut Context<Self>,
     ) {
         let where_it_was: WhereItWas = Rc::new(where_it_was);
+        let anchor = self.anchor_in_new_order(source.total(), &*where_it_was);
         self.interrupt();
         self.keep_images(Rc::clone(&where_it_was));
         self.form(where_it_was, Duration::ZERO, cx);
         self.receive(source, cx);
+        self.anchor = anchor;
     }
 
     pub fn remove(
@@ -123,6 +125,7 @@ impl Mosaic {
         let from_removed = removed.clone();
         let where_it_was: WhereItWas =
             Rc::new(move |new_index| Some(from_removed.where_it_was(new_index)));
+        let anchor = self.anchor_in_new_order(source.total(), &*where_it_was);
         self.keep_images(Rc::clone(&where_it_was));
         self.leaving = (!ghosts.is_empty()).then(|| Leaving {
             ghosts,
@@ -139,6 +142,7 @@ impl Mosaic {
             self.transition = None;
         }
         self.receive(source, cx);
+        self.anchor = anchor;
     }
 
     pub fn highlight_matches(
