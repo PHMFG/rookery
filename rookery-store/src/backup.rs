@@ -7,7 +7,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use crate::calendar::format_day;
 use crate::connection::{
     CHECK_TIMEOUT, as_milliseconds, database_path, is_damaged, now, open_ignoring_journal,
-    register_functions, require_readable, thumbnails_path, use_exclusively,
+    open_without_touching_journal, register_functions, report_if_in_use, require_readable,
+    thumbnails_path, use_exclusively,
 };
 use crate::database::DatabaseState;
 use crate::journal::{self, SIDECARS};
@@ -152,15 +153,8 @@ pub fn restore(
     effect: Effect,
     progress: ProgressFn<'_>,
 ) -> Result<CopySummary, Error> {
+    require_replaceable(folder)?;
     let current = database_path(folder);
-    if matches!(
-        DatabaseState::inspect(folder, CHECK_TIMEOUT)?,
-        DatabaseState::Absent
-    ) {
-        return Err(Error::LibraryNotFound {
-            path: folder.to_path_buf(),
-        });
-    }
     let whole = backup.is_dir();
     let database = if whole {
         database_path(backup)
@@ -175,6 +169,7 @@ pub fn restore(
     }
     let connection = check_backup(&database)?;
     let _exclusive = use_exclusively(folder)?;
+    require_replaceable(folder)?;
     let contents = contents(&connection)?;
     if effect == Effect::DryRun {
         return if whole {
@@ -195,6 +190,27 @@ pub fn restore(
         return Err(error);
     }
     Ok(copied)
+}
+
+fn require_replaceable(folder: &Path) -> Result<(), Error> {
+    match DatabaseState::inspect(folder, CHECK_TIMEOUT)? {
+        DatabaseState::Absent => Err(Error::LibraryNotFound {
+            path: folder.to_path_buf(),
+        }),
+        DatabaseState::Created => require_known_format(folder).map_err(report_if_in_use),
+        DatabaseState::Lost | DatabaseState::NotYetCreated | DatabaseState::Unreadable(_) => Ok(()),
+    }
+}
+
+fn require_known_format(folder: &Path) -> Result<(), Error> {
+    let connection = open_without_touching_journal(&database_path(folder), CHECK_TIMEOUT)?;
+    let library = migration::check(&connection)?.current;
+    let app = migration::known_format();
+    if library > app {
+        Err(Error::AppTooOld { library, app })
+    } else {
+        Ok(())
+    }
 }
 
 fn set_aside_if_possible(folder: &Path) -> Result<(), Error> {

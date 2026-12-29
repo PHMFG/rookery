@@ -79,3 +79,29 @@ fn a_library_from_a_test_version_is_refused_with_its_own_code() {
     assert_eq!(std::fs::read_dir(&old).unwrap().count(), 1);
     assert!(std::fs::read(&database).unwrap() == before);
 }
+
+#[test]
+fn restore_refuses_a_library_from_a_newer_version_with_the_code_of_opening_it() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("library");
+    let destination = home.path().join("backup");
+    let library = Library::open_or_create(&root, Author::screen("gallery")).unwrap();
+    library.back_up_to(&destination, &|_, _| {}).unwrap();
+    drop(library);
+    let path = root.join("rookery.db");
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE version SET current = 99, minimum = 99", [])
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let [folder, backup] = [&root, &destination].map(|path| path.to_string_lossy().into_owned());
+    let opening = rookery(home.path(), home.path(), &["status", "--library", &folder]);
+    assert_eq!(opening.0, Some(5), "{opening:?}");
+    for options in [&["--dry-run"][..], &[]] {
+        let arguments = [&["restore", &backup, "--library", &folder], options].concat();
+        let reply = rookery(home.path(), home.path(), &arguments);
+        assert_eq!(reply, opening, "{arguments:?}");
+        assert!(std::fs::read(&path).unwrap() == before, "{arguments:?}");
+    }
+    assert!(!root.join("backups").exists());
+}
