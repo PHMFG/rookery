@@ -4,7 +4,7 @@
 
 | Before | Now | What to do |
 | :- | :- | :- |
-| `items.0`, in `DraggedItems` | `items.selection(cx)` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+| `items.0`, in `DraggedItems` | `items.selection()` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
 
 ## What works in another way
 
@@ -17,6 +17,7 @@
 - **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
 - **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
 - **`restore`, `repair`, `rebuild_thumbnails`, and `rebuild_text_index` refuse a library made or updated by a newer version of Rookery.** They return `AppTooOld`, the same answer as opening a library that needs a newer app, and change nothing. The `rookery restore`, `rookery repair`, and `rookery rebuild` commands end with code 5. Before, `restore` put the backup over it, and `repair` did the same when the database was damaged. The other two rebuilt it in the old way, if the older version could open it. A program made with 0.4 or earlier still does that, so update every app and the `rookery` program.
+- **`SuggestField` doesn't send `Confirmed` when Return comes right after choosing an option.** Before, the name of the option came as if it were new text, and an app that creates something in `Confirmed` made a duplicate. `Chosen` already said which option it was. The `Dialog` around the field still confirms.
 
 # From 0.4.0 to 0.4.1
 

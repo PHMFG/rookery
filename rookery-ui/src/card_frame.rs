@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px,
-    size,
+    App, BorderStyle, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas,
+    point, px, quad, size, transparent_black,
 };
-use rookery_tokens::{cell, curve, duration, front, height, radius, stroke};
+use rookery_tokens::{Color, cell, curve, duration, front, height, radius, stroke};
 
-use crate::appearance::{ThemeExt, glyph};
+use crate::appearance::{ThemeExt, glyph, to_hsla};
 use crate::motion::clock::{now, on_beat, still};
 use crate::motion::front::Advance;
 use crate::motion::outline::Departure;
@@ -120,6 +120,23 @@ impl CardChoice {
         };
         Self { id, check_state }
     }
+}
+
+pub(crate) fn round_corners(
+    area: Bounds<Pixels>,
+    radius: f32,
+    background: Color,
+    window: &mut Window,
+) {
+    let corner = px(radius);
+    window.paint_quad(quad(
+        area.dilate(corner),
+        corner * 2.0,
+        transparent_black(),
+        corner,
+        to_hsla(background),
+        BorderStyle::Solid,
+    ));
 }
 
 pub(crate) fn paint_choice(photo: Bounds<Pixels>, progress: f32, window: &mut Window, cx: &App) {

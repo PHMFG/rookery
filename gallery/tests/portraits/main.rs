@@ -31,16 +31,16 @@ use gpui::{
 use image::RgbaImage;
 use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
-    Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
-    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ThumbnailRow,
-    ViewMode, init, set_motion, to_hsla,
+    Button, Captions, Contrast, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand,
+    MenuEntry, Mosaic, Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt,
+    ThumbnailRow, ViewMode, init, set_contrast, set_motion, to_hsla,
 };
 
 use badges::ManyBadgedTiles;
 use components::{Components, Example, Subject};
 use marks::Marks;
 use motions::Motions;
-use motions::photos::Birds;
+use motions::photos::{Birds, LivingBird};
 use no_image::MixedFiles;
 
 const PORTRAITS_FLAG: &str = "--portraits";
@@ -49,6 +49,11 @@ const TIME_FLAG: &str = "--time";
 const TIME_VIEWER_FLAG: &str = "--time-viewer";
 const UNTIL_TOOLTIP: Duration = Duration::from_secs(6);
 const OVER_JABIRU: [InputStep; 1] = [InputStep::Hover(point(px(260.0), px(230.0)))];
+const RESTING_ON_JABIRU: [InputStep; 3] = [
+    InputStep::Hover(point(px(260.0), px(230.0))),
+    InputStep::Wait(Duration::from_secs(1)),
+    InputStep::Wait(Duration::from_secs(1)),
+];
 const TYPE_SA: [InputStep; 4] = [
     InputStep::PressKey("s"),
     InputStep::PressKey("a"),
@@ -115,6 +120,11 @@ fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
     dialog.into()
 }
 
+fn with_more_contrast(_: &mut Window, cx: &mut App) -> AnyView {
+    set_contrast(cx, Contrast::Increased);
+    cx.new(Example::new).into()
+}
+
 fn with_suggestions(window: &mut Window, cx: &mut App) -> AnyView {
     let bird = components::writing::bird_field(window, cx);
     bird.focus_handle(cx).focus(window, cx);
@@ -162,6 +172,17 @@ fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
     });
     mosaic.focus_handle(cx).focus(window, cx);
     mosaic.into()
+}
+
+fn with_live_cards(_: &mut Window, cx: &mut App) -> AnyView {
+    set_motion(cx, Motion::Full);
+    cx.new(|cx| {
+        let mut mosaic =
+            Mosaic::new(ManyBadgedTiles::new(18), cx).with_live_cards(LivingBird::on_card);
+        mosaic.set_selection(Selection::only(1), cx);
+        mosaic
+    })
+    .into()
 }
 
 fn with_icons(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
@@ -246,6 +267,7 @@ fn capture(
 enum InputStep {
     Hover(Point<Pixels>),
     PressKey(&'static str),
+    Wait(Duration),
 }
 
 impl InputStep {
@@ -262,6 +284,7 @@ impl InputStep {
                 let key = Keystroke::parse(key).expect("known key");
                 window.dispatch_keystroke(key, cx);
             }
+            Self::Wait(_) => window.refresh(),
         }
     }
 }
@@ -277,6 +300,7 @@ fn capture_after(
         .map(|(mode, suffix)| {
             cx.update(|cx| {
                 init(cx, Brand::NEUTRAL, mode).expect("the fonts come with the package");
+                set_contrast(cx, Contrast::Standard);
                 set_motion(cx, Motion::Reduced);
             });
             let window = cx
@@ -289,6 +313,9 @@ fn capture_after(
             cx.advance_clock(UNTIL_TOOLTIP);
             cx.run_until_parked();
             for step in steps {
+                if let InputStep::Wait(time) = step {
+                    cx.advance_clock(*time);
+                }
                 cx.update_window(window.into(), |_, window, cx| step.perform(window, cx))
                     .expect("the headless window is open");
                 cx.run_until_parked();
@@ -342,6 +369,11 @@ fn main() {
             .save(folder.join(format!("selos-{suffix}.png")))
             .expect("the temporary folder is writable");
     }
+    for (image, suffix) in capture_after((640.0, 480.0), &RESTING_ON_JABIRU, with_live_cards) {
+        image
+            .save(folder.join(format!("live-{suffix}.png")))
+            .expect("the temporary folder is writable");
+    }
     save_portraits(&folder, "grid", (640.0, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Grid)
     });
@@ -365,6 +397,7 @@ fn main() {
             cx.new(Example::new).into()
         });
     }
+    save_portraits(&folder, "contrast", (1180.0, 420.0), with_more_contrast);
     for (name, zoom) in image_viewer::ZOOMS {
         for (image, suffix) in image_viewer::capture(zoom) {
             image

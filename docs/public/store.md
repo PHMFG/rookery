@@ -108,7 +108,7 @@ let added = library.add_bytes("Pasted image.png", &pasted)?;
 # Ok::<(), Error>(())
 ```
 
-It works as `add` does, and answers the same: the original is whole or isn't there, content that is already in the library takes no more space, and `undo` takes the item out. You don't need a temporary file. A name with no letters returns `Error::EmptyName`. `prepare_bytes` is the `prepare` of what is in memory, for `add_prepared` or `replace_content`.
+It works as `add` does, and answers the same: the original is whole or isn't there, content that is already in the library takes no more space, and `undo` takes the item out. You don't need a temporary file. A name with no letters returns `Error::EmptyName`. The name can come from a web page and hold a path, such as `../x.png`. The original always stays inside the library, but clean the name before you use it as the path of a file, such as when exporting. `prepare_bytes` is the `prepare` of what is in memory, for `add_prepared` or `replace_content`. The `example.md` guide does it with what was copied, and `format_day` writes the day, to use in the name.
 
 The original never changes. An edit goes in with `replace_content`, which keeps the previous version.
 
