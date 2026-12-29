@@ -2,12 +2,20 @@
 
 mod bitmap;
 mod error;
+mod movie;
+mod movie_file;
 mod pdf;
 mod photo;
 mod preview;
+mod size;
+mod time;
+mod video_frame;
 
 pub use bitmap::Bitmap;
 pub use error::Failure;
+pub use movie::{Movie, Precision};
+pub use movie_file::MovieFile;
 pub use pdf::pdf_text;
 pub use photo::{Photo, open_photo};
 pub use preview::{draw, paint};
+pub use video_frame::VideoFrame;

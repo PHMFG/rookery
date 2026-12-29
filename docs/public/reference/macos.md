@@ -13,15 +13,50 @@ pub struct Bitmap {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     NoPreview(String),
+    NotPlayable(String),
     TimedOut,
 }
 impl fmt::Display for Failure {}
+
+pub struct Movie { .. }
+impl Movie {
+    pub fn new(file: &MovieFile, side: u32) -> Result<Self, Failure>;
+    pub fn play(&self);
+    pub fn pause(&self);
+    pub fn is_playing(&self) -> bool;
+    pub fn set_muted(&self, muted: bool);
+    pub fn position(&self) -> Duration;
+    pub fn seek(&self, to: Duration, precision: Precision);
+    pub fn resize(&mut self, side: u32);
+    pub fn next_frame(&self) -> Option<VideoFrame>;
+    pub fn failure(&self) -> Option<Failure>;
+}
+
+pub struct MovieFile { .. }
+impl MovieFile {
+    pub fn open(source: &Path, timeout: Duration) -> Result<Self, Failure>;
+    pub fn dimensions(&self) -> Option<(u32, u32)>;
+    pub const fn duration(&self) -> Duration;
+    pub const fn has_sound(&self) -> bool;
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {
     pub bitmap: Bitmap,
     pub width: u32,
     pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Precision {
+    Nearby,
+    Exact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoFrame { .. }
+impl VideoFrame {
+    pub const fn shown_at(&self) -> Duration;
 }
 
 pub fn draw(source: &Path, destination: &Path, side: u32, timeout: Duration) -> Result<(), Failure>;
