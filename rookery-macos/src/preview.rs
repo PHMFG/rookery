@@ -130,7 +130,7 @@ fn request(source: &Path, side: u32) -> Retained<QLThumbnailGenerationRequest> {
     unsafe_code,
     reason = "macOS hands over the error as a pointer that can be null"
 )]
-fn cause(error: *mut NSError) -> Option<String> {
+pub(crate) fn cause(error: *mut NSError) -> Option<String> {
     unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string())
 }
 

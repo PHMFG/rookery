@@ -7,21 +7,14 @@ use objc2_core_foundation::{
 use objc2_core_graphics::{CGContext, CGImage, CGInterpolationQuality};
 use objc2_image_io::{CGImageSource, kCGImagePropertyOrientation, kCGImageSourceShouldCache};
 
+use crate::size::Size;
 use crate::{Bitmap, Failure};
-
-const BYTES_PER_PIXEL: u64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {
     pub bitmap: Bitmap,
     pub width: u32,
     pub height: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Size {
-    width: u32,
-    height: u32,
 }
 
 pub fn open_photo(source: &Path, side: u32, max_bytes: u64) -> Result<Photo, Failure> {
@@ -90,27 +83,6 @@ impl PhotoFile {
             crate::bitmap::whole_area(before_turning.width, before_turning.height),
             Some(&self.image),
         );
-    }
-}
-
-impl Size {
-    fn bytes(self) -> u64 {
-        u64::from(self.width) * u64::from(self.height) * BYTES_PER_PIXEL
-    }
-
-    fn fit_in(self, side: u32) -> Self {
-        let longest = self.width.max(self.height);
-        if longest <= side {
-            return self;
-        }
-        let reduce = |length: u32| {
-            let reduced = f64::from(length) * f64::from(side) / f64::from(longest);
-            (reduced.round() as u32).max(1)
-        };
-        Self {
-            width: reduce(self.width),
-            height: reduce(self.height),
-        }
     }
 }
 
