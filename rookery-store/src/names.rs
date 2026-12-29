@@ -12,6 +12,7 @@ pub struct Names {
     text: String,
     ends: Vec<u32>,
     formats: Vec<u32>,
+    sizes: Vec<u64>,
     known_formats: Vec<String>,
 }
 
@@ -35,6 +36,10 @@ impl Names {
             .and_then(|format| self.known_formats.get(*format as usize))
             .map_or("", String::as_str)
     }
+
+    pub fn bytes(&self, index: usize) -> u64 {
+        self.sizes.get(index).copied().unwrap_or_default()
+    }
 }
 
 #[derive(Default)]
@@ -44,7 +49,7 @@ struct NameCollector {
 }
 
 impl NameCollector {
-    fn push(&mut self, name: &str, format: &str) {
+    fn push(&mut self, name: &str, format: &str, bytes: u64) {
         let number = match self.numbers.get(format) {
             Some(number) => *number,
             None => self.learn_format(format),
@@ -52,12 +57,14 @@ impl NameCollector {
         self.names.text.push_str(name);
         self.names.ends.push(self.names.text.len() as u32);
         self.names.formats.push(number);
+        self.names.sizes.push(bytes);
     }
 
     fn push_row(&mut self, row: &Row<'_>, column: usize) -> rusqlite::Result<()> {
         self.push(
             row.get_ref(column)?.as_str()?,
             row.get_ref(column + 1)?.as_str()?,
+            row.get(column + 2)?,
         );
         Ok(())
     }
@@ -74,6 +81,7 @@ impl NameCollector {
         names.text.shrink_to_fit();
         names.ends.shrink_to_fit();
         names.formats.shrink_to_fit();
+        names.sizes.shrink_to_fit();
         names
     }
 }
@@ -82,7 +90,8 @@ impl Reader {
     pub fn names(&self, items: impl IntoIterator<Item = Sequence>) -> Result<Names, Error> {
         let snapshot = self.connection.unchecked_transaction()?;
         let mut search = snapshot.prepare_cached(
-            "SELECT name, extension FROM item JOIN content USING (fingerprint) WHERE sequence = ?1",
+            "SELECT name, extension, bytes FROM item JOIN content USING (fingerprint)
+             WHERE sequence = ?1",
         )?;
         let mut names = NameCollector::default();
         for sequence in items {
@@ -90,7 +99,7 @@ impl Reader {
                 .query_row([sequence], |row| names.push_row(row, 0))
                 .optional()?;
             if found.is_none() {
-                names.push("", "");
+                names.push("", "", 0);
             }
         }
         Ok(names.finish())
@@ -99,7 +108,8 @@ impl Reader {
     pub fn find_with_names(&self, query: &Query) -> Result<(Vec<ItemEntry>, Names), Error> {
         let sql_query = query.translate();
         let mut search = self.connection.prepare_cached(&format!(
-            "SELECT item.sequence, width, height, content.color, kind, condition, name, extension
+            "SELECT item.sequence, width, height, content.color, kind, condition, name, extension,
+                    bytes
              FROM item JOIN content USING (fingerprint) WHERE {} ORDER BY {}",
             sql_query.where_clause, sql_query.order_by
         ))?;

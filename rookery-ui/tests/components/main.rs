@@ -6,6 +6,7 @@ mod empty_state;
 mod floating;
 mod image_viewer;
 mod leaving;
+mod live_card;
 mod mosaic;
 mod motions;
 mod new_components;

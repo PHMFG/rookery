@@ -46,6 +46,59 @@ Closing the window cancels the writes still waiting in line. A write that has al
 
 The "Undo" of a notice calls the opposite function with the same items, such as `restore_from_trash`. `Library::undo` does not work there: it undoes the app's last operation, which may already be a different one when the person clicks.
 
+# Paste an image
+
+⌘V can bring files or an image. Read what was copied with `read_clipboard`, not with GPUI's `read_from_clipboard`, which gives only the text when an image comes together with one, such as its address.
+
+A copied image has no name, so the app gives it one:
+
+```rust,ignore
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui::{App, ClipboardEntry, Image, Task};
+use rookery::store::{Error, ItemId, Library, format_day};
+use rookery::ui::read_clipboard;
+
+pub enum Arrival {
+    Files(Vec<PathBuf>),
+    Image(Image),
+}
+
+pub fn copied(cx: &App) -> Task<Option<Arrival>> {
+    let reading = read_clipboard(cx);
+    cx.background_executor()
+        .spawn(async move { reading.await?.into_entries().find_map(arrival) })
+}
+
+fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
+    match entry {
+        ClipboardEntry::ExternalPaths(files) => Some(Arrival::Files(files.paths().to_vec())),
+        ClipboardEntry::Image(image) => Some(Arrival::Image(image)),
+        ClipboardEntry::String(_) => None,
+    }
+}
+
+pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
+    let name = todays_name(image)?;
+    Ok(library.add_bytes(&name, &image.bytes)?.item())
+}
+
+fn todays_name(image: &Image) -> Result<String, Error> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let day = format_day(now.as_millis() as i64)?;
+    Ok(format!("Pasted image {day}.{}", image.format.extension()))
+}
+```
+
+- **`copied`** runs in the action that answers ⌘V. It reads on another thread, because an image can be large, so wait for it inside `cx.spawn`. The files come first, and then the image. An app that writes text may want the text instead: it's still there, after the image. A spreadsheet, for example, may copy its cells as text and as an image.
+- **`add_image`** writes to the disk, so call it on the thread of the other writes. The original is the image as it was copied, and pasting the same one twice makes two items that share it.
+- **The key:** in a text field, ⌘V has to keep pasting text. The `ui.md` guide shows how, in "Built-in keys".
+
+The tests are in `rookery/tests/paste/main.rs`.
+
 # Follow another program
 
 Another app or the command line can change the library while the window is open. The `Watcher` sleeps on another thread until someone writes, and then the screen reads again:
@@ -157,7 +210,7 @@ Several changes in a row wake the screen only once. What the app itself writes a
 # Three conversions
 
 - **From `ItemEntry` to `Tile`:** the dimensions come as `u16`, and the color as `[u8; 3]`. An item without an image has zero size, and the mosaic needs some size: the example uses a gray square.
-- **From item to caption:** `ItemEntry` does not carry the name, to stay small. `find_with_names` reads the list and the names together, and both follow the same order. The mosaic asks for the name on the thread that draws, so the name has to be in memory already. Do not read one `ItemDetails` per item: with 100,000 items, they take 70 MB and several seconds, against 5 MB for the names.
+- **From item to caption:** `ItemEntry` does not carry the name, to stay small. `find_with_names` reads the list and the names together, and both follow the same order. The mosaic asks for the name on the thread that draws, so the name has to be in memory already. Do not read one `ItemDetails` per item: with 100,000 items, they take 70 MB and several seconds, against 7 MB for the names, which bring the file sizes too.
 - **From `Sequence` to identifier:** the functions that change the library ask for the `ItemId`. The example only asks for it at write time, on the other thread. While the library is open, the `Sequence` of an item does not change and does not move to another item. To save a reference in a file or in another app, use the `ItemId`.
 - **From `Drawing` to screen:** GPUI asks for pixels in blue, green, and red, and the image comes in red, green, and blue. Without the swap, the colors come out wrong and no error appears. `Frame` comes from the `image` crate, which has to be in `Cargo.toml`: `image = { version = "0.25", default-features = false }`.
 
