@@ -1,3 +1,15 @@
+# From 0.3.0 to 0.4.0
+
+Three errors and problems are new. A `match` that lists every variant of `Error` or `Problem`, with no `_`, has to include them:
+
+| New | When it comes | What to do |
+| :- | :- | :- |
+| `store::Error::ReplacedDatabase` | Another file took the place of `rookery.db` while the library was open | Show it, drop the `Library` and every `Reader`, and open the library again |
+| `store::Error::LostJournal` | `rookery.db-wal` was deleted while the library was open | Show it, stop writing, and close the app the normal way, which saves the earlier changes |
+| `store::Problem::UnreadableOriginal` | The original exists, but can't be read now | Show the `reason`, and check again later |
+
+A write can now also return `Error::LostDatabase` and `Error::LibraryNotFound`, when the database or the folder is gone. Before, it returned `Ok`, and the change was lost. An app that goes on to the next file after an error should stop at these four.
+
 # From 0.2.0 to 0.3.0
 
 In 0.3.0 every name is in English: code, guides, texts on screen, search words, and names on disk. What the functions do is the same, except for what is in this first part. There is also a new component, `SuggestField`, and VoiceOver now reads each notice once.

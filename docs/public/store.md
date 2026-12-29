@@ -16,6 +16,17 @@ A library is a folder:
 
 `open` never creates a new library: if the folder was moved or the disk was removed, it returns `Error::LibraryNotFound`, and the app asks for the new path. `open_or_create` is for the first time, and it refuses a folder that already has other files. If the database is gone or empty and the library has been used before, both return `Error::LostDatabase`, and nothing is written: opening it that way would start a new library on top of the old one. One sign of use is enough, such as an original, a backup, the folder of an app, or the thumbnails. Show the error and let the person decide with `rookery repair`, which goes back to the best backup. The `path` in `LostDatabase` is that of the `rookery.db` file, not of the folder.
 
+The same can happen with the library already open, when a cleaning or syncing program touches the folder. Every write looks at the database on disk before it starts and after it finishes, so nothing is reported as saved when it wasn't:
+
+| Error | What happened | What to do |
+| :- | :- | :- |
+| `LostDatabase` | `rookery.db` was deleted | Show the error and stop writing. The advice above applies |
+| `LostJournal` | `rookery.db-wal`, the journal that holds the newest changes, was deleted | Show the error and stop writing. Close the app the normal way, because closing saves the changes made before this one. If it crashes first, they are lost |
+| `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
+| `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
+
+When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
+
 Whoever gets this advice needs the `rookery` program, which doesn't come with the app. The command line guide shows how to install it. If the people who use your app don't use the terminal, offer the repair on screen, with `repair`.
 
 A library in an old format is updated when it's opened, and the database is backed up first. That backup is never deleted or replaced by another. With `Author::maintenance`, the library isn't updated, and the result is `Error::OutdatedFormat`.
@@ -405,7 +416,7 @@ An original that exists but can't be read now, for lack of permission or because
 
 Only what SQLite confirms counts as damaged. If the database, the thumbnails, or a backup are in use by another program or without permission, `check` and `repair` return the error, and nothing is deleted or replaced.
 
-Damaged thumbnails are rebuilt from the files. The old ones go to `backups/` if the original of any photo is missing or if the database also had to be replaced, because they may be the only image left. The path is in `set_aside_thumbnails`. When it's opened, a library with a damaged thumbnails header also puts them in `backups/`.
+Damaged thumbnails are rebuilt from the files. The old ones go to `backups/` if the original of any photo is missing or can't be read now, or if the database also had to be replaced, because they may be the only image left. The path is in `set_aside_thumbnails`. When it's opened, a library with a damaged thumbnails header also puts them in `backups/`.
 
 If the program was force quit while it was creating the library, the check says `OutdatedFormat { version: 0 }`. That isn't damage: opening again or repairing finishes the creation.
 

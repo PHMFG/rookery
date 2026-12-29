@@ -4,15 +4,13 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use rusqlite::{Transaction, TransactionBehavior, params};
+use rusqlite::{Transaction, params};
 use uuid::Uuid;
 
 use crate::connection::now;
 use crate::organize::delete_unused_tags;
 use crate::reader::ChangeKind;
-use crate::{
-    Effect, Error, Fingerprint, ItemId, Library, OperationKind, changeset, migration, original,
-};
+use crate::{Effect, Error, Fingerprint, ItemId, Library, OperationKind, changeset, original};
 
 pub const TRASH_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const ABANDONED_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
@@ -29,16 +27,13 @@ pub struct CleanupSummary {
 impl Library {
     pub fn empty_trash(&mut self, retention: Duration) -> Result<CleanupSummary, Error> {
         let limit = time_before_now(retention);
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
+        let transaction = self.connection.begin()?;
         let mut cleanup = delete_records(&transaction, limit)?;
         let leftovers = orphan_contents(&transaction)?;
         cleanup.originals = leftovers.len();
         cleanup.bytes = leftovers.iter().map(|(_, _, bytes)| bytes).sum();
         if self.effect == Effect::DryRun {
-            transaction.rollback()?;
+            transaction.finish(self.effect)?;
             return Ok(cleanup);
         }
         for (fingerprint, extension, _) in &leftovers {
@@ -61,9 +56,7 @@ impl Library {
     }
 
     fn delete_marked(&mut self) -> Result<(), Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = self.connection.begin()?;
         let marked: Vec<(Fingerprint, String)> = transaction
             .prepare("SELECT fingerprint, extension FROM to_delete")?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?

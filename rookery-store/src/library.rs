@@ -1,18 +1,18 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::backup::set_thumbnails_aside;
 use crate::colors::perceptual;
 use crate::connection::{
-    TIMEOUT, UseLock, is_damaged, lock_opening, mark_in_use, mark_in_use_in_turn, now,
-    open_for_writing, prepare_thumbnails, report_if_in_use, thumbnails_header_damaged,
-    use_exclusively_in_turn,
+    TIMEOUT, UseLock, database_path, is_damaged, lock_opening, mark_in_use, mark_in_use_in_turn,
+    now, prepare_thumbnails, report_if_in_use, thumbnails_header_damaged, use_exclusively_in_turn,
 };
 use crate::database::{DatabaseState, require_database};
 use crate::duplicates::write_signature;
 use crate::history::Record;
+use crate::open_database::OpenDatabase;
 use crate::organize::require;
 use crate::prepare::{PreparedFile, pack_color, prepare, prepare_without_writing};
 use crate::reader::{ChangeKind, Reader, library_id, original_path_of};
@@ -39,7 +39,7 @@ impl Added {
 }
 
 pub struct Library {
-    pub(crate) connection: Connection,
+    pub(crate) connection: OpenDatabase,
     pub(crate) folder: PathBuf,
     pub(crate) author: Author,
     pub(crate) effect: Effect,
@@ -88,16 +88,17 @@ impl Library {
         use_lock: UseLock,
         if_stale: IfStale,
     ) -> Result<Self, Error> {
-        let mut connection = open_for_writing(&folder)?;
-        match if_stale {
-            IfStale::Update => migration::update(&mut connection, &folder)?,
-            IfStale::Refuse => {
-                migration::require_current_format(&connection)?;
+        let (connection, id) = OpenDatabase::open(&folder, |connection| {
+            match if_stale {
+                IfStale::Update => migration::update(connection, &folder)?,
+                IfStale::Refuse => {
+                    migration::require_current_format(connection)?;
+                }
             }
-        }
-        prepare_thumbnails(&connection)?;
-        let id = library_id(&connection)?;
-        record_visit(&connection, &author)?;
+            prepare_thumbnails(connection)?;
+            record_visit(connection, &author)?;
+            library_id(connection)
+        })?;
         Ok(Self {
             connection,
             folder,
@@ -117,15 +118,20 @@ impl Library {
     }
 
     pub fn reader(&self) -> Result<Reader, Error> {
+        self.connection.require_unmoved()?;
         Reader::with_use_lock(&self.folder, self.use_lock.clone())
     }
 
     pub fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error> {
         let _use_lock = mark_in_use(folder)?;
+        if !database_path(folder).is_file() {
+            require_database(folder)?;
+        }
         prepare(folder, source)
     }
 
     pub fn add(&mut self, source: &Path) -> Result<Added, Error> {
+        self.connection.require_unmoved()?;
         migration::check(&self.connection)?;
         let added_items = match self.effect {
             Effect::DryRun => self.add_prepared([&prepare_without_writing(source)?]),
@@ -219,13 +225,13 @@ impl Library {
         &mut self,
         edit: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), Error> {
-        let transaction = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        migration::check(&transaction)?;
-        match edit(&transaction).and_then(|()| transaction.commit()) {
-            Err(cause) if !is_damaged(&cause) => Err(cause.into()),
-            _ => Ok(()),
+        let transaction = self.connection.begin()?;
+        let edited = edit(&transaction)
+            .map_err(Error::from)
+            .and_then(|()| transaction.commit());
+        match edited {
+            Err(Error::Database(cause)) if is_damaged(&cause) => Ok(()),
+            other => other,
         }
     }
 

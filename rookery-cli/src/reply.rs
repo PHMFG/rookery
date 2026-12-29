@@ -148,9 +148,11 @@ impl Failure {
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let code = match error {
-            Error::Database(_) | Error::LostDatabase { .. } | Error::UnreadableQuery(_) => {
-                Code::Database
-            }
+            Error::Database(_)
+            | Error::LostDatabase { .. }
+            | Error::ReplacedDatabase { .. }
+            | Error::LostJournal { .. }
+            | Error::UnreadableQuery(_) => Code::Database,
             Error::File { .. } | Error::MissingOriginal | Error::UnreadableBackup { .. } => {
                 Code::File
             }
