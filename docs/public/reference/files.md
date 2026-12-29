@@ -4,6 +4,12 @@ In a `trait`, a function with `{ .. }` comes ready made, and the app only writes
 
 ```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changes {
+    Paths(Vec<PathBuf>),
+    WholeFolder,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contents {
     pub bytes: Vec<u8>,
     pub revision: Revision,
@@ -14,6 +20,7 @@ pub enum Error {
     File { path: PathBuf, cause: io::Error },
     Changed { path: PathBuf },
     FolderInUse { path: PathBuf },
+    FolderGone { path: PathBuf },
 }
 impl Error {
     pub fn what_happened(&self) -> String;
@@ -27,9 +34,23 @@ pub enum Expected {
     Revision(Revision),
 }
 
+pub struct FolderWatcher { .. }
+impl FolderWatcher {
+    pub fn open(folder: impl AsRef<Path>) -> Result<Self, Error>;
+    pub fn stopper(&self) -> Stopper;
+    pub fn wait(&mut self, limit: Duration) -> Result<Option<Changes>, Error>;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Revision([u8; 32]);
 impl fmt::Display for Revision {}
+
+#[derive(Clone, Debug)]
+pub struct Stopper { .. }
+impl Stopper {
+    pub fn stop(&self);
+    pub fn is_stopped(&self) -> bool;
+}
 
 pub fn read(path: impl AsRef<Path>) -> Result<Contents, Error>;
 
