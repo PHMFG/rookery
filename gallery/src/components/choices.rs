@@ -1,10 +1,12 @@
 use gpui::{AnyElement, Context, IntoElement, Render, SharedString, Window};
 use rookery_ui::{
-    Button, ButtonSize, CheckState, Checkbox, Emphasis, Icon, IconButton, Meter, SegmentedControl,
-    SettingRow, Slider, State, Switch, SwitchState,
+    Button, ButtonSize, CheckState, Checkbox, Emphasis, Icon, IconButton, Meter, NumberedMark,
+    SegmentedControl, SettingRow, Slider, State, Switch, SwitchState,
 };
 
 use super::{REASON, group, row, with_width};
+
+const MARKS: [usize; 4] = [1, 2, 28, 128];
 
 pub(super) struct Choices {
     view: usize,
@@ -13,6 +15,7 @@ pub(super) struct Choices {
     switch_state: SwitchState,
     check_state: CheckState,
     favorite: State,
+    open_mark: usize,
 }
 
 impl Choices {
@@ -24,6 +27,7 @@ impl Choices {
             switch_state: SwitchState::On,
             check_state: CheckState::Partial,
             favorite: State::Active,
+            open_mark: 2,
         }
     }
 
@@ -137,6 +141,20 @@ impl Choices {
         ]
     }
 
+    fn marks(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        MARKS
+            .map(|number| {
+                NumberedMark::new(("mark", number), number, "Annotation")
+                    .state(State::from(self.open_mark == number))
+                    .on_click(cx.listener(move |choices, _, _, cx| {
+                        choices.open_mark = number;
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .into()
+    }
+
     fn segmented_control(&self, cx: &mut Context<Self>) -> AnyElement {
         SegmentedControl::new("view", "View", self.view)
             .option_with_icon(Icon::Mosaic, "Mosaic")
@@ -161,6 +179,7 @@ impl Render for Choices {
             row("Segmented control", vec![self.segmented_control(cx)]),
             row("Slider", vec![with_width(self.slider(cx))]),
             row("Meter", self.meters(cx)),
+            row("Numbered mark", self.marks(cx)),
             row("Switch", self.switches(cx)),
             row("Checkbox", self.checkboxes(cx)),
             row("Setting row", vec![with_width(setting)]),

@@ -135,6 +135,28 @@ fn header_does_not_pass_the_click_to_the_row_below_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_click_on_the_edges_of_the_header_does_not_clear_the_selection(cx: &mut TestAppContext) {
+    let (mosaic, cx) = as_list(cx);
+    let area = place(cx, "mosaic");
+    for scrolled in [0.0, 100.0 * ROW_HEIGHT] {
+        change(&mosaic, cx, |mosaic, cx| {
+            mosaic.scroll_to(scrolled, cx);
+            mosaic.set_selection(Selection::only(3), cx);
+        });
+        for x in [0.0, 1.0, 11.0, 13.0, 300.0, 587.0, 589.0, 599.0] {
+            for y in [0.0, 14.0, 27.0] {
+                let spot = area.origin + point(px(x), px(y));
+                cx.simulate_click(spot, Modifiers::default());
+                assert_eq!(selected(&mosaic, cx), [3], "{x} {y} {scrolled}");
+            }
+        }
+        let beside_the_rows = area.origin + point(px(5.0), HEADER + px(20.0));
+        cx.simulate_click(beside_the_rows, Modifiers::default());
+        assert_eq!(selected(&mosaic, cx), Vec::<usize>::new(), "{scrolled}");
+    }
+}
+
+#[gpui::test]
 fn screen_reader_says_each_value_with_the_column_name(cx: &mut TestAppContext) {
     let (mosaic, cx) = as_list(cx);
     let before = tree(cx);
