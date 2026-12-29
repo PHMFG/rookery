@@ -25,6 +25,7 @@ pub(crate) struct Part {
 pub(crate) struct Finish {
     pub color: [f32; 4],
     pub texture: Option<usize>,
+    pub hole_below: Option<f32>,
 }
 
 impl Model {
