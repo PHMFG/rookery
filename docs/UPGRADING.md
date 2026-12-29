@@ -16,6 +16,7 @@
 - **`Mosaic::scroll_offset` and `max_scroll` already answer for the new view** right after the change, before the next draw. Each call in that moment computes the layout, which takes about 1 ms with 100,000 items.
 - **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
 - **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
+- **`SuggestField` doesn't send `Confirmed` when Return comes right after choosing an option.** Before, the name of the option came as if it were new text, and an app that creates something in `Confirmed` made a duplicate. `Chosen` already said which option it was. The `Dialog` around the field still confirms.
 
 # From 0.4.0 to 0.4.1
 
