@@ -5152,6 +5152,7 @@ dependencies = [
  "rookery-macos",
  "rookery-tokens",
  "rookery-ui",
+ "serde_json",
  "tempfile",
 ]
 

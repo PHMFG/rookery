@@ -32,7 +32,7 @@ Without the downloaded dependency, read the same guides at https://github.com/PH
 | :- | :- |
 | `example.md` | A whole app in one file: it adds a folder of photos, searches, shows the mosaic, opens the preview, and moves to Trash with a way back. |
 | `ui.md` | The interface components and the mosaic. This package doesn't read any database or disk: the app hands it the data. |
-| `media.md` | Plays a video in the app's window, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen. |
+| `media.md` | Plays a video or a sound in the app's window, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen. |
 | `tokens.md` | Colors, radii, spacing, timing, and text styles of the by ph family. |
 | `gallery.md` | Shows the Rookery components working together and measures memory and speed. |
 | `store.md` | Stores, organizes, searches, backs up, checks, and repairs the files of a library, with undo. |
@@ -62,7 +62,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
 | :- | :- |
 | `store` | The library: adds, organizes, backs up, repairs, and undoes changes |
 | `preview` | Any file as an image, to show an item large |
-| `media` | Video in the window. Brings `ui` along |
+| `media` | Video and sound in the window. Brings `ui` along |
 | `search` | Search by words, filters, and meaning, with the indexer client. The model lives in a separate program, `rookery-indexer` |
 | `ui` | The colors, the interface components, and the mosaic |
 | `update` | One-button updating |

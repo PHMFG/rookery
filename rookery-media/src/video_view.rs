@@ -2,15 +2,17 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, BorderStyle, Bounds, ContentMask, Context, Entity, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, Pixels, Render, Role, SharedString,
+    AnyElement, App, BorderStyle, Bounds, ContentMask, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, canvas, div, px, quad, size, transparent_black,
 };
 use rookery_macos::VideoFrame;
 use rookery_tokens::{Color, Theme, radius};
-use rookery_ui::{EmptyState, Icon, ThemeExt, to_hsla};
+use rookery_ui::{Icon, ThemeExt, to_hsla};
 
-use crate::Player;
+use crate::failed::failed as cannot_play;
+use crate::focus::ring;
+use crate::{Player, keys};
 
 type Shade = fn(&Theme) -> Color;
 type Placeholder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
@@ -20,6 +22,13 @@ pub struct VideoView {
     name: SharedString,
     placeholder: Option<Placeholder>,
     background: Shade,
+    focus: FocusHandle,
+}
+
+impl Focusable for VideoView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
 }
 
 impl VideoView {
@@ -34,6 +43,7 @@ impl VideoView {
             name: name.into(),
             placeholder: None,
             background: |theme| theme.background.panel,
+            focus: cx.focus_handle().tab_stop(true),
         }
     }
 
@@ -69,31 +79,27 @@ impl Render for VideoView {
             .filter(|_| !has_frame && !failed)
             .map(|placeholder| placeholder(window, cx));
         let background = (self.background)(&cx.theme());
-        let on_click = self.player.clone();
+        let (on_click, on_key) = (self.player.clone(), self.player.clone());
         div()
             .id("video")
             .role(Role::Video)
             .aria_label(self.name.clone())
             .aria_value(state)
+            .aria_keyshortcuts(keys::SHORTCUTS)
+            .track_focus(&self.focus)
             .relative()
             .size_full()
             .when(!failed, |element| {
-                element.on_click(move |_, _, cx| on_click.update(cx, Player::toggle))
+                element
+                    .on_click(move |_, _, cx| on_click.update(cx, Player::toggle))
+                    .on_key_down(move |event, _, cx| {
+                        on_key.update(cx, |player, cx| keys::press(player, event, cx));
+                    })
             })
             .children(placeholder.map(|shown| div().absolute().inset_0().child(shown)))
-            .children(failed.then(|| {
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(EmptyState::new(
-                        Icon::Video,
-                        "This video can't play",
-                        "macOS doesn't read this format, or the file is damaged.",
-                    ))
-            }))
+            .children(failed.then(|| cannot_play(Icon::Video, "This video can't play")))
             .child(screen(self.player.clone(), background))
+            .children(ring(&self.focus, radius::CONTROL, window, cx))
     }
 }
 

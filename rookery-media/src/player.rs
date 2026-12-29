@@ -8,6 +8,7 @@ const OPENING_LIMIT: Duration = Duration::from_secs(20);
 const BETWEEN_CHECKS: Duration = Duration::from_millis(100);
 const LAST_MOMENT: Duration = Duration::from_millis(100);
 const FRAME_LIMIT: Duration = Duration::from_secs(1);
+const SCRUB_AT_REST: Duration = Duration::from_millis(250);
 const FIRST_SIDE: u32 = 1920;
 const SIZE_AT_REST: Duration = Duration::from_millis(150);
 
@@ -27,7 +28,7 @@ enum Wish {
 enum Stage {
     Empty,
     Opening { _reading: Task<()> },
-    Open(Open),
+    Open(Box<Open>),
     Failed(SharedString),
 }
 
@@ -38,6 +39,7 @@ struct Open {
     has_sound: bool,
     next_seek: Option<(Duration, Precision)>,
     going_to: Option<Duration>,
+    scrubbed_at: Option<Instant>,
     frame: Option<VideoFrame>,
     frame_expected_since: Option<Instant>,
 }
@@ -114,6 +116,16 @@ impl Player {
     pub fn seek(&mut self, to: Duration, precision: Precision, cx: &mut Context<Self>) {
         if let Stage::Open(open) = &mut self.stage {
             open.seek(to.min(open.duration), precision);
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn scrub(&mut self, to: Duration, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage {
+            open.movie.pause();
+            open.scrubbed_at = Some(Instant::now());
+            open.seek(to.min(open.duration), Precision::Nearby);
             self.watch(cx);
             cx.notify();
         }
@@ -211,7 +223,7 @@ impl Player {
         match opened {
             Ok(open) => {
                 open.movie.set_muted(self.muted);
-                self.stage = Stage::Open(open);
+                self.stage = Stage::Open(Box::new(open));
                 self.watch(cx);
                 cx.emit(PlayerEvent::Opened);
                 if self.wish == Wish::Play {
@@ -258,7 +270,13 @@ impl Player {
             return false;
         }
         open.advance();
-        let seeking = open.movie.is_seeking();
+        if open
+            .scrubbed_at
+            .is_some_and(|scrubbed_at| scrubbed_at.elapsed() >= SCRUB_AT_REST)
+        {
+            open.settle(self.wish);
+        }
+        let seeking = open.movie.is_seeking() || open.scrubbed_at.is_some();
         if self.wish == Wish::Play && !seeking && !open.movie.is_playing() {
             self.wish = Wish::Hold;
             if open.is_at_the_end() {
@@ -282,6 +300,7 @@ impl Open {
             has_sound: file.has_sound(),
             next_seek: None,
             going_to: None,
+            scrubbed_at: None,
             frame: None,
             frame_expected_since: Some(Instant::now()),
         })
@@ -295,6 +314,16 @@ impl Open {
         self.going_to = Some(to);
         self.next_seek = Some((to, precision));
         self.advance();
+    }
+
+    fn settle(&mut self, wish: Wish) {
+        self.scrubbed_at = None;
+        if let Some(to) = self.going_to {
+            self.seek(to, Precision::Exact);
+        }
+        if wish == Wish::Play {
+            self.movie.play();
+        }
     }
 
     fn waits_for_a_frame(&self) -> bool {
@@ -311,7 +340,7 @@ impl Open {
             if let Some((to, precision)) = self.next_seek.take() {
                 self.movie.seek(to, precision);
                 self.expect_a_frame();
-            } else {
+            } else if self.scrubbed_at.is_none() {
                 self.going_to = None;
             }
         }

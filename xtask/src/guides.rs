@@ -35,10 +35,7 @@ pub const GROUPS: [Group; 3] = [
                 file: "ui",
                 name: "Components",
             },
-            Guide {
-                file: "media",
-                name: "Video",
-            },
+            MEDIA,
             Guide {
                 file: "tokens",
                 name: "Colors and sizes",
@@ -107,18 +104,24 @@ const TESTING: Guide = Guide {
     name: "Testing",
 };
 
+const MEDIA: Guide = Guide {
+    file: "media",
+    name: "Video and sound",
+};
+
 const TERMINAL: Guide = Guide {
     file: "cli",
     name: "Command line",
 };
 
-const EXAMPLES: [(&Guide, &str); 6] = [
+const EXAMPLES: [(&Guide, &str); 7] = [
     (&MAIN, "rookery/examples/start.rs"),
     (&COMPLETE, "rookery/examples/album.rs"),
     (&TESTING, "rookery/tests/screen.rs"),
     (&TESTING, "rookery/tests/right_click.rs"),
     (&TESTING, "rookery/examples/photo.rs"),
     (&TERMINAL, "rookery-cli/examples/shelf.rs"),
+    (&MEDIA, "rookery-media/examples/player.rs"),
 ];
 
 pub fn require_examples() -> TaskResult<()> {

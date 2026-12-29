@@ -21,8 +21,13 @@ gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 image.workspace = true
 objc2-foundation.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 
 [[test]]
 name = "media"
+harness = false
+
+[[test]]
+name = "controls"
 harness = false

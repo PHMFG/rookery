@@ -1,0 +1,27 @@
+use gpui::{App, Div, FocusHandle, Styled, Window, div, px};
+use rookery_tokens::{Color, stroke};
+use rookery_ui::{ThemeExt, to_hsla};
+
+const GAP: f32 = 2.0;
+
+pub(crate) fn ring(focus: &FocusHandle, radius: f32, window: &Window, cx: &App) -> Option<Div> {
+    let visible = focus.is_focused(window) && window.last_input_was_keyboard();
+    let outside = stroke::BRAND + GAP;
+    visible.then(|| {
+        div()
+            .absolute()
+            .inset(px(-outside))
+            .rounded(px(radius + outside))
+            .border(px(stroke::BRAND))
+            .border_color(to_hsla(color(window, cx)))
+    })
+}
+
+fn color(window: &Window, cx: &App) -> Color {
+    let theme = cx.theme();
+    if window.is_window_active() {
+        theme.accent_text
+    } else {
+        theme.border.strong
+    }
+}
