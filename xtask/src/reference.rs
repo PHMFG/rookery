@@ -245,6 +245,7 @@ fn methods(lines: &[&str]) -> Option<String> {
         .collect();
     parts.extend(signatures(&body, "    pub fn "));
     parts.extend(signatures(&body, "    pub const fn "));
+    parts.extend(signatures(&body, "    pub async fn "));
     (!parts.is_empty()).then(|| format!("{}\n{}\n}}", lines[0], parts.join("\n")))
 }
 
@@ -323,7 +324,7 @@ mod tests {
         pub struct Closed {\n    inner: u8,\n}\n\n\
         impl EventEmitter<Chosen> for Mosaic {}\n\n\
         impl Clone for Mosaic {\n    fn clone(&self) -> Self {\n    }\n}\n\n\
-        impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n\n    pub fn toggle(\n        &mut self,\n        cx: &mut App,\n    ) -> bool {\n        true\n    }\n\n    fn hidden(&self) {}\n}\n\n\
+        impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n\n    pub fn toggle(\n        &mut self,\n        cx: &mut App,\n    ) -> bool {\n        true\n    }\n\n    pub async fn rest(&self) {\n    }\n\n    fn hidden(&self) {}\n}\n\n\
         pub(crate) fn from_inside() {}\n\n\
         pub fn start(cx: &mut App) -> Result<(), Error> {\n}\n\n\
         #[cfg(test)]\nmod tests {\n}\npub fn start() {}\n";
@@ -350,7 +351,7 @@ mod tests {
             [
                 "pub struct Mosaic {\n    pub gap: f32,\n}",
                 "impl EventEmitter<Chosen> for Mosaic {}",
-                "impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n    pub fn toggle(&mut self, cx: &mut App) -> bool;\n}",
+                "impl Mosaic {\n    pub const SIDE: f32 = 4.0;\n    pub fn toggle(&mut self, cx: &mut App) -> bool;\n    pub async fn rest(&self);\n}",
             ]
         );
         assert_eq!(items()["Closed"], ["pub struct Closed { .. }"]);

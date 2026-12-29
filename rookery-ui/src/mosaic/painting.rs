@@ -5,22 +5,20 @@ use gpui::{
 use rookery_tokens::{Color, height, radius, stroke, text};
 
 use super::arrangement::{Slot, ViewMode};
-use super::motions::paint_photo;
 use crate::appearance::{ThemeExt, to_hsla, with_style};
-use crate::card_frame::{paint_box, paint_choice, paint_ring};
+use crate::card_frame::{paint_box, paint_choice};
 use crate::control::ring_color;
-use crate::image::Thumbnail;
 use crate::motion::entrance::fade_in;
 use crate::motion::outline::Departure;
 use crate::motion::painting::{Stroke, paint_plain, run_stroke};
 use crate::photo_reveal::paint_cover;
+use crate::picture::Picture;
 use crate::size;
 use crate::switch::CheckState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SelectionMark {
     NoneYet,
-    Focused,
     Selected,
 }
 
@@ -28,7 +26,7 @@ pub(super) struct ItemPainting {
     pub index: usize,
     pub slot: Slot,
     pub color: Color,
-    pub image: Option<Thumbnail>,
+    pub picture: Picture,
     pub mark: SelectionMark,
     pub opening: f32,
     pub landing: f32,
@@ -61,7 +59,7 @@ pub(super) fn write(
     let theme = cx.theme();
     let name_color = match mark {
         SelectionMark::Selected => theme.accent_text,
-        SelectionMark::NoneYet | SelectionMark::Focused => theme.text.strong,
+        SelectionMark::NoneYet => theme.text.strong,
     };
     let style = match view {
         ViewMode::Mosaic | ViewMode::Grid => text::LABEL_SMALL,
@@ -92,25 +90,17 @@ pub(super) fn paint_item(painting: &ItemPainting, view: ViewMode, window: &mut W
         item,
         radius,
     } = painting.slot;
-    paint_photo(
-        photo,
-        radius,
-        painting.color,
-        painting.image.as_ref(),
-        window,
-    );
-    if painting.opening < 1.0 && painting.image.is_some() {
+    painting
+        .picture
+        .paint(photo, radius, painting.color, window, cx);
+    if painting.opening < 1.0 && painting.picture.arrives() {
         paint_cover(photo, radius, painting.color, painting.opening, window);
     }
     match (view, painting.mark) {
         (_, SelectionMark::NoneYet) => {}
-        (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Focused) => {
-            paint_ring(photo, radius, 1.0, window, cx)
-        }
         (ViewMode::Mosaic | ViewMode::Grid, SelectionMark::Selected) => {
             paint_choice(photo, painting.landing, window, cx)
         }
-        (ViewMode::List, SelectionMark::Focused) => outline_row(item, 1.0, window, cx),
         (ViewMode::List, SelectionMark::Selected) => {
             outline_row(item, painting.landing, window, cx);
             let frame =

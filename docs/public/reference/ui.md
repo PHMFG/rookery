@@ -165,8 +165,11 @@ pub enum DialogAnswer {
 #[derive(IntoElement)]
 pub struct Divider;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DraggedItems(pub Selection);
+#[derive(Clone, Debug)]
+pub struct DraggedItems { .. }
+impl DraggedItems {
+    pub fn selection(&self, cx: &App) -> Selection;
+}
 
 #[derive(IntoElement)]
 pub struct DropArea { .. }
@@ -381,9 +384,11 @@ impl Mosaic {
     pub fn reveal(&mut self, index: usize, cx: &mut Context<Self>);
     pub fn photo(&self, index: usize) -> Option<Photo>;
     pub fn count(&self) -> TileCount;
+    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>);
+}
+impl Mosaic {
     pub fn scroll_offset(&self) -> f64;
     pub fn max_scroll(&self) -> f64;
-    pub fn scroll_to(&mut self, position: f64, cx: &mut Context<Self>);
 }
 impl Mosaic {
     pub fn set_source(&mut self, source: Arc<dyn TileSource>, window: &mut Window, cx: &mut Context<Self>);
@@ -453,6 +458,14 @@ impl NumberField {
     pub fn new(name: impl Into<SharedString>, number: i64, limits: RangeInclusive<i64>, window: &mut Window, cx: &mut Context<Self>) -> Self;
     pub fn number(&self) -> i64;
     pub fn set_number(&mut self, number: i64, cx: &mut Context<Self>);
+}
+
+#[derive(IntoElement)]
+pub struct NumberedMark { .. }
+impl NumberedMark {
+    pub fn new(id: impl Into<ElementId>, number: usize, name: impl Into<SharedString>) -> Self;
+    pub fn state(mut self, state: State) -> Self;
+    pub fn on_click(mut self, action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -791,6 +804,15 @@ pub trait ThemeExt {
     fn theme(&self) -> Theme;
 }
 
+pub struct ThumbnailRow { .. }
+impl EventEmitter<Chosen> for ThumbnailRow {}
+impl ThumbnailRow {
+    pub fn new(source: Arc<dyn TileSource>, current: usize, cx: &mut Context<Self>) -> Self;
+    pub fn current(&self) -> usize;
+    pub fn set_current(&mut self, current: usize, cx: &mut Context<Self>);
+    pub fn set_source(&mut self, source: Arc<dyn TileSource>, current: usize, window: &mut Window, cx: &mut Context<Self>);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tile {
     pub width: f32,
@@ -830,6 +852,7 @@ pub trait TileSource: Send + Sync + 'static {
     fn format(&self, _index: usize) -> String { .. }
     fn badge(&self, _index: usize) -> Option<String> { .. }
     fn data(&self, _index: usize, _column: usize) -> String { .. }
+    fn icon(&self, _index: usize) -> Option<Icon> { .. }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -893,6 +916,7 @@ pub mod actions {
     pub struct Confirm;
     pub struct FocusNext;
     pub struct FocusPrevious;
+    pub struct OpenItemMenu;
     pub struct Find;
 }
 

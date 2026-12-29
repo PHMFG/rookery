@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, AnyView, App, Bounds, ContentMask, Context, Element, ElementId, Entity, Global,
-    GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement,
-    Pixels, Point, Render, Style, Styled, WeakEntity, Window, WindowId, canvas, div, point, px,
-    relative,
+    AnyElement, AnyView, App, Bounds, ContentMask, Context, DragMoveEvent, Element, ElementId,
+    Entity, ExternalPaths, Global, GlobalElementId, InspectorElementId, InteractiveElement,
+    IntoElement, LayoutId, ParentElement, Pixels, PlatformInput, Point, Render, Style, Styled,
+    WeakEntity, Window, WindowId, canvas, div, point, px, relative,
 };
 use rookery_tokens::{Color, Theme, cell, curve, duration, front};
 
@@ -148,6 +148,19 @@ impl Stage {
     }
 }
 
+fn let_files_reach_the_pointer(
+    drag: &DragMoveEvent<ExternalPaths>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if window.last_input_was_keyboard() {
+        let movement = drag.event.clone();
+        window.defer(cx, move |window, cx| {
+            window.dispatch_event(PlatformInput::MouseMove(movement), cx);
+        });
+    }
+}
+
 fn paint_flights(stage: &Entity<Stage>, window: &mut Window, cx: &mut App) {
     let now = now(cx);
     let next_tick = stage.update(cx, |stage, _| {
@@ -178,6 +191,7 @@ impl Render for Stage {
         div()
             .relative()
             .size_full()
+            .on_drag_move(let_files_reach_the_pointer)
             .child(Scene {
                 content: self.content.clone(),
                 live: None,

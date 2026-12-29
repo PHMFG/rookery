@@ -7,7 +7,7 @@ mod signing;
 mod site;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 use workspace_checks::{
@@ -76,41 +76,14 @@ fn force_crashes() -> TaskResult<()> {
 }
 
 fn measure() -> TaskResult<()> {
-    cargo(&["build", "--release", "--package", "gallery"])?;
-    let program = root().join("target/release/gallery");
-    let workshop = std::env::temp_dir().join("rookery-gallery");
-    let library = workshop.join("library");
-    fs::create_dir_all(&workshop)?;
-    run(Command::new(&program)
-        .arg("--create-only")
-        .arg("--folder")
-        .arg(&library))?;
-    let app = bundle(&workshop, &program)?;
-    let report = workshop.join("measurement.txt");
-    fs::write(&report, "")?;
-    run(Command::new("open")
-        .args(["-W", "-n", "--stdout"])
-        .arg(&report)
-        .arg(&app)
-        .args(["--args", "--measure", "--folder"])
-        .arg(&library))?;
-    print!("{}", fs::read_to_string(&report)?);
-    Ok(())
-}
-
-fn bundle(workshop: &Path, program: &Path) -> TaskResult<PathBuf> {
-    let app = workshop.join("gallery.app");
-    let contents = app.join("Contents");
-    fs::create_dir_all(contents.join("MacOS"))?;
-    fs::copy(program, contents.join("MacOS/gallery"))?;
-    fs::copy(
-        root().join("gallery/Info.plist"),
-        contents.join("Info.plist"),
-    )?;
-    run(Command::new("codesign")
-        .args(["--force", "--sign", "-"])
-        .arg(&app))?;
-    Ok(app)
+    cargo(&[
+        "run",
+        "--release",
+        "--package",
+        "gallery",
+        "--",
+        "--measure",
+    ])
 }
 
 fn run(command: &mut Command) -> TaskResult<()> {

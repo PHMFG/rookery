@@ -55,4 +55,29 @@ fn first_frame(mesh: &ModelMesh, camera: ModelCamera) -> Result<(), rookery_maco
 - The background is part of the frame, because `gpui::surface` has no transparency: give it the color of the panel.
 - `Failure::NotDrawable` has the reason, such as a mesh that points outside itself.
 
+`MovieFile` and `Movie` play a video or a sound:
+
+```no_run
+use std::time::Duration;
+
+use rookery_macos::{Movie, MovieFile, Precision};
+
+let file = MovieFile::open("movie.mov".as_ref(), Duration::from_secs(20))?;
+println!("{:?}, {:?}, sound: {}", file.duration(), file.dimensions(), file.has_sound());
+let movie = Movie::new(&file, 1920)?;
+movie.seek(Duration::from_secs(5), Precision::Exact);
+movie.play();
+if let Some(frame) = movie.next_frame() {
+    println!("the frame of {:?}", frame.shown_at());
+}
+# Ok::<(), rookery_macos::Failure>(())
+```
+
+- **`MovieFile::open` reads what the file has, and waits for it**, so call it outside the thread of the screen. A file that macOS does not play, such as WebM or MKV, a file cut in the middle, and a missing file return `Failure::NotPlayable`. `dimensions` is `None` for a sound, and comes already upright for a video recorded with the phone on its side.
+- **`Movie::new` only works on the main thread**, where the window is. It starts paused, at the beginning. `play`, `pause`, and `set_muted` act at once, `is_playing` says whether the time is moving, which it stops doing at the end, and `position` is the time of now. Dropping it stops the sound and gives back the memory. If the file stops being readable halfway, `failure` says why.
+- **`next_frame` returns the frame of this moment, and only once.** Between two frames the answer is `None`: keep showing the last one. No side is longer than the number given to `Movie::new`, and `resize` changes it. Ask for the size of the view, because a larger frame only takes more memory.
+- **A `VideoFrame` turns into what `gpui::surface` draws**, with `into()`. The color is already converted: a video in HD or HDR shows the colors macOS gives it in sRGB. One limit is known: in old videos in standard definition, pure green and pure cyan come out stronger than macOS shows them.
+- **`seek` with `Precision::Nearby`** goes to a place where the video can start quickly, which may be seconds away, and is for while the person drags. `Precision::Exact` lands on the frame of that time, and takes longer.
+- A damaged video plays the parts that macOS can read. The others give no frame.
+
 An app almost never uses this package directly. To open any file as an image, use `rookery-preview`.

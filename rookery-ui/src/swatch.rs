@@ -8,8 +8,9 @@ use rookery_tokens::{Color, height, neutral, radius, stroke};
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::color_copy::{CopyFeedback, copy_value, feedback};
 use crate::control::{
-    Availability, ControlParts, focus_visible, handle, inner_outline, part, with_min_target,
+    Availability, ControlParts, focus_visible, inner_outline, part, with_min_target,
 };
+use crate::control_place::control_focus;
 use crate::motion::background::{Background, Tones};
 use crate::size;
 use crate::tooltip::Tooltip;
@@ -123,7 +124,7 @@ fn piece(
     let code = code(color);
     let copy = CopyFeedback::of(part(&id, "copy"), window, cx);
     let feedback = feedback(&copy, color, window, cx);
-    let focus = handle(&id, window, cx);
+    let focus = control_focus(&id, window, cx);
     let has_focus = focus_visible(&focus, window);
     let curve = px(radius::CONTROL);
     with_color(div(), color, cx)
