@@ -304,9 +304,7 @@ impl Mosaic {
             self.scroll_to(position, cx);
         }
         self.to_reveal = Some(index);
-        if self.arrangement.is_none() {
-            cx.notify();
-        }
+        cx.notify();
     }
 
     fn position_showing(&self, index: usize) -> Option<f64> {

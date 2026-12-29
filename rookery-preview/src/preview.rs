@@ -1,4 +1,5 @@
 use std::fmt;
+use std::iter;
 use std::path::Path;
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use crate::{color, dimensions, gltf};
 const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 const LARGEST_SYSTEM_PREVIEW: u32 = 2048;
 const LARGEST_DRAWING: u32 = 4096;
-const ALWAYS_DRAWN: u32 = 1024;
+const SMALLER_DRAWINGS: [u32; 2] = [2048, 1024];
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
 const RENDERED_HERE: [&str; 2] = ["glb", "gltf"];
@@ -108,16 +109,16 @@ fn decode_here(path: &Path) -> Result<DynamicImage, ImageError> {
 }
 
 fn from_system(path: &Path, side: u32) -> Result<Drawing, Failure> {
-    let mut side = side.min(LARGEST_DRAWING);
-    loop {
+    let side = side.min(LARGEST_DRAWING);
+    let smaller = SMALLER_DRAWINGS.into_iter().filter(|next| *next < side);
+    for side in iter::once(side).chain(smaller) {
         match rookery_macos::paint(path, side, TIMEOUT) {
             Ok(bitmap) => return into_image(bitmap).map(Drawing::from_image),
-            Err(rookery_macos::Failure::NoPreview(_)) if side > ALWAYS_DRAWN => {
-                side = (side / 2).max(ALWAYS_DRAWN);
-            }
-            Err(_) => return Err(Failure::NoPreview),
+            Err(rookery_macos::Failure::NoPreview(_)) => {}
+            Err(_) => break,
         }
     }
+    Err(Failure::NoPreview)
 }
 
 fn whole_photo(path: &Path, side: u32) -> Result<Drawing, Failure> {
