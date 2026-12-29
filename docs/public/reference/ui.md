@@ -358,6 +358,21 @@ impl Meter {
     pub fn on_change(mut self, action: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self;
 }
 
+pub struct Modal { .. }
+impl EventEmitter<ModalClosed> for Modal {}
+impl Focusable for Modal {}
+impl Modal {
+    pub fn new(name: impl Into<SharedString>, width: Pixels, content: impl Into<AnyView>, cx: &mut Context<Self>) -> Self;
+    pub fn height(mut self, height: Pixels) -> Self;
+    pub fn first_focus(mut self, focus: &FocusHandle) -> Self;
+    pub fn is_open(&self) -> bool;
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModalClosed;
+
 impl Mosaic {
     pub fn with_actions(mut self, actions: impl Fn(usize, &mut App) -> Vec<IconButton> + 'static) -> Self;
 }

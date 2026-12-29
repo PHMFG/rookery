@@ -5,6 +5,7 @@ mod corners;
 mod floating;
 mod image_viewer;
 mod leaving;
+mod modal;
 mod mosaic;
 mod motions;
 mod new_components;

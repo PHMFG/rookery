@@ -9,11 +9,11 @@ use rookery_ui::{
     AnimatedList, Arc as LoadingArc, Axis, Backdrop, Branch, Breadcrumbs, Brood, Button,
     CheckState, Checkbox, ColorSwatch, Connector, Dialog, Divider, DropArea, EmptyState,
     FloatingSurface, Fold, GroupTitle, Icon, IconButton, ImageViewer, ItemCard, Label, LoadState,
-    MenuAnchor, MenuCommand, Meter, Mosaic, Murmuration, NavItem, Notice, Notices, NumberField,
-    Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar,
-    PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox, SegmentedControl, Select, SettingRow,
-    Slider, SoundBars, Stage, SuggestField, Switch, SwitchState, Tabs, TagChip, TextArea,
-    TextField, Tile, TileSource, TypingDots, Weave, WindowFrame,
+    MenuAnchor, MenuCommand, Meter, Modal, Mosaic, Murmuration, NavItem, Notice, Notices,
+    NumberField, Palette, Photo, PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview,
+    ProgressBar, PropertyRow, Reveal, ScrollBar, ScrollMetrics, SearchBox, SegmentedControl,
+    Select, SettingRow, Slider, SoundBars, Stage, SuggestField, Switch, SwitchState, Tabs, TagChip,
+    TextArea, TextField, Tile, TileSource, TypingDots, Weave, WindowFrame,
 };
 
 use crate::support::{Node, build, press_key, tree};
@@ -282,6 +282,16 @@ const CHECKS: &[Check] = &[
         stops: &[("Button", "Cancel"), ("Button", "Delete")],
     },
     Check {
+        component: "Modal",
+        setup: |window, cx| {
+            let field = cx.new(|cx| TextField::new("Search", cx));
+            let modal = cx.new(|cx| Modal::new("Choose images", px(320.0), field, cx));
+            modal.update(cx, |modal, cx| modal.open(window, cx));
+            live(modal)
+        },
+        stops: &[("TextInput", "Search")],
+    },
+    Check {
         component: "DropArea and EmptyState",
         setup: |_, _| {
             always_visible(|| {
@@ -511,6 +521,7 @@ const NOT_COMPONENTS: &[&str] = &[
     "LoadState",
     "MenuCommand",
     "MenuEntry",
+    "ModalClosed",
     "MosaicEvent",
     "Motion",
     "Notice",

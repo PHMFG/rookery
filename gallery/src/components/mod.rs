@@ -1,4 +1,5 @@
 mod choices;
+pub(crate) mod chooser;
 mod content;
 mod floating;
 mod navigation;

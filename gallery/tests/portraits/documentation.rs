@@ -9,7 +9,7 @@ use crate::files::{save_image, trim_bottom};
 use crate::motions::photos::Birds;
 use crate::{
     OVER_JABIRU, TYPE_SA, album, capture, capture_after, image_viewer, strips, with_badges,
-    with_birds, with_columns, with_dialog, with_menu, with_notice, with_suggestions,
+    with_birds, with_columns, with_dialog, with_menu, with_modal, with_notice, with_suggestions,
 };
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/public/images");
@@ -51,6 +51,7 @@ fn illustrate_components(folder: &Path) {
     }
     illustrate_one(folder, "menu", (TEXT_COLUMN_WIDTH, 232.0), with_menu);
     illustrate_one(folder, "dialog", (TEXT_COLUMN_WIDTH, 320.0), with_dialog);
+    illustrate_one(folder, "modal", (TEXT_COLUMN_WIDTH, 480.0), with_modal);
     illustrate_one(folder, "notice", (TEXT_COLUMN_WIDTH, 120.0), with_notice);
     illustrate_one(
         folder,

@@ -78,7 +78,7 @@ fn open(appearance: usize, cx: &mut App) {
 # Two ways to use components
 
 - **Simple component:** you create it on every render and pass it the state. The app keeps the value and changes it when the component says so. These are `Button`, `IconButton`, `Switch`, `SettingRow`, `Checkbox`, `SegmentedControl`, `Tabs`, `Slider`, `Meter`, `ColorSwatch`, `Palette`, `TagChip`, `NavItem`, `PropertyRow`, `Breadcrumbs`, `ProgressBar`, `ScrollBar`, `PlaceholderCard`, `ItemCard`, `DropArea`, `EmptyState`, `WindowFrame`, `Plate`, `Backdrop`, `Branch`, `AnimatedList`, `Label`, `Divider`, `GroupTitle`, and `FloatingSurface`.
-- **Component that remembers:** you create it once with `cx.new` and keep the `Entity`. It reports through events. These are `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Notices`, `Preview`, `ImageViewer`, `Stage`, and `Mosaic`.
+- **Component that remembers:** you create it once with `cx.new` and keep the `Entity`. It reports through events. These are `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Modal`, `Notices`, `Preview`, `ImageViewer`, `Stage`, and `Mosaic`.
 
 A component's callback runs outside your view. To change the view from inside it, use one of these, depending on what the callback receives:
 
@@ -365,8 +365,68 @@ impl Render for Toolbar {
 - **Menu:** `checked` adds the checkmark, and `set_entries` changes the list. The arrow keys move, Return chooses, the first letter jumps to the item, and Esc closes one level at a time. `PopupMenu::open_at` opens at a point, for right-click. When the menu closes, `is_open` already returns `false`, focus comes back, and the action runs at once; only the picture takes a third of a second to dissolve, without receiving clicks or keys. So keep the `Entity<PopupMenu>` on screen at all times, not only while `is_open` is true.
 - **Dialog:** it holds focus while it's open and gives it back when it closes. With `Intent::Destructive`, it starts on Cancel, and Return in a field doesn't confirm. `Dialog::content` takes a field.
 - **A question that changes:** the text of a `Dialog` doesn't change after you create it. For "Delete 3 items?" with the right number, create the dialog at the moment you ask.
+- **Modal:** for anything that isn't a question, such as a search or a window to choose images. See the next part.
 - **Undo in a notice:** call the opposite function with the same items, as the `example.md` guide shows. Undoing "the last change" may undo another one, made later.
 - **Notice:** a regular one goes away after 5 seconds, and one that offers an action, after 10. The time stops while the pointer is over it or focus is inside it. `Notice::progress` stays until the app replaces it or calls `close`. The screen reader reads each notice once, with the name of the action it offers. For progress, it reads only the first step. `Notice::error` interrupts whatever is being spoken.
+
+# Your own content over the window
+
+`Dialog` asks a question. `Modal` opens any view of yours over the window, with the width you give it:
+
+```no_run
+use gpui::{
+    AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled, Window, div,
+    px,
+};
+use rookery_ui::{Button, Modal, ModalClosed, SearchBox};
+
+struct Finder {
+    search: Entity<SearchBox>,
+}
+
+impl Render for Finder {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.search.clone())
+    }
+}
+
+struct Screen {
+    find: Entity<Modal>,
+}
+
+impl Screen {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| SearchBox::new("Search everything", cx));
+        let first = search.focus_handle(cx);
+        let finder = cx.new(|_| Finder { search });
+        let find = cx.new(|cx| {
+            Modal::new("Search", px(640.0), finder, cx)
+                .height(px(400.0))
+                .first_focus(&first)
+        });
+        cx.subscribe(&find, |_, _, _: &ModalClosed, _| println!("closed"))
+            .detach();
+        Self { find }
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let open = cx.listener(|screen, _, window, cx| {
+            screen.find.update(cx, |modal, cx| modal.open(window, cx));
+        });
+        div()
+            .child(Button::new("find", "Search").on_click(open))
+            .child(self.find.clone())
+    }
+}
+```
+
+- **The name** isn't drawn. The screen reader says it.
+- **The size** is the outside one, with 16 of padding on each side. Without `height`, the modal is as tall as the content. In a window that is too small, it shrinks, so content that can grow needs its own scrolling.
+- **Focus** starts on `first_focus`, stays inside while the modal is open, and goes back to where it was.
+- **Closing:** Esc, a click outside, or `Modal::close`, which you call when the person chooses something. All three report `ModalClosed`. Esc goes first to what is inside: it closes an open list, or clears the search, before it closes the modal.
+- **Keys of the app** still reach the elements around the modal. Put it outside the element that listens to them.
 
 # Built-in keys
 
@@ -374,7 +434,7 @@ impl Render for Toolbar {
 
 | Action | Key | What already responds |
 | :- | :- | :- |
-| `Close` | Esc | `PopupMenu`, `Dialog`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
+| `Close` | Esc | `PopupMenu`, `Dialog`, `Modal`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
 | `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
 | `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |

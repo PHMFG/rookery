@@ -111,6 +111,12 @@ fn with_dialog(window: &mut Window, cx: &mut App) -> AnyView {
     dialog.into()
 }
 
+fn with_modal(window: &mut Window, cx: &mut App) -> AnyView {
+    let modal = components::chooser::chooser(cx);
+    modal.update(cx, |modal, cx| modal.open(window, cx));
+    modal.into()
+}
+
 fn with_suggestions(window: &mut Window, cx: &mut App) -> AnyView {
     let bird = components::writing::bird_field(window, cx);
     bird.focus_handle(cx).focus(window, cx);
@@ -291,6 +297,7 @@ fn main() {
     });
     save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
     save_portraits(&folder, "dialog", (640.0, 320.0), with_dialog);
+    save_portraits(&folder, "modal", (672.0, 480.0), with_modal);
     save_portraits(&folder, "notice", (640.0, 120.0), with_notice);
     save_portraits(&folder, "captions", (640.0, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Mosaic)
