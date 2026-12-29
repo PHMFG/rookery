@@ -244,14 +244,15 @@ if let Some(entry) = entries.first() {
 # Ok::<(), Error>(())
 ```
 
-`ItemDetails` is read one item at a time. To show the name and format of a whole list, read both along with it:
+`ItemDetails` is read one item at a time. To show the name, the format, and the file size of a whole list, read them along with it:
 
 ```no_run
 # use rookery_store::{Query, Error, Reader};
 # let reader = Reader::open("/path")?;
 let (entries, names) = reader.find_with_names(&Query::default())?;
 for index in 0..entries.len() {
-    println!("{} ({})", names.name(index), names.format(index));
+    let (name, format, bytes) = (names.name(index), names.format(index), names.bytes(index));
+    println!("{name} ({format}), {bytes} bytes");
 }
 
 let first_ten = entries.iter().take(10).map(|entry| entry.sequence);
@@ -260,7 +261,7 @@ assert!(names.total() <= 10);
 # Ok::<(), Error>(())
 ```
 
-`Names` follows the order of the list. `name` includes the extension, as in `cat.png`, and `format` is the extension alone, as in `png`. `names` is for a list that came from somewhere else, such as the results of a search by meaning. An item that was deleted permanently between the two reads gets an empty name, and the others stay where they are. Measured with 100,000 items: the names take 5 MB, and `find_with_names` takes as long as `find`.
+`Names` follows the order of the list. `name` includes the extension, as in `cat.png`, and `format` is the extension alone, as in `png`. `bytes` is the size of the file. `names` is for a list that came from somewhere else, such as the results of a search by meaning. An item that was deleted permanently between the two reads gets an empty name and zero bytes, and the others stay where they are. Measured with 100,000 items: the names and the sizes take 7 MB, and `find_with_names` takes as long as `find`.
 
 | To find out | Function |
 | :- | :- |
