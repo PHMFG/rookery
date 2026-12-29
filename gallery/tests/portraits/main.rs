@@ -12,8 +12,10 @@ mod files;
 #[path = "../../src/image_page.rs"]
 mod image_page;
 mod image_viewer;
+mod marks;
 #[path = "../../src/motions/mod.rs"]
 mod motions;
+mod no_image;
 mod stopwatch;
 mod strips;
 
@@ -30,14 +32,16 @@ use image::RgbaImage;
 use rookery_tokens::{Brand, ColorMode, space};
 use rookery_ui::{
     Button, Captions, Dialog, Icon, IconButton, Intent, MenuAnchor, MenuCommand, MenuEntry, Mosaic,
-    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ViewMode, init,
-    set_motion, to_hsla,
+    Motion, Notice, Notices, PopupMenu, Selection, State, TextField, ThemeExt, ThumbnailRow,
+    ViewMode, init, set_motion, to_hsla,
 };
 
 use badges::ManyBadgedTiles;
 use components::{Components, Example, Subject};
+use marks::Marks;
 use motions::Motions;
 use motions::photos::Birds;
+use no_image::MixedFiles;
 
 const PORTRAITS_FLAG: &str = "--portraits";
 const DOCUMENT_FLAG: &str = "--document";
@@ -160,6 +164,18 @@ fn with_badges(window: &mut Window, cx: &mut App) -> AnyView {
     mosaic.into()
 }
 
+fn with_icons(window: &mut Window, cx: &mut App, view: ViewMode) -> AnyView {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(MixedFiles::new(18), cx);
+        mosaic.show_captions(Captions::Visible, cx);
+        mosaic.set_view(view, cx);
+        mosaic.set_selection(Selection::only(3), cx);
+        mosaic
+    });
+    mosaic.focus_handle(cx).focus(window, cx);
+    mosaic.into()
+}
+
 fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
     let mosaic = cx.new(|cx| {
         let mut mosaic = Mosaic::new(ManyBadgedTiles::new(18), cx);
@@ -170,6 +186,24 @@ fn with_columns(window: &mut Window, cx: &mut App) -> AnyView {
     });
     mosaic.focus_handle(cx).focus(window, cx);
     mosaic.into()
+}
+
+fn with_thumbnails(_window: &mut Window, cx: &mut App) -> AnyView {
+    let row = cx.new(|cx| ThumbnailRow::new(MixedFiles::new(18), 8, cx));
+    cx.new(|_| Margins {
+        content: row.into(),
+    })
+    .into()
+}
+
+struct Margins {
+    content: AnyView,
+}
+
+impl Render for Margins {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().p(px(space::S12)).child(self.content.clone())
+    }
 }
 
 fn with_notice(window: &mut Window, cx: &mut App) -> AnyView {
@@ -289,6 +323,9 @@ fn main() {
     save_portraits(&folder, "motions", (1160.0, 3240.0), |window, cx| {
         Motions::new(window, cx).into()
     });
+    save_portraits(&folder, "marks", (320.0, 192.0), |_, cx| {
+        cx.new(|_| Marks).into()
+    });
     save_portraits(&folder, "menu", (320.0, 240.0), with_menu);
     save_portraits(&folder, "dialog", (640.0, 320.0), with_dialog);
     save_portraits(&folder, "notice", (640.0, 120.0), with_notice);
@@ -311,6 +348,16 @@ fn main() {
     save_portraits(&folder, "list", (640.0, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
+    for (name, view) in [
+        ("icons-mosaic", ViewMode::Mosaic),
+        ("icons-grid", ViewMode::Grid),
+        ("icons-list", ViewMode::List),
+    ] {
+        save_portraits(&folder, name, (640.0, 480.0), move |window, cx| {
+            with_icons(window, cx, view)
+        });
+    }
+    save_portraits(&folder, "thumbnails", (992.0, 88.0), with_thumbnails);
     save_portraits(&folder, "columns", (640.0, 320.0), with_columns);
     save_portraits(&folder, "columns-narrow", (400.0, 320.0), with_columns);
     for (name, width) in [("wide", 1180.0), ("medium", 840.0), ("compact", 400.0)] {
