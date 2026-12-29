@@ -9,7 +9,8 @@ use crate::files::{save_image, trim_bottom};
 use crate::motions::photos::Birds;
 use crate::{
     OVER_JABIRU, TYPE_SA, album, capture, capture_after, image_viewer, strips, with_badges,
-    with_birds, with_columns, with_dialog, with_menu, with_notice, with_suggestions,
+    with_birds, with_columns, with_dialog, with_icons, with_menu, with_notice, with_suggestions,
+    with_thumbnails,
 };
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/public/images");
@@ -64,12 +65,21 @@ fn illustrate_components(folder: &Path) {
     for (image, suffix) in capture_after((TEXT_COLUMN_WIDTH, 480.0), &OVER_JABIRU, with_badges) {
         save_image(&image, folder, &format!("badges-{suffix}"));
     }
+    illustrate_one(folder, "icons", (TEXT_COLUMN_WIDTH, 480.0), |window, cx| {
+        with_icons(window, cx, ViewMode::Mosaic)
+    });
     illustrate_one(folder, "grid", (TEXT_COLUMN_WIDTH, 480.0), |window, cx| {
         with_birds(window, cx, ViewMode::Grid)
     });
     illustrate_one(folder, "list", (TEXT_COLUMN_WIDTH, 320.0), |window, cx| {
         with_birds(window, cx, ViewMode::List)
     });
+    illustrate_one(
+        folder,
+        "thumbnails",
+        (TEXT_COLUMN_WIDTH, 88.0),
+        with_thumbnails,
+    );
     illustrate_one(folder, "columns", (TEXT_COLUMN_WIDTH, 320.0), with_columns);
     for (name, zoom) in image_viewer::ZOOMS {
         for (image, suffix) in image_viewer::capture(zoom) {

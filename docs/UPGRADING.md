@@ -1,3 +1,22 @@
+# From 0.4 to 0.5.0
+
+## What an app has to change
+
+| Before | Now | What to do |
+| :- | :- | :- |
+| `items.0`, in `DraggedItems` | `items.selection(cx)` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+
+## What works in another way
+
+- **Return and Space in the `Mosaic` act only on a selected item**, and once each time the key is pressed. Before, with nothing selected, they opened the first photo on the screen. The focus ring and the screen reader now say the same: with nothing selected, the focus is on the whole mosaic.
+- **`NavItem::on_receive` isn't called when there is nothing to receive**, such as when the list changed during the drag and nothing was selected again.
+- **A file dropped right after a key arrives.** An app with a `Stage` that sent the mouse movement again by itself can take that out.
+- **`Mosaic::set_view` keeps a selected item on the screen.** Before, the item could leave it, because each view fits a different number of items. An app that called `reveal` after `set_view` for this doesn't need it anymore. If it still does, the way back to the previous view stays exact.
+- **`Mosaic::scroll_to` counts right after the view, the list, or the columns change, and before the first draw.** Before, it was ignored, or went to the start. An app that waited for the draw to call it doesn't have to wait anymore.
+- **`Mosaic::scroll_offset` and `max_scroll` already answer for the new view** right after the change, before the next draw. Each call in that moment computes the layout, which takes about 1 ms with 100,000 items.
+- **`WindowFrame` moves the focus.** When the sidebar or the inspector opens over the panel, focus goes inside it, and when it closes, focus returns to where it was. An app that handled `actions::Close` at the root only to close the sidebar can take that out.
+- **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
+
 # From 0.4.0 to 0.4.1
 
 Nothing public was removed or renamed, and a library made with 0.3 or 0.4 opens as it is. An app doesn't have to change to compile.

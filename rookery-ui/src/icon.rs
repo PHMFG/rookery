@@ -1,4 +1,4 @@
-use gpui::{Styled, Svg, px, svg};
+use gpui::{App, Bounds, Pixels, SharedString, Styled, Svg, TransformationMatrix, Window, px, svg};
 use rookery_tokens::{Color, height};
 
 use crate::appearance::to_hsla;
@@ -147,6 +147,19 @@ impl Icon {
             .flex_none()
             .size(px(side))
             .text_color(to_hsla(color))
+    }
+
+    pub(crate) fn paint(self, place: Bounds<Pixels>, color: Color, window: &mut Window, cx: &App) {
+        let drawing = self.svg();
+        let key = SharedString::from(format!("rookery-icon-{:p}", drawing.as_ptr()));
+        let _no_gpu_space = window.paint_svg(
+            place,
+            key,
+            Some(drawing),
+            TransformationMatrix::unit(),
+            to_hsla(color),
+            cx,
+        );
     }
 }
 
