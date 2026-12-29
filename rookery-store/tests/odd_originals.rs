@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 
-use common::{add_text, files, folder, open, text};
+use common::{add_text, files, folder, image, open, text};
 use rookery_store::{
     Author, CheckDepth, Condition, Effect, Error, Library, Problem, Reader, RepairReport, check,
     repair,
@@ -331,4 +331,96 @@ fn a_file_that_grows_while_being_copied_gets_in_whole_or_not_at_all() {
     });
     drop(library);
     assert_eq!(problems(inside.path()), []);
+}
+
+fn set_permissions(path: &Path, mode: u32) {
+    fs::set_permissions(path, Permissions::from_mode(mode))
+        .expect("the test sets up what it needs");
+}
+
+fn unreadable_reasons(problems: &[Problem]) -> Vec<&str> {
+    problems
+        .iter()
+        .filter_map(|problem| match problem {
+            Problem::UnreadableOriginal { reason, .. } => Some(reason.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_original_that_cannot_be_read_now_is_neither_altered_nor_missing() {
+    let inside = folder();
+    let root = inside.path();
+    let mut library = open(root);
+    let item = add_text(&mut library, "a.txt", "one");
+    let original = library.original_path(item).expect("it was just added");
+    drop(library);
+    let subfolder = original.parent().expect("it is inside originals");
+
+    for (locked, back) in [(original.as_path(), 0o444), (subfolder, 0o755)] {
+        set_permissions(locked, 0o000);
+        let found = problems(root);
+        let repaired = repair_all(root);
+        set_permissions(locked, back);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let reasons = unreadable_reasons(&found);
+        assert!(
+            reasons.iter().any(|reason| reason.contains("denied")),
+            "{found:?}"
+        );
+        assert_eq!(repaired.expect("repair finishes").backup, None);
+        let details = Reader::open(root).and_then(|reader| reader.details(item));
+        assert_eq!(
+            details.expect("the item is there").condition,
+            Condition::NoPreview
+        );
+        assert_eq!(problems(root), []);
+    }
+}
+
+#[test]
+fn a_missing_and_an_altered_original_still_show_beside_an_unreadable_one() {
+    let inside = folder();
+    let root = inside.path();
+    let mut library = open(root);
+    let [unreadable, missing, altered] = ["one", "two", "three"].map(|content| {
+        let item = add_text(&mut library, &format!("{content}.txt"), content);
+        library.original_path(item).expect("it was just added")
+    });
+    drop(library);
+    set_permissions(&unreadable, 0o000);
+    fs::remove_file(&missing).expect("the test sets up what it needs");
+    corrupt(&altered, "eerht");
+    let found = problems(root);
+    set_permissions(&unreadable, 0o444);
+    let count = |matches: fn(&Problem) -> bool| found.iter().filter(|one| matches(one)).count();
+    assert_eq!(unreadable_reasons(&found).len(), 1, "{found:?}");
+    assert_eq!(
+        count(|one| matches!(one, Problem::MissingOriginal { .. })),
+        1
+    );
+    assert_eq!(
+        count(|one| matches!(one, Problem::AlteredOriginal { .. })),
+        1
+    );
+}
+
+#[test]
+fn damaged_thumbnails_are_kept_when_an_original_cannot_be_read_now() {
+    let (outside, inside) = (folder(), folder());
+    let root = inside.path();
+    let mut library = open(root);
+    let item = library
+        .add(&image(outside.path(), "a.png", [200, 10, 10]))
+        .expect("the image is good")
+        .item();
+    let original = library.original_path(item).expect("it was just added");
+    drop(library);
+    fs::write(root.join("thumbnails.db"), [9; 20_000]).expect("the test sets up what it needs");
+    set_permissions(&original, 0o000);
+    let repaired = repair_all(root);
+    set_permissions(&original, 0o444);
+    let kept = repaired.expect("repair finishes").set_aside_thumbnails;
+    assert!(kept.is_some_and(|path| path.is_file()));
 }

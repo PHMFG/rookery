@@ -95,9 +95,16 @@ pub(crate) fn copy(folder: &Path, source: &Path) -> Result<CopiedFile, Error> {
 }
 
 pub(crate) fn compute(path: &Path) -> Result<(Fingerprint, u64), Error> {
-    let file = File::open(path).map_err(Error::file(path))?;
+    read_through(path).map_err(Error::file(path))
+}
+
+pub(crate) fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
+    read_through(path).map(|(fingerprint, _)| fingerprint)
+}
+
+fn read_through(path: &Path) -> io::Result<(Fingerprint, u64)> {
     let mut hasher = blake3::Hasher::new();
-    hasher.update_reader(file).map_err(Error::file(path))?;
+    hasher.update_reader(File::open(path)?)?;
     Ok((Fingerprint::new(hasher.finalize().into()), hasher.count()))
 }
 

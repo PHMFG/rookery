@@ -409,6 +409,8 @@ if !report.is_ok() {
 
 `check` changes nothing and works with the apps open. `repair` requires the apps to be closed, backs up the database, and only then makes changes. A file with no record comes back as an item, in the folder `Recovered`. A lost original is marked, and comes back from a backup or when the same file is added again. Whatever couldn't be read or removed is listed in `remaining`. Shortcuts inside `originals/` are ignored.
 
+An original that exists but can't be read now, for lack of permission or because of a disk error, isn't treated as altered or missing. `check` returns `Problem::UnreadableOriginal`, with the `path` and the `reason`, and `repair` doesn't mark the item. Show the reason to the person, and check again after fixing it.
+
 Only what SQLite confirms counts as damaged. If the database, the thumbnails, or a backup are in use by another program or without permission, `check` and `repair` return the error, and nothing is deleted or replaced.
 
 Damaged thumbnails are rebuilt from the files. The old ones go to `backups/` if the original of any photo is missing or if the database also had to be replaced, because they may be the only image left. The path is in `set_aside_thumbnails`. When it's opened, a library with a damaged thumbnails header also puts them in `backups/`.

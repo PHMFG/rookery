@@ -431,6 +431,12 @@ pub enum Problem {
         items: usize,
         marked: bool,
     },
+    UnreadableOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        path: PathBuf,
+        reason: String,
+    },
     ReturnedOriginal {
         fingerprint: Fingerprint,
     },
