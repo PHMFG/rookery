@@ -2,6 +2,8 @@ use rookery_cli::{pluralize, table};
 use rookery_store::{Problem, format_day};
 use serde_json::{Value, json};
 
+const MOST_LISTED: usize = 10;
+
 pub(crate) struct ProblemKind {
     code: &'static str,
     one: &'static str,
@@ -38,6 +40,12 @@ const ALTERED: ProblemKind = ProblemKind {
     one: "file was changed or is damaged",
     many: "files were changed or are damaged",
     repair: "marks the items; only a backup brings the file back",
+};
+const UNREADABLE: ProblemKind = ProblemKind {
+    code: "file_unreadable",
+    one: "file could not be read now",
+    many: "files could not be read now",
+    repair: "marks nothing, because the file may be fine",
 };
 const RETURNED: ProblemKind = ProblemKind {
     code: "file_returned",
@@ -89,6 +97,7 @@ const fn problem_kind(problem: &Problem) -> &'static ProblemKind {
         Problem::OutdatedFormat { .. } => &OLD_FORMAT,
         Problem::MissingOriginal { .. } => &MISSING,
         Problem::AlteredOriginal { .. } => &ALTERED,
+        Problem::UnreadableOriginal { .. } => &UNREADABLE,
         Problem::ReturnedOriginal { .. } => &RETURNED,
         Problem::UnregisteredFile { .. } => &UNREGISTERED,
         Problem::AbandonedImport { .. } => &PARTIAL,
@@ -137,6 +146,37 @@ pub(crate) fn format_groups(groups: &[Group]) -> String {
     table(&rows)
 }
 
+pub(crate) fn explain_unreadable(problems: &[Problem]) -> Option<String> {
+    let files: Vec<String> = problems
+        .iter()
+        .filter_map(|problem| match problem {
+            Problem::UnreadableOriginal { path, reason, .. } => {
+                Some(format!("{}: {reason}", path.display()))
+            }
+            _ => None,
+        })
+        .collect();
+    (!files.is_empty()).then(|| {
+        format!(
+            "Could not read now:\n\n{}\n\nMake sure that the disk is connected and that you have permission, and check again",
+            list_first(&files)
+        )
+    })
+}
+
+fn list_first(files: &[String]) -> String {
+    let listed = files.get(..MOST_LISTED).unwrap_or(files);
+    let others = files.len() - listed.len();
+    if others == 0 {
+        listed.join("\n")
+    } else {
+        format!(
+            "{}\nand {others} more, all of them in --json",
+            listed.join("\n")
+        )
+    }
+}
+
 pub(crate) fn to_json(groups: &[Group]) -> Value {
     groups
         .iter()
@@ -161,6 +201,17 @@ pub(crate) fn each_to_json(problems: &[Problem]) -> Value {
                 } => {
                     entry["fingerprint"] = json!(fingerprint.to_string());
                     entry["items"] = json!(items);
+                }
+                Problem::UnreadableOriginal {
+                    fingerprint,
+                    items,
+                    path,
+                    reason,
+                } => {
+                    entry["fingerprint"] = json!(fingerprint.to_string());
+                    entry["items"] = json!(items);
+                    entry["path"] = json!(path);
+                    entry["reason"] = json!(reason);
                 }
                 Problem::ReturnedOriginal { fingerprint }
                 | Problem::MissingThumbnail { fingerprint }
@@ -188,4 +239,19 @@ pub(crate) fn each_to_json(problems: &[Problem]) -> Value {
             entry
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MOST_LISTED, list_first};
+
+    #[test]
+    fn a_long_list_is_cut_and_says_how_many_are_left() {
+        let files = vec!["a.jpg: denied".to_owned(); MOST_LISTED + 3];
+        let whole = list_first(&files[..MOST_LISTED]);
+        assert_eq!(whole.lines().count(), MOST_LISTED);
+        let cut = list_first(&files);
+        assert_eq!(cut.matches("denied").count(), MOST_LISTED);
+        assert!(cut.contains("and 3 more"), "{cut}");
+    }
 }

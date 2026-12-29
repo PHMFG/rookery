@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::iter;
 use std::path::{Path, PathBuf};
 
@@ -49,6 +50,12 @@ pub enum Problem {
         items: usize,
         marked: bool,
     },
+    UnreadableOriginal {
+        fingerprint: Fingerprint,
+        items: usize,
+        path: PathBuf,
+        reason: String,
+    },
     ReturnedOriginal {
         fingerprint: Fingerprint,
     },
@@ -73,7 +80,9 @@ impl Problem {
     pub const fn is_repairable(&self) -> bool {
         !matches!(
             self,
-            Self::MissingOriginal { marked: true, .. } | Self::AlteredOriginal { marked: true, .. }
+            Self::MissingOriginal { marked: true, .. }
+                | Self::AlteredOriginal { marked: true, .. }
+                | Self::UnreadableOriginal { .. }
         )
     }
 }
@@ -210,30 +219,48 @@ fn check_originals(
     in_parallel(&list, progress, |(fingerprint, record)| {
         let path = original::path(folder, **fingerprint, &record.extension);
         let found = inspect_file(&path, **fingerprint, record.bytes, depth);
-        compare(**fingerprint, record, found)
+        compare(**fingerprint, record, path, found)
     })
     .into_iter()
     .flatten()
     .collect()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Found {
     Same,
     Different,
     Nothing,
+    Unreadable(io::Error),
+}
+
+impl From<io::Error> for Found {
+    fn from(cause: io::Error) -> Self {
+        match cause.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory => Self::Nothing,
+            _ => Self::Unreadable(cause),
+        }
+    }
 }
 
 fn inspect_file(path: &Path, fingerprint: Fingerprint, bytes: u64, depth: CheckDepth) -> Found {
-    let Ok(data) = fs::metadata(path) else {
-        return Found::Nothing;
-    };
-    let equal = data.len() == bytes
-        && (depth == CheckDepth::Quick || original::is_intact(path, fingerprint, bytes));
-    if equal { Found::Same } else { Found::Different }
+    match fs::metadata(path) {
+        Err(cause) => cause.into(),
+        Ok(data) if data.len() != bytes => Found::Different,
+        Ok(_) if depth == CheckDepth::Quick => Found::Same,
+        Ok(_) => match original::fingerprint(path) {
+            Err(cause) => cause.into(),
+            Ok(present) if present == fingerprint => Found::Same,
+            Ok(_) => Found::Different,
+        },
+    }
 }
 
-fn compare(fingerprint: Fingerprint, record: &Record, found: Found) -> Option<Problem> {
+fn compare(
+    fingerprint: Fingerprint,
+    record: &Record,
+    path: PathBuf,
+    found: Found,
+) -> Option<Problem> {
     let marked = record.condition;
     match found {
         Found::Same if matches!(marked, Condition::Missing | Condition::Altered) => {
@@ -249,6 +276,12 @@ fn compare(fingerprint: Fingerprint, record: &Record, found: Found) -> Option<Pr
             fingerprint,
             items: record.items,
             marked: marked == Condition::Altered,
+        }),
+        Found::Unreadable(cause) => Some(Problem::UnreadableOriginal {
+            fingerprint,
+            items: record.items,
+            path,
+            reason: cause.to_string(),
         }),
     }
 }

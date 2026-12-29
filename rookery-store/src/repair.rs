@@ -104,7 +104,9 @@ pub fn repair(
     let lacks_original = |problem: &Problem| {
         matches!(
             problem,
-            Problem::MissingOriginal { .. } | Problem::AlteredOriginal { .. }
+            Problem::MissingOriginal { .. }
+                | Problem::AlteredOriginal { .. }
+                | Problem::UnreadableOriginal { .. }
         )
     };
     if recovery.is_none()
