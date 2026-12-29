@@ -17,5 +17,12 @@ pub enum Failure {
 }
 impl fmt::Display for Failure {}
 
+pub struct Model { .. }
+impl Model {
+    pub fn open(path: &Path, wanted: impl Fn() -> bool) -> Result<Self, Failure>;
+    pub fn draw(&self, side: u32) -> Result<RgbaImage, Failure>;
+    pub fn triangle_count(&self) -> usize;
+}
+
 pub fn open(path: &Path, side: u32) -> Result<Drawing, Failure>;
 ```

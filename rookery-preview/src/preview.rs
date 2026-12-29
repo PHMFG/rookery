@@ -7,11 +7,11 @@ use image::imageops;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits, RgbaImage};
 use rookery_macos::Bitmap;
 
-use crate::{color, dimensions, gltf};
+use crate::{Model, color, dimensions};
 
 const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 const LARGEST_SYSTEM_PREVIEW: u32 = 2048;
-const LARGEST_DRAWING: u32 = 4096;
+pub(crate) const LARGEST_DRAWING: u32 = 4096;
 const SMALLER_DRAWINGS: [u32; 2] = [2048, 1024];
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
@@ -65,10 +65,9 @@ fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {
         .unwrap_or_default();
     let extension = extension.as_str();
     if RENDERED_HERE.contains(&extension) {
-        return gltf::read(path)
-            .and_then(|mesh| mesh.draw(side.min(LARGEST_DRAWING)))
-            .map(|image| Drawing::from_image(image.into()))
-            .ok_or(Failure::NoPreview);
+        return Model::open(path, || true)?
+            .draw(side)
+            .map(|image| Drawing::from_image(image.into()));
     }
     if SYSTEM_PHOTOS.contains(&extension) && side > LARGEST_SYSTEM_PREVIEW {
         return whole_photo(path, side);
