@@ -18,6 +18,7 @@ const MAX_ANIMATED_REMOVALS: usize = 12;
 
 pub(super) struct Leftovers {
     images: HashMap<usize, Thumbnail>,
+    without_image: HashSet<usize>,
     where_it_was: WhereItWas,
 }
 
@@ -84,6 +85,7 @@ impl Mosaic {
             .collect();
         self.leftovers = Some(Leftovers {
             images,
+            without_image: std::mem::take(&mut self.without_image),
             where_it_was,
         });
     }
@@ -197,7 +199,7 @@ impl Mosaic {
                     photo: seen_item.photo,
                     item: seen_item.item,
                     color,
-                    image: self.ready(seen_item.index),
+                    picture: self.picture(seen_item.index),
                     farewell,
                     new_index,
                 })
@@ -212,7 +214,7 @@ impl Mosaic {
             .take()
             .into_iter()
             .flat_map(|leaving| leaving.ghosts)
-            .filter_map(|ghost| ghost.image);
+            .filter_map(|ghost| ghost.picture.into_image());
         self.to_release.extend(ghosts);
         if let Some(leftovers) = self.leftovers.take() {
             self.to_release.extend(leftovers.images.into_values());
@@ -230,7 +232,7 @@ impl Mosaic {
         let ghosts = leaving
             .into_iter()
             .flat_map(|leaving| leaving.ghosts)
-            .filter_map(|ghost| ghost.image);
+            .filter_map(|ghost| ghost.picture.into_image());
         self.to_release.extend(ghosts);
     }
 
@@ -243,7 +245,7 @@ impl Mosaic {
             .leaving
             .iter()
             .flat_map(|leaving| &leaving.ghosts)
-            .filter_map(|ghost| ghost.image.as_ref());
+            .filter_map(|ghost| ghost.picture.image());
         ready.chain(departing).map(|image| image.plate.id).collect()
     }
 
@@ -252,9 +254,14 @@ impl Mosaic {
             return;
         };
         for new_index in nearby {
-            let old = (leftovers.where_it_was)(*new_index);
-            if let Some(image) = old.and_then(|old| leftovers.images.remove(&old)) {
+            let Some(old) = (leftovers.where_it_was)(*new_index) else {
+                continue;
+            };
+            if let Some(image) = leftovers.images.remove(&old) {
                 self.images.insert(*new_index, ImageState::Ready(image));
+            }
+            if leftovers.without_image.contains(&old) {
+                self.without_image.insert(*new_index);
             }
         }
         self.to_release.extend(leftovers.images.into_values());

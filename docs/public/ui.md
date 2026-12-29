@@ -569,6 +569,7 @@ impl Library {
 - **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
 - **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point. A selected item that is on the screen stays on the screen; with several, it is the last one chosen, or the first one on the screen when that one is out of sight. Going back to the previous view, without scrolling in between, returns to exactly the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
+- **Item without an image:** `TileSource::icon` gives the `Icon` that appears in the middle of the tile when `thumbnail` answers `None`, such as `Icon::Audio` for a sound. It uses the colors of the theme, and not the color of the `Tile`. While the thumbnail is being read, the tile has only its color. Without an icon, it stays that way. The example is below.
 - **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.
 - **Data in the list:** `show_columns` takes the columns the app chose, in order. `TileSource::data` gives the text of each one, by the column's position. The example is below.
 - **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top. Called right after `set_view`, before the next draw, `rearrange` and `remove` keep the item that is at the top, or its closest neighbor if it left.
@@ -682,6 +683,56 @@ impl Render for Album {
 - The right-click menu also opens from the keyboard, with Shift-F10 or Control-Return, and in the list too. No extra code is needed: it is the same `MenuRequested`.
 - When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
 - Two or three buttons fit. If there isn't enough width, they move down below the badge.
+
+To show an icon for the items without an image:
+
+```
+use rookery_tokens::Color;
+use rookery_ui::{Icon, Tile, TileSource};
+
+enum File {
+    Photo { path: &'static str },
+    Sound,
+    Unknown,
+}
+
+struct Files(Vec<File>);
+
+impl TileSource for Files {
+    fn total(&self) -> usize {
+        self.0.len()
+    }
+
+    fn tile(&self, _index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: Color::hex(0x3A5F8A),
+        }
+    }
+
+    fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+        match self.0.get(index)? {
+            File::Photo { path } => std::fs::read(path).ok(),
+            File::Sound | File::Unknown => None,
+        }
+    }
+
+    fn icon(&self, index: usize) -> Option<Icon> {
+        Some(match self.0.get(index)? {
+            File::Photo { .. } => Icon::Image,
+            File::Sound => Icon::Audio,
+            File::Unknown => Icon::Note,
+        })
+    }
+}
+
+let files = Files(vec![File::Photo { path: "heron.jpg" }, File::Sound, File::Unknown]);
+assert_eq!(files.icon(1), Some(Icon::Audio));
+assert_eq!(files.icon(2), Some(Icon::Note));
+```
+
+The photo has an icon too: it appears if the file can't be read.
 
 To make the list show the items' data in columns:
 

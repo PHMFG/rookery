@@ -7,12 +7,13 @@ mod marquee;
 mod menu;
 mod motions;
 mod painting;
+mod picture;
 mod position;
 mod preload;
 mod stack;
 mod transitions;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,6 +33,7 @@ pub use menu::OpenItemMenu;
 use crate::appearance::ThemeExt;
 use crate::control::{focus_visible, inner_outline, ring_color};
 use crate::editor::SelectAll;
+use crate::icon::Icon;
 use crate::image::{self, Thumbnail};
 use crate::motion::clock::{now, on_beat, on_next_frame, still};
 use crate::motion::playback::Timeline;
@@ -51,6 +53,7 @@ use motions::{Arrivals, Leaving, Transition};
 use painting::{
     ItemPainting, SelectionMark, Wording, format, paint_item, paint_marquee, underline_row, write,
 };
+use picture::Picture;
 use position::Anchor;
 use preload::Preload;
 use transitions::Leftovers;
@@ -87,6 +90,10 @@ pub trait TileSource: Send + Sync + 'static {
 
     fn data(&self, _index: usize, _column: usize) -> String {
         String::new()
+    }
+
+    fn icon(&self, _index: usize) -> Option<Icon> {
+        None
     }
 }
 
@@ -161,6 +168,7 @@ pub struct Mosaic {
     anchor: Option<Anchor>,
     to_reveal: Option<usize>,
     images: HashMap<usize, ImageState>,
+    without_image: HashSet<usize>,
     leftovers: Option<Leftovers>,
     to_release: Vec<Thumbnail>,
     seen: Vec<Seen>,
@@ -213,6 +221,7 @@ impl Mosaic {
             anchor: None,
             to_reveal: None,
             images: HashMap::new(),
+            without_image: HashSet::new(),
             leftovers: None,
             to_release: Vec::new(),
             seen: Vec::new(),
@@ -345,6 +354,17 @@ impl Mosaic {
         }
     }
 
+    fn picture(&self, index: usize) -> Picture {
+        match self.ready(index) {
+            Some(image) => Picture::Image(image),
+            None if self.without_image.contains(&index) => self
+                .source
+                .icon(index)
+                .map_or(Picture::Color, Picture::Icon),
+            None => Picture::Color,
+        }
+    }
+
     pub fn photo(&self, index: usize) -> Option<Photo> {
         let seen_item = self
             .seen
@@ -434,7 +454,10 @@ impl Mosaic {
         let paintings = self.paint_visible(&visible, window, cx);
         self.count = TileCount {
             visible: paintings.len(),
-            visible_ready: paintings.iter().filter(|p| p.image.is_some()).count(),
+            visible_ready: paintings
+                .iter()
+                .filter(|painting| painting.picture.image().is_some())
+                .count(),
             in_memory: self.images.len(),
         };
         self.note_seen(&paintings);
@@ -520,6 +543,7 @@ impl Mosaic {
                 let _already_gone = window.drop_image(image.plate);
             }
         }
+        self.without_image.retain(|index| nearby.contains(index));
     }
 
     fn open_from_queue(&mut self, cx: &mut Context<Self>) {
@@ -546,10 +570,9 @@ impl Mosaic {
             .background_executor()
             .spawn(async move { image::open(&source.thumbnail(index)?) });
         cx.spawn(async move |mosaic, cx| {
-            let image = read.await.map_or(ImageState::Missing, ImageState::Ready);
+            let image = read.await;
             let _window_closed = mosaic.update(cx, |mosaic, cx| {
-                let arrived = matches!(image, ImageState::Ready(_));
-                mosaic.images.insert(index, image);
+                let arrived = mosaic.receive_image(index, image);
                 let in_view = mosaic.seen.iter().any(|seen_item| seen_item.index == index);
                 if arrived && in_view && !still(cx) {
                     mosaic.arrivals.arrive(index, now(cx));
@@ -558,6 +581,26 @@ impl Mosaic {
                 cx.notify();
             });
         })
+    }
+
+    fn receive_image(&mut self, index: usize, image: Option<Thumbnail>) -> bool {
+        let had_an_icon = matches!(self.picture(index), Picture::Icon(_));
+        let state = match image {
+            Some(image) => {
+                self.without_image.remove(&index);
+                ImageState::Ready(image)
+            }
+            None => {
+                self.without_image.insert(index);
+                ImageState::Missing
+            }
+        };
+        self.images.insert(index, state);
+        match self.picture(index) {
+            Picture::Image(_) => true,
+            Picture::Icon(_) => !had_an_icon,
+            Picture::Color => false,
+        }
     }
 
     fn paint_visible(
@@ -631,7 +674,7 @@ impl Mosaic {
             index,
             slot,
             color: tile.color,
-            image: self.ready(index),
+            picture: self.picture(index),
             mark,
             opening: self.arrivals.progress(index, now),
             landing,
@@ -803,7 +846,7 @@ fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, 
     let mosaic = mosaic.read(cx);
     let (view, in_columns) = (mosaic.view, mosaic.in_columns());
     if let Some(leaving) = &mosaic.leaving {
-        leaving.paint(mosaic.scroll_offset, gray, now, window);
+        leaving.paint(mosaic.scroll_offset, gray, now, window, cx);
         if leaving.hides_new {
             return;
         }

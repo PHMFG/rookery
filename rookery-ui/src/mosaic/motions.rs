@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{Bounds, Pixels, Window, px};
+use gpui::{App, Bounds, Pixels, Window, px};
 use rookery_tokens::{Color, curve, duration, front, radius};
 
 use super::arrangement::{Arrangement, Slot, Viewport, on_the_way};
+use super::picture::Picture;
 use crate::brood::BETWEEN_CARDS;
-use crate::image::Thumbnail;
 use crate::motion::front::{Advance, Side};
 use crate::motion::painting::{clip, grid_of, paint_cells};
 use crate::motion::playback::{Slide, Timeline};
@@ -78,7 +78,7 @@ pub(super) struct Ghost {
     pub photo: Bounds<Pixels>,
     pub item: Bounds<Pixels>,
     pub color: Color,
-    pub image: Option<Thumbnail>,
+    pub picture: Picture,
     pub farewell: Farewell,
     pub new_index: Option<usize>,
 }
@@ -90,69 +90,42 @@ pub(super) struct Leaving {
     pub hides_new: bool,
 }
 
-pub(super) fn paint_photo(
-    photo: Bounds<Pixels>,
-    radius: f32,
-    color: Color,
-    image: Option<&Thumbnail>,
-    window: &mut Window,
-) {
-    match image {
-        Some(image) => {
-            let _no_gpu_space = window.paint_image(
-                photo,
-                image.plate_covering(photo),
-                px(radius).into(),
-                image.plate.clone(),
-                0,
-                false,
-            );
-        }
-        None => crate::motion::painting::paint_plain(photo, radius, color, window),
-    }
-}
-
 impl Leaving {
-    pub fn paint(&self, scroll: f64, gray: Color, now: Instant, window: &mut Window) {
+    pub fn paint(&self, scroll: f64, gray: Color, now: Instant, window: &mut Window, cx: &App) {
         let shifted_up = px((self.scroll - scroll) as f32);
         for ghost in &self.ghosts {
             let mut photo = ghost.photo;
             photo.origin.y += shifted_up;
             match ghost.farewell {
-                Farewell::Unravel => ghost.unravel(photo, self.timeline.beat(now), window),
+                Farewell::Unravel => ghost.unravel(photo, self.timeline.beat(now), window, cx),
                 Farewell::Cover => {
-                    ghost.show(photo, window);
+                    ghost.show(photo, window, cx);
                     let progress = self.timeline.progress(curve::EASE_OUT, now);
                     let covered = Advance::from_side(Side::Left, front::MEDIUM, progress)
                         .on_grid(grid_of(photo));
                     paint_cells(photo, radius::CONTROL, gray, covered, window);
                 }
-                Farewell::Stay => ghost.show(photo, window),
+                Farewell::Stay => ghost.show(photo, window, cx),
             }
         }
     }
 }
 
 impl Ghost {
-    fn show(&self, photo: Bounds<Pixels>, window: &mut Window) {
-        paint_photo(
-            photo,
-            radius::CONTROL,
-            self.color,
-            self.image.as_ref(),
-            window,
-        );
+    fn show(&self, photo: Bounds<Pixels>, window: &mut Window, cx: &App) {
+        self.picture
+            .paint(photo, radius::CONTROL, self.color, window, cx);
     }
 
-    fn unravel(&self, photo: Bounds<Pixels>, beat: u32, window: &mut Window) {
+    fn unravel(&self, photo: Bounds<Pixels>, beat: u32, window: &mut Window, cx: &App) {
         let unravel = Unravel::new(photo, beat);
         clip(
             photo,
             |cell| unravel.remains(cell),
             window,
-            |window| self.show(photo, window),
+            |window| self.show(photo, window, cx),
         );
-        unravel.paint_falling(photo, self.color, window);
+        unravel.paint_falling(photo, self.picture.background(self.color, cx), window);
     }
 }
 

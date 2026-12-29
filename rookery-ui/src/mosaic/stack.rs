@@ -7,9 +7,8 @@ use gpui::{
 use rookery_tokens::{Color, curve, duration, radius, space};
 
 use super::arrangement::on_the_way;
-use super::motions::paint_photo;
+use super::picture::Picture;
 use crate::brood::BETWEEN_CARDS;
-use crate::image::Thumbnail;
 use crate::motion::clock::{now, on_next_frame};
 use crate::motion::entrance::fade_in;
 use crate::motion::playback::Slide;
@@ -24,7 +23,7 @@ const ARRIVAL: Duration = Duration::from_millis(400 + 2 * 33 + 67);
 pub(super) struct DraggedCard {
     pub photo: Bounds<Pixels>,
     pub color: Color,
-    pub image: Option<Thumbnail>,
+    pub picture: Picture,
 }
 
 pub(super) struct Stack {
@@ -77,13 +76,13 @@ impl Render for Stack {
             .places(mouse, now)
             .into_iter()
             .zip(&self.cards)
-            .map(|(place, card)| (place, card.color, card.image.clone()))
+            .map(|(place, card)| (place, card.color, card.picture.clone()))
             .collect();
         let stack = canvas(
             |_, _, _| (),
-            move |_, (), window, _| {
-                for (place, color, image) in photos.into_iter().rev() {
-                    paint_photo(place, radius::CONTROL, color, image.as_ref(), window);
+            move |_, (), window, cx| {
+                for (place, color, picture) in photos.into_iter().rev() {
+                    picture.paint(place, radius::CONTROL, color, window, cx);
                 }
             },
         );
@@ -114,7 +113,7 @@ mod tests {
                 .map(|_| DraggedCard {
                     photo,
                     color: neutral::N300,
-                    image: None,
+                    picture: Picture::Color,
                 })
                 .collect(),
             total: "3 items".into(),

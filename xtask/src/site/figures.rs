@@ -72,6 +72,10 @@ pub const FIGURES: [Figure; 10] = [
                 "badges",
                 "Badges on the photos and, on the item under the pointer, the actions",
             ),
+            (
+                "icons",
+                "Icons in place of the photo, for items without an image",
+            ),
             ("grid", "The same items in a grid, with equal tiles"),
             ("list", "The same items in a list"),
             ("columns", "The list with the columns the app chose"),
