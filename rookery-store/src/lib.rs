@@ -33,6 +33,7 @@ mod reader;
 mod rebuild;
 mod repair;
 mod rescued;
+mod session;
 mod signature;
 mod summary;
 mod text_folding;

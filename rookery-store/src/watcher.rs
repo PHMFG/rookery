@@ -9,13 +9,14 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 
 use crate::connection::{UseLock, open_for_watching};
+use crate::session::SharedConnection;
 use crate::{Error, LibraryId};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const OWNER_ONLY: u32 = 0o700;
 
 pub struct Watcher {
-    connection: Connection,
+    connection: SharedConnection,
     seen: i64,
     bell: UnixDatagram,
     path: PathBuf,
@@ -36,7 +37,7 @@ impl Watcher {
             .map_err(Error::file(&socket_folder))?;
         let path = socket_folder.join(short_name(LibraryId::new()));
         let bell = UnixDatagram::bind(&path).map_err(Error::file(&path))?;
-        let connection = open_for_watching(folder)?;
+        let connection = SharedConnection::enter(folder, open_for_watching)?;
         let seen = data_version(&connection)?;
         Ok(Self {
             connection,
