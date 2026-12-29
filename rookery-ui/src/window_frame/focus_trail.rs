@@ -1,6 +1,7 @@
-use gpui::{App, FocusHandle, Window};
+use gpui::{App, FocusHandle, GlobalElementId, Window};
 
 use super::Overlay;
+use crate::control_place::{focus_at, place_of};
 
 pub(super) struct FocusTrail {
     region: FocusHandle,
@@ -11,7 +12,7 @@ pub(super) struct FocusTrail {
 
 struct Origin {
     focus: FocusHandle,
-    tab_stop: Option<usize>,
+    place: Option<GlobalElementId>,
 }
 
 impl FocusTrail {
@@ -67,45 +68,23 @@ fn enter(region: &FocusHandle, window: &mut Window, cx: &mut App) {
 }
 
 impl Origin {
-    fn of_the_focus(
-        outside: Option<FocusHandle>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Self> {
-        let current = window.focused(cx)?;
-        let focus = if current.is_rendered(window) {
-            current.clone()
-        } else {
-            outside?
-        };
-        let tab_stop = tab_stop_of(&focus, window, cx);
-        current.focus(window, cx);
-        Some(Self { focus, tab_stop })
+    fn of_the_focus(outside: Option<FocusHandle>, window: &Window, cx: &App) -> Option<Self> {
+        let focus = window
+            .focused(cx)
+            .filter(|focus| focus.is_rendered(window))
+            .or(outside)?;
+        let place = place_of(&focus, cx);
+        Some(Self { focus, place })
     }
 
     fn go_back(self, window: &mut Window, cx: &mut App) {
-        if self.focus.is_rendered(window) {
-            self.focus.focus(window, cx);
-        } else if let Some(tab_stop) = self.tab_stop {
-            window.blur(cx);
-            (0..=tab_stop).for_each(|_| window.focus_next(cx));
+        let same_place = || focus_at(self.place.as_ref()?, cx);
+        let origin = Some(self.focus.clone())
+            .filter(|focus| focus.is_rendered(window))
+            .or_else(same_place)
+            .filter(|focus| focus.is_rendered(window));
+        if let Some(focus) = origin {
+            focus.focus(window, cx);
         }
     }
-}
-
-fn tab_stop_of(focus: &FocusHandle, window: &mut Window, cx: &mut App) -> Option<usize> {
-    window.blur(cx);
-    window.focus_next(cx);
-    let first = window.focused(cx)?;
-    let mut current = first.clone();
-    let mut tab_stop = 0;
-    while current != *focus {
-        window.focus_next(cx);
-        current = window.focused(cx)?;
-        tab_stop += 1;
-        if current == first {
-            return None;
-        }
-    }
-    Some(tab_stop)
 }

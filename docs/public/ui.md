@@ -481,7 +481,7 @@ impl Render for Screen {
 }
 ```
 
-With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to where it was, even when that is the button that moved. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
+With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to the same control, even when that is the button that moved. If that control is gone, nothing has the focus, and Tab starts at the first one: the frame never gives the focus to another control. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
 
 The frame leaves room for the three window buttons, and they sit on top of the plate. For that, the title bar has to be transparent. With `WindowOptions::default()`, the macOS title bar appears and leaves a gap:
 

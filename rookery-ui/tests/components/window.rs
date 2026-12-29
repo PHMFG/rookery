@@ -295,8 +295,15 @@ struct Screen {
     entry: FocusHandle,
     overlay: Overlay,
     field: Entity<TextField>,
-    on_choose: Option<FocusHandle>,
+    tools: &'static [&'static str],
+    on_choose: OnChoose,
     details: bool,
+}
+
+enum OnChoose {
+    Close,
+    Focus(FocusHandle),
+    Show(&'static [&'static str]),
 }
 
 impl Screen {
@@ -319,18 +326,22 @@ impl Render for Screen {
         let details = button("Details")
             .on_click(cx.listener(|screen, _, _, cx| screen.toggle(Overlay::Inspector, cx)));
         let on_plate = breakpoint == Breakpoint::Compact || self.overlay == Overlay::Sidebar;
-        let (plate, frame) = (Plate::new("example"), div().child(self.field.clone()));
+        let (plate, content) = (Plate::new("example"), div().child(self.field.clone()));
+        let with_tools = |plate| {
+            let frame = WindowFrame::new(plate, content);
+            (self.tools.iter()).fold(frame, |frame, name| frame.tool(button(name)))
+        };
         let frame = if on_plate {
-            WindowFrame::new(plate.in_corner(sidebar), frame).tool(button("Back"))
+            with_tools(plate.in_corner(sidebar))
         } else {
-            WindowFrame::new(plate, frame)
-                .tool(button("Back"))
-                .tool(sidebar)
+            with_tools(plate).tool(sidebar)
         };
         let all = NavItem::new("all", Icon::Library, "All").on_click(cx.listener(
             |screen, _, window, cx| {
-                if let Some(focus) = &screen.on_choose {
-                    focus.focus(window, cx);
+                match &screen.on_choose {
+                    OnChoose::Close => {}
+                    OnChoose::Focus(focus) => focus.focus(window, cx),
+                    OnChoose::Show(tools) => screen.tools = tools,
                 }
                 screen.overlay = Overlay::Nothing;
                 cx.notify();
@@ -372,7 +383,8 @@ fn with_screen(width: f32, cx: &mut TestAppContext) -> (Entity<Screen>, &mut Vis
         entry: cx.focus_handle(),
         overlay: Overlay::Nothing,
         field: cx.new(|cx| TextField::new("Note", cx)),
-        on_choose: None,
+        tools: &["Back"],
+        on_choose: OnChoose::Close,
         details: true,
     });
     cx.update(|window, _| window.activate_window());
@@ -478,7 +490,7 @@ fn a_focus_the_app_moves_when_it_closes_the_sidebar_stays_there(cx: &mut TestApp
     let (screen, cx) = with_screen(NARROW_WIDTH, cx);
     cx.update(|_, cx| {
         screen.update(cx, |screen, cx| {
-            screen.on_choose = Some(screen.field.focus_handle(cx));
+            screen.on_choose = OnChoose::Focus(screen.field.focus_handle(cx));
         });
     });
     tab_to("Sidebar", cx);
@@ -490,12 +502,49 @@ fn a_focus_the_app_moves_when_it_closes_the_sidebar_stays_there(cx: &mut TestApp
 
 #[gpui::test]
 fn a_wider_window_keeps_the_focus_on_the_sidebar_item(cx: &mut TestAppContext) {
+    for origin in ["Sidebar", "Note"] {
+        let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+        tab_to(origin, cx);
+        cx.update(|_, cx| screen.update(cx, |screen, cx| screen.toggle(Overlay::Sidebar, cx)));
+        cx.run_until_parked();
+        tab_to("All", cx);
+        widen(900.0, cx);
+        assert_eq!(state(&screen, cx).1, "All", "{origin}");
+    }
+}
+
+#[gpui::test]
+fn the_focus_goes_back_to_the_same_button_when_the_tools_change(cx: &mut TestAppContext) {
+    let tools: [&[&str]; 3] = [&["Back", "Empty trash"], &["Empty trash", "Back"], &[]];
+    for tools in tools {
+        let (screen, cx) = with_screen(NARROW_WIDTH, cx);
+        cx.update(|_, cx| screen.update(cx, |screen, _| screen.on_choose = OnChoose::Show(tools)));
+        tab_to("Sidebar", cx);
+        press_key(cx, "enter");
+        tab_to("All", cx);
+        press_key(cx, "enter");
+        let back = "Sidebar".to_owned();
+        assert_eq!(state(&screen, cx), (NOWHERE, back), "{tools:?}");
+    }
+}
+
+#[gpui::test]
+fn a_button_that_is_gone_does_not_give_its_focus_to_another(cx: &mut TestAppContext) {
     let (screen, cx) = with_screen(NARROW_WIDTH, cx);
-    tab_to("Sidebar", cx);
-    press_key(cx, "enter");
+    cx.update(|_, cx| {
+        screen.update(cx, |screen, _| {
+            screen.on_choose = OnChoose::Show(&["Other"])
+        });
+    });
+    tab_to("Back", cx);
+    cx.update(|_, cx| screen.update(cx, |screen, cx| screen.toggle(Overlay::Sidebar, cx)));
+    cx.run_until_parked();
     tab_to("All", cx);
-    widen(900.0, cx);
-    assert_eq!(state(&screen, cx).1, "All");
+    press_key(cx, "enter");
+    let nothing_focused = cx.update(|window, cx| window.focused(cx).is_none());
+    assert!(nothing_focused);
+    press_key(cx, "tab");
+    assert_eq!(state(&screen, cx), (NOWHERE, "Other".to_owned()));
 }
 
 #[gpui::test]
