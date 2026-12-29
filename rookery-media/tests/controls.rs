@@ -9,7 +9,9 @@ use gpui::{
     ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use objc2_foundation::{NSDate, NSRunLoop};
-use rookery_media::{PlaybackBar, Player, PlayerEvent, VideoView};
+use rookery_media::{
+    ModelSource, ModelViewer, PlaybackBar, Player, PlayerEvent, TurnedBy, VideoView,
+};
 use rookery_tokens::{Brand, ColorMode, height};
 use serde_json::Value;
 
@@ -21,7 +23,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const NARROW: f32 = 344.0;
 
 fn main() -> Checked {
-    let tests: [Test; 7] = [
+    let tests: [Test; 8] = [
         (
             "tab_goes_through_the_bar_and_keys_work",
             tab_goes_through_the_bar_and_keys_work,
@@ -47,6 +49,10 @@ fn main() -> Checked {
             letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go,
         ),
         (
+            "a_model_on_a_card_leaves_the_keyboard_and_the_screen_reader_to_the_item",
+            a_model_on_a_card_leaves_the_keyboard_and_the_screen_reader_to_the_item,
+        ),
+        (
             "arrows_on_the_video_reach_the_app",
             arrows_on_the_video_reach_the_app,
         ),
@@ -62,6 +68,20 @@ fn main() -> Checked {
 
 fn bar(player: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
     cx.new(|cx| PlaybackBar::new(player, cx)).into()
+}
+
+fn chair(turned_by: TurnedBy, cx: &mut gpui::App) -> AnyView {
+    let missing = ModelSource::Model("chair.glb".into());
+    cx.new(|cx| ModelViewer::new("Chair", missing, cx).turned_by(turned_by))
+        .into()
+}
+
+fn open_model(_: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
+    chair(TurnedBy::Dragging, cx)
+}
+
+fn model_on_a_card(_: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
+    chair(TurnedBy::Moving, cx)
 }
 
 fn video(player: Entity<Player>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
@@ -198,6 +218,17 @@ fn letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go() -> Checked {
         .update(|_, cx| page.update(cx, |page, _| page.content = None));
     screen.wait(Duration::from_millis(500));
     assert!(screen.player(Player::position) > held_at);
+    Ok(())
+}
+
+fn a_model_on_a_card_leaves_the_keyboard_and_the_screen_reader_to_the_item() -> Checked {
+    let mut screen = Screen::open(open_model, "steps.mp4")?;
+    screen.press("tab");
+    assert_eq!(screen.focused(), "Chair");
+    let mut screen = Screen::open(model_on_a_card, "steps.mp4")?;
+    screen.press("tab");
+    assert_eq!(screen.focused(), "");
+    assert!(screen.node("Image", "Chair").is_err());
     Ok(())
 }
 

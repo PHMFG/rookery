@@ -5166,6 +5166,7 @@ dependencies = [
  "image",
  "objc2-foundation 0.3.2",
  "rookery-macos",
+ "rookery-preview",
  "rookery-tokens",
  "rookery-ui",
  "serde_json",

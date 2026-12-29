@@ -22,7 +22,7 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 | [`rookery`](docs/public/rookery.md) | Brings them all together in a single dependency, with each part turned on by name |
 | [`rookery-tokens`](docs/public/tokens.md) | Colors, radii, spacing, and timing |
 | [`rookery-ui`](docs/public/ui.md) | The interface components and the mosaic |
-| [`rookery-media`](docs/public/media.md) | Plays a video in the window |
+| [`rookery-media`](docs/public/media.md) | Plays videos and turns 3D models in the window |
 | [`rookery-store`](docs/public/store.md) | Adds, organizes, undoes, notifies, backs up, and repairs |
 | [`rookery-preview`](docs/public/preview.md) | Opens photos, videos, 3D models, PDFs, and fonts as images |
 | [`rookery-macos`](docs/public/macos.md) | The only package that calls macOS directly |
