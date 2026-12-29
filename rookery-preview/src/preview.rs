@@ -11,7 +11,7 @@ use crate::{Model, color, dimensions};
 
 const DECODE_MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 const LARGEST_SYSTEM_PREVIEW: u32 = 2048;
-const LARGEST_DRAWING: u32 = 4096;
+pub(crate) const LARGEST_DRAWING: u32 = 4096;
 const SMALLER_DRAWINGS: [u32; 2] = [2048, 1024];
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DECODED_HERE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
@@ -66,7 +66,7 @@ fn open_by_extension(path: &Path, side: u32) -> Result<Drawing, Failure> {
     let extension = extension.as_str();
     if RENDERED_HERE.contains(&extension) {
         return Model::open(path, || true)?
-            .draw(side.min(LARGEST_DRAWING))
+            .draw(side)
             .map(|image| Drawing::from_image(image.into()));
     }
     if SYSTEM_PHOTOS.contains(&extension) && side > LARGEST_SYSTEM_PREVIEW {
