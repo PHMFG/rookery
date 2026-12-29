@@ -9,6 +9,7 @@ mod mosaic;
 mod motions;
 mod new_components;
 mod painter;
+mod position;
 mod suggestions;
 mod support;
 mod text;
