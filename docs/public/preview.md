@@ -14,12 +14,19 @@ match open("chair.glb".as_ref(), 1024) {
 | :- | :- |
 | JPEG, PNG, WebP, GIF | Rookery, at the original size |
 | GLB, glTF | Rookery: the model with its texture, seen from the side and from above, with a transparent background |
-| HEIC, AVIF, TIFF, PSD, SVG, RAW, JPEG XL, BMP | macOS |
+| HEIC, AVIF, TIFF, PSD, RAW, JPEG XL, BMP | macOS, up to the original size |
+| SVG, ICO, ICNS | macOS |
 | MP4, MOV, M4V | macOS, with a frame of the video |
 | PDF, DOCX, XLSX, PPTX, Pages, Numbers, Keynote, RTF | macOS, with the first page |
 | TTF, OTF, OBJ, STL, PLY, USDZ | macOS |
 
 The second argument of `open` is the longest side of the image, for the files that are drawn when you open them. `Drawing` carries the image and the true dimensions of the photo or video, which can be larger.
+
+To see a photo with all its pixels, ask for `u32::MAX`. The photo comes out at its own size, never larger. The other files come out at the largest size that works: about 2,048 pixels for what macOS draws, and 4,096 for a 3D model.
+
+Up to 2,048 pixels, a photo that macOS opens is read in a system process, so a broken file does not take the app down with it. Above that, macOS reads it inside the app. Ask for a large side only for the photo the person opened, and keep thumbnails small.
+
+A whole photo that macOS opens takes 4 bytes per pixel, and twice that while it opens. Measured on an M5 Pro, a HEIC of 48 megapixels opens in 0.25 seconds, uses 410 MB at the peak, and 195 MB after that. Open one at a time. A photo that would take more than 512 MB, about 134 megapixels, returns `Failure::NoPreview`: ask again for 2,048.
 
 `Drawing::image` is always in sRGB. A photo from an iPhone, which comes in Display P3, is converted when opened, and the same goes for Adobe RGB, ROMM RGB, and the gray profiles. A color that sRGB cannot reach becomes the closest one. An image in sRGB or with no profile comes out with the pixels of the file, without conversion. A profile that cannot be read, or that does not match the image, is set aside, and the image opens anyway.
 

@@ -796,7 +796,7 @@ impl OpenPhoto {
                     })
                     .collect()
             });
-            let load = move || Some(rookery_preview::open(&path, 2048).ok()?.image);
+            let load = move || Some(rookery_preview::open(&path, u32::MAX).ok()?.image);
             viewer.show(photo, load, cx);
             viewer
         });
@@ -880,7 +880,7 @@ impl Album {
         let Some(file) = self.files.get(index).cloned() else {
             return;
         };
-        let load = move || Some(rookery_preview::open(&file, 2048).ok()?.image);
+        let load = move || Some(rookery_preview::open(&file, u32::MAX).ok()?.image);
         self.viewer
             .update(cx, |viewer, cx| viewer.show(photo, load, cx));
         self.viewer.focus_handle(cx).focus(window, cx);
@@ -912,8 +912,8 @@ impl Render for Album {
 
 - **Open:** `show` takes the `Photo`, which appears right away, and a function that opens the image. The `Photo` can come from `Mosaic::photo`, with the thumbnail. The function runs off the thread that draws the screen, so it can read the disk. The viewer reads one image at a time. Someone who moves quickly through several waits only for the one that was already being read, and the ones in between are skipped. Don't wait for the network inside the function: until it returns, no other image opens.
 - **Rotated photo:** the camera saves the photo lying on its side and records the rotation in the file. `rookery_preview::open` already returns the image upright. `image::open` ignores the rotation.
-- **Actual size:** it's the size of the image the function returns. A reduced copy looks blurry up close, and the viewer has no way to warn about it. `rookery_preview::open` returns JPEG, PNG, WebP, and GIF at full size. HEIC, TIFF, PSD, AVIF, and BMP go through macOS and only come out reduced: with 2048 on a side they open, with 4096 they return `Failure::NoPreview`.
-- **Memory:** the function runs again when zoom asks for more detail than the whole screen was showing. With the whole image on screen, the viewer keeps only a reduced copy. Up close, it also keeps the opened image: 3 bytes per pixel, or 4 if it has transparency. A photo of 24 million pixels takes 72 MB while the zoom is active, and leaves memory two seconds after the zoom stops needing it.
+- **Actual size:** it's the size of the image the function returns. A reduced copy looks blurry up close, and the viewer has no way to warn about it. With `u32::MAX` as the side, `rookery_preview::open` returns every photo at full size, HEIC and RAW included. With a smaller side, the photos that macOS opens come out reduced to it.
+- **Memory:** the function runs again when zoom asks for more detail than the whole screen was showing. With the whole image on screen, the viewer keeps only a reduced copy. Up close, it also keeps the opened image: 3 bytes per pixel, or 4 if it has transparency or was opened by macOS, such as HEIC. A JPEG of 24 million pixels takes 72 MB while the zoom is active, and a HEIC takes 96 MB. Either one leaves memory two seconds after the zoom stops needing it.
 - **Size:** the image is drawn in blocks, and only those that show go to the graphics card. An image larger than the card's limit, 16,384 pixels on a side, works the same.
 - **Zoom:** `zoom` returns 1 at actual size, and `None` while the image hasn't opened. It goes from the whole image up to four times actual size. An image smaller than the space appears enlarged until it fits, even past four times, and its smallest zoom is actual size. `set_zoom` changes it around the center, `fit` goes back to the start, and `ImageViewer::zoom_slider` builds a `Slider` already connected to the viewer. For the slider to follow a pinch, observe the viewer, as in the example.
 - **Mouse and trackpad:** pinching, and ⌘ with scrolling, zoom in where the pointer is. Scrolling and dragging move the image. A double-click switches between the whole image and actual size.
