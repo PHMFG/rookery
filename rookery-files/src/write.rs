@@ -16,16 +16,16 @@ pub enum Expected {
 pub fn write(path: impl AsRef<Path>, bytes: &[u8], expected: Expected) -> Result<Revision, Error> {
     let place = Place::find(path.as_ref())?;
     let _turn = FolderLock::wait(&place.folder)?;
+    let draft = Draft::beside(&place.folder, &place.path);
+    draft.finish_what_was_left()?;
     let new = Revision::of(bytes);
     match expected {
-        Expected::Absent => Draft::beside(&place.folder, &place.path).create(bytes)?,
+        Expected::Absent => draft.create(bytes)?,
         Expected::Revision(old) if old != writable_revision(&place.path)? => {
             return Err(Error::Changed { path: place.path });
         }
         Expected::Revision(old) if old == new => {}
-        Expected::Revision(old) => {
-            Draft::beside(&place.folder, &place.path).replace(bytes, old)?;
-        }
+        Expected::Revision(old) => draft.replace(bytes, old)?,
     }
     Ok(new)
 }

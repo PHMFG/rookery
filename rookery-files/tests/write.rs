@@ -136,14 +136,3 @@ fn a_link_stays_a_link_and_the_file_it_points_to_is_written() {
     assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
     assert_eq!(fs::read(&path).unwrap(), b"two");
 }
-
-#[test]
-fn a_draft_left_by_a_program_that_ended_does_not_get_in_the_way() {
-    let (folder, path) = page("one");
-    let name = &blake3::hash(b"page.md").to_hex()[..16];
-    fs::write(folder.path().join(format!(".{name}.rookery-draft")), "tw").unwrap();
-    let revision = read(&path).unwrap().revision;
-    write(&path, b"two", Expected::Revision(revision)).unwrap();
-    assert_eq!(fs::read(&path).unwrap(), b"two");
-    assert_eq!(names(&folder), ["page.md"]);
-}

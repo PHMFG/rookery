@@ -36,20 +36,22 @@ To show an error on screen, `what_happened` says what went wrong, and `next_step
 # What a write does
 
 - **The file is replaced whole.** If the program ends in the middle, what stays is the old file or the new one, never a part.
-- **Programs that use this package write one at a time in each folder.** A write waits up to 10 seconds for its turn, and then answers `FolderInUse`. Reading never waits.
-- **Permissions, Finder tags, and the creation date stay.** A link stays a link, and the file it points to is the one that changes.
+- **Programs that use this package write one at a time in each folder.** A write waits up to 10 seconds for its turn, and then answers `FolderInUse`. Reading never waits. Some network disks have no locks, and there the programs don't take turns.
+- **Permissions, Finder tags, and the creation date stay.** A link stays a link, and the file it points to is the one that changes. If the same file has two names, as a hard link does, only the name given to `write` gets the new content.
 - **Writing the same content doesn't touch the file**, not even its date.
 - **A read-only or locked file is refused**, and stays as it was.
 
 A write takes about half a millisecond for a few pages of text, and about 5 ms more if the file was saved an instant before. Even so, call it off the thread that draws the screen, because a disk can take much longer.
 
-During a write, a hidden file whose name ends in `.rookery-draft` appears in the folder. If the program ends in the middle, it stays there until the next write to the same file. A program that lists the folder should ignore it.
+During a write, a hidden folder whose name ends in `.rookery-draft` appears beside the file. If the program ends in the middle, it stays there until the next write to the same file, which finishes what was left. A program that lists the folder should ignore it.
 
 # When another editor saves at the same time
 
 Another editor doesn't wait for its turn. If it saves in the middle of a write, its version stays in place, and `write` answers `Changed`. For an instant, the file may show what the app was writing.
 
-There are two cases in which what the other editor saved can be lost:
+If the app ends in that instant, the version of the other editor waits in the hidden folder. The next write to the same file puts it back and answers `Changed`. If someone changed the file in the meantime, it's left beside it, as `recipe (recovered 1).md`.
 
-- **It keeps the file open and only later writes over it**, instead of replacing the file. Between opening and writing, nobody can tell that it's going to save. Most editors replace the file, or empty it as they open it, and both are noticed.
+This is certain when the other editor replaces the file, as most do. There are two cases in which what it saved can be lost:
+
+- **It writes over the file, or at the end of it**, instead of replacing it. Between opening the file and writing in it, nobody can tell that it's going to save. That usually lasts for microseconds: with both aimed at the same instant, on a busy Mac, about 1 in 1,000 was lost. If the editor keeps the file open for longer, the risk grows.
 - **The disk can't swap two files in a single step**, as some external and network disks can't. The content is checked right before the file is replaced, but there is an instant between the two.

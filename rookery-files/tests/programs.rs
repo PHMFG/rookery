@@ -11,6 +11,7 @@ const PROGRAMS: usize = 10;
 const EDITS: usize = 10;
 const LONG: usize = 400_000;
 const TIMES_ENDED: u64 = 40;
+const TIMES_ENDED_BESIDE_AN_EDITOR: u64 = 80;
 
 fn program(part: &str, path: &Path, number: usize) -> Child {
     Command::new(env::current_exe().expect("the test folder answers"))
@@ -52,6 +53,13 @@ fn one_program() {
             });
         }
         return;
+    }
+    if part == "one write" {
+        let contents = read(path).unwrap();
+        fs::write(path.with_extension("ready"), "").unwrap();
+        while !path.with_extension("go").exists() {}
+        let _answer = write(path, b"ours", Expected::Revision(contents.revision));
+        sleep(Duration::from_secs(60));
     }
     loop {
         edit(path, |text| match text.starts_with('a') {
@@ -95,4 +103,32 @@ fn a_program_ended_by_force_never_leaves_part_of_a_file() {
     }
     edit(&path, |_| "end".to_owned());
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn what_an_editor_saved_survives_a_program_ended_in_the_middle_of_a_write() {
+    for round in 0..TIMES_ENDED_BESIDE_AN_EDITOR {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("page.md");
+        let aside = path.with_extension("editor");
+        fs::write(&path, "start").unwrap();
+        fs::write(&aside, "the editor").unwrap();
+        let mut child = program("one write", &path, 0);
+        while !path.with_extension("ready").exists() {
+            sleep(Duration::from_micros(200));
+        }
+        fs::write(path.with_extension("go"), "").unwrap();
+        sleep(Duration::from_micros(round * 7 % 700));
+        fs::rename(&aside, &path).unwrap();
+        sleep(Duration::from_micros(500 + round * 97 % 5_000));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let next = read(&path).unwrap();
+        let _answer = write(&path, b"the next one", Expected::Revision(next.revision));
+        let is_still_there = fs::read(&path).unwrap() == b"the editor";
+        assert!(
+            next.bytes == b"the editor" || is_still_there,
+            "round {round}"
+        );
+    }
 }

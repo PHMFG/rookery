@@ -29,6 +29,7 @@ pub enum Expected {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Revision([u8; 32]);
+impl fmt::Display for Revision {}
 
 pub fn read(path: impl AsRef<Path>) -> Result<Contents, Error>;
 
