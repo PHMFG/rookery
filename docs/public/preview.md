@@ -34,6 +34,27 @@ The library already uses this package for thumbnails, and the indexer uses it to
 
 `Drawing::image` is a `DynamicImage`, from the `image` package. The `Preview` component of the interface asks for a `RenderImage`, from GPUI, with red and blue swapped. The `enlarge` function, in the guide `example.md`, does the whole conversion.
 
+# A 3D model
+
+`open` already draws a GLB. `Model` is for whoever needs to stop halfway, or to draw the same model more than once:
+
+```no_run
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use rookery_preview::Model;
+
+static WANTED: AtomicBool = AtomicBool::new(true);
+
+let model = Model::open("chair.glb".as_ref(), || WANTED.load(Ordering::Relaxed))?;
+println!("{} triangles", model.triangle_count());
+model.draw(1024)?.save("chair.png").ok();
+# Ok::<(), rookery_preview::Failure>(())
+```
+
+- **`Model::open` reads the file, and waits for it**, so call it outside the thread of the screen. It asks the function many times along the way. When the answer is no, it stops and returns `Failure::NoPreview`.
+- **`draw`** makes the same image as `open`, with 4,096 pixels at most on its longest side.
+- Dropping a `Model` gives its memory back to macOS at once. A file with more than 6 million triangles has no preview.
+
 # What has no preview
 
 - WebM, MKV, and AVI, which macOS does not open.

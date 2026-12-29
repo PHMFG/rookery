@@ -9,6 +9,7 @@ use rookery_preview::Drawing;
 
 use crate::colors::{self, Tone};
 use crate::signature::Signature;
+use crate::source::Source;
 use crate::{Condition, Error, FileKind, Fingerprint, original};
 
 pub const THUMBNAIL_SIZE: u32 = 256;
@@ -72,26 +73,29 @@ impl Preview {
     }
 }
 
-pub(crate) fn prepare(folder: &Path, source: &Path) -> Result<PreparedFile, Error> {
+pub(crate) fn prepare(folder: &Path, source: Source<'_>) -> Result<PreparedFile, Error> {
     let backup = original::copy(folder, source)?;
     Ok(PreparedFile {
         preview: preview(&backup.path),
         fingerprint: backup.fingerprint,
         extension: backup.extension,
         bytes: backup.bytes,
-        name: name(source),
+        name: source.name(),
         in_library: true,
     })
 }
 
-pub(crate) fn prepare_without_writing(source: &Path) -> Result<PreparedFile, Error> {
-    let (fingerprint, bytes) = original::compute(source)?;
+pub(crate) fn prepare_without_writing(source: Source<'_>) -> Result<PreparedFile, Error> {
+    let (fingerprint, bytes) = source.fingerprint()?;
     Ok(PreparedFile {
-        preview: preview(source),
+        preview: match source {
+            Source::File(path) => preview(path),
+            Source::Bytes { .. } => Preview::NoneYet,
+        },
         fingerprint,
-        extension: original::extension(source),
+        extension: source.extension(),
         bytes,
-        name: name(source),
+        name: source.name(),
         in_library: false,
     })
 }
@@ -103,13 +107,6 @@ pub(crate) fn preview(path: &Path) -> Preview {
         Err(rookery_preview::Failure::Damaged(_)) => return Preview::Damaged,
     };
     thumbnail(&drawing).map_or(Preview::Damaged, |ready| Preview::Ready(Box::new(ready)))
-}
-
-fn name(source: &Path) -> String {
-    source
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
 
 fn thumbnail(drawing: &Drawing) -> Result<Thumbnail, ImageError> {

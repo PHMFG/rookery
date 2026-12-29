@@ -98,7 +98,17 @@ library.add_prepared(&prepared)?;
 
 `in_parallel` splits a list across the cores of the Mac and returns the results in the same order. `has_thumbnail` says whether a preview could be drawn. The file types that have a preview are listed in the `rookery-preview` guide.
 
-You can only add a file that's on disk. For a pasted or downloaded image, write it to a temporary file, with the name the item should have, and add that file. The `example.md` guide shows how to do it with what was copied. `format_day` writes the day, to use in the name.
+A pasted or downloaded image isn't on disk yet. `add_bytes` takes what is in memory and the name the item should have, with the extension, which says what kind of file it is:
+
+```no_run
+# use rookery_store::{Author, Library, Error};
+# let mut library = Library::open("/path", Author::screen("gallery"))?;
+# let pasted: Vec<u8> = Vec::new();
+let added = library.add_bytes("Pasted image.png", &pasted)?;
+# Ok::<(), Error>(())
+```
+
+It works as `add` does, and answers the same: the original is whole or isn't there, content that is already in the library takes no more space, and `undo` takes the item out. You don't need a temporary file. A name with no letters returns `Error::EmptyName`. `prepare_bytes` is the `prepare` of what is in memory, for `add_prepared` or `replace_content`. The `example.md` guide does it with what was copied, and `format_day` writes the day, to use in the name.
 
 The original never changes. An edit goes in with `replace_content`, which keeps the previous version.
 

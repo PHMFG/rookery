@@ -357,7 +357,7 @@ pub(crate) fn tag_key(name: &str) -> String {
     tidy(name).to_lowercase()
 }
 
-fn clean_name(name: &str) -> Result<String, Error> {
+pub(crate) fn clean_name(name: &str) -> Result<String, Error> {
     let name = tidy(name);
     if fold_text(&name).is_empty() {
         Err(Error::EmptyName)
