@@ -23,7 +23,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const NARROW: f32 = 344.0;
 
 fn main() -> Checked {
-    let tests: [Test; 8] = [
+    let tests: [Test; 9] = [
         (
             "tab_goes_through_the_bar_and_keys_work",
             tab_goes_through_the_bar_and_keys_work,

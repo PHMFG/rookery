@@ -101,11 +101,11 @@ use std::path::PathBuf;
 
 use gpui::{
     App, AppContext, Context, Entity, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
-    WindowOptions, div, px,
+    WindowOptions, div,
 };
 use rookery_media::{ModelSource, ModelViewer};
 use rookery_tokens::{Brand, ColorMode, space};
-use rookery_ui::{Stage, ThemeExt, init, to_hsla};
+use rookery_ui::{Stage, ThemeExt, init, scaled, to_hsla};
 
 struct Screen {
     viewer: Entity<ModelViewer>,
@@ -115,7 +115,7 @@ impl Render for Screen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .p(px(space::S16))
+            .p(scaled(space::S16))
             .bg(to_hsla(cx.theme().background.panel))
             .child(self.viewer.clone())
     }
