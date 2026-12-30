@@ -1,4 +1,4 @@
-Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, follows what changes in a folder, and keeps versions.
+Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, follows what changes in a folder, and keeps versions, undo, and a Trash.
 
 A library of `rookery-store` doesn't use this package: it takes care of its own files.
 
@@ -99,12 +99,12 @@ following.join().expect("the thread doesn't panic");
 
 A change arrives in about 25 ms, with 5,000 files in the folder. Changes that come together are delivered together, at most 200 ms after the first one. Waiting doesn't use the processor.
 
-# Keep versions
+# Keep versions, undo, and use the Trash
 
 `History` takes care of the files of one folder. The app says where to keep the versions, which can be a hidden folder inside the same one:
 
 ```
-use rookery_files::{ChangeKind, Expected, History};
+use rookery_files::{Expected, History};
 
 # let folder = tempfile::tempdir()?;
 # let recipes = folder.path();
@@ -114,11 +114,10 @@ history.write("cake.md", b"Eggs", Expected::Absent, "screen")?;
 let eggs = rookery_files::read(recipes.join("cake.md"))?.revision;
 history.write("cake.md", b"Flour", Expected::Revision(eggs), "terminal")?;
 
-let last = &history.versions("cake.md")?[0];
-assert_eq!(last.author.as_deref(), Some("terminal"));
-if let ChangeKind::Written { before, .. } = last.kind {
-    assert_eq!(history.read_version(before)?, b"Eggs");
+if let Some(change) = history.last_to_undo("terminal")? {
+    history.undo(change.id, "screen")?;
 }
+assert_eq!(std::fs::read(recipes.join("cake.md"))?, b"Eggs");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -129,20 +128,30 @@ The author is any text the app chooses, such as `screen` or `terminal`. Paths ca
 | `write` | Writes like the function `write` above, and keeps the version. It returns `None` if the content was already that one |
 | `amend` | Replaces the content of the last change of a file, without creating another one. Use it while the person types, so that each pause doesn't become a version |
 | `notice` | Looks at a file that another program may have changed, and keeps what it finds. Call it with the paths of `FolderWatcher` |
-| `rename` | Renames or moves a file or a folder. The versions go along. It never covers a file with the same name: it answers `Changed` |
+| `rename` | Renames or moves a file or a folder. The versions go along |
+| `move_to_trash`, `trash`, `restore` | Deletes with a way back. The file comes back to the same place, with its tags and dates |
+| `empty_trash` | Deletes for good what has been in the Trash for longer than the time given, together with the versions that only those files had. It returns what it deleted. Nothing is ever deleted unless the app calls it |
 | `changes`, `versions` | Every change, or those of one file, from the newest to the oldest |
 | `read_version` | The content of a version. To go back to it, `write` it again: the current content stays in the history |
+| `last_to_undo`, `undo` | The last change of an author that can still be undone, and undoing any change |
 
 A `Change` says who made it, when, in milliseconds since 1970, and what happened, in `ChangeKind`. When `author` is `None`, it was another program.
+
+# What undo promises
+
+`undo` only acts if the file is as that change left it. If anyone changed, renamed, or deleted it later, the answer is `Changed`, and nothing is written. Undoing is also a change, with `undoes` filled in, so undoing it does the original change again.
+
+`rename` and `restore` never cover a file with the same name: they answer `Changed` too.
 
 # What is good to know about the history
 
 - **Every write looks at the file first.** If another program changed it since the last time, that version is kept too, without an author. Versions saved between two looks aren't seen.
 - **A file renamed or moved outside the app loses its past.** It looks like one file that was deleted and another that was created. The old versions stay under the old name.
 - **Several programs can use the same history at the same time.** One acts at a time.
+- **The versions have to be on the same disk as the files**, because the Trash moves the file itself.
 - **`FolderWatcher` also mentions the files of the history**, if they're inside the folder. Skip the paths that start there.
 - **Only the person who owns the history can read it.** Every folder that `History` creates is closed to other users of the Mac, even when the files are open to them. Nothing is encrypted or compressed.
-- **A history can have been used by a newer version of the app.** What this version doesn't understand stays as it is, and no version is deleted, because a newer change could be using it. A change that a newer version completed can't be amended: the answer is `Changed`.
+- **A history can have been used by a newer version of the app.** What this version doesn't understand stays as it is, and no version is deleted, because a newer change could be using it. A change that a newer version completed can't be amended: the answer is `Changed`. For the same reason, `empty_trash` deletes nothing and answers `UsedByNewerVersion`.
 - **Ask about a file that no longer exists with its name written the same way**, with the same capital letters and accents. While the file exists, any way that opens it works.
 - **Each different content is kept once.** With 20,000 changes, listing all of them takes about 11 ms, and a write takes about 2 ms.
-- **If a program is ended by force**, the file stays whole. If it happens right between renaming a file and noting it down, the file loses its past, as if it had been renamed outside.
+- **If a program is ended by force**, the file stays whole, in its place or in the Trash. If it happens right between renaming a file and noting it down, the file loses its past, as if it had been renamed outside.

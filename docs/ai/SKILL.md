@@ -41,7 +41,7 @@ Without the downloaded dependency, read the same guides at https://github.com/PH
 | `cli.md` | What the apps' command line tools have in common, and the `rookery` program, which takes care of the library. |
 | `testing.md` | How to test an app without opening a window: press the keys, read what is on screen, and take a picture. |
 | `measure.md` | Measures an app in its own window: how long each frame took, how many thumbnails were ready when they appeared, and how much memory is in use. |
-| `files.md` | Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, follows what changes in a folder, and keeps versions. |
+| `files.md` | Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, follows what changes in a folder, and keeps versions, undo, and a Trash. |
 | `update.md` | Looks for a new version of the app on GitHub, downloads it, checks who signed it, swaps the `.app`, and opens the new version. |
 | `report.md` | Records, on the Mac itself, where an app crashed. Nothing is sent. |
 | `macos.md` | The only package that calls macOS itself with `unsafe`. Everything that needs it stays here, so it is easy to review. The other packages forbid `unsafe`. |
@@ -67,7 +67,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 | `ui` | The colors, the interface components, and the mosaic |
 | `update` | One-button updating |
 | `report` | Crash reports, kept only on the Mac |
-| `files` | Safe writes of ordinary files, which other programs also change, with versions, and what changed in a folder |
+| `files` | Safe writes of ordinary files, which other programs also change, with versions, undo, and a Trash, and what changed in a folder |
 | `cli` | What command line tools have in common, and the functions that format numbers, sizes, and plurals, which also work on screen. Not turned on by default |
 
 A command line tool does not need the interface. It turns on only what it uses:

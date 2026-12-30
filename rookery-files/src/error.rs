@@ -11,6 +11,7 @@ pub enum Error {
     OutsideFolder { path: PathBuf },
     ChangeNotFound,
     DamagedVersion,
+    UsedByNewerVersion,
 }
 
 impl Error {
@@ -41,6 +42,9 @@ impl Error {
             }
             Self::ChangeNotFound => "the change is not in the history".to_owned(),
             Self::DamagedVersion => "the saved version is damaged".to_owned(),
+            Self::UsedByNewerVersion => {
+                "a newer version of the app used this history, and nothing was deleted".to_owned()
+            }
         }
     }
 
@@ -53,6 +57,7 @@ impl Error {
             Self::OutsideFolder { .. } => "choose a file inside the folder",
             Self::ChangeNotFound => "refresh the list",
             Self::DamagedVersion => "choose another version",
+            Self::UsedByNewerVersion => "update the app and empty the Trash again",
         }
     }
 }

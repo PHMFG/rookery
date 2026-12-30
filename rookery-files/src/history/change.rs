@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::Revision;
@@ -44,6 +45,7 @@ pub struct Change {
     pub author: Option<String>,
     pub path: PathBuf,
     pub kind: ChangeKind,
+    pub undoes: Option<ChangeId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +62,9 @@ pub enum ChangeKind {
         from: PathBuf,
         content: Option<Revision>,
     },
+    MovedToTrash {
+        content: Option<Revision>,
+    },
     Restored {
         from: ChangeId,
         content: Option<Revision>,
@@ -74,7 +79,7 @@ impl ChangeKind {
         match *self {
             Self::Created { after } | Self::Written { after, .. } => Some(after),
             Self::Renamed { content, .. } | Self::Restored { content, .. } => content,
-            Self::Deleted { .. } => None,
+            Self::MovedToTrash { .. } | Self::Deleted { .. } => None,
         }
     }
 
@@ -83,7 +88,9 @@ impl ChangeKind {
             Self::Created { after } => (Some(after), None),
             Self::Written { before, after } => (Some(before), Some(after)),
             Self::Deleted { before } => (Some(before), None),
-            Self::Renamed { content, .. } | Self::Restored { content, .. } => (content, None),
+            Self::Renamed { content, .. }
+            | Self::MovedToTrash { content }
+            | Self::Restored { content, .. } => (content, None),
         };
         first.into_iter().chain(second)
     }
@@ -94,4 +101,24 @@ pub(super) fn milliseconds_since_1970(time: SystemTime) -> i64 {
         .ok()
         .and_then(|since| i64::try_from(since.as_millis()).ok())
         .unwrap_or_default()
+}
+
+pub(super) fn what_only_a_newer_program_knows(
+    line: &[u8],
+    change: Option<&Change>,
+) -> Option<Value> {
+    let known = change.and_then(|change| serde_json::to_vec(change).ok());
+    if known.as_deref() == Some(line) {
+        return None;
+    }
+    let said = without_nulls(serde_json::from_slice(line).ok()?);
+    let known = known.and_then(|known| serde_json::from_slice(&known).ok());
+    (known.map(without_nulls).as_ref() != Some(&said)).then_some(said)
+}
+
+fn without_nulls(mut value: Value) -> Value {
+    if let Value::Object(fields) = &mut value {
+        fields.retain(|_, value| !value.is_null());
+    }
+    value
 }

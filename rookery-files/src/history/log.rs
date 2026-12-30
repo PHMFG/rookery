@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use rustix::fs::fsync;
 use serde_json::Value;
 
-use super::change::{Change, ChangeId};
+use super::change::{Change, ChangeId, what_only_a_newer_program_knows};
 use crate::{Error, Expected, read, write};
 
 const SUPERSEDED_LIMIT: usize = 1_000;
@@ -50,6 +50,10 @@ impl Log {
 
     pub(super) const fn has_newer_lines(&self) -> bool {
         self.has_newer_lines
+    }
+
+    pub(super) fn mentions(&self, id: ChangeId) -> bool {
+        self.positions.contains_key(&id) || self.is_completed_by_newer(id)
     }
 
     pub(super) fn is_completed_by_newer(&self, id: ChangeId) -> bool {
@@ -144,23 +148,6 @@ impl Log {
     }
 }
 
-fn what_only_a_newer_program_knows(line: &[u8], change: Option<&Change>) -> Option<Value> {
-    let known = change.and_then(|change| serde_json::to_vec(change).ok());
-    if known.as_deref() == Some(line) {
-        return None;
-    }
-    let said = without_nulls(serde_json::from_slice(line).ok()?);
-    let known = known.and_then(|known| serde_json::from_slice(&known).ok());
-    (known.map(without_nulls).as_ref() != Some(&said)).then_some(said)
-}
-
-fn without_nulls(mut value: Value) -> Value {
-    if let Value::Object(fields) = &mut value {
-        fields.retain(|_, value| !value.is_null());
-    }
-    value
-}
-
 fn id_in(line: &Value) -> Option<ChangeId> {
     line.get("id")?.as_str()?.to_owned().try_into().ok()
 }
@@ -182,6 +169,7 @@ mod tests {
             kind: ChangeKind::Deleted {
                 before: Revision::of(b"one"),
             },
+            undoes: None,
         }
     }
 

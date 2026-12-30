@@ -1,9 +1,13 @@
 mod change;
+mod deleting;
 mod folder;
 mod log;
 mod past;
+mod trash;
+mod undo;
 mod versions;
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
@@ -14,6 +18,7 @@ use change::milliseconds_since_1970;
 pub use change::{Change, ChangeId, ChangeKind};
 use folder::{Folder, create_private_folder};
 use log::Log;
+use trash::Trash;
 use versions::Versions;
 
 use crate::folder_lock::FolderLock;
@@ -25,16 +30,19 @@ pub struct History {
     turn: PathBuf,
     log: Log,
     versions: Versions,
+    trash: Trash,
 }
 
 struct Reason {
     author: Option<String>,
+    undoes: Option<ChangeId>,
 }
 
 impl Reason {
     fn asked_by(author: &str) -> Self {
         Self {
             author: Some(author.to_owned()),
+            undoes: None,
         }
     }
 
@@ -45,6 +53,7 @@ impl Reason {
             author: self.author,
             path,
             kind,
+            undoes: self.undoes,
         }
     }
 }
@@ -53,11 +62,15 @@ impl History {
     pub fn open(folder: impl AsRef<Path>, storage: impl AsRef<Path>) -> Result<Self, Error> {
         let folder = Folder::open(folder.as_ref(), storage.as_ref())?;
         let versions = folder.storage().join("versions");
-        create_private_folder(&versions)?;
+        let trash = folder.storage().join("trash");
+        for place in [&versions, &trash] {
+            create_private_folder(place)?;
+        }
         Ok(Self {
             log: Log::new(folder.storage().join("changes.jsonl")),
             turn: versions.clone(),
             versions: Versions::new(versions),
+            trash: Trash::new(trash),
             folder,
         })
     }
@@ -93,7 +106,7 @@ impl History {
         self.write_or_forget(&change.path, bytes, Expected::Revision(old), new)?;
         change.at = milliseconds_since_1970(SystemTime::now());
         self.log.append(&change)?;
-        self.forget(old)?;
+        self.forget([old].into(), &HashSet::new())?;
         Ok(change)
     }
 
@@ -133,6 +146,7 @@ impl History {
 
     fn take_turn(&mut self) -> Result<FolderLock, Error> {
         create_private_folder(&self.turn)?;
+        create_private_folder(self.trash.folder())?;
         let turn = FolderLock::wait(&self.turn)?;
         self.log.refresh()?;
         Ok(turn)
@@ -171,7 +185,7 @@ impl History {
     ) -> Result<(), Error> {
         let written = write(self.folder.whole(path), bytes, expected);
         if written.is_err() {
-            self.forget(kept)?;
+            self.forget([kept].into(), &HashSet::new())?;
         }
         written.map(|_revision| ())
     }
@@ -206,14 +220,22 @@ impl History {
             (Some(before), None) => ChangeKind::Deleted { before },
             (None, None) => return Ok(None),
         };
-        let nobody_said = Reason { author: None };
+        if current.is_none()
+            && let Some(trashed) = self.trashed_without_a_record(path)?
+        {
+            return self.record(trashed).map(Some);
+        }
+        let nobody_said = Reason {
+            author: None,
+            undoes: None,
+        };
         self.record(nobody_said.change(path.to_owned(), kind))
             .map(Some)
     }
 
     fn came_back(&self, path: &Path, after: Revision) -> ChangeKind {
         match past::of(self.log.changes(), path).first() {
-            Some(last) if matches!(last.kind, ChangeKind::Deleted { .. }) => ChangeKind::Restored {
+            Some(last) if self.is_no_longer_there(last) => ChangeKind::Restored {
                 from: last.id,
                 content: Some(after),
             },
@@ -229,12 +251,24 @@ impl History {
         self.versions.keep(&read(&whole)?.bytes).map(Some)
     }
 
-    fn forget(&self, revision: Revision) -> Result<(), Error> {
-        let uses_it = |change: &Change| change.kind.revisions().any(|it| it == revision);
-        match self.log.has_newer_lines() || self.log.changes().iter().any(uses_it) {
-            true => Ok(()),
-            false => self.versions.delete(revision),
+    fn forget(
+        &self,
+        mut revisions: HashSet<Revision>,
+        owners: &HashSet<ChangeId>,
+    ) -> Result<(), Error> {
+        if self.log.has_newer_lines() {
+            return Ok(());
         }
+        for change in self.log.changes() {
+            if !owners.contains(&change.id) {
+                for revision in change.kind.revisions() {
+                    revisions.remove(&revision);
+                }
+            }
+        }
+        revisions
+            .into_iter()
+            .try_for_each(|revision| self.versions.delete(revision))
     }
 
     fn changed(&self, path: &Path) -> Error {
