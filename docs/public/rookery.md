@@ -13,7 +13,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 | `ui` | The colors, the interface components, and the mosaic |
 | `update` | One-button updating |
 | `report` | Crash reports, kept only on the Mac |
-| `files` | Safe writes of ordinary files, which other programs also change, and what changed in a folder |
+| `files` | Safe writes of ordinary files, which other programs also change, with versions, and what changed in a folder |
 | `cli` | What command line tools have in common, and the functions that format numbers, sizes, and plurals, which also work on screen. Not turned on by default |
 
 A command line tool does not need the interface. It turns on only what it uses:
