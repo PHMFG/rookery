@@ -69,6 +69,10 @@ fn created(file: &Metadata) -> i64 {
         .saturating_add(file.st_birthtime_nsec())
 }
 
+pub(crate) fn index_on_disk(folder: &Path) -> Option<i64> {
+    fs::metadata(index_path(folder)).ok().as_ref().map(created)
+}
+
 impl JournalIdentity {
     pub(crate) fn of(journal: &Metadata) -> Self {
         Self {
@@ -89,10 +93,9 @@ impl JournalIdentity {
 impl JournalFiles {
     fn on_disk(folder: &Path) -> Option<Self> {
         let journal = fs::metadata(journal_path(folder)).ok()?;
-        let index = fs::metadata(index_path(folder)).ok();
         Some(Self {
             journal: JournalIdentity::of(&journal),
-            index: index.as_ref().map(created),
+            index: index_on_disk(folder),
         })
     }
 
@@ -272,6 +275,11 @@ fn digest(content: &File) -> io::Result<blake3::Hash> {
     let mut hasher = blake3::Hasher::new();
     hasher.update_reader(content)?;
     Ok(hasher.finalize())
+}
+
+pub(crate) fn has_same_content(one: &Path, other: &Path) -> io::Result<bool> {
+    let (one, other) = (File::open(one)?, File::open(other)?);
+    Ok(one.metadata()?.len() == other.metadata()?.len() && digest(&one)? == digest(&other)?)
 }
 
 pub(crate) fn is_foreign(folder: &Path) -> bool {

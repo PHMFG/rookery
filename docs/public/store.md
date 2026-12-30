@@ -25,11 +25,17 @@ The same can happen with the library already open, when a cleaning or syncing pr
 | `ReplacedDatabase` | Another file took the place of `rookery.db` | Show the error, drop the `Library` and every `Reader`, and open the library again |
 | `LibraryNotFound` | The whole folder was moved, or the disk was removed | Ask for the new path |
 
-The changes made before `LostJournal` are saved when an open `Library` or a waiting `Watcher` notices that the journal is gone: it puts a complete copy of the journal back in the folder, and doesn't touch the database. After that, they're safe even if the app crashes. A `Reader` doesn't look, so an app with only a `Reader` open saves them when it drops the `Reader`. If the app ends without dropping it, they're lost.
+The changes made before `LostJournal` are saved when an open `Library` or a waiting `Watcher` notices that the journal is gone: it puts a complete copy of the journal back in the folder, and doesn't touch the database. After that, they're safe even if the app crashes. A `Reader` doesn't look, so an app with only a `Reader` open saves them when it drops the `Reader`.
+
+If every program ends by force before that, the next one to open the library brings the changes back. While the library is open, `kept.journal` is a second name for the same journal, so deleting `rookery.db-wal` doesn't delete what is in it. It takes no extra space, and it goes away when the last program closes the library. Before it brings the changes back, it copies the database to `backups/`, with a name that starts with `damaged-`. There are three cases in which they don't come back:
+
+- **The disk has no second names**, such as exFAT and FAT32.
+- **Both files were deleted**, `rookery.db-wal` and `kept.journal`.
+- **Another program, such as a database tool, opened `rookery.db`** after the journal was deleted and before the library was opened again. The journal may then go to `backups/`, with a name that starts with `replaced-`.
 
 After `LostJournal` and `ReplacedDatabase`, nobody opens the library again while someone still has it open as it was before. `Library::open`, `Reader::open`, and `Reader::watcher` answer the same error, in every program, until the last `Library`, `Reader`, and `Watcher` from before is dropped. Otherwise, the old and the new would write over each other and damage the database. A program that was closed by force doesn't count. The error can take up to two seconds to come, because a `Watcher` may still be saving the changes, or another program may be closing. In that time, openings wait one at a time: don't open the library on the thread of the screen, nor several times at once.
 
-An opening waits for whoever is opening or closing the library at the same moment. While someone else opens it, that's up to about 20 seconds, and then the answer is `LibraryInUse`. With a very busy disk, a healthy library can rarely answer `LostJournal`, when someone else is held for more than about 2 seconds while closing it. Nothing is lost, and trying again works.
+An opening waits for whoever is opening or closing the library at the same moment. While someone else opens it, that's up to about 20 seconds, and then the answer is `LibraryInUse`. `check` waits for the same time. With a very busy disk, a healthy library can rarely answer `LostJournal`, when someone else is held for more than about 2 seconds while closing it. Nothing is lost, and trying again works.
 
 When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
 
