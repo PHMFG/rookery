@@ -48,8 +48,12 @@ pub(super) struct Slot {
 
 impl Targets {
     pub fn fitting((width, height): (u32, u32)) -> (u32, u32) {
-        let even = |side: u32| side.clamp(2, LARGEST_SIDE).next_multiple_of(2);
-        (even(width), even(height))
+        let longest = width.max(height).max(LARGEST_SIDE);
+        let side = |length: u32| {
+            let reduced = f64::from(length) * f64::from(LARGEST_SIDE) / f64::from(longest);
+            (reduced.round() as u32).max(2).next_multiple_of(2)
+        };
+        (side(width), side(height))
     }
 
     pub fn new(gpu: &Gpu, size: (u32, u32)) -> Result<Self, Failure> {
@@ -244,4 +248,23 @@ fn to_rgba(luma: u8, blue: u8, red: u8) -> [u8; 4] {
         to_byte(luma + 1.772 * blue),
         u8::MAX,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_area_larger_than_the_limit_keeps_its_shape() {
+        for (area, drawn) in [
+            ((0, 1), (2, 2)),
+            ((801, 600), (802, 600)),
+            ((4096, 4096), (4096, 4096)),
+            ((5120, 2880), (4096, 2304)),
+            ((6016, 3384), (4096, 2304)),
+            ((1400, 5120), (1120, 4096)),
+        ] {
+            assert_eq!(Targets::fitting(area), drawn, "{area:?}");
+        }
+    }
 }
