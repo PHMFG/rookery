@@ -317,6 +317,14 @@ pub(crate) fn set_damaged_aside(folder: &Path) -> Result<Option<PathBuf>, Error>
     Ok(aside_path.is_file().then_some(aside_path))
 }
 
+pub(crate) fn set_database_aside(folder: &Path) -> Result<(), Error> {
+    let aside = backups_folder(folder)?.join(format!("{DAMAGED_PREFIX}{}.db", now()));
+    let database = database_path(folder);
+    fs::copy(&database, aside)
+        .map(drop)
+        .map_err(Error::file(database))
+}
+
 pub(crate) fn set_thumbnails_aside(folder: &Path) -> Result<PathBuf, Error> {
     let thumbnails = thumbnails_path(folder);
     let name = format!("{DAMAGED_PREFIX}thumbnails-{}.db", now());

@@ -10,7 +10,7 @@ use rusqlite::config::DbConfig;
 
 use crate::Error;
 use crate::connection::{database_path, journal_path};
-use crate::journal::{self, JournalFiles, JournalIdentity, Note};
+use crate::journal::{self, JournalFiles, JournalIdentity, Note, Place};
 use crate::kept_journal::{self, Presence};
 
 const TRIES_WHILE_SOMEONE_CLOSES: u32 = 80;
@@ -210,7 +210,7 @@ impl Visit {
             lock.as_ref().is_some_and(|lock| is_taken(attempt(lock)))
         };
         if !is_refused(File::try_lock) {
-            journal::set_foreign_aside_in_turn(folder)?;
+            journal::require_its_own_journal_in_turn(folder)?;
             kept_journal::bring_back_in_turn(folder)?;
             return Ok(Self {
                 lock,
@@ -358,6 +358,10 @@ impl SharedConnection {
             let _the_message_asks_to_check_what_is_there =
                 journal::put_back(&self.folder, self.note, journal);
         }
+    }
+
+    pub const fn place(&self) -> Place {
+        self.note.place
     }
 
     pub const fn files(&self) -> Option<JournalFiles> {

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::connection::{database_path, journal_path, open_for_writing};
-use crate::journal::{JournalFiles, JournalIdentity, Note};
+use crate::journal::{JournalFiles, JournalIdentity, Note, Place};
 use crate::session::SharedConnection;
 use crate::{Effect, Error, journal, migration};
 
@@ -23,6 +23,7 @@ struct FileIdentity {
 struct DatabaseFiles {
     folder: PathBuf,
     identity: FileIdentity,
+    place: Place,
     journal: Option<File>,
     index: Option<i64>,
     noted: Cell<Option<JournalIdentity>>,
@@ -122,6 +123,7 @@ impl DatabaseFiles {
         {
             let note = Note {
                 database: self.identity.number,
+                place: self.place,
                 files: Some(JournalFiles {
                     journal,
                     index: self.index,
@@ -149,11 +151,13 @@ impl OpenDatabase {
         journal::start(&connection, folder);
         connection.note_new_journal()?;
         let noted = connection.files();
+        let place_noted = connection.place();
         let database = Self {
             connection,
             files: DatabaseFiles {
                 folder: folder.to_path_buf(),
                 identity,
+                place: place_noted,
                 journal: open_journal(folder)?,
                 index: noted.and_then(|files| files.index),
                 noted: Cell::new(None),

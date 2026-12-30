@@ -400,5 +400,9 @@ fn a_copy_of_the_folder_made_with_the_library_open_keeps_the_newest_changes() {
         .and_then(|reader| reader.details(opened.item))
         .expect("the copy opens");
     assert_eq!(details.name, "newest");
-    assert_eq!(list_backups(copy.path()), Vec::<String>::new());
+    let kept = list_backups(copy.path());
+    assert!(
+        kept.len() == 1 && kept[0].starts_with("damaged-") && kept[0].ends_with(".db"),
+        "{kept:?}"
+    );
 }

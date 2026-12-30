@@ -6,16 +6,15 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use crate::backup::{backups_folder, with_suffix};
-use crate::connection::{
-    database_path, index_path, journal_path, lock_opening, now, use_lock_path,
-};
+use crate::backup::{backups_folder, set_database_aside, with_suffix};
+use crate::connection::{database_path, index_path, journal_path, now, use_lock_path};
 use crate::{Error, ItemId, original};
 
 const NANOSECONDS: i64 = 1_000_000_000;
 const NO_JOURNAL: &str = "none";
 const UNKNOWN: &str = "-";
-const NOTE_SIZE: usize = 128;
+const WORDS_BEFORE_THE_PLACE: usize = 6;
+const NOTE_SIZE: usize = 192;
 pub(crate) const SIDECARS: [&str; 2] = ["-wal", "-shm"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,8 +30,15 @@ pub(crate) struct JournalFiles {
 }
 
 #[derive(Clone, Copy)]
+pub(crate) struct Place {
+    database_created: Option<i64>,
+    folder: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct Note {
     pub database: u64,
+    pub place: Place,
     pub files: Option<JournalFiles>,
     pub put_back: Option<PutBack>,
 }
@@ -90,6 +96,31 @@ impl JournalIdentity {
     }
 }
 
+impl Place {
+    fn remembered<'a>(words: &mut impl Iterator<Item = &'a str>) -> Self {
+        Self {
+            database_created: words.next().and_then(|word| word.parse().ok()),
+            folder: words.next().and_then(|word| word.parse().ok()),
+        }
+    }
+
+    fn words(self) -> String {
+        let created = self
+            .database_created
+            .map_or(UNKNOWN.to_owned(), |time| time.to_string());
+        let folder = self
+            .folder
+            .map_or(UNKNOWN.to_owned(), |number| number.to_string());
+        format!("{created} {folder}")
+    }
+
+    fn has_another_database(self, before: Self) -> bool {
+        let is_the_same_folder = before.folder.is_some() && self.folder == before.folder;
+        let is_the_same_age = self.database_created == before.database_created;
+        is_the_same_folder && before.database_created.is_some() && !is_the_same_age
+    }
+}
+
 impl JournalFiles {
     fn on_disk(folder: &Path) -> Option<Self> {
         let journal = fs::metadata(journal_path(folder)).ok()?;
@@ -120,6 +151,10 @@ impl Note {
         let database = fs::metadata(database_path(folder)).ok()?;
         Some(Self {
             database: database.ino(),
+            place: Place {
+                database_created: Some(created(&database)),
+                folder: fs::metadata(folder).ok().map(|data| data.ino()),
+            },
             files: JournalFiles::on_disk(folder),
             put_back: None,
         })
@@ -138,6 +173,7 @@ impl Note {
             database,
             files,
             put_back: PutBack::remembered(&mut words),
+            place: Place::remembered(&mut text.split_whitespace().skip(WORDS_BEFORE_THE_PLACE)),
         })
     }
 
@@ -149,6 +185,7 @@ impl Note {
         let JournalIdentity { number, created } = journal;
         let word = |time: Option<i64>| time.map_or(UNKNOWN.to_owned(), |time| time.to_string());
         let index = word(index);
+        let place = self.place.words();
         let put_back = word(self.put_back.map(|it| it.created));
         let put_back_number = self
             .put_back
@@ -156,7 +193,9 @@ impl Note {
             .map_or(UNKNOWN.to_owned(), |number| number.to_string());
         write_note(
             folder,
-            &format!("{database} {number} {created} {index} {put_back} {put_back_number}\n"),
+            &format!(
+                "{database} {number} {created} {index} {put_back} {put_back_number} {place}\n"
+            ),
         )
     }
 }
@@ -183,18 +222,29 @@ fn write_note(folder: &Path, text: &str) -> Result<(), Error> {
         .map_err(Error::file(path))
 }
 
-pub(crate) fn set_foreign_aside(folder: &Path) -> Result<(), Error> {
-    if !is_foreign(folder) {
+pub(crate) fn require_its_own_journal(folder: &Path) -> Result<(), Error> {
+    if owner(folder) == Owner::ThisDatabase {
         return Ok(());
     }
-    let _one_app_at_a_time = lock_opening(folder)?;
-    set_foreign_aside_in_turn(folder)
+    let inside = File::open(folder).map_err(Error::file(folder))?;
+    match inside.try_lock() {
+        Ok(()) => require_its_own_journal_in_turn(folder),
+        Err(_) => Ok(()),
+    }
 }
 
-pub(crate) fn set_foreign_aside_in_turn(folder: &Path) -> Result<(), Error> {
-    if !is_foreign(folder) {
-        return Ok(());
+pub(crate) fn require_its_own_journal_in_turn(folder: &Path) -> Result<(), Error> {
+    match owner(folder) {
+        Owner::ThisDatabase => Ok(()),
+        Owner::AnotherDatabase => set_journal_aside(folder),
+        Owner::Unknown => {
+            set_database_aside(folder)?;
+            Note::on_disk(folder).map_or(Ok(()), |note| note.remember(folder))
+        }
     }
+}
+
+fn set_journal_aside(folder: &Path) -> Result<(), Error> {
     let aside = backups_folder(folder)?.join(format!("replaced-{}.db", now()));
     for sidecar in SIDECARS {
         let from = with_suffix(&database_path(folder), sidecar);
@@ -282,19 +332,100 @@ pub(crate) fn has_same_content(one: &Path, other: &Path) -> io::Result<bool> {
     Ok(one.metadata()?.len() == other.metadata()?.len() && digest(&one)? == digest(&other)?)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    ThisDatabase,
+    AnotherDatabase,
+    Unknown,
+}
+
 pub(crate) fn is_foreign(folder: &Path) -> bool {
-    let present = Note::on_disk(folder).zip(
-        fs::metadata(journal_path(folder))
-            .ok()
-            .and_then(|journal| JournalIdentity::with_content(&journal)),
-    );
-    let before = Note::remembered(folder);
-    match (present, before.and_then(|note| Some((note, note.files?)))) {
-        (Some((present, journal)), Some((before, files))) => {
-            let is_known =
-                journal == files.journal || before.put_back.is_some_and(|it| it.is(journal));
-            is_known && present.database != before.database
+    owner(folder) == Owner::AnotherDatabase
+}
+
+fn owner(folder: &Path) -> Owner {
+    let journal = fs::metadata(journal_path(folder)).ok();
+    let journal = journal.as_ref().and_then(JournalIdentity::with_content);
+    let noted = Note::remembered(folder).and_then(|note| Some((note, note.files?)));
+    let (Some(present), Some(journal), Some((before, files))) =
+        (Note::on_disk(folder), journal, noted)
+    else {
+        return Owner::ThisDatabase;
+    };
+    if present.database == before.database {
+        return Owner::ThisDatabase;
+    }
+    let is_the_noted = journal == files.journal || before.put_back.is_some_and(|it| it.is(journal));
+    let was_created_with_it = journal.is_same_file(files.journal)
+        || before
+            .put_back
+            .is_some_and(|it| it.created == journal.created);
+    let has_another_database = present.place.has_another_database(before.place);
+    match is_the_noted || was_created_with_it && has_another_database {
+        true => Owner::AnotherDatabase,
+        false => Owner::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::connection::lock_opening;
+    use crate::{Author, Library, Reader};
+
+    #[test]
+    fn whoever_repairs_sets_an_old_journal_aside_without_waiting_for_whoever_opens() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        let library =
+            || Library::open_or_create(folder, Author::screen("test")).expect("it is in place");
+        drop(library());
+        let database = Connection::open(database_path(folder)).expect("it is in place");
+        crate::session::leave_the_journal_alone(&database);
+        database
+            .query_row("SELECT count(*) FROM folder", [], |_| Ok(()))
+            .expect("it reads");
+        library()
+            .create_folder("one", None)
+            .expect("it is in place");
+        let copy = folder.join("copy");
+        fs::copy(database_path(folder), &copy).expect("the folder accepts writes");
+        drop(database);
+        fs::rename(copy, database_path(folder)).expect("the folder accepts writes");
+        let opening = lock_opening(folder).expect("nobody else opens it");
+        assert!(is_foreign(folder));
+        require_its_own_journal(folder).expect("it does not wait");
+        assert!(!journal_path(folder).exists());
+        drop(opening);
+        assert!(Reader::open(folder).is_ok());
+    }
+
+    #[test]
+    fn a_copy_made_in_the_same_instant_the_journal_was_created_has_every_change() {
+        let place = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let (folder, copy) = (place.path().join("library"), place.path().join("copy"));
+        let library =
+            || Library::open_or_create(&folder, Author::screen("test")).expect("it is in place");
+        drop(library());
+        let _open = Reader::open(&folder).expect("it is in place");
+        library()
+            .create_folder("one", None)
+            .expect("it is in place");
+        fs::create_dir(&copy).expect("the folder accepts writes");
+        for name in ["rookery.db", "rookery.db-wal", "thumbnails.db", "use.lock"] {
+            let content = fs::read(folder.join(name)).expect("the library is open");
+            fs::write(copy.join(name), content).expect("the folder accepts writes");
         }
-        _ => false,
+        let created =
+            |folder: &Path| fs::metadata(journal_path(folder)).and_then(|it| it.created());
+        let instant = created(&folder).expect("the library is open");
+        File::options()
+            .write(true)
+            .open(journal_path(&copy))
+            .and_then(|journal| journal.set_modified(instant))
+            .expect("the folder accepts writes");
+        assert_eq!(created(&copy).expect("it was copied"), instant);
+        let folders = Reader::open(&copy).and_then(|reader| reader.folders());
+        assert_eq!(folders.expect("it reads").len(), 1);
     }
 }
