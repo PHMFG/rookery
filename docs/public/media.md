@@ -82,7 +82,7 @@ The round corners are made with the color around the video. If the view is not o
 
 # Playback bar
 
-`PlaybackBar` has the play button, the time, and the sound button, which only appears when the file has sound. It takes the width it is given, and fits in 344 points. Put it wherever the design asks, below the video or over the panel. While the file is not open, it stays in place, turned off.
+`PlaybackBar` has the play button, the time, and the sound button, which only appears when the file has sound. It takes the width it is given, and fits in 344 points at the standard text size. Put it wherever the design asks, below the video or over the panel. While the file is not open, it stays in place, turned off.
 
 The app doesn't need to do anything else: the bar talks to the `Player`. To make another bar, tell the `Player` what the hand does:
 

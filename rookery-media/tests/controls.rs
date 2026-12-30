@@ -21,7 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const NARROW: f32 = 344.0;
 
 fn main() -> Checked {
-    let tests: [Test; 7] = [
+    let tests: [Test; 8] = [
         (
             "tab_goes_through_the_bar_and_keys_work",
             tab_goes_through_the_bar_and_keys_work,
@@ -33,6 +33,10 @@ fn main() -> Checked {
         (
             "everything_fits_in_a_narrow_window",
             everything_fits_in_a_narrow_window,
+        ),
+        (
+            "the_bar_keeps_its_proportions_with_a_larger_text",
+            the_bar_keeps_its_proportions_with_a_larger_text,
         ),
         (
             "dragging_the_time_holds_it_and_goes_on_playing",
@@ -117,6 +121,21 @@ fn everything_fits_in_a_narrow_window() -> Checked {
     let position = screen.player(Player::position);
     assert!(position > Duration::from_secs(1), "{position:?}");
     assert!(position < Duration::from_secs(4), "{position:?}");
+    Ok(())
+}
+
+fn the_bar_keeps_its_proportions_with_a_larger_text() -> Checked {
+    let mut screen = Screen::open(bar, "steps.mp4")?;
+    let mut places = Vec::new();
+    for times in [1.0, 2.0] {
+        screen.enlarge(times);
+        let middle = height::CONTROL / 2.0 * times;
+        for part in [0.25, 0.5, 0.65] {
+            screen.click(NARROW * times * part, middle);
+            places.push(screen.player(Player::position));
+        }
+    }
+    assert_eq!(places[..3], places[3..]);
     Ok(())
 }
 
@@ -287,6 +306,14 @@ impl Screen {
         }
         screen.wait(Duration::from_millis(200));
         Ok(screen)
+    }
+
+    fn enlarge(&mut self, times: f32) {
+        self.cx
+            .update(|window, _| window.set_rem_size(px(16.0 * times)));
+        self.cx
+            .simulate_resize(size(px(NARROW * times), px(300.0 * times)));
+        self.tick();
     }
 
     fn tick(&mut self) {

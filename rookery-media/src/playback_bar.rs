@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use gpui::{
     Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent,
-    ParentElement, Render, SharedString, Styled, Window, div, px,
+    ParentElement, Render, SharedString, Styled, Window, div,
 };
 use rookery_tokens::{space, text};
-use rookery_ui::{Icon, IconButton, Label, Slider, ThemeExt};
+use rookery_ui::{Icon, IconButton, Label, Slider, ThemeExt, scaled};
 
 use crate::clock::clock;
 use crate::{Player, keys};
@@ -115,7 +115,7 @@ impl PlaybackBar {
             .flex()
             .flex_none()
             .justify_end()
-            .min_w(px(widest * WIDEST_DIGIT))
+            .min_w(scaled(widest * WIDEST_DIGIT))
             .child(Label::new(shown, text::LABEL_SMALL).color(cx.theme().text.medium))
     }
 }
@@ -128,7 +128,7 @@ impl Render for PlaybackBar {
             .flex()
             .items_center()
             .w_full()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .on_key_down(move |event, _, cx| {
                 on_buttons.update(cx, |player, cx| keys::press_letter(player, event, cx));
             })

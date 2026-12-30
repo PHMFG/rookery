@@ -1,6 +1,6 @@
-use gpui::{App, Div, FocusHandle, Styled, Window, div, px};
+use gpui::{App, Div, FocusHandle, Styled, Window, div};
 use rookery_tokens::{Color, stroke};
-use rookery_ui::{ThemeExt, to_hsla};
+use rookery_ui::{ThemeExt, scaled, to_hsla};
 
 const GAP: f32 = 2.0;
 
@@ -10,9 +10,9 @@ pub(crate) fn ring(focus: &FocusHandle, radius: f32, window: &Window, cx: &App) 
     visible.then(|| {
         div()
             .absolute()
-            .inset(px(-outside))
-            .rounded(px(radius + outside))
-            .border(px(stroke::BRAND))
+            .inset(scaled(-outside))
+            .rounded(scaled(radius + outside))
+            .border(scaled(stroke::BRAND))
             .border_color(to_hsla(color(window, cx)))
     })
 }
