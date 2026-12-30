@@ -64,6 +64,7 @@ pub enum Error {
     OutsideFolder { path: PathBuf },
     ChangeNotFound,
     DamagedVersion,
+    UsedByNewerVersion,
 }
 impl Error {
     pub fn what_happened(&self) -> String;
