@@ -21,7 +21,7 @@ pub(crate) enum DatabaseState {
 
 impl DatabaseState {
     pub(crate) fn inspect(folder: &Path, timeout: Duration) -> Result<Self, Error> {
-        journal::set_foreign_aside(folder)?;
+        journal::require_its_own_journal(folder)?;
         kept_journal::bring_back(folder)?;
         let before = session::require_in_place(folder)?;
         old_library::refuse(folder)?;

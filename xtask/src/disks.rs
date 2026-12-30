@@ -7,7 +7,11 @@ use std::process::{Command, Stdio};
 use crate::{TaskResult, root, run};
 
 const SIZE_IN_SECTORS: u32 = 1_048_576;
-const TESTS: [&str; 2] = ["journal_rewritten", "lost_while_open"];
+const TESTS: [&str; 3] = [
+    "journal_rewritten",
+    "journal_of_another_database",
+    "lost_while_open",
+];
 const FORMATS: [Format; 2] = [Format::ExFat, Format::Fat32];
 
 #[derive(Clone, Copy)]
@@ -105,7 +109,7 @@ fn test_on(folder: &Path) -> TaskResult<()> {
         .env("TMPDIR", folder)
         .args(["test", "--package", "rookery-store"])
         .args(TESTS.iter().flat_map(|test| ["--test", test]))
-        .arg("--no-fail-fast"))
+        .args(["--no-fail-fast", "--", "--show-output"]))
 }
 
 fn attach() -> TaskResult<String> {

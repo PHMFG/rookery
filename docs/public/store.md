@@ -39,6 +39,8 @@ An opening waits for whoever is opening or closing the library at the same momen
 
 When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
 
+A library copied while it had a journal, and a copy in which someone then changed `rookery.db` for another, look the same. So the first time such a copy is opened, `rookery.db` as it came is saved in `backups/`, with a name that starts with `damaged-`, and only then the journal is used. If the library opens with content you didn't expect, the database that was put there is in that file. This happens once in each copy, and takes no extra space on APFS. On exFAT and FAT32, it takes the size of the database.
+
 Whoever gets this advice needs the `rookery` program, which doesn't come with the app. The command line guide shows how to install it. If the people who use your app don't use the terminal, offer the repair on screen, with `repair`.
 
 A library in an old format is updated when it's opened, and the database is backed up first. That backup is never deleted or replaced by another. With `Author::maintenance`, the library isn't updated, and the result is `Error::OutdatedFormat`.
