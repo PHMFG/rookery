@@ -1,7 +1,10 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker};
 use objc2_av_foundation::{
     AVMutableVideoComposition, AVMutableVideoCompositionInstruction,
@@ -36,6 +39,7 @@ pub struct Movie {
     player: Retained<AVPlayer>,
     item: Retained<AVPlayerItem>,
     screen: Option<Screen>,
+    seeks_under_way: Arc<AtomicUsize>,
 }
 
 struct Screen {
@@ -63,6 +67,7 @@ impl Movie {
                 player,
                 item,
                 screen,
+                seeks_under_way: Arc::default(),
             })
         })
     }
@@ -92,22 +97,37 @@ impl Movie {
             Precision::Nearby => unsafe { kCMTimePositiveInfinity },
             Precision::Exact => moment(Duration::ZERO),
         };
+        self.seeks_under_way.fetch_add(1, Ordering::AcqRel);
+        let under_way = Arc::clone(&self.seeks_under_way);
+        let on_done = RcBlock::new(move |_arrived: Bool| {
+            under_way.fetch_sub(1, Ordering::AcqRel);
+        });
         unsafe {
             self.player
-                .seekToTime_toleranceBefore_toleranceAfter(moment(to), tolerance, tolerance);
+                .seekToTime_toleranceBefore_toleranceAfter_completionHandler(
+                    moment(to),
+                    tolerance,
+                    tolerance,
+                    &on_done,
+                );
         }
     }
 
-    pub fn resize(&mut self, side: u32) {
+    pub fn is_seeking(&self) -> bool {
+        self.seeks_under_way.load(Ordering::Acquire) > 0
+    }
+
+    pub fn resize(&mut self, side: u32) -> bool {
         let Some(screen) = &self.screen else {
-            return;
+            return false;
         };
         if screen.size == Screen::size_for(screen.picture, side) {
-            return;
+            return false;
         }
         let picture = screen.picture;
         unsafe { self.item.removeOutput(&screen.frames) };
         self.screen = Some(Screen::new(&self.item, picture, side));
+        true
     }
 
     pub fn next_frame(&self) -> Option<VideoFrame> {

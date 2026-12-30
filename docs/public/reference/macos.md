@@ -81,7 +81,8 @@ impl Movie {
     pub fn set_muted(&self, muted: bool);
     pub fn position(&self) -> Duration;
     pub fn seek(&self, to: Duration, precision: Precision);
-    pub fn resize(&mut self, side: u32);
+    pub fn is_seeking(&self) -> bool;
+    pub fn resize(&mut self, side: u32) -> bool;
     pub fn next_frame(&self) -> Option<VideoFrame>;
     pub fn failure(&self) -> Option<Failure>;
 }

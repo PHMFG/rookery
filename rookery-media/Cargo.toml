@@ -1,0 +1,28 @@
+[package]
+name = "rookery-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+rookery-macos.workspace = true
+rookery-tokens.workspace = true
+rookery-ui.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+image.workspace = true
+objc2-foundation.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "media"
+harness = false

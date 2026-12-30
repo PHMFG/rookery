@@ -33,6 +33,10 @@ pub const GROUPS: [Group; 3] = [
         guides: &[
             COMPONENTS,
             Guide {
+                file: "media",
+                name: "Video",
+            },
+            Guide {
                 file: "tokens",
                 name: "Colors and sizes",
             },

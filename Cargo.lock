@@ -5161,6 +5161,7 @@ dependencies = [
  "rookery-cli",
  "rookery-files",
  "rookery-indexer",
+ "rookery-media",
  "rookery-preview",
  "rookery-report",
  "rookery-search",
@@ -5246,6 +5247,20 @@ dependencies = [
  "gpui_platform",
  "image",
  "rookery",
+ "rookery-tokens",
+ "rookery-ui",
+ "tempfile",
+]
+
+[[package]]
+name = "rookery-media"
+version = "0.4.1"
+dependencies = [
+ "gpui",
+ "gpui_platform",
+ "image",
+ "objc2-foundation 0.3.2",
+ "rookery-macos",
  "rookery-tokens",
  "rookery-ui",
  "tempfile",
