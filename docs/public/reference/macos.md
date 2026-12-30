@@ -121,6 +121,8 @@ impl VideoFrame {
 
 pub fn draw(source: &Path, destination: &Path, side: u32, timeout: Duration) -> Result<(), Failure>;
 
+pub fn is_whole_image(data: &[u8]) -> bool;
+
 pub fn movie_frames(file: &MovieFile, moments: impl IntoIterator<Item = Duration>, side: u32, timeout: Duration) -> impl Iterator<Item = Result<MovieFrame, Failure>>;
 
 pub fn open_photo(source: &Path, side: u32, max_bytes: u64) -> Result<Photo, Failure>;
