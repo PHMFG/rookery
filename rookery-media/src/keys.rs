@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Context, KeyDownEvent, Keystroke};
+use gpui::{ClickEvent, Context, KeyDownEvent, KeyboardButton, Keystroke};
 use rookery_macos::Precision;
 
 use crate::Player;
@@ -52,6 +52,10 @@ pub(crate) fn press_letter(player: &mut Player, event: &KeyDownEvent, cx: &mut C
     if event.keystroke.key != "space" {
         press(player, event, cx);
     }
+}
+
+pub(crate) fn is_from_space(click: &ClickEvent) -> bool {
+    matches!(click, ClickEvent::Keyboard(click) if click.button == KeyboardButton::Space)
 }
 
 #[cfg(test)]

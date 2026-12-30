@@ -21,7 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const NARROW: f32 = 344.0;
 
 fn main() -> Checked {
-    let tests: [Test; 8] = [
+    let tests: [Test; 9] = [
         (
             "tab_goes_through_the_bar_and_keys_work",
             tab_goes_through_the_bar_and_keys_work,
@@ -49,6 +49,10 @@ fn main() -> Checked {
         (
             "letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go",
             letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go,
+        ),
+        (
+            "each_key_of_the_video_acts_once",
+            each_key_of_the_video_acts_once,
         ),
         (
             "arrows_on_the_video_reach_the_app",
@@ -217,6 +221,19 @@ fn letting_go_at_the_end_ends_once_and_a_bar_that_leaves_lets_go() -> Checked {
         .update(|_, cx| page.update(cx, |page, _| page.content = None));
     screen.wait(Duration::from_millis(500));
     assert!(screen.player(Player::position) > held_at);
+    Ok(())
+}
+
+fn each_key_of_the_video_acts_once() -> Checked {
+    let mut screen = Screen::open(video, "steps.mp4")?;
+    screen.press("tab");
+    for key in ["space", "k", "enter"] {
+        for plays in [true, false] {
+            screen.press_and_release(key);
+            assert_eq!(screen.player(Player::is_playing), plays, "{key}");
+        }
+    }
+    assert!(!screen.unused_keys.borrow().contains(&"space".to_owned()));
     Ok(())
 }
 

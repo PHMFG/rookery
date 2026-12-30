@@ -91,7 +91,11 @@ impl Render for VideoView {
             .size_full()
             .when(!failed, |element| {
                 element
-                    .on_click(move |_, _, cx| on_click.update(cx, Player::toggle))
+                    .on_click(move |click, _, cx| {
+                        if !keys::is_from_space(click) {
+                            on_click.update(cx, Player::toggle);
+                        }
+                    })
                     .on_key_down(move |event, _, cx| {
                         on_key.update(cx, |player, cx| keys::press(player, event, cx));
                     })

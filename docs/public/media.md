@@ -88,7 +88,7 @@ The app doesn't need to do anything else: the bar talks to the `Player`. To make
 
 - **`hold`** when the person presses. The time stops, and `PlayerEvent::Ended` is not sent, even with the hand resting at the end.
 - **`scrub`** at each place. It follows the hand with quick jumps, and lands on the exact frame when the hand rests for a quarter of a second.
-- **`let_go`** when they release, also outside the bar. It lands on the exact frame, and plays again if it was playing.
+- **`let_go`** when they release, also outside the bar. It lands on the exact frame, and plays again if it was playing. Call it too when the app hides a bar that it keeps, because the hand may be on it.
 
 `scrub` alone is for the keyboard: it lands by itself a quarter of a second after the last call.
 
@@ -102,7 +102,7 @@ They work when the video or the bar has the focus:
 | J | Goes back 10 seconds |
 | L | Goes forward 10 seconds |
 
-The arrows stay with the app, for going to the next item. Only the time of the bar uses them, when it has the focus: one second at a time, or ten with Shift.
+The arrows stay with the app, for going to the next item. Only the time of the bar uses them, when it has the focus: one second at a time, or ten with Shift. In a file of less than a minute, it is a tenth of a second, or one second.
 
 # What plays
 
