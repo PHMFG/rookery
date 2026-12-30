@@ -832,6 +832,15 @@ pub enum TextFieldEvent {
     Confirmed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TextSize(u16);
+impl TextSize {
+    pub const STANDARD: Self = Self(100);
+    pub const ALL: [Self; 5] = [Self::STANDARD, Self(125), Self(150), Self(175), Self(200)];
+    pub fn from_percent(percent: u16) -> Self;
+    pub fn percent(self) -> u16;
+}
+
 pub trait ThemeExt {
     fn theme(&self) -> Theme;
 }
@@ -951,6 +960,9 @@ pub mod actions {
     pub struct FocusPrevious;
     pub struct OpenItemMenu;
     pub struct Find;
+    pub struct LargerText;
+    pub struct SmallerText;
+    pub struct StandardText;
 }
 
 pub fn fly_to(departure: Bounds<Pixels>, folder: impl Into<ElementId>, colors: [Color; 3], window: &mut Window, cx: &mut App);
@@ -958,6 +970,8 @@ pub fn fly_to(departure: Bounds<Pixels>, folder: impl Into<ElementId>, colors: [
 pub fn follow_system(window: &Window, cx: &mut App);
 
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
+
+pub fn on_text_size(cx: &mut App, action: impl Fn(TextSize, &mut App) + 'static) -> Subscription;
 
 pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>>;
 
@@ -974,6 +988,10 @@ pub fn set_contrast(cx: &mut App, contrast: Contrast);
 pub fn set_glyph(cx: &mut App, glyph: Glyph);
 
 pub fn set_motion(cx: &mut App, motion: Motion);
+
+pub fn set_text_size(cx: &mut App, size: TextSize);
+
+pub fn text_size(cx: &App) -> TextSize;
 
 pub fn to_hsla(color: Color) -> Hsla;
 ```

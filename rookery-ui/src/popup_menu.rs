@@ -492,6 +492,7 @@ impl PopupMenu {
             Level::First => &self.focus,
             Level::Submenu => &self.submenu_focus,
         };
+        let (narrowest, widest) = size::floating_widths(window);
         let limit = window.viewport_size().height - UiScale::of(window).draw(2.0 * space::S8);
         let unfold = match level {
             Level::First => self.unfold(),
@@ -532,8 +533,8 @@ impl PopupMenu {
             .role(Role::Menu)
             .aria_label(name)
             .track_focus(focus)
-            .min_w(scaled(size::FLOATING_MIN))
-            .max_w(scaled(size::FLOATING_MAX))
+            .min_w(scaled(narrowest))
+            .max_w(scaled(widest))
             .max_h(limit)
             .on_key_down(cx.listener(Self::press_key))
             .on_action(cx.listener(Self::on_close))

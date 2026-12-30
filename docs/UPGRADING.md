@@ -22,6 +22,8 @@
 - **`SuggestField` doesn't send `Confirmed` when Return comes right after choosing an option.** Before, the name of the option came as if it were new text, and an app that creates something in `Confirmed` made a duplicate. `Chosen` already said which option it was. The `Dialog` around the field still confirms.
 - **The keyboard doesn't leave an open `Dialog`.** When the element with the focus went away, such as a button of its content, the keys reached the window behind it. Now the focus goes to the dialog.
 - **"Increase contrast" of macOS changes the interface.** Weak text and thin borders become easier to see, and the panels get an outline. An app that compares images of its screens can call `set_contrast` with `Contrast::Standard`, so that they don't depend on the Mac.
+- **⌘+, ⌘−, and ⌘0 change the size of the text** everywhere but on an open image, where they still change the zoom. An app that used them for something else, with a key bound to its own action, keeps its action, but should choose another key.
+- **A measure written with `px` doesn't follow the size of the text.** The components do. Change the measures of the app's own screens to `scaled`: at 100%, nothing changes.
 - **A 3D model has holes only where it asks for them.** Before, any part with a texture less than half opaque got holes in its preview. A thumbnail that a library already keeps doesn't change by itself.
 
 ## What is new
@@ -35,6 +37,7 @@
 - `Modal` is a dialog with the size and the content you choose.
 - `read_clipboard` brings an image copied together with text. The `example.md` guide shows how to paste it into a library.
 - `set_contrast` fixes the contrast, and `Theme::with_more_contrast`, in the tokens, gives the colors.
+- The text size goes from 100% to 200%, with the whole interface. `set_text_size` changes it, `on_text_size` tells the app, which keeps the choice, and `scaled` makes the measures of the app follow.
 - The `OpenItemMenu` action opens the menu of the selected item from the keyboard.
 
 **In the library**, explained in the `store.md` guide:

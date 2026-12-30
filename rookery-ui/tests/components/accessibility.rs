@@ -22,21 +22,27 @@ use crate::support::{Node, build, press_key, tree};
 type Drawing = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 type Setup = fn(&mut Window, &mut App) -> Drawing;
 
-struct Check {
-    component: &'static str,
-    setup: Setup,
+pub struct Check {
+    pub component: &'static str,
+    pub setup: Setup,
     stops: &'static [(&'static str, &'static str)],
 }
 
 fn always_visible<E: IntoElement>(drawing: impl Fn() -> E + 'static) -> Drawing {
-    Box::new(move |_, _| div().w(px(400.0)).child(drawing()).into_any_element())
+    Box::new(move |_, _| {
+        div()
+            .w(px(400.0))
+            .max_w_full()
+            .child(drawing())
+            .into_any_element()
+    })
 }
 
 fn live<V: Render + 'static>(element: Entity<V>) -> Drawing {
     always_visible(move || element.clone())
 }
 
-const CHECKS: &[Check] = &[
+pub const CHECKS: &[Check] = &[
     Check {
         component: "Button",
         setup: |_, _| always_visible(|| Button::new("b", "Import").on_click(|_, _, _| {})),
@@ -248,6 +254,7 @@ const CHECKS: &[Check] = &[
             Box::new(move |_, _| {
                 div()
                     .size(px(400.0))
+                    .max_w_full()
                     .child(mosaic.clone())
                     .into_any_element()
             })
@@ -266,6 +273,7 @@ const CHECKS: &[Check] = &[
             Box::new(move |_, _| {
                 div()
                     .size(px(400.0))
+                    .max_w_full()
                     .child(viewer.clone())
                     .into_any_element()
             })
@@ -557,6 +565,7 @@ const NOT_COMPONENTS: &[&str] = &[
     "SuggestionQuery",
     "SwitchState",
     "TextFieldEvent",
+    "TextSize",
     "ThemeExt",
     "Tile",
     "TileCount",

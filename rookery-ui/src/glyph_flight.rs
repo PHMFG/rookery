@@ -128,6 +128,8 @@ impl RenderOnce for PlateName {
             (Some(_), None) | (None, _) => (name, 1.0),
         };
         with_style(div(), text::BRAND_SMALL)
+            .min_w_0()
+            .truncate()
             .opacity(opacity)
             .text_color(to_hsla(cx.theme().on_accent))
             .child(name)

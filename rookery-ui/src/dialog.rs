@@ -129,6 +129,7 @@ impl Dialog {
     fn buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
+            .flex_wrap()
             .justify_end()
             .gap(scaled(space::S8))
             .child(

@@ -246,7 +246,7 @@ impl Notices {
         &self,
         notice: &Notice,
         announcement: Announcement,
-        scale: UiScale,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let role = match notice.tone {
@@ -254,7 +254,7 @@ impl Notices {
             Tone::Normal | Tone::Progress(_) => Role::Status,
         };
         let spoken = notice.clone();
-        drawing(notice, scale, cx)
+        drawing(notice, window, cx)
             .id("notice")
             .role(role)
             .aria_label(notice.phrase.clone())
@@ -273,8 +273,8 @@ impl Notices {
             }))
     }
 
-    fn leaving_card(notice: &Notice, scale: UiScale, cx: &App) -> impl IntoElement + use<> {
-        drawing(notice, scale, cx).id("leaving").children(
+    fn leaving_card(notice: &Notice, window: &Window, cx: &App) -> impl IntoElement + use<> {
+        drawing(notice, window, cx).id("leaving").children(
             notice
                 .offer
                 .clone()
@@ -283,8 +283,9 @@ impl Notices {
     }
 }
 
-fn drawing(notice: &Notice, scale: UiScale, cx: &App) -> Div {
+fn drawing(notice: &Notice, window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
+    let cramped = size::is_cramped(window);
     with_style(div(), text::BODY_MEDIUM)
         .flex()
         .items_center()
@@ -300,18 +301,29 @@ fn drawing(notice: &Notice, scale: UiScale, cx: &App) -> Div {
         .bg(to_hsla(theme.background.floating))
         .border(scaled(stroke::THIN))
         .border_color(to_hsla(theme.border.subtle))
-        .shadow(size::float_shadows(scale))
+        .shadow(size::float_shadows(UiScale::of(window)))
         .text_color(to_hsla(theme.text.strong))
         .when(notice.tone == Tone::Error, |card| {
             card.child(Icon::Alert.draw(theme.signal.error))
         })
-        .child(div().min_w_0().truncate().child(notice.phrase.clone()))
+        .when(cramped, |card| {
+            card.h_auto()
+                .min_h(scaled(size::STRIP_HEIGHT))
+                .py(scaled(space::S8))
+                .flex_wrap()
+        })
+        .child(
+            div()
+                .min_w_0()
+                .when(!cramped, Styled::truncate)
+                .child(notice.phrase.clone()),
+        )
         .map(|card| match notice.tone {
-            Tone::Progress(fraction) => card.child(ProgressBar::new(
-                "progress",
-                notice.phrase.clone(),
-                fraction,
-            )),
+            Tone::Progress(fraction) => {
+                card.child(div().min_w_0().when(!cramped, Styled::flex_none).child(
+                    ProgressBar::new("progress", notice.phrase.clone(), fraction),
+                ))
+            }
             Tone::Normal | Tone::Error => card,
         })
 }
@@ -320,14 +332,13 @@ impl Render for Notices {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let descent = self.descent(window, cx);
         let announcement = self.announce(window);
-        let scale = UiScale::of(window);
         let card = match (self.current.clone(), &self.exit) {
             (Some(notice), _) => Some(
-                self.card(&notice, announcement, scale, cx)
+                self.card(&notice, announcement, window, cx)
                     .into_any_element(),
             ),
             (None, Some(exit)) => {
-                Some(Self::leaving_card(&exit.notice, scale, cx).into_any_element())
+                Some(Self::leaving_card(&exit.notice, window, cx).into_any_element())
             }
             (None, None) => None,
         };

@@ -39,9 +39,10 @@ impl RenderOnce for FloatingSurface {
         };
         unfold.follow(self.content.len(), window, cx);
         let now = now(cx);
+        let (narrowest, widest) = size::floating_widths(window);
         surface(unfold, window, cx)
-            .min_w(scaled(size::FLOATING_MIN))
-            .max_w(scaled(size::FLOATING_MAX))
+            .min_w(scaled(narrowest))
+            .max_w(scaled(widest))
             .children(
                 self.content
                     .into_iter()

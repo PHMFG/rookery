@@ -50,7 +50,7 @@ use crate::tile_layout::TileRect;
 
 use actions::{ActionOwner, Actions, actions_layer, badge_only};
 use announcements::{AnnouncedList, announce, listen_for_clicks};
-use arrangement::{Arrangement, MARGIN, Slot, Viewport};
+use arrangement::{Arrangement, MARGIN, Slot, Viewport, column_at};
 use columns::header;
 use dragged::Drag;
 use gestures::{Pressed, listen_for_marquee};
@@ -473,7 +473,11 @@ impl Mosaic {
     }
 
     fn measure(&mut self, area: Size<Pixels>, scale: UiScale) {
-        self.scale = scale;
+        if scale != self.scale {
+            self.set_anchor();
+            self.keep_selected_in_sight();
+            self.scale = scale;
+        }
         self.window_height = f64::from(scale.points(area.height));
         let ready = self
             .arrangement
@@ -510,7 +514,7 @@ impl Mosaic {
             self.source.as_ref(),
             width,
             self.scale,
-            self.min_column,
+            column_at(self.min_column, self.scale),
             self.view,
             self.caption,
         )
@@ -762,7 +766,8 @@ impl Render for Mosaic {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release));
         if let Some(phrase) = self.wait.clone() {
-            let wait = PlaceholderGrid::new("waiting", self.min_column, phrase);
+            let column = column_at(self.min_column, UiScale::of(window));
+            let wait = PlaceholderGrid::new("waiting", column, phrase);
             let wait = match self.view {
                 ViewMode::Grid => wait.in_squares(),
                 ViewMode::Mosaic | ViewMode::List => wait,

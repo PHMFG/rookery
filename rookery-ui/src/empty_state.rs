@@ -45,6 +45,7 @@ impl RenderOnce for EmptyState {
             .flex_col()
             .items_center()
             .justify_center()
+            .max_w_full()
             .gap(scaled(space::S16))
             .child(self.icon.at_size(size::EMPTY_STATE_ICON, theme.text.weak))
             .child(
@@ -52,6 +53,7 @@ impl RenderOnce for EmptyState {
                     .flex()
                     .flex_col()
                     .items_center()
+                    .max_w_full()
                     .gap(scaled(space::S4))
                     .text_center()
                     .child(Label::new(self.title, text::TITLE_SMALL))

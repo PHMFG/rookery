@@ -1,7 +1,7 @@
-use gpui::{Bounds, Pixels, point, size};
+use gpui::{Bounds, Pixels, point, px, size};
 use rookery_tokens::{height, radius, space};
 
-use super::TileSource;
+use super::{MAX_COLUMN, MIN_COLUMN, TileSource};
 use crate::scale::UiScale;
 use crate::size;
 use crate::tile_layout::{TileLayout, TileRect};
@@ -46,6 +46,12 @@ impl Captions {
             Self::Visible => space::S4 + size::CAPTION_HEIGHT,
         }
     }
+}
+
+pub(super) fn column_at(min_column: f32, scale: UiScale) -> f32 {
+    let narrowest = f32::from(scale.draw(MIN_COLUMN)).min(MAX_COLUMN);
+    let room_to_grow = (MAX_COLUMN - min_column) / (MAX_COLUMN - MIN_COLUMN);
+    scale.points(px(min_column + (narrowest - MIN_COLUMN) * room_to_grow))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -186,9 +192,25 @@ pub(super) fn on_the_way(
 
 #[cfg(test)]
 mod tests {
-    use gpui::px;
-
     use super::*;
+
+    #[test]
+    fn photos_grow_with_the_text_up_to_the_widest_column() {
+        let drawn = |column, percent| {
+            let scale = UiScale::from_percent(percent);
+            f32::from(scale.draw(column_at(column, scale)))
+        };
+        for column in [MIN_COLUMN, 180.0, 233.0, MAX_COLUMN] {
+            assert_eq!(column_at(column, UiScale::default()), column);
+            for percent in [125, 150, 175, 200] {
+                assert!(drawn(column, percent) <= MAX_COLUMN);
+                assert!(drawn(column, percent) >= column);
+            }
+        }
+        assert_eq!(drawn(MIN_COLUMN, 200), 2.0 * MIN_COLUMN);
+        assert!(drawn(180.0, 200) > drawn(MIN_COLUMN, 200));
+        assert!(drawn(180.0, 200) > drawn(180.0, 150));
+    }
 
     #[test]
     fn the_row_photo_fits_and_keeps_its_ratio() {

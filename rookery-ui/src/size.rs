@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{BoxShadow, px};
+use gpui::{BoxShadow, Window, px};
 use rookery_tokens::{Color, height, space};
 
 use crate::appearance::to_hsla;
@@ -39,7 +39,22 @@ pub(crate) const COPIED_DURATION: Duration = Duration::from_secs(2);
 pub(crate) const UNDO_NOTICE_DURATION: Duration = Duration::from_secs(10);
 pub(crate) const SIMPLE_NOTICE_DURATION: Duration = Duration::from_secs(5);
 
+pub(crate) const SMALLEST_WINDOW: f32 = 344.0;
+
 const BLACK: Color = Color::hex(0x000000);
+
+pub(crate) fn is_cramped(window: &Window) -> bool {
+    width_of(window) < SMALLEST_WINDOW
+}
+
+pub(crate) fn floating_widths(window: &Window) -> (f32, f32) {
+    let room = width_of(window) - 2.0 * space::S8;
+    (FLOATING_MIN.min(room), FLOATING_MAX.min(room))
+}
+
+fn width_of(window: &Window) -> f32 {
+    UiScale::of(window).points(window.viewport_size().width)
+}
 
 pub(crate) fn float_shadows(scale: UiScale) -> Vec<BoxShadow> {
     vec![

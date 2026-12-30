@@ -121,6 +121,7 @@ fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
     let name = name.into();
     div()
         .flex()
+        .flex_wrap()
         .gap(scaled(space::S16))
         .child(
             div()
@@ -132,6 +133,8 @@ fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
             div()
                 .flex()
                 .flex_1()
+                .flex_basis(scaled(COMPONENT_WIDTH))
+                .min_w_0()
                 .flex_wrap()
                 .items_start()
                 .gap(scaled(space::S12))
@@ -143,6 +146,7 @@ fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
 fn with_width(component: impl IntoElement) -> AnyElement {
     div()
         .w(scaled(COMPONENT_WIDTH))
+        .max_w_full()
         .child(component)
         .into_any_element()
 }

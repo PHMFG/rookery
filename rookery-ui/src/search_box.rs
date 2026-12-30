@@ -211,7 +211,9 @@ impl Render for SearchBox {
         };
         frame(&focus, &Availability::Enabled, window, cx)
             .when(smart, |frame| frame.bg(to_hsla(theme.soft)))
-            .min_w(scaled(size::SEARCH_BOX_MIN))
+            .when(!size::is_cramped(window), |frame| {
+                frame.min_w(scaled(size::SEARCH_BOX_MIN))
+            })
             .max_w(scaled(size::SEARCH_BOX_MAX))
             .px(scaled(space::S4))
             .on_action(cx.listener(Self::on_close))

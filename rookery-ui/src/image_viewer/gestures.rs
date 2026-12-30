@@ -8,6 +8,7 @@ use super::framing::{ACTUAL_SIZE, Zoom, level};
 use super::{ImageViewer, ViewerEvent};
 
 use crate::scale::UiScale;
+use crate::text_size::{LargerText, SmallerText, StandardText};
 
 const WHEEL_LINE: f32 = 40.0;
 const WHEEL_PER_DOUBLING: f32 = 120.0;
@@ -21,6 +22,14 @@ pub(super) enum Hand {
     Released,
     Pressed(Point<Pixels>),
     Dragging(Point<Pixels>),
+}
+
+fn closer(zoom: f32) -> f32 {
+    level(zoom, ZOOM_STEP)
+}
+
+fn farther(zoom: f32) -> f32 {
+    level(zoom, ZOOM_STEP.recip())
 }
 
 impl ImageViewer {
@@ -56,6 +65,30 @@ impl ImageViewer {
         }
     }
 
+    pub(super) fn zoom_in(&mut self, _: &LargerText, _: &mut Window, cx: &mut Context<Self>) {
+        self.change_zoom(closer, cx);
+    }
+
+    pub(super) fn zoom_out(&mut self, _: &SmallerText, _: &mut Window, cx: &mut Context<Self>) {
+        self.change_zoom(farther, cx);
+    }
+
+    pub(super) fn show_actual_size(
+        &mut self,
+        _: &StandardText,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_zoom(|_| ACTUAL_SIZE, cx);
+    }
+
+    fn change_zoom(&mut self, change: impl FnOnce(f32) -> f32, cx: &mut Context<Self>) {
+        match self.zoom() {
+            Some(zoom) => self.set_zoom(change(zoom), cx),
+            None => cx.propagate(),
+        }
+    }
+
     pub(super) fn press_key(
         &mut self,
         event: &KeyDownEvent,
@@ -70,8 +103,8 @@ impl ImageViewer {
             return;
         };
         match keys.key.as_str() {
-            "=" | "+" => self.set_zoom(level(zoom, ZOOM_STEP), cx),
-            "-" | "_" => self.set_zoom(level(zoom, ZOOM_STEP.recip()), cx),
+            "=" | "+" => self.set_zoom(closer(zoom), cx),
+            "-" | "_" => self.set_zoom(farther(zoom), cx),
             "0" => self.set_zoom(ACTUAL_SIZE, cx),
             "9" => self.fit(cx),
             arrow if !keys.modifiers.platform => {

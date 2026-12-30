@@ -15,6 +15,7 @@ use crate::support::{build, place};
 const TOTAL: usize = 1_000;
 const FAR: usize = 700;
 const MARGIN: f32 = 12.0;
+const ONE_ROW: usize = 4;
 
 type Painted = Arc<Mutex<Vec<usize>>>;
 type Change = fn(&mut Mosaic, &mut Window, &mut Context<Mosaic>);
@@ -605,4 +606,45 @@ fn the_selected_item_stays_in_sight_when_the_window_changes_width(cx: &mut TestA
         screen.show(true);
         assert!(screen.shows(last), "{width}");
     }
+}
+
+#[gpui::test]
+fn a_larger_text_keeps_the_place_and_the_way_back_is_exact(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    for view in [ViewMode::Mosaic, ViewMode::Grid, ViewMode::List] {
+        screen.start_over(5_000.0);
+        screen.change(|mosaic, _, cx| mosaic.set_view(view, cx));
+        let (top, before) = (screen.top(), screen.scroll());
+        for points in [20.0, 32.0, 16.0] {
+            screen.change(|_, window, _| {
+                window.set_rem_size(px(points));
+                window.refresh();
+            });
+            let now = screen.top();
+            assert!(
+                now.abs_diff(top) <= ONE_ROW,
+                "{view:?} at {points}: {now}, not {top}"
+            );
+        }
+        assert!(
+            (screen.scroll() - before).abs() < 1.0,
+            "{view:?} came back to {} and not {before}",
+            screen.scroll()
+        );
+    }
+}
+
+#[gpui::test]
+fn a_larger_text_keeps_the_chosen_item_in_sight(cx: &mut TestAppContext) {
+    let mut screen = on_screen(cx);
+    screen.start_over(5_000.0);
+    let chosen = *screen.in_sight().last().expect("something is in sight");
+    screen.change(|mosaic, _, cx| {
+        mosaic.set_selection(Selection::from_range(chosen..chosen + 1), cx)
+    });
+    screen.change(|_, window, _| {
+        window.set_rem_size(px(32.0));
+        window.refresh();
+    });
+    assert!(screen.shows(chosen), "item {chosen}");
 }

@@ -13,6 +13,7 @@ use crate::motion::background::{Background, Tones};
 use crate::motion::leap::Leap;
 use crate::scale::scaled;
 use crate::segmented_control::{OnChoose, with_arrows};
+use crate::size;
 
 #[derive(IntoElement)]
 pub struct Tabs {
@@ -105,6 +106,9 @@ impl RenderOnce for Tabs {
             .flex_none()
             .gap(scaled(space::S4))
             .rounded(scaled(radius::CONTROL))
+            .when(size::is_cramped(window), |tabs| {
+                tabs.flex_wrap().max_w_full()
+            })
             .child(leap.mark(selected, radius::CONTROL, theme.background.control))
             .children(tabs)
             .when_some(action, |element, action| {
