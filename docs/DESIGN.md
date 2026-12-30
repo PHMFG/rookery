@@ -487,7 +487,7 @@ Depth comes from the change of tone. There are three effects in the whole system
 | `float` | shadow 0 2 4 black at 8% and 0 16 40 −8 black at 18%, with a 1 outline in `border/subtle` | menu, select list, notice, dialog, extension |
 | dither | flat cells, in the "Dither" chapter | motion, brand image, drop border, tip of the progress bar |
 
-On the chrome, focus is a 2 inner outline in `chrome/text`, because the usual ring would disappear into the color.
+On the chrome, focus is a 2 inner outline in `chrome/text`, because the usual ring would disappear into the color. On the selected item of the sidebar, it is in `accent/text`, set off 2 from the edge by the color of the item. [proposal]
 
 Layer order, from bottom to top: chrome; panel; content; scroll bar; collapsed inspector; veil; dialog; menu; notice; tooltip.
 
