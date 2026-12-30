@@ -5,10 +5,12 @@
 | Before | Now | What to do |
 | :- | :- | :- |
 | `items.0`, in `DraggedItems` | `items.selection()` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
+| `rookery_macos::Failure` | Two new variants: `NotDrawable` and `NotPlayable` | A `match` that lists every variant, with no `_`, has to include them. Only the 3D model and the video return them |
+| `tokens::Borders` | A new field: `panel` | Only code that builds a `Borders` by itself has to include it. `None` is a panel without an outline, as before |
 
 ## What works in another way
 
-- **Return and Space in the `Mosaic` act only on a selected item**, and once each time the key is pressed. Before, with nothing selected, they opened the first photo on the screen. The focus ring and the screen reader now say the same: with nothing selected, the focus is on the whole mosaic.
+- **Return and Space in the `Mosaic` act only on a selected item**, and once each time the key is pressed. Before, with nothing selected, they opened the first photo on the screen. The focus ring and the screen reader now say the same: with nothing selected, the focus is on the whole mosaic. Taking an item out of the selection with Command-click moves the focus to the closest one that is still selected.
 - **`NavItem::on_receive` isn't called when there is nothing to receive**, such as when the list changed during the drag and nothing was selected again.
 - **A file dropped right after a key arrives.** An app with a `Stage` that sent the mouse movement again by itself can take that out.
 - **`Mosaic::set_view` keeps a selected item on the screen.** Before, the item could leave it, because each view fits a different number of items. An app that called `reveal` after `set_view` for this doesn't need it anymore. If it still does, the way back to the previous view stays exact.
@@ -18,6 +20,38 @@
 - **`MosaicEvent::MenuRequested` also comes from the keyboard,** with Shift-F10 or Control-Return. An app that opens the menu at the point of the event has nothing to change.
 - **`restore`, `repair`, `rebuild_thumbnails`, and `rebuild_text_index` refuse a library made or updated by a newer version of Rookery.** They return `AppTooOld`, the same answer as opening a library that needs a newer app, and change nothing. The `rookery restore`, `rookery repair`, and `rookery rebuild` commands end with code 5. Before, `restore` put the backup over it, and `repair` did the same when the database was damaged. The other two rebuilt it in the old way, if the older version could open it. A program made with 0.4 or earlier still does that, so update every app and the `rookery` program.
 - **`SuggestField` doesn't send `Confirmed` when Return comes right after choosing an option.** Before, the name of the option came as if it were new text, and an app that creates something in `Confirmed` made a duplicate. `Chosen` already said which option it was. The `Dialog` around the field still confirms.
+- **The keyboard doesn't leave an open `Dialog`.** When the element with the focus went away, such as a button of its content, the keys reached the window behind it. Now the focus goes to the dialog.
+- **"Increase contrast" of macOS changes the interface.** Weak text and thin borders become easier to see, and the panels get an outline. An app that compares images of its screens can call `set_contrast` with `Contrast::Standard`, so that they don't depend on the Mac.
+- **A 3D model has holes only where it asks for them.** Before, any part with a texture less than half opaque got holes in its preview. A thumbnail that a library already keeps doesn't change by itself.
+
+## What is new
+
+**In the interface**, explained in the `ui.md` guide:
+
+- `Mosaic::with_live_cards` puts content that moves in the place of the photo under the pointer, such as a video. `LiveCard` says when it is ready.
+- `TileSource::icon` gives an icon to an item without an image, in the mosaic and in the row of thumbnails.
+- `ThumbnailRow` shows the neighbors of the open photo.
+- `NumberedMark` is the mark of a note on an image.
+- `Modal` is a dialog with the size and the content you choose.
+- `read_clipboard` brings an image copied together with text. The `example.md` guide shows how to paste it into a library.
+- `set_contrast` fixes the contrast, and `Theme::with_more_contrast`, in the tokens, gives the colors.
+- The `OpenItemMenu` action opens the menu of the selected item from the keyboard.
+
+**In the library**, explained in the `store.md` guide:
+
+- `Library::add_bytes` and `Library::prepare_bytes` add an item from what is in memory, without a temporary file.
+- `Names::bytes` gives the file size of each item of a list, in the same reading as the names.
+- `Library::rename_document` and `Reader::documents_of` keep up with the documents of an app that use items.
+
+**For ordinary files**, explained in the `files.md` guide, the new `files` module comes turned on. `files::write` replaces a file only if it still has the content the app read, and answers `Error::Changed` if another program saved it in the meantime. `files::read` gives the content with its `Revision`.
+
+**In video, sound, and 3D**, explained in the `macos.md` and `preview.md` guides:
+
+- `MovieFile` and `Movie`, in the `rookery-macos` package, play a video or a sound, as frames for the window.
+- `ModelRenderer`, in the same package, draws a 3D model with the graphics card, and `Block` holds its data in memory that goes back to macOS at once.
+- `preview::Model` opens a 3D model that can be drawn more than once, or stopped halfway. The memory of a large one goes back to macOS after its preview.
+
+**To measure an app**, the new `rookery-measure` package says how long each frame takes and how much memory is in use, in the app's own window. The `measure.md` guide explains it.
 
 # From 0.4.0 to 0.4.1
 

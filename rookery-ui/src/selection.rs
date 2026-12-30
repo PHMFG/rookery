@@ -71,6 +71,16 @@ impl Selection {
         })
     }
 
+    fn closest_to(&self, index: usize) -> Option<usize> {
+        let next = self.ranges.partition_point(|range| range.end <= index);
+        let before = next.checked_sub(1).map(|last| self.ranges[last].end - 1);
+        let after = self.ranges.get(next).map(|range| range.start.max(index));
+        before
+            .into_iter()
+            .chain(after)
+            .min_by_key(|candidate| candidate.abs_diff(index))
+    }
+
     pub fn add_range(&mut self, new: Range<usize>) {
         if new.is_empty() {
             return;
@@ -147,7 +157,7 @@ impl Choice {
     pub fn remove(&mut self, index: usize) {
         self.selection.remove(index);
         self.before_anchor = self.selection.clone();
-        self.set_anchor(index);
+        self.set_anchor(self.selection.closest_to(index).unwrap_or(index));
     }
 
     pub fn extend_to(&mut self, index: usize) {
@@ -204,6 +214,21 @@ mod tests {
         choice.extend_to(8);
         assert_eq!(choice.selection().ranges(), [2..3, 8..11]);
         assert_eq!(choice.focused(), Some(8));
+    }
+
+    #[test]
+    fn the_focus_goes_to_the_closest_one_still_selected() {
+        for (removed, focused) in [(4, 5), (10, 9), (6, 5), (20, 10), (0, 4)] {
+            let mut choice = Choice::default();
+            choice.replace(with(&[0..1, 4..7, 9..11, 20..21]));
+            choice.remove(removed);
+            assert_eq!(choice.focused(), Some(focused), "without {removed}");
+        }
+        let mut choice = Choice::default();
+        choice.only(3);
+        choice.remove(3);
+        assert_eq!(choice.focused(), Some(3));
+        assert!(choice.selection().is_empty());
     }
 
     #[test]

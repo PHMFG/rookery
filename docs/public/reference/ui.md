@@ -843,6 +843,7 @@ impl ThumbnailRow {
     pub fn current(&self) -> usize;
     pub fn set_current(&mut self, current: usize, cx: &mut Context<Self>);
     pub fn set_source(&mut self, source: Arc<dyn TileSource>, current: usize, window: &mut Window, cx: &mut Context<Self>);
+    pub fn rearrange(&mut self, source: Arc<dyn TileSource>, current: usize, where_it_was: impl Fn(usize) -> Option<usize>, window: &mut Window, cx: &mut Context<Self>);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
