@@ -349,6 +349,10 @@ impl Mosaic {
         }
     }
 
+    fn has_its_picture(&self, index: usize) -> bool {
+        self.ready(index).is_some() || self.without_image.contains(&index)
+    }
+
     fn picture(&self, index: usize) -> Picture {
         match self.ready(index) {
             Some(image) => Picture::Image(image),
@@ -449,7 +453,7 @@ impl Mosaic {
             visible: paintings.len(),
             visible_ready: paintings
                 .iter()
-                .filter(|painting| painting.picture.image().is_some())
+                .filter(|painting| self.has_its_picture(painting.index))
                 .count(),
             in_memory: self.images.len(),
         };

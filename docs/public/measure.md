@@ -6,7 +6,7 @@ It's a separate package, in the development dependencies, so nothing of it goes 
 
 ```toml
 [dev-dependencies]
-rookery-measure = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.0" }
+rookery-measure = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 ```
 
 # Write the steps
@@ -119,5 +119,6 @@ finished in 21 s
 ```
 
 - **Frames:** on a 120 Hz screen, a new frame comes every 8.3 ms, and at 60 Hz, every 16.7 ms. The median says what is usual. The 99% and the worst say whether it stutters.
+- **Images ready:** an item without an image, which shows an icon or only its color, counts as ready as soon as the mosaic knows that it has none.
 - **`NOT VALID`:** the part has to be measured again. It appears when the window lost the focus, because GPUI then draws at most 30 frames per second, and when no frame was drawn.
 - **End:** the last line is `finished in`. Without it, `run` returns `Failure::Unfinished`: someone closed the window, or the steps ran past the time limit. The limit is 2 minutes, and `time_limit` changes it. When it runs out, the window closes by itself.

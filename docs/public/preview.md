@@ -53,6 +53,7 @@ model.draw(1024)?.save("chair.png").ok();
 
 - **`Model::open` reads the file, and waits for it**, so call it outside the thread of the screen. It asks the function many times along the way. When the answer is no, it stops and returns `Failure::NoPreview`.
 - **`draw`** makes the same image as `open`, with 4,096 pixels at most on its longest side.
+- **To turn it live**, `mesh` and `stand` go to the `ModelRenderer` of `rookery-macos`. `Model::from_texture` makes a ball with an image as its skin, for looking at a texture on something round. `ModelStand::camera` gives the camera for an angle and a size. At `Angle::START` the frame has the same framing as `draw`, so one can take the place of the other without a jump. At any angle, the whole model fits.
 - Dropping a `Model` gives its memory back to macOS at once. A file with more than 6 million triangles has no preview.
 
 # What has no preview
