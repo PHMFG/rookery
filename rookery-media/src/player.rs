@@ -28,7 +28,7 @@ enum Wish {
 enum Stage {
     Empty,
     Opening { _reading: Task<()> },
-    Open(Open),
+    Open(Box<Open>),
     Failed(SharedString),
 }
 
@@ -231,7 +231,7 @@ impl Player {
         match opened {
             Ok(open) => {
                 open.movie.set_muted(self.muted);
-                self.stage = Stage::Open(open);
+                self.stage = Stage::Open(Box::new(open));
                 self.watch(cx);
                 cx.emit(PlayerEvent::Opened);
                 if self.wish == Wish::Play {
