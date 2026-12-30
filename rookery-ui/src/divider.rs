@@ -1,16 +1,17 @@
-use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Styled, Window, div, px};
+use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Styled, Window, div};
 use gpui::{InteractiveElement, ParentElement, Role, StatefulInteractiveElement};
 use rookery_tokens::{Color, height, space, stroke, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::control::Host;
+use crate::scale::scaled;
 
 pub(crate) fn divider_slot() -> Div {
     div()
         .relative()
         .flex_none()
-        .h(px(stroke::THIN))
-        .my(px(space::S4))
+        .h(scaled(stroke::THIN))
+        .my(scaled(space::S4))
 }
 
 pub(crate) fn title_slot(color: Color) -> Div {
@@ -18,8 +19,8 @@ pub(crate) fn title_slot(color: Color) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .h(px(height::CONTROL))
-        .px(px(space::S8))
+        .h(scaled(height::CONTROL))
+        .px(scaled(space::S8))
         .text_color(to_hsla(color))
         .whitespace_nowrap()
 }

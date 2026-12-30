@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, BoxShadow, ContentMask, Div, InteractiveElement, ParentElement, Pixels, Point,
-    Styled, Window, canvas, div, point, px,
+    Styled, Window, canvas, div, point,
 };
 use rookery_tokens::{Color, cell, curve, duration, front, radius, space, stroke};
 
@@ -15,6 +15,7 @@ use crate::motion::painting::{
     Stroke, cells_only, clip, grid_of, paint_cells, paint_plain, paint_stroke, to_cells,
 };
 use crate::motion::playback::{Slide, Timeline};
+use crate::scale::{UiScale, scaled};
 use crate::size;
 
 const BACKGROUND_ALMOST_READY: Duration = Duration::from_millis(100);
@@ -32,6 +33,7 @@ pub(crate) struct Unfold {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Dissolve {
     pub area: Bounds<Pixels>,
+    scale: UiScale,
     point: Point<Pixels>,
     open_radius: f32,
     extent: f32,
@@ -110,16 +112,22 @@ impl Unfold {
         inside(area, self.anchor.unwrap_or(area.origin))
     }
 
-    pub fn start_dissolve(&self, area: Bounds<Pixels>, cx: &mut App) -> Option<Dissolve> {
-        (!still(cx)).then(|| self.dissolve(area, now(cx)))
+    pub fn start_dissolve(
+        &self,
+        area: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut App,
+    ) -> Option<Dissolve> {
+        (!still(cx)).then(|| self.dissolve(area, UiScale::of(window), now(cx)))
     }
 
-    fn dissolve(&self, area: Bounds<Pixels>, now: Instant) -> Dissolve {
+    fn dissolve(&self, area: Bounds<Pixels>, scale: UiScale, now: Instant) -> Dissolve {
         let point = self.point_at(area);
         let progress = self.progress(now);
-        let open_radius = progress * path_to_end(area, point);
+        let open_radius = progress * path_to_end(area, point, scale);
         Dissolve {
             area,
+            scale,
             point,
             open_radius,
             extent: open_radius,
@@ -133,17 +141,17 @@ impl Unfold {
             .is_none_or(|timeline| timeline.finished(now))
     }
 
-    pub fn open(self, sheet: Sheet, cx: &App) -> Div {
-        let frame = div().relative().rounded(px(sheet.radius));
+    pub fn open(self, sheet: Sheet, window: &Window, cx: &App) -> Div {
+        let frame = div().relative().rounded(scaled(sheet.radius));
         let with_border = |element: Div, color| match sheet.border {
-            Some(_) => element.border(px(stroke::THIN)).border_color(color),
+            Some(_) => element.border(scaled(stroke::THIN)).border_color(color),
             None => element,
         };
         let border = sheet.border.map_or(to_hsla(sheet.background), to_hsla);
         if self.finished(now(cx)) {
             let ready = with_border(frame, border).bg(to_hsla(sheet.background));
             return match sheet.border {
-                Some(_) => ready.shadow(size::float_shadows()),
+                Some(_) => ready.shadow(size::float_shadows(UiScale::of(window))),
                 None => ready,
             };
         }
@@ -157,7 +165,7 @@ impl Unfold {
                 move |area, (), window, cx| self.paint(area, sheet, window, cx),
             )
             .absolute()
-            .inset(px(outside)),
+            .inset(scaled(outside)),
         )
     }
 
@@ -167,8 +175,10 @@ impl Unfold {
             return;
         };
         let progress = self.progress(now);
-        let point = to_cells(area, self.point_at(area));
-        let elapsed = Advance::from_point(point, front::MEDIUM, progress).on_grid(grid_of(area));
+        let scale = UiScale::of(window);
+        let point = to_cells(area, self.point_at(area), scale);
+        let elapsed =
+            Advance::from_point(point, front::MEDIUM, progress).on_grid(grid_of(area, scale));
         if sheet.border.is_some() {
             paint_shadow(area, sheet.radius, progress * progress, window);
         }
@@ -184,7 +194,7 @@ impl Unfold {
 
 impl Dissolve {
     pub fn with_other(self, area: Bounds<Pixels>) -> (Self, Self) {
-        let open_radius = path_to_end(area, self.point);
+        let open_radius = path_to_end(area, self.point, self.scale);
         let extent = self.extent.max(open_radius);
         (
             Self { extent, ..self },
@@ -202,8 +212,8 @@ impl Dissolve {
     }
 
     fn remains(&self, now: Instant, around: usize) -> impl Fn(GridCell) -> bool + use<> {
-        let grid = grid_of(self.area);
-        let (column, row) = to_cells(self.area, self.point);
+        let grid = grid_of(self.area, self.scale);
+        let (column, row) = to_cells(self.area, self.point, self.scale);
         let origin = Origin::Point { column, row };
         let missing = 1.0 - self.timeline.progress(curve::EASE_OUT, now);
         let limit = self.open_radius.min(self.extent * missing);
@@ -222,17 +232,20 @@ impl Dissolve {
     }
 
     fn paint_shadow(&self, radius: f32, now: Instant, window: &mut Window) {
-        let shadows = shadows_with(self.shadow);
+        let shadows = shadows_with(self.shadow, self.scale);
         clip(
-            self.area.dilate(px(SHADOW_REACH)),
+            self.area.dilate(self.scale.draw(SHADOW_REACH)),
             self.remains(now, SHADOW_CELLS),
             window,
-            |window| window.paint_drop_shadows(self.area, px(radius).into(), &shadows),
+            |window| {
+                let radius = self.scale.draw(radius);
+                window.paint_drop_shadows(self.area, radius.into(), &shadows);
+            },
         );
     }
 
     pub fn clip(&self, now: Instant) -> Clip {
-        cells_only(self.area, self.remains(now, 0))
+        cells_only(self.area, self.scale, self.remains(now, 0))
     }
 
     pub fn close(self, sheet: Sheet, clip: &Clip, cx: &App) -> Div {
@@ -259,15 +272,15 @@ impl Dissolve {
             .relative()
             .w(self.area.size.width)
             .h(self.area.size.height)
-            .border(px(border))
+            .border(scaled(border))
             .border_color(gpui::transparent_black())
-            .child(painting.absolute().inset(px(-border)))
+            .child(painting.absolute().inset(scaled(-border)))
     }
 }
 
-fn path_to_end(area: Bounds<Pixels>, point: Point<Pixels>) -> f32 {
-    let (column, row) = to_cells(area, point);
-    Origin::Point { column, row }.max_distance(grid_of(area)) + front::MEDIUM
+fn path_to_end(area: Bounds<Pixels>, point: Point<Pixels>, scale: UiScale) -> f32 {
+    let (column, row) = to_cells(area, point, scale);
+    Origin::Point { column, row }.max_distance(grid_of(area, scale)) + front::MEDIUM
 }
 
 fn inside(area: Bounds<Pixels>, anchor_point: Point<Pixels>) -> Point<Pixels> {
@@ -277,8 +290,8 @@ fn inside(area: Bounds<Pixels>, anchor_point: Point<Pixels>) -> Point<Pixels> {
     )
 }
 
-fn around(area: Bounds<Pixels>) -> [Bounds<Pixels>; 4] {
-    let outside = area.dilate(px(SHADOW_REACH));
+fn around(area: Bounds<Pixels>, scale: UiScale) -> [Bounds<Pixels>; 4] {
+    let outside = area.dilate(scale.draw(SHADOW_REACH));
     [
         Bounds::from_corners(outside.origin, point(outside.right(), area.top())),
         Bounds::from_corners(point(outside.left(), area.bottom()), outside.bottom_right()),
@@ -287,8 +300,8 @@ fn around(area: Bounds<Pixels>) -> [Bounds<Pixels>; 4] {
     ]
 }
 
-fn shadows_with(strength: f32) -> Vec<BoxShadow> {
-    let mut shadows = size::float_shadows();
+fn shadows_with(strength: f32, scale: UiScale) -> Vec<BoxShadow> {
+    let mut shadows = size::float_shadows(scale);
     for shadow in &mut shadows {
         shadow.color.a *= strength;
     }
@@ -296,26 +309,29 @@ fn shadows_with(strength: f32) -> Vec<BoxShadow> {
 }
 
 fn paint_shadow(area: Bounds<Pixels>, radius: f32, strength: f32, window: &mut Window) {
-    let shadows = shadows_with(strength);
-    for bounds in around(area) {
+    let scale = UiScale::of(window);
+    let shadows = shadows_with(strength, scale);
+    for bounds in around(area, scale) {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            window.paint_drop_shadows(area, px(radius).into(), &shadows);
+            window.paint_drop_shadows(area, scale.draw(radius).into(), &shadows);
         });
     }
 }
 
-pub(crate) fn surface(unfold: Unfold, cx: &App) -> Div {
+pub(crate) fn surface(unfold: Unfold, window: &Window, cx: &App) -> Div {
     unfold
-        .open(Sheet::floating(radius::FLOATING, cx), cx)
+        .open(Sheet::floating(radius::FLOATING, cx), window, cx)
         .occlude()
         .flex()
         .flex_col()
-        .p(px(space::S4))
+        .p(scaled(space::S4))
 }
 
 #[cfg(test)]
 mod tests {
     use gpui::size;
+
+    use gpui::px;
 
     use super::*;
 
@@ -360,7 +376,7 @@ mod tests {
     }
 
     fn remaining(dissolve: &Dissolve, now: Instant) -> Vec<(usize, usize)> {
-        let (columns, rows) = grid_of(dissolve.area);
+        let (columns, rows) = grid_of(dissolve.area, UiScale::default());
         let remains = dissolve.remains(now, 0);
         (0..rows)
             .flat_map(|row| (0..columns).map(move |column| (column, row)))
@@ -381,7 +397,7 @@ mod tests {
             anchor: Some(anchor),
             since: None,
         };
-        let dissolve = unfold.dissolve(sheet(20.0), start);
+        let dissolve = unfold.dissolve(sheet(20.0), UiScale::default(), start);
         let frames: Vec<_> = (0..10)
             .map(|beat| remaining(&dissolve, start + duration::BEAT * beat))
             .collect();
@@ -404,11 +420,11 @@ mod tests {
         let unfold = opening_since(start);
         let area = sheet(20.0);
         let now = start + duration::BEAT;
-        let point = to_cells(area, area.origin);
+        let point = to_cells(area, area.origin, UiScale::default());
         let progress = unfold.progress(now);
-        let already_open =
-            Advance::from_point(point, front::MEDIUM, progress).on_grid(grid_of(area));
-        let remaining = remaining(&unfold.dissolve(area, now), now);
+        let already_open = Advance::from_point(point, front::MEDIUM, progress)
+            .on_grid(grid_of(area, UiScale::default()));
+        let remaining = remaining(&unfold.dissolve(area, UiScale::default(), now), now);
         assert!(!remaining.is_empty());
         assert!(remaining.iter().all(|(column, row)| already_open(GridCell {
             column: *column,
@@ -420,7 +436,7 @@ mod tests {
     fn submenu_farther_from_the_point_vanishes_first() {
         let start = Instant::now();
         let (near, far) = Unfold::ready()
-            .dissolve(sheet(20.0), start)
+            .dissolve(sheet(20.0), UiScale::default(), start)
             .with_other(sheet(204.0));
         let at =
             |dissolve: &Dissolve, beat| remaining(dissolve, start + duration::BEAT * beat).len();

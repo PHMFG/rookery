@@ -16,6 +16,7 @@ use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::curve::between;
 use crate::motion::painting::paint_plain;
 use crate::motion::playback::Slide;
+use crate::scale::UiScale;
 
 const MARGIN: f32 = space::S32;
 
@@ -87,13 +88,15 @@ impl Photo {
                 (cover(place, ratio), image)
             }
         };
+        let radius = UiScale::of(window).draw(radius);
         let _no_gpu_space =
-            window.paint_image(place, plate, px(radius).into(), image.clone(), 0, false);
+            window.paint_image(place, plate, radius.into(), image.clone(), 0, false);
     }
 }
 
-fn open_bounds(screen: Size<Pixels>, ratio: f32) -> Bounds<Pixels> {
-    let fits = |side: Pixels| (f32::from(side) - 2.0 * MARGIN).max(1.0);
+fn open_bounds(screen: Size<Pixels>, ratio: f32, scale: UiScale) -> Bounds<Pixels> {
+    let margin = f32::from(scale.draw(MARGIN));
+    let fits = |side: Pixels| (f32::from(side) - 2.0 * margin).max(1.0);
     let width = fits(screen.width).min(fits(screen.height) / ratio);
     let height = width * ratio;
     let origin = point(
@@ -127,16 +130,18 @@ impl Dive {
         })
     }
 
-    fn place(&self, screen: Size<Pixels>, now: Instant) -> (Bounds<Pixels>, f32) {
-        let (from, to) = (self.photo.origin, open_bounds(screen, self.photo.ratio));
+    fn place(&self, screen: Size<Pixels>, scale: UiScale, now: Instant) -> (Bounds<Pixels>, f32) {
+        let (from, to) = (
+            self.photo.origin,
+            open_bounds(screen, self.photo.ratio, scale),
+        );
         let openness = self.openness(now);
         let axis = |from: Pixels, to: Pixels| {
-            let (from, to) = (f32::from(from), f32::from(to));
-            px(if openness >= 0.0 {
-                between(from, to, openness)
+            if openness >= 0.0 {
+                scale.between(from, to, openness)
             } else {
-                between(to, from, 1.0 - openness)
-            })
+                scale.between(to, from, 1.0 - openness)
+            }
         };
         let place = Bounds::new(
             point(axis(from.left(), to.left()), axis(from.top(), to.top())),
@@ -260,7 +265,7 @@ impl Render for Preview {
         if !dive.finished(now) {
             on_next_frame(window);
         }
-        let (place, radius) = dive.place(window.viewport_size(), now);
+        let (place, radius) = dive.place(window.viewport_size(), UiScale::of(window), now);
         let photo = drawing(dive.photo.clone(), place, radius);
         let screen = Placement::WholeWindow;
         if !is_open {
@@ -313,7 +318,13 @@ mod tests {
     fn the_photo_grows_from_its_place_overshoots_the_size_and_comes_back() {
         let start = Instant::now();
         let dive = dive(start);
-        let at = |ms| dive.place(SCREEN, start + Duration::from_millis(ms));
+        let at = |ms| {
+            dive.place(
+                SCREEN,
+                UiScale::default(),
+                start + Duration::from_millis(ms),
+            )
+        };
         assert_eq!(at(0), (dive.photo.origin, radius::CONTROL));
         let (end, end_radius) = at(400);
         assert_eq!(end.size, size(px(800.0), px(600.0)));
@@ -324,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_portrait_photo_fits_by_height() {
-        let place = open_bounds(SCREEN, 2.0);
+        let place = open_bounds(SCREEN, 2.0, UiScale::default());
         assert_eq!(place.size, size(px(300.0), px(600.0)));
         assert_eq!(place.center(), point(px(432.0), px(332.0)));
     }
@@ -341,10 +352,10 @@ mod tests {
             photo: midway.photo.clone(),
         };
         assert_eq!(
-            returning.place(SCREEN, middle),
-            midway.place(SCREEN, middle)
+            returning.place(SCREEN, UiScale::default(), middle),
+            midway.place(SCREEN, UiScale::default(), middle)
         );
-        let end = returning.place(SCREEN, middle + duration::SLIDE);
+        let end = returning.place(SCREEN, UiScale::default(), middle + duration::SLIDE);
         assert_eq!(end.0, returning.photo.origin);
     }
 }

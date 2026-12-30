@@ -8,7 +8,7 @@ use gpui::{
 };
 use image::{Frame, ImageFormat, RgbaImage};
 use rookery_tokens::{Color, radius};
-use rookery_ui::{LiveCard, Tile, TileSource, to_hsla};
+use rookery_ui::{LiveCard, Tile, TileSource, scaled, to_hsla};
 
 pub(super) const COLORS: [Color; 6] = [
     Color::hex(0x3A5F8A),
@@ -163,13 +163,13 @@ impl RenderOnce for Photo {
             |_, _, _| (),
             move |area, (), window, _| {
                 let whole = covering(area, *ratio, focus);
-                let corners = Corners::all(px(self.radius));
+                let corners = Corners::all(scaled(self.radius).to_pixels(window.rem_size()));
                 let _no_gpu_space =
                     window.paint_image(area, whole, corners, image.clone(), 0, false);
             },
         )
         .w_full()
-        .h(px(self.height))
+        .h(scaled(self.height))
     }
 }
 
@@ -243,6 +243,8 @@ const FLYING_BIRD: [&str; 16] = [
     "......##.##.....",
 ];
 
+const BLOCK: f32 = 8.0;
+
 #[derive(IntoElement)]
 pub(super) struct FlyingBird {
     pub color: Color,
@@ -251,10 +253,10 @@ pub(super) struct FlyingBird {
 
 impl RenderOnce for FlyingBird {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let side = 8.0;
         canvas(
             |_, _, _| (),
             move |area, (), window, _| {
+                let side = scaled(BLOCK).to_pixels(window.rem_size());
                 for (row, drawing) in FLYING_BIRD.iter().enumerate() {
                     for (column, mark) in drawing.chars().enumerate() {
                         let color = match mark {
@@ -262,14 +264,13 @@ impl RenderOnce for FlyingBird {
                             'o' => self.eye,
                             _ => continue,
                         };
-                        let corner = point(px(column as f32 * side), px(row as f32 * side));
-                        let block =
-                            gpui::Bounds::new(area.origin + corner, size(px(side), px(side)));
+                        let corner = point(side * column as f32, side * row as f32);
+                        let block = gpui::Bounds::new(area.origin + corner, size(side, side));
                         window.paint_quad(fill(block, to_hsla(color)));
                     }
                 }
             },
         )
-        .size(px(side * FLYING_BIRD.len() as f32))
+        .size(scaled(BLOCK * FLYING_BIRD.len() as f32))
     }
 }

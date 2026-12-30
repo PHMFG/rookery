@@ -19,6 +19,7 @@ use crate::layer::{Layer, Placement, room_beside, suspend};
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
 use crate::popup_menu::{Scrollable, silent_row};
+use crate::scale::{UiScale, scaled};
 use crate::text_field::{TextField, TextFieldEvent};
 use crate::unfold::{Unfold, surface};
 
@@ -403,9 +404,10 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     ) -> Option<AnyElement> {
         let highlighted = self.highlighted();
         let list = self.list.as_mut()?;
-        let room = room_beside(field, window.viewport_size());
-        let visible = visible_height(list.options.len(), room);
-        list.adjust_scroll(highlighted, visible);
+        let scale = UiScale::of(window);
+        let room = room_beside(field, window.viewport_size(), scale);
+        let visible = visible_height(list.options.len(), room, scale);
+        list.adjust_scroll(highlighted, visible, scale);
         let list = self.list.as_ref()?;
         let view = suspend(
             self.list_view(list, visible, window, cx),
@@ -414,7 +416,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         );
         let announced = window
             .is_a11y_active()
-            .then(|| self.announced(list, visible, cx));
+            .then(|| self.announced(list, visible, scale, cx));
         Some(
             div()
                 .relative()
@@ -432,23 +434,24 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        let scale = UiScale::of(window);
         list.unfold.follow(list.options.len(), window, cx);
         let rows: Vec<_> = list
-            .in_view(visible)
+            .in_view(visible, scale)
             .map(|index| {
-                let row = self.row(list, index, cx);
-                row.pr(padding(list.options.len(), visible))
+                let row = self.row(list, index, scale, cx);
+                row.pr(padding(list.options.len(), visible, scale))
             })
             .collect();
         let sheet = div()
             .relative()
             .flex_none()
-            .h(top_of(list.options.len()))
+            .h(top_of(list.options.len(), scale))
             .children(rows)
             .into_any_element();
-        surface(list.unfold, cx)
+        surface(list.unfold, window, cx)
             .w_full()
-            .h(visible + px(2.0 * MARGIN))
+            .h(visible + scale.draw(2.0 * MARGIN))
             .capture_any_mouse_down(cx.listener(|element, _, _, _| element.pressed = None))
             .on_mouse_down_out(cx.listener(|element, _, _, cx| element.finish(cx)))
             .child(
@@ -458,7 +461,13 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             )
     }
 
-    fn row(&self, list: &List<C>, index: usize, cx: &Context<Self>) -> Stateful<Div> {
+    fn row(
+        &self,
+        list: &List<C>,
+        index: usize,
+        scale: UiScale,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let option = &list.options[index];
         let painted = match &self.highlight {
             Emphasis::At(key) => Some(key),
@@ -472,7 +481,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .child(
                 div()
                     .flex_1()
@@ -489,7 +498,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
         let [walk, leave, press, release] = [(); 4].map(|()| option.key.clone());
         silent_row(("suggestion", index), State::from(painted), cx)
             .absolute()
-            .top(top_of(index))
+            .top(top_of(index, scale))
             .left_0()
             .right_0()
             .child(fade_in(content, list.unfold.row_arrival(index, now(cx))))
@@ -524,15 +533,16 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
 }
 
 impl<C> List<C> {
-    fn in_view(&self, visible: Pixels) -> Range<usize> {
+    fn in_view(&self, visible: Pixels, scale: UiScale) -> Range<usize> {
         let row = height::CONTROL;
-        let top = -f32::from(self.handle.offset().y);
+        let top = scale.points(-self.handle.offset().y);
         let first = (top / row).floor().max(0.0) as usize;
-        let after = ((top + f32::from(visible)) / row).ceil().max(0.0) as usize;
+        let after = ((top + scale.points(visible)) / row).ceil().max(0.0) as usize;
         first.min(self.options.len())..after.min(self.options.len())
     }
 
-    fn adjust_scroll(&mut self, highlighted: Option<usize>, visible: Pixels) {
+    fn adjust_scroll(&mut self, highlighted: Option<usize>, visible: Pixels, scale: UiScale) {
+        let top_of = |index| top_of(index, scale);
         let leftover = (top_of(self.options.len()) - visible).max(px(0.0));
         let top = -self.handle.offset().y;
         let top = match highlighted.filter(|_| self.show_highlight) {
@@ -556,18 +566,21 @@ fn count_label(total: usize) -> SharedString {
     }
 }
 
-fn padding(total: usize, visible: Pixels) -> Pixels {
-    let scrolls = top_of(total) > visible;
-    px(if scrolls { space::S16 } else { space::S8 })
+fn padding(total: usize, visible: Pixels, scale: UiScale) -> Pixels {
+    let scrolls = top_of(total, scale) > visible;
+    scale.draw(if scrolls { space::S16 } else { space::S8 })
 }
 
-fn top_of(index: usize) -> Pixels {
-    px(height::CONTROL) * index as f32
+fn top_of(index: usize, scale: UiScale) -> Pixels {
+    scale.draw(height::CONTROL) * index as f32
 }
 
-fn visible_height(total: usize, room: Pixels) -> Pixels {
-    let fitting = (room - px(2.0 * MARGIN)) / px(height::CONTROL);
-    top_of(total.min(VISIBLE_ROWS).min(fitting.max(1.0) as usize))
+fn visible_height(total: usize, room: Pixels, scale: UiScale) -> Pixels {
+    let fitting = (room - scale.draw(2.0 * MARGIN)) / scale.draw(height::CONTROL);
+    top_of(
+        total.min(VISIBLE_ROWS).min(fitting.max(1.0) as usize),
+        scale,
+    )
 }
 
 impl<C: Clone + PartialEq + 'static> Render for SuggestField<C> {
@@ -631,9 +644,12 @@ mod tests {
 
     #[test]
     fn number_moves_aside_only_when_there_is_a_scroll_bar() {
-        let visible = top_of(VISIBLE_ROWS);
-        assert_eq!(padding(VISIBLE_ROWS, visible), px(space::S8));
-        assert!(padding(VISIBLE_ROWS + 1, visible) > px(scroll_bar::WIDTH));
+        let visible = top_of(VISIBLE_ROWS, UiScale::default());
+        assert_eq!(
+            padding(VISIBLE_ROWS, visible, UiScale::default()),
+            px(space::S8)
+        );
+        assert!(padding(VISIBLE_ROWS + 1, visible, UiScale::default()) > px(scroll_bar::WIDTH));
     }
 
     struct AtHeight {
@@ -693,7 +709,7 @@ mod tests {
             assert!(list.top() >= px(0.0) && list.bottom() <= px(300.0));
             assert_eq!(
                 list.size.height - px(2.0 * MARGIN),
-                top_of(rows),
+                top_of(rows, UiScale::default()),
                 "{descent}"
             );
         }
@@ -712,8 +728,14 @@ mod tests {
             cx.run_until_parked();
             element.read_with(cx, |element, _| {
                 let handle = &element.list.as_ref().expect("the list opened").handle;
-                assert_eq!(handle.bounds().size.height, top_of(rows));
-                assert_eq!(handle.max_offset().y, top_of(total - rows));
+                assert_eq!(
+                    handle.bounds().size.height,
+                    top_of(rows, UiScale::default())
+                );
+                assert_eq!(
+                    handle.max_offset().y,
+                    top_of(total - rows, UiScale::default())
+                );
             });
         }
     }

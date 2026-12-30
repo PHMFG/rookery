@@ -1,13 +1,14 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Div, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+    StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::card_frame::Frame;
 use crate::control::{Availability, ControlParts, part, with_min_target};
+use crate::scale::scaled;
 use crate::size;
 use crate::switch_track::Track;
 
@@ -162,9 +163,9 @@ impl RenderOnce for SettingRow {
             .w_full()
             .items_center()
             .justify_between()
-            .gap(px(space::S16))
-            .h(px(size::SETTING_HEIGHT))
-            .rounded(px(radius::CONTROL))
+            .gap(scaled(space::S16))
+            .h(scaled(size::SETTING_HEIGHT))
+            .rounded(scaled(radius::CONTROL))
             .child(
                 div()
                     .flex()

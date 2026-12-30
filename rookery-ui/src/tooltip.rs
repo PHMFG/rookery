@@ -2,13 +2,14 @@ use std::time::Duration;
 
 use gpui::{
     AnyView, App, AppContext, Context, Div, Global, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, px,
+    SharedString, Styled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
+use crate::scale::scaled;
 use crate::size;
 use crate::unfold::{Sheet, Unfold};
 
@@ -77,7 +78,13 @@ fn note_closing(cx: &mut App) {
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.unfold.follow(1, window, cx);
-        bubble(self.name.clone(), self.shortcut.clone(), self.unfold, cx)
+        bubble(
+            self.name.clone(),
+            self.shortcut.clone(),
+            self.unfold,
+            window,
+            cx,
+        )
     }
 }
 
@@ -85,6 +92,7 @@ pub(crate) fn bubble(
     name: SharedString,
     shortcut: Option<SharedString>,
     unfold: Unfold,
+    window: &Window,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
@@ -96,16 +104,16 @@ pub(crate) fn bubble(
     let content = with_style(div(), text::LABEL_SMALL)
         .flex()
         .items_center()
-        .gap(px(space::S8))
+        .gap(scaled(space::S8))
         .text_color(to_hsla(theme.text.inverse))
         .whitespace_nowrap()
         .child(name)
         .children(shortcut);
     unfold
-        .open(sheet, cx)
+        .open(sheet, window, cx)
         .flex()
         .items_center()
-        .h(px(height::CONTROL))
-        .px(px(space::S8))
+        .h(scaled(height::CONTROL))
+        .px(scaled(space::S8))
         .child(fade_in(content, unfold.row_arrival(0, now(cx))))
 }

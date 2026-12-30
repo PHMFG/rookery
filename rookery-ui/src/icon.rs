@@ -1,7 +1,8 @@
-use gpui::{App, Bounds, Pixels, SharedString, Styled, Svg, TransformationMatrix, Window, px, svg};
+use gpui::{App, Bounds, Pixels, SharedString, Styled, Svg, TransformationMatrix, Window, svg};
 use rookery_tokens::{Color, height};
 
 use crate::appearance::to_hsla;
+use crate::scale::scaled;
 
 macro_rules! icons {
     ($($name:ident => $file:literal,)*) => {
@@ -145,7 +146,7 @@ impl Icon {
         svg()
             .data(self.svg())
             .flex_none()
-            .size(px(side))
+            .size(scaled(side))
             .text_color(to_hsla(color))
     }
 

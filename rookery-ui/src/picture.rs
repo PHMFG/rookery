@@ -1,10 +1,11 @@
-use gpui::{App, Bounds, Pixels, Window, px, size};
+use gpui::{App, Bounds, Pixels, Window, size};
 use rookery_tokens::{Color, height};
 
 use crate::appearance::ThemeExt;
 use crate::icon::Icon;
 use crate::image::Thumbnail;
 use crate::motion::painting::paint_plain;
+use crate::scale::UiScale;
 
 const PHOTO_PER_ICON: f32 = 4.0;
 
@@ -53,7 +54,7 @@ impl Picture {
             let _no_gpu_space = window.paint_image(
                 photo,
                 image.plate_covering(photo),
-                px(radius).into(),
+                UiScale::of(window).draw(radius).into(),
                 image.plate.clone(),
                 0,
                 false,
@@ -62,21 +63,26 @@ impl Picture {
         }
         paint_plain(photo, radius, self.background(color, cx), window);
         if let Self::Icon(icon) = self {
-            icon.paint(icon_in(photo), cx.theme().text.weak, window, cx);
+            icon.paint(
+                icon_in(photo, UiScale::of(window)),
+                cx.theme().text.weak,
+                window,
+                cx,
+            );
         }
     }
 }
 
-fn icon_in(photo: Bounds<Pixels>) -> Bounds<Pixels> {
-    let smaller = f32::from(photo.size.width.min(photo.size.height));
+fn icon_in(photo: Bounds<Pixels>, scale: UiScale) -> Bounds<Pixels> {
+    let smaller = scale.points(photo.size.width.min(photo.size.height));
     let times = (smaller / PHOTO_PER_ICON / height::ICON).floor().max(1.0);
-    let side = px(height::ICON * times);
+    let side = scale.draw(height::ICON * times);
     Bounds::centered_at(photo.center(), size(side, side))
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui::point;
+    use gpui::{point, px};
 
     use super::*;
 
@@ -90,7 +96,7 @@ mod tests {
             ((400.0, 250.0), 60.0),
         ] {
             let photo = Bounds::new(point(px(7.0), px(9.0)), size(px(width), px(height)));
-            let icon = icon_in(photo);
+            let icon = icon_in(photo, UiScale::default());
             assert_eq!(icon.size, size(px(side), px(side)), "{width} x {height}");
             assert_eq!(icon.center(), photo.center(), "{width} x {height}");
         }

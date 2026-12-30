@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -11,6 +11,7 @@ use crate::control::{Availability, ControlParts, part};
 use crate::icon::Icon;
 use crate::icon_button::IconButton;
 use crate::popup_menu::{MenuAnchor, MenuCommand, MenuEntry, PopupMenu};
+use crate::scale::scaled;
 
 const VISIBLE_LEVELS: usize = 3;
 const MENU_NAME: &str = "Middle levels";
@@ -76,9 +77,9 @@ fn previous(index: usize, level: Level, window: &mut Window, cx: &mut App) -> An
     )
     .flex()
     .items_center()
-    .h(px(height::CONTROL))
-    .px(px(space::S4))
-    .rounded(px(radius::CONTROL))
+    .h(scaled(height::CONTROL))
+    .px(scaled(space::S4))
+    .rounded(scaled(radius::CONTROL))
     .text_color(to_hsla(theme.text.medium))
     .whitespace_nowrap()
     .hover(|element| element.bg(to_hsla(theme.background.control)))
@@ -136,7 +137,7 @@ impl RenderOnce for Breadcrumbs {
                     .role(Role::Label)
                     .aria_label(self.current.clone())
                     .min_w_0()
-                    .px(px(space::S4))
+                    .px(scaled(space::S4))
                     .truncate()
                     .text_color(to_hsla(theme.text.strong))
                     .child(self.current),

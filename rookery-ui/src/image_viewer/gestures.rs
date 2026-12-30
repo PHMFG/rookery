@@ -1,11 +1,13 @@
 use gpui::{
     Context, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PinchEvent, Pixels, Point, ScrollEvent, Window, point, px,
+    PinchEvent, Pixels, Point, ScrollEvent, Window, point,
 };
 use rookery_tokens::space;
 
 use super::framing::{ACTUAL_SIZE, Zoom, level};
 use super::{ImageViewer, ViewerEvent};
+
+use crate::scale::UiScale;
 
 const WHEEL_LINE: f32 = 40.0;
 const WHEEL_PER_DOUBLING: f32 = 120.0;
@@ -25,10 +27,12 @@ impl ImageViewer {
     pub(super) fn scroll(
         &mut self,
         event: &ScrollEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let step = event.delta.pixel_delta(px(WHEEL_LINE));
+        let step = event
+            .delta
+            .pixel_delta(UiScale::of(window).draw(WHEEL_LINE));
         if event.modifiers.platform {
             let times = (f32::from(step.y) / WHEEL_PER_DOUBLING).exp2();
             self.multiply_zoom(times, event.position, cx);
@@ -55,7 +59,7 @@ impl ImageViewer {
     pub(super) fn press_key(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let keys = &event.keystroke;
@@ -71,7 +75,8 @@ impl ImageViewer {
             "0" => self.set_zoom(ACTUAL_SIZE, cx),
             "9" => self.fit(cx),
             arrow if !keys.modifiers.platform => {
-                if !self.move_with_arrow(arrow, keys.modifiers.shift, cx) {
+                let stride = UiScale::of(window).draw(ARROW_STEP);
+                if !self.move_with_arrow(arrow, stride, keys.modifiers.shift, cx) {
                     return;
                 }
             }
@@ -80,12 +85,21 @@ impl ImageViewer {
         cx.stop_propagation();
     }
 
-    fn move_with_arrow(&mut self, arrow: &str, with_shift: bool, cx: &mut Context<Self>) -> bool {
+    fn move_with_arrow(
+        &mut self,
+        arrow: &str,
+        stride: Pixels,
+        with_shift: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let (overflows_width, overflows_height) = self
             .framing
             .map_or((false, false), |framing| framing.overflows_area());
-        let stride = if with_shift { LARGE_STEPS } else { 1.0 };
-        let step = px(ARROW_STEP * stride);
+        let step = if with_shift {
+            stride * LARGE_STEPS
+        } else {
+            stride
+        };
         let (moves, step) = match arrow {
             "left" => (overflows_width, point(step, Pixels::ZERO)),
             "right" => (overflows_width, point(-step, Pixels::ZERO)),
@@ -109,14 +123,14 @@ impl ImageViewer {
         cx.notify();
     }
 
-    fn pointer_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+    fn pointer_moved(&mut self, event: &MouseMoveEvent, scale: UiScale, cx: &mut Context<Self>) {
         let point = event.position;
         let from = match self.hand {
             Hand::Released => return,
             _ if event.pressed_button != Some(MouseButton::Left) => return self.end_drag(cx),
             Hand::Pressed(from) => {
                 let step = point - from;
-                if step.x.abs().max(step.y.abs()) < px(SLOP) {
+                if step.x.abs().max(step.y.abs()) < scale.draw(SLOP) {
                     return;
                 }
                 from
@@ -159,9 +173,10 @@ impl ImageViewer {
 
 pub(super) fn listen_for_drag(viewer: &Entity<ImageViewer>, window: &mut Window) {
     let (dragged, released) = (viewer.clone(), viewer.clone());
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase.bubble() {
-            dragged.update(cx, |viewer, cx| viewer.pointer_moved(event, cx));
+            let scale = UiScale::of(window);
+            dragged.update(cx, |viewer, cx| viewer.pointer_moved(event, scale, cx));
         }
     });
     window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {

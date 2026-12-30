@@ -9,6 +9,7 @@ use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::curve::{between, progress};
 use crate::motion::painting::paint_plain;
 use crate::motion::playback::fraction;
+use crate::scale::UiScale;
 
 const LAG: Duration = Duration::from_millis(67);
 
@@ -29,13 +30,7 @@ pub(crate) struct Marker {
     options: Vec<Bounds<Pixels>>,
     selected: Option<usize>,
     jump: Option<Jump>,
-}
-
-fn ends_of(option: Bounds<Pixels>) -> Ends {
-    Ends {
-        left: f32::from(option.left()),
-        right: f32::from(option.right()),
-    }
+    scale: UiScale,
 }
 
 fn mid_jump(from: Ends, to: Ends, elapsed: Duration) -> Ends {
@@ -57,8 +52,15 @@ fn mid_jump(from: Ends, to: Ends, elapsed: Duration) -> Ends {
 }
 
 impl Marker {
+    fn ends_of(&self, option: Bounds<Pixels>) -> Ends {
+        Ends {
+            left: self.scale.points(option.left()),
+            right: self.scale.points(option.right()),
+        }
+    }
+
     fn extent(&self) -> Option<Ends> {
-        let all = self.options.iter().copied().map(ends_of);
+        let all = self.options.iter().map(|option| self.ends_of(*option));
         all.reduce(|a, b| Ends {
             left: a.left.min(b.left),
             right: a.right.max(b.right),
@@ -66,7 +68,7 @@ impl Marker {
     }
 
     fn ends(&self, now: Instant) -> Option<Ends> {
-        let to = ends_of(*self.options.get(self.selected?)?);
+        let to = self.ends_of(*self.options.get(self.selected?)?);
         let extent = self.extent()?;
         let ends = match self.jump {
             Some(jump) => mid_jump(jump.from, to, now.saturating_duration_since(jump.since)),
@@ -125,7 +127,9 @@ impl Leap {
             |_, _, _| (),
             move |_, (), window, cx| {
                 let (now, still) = (now(cx), still(cx));
+                let scale = UiScale::of(window);
                 let (place, jumping) = marker.update(cx, |marker, _| {
+                    marker.scale = scale;
                     marker.select(selected, now, still);
                     (marker.place(now), marker.jump.is_some())
                 });
@@ -147,8 +151,8 @@ impl Marker {
         let option = *self.options.get(self.selected?)?;
         let ends = self.ends(now)?;
         Some(Bounds::new(
-            point(px(ends.left), option.top()),
-            size(px(ends.right - ends.left), option.size.height),
+            point(self.scale.draw(ends.left), option.top()),
+            size(self.scale.draw(ends.right - ends.left), option.size.height),
         ))
     }
 }

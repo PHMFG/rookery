@@ -1,9 +1,8 @@
-use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window, px,
-};
+use gpui::{AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Styled, Window};
 
 use crate::motion::clock::now;
 use crate::motion::entrance::Delayed;
+use crate::scale::scaled;
 use crate::size;
 use crate::unfold::{Unfold, surface};
 
@@ -40,9 +39,9 @@ impl RenderOnce for FloatingSurface {
         };
         unfold.follow(self.content.len(), window, cx);
         let now = now(cx);
-        surface(unfold, cx)
-            .min_w(px(size::FLOATING_MIN))
-            .max_w(px(size::FLOATING_MAX))
+        surface(unfold, window, cx)
+            .min_w(scaled(size::FLOATING_MIN))
+            .max_w(scaled(size::FLOATING_MAX))
             .children(
                 self.content
                     .into_iter()

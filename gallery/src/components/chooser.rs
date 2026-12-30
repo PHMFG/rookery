@@ -1,14 +1,14 @@
 use gpui::{
-    App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Pixels, Render,
-    Styled, Window, div, px,
+    App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled,
+    Window, div,
 };
 use rookery_tokens::space;
-use rookery_ui::{Modal, Mosaic, SearchBox, Selection, ViewMode};
+use rookery_ui::{Modal, Mosaic, SearchBox, Selection, ViewMode, scaled};
 
 use crate::motions::photos::Birds;
 
-const WIDTH: Pixels = px(536.0);
-const HEIGHT: Pixels = px(400.0);
+const WIDTH: f32 = 536.0;
+const HEIGHT: f32 = 400.0;
 
 struct Chooser {
     search: Entity<SearchBox>,
@@ -26,8 +26,8 @@ pub(crate) fn chooser(cx: &mut App) -> Entity<Modal> {
     });
     let content = cx.new(|_| Chooser { search, images });
     cx.new(|cx| {
-        Modal::new("Choose images", WIDTH, content, cx)
-            .height(HEIGHT)
+        Modal::new("Choose images", scaled(WIDTH), content, cx)
+            .height(scaled(HEIGHT))
             .first_focus(&first)
     })
 }
@@ -38,8 +38,8 @@ impl Render for Chooser {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(space::S4))
-            .child(div().px(px(space::S12)).child(self.search.clone()))
+            .gap(scaled(space::S4))
+            .child(div().px(scaled(space::S12)).child(self.search.clone()))
             .child(div().flex_1().min_h_0().child(self.images.clone()))
     }
 }

@@ -8,10 +8,10 @@ pub(crate) mod writing;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{space, text};
-use rookery_ui::{Chosen, Label, Notices, ThumbnailRow};
+use rookery_ui::{Chosen, Label, Notices, ThumbnailRow, scaled};
 
 use crate::motions::photos::Birds;
 
@@ -99,10 +99,10 @@ impl Render for Components {
                     .id("components")
                     .size_full()
                     .overflow_y_scroll()
-                    .p(px(space::S12))
+                    .p(scaled(space::S12))
                     .flex()
                     .flex_col()
-                    .gap(px(space::S16))
+                    .gap(scaled(space::S16))
                     .children(self.subjects.iter().map(|subject| self.draw(*subject))),
             )
             .child(self.notices.clone())
@@ -110,18 +110,22 @@ impl Render for Components {
 }
 
 fn group(rows: Vec<AnyElement>) -> impl IntoElement {
-    div().flex().flex_col().gap(px(space::S16)).children(rows)
+    div()
+        .flex()
+        .flex_col()
+        .gap(scaled(space::S16))
+        .children(rows)
 }
 
 fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
     let name = name.into();
     div()
         .flex()
-        .gap(px(space::S16))
+        .gap(scaled(space::S16))
         .child(
             div()
                 .flex_none()
-                .w(px(NAME_WIDTH))
+                .w(scaled(NAME_WIDTH))
                 .child(Label::new(name.clone(), text::LABEL_MEDIUM).id(name)),
         )
         .child(
@@ -130,7 +134,7 @@ fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
                 .flex_1()
                 .flex_wrap()
                 .items_start()
-                .gap(px(space::S12))
+                .gap(scaled(space::S12))
                 .children(examples),
         )
         .into_any_element()
@@ -138,7 +142,7 @@ fn row(name: impl Into<SharedString>, examples: Vec<AnyElement>) -> AnyElement {
 
 fn with_width(component: impl IntoElement) -> AnyElement {
     div()
-        .w(px(COMPONENT_WIDTH))
+        .w(scaled(COMPONENT_WIDTH))
         .child(component)
         .into_any_element()
 }

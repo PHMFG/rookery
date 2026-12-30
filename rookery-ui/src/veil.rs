@@ -1,8 +1,9 @@
-use gpui::{App, Div, FocusHandle, InteractiveElement, Styled, Subscription, Window, div, px};
+use gpui::{App, Div, FocusHandle, InteractiveElement, Styled, Subscription, Window, div};
 use rookery_tokens::space;
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::keyboard::{FocusNext, FocusPrevious};
+use crate::scale::scaled;
 use crate::unfold::Unfold;
 
 const MAX_STEPS: usize = 10_000;
@@ -86,7 +87,7 @@ impl Veil {
             .flex()
             .items_center()
             .justify_center()
-            .p(px(space::S16))
+            .p(scaled(space::S16))
             .bg(to_hsla(cx.theme().background.veil))
             .on_any_mouse_down(|_, window, _| window.prevent_default())
             .on_action(move |_: &FocusNext, window, cx| {

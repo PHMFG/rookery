@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
-    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
+    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div,
 };
 use rookery_tokens::{Color, curve, radius, space};
 
@@ -43,6 +43,7 @@ use crate::motion::playback::Timeline;
 use crate::picture::Picture;
 use crate::placeholder_card::PlaceholderGrid;
 use crate::preview::Photo;
+use crate::scale::{UiScale, scaled};
 use crate::scroll_bar::{ScrollBar, ScrollMetrics};
 use crate::selection::{Choice, Selection};
 use crate::tile_layout::TileRect;
@@ -169,6 +170,7 @@ pub struct Mosaic {
     min_column: f32,
     corner: Point<Pixels>,
     area: Bounds<Pixels>,
+    scale: UiScale,
     window_height: f64,
     scroll_offset: f64,
     count: TileCount,
@@ -225,6 +227,7 @@ impl Mosaic {
             min_column: INITIAL_COLUMN,
             corner: Point::default(),
             area: Bounds::default(),
+            scale: UiScale::default(),
             window_height: 0.0,
             scroll_offset: 0.0,
             count: TileCount::default(),
@@ -415,7 +418,7 @@ impl Mosaic {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaintFrame {
-        self.measure(area.size);
+        self.measure(area.size, UiScale::of(window));
         self.corner = area.origin;
         self.area = area;
         self.follow_marquee(window, cx);
@@ -469,12 +472,13 @@ impl Mosaic {
         }
     }
 
-    fn measure(&mut self, area: Size<Pixels>) {
-        self.window_height = f64::from(f32::from(area.height));
+    fn measure(&mut self, area: Size<Pixels>, scale: UiScale) {
+        self.scale = scale;
+        self.window_height = f64::from(scale.points(area.height));
         let ready = self
             .arrangement
             .as_ref()
-            .is_some_and(|arrangement| arrangement.width == area.width);
+            .is_some_and(|before| (before.width, before.scale) == (area.width, scale));
         if !ready {
             self.arrange(area.width);
         }
@@ -505,6 +509,7 @@ impl Mosaic {
         Arrangement::new(
             self.source.as_ref(),
             width,
+            self.scale,
             self.min_column,
             self.view,
             self.caption,
@@ -635,7 +640,7 @@ impl Mosaic {
         let new = arrangement.slot(place, ratio, viewport);
         let slot = match &self.transition {
             Some(transition) if !transition.visible_count(index, turn, now) => return None,
-            Some(transition) => transition.slot(index, turn, new, ratio, now),
+            Some(transition) => transition.slot((index, turn), new, ratio, self.scale, now),
             None => new,
         };
         let mark = if self.selection().contains(index) {
@@ -777,7 +782,7 @@ impl Render for Mosaic {
         let items = div()
             .absolute()
             .inset_0()
-            .top(px(tucked))
+            .top(scaled(tucked))
             .child(mosaic_canvas(mosaic.clone(), to_announce));
         let area = self
             .with_drag(area, cx)

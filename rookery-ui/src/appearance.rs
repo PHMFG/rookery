@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::time::Instant;
 
 use gpui::{
-    App, FontWeight, Global, Hsla, Pixels, Result, Styled, Window, WindowAppearance, px, relative,
+    App, FontWeight, Global, Hsla, Rems, Result, Styled, Window, WindowAppearance, relative,
 };
 use rookery_tokens::{Brand, Color, ColorMode, FAMILY, Theme, TypeStyle, curve, duration};
 
@@ -11,6 +11,7 @@ use crate::glyph::Glyph;
 use crate::motion::clock::{self, now, still};
 use crate::motion::front::Side;
 use crate::motion::playback::Timeline;
+use crate::scale::scaled;
 use crate::{editor, keyboard, mosaic, number_field, search_box, stage, suggest_field, system};
 
 const FONTS: [&[u8]; 2] = [
@@ -322,8 +323,8 @@ pub(crate) fn with_style<E: Styled>(element: E, style: TypeStyle) -> E {
         .line_height(relative(style.line_height))
 }
 
-fn size(style: TypeStyle) -> Pixels {
-    px(style.size)
+fn size(style: TypeStyle) -> Rems {
+    scaled(style.size)
 }
 
 #[cfg(test)]

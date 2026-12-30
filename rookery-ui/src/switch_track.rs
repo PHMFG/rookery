@@ -1,8 +1,7 @@
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px,
-    size,
+    App, Bounds, ElementId, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, size,
 };
 use rookery_tokens::{Color, curve, duration, front, height, radius, space};
 
@@ -12,6 +11,7 @@ use crate::motion::curve::between;
 use crate::motion::front::{Advance, Side};
 use crate::motion::painting::{clip, grid_of, paint_cells, paint_plain};
 use crate::motion::playback::{Slide, Timeline};
+use crate::scale::{UiScale, scaled};
 use crate::switch::SwitchState;
 
 pub(crate) const WIDTH: f32 = 36.0;
@@ -112,9 +112,12 @@ fn paint(
     [desligada, ligada]: [Colors; 2],
     window: &mut Window,
 ) {
-    let side = px(KNOB_SIDE);
-    let knob = Bounds::new(area.origin + point(px(x), px(space::S4)), size(side, side));
-    let elapsed = Advance::from_side(Side::Left, front::SMALL, progress).on_grid(grid_of(area));
+    let scale = UiScale::of(window);
+    let side = scale.draw(KNOB_SIDE);
+    let corner = point(scale.draw(x), scale.draw(space::S4));
+    let knob = Bounds::new(area.origin + corner, size(side, side));
+    let elapsed =
+        Advance::from_side(Side::Left, front::SMALL, progress).on_grid(grid_of(area, scale));
     paint_plain(area, radius::CONTROL, desligada.track, window);
     paint_cells(area, radius::CONTROL, ligada.track, elapsed, window);
     paint_plain(knob, radius::CELL, desligada.knob, window);
@@ -158,8 +161,8 @@ impl RenderOnce for Track {
             },
         )
         .flex_none()
-        .w(px(WIDTH))
-        .h(px(height::CHIP))
+        .w(scaled(WIDTH))
+        .h(scaled(height::CHIP))
     }
 }
 

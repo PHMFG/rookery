@@ -13,7 +13,8 @@ use rookery_store::{Error, Reader};
 use rookery_tokens::{Brand, ColorMode, space, text};
 use rookery_ui::{
     Backdrop, Button, EmptyState, Icon, IconButton, Label, ListColumn, Mosaic, SearchBox, Searched,
-    SegmentedControl, Slider, Stage, State, Tabs, ThemeExt, TileSource, init, set_color_mode,
+    SegmentedControl, Slider, Stage, State, Tabs, ThemeExt, TileSource, init, scaled,
+    set_color_mode,
 };
 
 use crate::Invocation;
@@ -269,7 +270,7 @@ impl Gallery {
             });
         vec![
             div()
-                .w(px(SLIDER_WIDTH))
+                .w(scaled(SLIDER_WIDTH))
                 .child(size_slider)
                 .into_any_element(),
             switcher.into_any_element(),
@@ -380,11 +381,15 @@ impl Render for Gallery {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .px(px(space::S12))
-                    .py(px(space::S8))
-                    .gap(px(space::S12))
+                    .px(scaled(space::S12))
+                    .py(scaled(space::S8))
+                    .gap(scaled(space::S12))
                     .child(Label::new(self.status.clone(), text::BODY_MEDIUM))
-                    .child(div().w(px(SEARCH_BOX_WIDTH)).child(self.search_box.clone()))
+                    .child(
+                        div()
+                            .w(scaled(SEARCH_BOX_WIDTH))
+                            .child(self.search_box.clone()),
+                    )
                     .children(self.mosaic_tools(cx))
                     .child(self.tabs(cx))
                     .child(
