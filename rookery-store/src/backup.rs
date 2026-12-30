@@ -15,8 +15,8 @@ use crate::journal::{self, SIDECARS};
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::reader::{ChangeKind, library_id};
 use crate::{
-    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, migration,
-    old_library, original,
+    Effect, Error, Fingerprint, ItemId, Library, LibraryId, Reader, disk_space, kept_journal,
+    migration, old_library, original,
 };
 
 const DAYS_KEPT: usize = 7;
@@ -300,6 +300,8 @@ pub(crate) fn set_current_aside(folder: &Path, reason: &str) -> Result<PathBuf, 
     let destination = backups_folder(folder)?.join(format!("{reason}-{}.db", now()));
     let connection = Connection::open(database_path(folder))?;
     copy_database(&connection, &destination)?;
+    drop(connection);
+    kept_journal::forget_if_closed(folder)?;
     Ok(destination)
 }
 
@@ -353,6 +355,7 @@ pub(crate) fn swap_database(folder: &Path, new: &Connection) -> Result<(), Error
         let _ = current.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
     journal::forget_owner(folder)?;
+    kept_journal::forget(folder)?;
     for sidecar in SIDECARS {
         let sidecar = with_suffix(&database, sidecar);
         if sidecar.exists() {

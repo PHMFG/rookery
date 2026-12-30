@@ -11,6 +11,7 @@ use rusqlite::config::DbConfig;
 use crate::Error;
 use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
+use crate::kept_journal::{self, Presence};
 
 const TRIES_WHILE_SOMEONE_CLOSES: u32 = 80;
 const TRIES_WHILE_THE_JOURNAL_IS_GONE: u32 = 320;
@@ -32,7 +33,7 @@ pub(crate) struct SharedConnection {
     folder: PathBuf,
     note: Note,
     journal: Option<File>,
-    _lock: Option<File>,
+    presence: Presence,
 }
 
 struct Visit {
@@ -197,7 +198,7 @@ fn open_journal(folder: &Path, note: Note) -> Option<File> {
     opened.is_same_file(noted).then_some(journal)
 }
 
-fn leave_the_journal_alone(connection: &Connection) {
+pub(crate) fn leave_the_journal_alone(connection: &Connection) {
     let _closing_goes_on =
         connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
 }
@@ -210,6 +211,7 @@ impl Visit {
         };
         if !is_refused(File::try_lock) {
             journal::set_foreign_aside_in_turn(folder)?;
+            kept_journal::bring_back_in_turn(folder)?;
             return Ok(Self {
                 lock,
                 expected: None,
@@ -273,12 +275,15 @@ impl Visit {
                 {
                     let _the_files_themselves_are_compared = note.remember(folder);
                 }
+                let lock = self.lock.filter(|lock| lock.lock_shared().is_ok());
+                let presence = Presence::new(lock, folder.to_path_buf());
+                presence.keep(note.files.map(|files| files.journal));
                 Ok(SharedConnection {
                     connection,
                     folder: folder.to_path_buf(),
                     note,
                     journal,
-                    _lock: self.lock.filter(|lock| lock.lock_shared().is_ok()),
+                    presence,
                 })
             }
             (Ok((connection, _)), Err(standing)) => {
@@ -319,7 +324,7 @@ impl SharedConnection {
             folder: folder.to_path_buf(),
             note,
             journal: None,
-            _lock: None,
+            presence: Presence::new(File::open(folder).ok(), folder.to_path_buf()),
         })
     }
 
@@ -333,6 +338,7 @@ impl SharedConnection {
         if files.is_some() != self.note.files.is_some() {
             self.note.files = files;
             self.journal = open_journal(&self.folder, self.note);
+            self.presence.keep(files.map(|files| files.journal));
             let _the_files_themselves_are_compared = self.note.remember(&self.folder);
         }
         Ok(())
@@ -384,8 +390,10 @@ impl DerefMut for SharedConnection {
 
 impl Drop for SharedConnection {
     fn drop(&mut self) {
-        if Standing::of(self.note, &self.folder) == Standing::LostJournal {
-            self.put_journal_back();
+        match Standing::of(self.note, &self.folder) {
+            Standing::LostJournal => self.put_journal_back(),
+            Standing::InPlace => self.presence.leave_in_order(),
+            _ => {}
         }
         if self.has_changes_in_another_journal() {
             leave_the_journal_alone(&self.connection);

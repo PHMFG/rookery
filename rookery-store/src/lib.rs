@@ -17,6 +17,8 @@ mod error;
 mod history;
 mod ids;
 mod journal;
+mod journal_pages;
+mod kept_journal;
 mod kind;
 mod library;
 mod location;
