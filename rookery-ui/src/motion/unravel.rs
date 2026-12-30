@@ -1,11 +1,12 @@
-use gpui::{Bounds, Pixels, Window, point, px};
-use rookery_tokens::{Color, cell, curve, duration, front};
+use gpui::{Bounds, Pixels, Window, point};
+use rookery_tokens::{Color, curve, duration, front};
 
 use crate::motion::bands::GridCell;
 use crate::motion::curve::progress;
 use crate::motion::front::{Origin, Side, bayer};
 use crate::motion::painting::{grid_of, paint_cell};
 use crate::motion::playback::beats;
+use crate::scale::UiScale;
 
 const ONE_FALLS_IN: usize = 3;
 const GRAVITY: f32 = 0.35;
@@ -18,10 +19,10 @@ pub(crate) struct Unravel {
 }
 
 impl Unravel {
-    pub fn new(area: Bounds<Pixels>, beat: u32) -> Self {
+    pub fn new(area: Bounds<Pixels>, beat: u32, scale: UiScale) -> Self {
         let total = beats(duration::CONTENT);
         Self {
-            grid: grid_of(area),
+            grid: grid_of(area, scale),
             beat: beat.min(total),
             path: (0..=total)
                 .map(|beat| progress(curve::EASE_IN, beat as f32 / total as f32))
@@ -52,7 +53,7 @@ impl Unravel {
     }
 
     pub fn paint_falling(&self, area: Bounds<Pixels>, color: Color, window: &mut Window) {
-        let side = px(cell::MOTION);
+        let side = UiScale::of(window).cell();
         for row in 0..self.grid.1 {
             for column in 0..self.grid.0 {
                 let cell = GridCell { column, row };
@@ -67,13 +68,13 @@ impl Unravel {
 
 #[cfg(test)]
 mod tests {
-    use gpui::size;
+    use gpui::{px, size};
 
     use super::*;
 
     fn unravel(beat: u32) -> Unravel {
         let area = Bounds::new(point(px(0.0), px(0.0)), size(px(120.0), px(80.0)));
-        Unravel::new(area, beat)
+        Unravel::new(area, beat, UiScale::default())
     }
 
     fn remaining(beat: u32) -> usize {

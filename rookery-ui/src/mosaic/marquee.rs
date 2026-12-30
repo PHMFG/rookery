@@ -2,6 +2,7 @@ use gpui::{Bounds, Pixels, Point, point, px};
 use rookery_tokens::space;
 
 use super::arrangement::MARGIN;
+use crate::scale::UiScale;
 use crate::selection::Selection;
 use crate::tile_layout::TileLayout;
 
@@ -18,13 +19,19 @@ pub(super) struct Marquee {
     anchor: ContentPoint,
     pub point: Point<Pixels>,
     before: Selection,
+    scale: UiScale,
 }
 
-fn to_content(point: Point<Pixels>, corner: Point<Pixels>, scroll: f64) -> ContentPoint {
+fn to_content(
+    point: Point<Pixels>,
+    corner: Point<Pixels>,
+    scroll: f64,
+    scale: UiScale,
+) -> ContentPoint {
     let inside = point - corner;
     ContentPoint {
-        x: f32::from(inside.x),
-        y: f64::from(f32::from(inside.y)) + scroll,
+        x: scale.points(inside.x),
+        y: f64::from(scale.points(inside.y)) + scroll,
     }
 }
 
@@ -34,16 +41,19 @@ impl Marquee {
         corner: Point<Pixels>,
         scroll: f64,
         before: Selection,
+        scale: UiScale,
     ) -> Self {
         Self {
-            anchor: to_content(point, corner, scroll),
+            anchor: to_content(point, corner, scroll, scale),
             point,
             before,
+            scale,
         }
     }
 
     pub fn frame(&self, corner: Point<Pixels>, scroll: f64) -> Bounds<Pixels> {
-        let anchor = corner + point(px(self.anchor.x), px((self.anchor.y - scroll) as f32));
+        let draw = |points| self.scale.draw(points);
+        let anchor = corner + point(draw(self.anchor.x), draw((self.anchor.y - scroll) as f32));
         let smallest = |a: Pixels, b: Pixels| a.min(b);
         let largest = |a: Pixels, b: Pixels| a.max(b);
         Bounds::from_corners(
@@ -59,7 +69,7 @@ impl Marquee {
     }
 
     pub fn selected(&self, layout: &TileLayout, corner: Point<Pixels>, scroll: f64) -> Selection {
-        let to = to_content(self.point, corner, scroll);
+        let to = to_content(self.point, corner, scroll, self.scale);
         let (x0, x1) = (self.anchor.x.min(to.x), self.anchor.x.max(to.x));
         let (y0, y1) = (self.anchor.y.min(to.y), self.anchor.y.max(to.y));
         let mut selected = self.before.clone();
@@ -78,7 +88,7 @@ impl Marquee {
         } else {
             (self.point.y - area.bottom()).max(px(0.0))
         };
-        f64::from((f32::from(outside) * EDGE_STEP).clamp(-MAX_SCROLL_STEP, MAX_SCROLL_STEP))
+        f64::from((self.scale.points(outside) * EDGE_STEP).clamp(-MAX_SCROLL_STEP, MAX_SCROLL_STEP))
     }
 }
 
@@ -95,7 +105,13 @@ mod tests {
     fn selected(from: (f32, f32), to: (f32, f32), scroll: f64) -> Vec<usize> {
         let corner = Point::default();
         let far_corner = |(x, y): (f32, f32)| point(px(x), px(y));
-        let mut marquee = Marquee::new(far_corner(from), corner, 0.0, Selection::none());
+        let mut marquee = Marquee::new(
+            far_corner(from),
+            corner,
+            0.0,
+            Selection::none(),
+            UiScale::default(),
+        );
         marquee.point = far_corner(to);
         marquee
             .selected(&squares(), corner, scroll)
@@ -120,8 +136,13 @@ mod tests {
     fn going_past_the_edge_scrolls_faster_the_farther_it_goes() {
         let area = Bounds::new(point(px(0.0), px(0.0)), size(px(300.0), px(200.0)));
         let step = |y: f32| {
-            let mut marquee =
-                Marquee::new(Point::default(), Point::default(), 0.0, Selection::none());
+            let mut marquee = Marquee::new(
+                Point::default(),
+                Point::default(),
+                0.0,
+                Selection::none(),
+                UiScale::default(),
+            );
             marquee.point = point(px(10.0), px(y));
             marquee.edge_step(area)
         };

@@ -6,7 +6,7 @@ use gpui::{
     Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     canvas, div, point, px, size,
 };
-use rookery_tokens::{Color, cell, curve, duration, front, radius, space, text};
+use rookery_tokens::{Color, curve, duration, front, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::control::part;
@@ -17,6 +17,7 @@ use crate::motion::curve::progress;
 use crate::motion::front::in_band;
 use crate::motion::painting::{paint_cells, paint_plain};
 use crate::motion::playback::{beats, lap};
+use crate::scale::{UiScale, scaled};
 use crate::tile_layout::TileLayout;
 
 const BEFORE_SHOWING: Duration = Duration::from_millis(500);
@@ -92,9 +93,9 @@ pub(crate) fn paint_breathing(
         return;
     };
     let stage = window.content_mask().bounds;
-    let to_cells = |size: Pixels| f32::from(size) / cell::MOTION;
-    let middle = middle_of_band(elapsed, to_cells(stage.size.width));
-    let indent = to_cells(area.left() - stage.left());
+    let scale = UiScale::of(window);
+    let middle = middle_of_band(elapsed, scale.cells(stage.size.width));
+    let indent = scale.cells(area.left() - stage.left());
     let lit = |cell: GridCell| {
         let distance = indent + cell.column as f32 + 0.5 - middle;
         in_band(distance, cell, front::MEDIUM)
@@ -149,8 +150,8 @@ impl RenderOnce for PlaceholderCard {
             .items_center()
             .justify_center()
             .w_full()
-            .h(px(self.height))
-            .p(px(space::S8))
+            .h(scaled(self.height))
+            .p(scaled(space::S8))
             .children(appears.then(|| breathing.absolute().inset(px(0.0))))
             .children(phrase.map(|phrase| {
                 div().relative().min_w_0().child(
@@ -197,16 +198,20 @@ impl RenderOnce for PlaceholderGrid {
         let cards = canvas(
             |_, _, _| (),
             move |area, (), window, cx| {
-                let width = f32::from(area.size.width) - 2.0 * space::S12;
+                let scale = UiScale::of(window);
+                let width = scale.points(area.size.width) - 2.0 * space::S12;
                 let heights = (0..GRID_CARDS).map(|index| ratios[index % ratios.len()]);
                 let layout = TileLayout::compute(heights, width, column, space::S12);
                 let elapsed = waiting(window, cx);
-                let end = f64::from(f32::from(area.size.height));
+                let end = f64::from(scale.points(area.size.height));
                 for place in layout.in_range(0.0..end) {
-                    let corner = point(px(place.x + space::S12), px(place.top as f32 + space::S12));
+                    let corner = point(
+                        scale.draw(place.x + space::S12),
+                        scale.draw(place.top as f32 + space::S12),
+                    );
                     let card = Bounds::new(
                         area.origin + corner,
-                        size(px(place.width), px(place.height)),
+                        size(scale.draw(place.width), scale.draw(place.height)),
                     );
                     paint_breathing(card, radius::CONTROL, colors, elapsed, window);
                 }
@@ -226,8 +231,8 @@ impl RenderOnce for PlaceholderGrid {
             .children(explains.then(|| {
                 div()
                     .relative()
-                    .p(px(space::S8))
-                    .rounded(px(radius::CONTROL))
+                    .p(scaled(space::S8))
+                    .rounded(scaled(radius::CONTROL))
                     .bg(to_hsla(theme.background.panel))
                     .child(
                         Label::new(self.phrase, text::BODY_MEDIUM)

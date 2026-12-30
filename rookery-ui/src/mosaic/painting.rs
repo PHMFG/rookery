@@ -14,6 +14,7 @@ use crate::motion::outline::Departure;
 use crate::motion::painting::{Stroke, paint_plain, run_stroke};
 use crate::photo_reveal::paint_cover;
 use crate::picture::Picture;
+use crate::scale::{UiScale, scaled};
 use crate::size;
 use crate::switch::CheckState;
 
@@ -70,7 +71,7 @@ pub(super) fn write(
         .size_full()
         .flex()
         .items_center()
-        .gap(px(wording.gap))
+        .gap(scaled(wording.gap))
         .child(
             div()
                 .flex_1()
@@ -108,8 +109,8 @@ pub(super) fn paint_item(
         }
         (ViewMode::List, SelectionMark::Selected) => {
             outline_row(item, painting.landing, window, cx);
-            let frame =
-                Bounds::centered_at(photo.center(), size(px(height::CHIP), px(height::CHIP)));
+            let side = UiScale::of(window).draw(height::CHIP);
+            let frame = Bounds::centered_at(photo.center(), size(side, side));
             paint_box(frame, CheckState::Checked, painting.landing, window, cx);
         }
     }
@@ -126,7 +127,7 @@ fn paint_still(painting: &ItemPainting, window: &mut Window, cx: &App) {
 }
 
 pub(super) fn underline_row(row: Bounds<Pixels>, window: &mut Window, cx: &App) {
-    let thickness = px(stroke::THIN);
+    let thickness = UiScale::of(window).draw(stroke::THIN);
     let underline = Bounds::new(
         point(row.left(), row.bottom() - thickness),
         size(row.size.width, thickness),
@@ -148,7 +149,7 @@ pub(super) fn paint_marquee(frame: Bounds<Pixels>, window: &mut Window, cx: &App
         frame,
         px(0.0),
         transparent_black(),
-        px(size::RING),
+        UiScale::of(window).draw(size::RING),
         to_hsla(cx.theme().accent_text),
         BorderStyle::Solid,
     ));

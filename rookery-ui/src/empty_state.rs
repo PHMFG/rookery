@@ -1,11 +1,12 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
+    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
 };
 use rookery_tokens::{space, text};
 
 use crate::appearance::ThemeExt;
 use crate::icon::Icon;
 use crate::label::Label;
+use crate::scale::scaled;
 use crate::size;
 
 #[derive(IntoElement)]
@@ -44,14 +45,14 @@ impl RenderOnce for EmptyState {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(space::S16))
+            .gap(scaled(space::S16))
             .child(self.icon.at_size(size::EMPTY_STATE_ICON, theme.text.weak))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(space::S4))
+                    .gap(scaled(space::S4))
                     .text_center()
                     .child(Label::new(self.title, text::TITLE_SMALL))
                     .child(Label::new(self.phrase, text::BODY_MEDIUM).color(theme.text.medium)),

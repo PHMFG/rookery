@@ -3,13 +3,14 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Div, ElementId, FocusHandle, InteractiveElement, ParentElement, Role, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, Window, div, px,
+    Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::Color;
 
 use crate::appearance::{StagePart, ThemeExt, stage_part, to_hsla};
 use crate::control_place::control_focus;
 use crate::motion::background::{Background, Tones};
+use crate::scale::scaled;
 use crate::size;
 use crate::tooltip::Tooltip;
 
@@ -131,12 +132,12 @@ impl ControlParts {
                 element
                     .track_focus(focus)
                     .when(focus_visible(focus, window), |element| {
-                        element.child(div().absolute().inset(px(self.ring_inset)).child(outline(
-                            self.radius,
-                            self.on,
-                            window,
-                            cx,
-                        )))
+                        element.child(
+                            div()
+                                .absolute()
+                                .inset(scaled(self.ring_inset))
+                                .child(outline(self.radius, self.on, window, cx)),
+                        )
                     })
             }
             Availability::Disabled(reason) => disable(element, reason.clone()),
@@ -154,7 +155,7 @@ pub(crate) fn disable(element: Stateful<Div>, reason: SharedString) -> Stateful<
 
 pub(crate) fn with_min_target(element: Stateful<Div>, height: f32) -> Stateful<Div> {
     let leftover = (size::MIN_TARGET - height) / 2.0;
-    element.p(px(leftover)).m(px(-leftover))
+    element.p(scaled(leftover)).m(scaled(-leftover))
 }
 
 pub(crate) fn part(id: &ElementId, name: &'static str) -> ElementId {
@@ -187,9 +188,9 @@ pub(crate) fn ring(radius: f32, color: Color) -> Div {
     let outside = size::RING + size::RING_GAP;
     div()
         .absolute()
-        .inset(px(-outside))
-        .rounded(px(radius + outside))
-        .border(px(size::RING))
+        .inset(scaled(-outside))
+        .rounded(scaled(radius + outside))
+        .border(scaled(size::RING))
         .border_color(to_hsla(color))
 }
 
@@ -197,7 +198,7 @@ pub(crate) fn inner_outline(radius: f32, color: Color) -> Div {
     div()
         .absolute()
         .inset_0()
-        .rounded(px(radius))
-        .border(px(size::RING))
+        .rounded(scaled(radius))
+        .border(scaled(size::RING))
         .border_color(to_hsla(color))
 }

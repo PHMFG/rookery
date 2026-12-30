@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, ElementId, FocusHandle, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
@@ -10,6 +10,7 @@ use crate::control::{Availability, ControlParts};
 use crate::control_place::control_focus;
 use crate::icon::Icon;
 use crate::motion::background::Tones;
+use crate::scale::scaled;
 
 pub(crate) type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -154,11 +155,11 @@ impl RenderOnce for Button {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(space::S4))
-            .h(px(self.size.height()))
-            .pl(px(left_padding))
-            .pr(px(space::S12))
-            .rounded(px(radius::CONTROL))
+            .gap(scaled(space::S4))
+            .h(scaled(self.size.height()))
+            .pl(scaled(left_padding))
+            .pr(scaled(space::S12))
+            .rounded(scaled(radius::CONTROL))
             .whitespace_nowrap()
             .text_color(to_hsla(colors.text))
             .children(self.icon.map(|icon| icon.draw(colors.text)))

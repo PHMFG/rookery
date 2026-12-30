@@ -1,4 +1,4 @@
-Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, and follows what changes in a folder.
+Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, follows what changes in a folder, and keeps versions.
 
 A library of `rookery-store` doesn't use this package: it takes care of its own files.
 
@@ -27,7 +27,7 @@ Every write says what the app expects to find:
 | `Absent` | To create a file | If something with that name is already there |
 | `Revision` | To replace the content that was read | If the content is another one, or the file is gone |
 
-A `Revision` comes from `read`, and also from the last `write`, so an app that saves many times doesn't have to read again. It stands for the content, not for the date: a file saved again with the same content is still the same revision.
+A `Revision` comes from `read`, and also from the last `write`, so an app that saves many times doesn't have to read again. `Revision::of` computes the one of any content. It stands for the content, not for the date: a file saved again with the same content is still the same revision.
 
 After `Changed`, nothing was written. Read the file, redo the edit over the new content, and write again. For an edit that doesn't depend on the rest of the file, such as adding a line, a loop is enough.
 
@@ -98,3 +98,48 @@ following.join().expect("the thread doesn't panic");
 - **A path may arrive with nothing new in it**, such as when a file was saved with the same content. The paths start the way the folder was given to `open`, even if it goes through a link.
 
 A change arrives in about 25 ms, with 5,000 files in the folder. Changes that come together are delivered together, at most 200 ms after the first one. Waiting doesn't use the processor.
+
+# Keep versions
+
+`History` takes care of the files of one folder. The app says where to keep the versions, which can be a hidden folder inside the same one:
+
+```
+use rookery_files::{ChangeKind, Expected, History};
+
+# let folder = tempfile::tempdir()?;
+# let recipes = folder.path();
+let mut history = History::open(recipes, recipes.join(".history"))?;
+history.write("cake.md", b"Eggs", Expected::Absent, "screen")?;
+
+let eggs = rookery_files::read(recipes.join("cake.md"))?.revision;
+history.write("cake.md", b"Flour", Expected::Revision(eggs), "terminal")?;
+
+let last = &history.versions("cake.md")?[0];
+assert_eq!(last.author.as_deref(), Some("terminal"));
+if let ChangeKind::Written { before, .. } = last.kind {
+    assert_eq!(history.read_version(before)?, b"Eggs");
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The author is any text the app chooses, such as `screen` or `terminal`. Paths can be whole, or start from the folder. A path that leads out of the folder, even through a link, is refused with `Error::OutsideFolder`, and so is the place where the versions are kept.
+
+| Function | What it does |
+| :- | :- |
+| `write` | Writes like the function `write` above, and keeps the version. It returns `None` if the content was already that one |
+| `amend` | Replaces the content of the last change of a file, without creating another one. Use it while the person types, so that each pause doesn't become a version |
+| `notice` | Looks at a file that another program may have changed, and keeps what it finds. Call it with the paths of `FolderWatcher` |
+| `rename` | Renames or moves a file or a folder. The versions go along. It never covers a file with the same name: it answers `Changed` |
+| `changes`, `versions` | Every change, or those of one file, from the newest to the oldest |
+| `read_version` | The content of a version. To go back to it, `write` it again: the current content stays in the history |
+
+A `Change` says who made it, when, in milliseconds since 1970, and what happened, in `ChangeKind`. When `author` is `None`, it was another program.
+
+# What is good to know about the history
+
+- **Every write looks at the file first.** If another program changed it since the last time, that version is kept too, without an author. Versions saved between two looks aren't seen.
+- **A file renamed or moved outside the app loses its past.** It looks like one file that was deleted and another that was created. The old versions stay under the old name.
+- **Several programs can use the same history at the same time.** One acts at a time.
+- **`FolderWatcher` also mentions the files of the history**, if they're inside the folder. Skip the paths that start there.
+- **Nothing is encrypted or compressed.** Each different content is kept once. With 20,000 changes, listing all of them takes about 11 ms, and a write takes about 2 ms.
+- **If a program is ended by force**, the file stays whole. If it happens right between renaming a file and noting it down, the file loses its past, as if it had been renamed outside.

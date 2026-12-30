@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, Window, div, point, px,
+    AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, Window, div, point,
 };
-use rookery_tokens::{Brand, Color, ColorMode, neutral, radius, space, text};
+use rookery_tokens::{Brand, Color, ColorMode, neutral, radius, space, stroke, text};
 use rookery_ui::{
     AnimatedList, Arc, Axis, Branch, Brood, Button, ColorSwatch, ColumnState, Connector, DropArea,
     Emphasis, EmptyState, Fold, Glyph, Icon, IconButton, ItemCard, Label, LoadState, MenuAnchor,
@@ -11,7 +11,7 @@ use rookery_ui::{
     PhotoReveal, PlaceholderCard, Plate, Playback, PopupMenu, Preview, ProgressBar, PropertyRow,
     Reveal, SearchBox, SearchBoxMode, Searched, SegmentedControl, Selection, SettingRow,
     SidebarLevel, SoundBars, State, SwitchState, Tabs, TagChip, TextField, ThemeExt, TypingDots,
-    ViewMode, Weave, WindowFrame, fly_to, set_brand, set_color_mode,
+    ViewMode, Weave, WindowFrame, fly_to, scaled, set_brand, set_color_mode,
 };
 
 use super::photos::{Birds, COLORS, FlyingBird, LivingBird, Photo};
@@ -223,8 +223,8 @@ fn centered(component: impl IntoElement) -> AnyElement {
         .items_center()
         .justify_center()
         .content_center()
-        .gap(px(space::S12))
-        .p(px(space::S16))
+        .gap(scaled(space::S12))
+        .p(scaled(space::S16))
         .child(component)
         .into_any_element()
 }
@@ -235,7 +235,7 @@ fn in_column(components: Vec<AnyElement>) -> AnyElement {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(space::S12))
+            .gap(scaled(space::S12))
             .w_full()
             .children(components),
     )
@@ -280,7 +280,7 @@ fn load(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 fn arrival(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let load = demo.load;
     let cards = (0..6).map(|which| {
-        div().w(px(92.0)).child(
+        div().w(scaled(92.0)).child(
             PhotoReveal::new(
                 ("photo", which),
                 Photo::color(which),
@@ -296,7 +296,7 @@ fn arrival(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement 
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(space::S12))
+            .gap(scaled(space::S12))
             .children(grid),
     )
 }
@@ -334,7 +334,7 @@ fn sniff_view(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyEleme
         .flex_col()
         .child(
             div()
-                .p(px(space::S12))
+                .p(scaled(space::S12))
                 .pb_0()
                 .children(demo.actors.search_box.clone()),
         )
@@ -401,7 +401,7 @@ fn unravel_view(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyEl
         .size_full()
         .flex()
         .flex_col()
-        .child(div().p(px(space::S12)).child(tags))
+        .child(div().p(scaled(space::S12)).child(tags))
         .child(
             div()
                 .flex_1()
@@ -446,14 +446,14 @@ fn wing(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let cards = (0..4).map(|which| {
         div()
             .flex_1()
-            .rounded(px(radius::CONTROL))
+            .rounded(scaled(radius::CONTROL))
             .child(Photo::new(which, 60.0))
     });
     let panel = div()
         .size_full()
         .flex()
-        .gap(px(space::S8))
-        .p(px(space::S8))
+        .gap(scaled(space::S8))
+        .p(scaled(space::S8))
         .children(cards.take(2));
     WindowFrame::new(Plate::new("gallery"), panel)
         .in_sidebar(NavItem::new("all", Icon::Library, "All").state(State::Active))
@@ -464,8 +464,8 @@ fn wing(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
 
 fn weave(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let block = div()
-        .w(px(280.0))
-        .p(px(space::S16))
+        .w(scaled(280.0))
+        .p(scaled(space::S16))
         .child(Label::new("A new block on the page.", text::BODY_LARGE))
         .child(Label::new(
             "The text comes in after the weave.",
@@ -487,40 +487,41 @@ fn note(name: &'static str, lit: bool, cx: &SceneContext) -> gpui::Div {
     };
     div()
         .absolute()
-        .w(px(96.0))
-        .h(px(44.0))
+        .w(scaled(96.0))
+        .h(scaled(44.0))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(radius::CONTROL))
-        .border_2()
+        .rounded(scaled(radius::CONTROL))
+        .border(scaled(stroke::BRAND))
         .border_color(rookery_ui::to_hsla(border))
         .bg(rookery_ui::to_hsla(theme.background.inset))
         .child(Label::new(name, text::BODY_MEDIUM))
 }
 
-fn thread(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
+fn thread(demo: &mut Demo, window: &mut Window, cx: &mut SceneContext) -> AnyElement {
     let demo_handle = cx.entity();
-    let connector = Connector::new(
-        ("thread", demo.round),
-        point(px(120.0), px(48.0)),
-        point(px(222.0), px(154.0)),
-    )
-    .on_touch(move |_, cx| {
-        demo_handle.update(cx, |demo, cx| {
-            demo.on = true;
-            cx.notify();
+    let at = |x, y| point(scaled(x), scaled(y)).map(|side| side.to_pixels(window.rem_size()));
+    let connector = Connector::new(("thread", demo.round), at(120.0, 48.0), at(222.0, 154.0))
+        .on_touch(move |_, cx| {
+            demo_handle.update(cx, |demo, cx| {
+                demo.on = true;
+                cx.notify();
+            });
         });
-    });
     div()
         .relative()
         .size_full()
         .child(connector)
-        .child(note("Azure jay", true, cx).left(px(24.0)).top(px(24.0)))
+        .child(
+            note("Azure jay", true, cx)
+                .left(scaled(24.0))
+                .top(scaled(24.0)),
+        )
         .child(
             note("Araucaria", demo.on, cx)
-                .left(px(226.0))
-                .top(px(132.0)),
+                .left(scaled(226.0))
+                .top(scaled(132.0)),
         )
         .into_any_element()
 }
@@ -549,7 +550,7 @@ fn reveal(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
     div()
         .size_full()
         .overflow_hidden()
-        .child(div().size_full().text_size(px(20.0)).child(Reveal::new(
+        .child(div().size_full().text_size(scaled(20.0)).child(Reveal::new(
             ("reveal", demo.round),
             bird,
             "hi",
@@ -593,7 +594,7 @@ fn unfold(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
             div()
                 .flex()
                 .flex_none()
-                .p(px(space::S12))
+                .p(scaled(space::S12))
                 .pb_0()
                 .children(menu),
         )
@@ -628,7 +629,7 @@ fn echo(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
 
 fn landing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement {
     centered(
-        div().w(px(180.0)).child(
+        div().w(scaled(180.0)).child(
             ItemCard::new("card", "azure-jay.jpg", "JPG", Photo::new(0, 120.0))
                 .state(State::from(demo.on))
                 .on_choose(cx.listener(|demo, _, _, cx| {
@@ -655,8 +656,8 @@ fn warn(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 fn warning(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     centered(
         div()
-            .w(px(260.0))
-            .h(px(48.0))
+            .w(scaled(260.0))
+            .h(scaled(48.0))
             .children(demo.actors.field.clone()),
     )
 }
@@ -664,7 +665,7 @@ fn warning(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement 
 fn nest(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     div()
         .size_full()
-        .p(px(space::S8))
+        .p(scaled(space::S8))
         .child(
             DropArea::new("area", "Drop files")
                 .on_drop(|_, _, _| {})
@@ -693,10 +694,10 @@ fn migration(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyEleme
         .child(
             div()
                 .flex_none()
-                .w(px(132.0))
+                .w(scaled(132.0))
                 .h_full()
-                .p(px(space::S8))
-                .rounded_l(px(radius::FLOATING))
+                .p(scaled(space::S8))
+                .rounded_l(scaled(radius::FLOATING))
                 .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
                 .child(NavItem::new("trips-folder", Icon::Folder, "Trips").count(count)),
         )
@@ -720,7 +721,7 @@ fn fly_again(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {
 
 fn glyph_flight(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let name = if demo.on { "other" } else { "gallery" };
-    centered(div().w(px(184.0)).child(Plate::new(name)))
+    centered(div().w(scaled(184.0)).child(Plate::new(name)))
 }
 
 fn generate(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) {
@@ -768,12 +769,12 @@ fn branch(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) -> AnyElement 
     };
     div()
         .size_full()
-        .p(px(space::S8))
-        .rounded(px(radius::FLOATING))
+        .p(scaled(space::S8))
+        .rounded(scaled(radius::FLOATING))
         .bg(rookery_ui::to_hsla(cx.theme().chrome.background))
         .flex()
         .flex_col()
-        .gap(px(space::S2))
+        .gap(scaled(space::S2))
         .child(
             NavItem::new("trips", Icon::Folder, "Trips")
                 .count("312")
@@ -864,7 +865,7 @@ fn brood(demo: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
     let children = (0..4).map(|which| Photo::new(which + demo.round, 80.0));
     centered(
         div()
-            .w(px(280.0))
+            .w(scaled(280.0))
             .child(Brood::new(("brood", demo.round), 2).children(children)),
     )
 }
@@ -880,7 +881,13 @@ fn breathe(_: &mut Demo, _: &mut Window, _: &mut SceneContext) -> AnyElement {
         )
     });
     let cards: Vec<_> = cards.collect();
-    centered(div().w_full().flex().gap(px(space::S12)).children(cards))
+    centered(
+        div()
+            .w_full()
+            .flex()
+            .gap(scaled(space::S12))
+            .children(cards),
+    )
 }
 
 fn sing(demo: &mut Demo, _: &mut Window, cx: &mut SceneContext) {

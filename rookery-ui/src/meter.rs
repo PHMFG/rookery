@@ -4,12 +4,13 @@ use gpui::accesskit::ActionData;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{radius, space};
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::control::{Availability, ControlParts};
+use crate::scale::scaled;
 use crate::size;
 
 const CELLS: u8 = 5;
@@ -68,12 +69,12 @@ impl RenderOnce for Meter {
             };
             div()
                 .id(("cell", usize::from(cell)))
-                .py(px((size::MIN_TARGET - SIDE) / 2.0))
-                .pr(px(space::S2))
+                .py(scaled((size::MIN_TARGET - SIDE) / 2.0))
+                .pr(scaled(space::S2))
                 .child(
                     div()
-                        .size(px(SIDE))
-                        .rounded(px(radius::CELL))
+                        .size(scaled(SIDE))
+                        .rounded(scaled(radius::CELL))
                         .bg(to_hsla(color)),
                 )
                 .when_some(action.clone(), |element, action| {

@@ -14,6 +14,7 @@ use crate::motion::entrance::fade_in;
 use crate::motion::front::bayer;
 use crate::motion::painting::{grid_of, paint_cells, paint_plain};
 use crate::motion::playback::{Slide, Timeline};
+use crate::scale::UiScale;
 
 const HORIZONTAL: (f32, f32) = (0.0, 0.5);
 const UPRIGHT: (f32, f32) = (0.25, 0.75);
@@ -64,7 +65,7 @@ fn paint(area: Bounds<Pixels>, radius: f32, time: f32, colors: Colors, window: &
     if time >= 1.0 {
         return paint_plain(area, radius, colors.plain, window);
     }
-    let grid = grid_of(area);
+    let grid = grid_of(area, UiScale::of(window));
     for (strand, color) in [
         (Strand::Horizontal, colors.horizontal),
         (Strand::Vertical, colors.upright),

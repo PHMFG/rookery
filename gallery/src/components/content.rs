@@ -1,12 +1,12 @@
 use gpui::{
     AnyElement, App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
-    div, px,
+    div,
 };
 use rookery_tokens::{Color, text};
 use rookery_ui::{
     Button, ColorSwatch, Divider, DropArea, EmptyState, Icon, IconButton, ItemCard, Label, Palette,
     PlaceholderCard, ProgressBar, PropertyRow, ScrollBar, ScrollMetrics, State, TagChip, ThemeExt,
-    ThumbnailRow,
+    ThumbnailRow, scaled,
 };
 
 use super::{group, row, with_width};
@@ -119,7 +119,7 @@ fn scroll_bar() -> AnyElement {
     };
     let place = div()
         .relative()
-        .h(px(PHOTO_HEIGHT))
+        .h(scaled(PHOTO_HEIGHT))
         .child(Photo::new(AZURE_JAY, PHOTO_HEIGHT))
         .child(ScrollBar::new("bar", metrics));
     with_width(place)
@@ -164,7 +164,7 @@ fn cards() -> Vec<AnyElement> {
 fn area() -> AnyElement {
     div()
         .w_full()
-        .h(px(DROP_AREA_HEIGHT))
+        .h(scaled(DROP_AREA_HEIGHT))
         .child(
             DropArea::new("area", "Drop files")
                 .on_drop(|_, _, _| {})
@@ -182,7 +182,7 @@ fn area() -> AnyElement {
 
 fn empty_state() -> AnyElement {
     div()
-        .w(px(EMPTY_STATE_WIDTH))
+        .w(scaled(EMPTY_STATE_WIDTH))
         .child(EmptyState::new(
             Icon::Import,
             "Nothing here yet",

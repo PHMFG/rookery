@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -11,6 +11,7 @@ use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::control::{Availability, ControlParts, part};
 use crate::motion::background::{Background, Tones};
 use crate::motion::leap::Leap;
+use crate::scale::scaled;
 use crate::segmented_control::{OnChoose, with_arrows};
 
 #[derive(IntoElement)]
@@ -72,8 +73,8 @@ impl RenderOnce for Tabs {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .h(px(height::CONTROL))
-                    .px(px(space::S12))
+                    .h(scaled(height::CONTROL))
+                    .px(scaled(space::S12))
                     .relative()
                     .text_color(to_hsla(color))
                     .whitespace_nowrap()
@@ -102,8 +103,8 @@ impl RenderOnce for Tabs {
             .build(div(), &Availability::Enabled, window, cx)
             .flex()
             .flex_none()
-            .gap(px(space::S4))
-            .rounded(px(radius::CONTROL))
+            .gap(scaled(space::S4))
+            .rounded(scaled(radius::CONTROL))
             .child(leap.mark(selected, radius::CONTROL, theme.background.control))
             .children(tabs)
             .when_some(action, |element, action| {

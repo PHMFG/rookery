@@ -1,7 +1,7 @@
 use std::time::Instant;
 
-use gpui::{App, Bounds, ElementId, IntoElement, Pixels, Styled, Window, canvas, point, px};
-use rookery_tokens::{Color, cell, curve, duration};
+use gpui::{App, Bounds, ElementId, IntoElement, Pixels, Styled, Window, canvas, point};
+use rookery_tokens::{Color, curve, duration};
 
 use crate::control::State;
 use crate::layer::{Layer, Placement, suspend};
@@ -9,6 +9,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::curve::{progress, span};
 use crate::motion::painting::paint_cell;
 use crate::motion::playback::{Timeline, beats};
+use crate::scale::UiScale;
 
 const SLACK: f32 = 16.0;
 const FULL_STAR_BEAT: u32 = 4;
@@ -96,9 +97,10 @@ fn sparks(time: f32) -> Vec<(Spark, f32, f32)> {
 }
 
 fn paint(area: Bounds<Pixels>, time: f32, radius: Color, dot_color: Color, window: &mut Window) {
-    let middle = area.center() - point(px(cell::MOTION / 2.0), px(cell::MOTION / 2.0));
+    let side = UiScale::of(window).cell();
+    let middle = area.center() - point(side / 2.0, side / 2.0);
     for (spark, x, y) in sparks(time) {
-        let step = |cells: f32| px(cells.round() * cell::MOTION);
+        let step = |cells: f32| side * cells.round();
         let color = match spark {
             Spark::Ray => radius,
             Spark::Point => dot_color,

@@ -12,6 +12,7 @@ use crate::motion::clock::{now, on_beat, on_next_frame, still};
 use crate::motion::painting::paint_cells;
 use crate::motion::playback::{Slide, Timeline};
 use crate::motion::unravel::Unravel;
+use crate::scale::UiScale;
 
 const MAX_ANIMATED_REMOVALS: usize = 12;
 
@@ -158,10 +159,10 @@ impl AnimatedList {
     }
 }
 
-fn with_gap(child: Div, axis: Axis, gap: f32) -> Div {
+fn with_gap(child: Div, axis: Axis, gap: Pixels) -> Div {
     match axis {
-        Axis::Horizontal => child.mr(px(gap)),
-        Axis::Vertical => child.mb(px(gap)),
+        Axis::Horizontal => child.mr(gap),
+        Axis::Vertical => child.mb(gap),
     }
 }
 
@@ -185,7 +186,7 @@ fn live_child(key: ElementId, color: Color, child: AnyElement, memory: &Entity<M
         .child(child)
 }
 
-fn draw_ghost(ghost: &Ghost, queue: (Axis, f32, f32), now: Instant) -> Div {
+fn draw_ghost(ghost: &Ghost, queue: (Axis, Pixels, f32), now: Instant) -> Div {
     let (axis, gap, radius) = queue;
     let Body { size, color } = ghost.body;
     let timeline = ghost.timeline;
@@ -196,7 +197,7 @@ fn draw_ghost(ghost: &Ghost, queue: (Axis, f32, f32), now: Instant) -> Div {
                 return;
             }
             let area = Bounds::new(area.origin, size);
-            let unravel = Unravel::new(area, timeline.beat(now));
+            let unravel = Unravel::new(area, timeline.beat(now), UiScale::of(window));
             paint_cells(area, radius, color, |cell| unravel.remains(cell), window);
             unravel.paint_falling(area, color, window);
         },
@@ -205,12 +206,16 @@ fn draw_ghost(ghost: &Ghost, queue: (Axis, f32, f32), now: Instant) -> Div {
         Axis::Horizontal => (size.width, size.height),
         Axis::Vertical => (size.height, size.width),
     };
-    let leftover = (f32::from(along) + gap) * ghost.remaining_share(now);
-    let child = with_gap(div().relative().flex_none(), axis, leftover.min(0.0))
-        .child(body.absolute().size_full());
+    let leftover = (along + gap) * ghost.remaining_share(now);
+    let child = with_gap(
+        div().relative().flex_none(),
+        axis,
+        leftover.min(Pixels::ZERO),
+    )
+    .child(body.absolute().size_full());
     match axis {
-        Axis::Horizontal => child.w(px(leftover.max(0.0))).h(beside),
-        Axis::Vertical => child.h(px(leftover.max(0.0))).w(beside),
+        Axis::Horizontal => child.w(leftover.max(Pixels::ZERO)).h(beside),
+        Axis::Vertical => child.h(leftover.max(Pixels::ZERO)).w(beside),
     }
 }
 
@@ -235,7 +240,8 @@ impl RenderOnce for AnimatedList {
             .filter_map(|ghost| ghost.timeline.next_tick(now))
             .min();
         on_beat(next_tick, window, cx);
-        let (axis, gap, radius) = (self.axis, self.gap, self.radius);
+        let (axis, radius) = (self.axis, self.radius);
+        let gap = UiScale::of(window).draw(self.gap);
         let mut children = self.children.into_iter();
         let drawn = places.into_iter().filter_map(|place| match place {
             ListSlot::Child(_) => children.next().map(|(key, color, child)| {
@@ -251,7 +257,7 @@ impl RenderOnce for AnimatedList {
             .id(self.id)
             .flex()
             .map(|queue| match axis {
-                Axis::Horizontal => queue.flex_wrap().items_start().gap_y(px(gap)),
+                Axis::Horizontal => queue.flex_wrap().items_start().gap_y(gap),
                 Axis::Vertical => queue.flex_col(),
             })
             .children(drawn)

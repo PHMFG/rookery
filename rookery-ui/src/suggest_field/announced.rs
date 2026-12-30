@@ -2,26 +2,28 @@ use gpui::accesskit::Live;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, Context, Div, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
-    Stateful, StatefulInteractiveElement, Styled, div, px,
+    Stateful, StatefulInteractiveElement, Styled, div,
 };
 use rookery_tokens::height;
 
 use super::{List, MARGIN, SuggestField, count_label, top_of};
 use crate::layer::{Placement, land};
+use crate::scale::{UiScale, scaled};
 
 impl<C: Clone + PartialEq + 'static> SuggestField<C> {
     pub(super) fn announced(
         &self,
         list: &List<C>,
         visible: Pixels,
+        scale: UiScale,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<C> {
-        let in_view = list.in_view(visible);
+        let in_view = list.in_view(visible, scale);
         let highlighted = self.highlighted();
         let far = highlighted.filter(|index| !in_view.contains(index));
         let options: Vec<_> = in_view
             .chain(far)
-            .map(|index| announced_option(list, index, highlighted == Some(index), cx))
+            .map(|index| announced_option(list, index, highlighted == Some(index), scale, cx))
             .collect();
         let frame = div()
             .id("list")
@@ -29,7 +31,7 @@ impl<C: Clone + PartialEq + 'static> SuggestField<C> {
             .aria_label(self.name.clone())
             .relative()
             .w_full()
-            .h(visible + px(2.0 * MARGIN))
+            .h(visible + scale.draw(2.0 * MARGIN))
             .children(options);
         let count = div()
             .id("count")
@@ -44,6 +46,7 @@ fn announced_option<C: Clone + PartialEq + 'static>(
     list: &List<C>,
     index: usize,
     highlighted: bool,
+    scale: UiScale,
     cx: &mut Context<SuggestField<C>>,
 ) -> Stateful<Div> {
     let option = &list.options[index];
@@ -67,8 +70,8 @@ fn announced_option<C: Clone + PartialEq + 'static>(
             let _control_gone = element.update(cx, |element, cx| element.select(&key, cx));
         })
         .absolute()
-        .top(px(MARGIN) + top_of(index) + list.handle.offset().y)
-        .left(px(MARGIN))
-        .right(px(MARGIN))
-        .h(px(height::CONTROL))
+        .top(scale.draw(MARGIN) + top_of(index, scale) + list.handle.offset().y)
+        .left(scaled(MARGIN))
+        .right(scaled(MARGIN))
+        .h(scaled(height::CONTROL))
 }

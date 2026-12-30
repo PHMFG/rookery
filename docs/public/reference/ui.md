@@ -65,7 +65,7 @@ pub enum Breakpoint {
     Wide,
 }
 impl Breakpoint {
-    pub fn from_width(width: Pixels) -> Self;
+    pub fn of(window: &Window) -> Self;
 }
 
 #[derive(IntoElement)]
@@ -379,8 +379,8 @@ pub struct Modal { .. }
 impl EventEmitter<ModalClosed> for Modal {}
 impl Focusable for Modal {}
 impl Modal {
-    pub fn new(name: impl Into<SharedString>, width: Pixels, content: impl Into<AnyView>, cx: &mut Context<Self>) -> Self;
-    pub fn height(mut self, height: Pixels) -> Self;
+    pub fn new(name: impl Into<SharedString>, width: impl Into<AbsoluteLength>, content: impl Into<AnyView>, cx: &mut Context<Self>) -> Self;
+    pub fn height(mut self, height: impl Into<AbsoluteLength>) -> Self;
     pub fn first_focus(mut self, focus: &FocusHandle) -> Self;
     pub fn is_open(&self) -> bool;
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>);
@@ -960,6 +960,8 @@ pub fn follow_system(window: &Window, cx: &mut App);
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
 
 pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>>;
+
+pub fn scaled(points: f32) -> Rems;
 
 pub fn set_appearance(cx: &mut App, appearance: Appearance);
 
