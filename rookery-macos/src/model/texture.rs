@@ -1,3 +1,4 @@
+use std::marker::PhantomData;
 use std::ptr;
 
 use objc2::runtime::ProtocolObject;
@@ -21,7 +22,10 @@ use objc2_metal::{
 
 use super::gpu::{Gpu, Object};
 
-const SIDE: usize = 1024;
+const LARGEST_SIDE: usize = 1024;
+const ROOM_FOR_ALL: usize = 32 * LARGEST_SIDE * LARGEST_SIDE;
+const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n";
+const PNG_END: &[u8] = b"IEND";
 const BYTES_PER_PIXEL: usize = 4;
 const ROW_STEP: usize = 256;
 const LARGEST_WHOLE_IMAGE: usize = 512 * 1024 * 1024;
@@ -39,9 +43,31 @@ pub(super) enum Opacity {
     Kept,
 }
 
-pub(super) fn read(gpu: &Gpu, data: &[u8], opacity: Opacity) -> Option<Object<dyn MTLTexture>> {
-    let image = open(data, opacity)?;
-    let (width, height) = reduced(&image);
+struct ImageFile<'data> {
+    source: CFRetained<CGImageSource>,
+    _data: PhantomData<&'data [u8]>,
+}
+
+pub fn is_whole_image(data: &[u8]) -> bool {
+    ImageFile::new(data).is_some_and(|file| file.has_an_image())
+}
+
+pub(super) fn largest_side(textures: usize) -> usize {
+    let mut side = LARGEST_SIDE;
+    while side > 1 && textures.saturating_mul(side * side) > ROOM_FOR_ALL {
+        side /= 2;
+    }
+    side
+}
+
+pub(super) fn read(
+    gpu: &Gpu,
+    data: &[u8],
+    opacity: Opacity,
+    side: usize,
+) -> Option<Object<dyn MTLTexture>> {
+    let image = ImageFile::new(data)?.open(opacity, side)?;
+    let (width, height) = reduced(&image, side);
     let pixels = Pixels::new(gpu, width, height)?;
     pixels.draw(&image)?;
     pixels.upload(gpu)
@@ -63,38 +89,78 @@ pub(super) fn white(gpu: &Gpu) -> Option<Object<dyn MTLTexture>> {
     pixels.upload(gpu)
 }
 
-#[expect(
-    unsafe_code,
-    reason = "the data outlives the image source, and the options have the types macOS documents"
-)]
-fn open(data: &[u8], opacity: Opacity) -> Option<CFRetained<CGImage>> {
-    let length = isize::try_from(data.len()).ok()?;
-    let data =
-        unsafe { CFData::with_bytes_no_copy(None, data.as_ptr(), length, kCFAllocatorNull) }?;
-    let source = unsafe { CGImageSource::with_data(&data, None) }?;
-    let side = CFNumber::new_i32(SIDE as i32);
-    let options = unsafe {
-        CFDictionary::<CFType, CFType>::from_slices(
-            &[
-                kCGImageSourceCreateThumbnailFromImageAlways.as_ref(),
-                kCGImageSourceThumbnailMaxPixelSize.as_ref(),
-                kCGImageSourceShouldCache.as_ref(),
-            ],
-            &[
-                CFBoolean::new(true).as_ref(),
-                side.as_ref(),
-                CFBoolean::new(false).as_ref(),
-            ],
-        )
+impl<'data> ImageFile<'data> {
+    #[expect(
+        unsafe_code,
+        reason = "the lifetime keeps the data in place while the image source reads it"
+    )]
+    fn new(data: &'data [u8]) -> Option<Self> {
+        if is_cut_png(data) {
+            return None;
+        }
+        let length = isize::try_from(data.len()).ok()?;
+        let data =
+            unsafe { CFData::with_bytes_no_copy(None, data.as_ptr(), length, kCFAllocatorNull) }?;
+        Some(Self {
+            source: unsafe { CGImageSource::with_data(&data, None) }?,
+            _data: PhantomData,
+        })
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "there are no options, and the image is let go right here"
+    )]
+    fn has_an_image(&self) -> bool {
+        unsafe { self.source.image_at_index(0, None) }.is_some()
+    }
+
+    #[expect(unsafe_code, reason = "the options have the types macOS documents")]
+    fn open(&self, opacity: Opacity, side: usize) -> Option<CFRetained<CGImage>> {
+        let side = CFNumber::new_i32(i32::try_from(side).ok()?);
+        let options = unsafe {
+            CFDictionary::<CFType, CFType>::from_slices(
+                &[
+                    kCGImageSourceCreateThumbnailFromImageAlways.as_ref(),
+                    kCGImageSourceThumbnailMaxPixelSize.as_ref(),
+                    kCGImageSourceShouldCache.as_ref(),
+                ],
+                &[
+                    CFBoolean::new(true).as_ref(),
+                    side.as_ref(),
+                    CFBoolean::new(false).as_ref(),
+                ],
+            )
+        };
+        let options = Some(options.as_opaque());
+        let solid = (opacity == Opacity::Ignored)
+            .then(|| without_opacity(&*unsafe { self.source.image_at_index(0, options) }?))
+            .flatten();
+        let image = solid.or_else(|| unsafe { self.source.thumbnail_at_index(0, options) })?;
+        let space = srgb()?;
+        let without_profile = CGImage::new_copy_with_color_space(Some(&image), Some(&space));
+        Some(without_profile.unwrap_or(image))
+    }
+}
+
+fn is_cut_png(data: &[u8]) -> bool {
+    let Some(mut rest) = data.strip_prefix(PNG_START) else {
+        return false;
     };
-    let options = Some(options.as_opaque());
-    let solid = (opacity == Opacity::Ignored)
-        .then(|| without_opacity(&*unsafe { source.image_at_index(0, options) }?))
-        .flatten();
-    let image = solid.or_else(|| unsafe { source.thumbnail_at_index(0, options) })?;
-    let space = srgb()?;
-    let without_profile = CGImage::new_copy_with_color_space(Some(&image), Some(&space));
-    Some(without_profile.unwrap_or(image))
+    loop {
+        let Some((length, after)) = rest.split_first_chunk() else {
+            return true;
+        };
+        if after.starts_with(PNG_END) {
+            return false;
+        }
+        let name_and_check = PNG_END.len() + size_of::<u32>();
+        let next = (u32::from_be_bytes(*length) as usize).saturating_add(name_and_check);
+        let Some(after) = after.get(next..) else {
+            return true;
+        };
+        rest = after;
+    }
 }
 
 #[expect(
@@ -130,12 +196,12 @@ fn without_opacity(image: &CGImage) -> Option<CFRetained<CGImage>> {
     }
 }
 
-fn reduced(image: &CGImage) -> (usize, usize) {
+fn reduced(image: &CGImage, largest: usize) -> (usize, usize) {
     let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));
     let longest = width.max(height).max(1);
     let side = |length: usize| {
-        if longest > SIDE {
-            (length * SIDE / longest).max(1)
+        if longest > largest {
+            (length * largest / longest).max(1)
         } else {
             length
         }
@@ -227,5 +293,16 @@ impl Pixels {
         copy.endEncoding();
         work.commit();
         Some(texture)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_textures_share_the_room_of_thirty_two() {
+        let sides = [0, 1, 32, 33, 128, 129, usize::MAX].map(largest_side);
+        assert_eq!(sides, [1024, 1024, 1024, 512, 512, 256, 1]);
     }
 }

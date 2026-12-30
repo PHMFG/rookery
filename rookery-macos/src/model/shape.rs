@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -37,19 +37,24 @@ impl Shape {
         };
         still_wanted()?;
         let white = texture::white(gpu).ok_or_else(|| missing("a texture"))?;
-        let mut opened = BTreeMap::new();
+        let textures: BTreeSet<_> = mesh.parts.iter().filter_map(texture_of).collect();
+        let side = texture::largest_side(textures.len());
+        let mut opened = BTreeMap::<_, Option<Object<dyn MTLTexture>>>::new();
         let mut parts = Vec::with_capacity(mesh.parts.len());
         for part in &mesh.parts {
-            let data = part.texture.and_then(|number| *mesh.textures.get(number)?);
-            let opacity = part.hole_below.map_or(Opacity::Ignored, |_| Opacity::Kept);
-            let texture = match opened.entry((part.texture, opacity)) {
-                Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(place) => {
-                    still_wanted()?;
-                    place.insert(data.and_then(|data| texture::read(gpu, data, opacity)))
-                }
+            let texture = match texture_of(part) {
+                None => None,
+                Some((number, opacity)) => match opened.entry((number, opacity)) {
+                    Entry::Occupied(known) => known.into_mut().as_ref(),
+                    Entry::Vacant(place) => {
+                        still_wanted()?;
+                        let data = mesh.textures.get(number).copied().flatten();
+                        let read = |data| texture::read(gpu, data, opacity, side);
+                        place.insert(data.and_then(read)).as_ref()
+                    }
+                },
             };
-            parts.push((part.clone(), texture.as_ref().unwrap_or(&white).clone()));
+            parts.push((part.clone(), texture.unwrap_or(&white).clone()));
         }
         Ok(Self {
             vertices: share(gpu, &mesh.vertices)?,
@@ -57,6 +62,11 @@ impl Shape {
             parts,
         })
     }
+}
+
+fn texture_of(part: &ModelPart) -> Option<(usize, Opacity)> {
+    let opacity = part.hole_below.map_or(Opacity::Ignored, |_| Opacity::Kept);
+    Some((part.texture?, opacity))
 }
 
 #[expect(

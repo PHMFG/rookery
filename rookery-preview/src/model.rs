@@ -40,6 +40,7 @@ impl Model {
 
     pub fn from_texture(path: &Path, wanted: impl Fn() -> bool) -> Result<Self, Failure> {
         Bytes::read(path, &wanted)
+            .filter(|data| rookery_macos::is_whole_image(data))
             .and_then(ball::with_texture)
             .ok_or(Failure::NoPreview)
     }

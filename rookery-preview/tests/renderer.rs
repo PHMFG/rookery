@@ -53,14 +53,18 @@ fn textured_square(texture: &[u8], mode: &str) -> String {
 }
 
 fn spike() -> Model {
+    model_of(&CORNERS, &FACES)
+}
+
+fn model_of(corners: &[[f32; 3]], faces: &[[u32; 3]]) -> Model {
     let mut data = Vec::new();
-    for value in CORNERS.iter().flatten() {
+    for value in corners.iter().flatten() {
         data.extend(value.to_le_bytes());
     }
-    for corner in FACES.iter().flatten() {
+    for corner in faces.iter().flatten() {
         data.extend(corner.to_le_bytes());
     }
-    let positions = size_of_val(&CORNERS);
+    let positions = size_of_val(corners);
     let uri = format!("data:;base64,{}", BASE64_STANDARD.encode(&data));
     let description = json!({
         "scenes": [{ "nodes": [0] }],
@@ -70,8 +74,8 @@ fn spike() -> Model {
         ] }],
         "materials": [{ "pbrMetallicRoughness": { "baseColorFactor": [0.8, 0.1, 0.05, 1.0] } }],
         "accessors": [
-            { "bufferView": 0, "componentType": 5126, "count": CORNERS.len(), "type": "VEC3" },
-            { "bufferView": 1, "componentType": 5125, "count": FACES.len() * 3, "type": "SCALAR" }
+            { "bufferView": 0, "componentType": 5126, "count": corners.len(), "type": "VEC3" },
+            { "bufferView": 1, "componentType": 5125, "count": faces.len() * 3, "type": "SCALAR" }
         ],
         "bufferViews": [
             { "buffer": 0, "byteOffset": 0, "byteLength": positions },
@@ -161,6 +165,87 @@ fn no_angle_cuts_the_model_or_makes_it_vanish() {
         assert!(!on_the_edge, "{angle:?}");
         let inside = (0..size.0).any(|x| (0..size.1).any(|y| painted(x, y)));
         assert!(inside, "{angle:?}");
+    }
+}
+
+#[test]
+fn long_and_leaning_shapes_stay_inside_at_every_angle() {
+    let mut seed = 7_u32;
+    let mut next = |low: f32, high: f32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        low + (high - low) * (seed >> 8) as f32 / (1 << 24) as f32
+    };
+    for number in 0..200 {
+        let sides = [(); 3].map(|()| next(0.0, 1.0).powi(2) + 0.01);
+        let lean = [next(-1.0, 1.0), next(-1.0, 1.0)];
+        let corners: Vec<_> = (0..4 + number % 40)
+            .map(|_| {
+                let [x, y, z] = sides.map(|side| next(-side, side));
+                [x + lean[0] * y, y + lean[1] * z, z]
+            })
+            .collect();
+        let last = corners.len() as u32;
+        let faces: Vec<_> = (0..last)
+            .map(|first| [first, (first + 1) % last, (first + 2) % last])
+            .collect();
+        let stand = model_of(&corners, &faces).stand().unwrap();
+        for _ in 0..200 {
+            let angle = Angle {
+                yaw: next(-3.2, 3.2),
+                pitch: next(-1.57, 1.57),
+            };
+            for size in [(400, 400), (800, 300), (300, 800)] {
+                let place = stand.camera(angle, size).place;
+                for [x, y, z] in &corners {
+                    let [across, up, deep] =
+                        place.map(|row| row[0] * x + row[1] * y + row[2] * z + row[3]);
+                    let inside = across.abs().max(up.abs()) <= 1.0 && (0.0..=1.0).contains(&deep);
+                    assert!(inside, "shape {number}, {across} {up} {deep} at {angle:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cut_texture_is_left_out_as_in_the_still_image() {
+    let mut data = Cursor::new(Vec::new());
+    RgbaImage::from_fn(96, 64, |x, y| {
+        Rgba([(x * 2) as u8, (y * 3) as u8, 200, 255])
+    })
+    .write_to(&mut data, ImageFormat::Png)
+    .unwrap();
+    let whole = data.into_inner();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("cut.gltf");
+    for part in [&whole[..], &whole[..whole.len() / 2]] {
+        fs::write(&path, textured_square(part, "OPAQUE")).unwrap();
+        let model = Model::open(&path, || true).unwrap();
+        let still = over_the_panel(&model.draw(400).unwrap(), (200, 200));
+        let live = live(&model, Angle::START, (200, 200));
+        for y in (50..150).step_by(10) {
+            let (one, other) = (
+                still.get_pixel(100, y).0,
+                live.rgba.as_chunks::<4>().0[y as usize * 200 + 100],
+            );
+            let farthest = one.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
+            assert!(farthest <= Some(16), "{one:?} {other:?} at {y}");
+        }
+    }
+}
+
+#[test]
+fn what_is_not_a_whole_image_is_no_skin() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("skin.png");
+    RgbImage::from_pixel(64, 64, Rgb([20, 40, 200]))
+        .save(&path)
+        .unwrap();
+    let whole = fs::read(&path).unwrap();
+    assert!(Model::from_texture(&path, || true).is_ok());
+    for data in [&b""[..], b"hello", &whole[..60], &whole[..whole.len() - 20]] {
+        fs::write(&path, data).unwrap();
+        assert!(Model::from_texture(&path, || true).is_err());
     }
 }
 

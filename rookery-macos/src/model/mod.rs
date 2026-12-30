@@ -11,6 +11,7 @@ use crate::block::{Block, ModelVertex};
 
 pub use renderer::ModelRenderer;
 pub use targets::ModelFrame;
+pub use texture::is_whole_image;
 
 pub struct ModelMesh<'a> {
     pub vertices: Arc<Block<ModelVertex>>,
