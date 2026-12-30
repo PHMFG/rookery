@@ -42,14 +42,31 @@ enum FrameWait {
 }
 
 impl FrameWait {
-    fn after(waited: Duration) -> Self {
+    fn after(waited: Duration, limit: Duration) -> Self {
         if waited < SOON {
             Self::EachDraw
-        } else if waited < FRAME_LIMIT {
+        } else if waited < limit {
             Self::EachCheck
         } else {
             Self::Over
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Jump {
+    from: Duration,
+    to: Duration,
+}
+
+impl Jump {
+    fn goes_somewhere_else(self) -> bool {
+        self.from.abs_diff(self.to) >= SAME_PLACE
+    }
+
+    fn brought(self, frame: &VideoFrame) -> bool {
+        let at = frame.shown_at();
+        at.abs_diff(self.to) < at.abs_diff(self.from)
     }
 }
 
@@ -63,6 +80,7 @@ struct Open {
     scrubbed_at: Option<Instant>,
     held: bool,
     plays_when_there: bool,
+    jump: Option<Jump>,
     frame: Option<VideoFrame>,
     frame_expected_since: Option<Instant>,
 }
@@ -350,6 +368,7 @@ impl Open {
             scrubbed_at: None,
             held: false,
             plays_when_there: false,
+            jump: None,
             frame: None,
             frame_expected_since: file.dimensions().map(|_| Instant::now()),
         })
@@ -391,8 +410,14 @@ impl Open {
     }
 
     fn wait_for_a_frame(&self) -> FrameWait {
-        self.frame_expected_since
-            .map_or(FrameWait::Over, |since| FrameWait::after(since.elapsed()))
+        let limit = if self.jump.is_some() {
+            SOON
+        } else {
+            FRAME_LIMIT
+        };
+        self.frame_expected_since.map_or(FrameWait::Over, |since| {
+            FrameWait::after(since.elapsed(), limit)
+        })
     }
 
     fn expect_a_frame(&mut self) {
@@ -402,11 +427,7 @@ impl Open {
     fn advance(&mut self) {
         if !self.movie.is_seeking() {
             if let Some((to, precision)) = self.next_seek.take() {
-                let is_there = self.movie.position().abs_diff(to) < SAME_PLACE;
-                self.movie.seek(to, precision);
-                if !is_there {
-                    self.expect_a_frame();
-                }
+                self.go(to, precision);
             } else if self.scrubbed_at.is_none() {
                 self.going_to = None;
                 if std::mem::take(&mut self.plays_when_there) {
@@ -414,11 +435,28 @@ impl Open {
                 }
             }
         }
+        let on_the_way = self.movie.is_seeking();
+        if on_the_way && self.frame_expected_since.is_some() {
+            self.expect_a_frame();
+        }
         if let Some(frame) = self.movie.next_frame() {
-            self.frame = Some(frame);
-            if !self.movie.is_seeking() {
+            if !on_the_way || self.jump.is_some_and(|jump| jump.brought(&frame)) {
                 self.frame_expected_since = None;
+                self.jump = None;
             }
+            self.frame = Some(frame);
+        }
+    }
+
+    fn go(&mut self, to: Duration, precision: Precision) {
+        let jump = Jump {
+            from: self.movie.position(),
+            to,
+        };
+        self.movie.seek(to, precision);
+        if jump.goes_somewhere_else() {
+            self.jump = self.frame.is_some().then_some(jump);
+            self.expect_a_frame();
         }
     }
 }
@@ -429,7 +467,8 @@ mod tests {
 
     #[test]
     fn a_frame_that_takes_seconds_is_still_looked_for_without_drawing_each_time() {
-        let waits = [0, 5, 60].map(|seconds| FrameWait::after(Duration::from_secs(seconds)));
+        let waits =
+            [0, 5, 60].map(|seconds| FrameWait::after(Duration::from_secs(seconds), FRAME_LIMIT));
         assert_eq!(
             waits,
             [FrameWait::EachDraw, FrameWait::EachCheck, FrameWait::Over]
