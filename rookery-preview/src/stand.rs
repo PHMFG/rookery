@@ -61,7 +61,7 @@ impl ModelStand {
         let middle = [0, 1, 2].map(|axis| f32::midpoint(low[axis], high[axis]));
         let pivot = camera.transposed().point(middle);
         let from_pivot = |position: [f32; 3]| [0, 1, 2].map(|axis| position[axis] - pivot[axis]);
-        let outline = farthest_each_way(|| positions().map(from_pivot));
+        let outline = outline(|| positions().map(from_pivot));
         let radius = positions()
             .map(|position| length(from_pivot(position)))
             .fold(0.0, f32::max);
@@ -115,16 +115,27 @@ fn limits(points: impl Iterator<Item = [f32; 3]>) -> ([f32; 3], [f32; 3]) {
     })
 }
 
-fn farthest_each_way<Points>(points: impl Fn() -> Points) -> Vec<[f32; 3]>
+fn outline<Points>(points: impl Fn() -> Points) -> Vec<[f32; 3]>
 where
     Points: Iterator<Item = [f32; 3]>,
 {
-    let proportions = Proportions::of(points());
+    let mut outline = farthest_each_way(points(), |point| point);
+    let proportions = Proportions::of(&outline);
+    outline.extend(farthest_each_way(points(), |point| {
+        proportions.rounded(point)
+    }));
+    outline
+}
+
+fn farthest_each_way(
+    points: impl Iterator<Item = [f32; 3]>,
+    seen_as: impl Fn([f32; 3]) -> [f32; 3],
+) -> Vec<[f32; 3]> {
     let mut farthest = vec![(0.0, None); 6 * DIRECTIONS * DIRECTIONS];
-    for point in points() {
-        let rounded = proportions.rounded(point);
-        let distance = length(rounded);
-        let place = &mut farthest[direction(rounded)];
+    for point in points {
+        let seen = seen_as(point);
+        let distance = length(seen);
+        let place = &mut farthest[direction(seen)];
         if distance > place.0 {
             *place = (distance, Some(point));
         }
@@ -141,7 +152,7 @@ struct Proportions {
 }
 
 impl Proportions {
-    fn of(points: impl Iterator<Item = [f32; 3]>) -> Self {
+    fn of(points: &[[f32; 3]]) -> Self {
         let mut spread = [[0.0; 3]; 3];
         for point in points {
             let point = point.map(f64::from);

@@ -168,42 +168,73 @@ fn no_angle_cuts_the_model_or_makes_it_vanish() {
     }
 }
 
-#[test]
-fn long_and_leaning_shapes_stay_inside_at_every_angle() {
-    let mut seed = 7_u32;
-    let mut next = |low: f32, high: f32| {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        low + (high - low) * (seed >> 8) as f32 / (1 << 24) as f32
-    };
-    for number in 0..200 {
-        let sides = [(); 3].map(|()| next(0.0, 1.0).powi(2) + 0.01);
-        let lean = [next(-1.0, 1.0), next(-1.0, 1.0)];
-        let corners: Vec<_> = (0..4 + number % 40)
-            .map(|_| {
-                let [x, y, z] = sides.map(|side| next(-side, side));
-                [x + lean[0] * y, y + lean[1] * z, z]
-            })
-            .collect();
-        let last = corners.len() as u32;
-        let faces: Vec<_> = (0..last)
-            .map(|first| [first, (first + 1) % last, (first + 2) % last])
-            .collect();
-        let stand = model_of(&corners, &faces).stand().unwrap();
-        for _ in 0..200 {
-            let angle = Angle {
-                yaw: next(-3.2, 3.2),
-                pitch: next(-1.57, 1.57),
-            };
-            for size in [(400, 400), (800, 300), (300, 800)] {
-                let place = stand.camera(angle, size).place;
-                for [x, y, z] in &corners {
-                    let [across, up, deep] =
-                        place.map(|row| row[0] * x + row[1] * y + row[2] * z + row[3]);
-                    let inside = across.abs().max(up.abs()) <= 1.0 && (0.0..=1.0).contains(&deep);
-                    assert!(inside, "shape {number}, {across} {up} {deep} at {angle:?}");
-                }
+struct Dice(u32);
+
+impl Dice {
+    fn between(&mut self, low: f32, high: f32) -> f32 {
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        low + (high - low) * (self.0 >> 8) as f32 / (1 << 24) as f32
+    }
+
+    fn inside(&mut self, sides: [f32; 3]) -> [f32; 3] {
+        sides.map(|side| self.between(-side, side))
+    }
+}
+
+fn leaning([x, y, z]: [f32; 3], lean: [f32; 2]) -> [f32; 3] {
+    [x + lean[0] * y, y + lean[1] * z, z]
+}
+
+fn assert_it_fits(corners: &[[f32; 3]], dice: &mut Dice) {
+    let last = corners.len() as u32;
+    let faces: Vec<_> = (0..last)
+        .map(|first| [first, (first + 1) % last, (first + 2) % last])
+        .collect();
+    let stand = model_of(corners, &faces)
+        .stand()
+        .expect("the test model has a size");
+    for _ in 0..200 {
+        let angle = Angle {
+            yaw: dice.between(-3.2, 3.2),
+            pitch: dice.between(-1.57, 1.57),
+        };
+        for size in [(400, 400), (800, 300), (300, 800)] {
+            let place = stand.camera(angle, size).place;
+            for [x, y, z] in corners {
+                let [across, up, deep] =
+                    place.map(|row| row[0] * x + row[1] * y + row[2] * z + row[3]);
+                let inside = across.abs().max(up.abs()) <= 1.0 && (0.0..=1.0).contains(&deep);
+                assert!(inside, "{across} {up} {deep} at {angle:?} in {size:?}");
             }
         }
+    }
+}
+
+#[test]
+fn long_and_leaning_shapes_stay_inside_at_every_angle() {
+    let mut dice = Dice(7);
+    for number in 0..200 {
+        let sides = [(); 3].map(|()| dice.between(0.0, 1.0).powi(2) + 0.01);
+        let lean = [(); 2].map(|()| dice.between(-1.0, 1.0));
+        let corners: Vec<_> = (0..4 + number % 40)
+            .map(|_| leaning(dice.inside(sides), lean))
+            .collect();
+        assert_it_fits(&corners, &mut dice);
+    }
+}
+
+#[test]
+fn a_few_points_far_from_a_detailed_plate_stay_inside_at_every_angle() {
+    for seed in 150..160 {
+        let mut dice = Dice(seed);
+        let sides = [(); 3].map(|()| dice.between(0.3, 2.5));
+        let lean = [(); 2].map(|()| dice.between(-1.0, 1.0));
+        let plate = (0..1_000).map(|_| [1.0, 1.0, 0.01]);
+        let corners: Vec<_> = plate
+            .chain((0..20).map(|_| sides))
+            .map(|sides| leaning(dice.inside(sides), lean))
+            .collect();
+        assert_it_fits(&corners, &mut dice);
     }
 }
 
