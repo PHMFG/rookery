@@ -19,6 +19,7 @@ use crate::time::duration_of;
 
 const LOADED_FIRST: [&str; 2] = ["duration", "playable"];
 const USUAL_FRAMES_PER_SECOND: f32 = 30.0;
+const AN_INSTANT: Duration = Duration::from_millis(1);
 
 pub struct MovieFile {
     pub(crate) asset: Retained<AVURLAsset>,
@@ -33,6 +34,8 @@ pub(crate) struct Picture {
     pub shown: Size,
     pub upright: Option<CGAffineTransform>,
     pub frames_per_second: f32,
+    starts: Duration,
+    ends: Duration,
 }
 
 impl MovieFile {
@@ -95,6 +98,7 @@ impl Picture {
                 track.nominalFrameRate(),
             )
         };
+        let (starts, ends) = times_with_picture(track);
         let stored = CGRect {
             origin: CGPoint::ZERO,
             size: stored,
@@ -116,8 +120,32 @@ impl Picture {
             } else {
                 USUAL_FRAMES_PER_SECOND
             },
+            starts,
+            ends,
         }
     }
+
+    pub fn nearest_moment(&self, at: Duration) -> Duration {
+        let on_the_last_frame = self.ends.saturating_sub(AN_INSTANT);
+        at.min(on_the_last_frame).max(self.starts)
+    }
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the macOS media reader only has Objective-C calls"
+)]
+fn times_with_picture(track: &AVAssetTrack) -> (Duration, Duration) {
+    let (whole, segments) = unsafe { (track.timeRange(), track.segments()) };
+    let start = segments
+        .to_vec()
+        .into_iter()
+        .find(|segment| unsafe { !segment.isEmpty() })
+        .map_or(whole.start, |segment| {
+            unsafe { segment.timeMapping() }.target.start
+        });
+    let end = duration_of(whole.start) + duration_of(whole.duration);
+    (duration_of(start), end)
 }
 
 fn is_identity(turn: CGAffineTransform) -> bool {

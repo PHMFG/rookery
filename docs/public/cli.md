@@ -40,9 +40,14 @@ In a command, the `Invocation` arrives already parsed and checked:
 | :- | :- |
 | What came after the command name | `argument` |
 | An option without a value, with a value, or with a number | `has`, `value`, `number` |
+| Every value of an option that can repeat, in the order typed | `values` |
 | Whether to write or only simulate, with `CommandOption::DRY_RUN` | `effect` |
 | The library folder | `library` |
 | Progress that only a person sees, never in the JSON | `progress` |
+
+The name of a command can have two words, such as `db query`. `gallery db --help` then lists every command that starts with `db`, and what comes after the two words are the arguments.
+
+Any option can be typed more than once. `value` and `number` read the last one. If the command accepts several, as in `--where "stars=5" --where "type=image"`, read them with `values`, and say so in the `summary` of the option.
 
 `Reply::ok` takes the data and the text, and `with_code` changes the exit code, as in a check that found problems. To write the text, use `table`, `pluralize`, `format_number`, and `format_bytes`.
 
@@ -247,10 +252,10 @@ rookery repair --library LIBRARY_FOLDER
 | :- | :- |
 | `rookery check` | Says whether everything is all right. It changes nothing and works with the apps open |
 | `rookery status` | Where the library is, its size, its version, and which apps can open it |
-| `rookery repair` | Repairs what the check found, with a backup first. If the database was replaced, `restored` says which backup was used. If the damaged thumbnails were kept, `thumbnails_backup` says where. `orphan_thumbnails` says where the thumbnails of photos without an original went. What could not be read comes in `skipped`, and the originals that could not be read now, with the reason, in `unreadable` |
-| `rookery rebuild` | Rebuilds the thumbnails and the search index |
+| `rookery repair` | Repairs what the check found, with a backup first. If the database was replaced, `restored` says which backup was used. If the damaged thumbnails were kept, `thumbnails_backup` says where. `orphan_thumbnails` says where the thumbnails of photos without an original went. What could not be read comes in `skipped`, and the originals that could not be read now, with the reason, in `unreadable`. It refuses a library made or updated by a newer version, with code 5, and changes nothing |
+| `rookery rebuild` | Rebuilds the thumbnails and the search index. It refuses a library made or updated by a newer version, with code 5, and changes nothing |
 | `rookery backup <destination>` | Backs up the whole library |
-| `rookery restore <backup>` | Goes back to a backup |
+| `rookery restore <backup>` | Goes back to a backup. It refuses a library made or updated by a newer version, with code 5, and replaces nothing |
 | `rookery diagnose` | Text to paste into an issue, with nothing of yours in it |
 | `rookery sample <destination>` | A made-up library, for testing |
 

@@ -8,7 +8,7 @@ use crate::migration::SEARCH_TRIGGERS;
 use crate::parallel::{ProgressFn, in_parallel};
 use crate::prepare::{PreparedFile, preview};
 use crate::reader::ChangeKind;
-use crate::{Condition, Effect, Error, Fingerprint, Library, original};
+use crate::{Condition, Effect, Error, Fingerprint, Library, migration, original};
 
 const BATCH: usize = 256;
 
@@ -24,6 +24,7 @@ impl Library {
         scope: ThumbnailScope,
         progress: ProgressFn<'_>,
     ) -> Result<usize, Error> {
+        migration::require_known_format(&self.connection)?;
         let targets = self.missing_thumbnails(scope)?;
         let folder = self.folder.clone();
         if self.effect == Effect::DryRun {
@@ -55,6 +56,7 @@ impl Library {
 
     pub fn rebuild_text_index(&mut self) -> Result<usize, Error> {
         let transaction = self.connection.begin()?;
+        migration::require_known_format(&transaction)?;
         rebuild_search_texts(&transaction)?;
         let items =
             transaction.query_row("SELECT count(*) FROM search_text", [], |row| row.get(0))?;
@@ -82,6 +84,7 @@ impl Library {
 
     fn replace_thumbnails(&mut self, prepared_files: &[PreparedFile]) -> Result<usize, Error> {
         let transaction = self.connection.begin()?;
+        migration::require_known_format(&transaction)?;
         let mut done_count = 0;
         for prepared in prepared_files {
             let Some(image) = prepared.preview.thumbnail() else {

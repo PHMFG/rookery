@@ -11,7 +11,7 @@ use crate::glyph::Glyph;
 use crate::motion::clock::{self, now, still};
 use crate::motion::front::Side;
 use crate::motion::playback::Timeline;
-use crate::{editor, keyboard, mosaic, number_field, search_box, stage, suggest_field};
+use crate::{editor, keyboard, mosaic, number_field, search_box, stage, suggest_field, system};
 
 const FONTS: [&[u8]; 2] = [
     include_bytes!("../fonts/Sora-Regular.ttf"),
@@ -52,7 +52,28 @@ impl Appearance {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contrast {
+    #[default]
+    System,
+    Standard,
+    Increased,
+}
+
+impl Contrast {
+    fn is_increased(self) -> bool {
+        match self {
+            Self::System => system::increases_contrast(),
+            Self::Standard => false,
+            Self::Increased => true,
+        }
+    }
+}
+
 fn mode_of_window(appearance: WindowAppearance) -> ColorMode {
+    if system::increases_contrast() && system::is_dark() {
+        return ColorMode::Dark;
+    }
     match appearance {
         WindowAppearance::Light | WindowAppearance::VibrantLight => ColorMode::Light,
         WindowAppearance::Dark | WindowAppearance::VibrantDark => ColorMode::Dark,
@@ -87,6 +108,7 @@ struct Scene {
 struct Look {
     brand: Brand,
     appearance: Option<Appearance>,
+    contrast: Contrast,
     theme: Theme,
     glyph: Glyph,
     nightfall: Option<Nightfall>,
@@ -97,6 +119,15 @@ struct Look {
 impl Global for Look {}
 
 impl Look {
+    fn paint(&mut self, mode: ColorMode) {
+        let theme = Theme::new(&self.brand, mode);
+        self.theme = if self.contrast.is_increased() {
+            theme.with_more_contrast()
+        } else {
+            theme
+        };
+    }
+
     fn theme(&self, cx: &App) -> Theme {
         if let Some(scene) = self.scene.get() {
             return scene.theme;
@@ -125,15 +156,18 @@ impl ThemeExt for App {
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()> {
     cx.text_system()
         .add_fonts(FONTS.map(Cow::Borrowed).to_vec())?;
-    cx.set_global(Look {
+    let mut look = Look {
         brand,
         appearance: None,
+        contrast: Contrast::System,
         theme: Theme::new(&brand, mode),
         glyph: Glyph::TOWER,
         nightfall: None,
         glyph_flight: None,
         scene: Cell::new(None),
-    });
+    };
+    look.paint(mode);
+    cx.set_global(look);
     clock::register(cx);
     stage::register(cx);
     keyboard::register(cx);
@@ -158,6 +192,20 @@ pub fn set_appearance(cx: &mut App, appearance: Appearance) {
     start_nightfall(cx, appearance.mode(cx.window_appearance()));
 }
 
+pub fn set_contrast(cx: &mut App, contrast: Contrast) {
+    cx.global_mut::<Look>().contrast = contrast;
+    check_contrast(cx);
+}
+
+fn check_contrast(cx: &mut App) {
+    let look = cx.global_mut::<Look>();
+    let before = look.theme;
+    look.paint(before.mode);
+    if look.theme != before {
+        cx.refresh_windows();
+    }
+}
+
 pub fn follow_system(window: &Window, cx: &mut App) {
     check(window, cx);
     window
@@ -166,6 +214,7 @@ pub fn follow_system(window: &Window, cx: &mut App) {
 }
 
 fn check(window: &Window, cx: &mut App) {
+    check_contrast(cx);
     if let Some(appearance) = cx.global::<Look>().appearance {
         start_nightfall(cx, appearance.mode(window.appearance()));
     }
@@ -182,7 +231,7 @@ fn start_nightfall(cx: &mut App, mode: ColorMode) {
         before: appearance.theme,
         timeline,
     });
-    appearance.theme = Theme::new(&appearance.brand, mode);
+    appearance.paint(mode);
     cx.refresh_windows();
 }
 
@@ -197,7 +246,7 @@ pub fn set_brand(cx: &mut App, brand: Brand, glyph: Glyph) {
     });
     appearance.brand = brand;
     appearance.glyph = glyph;
-    appearance.theme = Theme::new(&brand, appearance.theme.mode);
+    appearance.paint(appearance.theme.mode);
     cx.refresh_windows();
 }
 
@@ -332,6 +381,28 @@ mod tests {
         assert_eq!(appearance(cx), None);
         cx.update(|_, cx| set_appearance(cx, Appearance::System));
         assert_eq!(appearance(cx), Some(Appearance::Dark));
+    }
+
+    #[gpui::test]
+    fn more_contrast_stays_through_a_new_mode_and_a_new_brand(cx: &mut TestAppContext) {
+        let cx = with_color_mode(cx, ColorMode::Light);
+        let has_more = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| {
+                let theme = cx.theme();
+                theme == Theme::new(&Brand::NEUTRAL, theme.mode).with_more_contrast()
+            })
+        };
+        cx.update(|_, cx| set_contrast(cx, Contrast::Increased));
+        assert!(has_more(cx));
+        cx.update(|_, cx| set_color_mode(cx, ColorMode::Dark));
+        assert_eq!(mode(cx), ColorMode::Dark);
+        assert!(has_more(cx));
+        cx.update(|_, cx| set_brand(cx, Brand::NEUTRAL, Glyph::TOWER));
+        assert!(has_more(cx));
+        cx.update(|window, cx| check(window, cx));
+        assert!(has_more(cx));
+        cx.update(|_, cx| set_contrast(cx, Contrast::Standard));
+        assert!(!has_more(cx));
     }
 
     #[gpui::test]

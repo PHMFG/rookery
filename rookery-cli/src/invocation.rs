@@ -16,7 +16,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Invocation {
     arguments: Vec<String>,
-    options: BTreeMap<&'static str, String>,
+    options: BTreeMap<&'static str, Vec<String>>,
 }
 
 impl Invocation {
@@ -53,7 +53,11 @@ impl Invocation {
                     usage_error(subcommand, format!("missing <{value_name}> after --{name}"))
                 })?,
             };
-            invocation.options.insert(option.name, value);
+            invocation
+                .options
+                .entry(option.name)
+                .or_default()
+                .push(value);
         }
         invocation.check_count(subcommand)?;
         Ok(invocation)
@@ -92,7 +96,15 @@ impl Invocation {
     }
 
     pub fn value(&self, option: &str) -> Option<&str> {
-        self.options.get(option).map(String::as_str)
+        self.values(option).last()
+    }
+
+    pub fn values(&self, option: &str) -> impl Iterator<Item = &str> {
+        self.options
+            .get(option)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
     }
 
     pub fn number(&self, option: &str, fallback: usize) -> Result<usize, Failure> {

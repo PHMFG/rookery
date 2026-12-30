@@ -43,7 +43,7 @@ mod watcher;
 
 pub use annotation::{Annotation, Spot};
 pub use author::{Author, Channel};
-pub use backup::{CopySummary, DatabaseBackup, Recovery, restore};
+pub use backup::{CopySummary, DatabaseBackup, Recovery, require_known_format, restore};
 pub use calendar::{Period, format_day};
 pub use check::{CheckDepth, CheckReport, Problem, check};
 pub use cleanup::{CleanupSummary, TRASH_RETENTION};
