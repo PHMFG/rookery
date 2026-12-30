@@ -96,6 +96,12 @@ impl MovieFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovieFrame {
+    pub shown_at: Duration,
+    pub bitmap: Bitmap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {
     pub bitmap: Bitmap,
     pub width: u32,
@@ -115,6 +121,8 @@ impl VideoFrame {
 }
 
 pub fn draw(source: &Path, destination: &Path, side: u32, timeout: Duration) -> Result<(), Failure>;
+
+pub fn movie_frames(file: &MovieFile, moments: impl IntoIterator<Item = Duration>, side: u32, timeout: Duration) -> impl Iterator<Item = Result<MovieFrame, Failure>>;
 
 pub fn open_photo(source: &Path, side: u32, max_bytes: u64) -> Result<Photo, Failure>;
 

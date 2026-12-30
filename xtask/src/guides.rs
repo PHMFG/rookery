@@ -71,6 +71,10 @@ pub const GROUPS: [Group; 3] = [
             TESTING,
             MEASURING,
             Guide {
+                file: "files",
+                name: "Files",
+            },
+            Guide {
                 file: "update",
                 name: "Updates",
             },
