@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -14,6 +15,7 @@ use crate::move_file::{is_unsupported, move_without_replacing};
 use crate::{Error, Revision, read};
 
 pub(crate) const DRAFT_EXTENSION: &str = "rookery-draft";
+const UNFINISHED: &str = "draft";
 const TIME_TO_FINISH_SAVING: Duration = Duration::from_millis(5);
 static DRAFTS: AtomicU64 = AtomicU64::new(0);
 
@@ -43,7 +45,8 @@ impl<'a> Draft<'a> {
             let left = left.map_err(Error::file(&self.folder))?.path();
             match Swap::from_name(&left) {
                 Some(swap) => self.finish(&swap)?,
-                None => discard(&left)?,
+                None if left.extension() == Some(OsStr::new(UNFINISHED)) => discard(&left)?,
+                None => {}
             }
         }
         self.close();
@@ -188,7 +191,7 @@ impl<'a> Draft<'a> {
         let number = DRAFTS.fetch_add(1, Ordering::Relaxed);
         Ok(self
             .folder
-            .join(format!("{}-{number}.draft", process::id())))
+            .join(format!("{}-{number}.{UNFINISHED}", process::id())))
     }
 
     fn close(&self) {
@@ -293,6 +296,20 @@ mod tests {
         fs::create_dir(&draft.folder).expect("the test folder answers");
         fs::write(&swap.place, text).expect("the test folder answers");
         swap
+    }
+
+    #[test]
+    fn what_a_newer_program_left_beside_the_drafts_is_not_deleted() {
+        let (folder, path) = page("what we read");
+        let place = Draft::beside(folder.path(), &path).folder;
+        fs::create_dir(&place).expect("the test folder answers");
+        fs::create_dir(place.join("a folder")).expect("the test folder answers");
+        fs::write(place.join("a new name"), THEIRS).expect("the test folder answers");
+        fs::write(place.join("1-1.draft"), OURS).expect("the test folder answers");
+        write(&path, OURS, Expected::Revision(Revision::of(OLD))).expect("nobody else saved it");
+        let theirs = fs::read(place.join("a new name")).expect("it is still there");
+        assert_eq!(theirs, THEIRS.as_bytes());
+        assert!(!place.join("1-1.draft").exists());
     }
 
     fn files(folder: &TempDir) -> Vec<(String, String)> {

@@ -1,5 +1,6 @@
-use std::fs;
+use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::Error;
@@ -12,7 +13,7 @@ pub(super) struct Folder {
 impl Folder {
     pub(super) fn open(root: &Path, storage: &Path) -> Result<Self, Error> {
         let root = fs::canonicalize(root).map_err(Error::file(root))?;
-        fs::create_dir_all(storage).map_err(Error::file(storage))?;
+        create_private_folder(storage)?;
         let storage = fs::canonicalize(storage).map_err(Error::file(storage))?;
         match root.starts_with(&storage) {
             true => Err(Error::OutsideFolder { path: root }),
@@ -68,6 +69,14 @@ impl Folder {
                 path: asked.to_owned(),
             })
     }
+}
+
+pub(super) fn create_private_folder(place: &Path) -> Result<(), Error> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(place)
+        .map_err(Error::file(place))
 }
 
 fn real_folder(folder: &Path) -> Option<PathBuf> {

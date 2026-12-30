@@ -141,5 +141,8 @@ A `Change` says who made it, when, in milliseconds since 1970, and what happened
 - **A file renamed or moved outside the app loses its past.** It looks like one file that was deleted and another that was created. The old versions stay under the old name.
 - **Several programs can use the same history at the same time.** One acts at a time.
 - **`FolderWatcher` also mentions the files of the history**, if they're inside the folder. Skip the paths that start there.
-- **Nothing is encrypted or compressed.** Each different content is kept once. With 20,000 changes, listing all of them takes about 11 ms, and a write takes about 2 ms.
+- **Only the person who owns the history can read it.** Every folder that `History` creates is closed to other users of the Mac, even when the files are open to them. Nothing is encrypted or compressed.
+- **A history can have been used by a newer version of the app.** What this version doesn't understand stays as it is, and no version is deleted, because a newer change could be using it. A change that a newer version completed can't be amended: the answer is `Changed`.
+- **Ask about a file that no longer exists with its name written the same way**, with the same capital letters and accents. While the file exists, any way that opens it works.
+- **Each different content is kept once.** With 20,000 changes, listing all of them takes about 11 ms, and a write takes about 2 ms.
 - **If a program is ended by force**, the file stays whole. If it happens right between renaming a file and noting it down, the file loses its past, as if it had been renamed outside.

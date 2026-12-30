@@ -12,7 +12,7 @@ use std::time::SystemTime;
 
 use change::milliseconds_since_1970;
 pub use change::{Change, ChangeId, ChangeKind};
-use folder::Folder;
+use folder::{Folder, create_private_folder};
 use log::Log;
 use versions::Versions;
 
@@ -53,7 +53,7 @@ impl History {
     pub fn open(folder: impl AsRef<Path>, storage: impl AsRef<Path>) -> Result<Self, Error> {
         let folder = Folder::open(folder.as_ref(), storage.as_ref())?;
         let versions = folder.storage().join("versions");
-        fs::create_dir_all(&versions).map_err(Error::file(&versions))?;
+        create_private_folder(&versions)?;
         Ok(Self {
             log: Log::new(folder.storage().join("changes.jsonl")),
             turn: versions.clone(),
@@ -85,7 +85,7 @@ impl History {
         else {
             return Err(self.changed(&change.path));
         };
-        if !is_the_last {
+        if !is_the_last || self.log.is_completed_by_newer(change.id) {
             return Err(self.changed(&change.path));
         }
         let new = self.versions.keep(bytes)?;
@@ -132,6 +132,7 @@ impl History {
     }
 
     fn take_turn(&mut self) -> Result<FolderLock, Error> {
+        create_private_folder(&self.turn)?;
         let turn = FolderLock::wait(&self.turn)?;
         self.log.refresh()?;
         Ok(turn)
@@ -230,7 +231,7 @@ impl History {
 
     fn forget(&self, revision: Revision) -> Result<(), Error> {
         let uses_it = |change: &Change| change.kind.revisions().any(|it| it == revision);
-        match self.log.changes().iter().any(uses_it) {
+        match self.log.has_newer_lines() || self.log.changes().iter().any(uses_it) {
             true => Ok(()),
             false => self.versions.delete(revision),
         }

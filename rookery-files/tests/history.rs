@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use rookery_files::{Change, ChangeKind, Error, Expected, History, Revision, read};
@@ -204,5 +204,78 @@ fn a_line_cut_in_the_middle_and_one_from_a_newer_version_do_not_hide_the_rest() 
     let expected = [by("screen", "two"), by("screen", "one")];
     assert_eq!(pages.saved("page.md"), expected);
     pages.history = open(pages.folder.path());
+    assert_eq!(pages.saved("page.md"), expected);
+}
+
+fn add_a_line(pages: &Pages, line: &str) {
+    let log = pages.at(".history/changes.jsonl");
+    let mut text = fs::read_to_string(&log).expect("the history is there");
+    text.push_str(line);
+    fs::write(&log, text).expect("the history is there");
+}
+
+#[test]
+fn a_version_that_only_a_newer_program_uses_is_never_deleted() {
+    let precious = Revision::of(b"precious");
+    for kind in [
+        format!(r#"{{"pinned":{{"content":"{precious}"}}}}"#),
+        format!(
+            r#"{{"created":{{"after":"{}","with":"{precious}"}}}}"#,
+            Revision::of(b"x")
+        ),
+    ] {
+        let mut pages = Pages::new();
+        pages.write("page.md", "start", "screen");
+        let typing = pages.write("page.md", "precious", "screen");
+        let id = "019b6d0e-7c1f-7a41-9b52-6a6f0f3f1a11";
+        let line = format!(
+            "{{\"id\":\"{id}\",\"at\":1,\"author\":null,\"path\":\"b.md\",\"kind\":{kind}}}\n"
+        );
+        add_a_line(&pages, &line);
+        pages.history.amend(typing.id, b"corrected").unwrap();
+        assert!(pages.history.read_version(precious).is_ok(), "{kind}");
+        let refused = pages
+            .history
+            .write("page.md", b"precious", Expected::Absent, "screen");
+        assert!(refused.is_err());
+        assert!(pages.history.read_version(precious).is_ok(), "{kind}");
+    }
+}
+
+#[test]
+fn a_change_that_a_newer_program_completed_is_not_amended() {
+    let mut pages = Pages::new();
+    let typing = pages.write("page.md", "one", "screen");
+    let log = fs::read_to_string(pages.at(".history/changes.jsonl")).unwrap();
+    let completed = log.trim().replacen('{', r#"{"pinned":true,"#, 1);
+    add_a_line(&pages, &format!("{completed}\n"));
+    assert!(refused(&pages.history.amend(typing.id, b"two")));
+    assert_eq!(pages.text("page.md"), "one");
+    pages.write("page.md", "two", "screen");
+    let expected = [by("screen", "two"), by("screen", "one")];
+    assert_eq!(pages.saved("page.md"), expected);
+}
+
+#[test]
+fn nobody_else_on_the_mac_can_read_the_history() {
+    let mut pages = Pages::new();
+    let private = pages.write("page.md", "secret", "screen");
+    let ChangeKind::Created { after } = private.kind else {
+        unreachable!("the file is new");
+    };
+    let version = format!(".history/versions/{after}");
+    for place in [".history", ".history/changes.jsonl", &version] {
+        let mode = fs::metadata(pages.at(place)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{place}");
+    }
+}
+
+#[test]
+fn a_history_deleted_while_it_is_open_begins_again() {
+    let mut pages = Pages::new();
+    pages.write("page.md", "one", "screen");
+    fs::remove_dir_all(pages.at(".history")).unwrap();
+    pages.write("page.md", "two", "screen");
+    let expected = [by("screen", "two"), (None, "one".to_owned())];
     assert_eq!(pages.saved("page.md"), expected);
 }

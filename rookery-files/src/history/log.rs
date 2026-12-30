@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 
 use rustix::fs::fsync;
+use serde_json::Value;
 
 use super::change::{Change, ChangeId};
 use crate::{Error, Expected, read, write};
@@ -18,7 +19,8 @@ pub(super) struct Log {
     file: Option<u64>,
     read_up_to: u64,
     superseded: usize,
-    unknown: usize,
+    has_newer_lines: bool,
+    completed_by_newer: HashSet<ChangeId>,
 }
 
 impl Log {
@@ -30,7 +32,8 @@ impl Log {
             file: None,
             read_up_to: 0,
             superseded: 0,
-            unknown: 0,
+            has_newer_lines: false,
+            completed_by_newer: HashSet::new(),
         }
     }
 
@@ -43,6 +46,14 @@ impl Log {
             .get(&id)
             .and_then(|position| self.changes.get(*position))
             .ok_or(Error::ChangeNotFound)
+    }
+
+    pub(super) const fn has_newer_lines(&self) -> bool {
+        self.has_newer_lines
+    }
+
+    pub(super) fn is_completed_by_newer(&self, id: ChangeId) -> bool {
+        self.completed_by_newer.contains(&id)
     }
 
     pub(super) fn refresh(&mut self) -> Result<(), Error> {
@@ -77,8 +88,12 @@ impl Log {
         if line.is_empty() {
             return;
         }
-        let Ok(change) = serde_json::from_slice::<Change>(line) else {
-            self.unknown += 1;
+        let change = serde_json::from_slice::<Change>(line).ok();
+        if let Some(newer) = what_only_a_newer_program_knows(line, change.as_ref()) {
+            self.has_newer_lines = true;
+            self.completed_by_newer.extend(id_in(&newer));
+        }
+        let Some(change) = change else {
             return;
         };
         let position = *self
@@ -102,6 +117,7 @@ impl Log {
         OpenOptions::new()
             .create(true)
             .append(true)
+            .mode(0o600)
             .open(&self.path)
             .and_then(|mut file| {
                 file.write_all(&line)?;
@@ -109,7 +125,7 @@ impl Log {
             })
             .map_err(Error::file(&self.path))?;
         self.refresh()?;
-        if self.superseded > SUPERSEDED_LIMIT.max(self.changes.len()) && self.unknown == 0 {
+        if self.superseded > SUPERSEDED_LIMIT.max(self.changes.len()) && !self.has_newer_lines {
             self.compact()?;
         }
         Ok(())
@@ -126,6 +142,27 @@ impl Log {
         write(&self.path, &lines, Expected::Revision(current))?;
         self.refresh()
     }
+}
+
+fn what_only_a_newer_program_knows(line: &[u8], change: Option<&Change>) -> Option<Value> {
+    let known = change.and_then(|change| serde_json::to_vec(change).ok());
+    if known.as_deref() == Some(line) {
+        return None;
+    }
+    let said = without_nulls(serde_json::from_slice(line).ok()?);
+    let known = known.and_then(|known| serde_json::from_slice(&known).ok());
+    (known.map(without_nulls).as_ref() != Some(&said)).then_some(said)
+}
+
+fn without_nulls(mut value: Value) -> Value {
+    if let Value::Object(fields) = &mut value {
+        fields.retain(|_, value| !value.is_null());
+    }
+    value
+}
+
+fn id_in(line: &Value) -> Option<ChangeId> {
+    line.get("id")?.as_str()?.to_owned().try_into().ok()
 }
 
 #[cfg(test)]
@@ -146,6 +183,38 @@ mod tests {
                 before: Revision::of(b"one"),
             },
         }
+    }
+
+    fn amend_past_the_limit(log: &mut Log) {
+        let mut typing = change(0);
+        for at in 0..=SUPERSEDED_LIMIT + 10 {
+            typing.at = i64::try_from(at).unwrap();
+            log.append(&typing).unwrap();
+        }
+    }
+
+    #[test]
+    fn what_a_newer_program_wrote_stays_when_the_log_is_tidied() {
+        let known = serde_json::to_string(&change(1)).unwrap();
+        for newer in [
+            known.replacen('{', r#"{"pinned":true,"#, 1),
+            known.replace("deleted", "pinned"),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("changes.jsonl");
+            fs::write(&path, format!("{newer}\n")).unwrap();
+            amend_past_the_limit(&mut Log::new(path.clone()));
+            assert!(fs::read_to_string(&path).unwrap().contains(&newer));
+        }
+    }
+
+    #[test]
+    fn a_line_cut_in_the_middle_does_not_stop_the_tidying() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("changes.jsonl");
+        fs::write(&path, r#"{"id":"cut in the"#).unwrap();
+        amend_past_the_limit(&mut Log::new(path.clone()));
+        assert!(fs::metadata(&path).unwrap().len() < 10_000);
     }
 
     #[test]
