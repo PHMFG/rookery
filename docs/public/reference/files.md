@@ -3,6 +3,42 @@ The names and types of `rookery::files`, taken from the code. The `files.md` gui
 In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    pub id: ChangeId,
+    pub at: i64,
+    pub author: Option<String>,
+    pub path: PathBuf,
+    pub kind: ChangeKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ChangeId(Uuid);
+impl fmt::Display for ChangeId {}
+impl TryFrom<String> for ChangeId {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChangeKind {
+    Created {
+        after: Revision,
+    },
+    Written {
+        before: Revision,
+        after: Revision,
+    },
+    Renamed {
+        from: PathBuf,
+        content: Option<Revision>,
+    },
+    Restored {
+        from: ChangeId,
+        content: Option<Revision>,
+    },
+    Deleted {
+        before: Revision,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Changes {
     Paths(Vec<PathBuf>),
@@ -21,6 +57,9 @@ pub enum Error {
     Changed { path: PathBuf },
     FolderInUse { path: PathBuf },
     FolderGone { path: PathBuf },
+    OutsideFolder { path: PathBuf },
+    ChangeNotFound,
+    DamagedVersion,
 }
 impl Error {
     pub fn what_happened(&self) -> String;
@@ -41,9 +80,25 @@ impl FolderWatcher {
     pub fn wait(&mut self, limit: Duration) -> Result<Option<Changes>, Error>;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct History { .. }
+impl History {
+    pub fn open(folder: impl AsRef<Path>, storage: impl AsRef<Path>) -> Result<Self, Error>;
+    pub fn write(&mut self, path: impl AsRef<Path>, bytes: &[u8], expected: Expected, author: &str) -> Result<Option<Change>, Error>;
+    pub fn amend(&mut self, change: ChangeId, bytes: &[u8]) -> Result<Change, Error>;
+    pub fn notice(&mut self, path: impl AsRef<Path>) -> Result<Option<Change>, Error>;
+    pub fn rename(&mut self, from: impl AsRef<Path>, to: impl AsRef<Path>, author: &str) -> Result<Change, Error>;
+    pub fn changes(&mut self) -> Result<Vec<Change>, Error>;
+    pub fn versions(&mut self, path: impl AsRef<Path>) -> Result<Vec<Change>, Error>;
+    pub fn read_version(&self, revision: Revision) -> Result<Vec<u8>, Error>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Revision([u8; 32]);
+impl Revision {
+    pub fn of(bytes: &[u8]) -> Self;
+}
 impl fmt::Display for Revision {}
+impl TryFrom<String> for Revision {}
 
 #[derive(Clone, Debug)]
 pub struct Stopper { .. }
