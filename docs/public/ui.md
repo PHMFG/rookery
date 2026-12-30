@@ -651,7 +651,7 @@ impl Render for Screen {
 }
 ```
 
-With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to the same control, even when that is the button that moved. If that control is gone, nothing has the focus, and Tab starts at the first one: the frame never gives the focus to another control. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
+With the sidebar or the inspector over the panel, the frame takes care of the keyboard: focus goes inside it when it opens, Esc calls `on_collapse`, and then focus returns to the same control, even when that is the button that moved. If that control is gone, nothing has the focus, and Tab starts at the first one: the frame never gives the focus to another control. A control that your app draws, instead of a Rookery component, gets the focus back only if it keeps the same `FocusHandle` when it moves. If your app moves the focus itself while it opens or closes the sidebar, the frame leaves it there. When a column of a wide window closes, the focus that was in it is lost, as in any part that leaves the screen: the `example.md` guide shows what to do.
 
 The frame leaves room for the three window buttons, and they sit on top of the plate. For that, the title bar has to be transparent. With `WindowOptions::default()`, the macOS title bar appears and leaves a gap:
 
@@ -1309,6 +1309,7 @@ impl Render for OpenItem {
 ```
 
 - **What it shows:** as many photos as fit in the width, all of the same size, with the current one in the middle, except at the ends of the list. None is cut. `set_current` moves the row, and `set_source` changes the list.
+- **Change the list without a blink:** `set_source` reads every image again, and the places show plain colors for a moment. When most items are still there, such as after deleting one, call `rearrange` with the new list, the new current position, and a function that says where each item was, as in the mosaic. The images already open stay.
 - **Choosing:** a click reports `Chosen` with the position, and nothing else changes. The app shows the photo and calls `set_current`.
 - **Keyboard:** the row isn't a stop for Tab, and doesn't use any key. The arrows go on to the app, which moves the row with `set_current`.
 - **Memory:** only the thumbnails on screen, and half as many on each side, stay in memory. While one is being read, its place shows the color of the photo. An item without an image shows its `TileSource::icon`.

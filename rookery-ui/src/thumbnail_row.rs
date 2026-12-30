@@ -140,6 +140,26 @@ impl ThumbnailRow {
         cx.notify();
     }
 
+    pub fn rearrange(
+        &mut self,
+        source: Arc<dyn TileSource>,
+        current: usize,
+        where_it_was: impl Fn(usize) -> Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let reach = self.rest.map_or(0, |rest| 2 * rest.count);
+        let end = current.saturating_add(reach + 1).min(source.total());
+        let images = (current.saturating_sub(reach)..end)
+            .filter_map(|index| {
+                let reading = self.readings.remove(&where_it_was(index)?)?;
+                matches!(reading, Reading::Done(Picture::Image(_))).then_some((index, reading))
+            })
+            .collect();
+        self.set_source(source, current, window, cx);
+        self.readings = images;
+    }
+
     fn forget(&mut self, stays: impl Fn(usize) -> bool) -> Vec<Arc<gpui::RenderImage>> {
         self.readings
             .extract_if(|index, _| !stays(*index))
@@ -349,7 +369,12 @@ impl Render for ThumbnailRow {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, VisualTestContext};
+    use std::io::Cursor;
+    use std::sync::Weak;
+    use std::time::Duration;
+
+    use ::image::{ImageFormat, Rgb, RgbImage};
+    use gpui::{RenderImage, TestAppContext, VisualTestContext};
     use rookery_tokens::{Brand, ColorMode, neutral};
 
     use super::*;
@@ -374,6 +399,40 @@ mod tests {
         fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
             None
         }
+    }
+
+    struct Pictures(usize);
+
+    impl TileSource for Pictures {
+        fn total(&self) -> usize {
+            self.0
+        }
+
+        fn tile(&self, _index: usize) -> Tile {
+            Squares(self.0).tile(0)
+        }
+
+        fn thumbnail(&self, index: usize) -> Option<Vec<u8>> {
+            match index % 7 {
+                3 => None,
+                5 => Some(b"not an image".to_vec()),
+                _ => {
+                    let mut data = Cursor::new(Vec::new());
+                    RgbImage::from_pixel(40, 30, Rgb([9, 9, 9]))
+                        .write_to(&mut data, ImageFormat::Png)
+                        .ok()?;
+                    Some(data.into_inner())
+                }
+            }
+        }
+    }
+
+    fn images(row: &ThumbnailRow) -> HashMap<usize, Arc<RenderImage>> {
+        let done = |(index, reading): (&usize, &Reading)| match reading {
+            Reading::Done(Picture::Image(image)) => Some((*index, Arc::clone(&image.plate))),
+            Reading::Done(_) | Reading::InProgress { .. } => None,
+        };
+        row.readings.iter().filter_map(done).collect()
     }
 
     #[test]
@@ -439,6 +498,66 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[gpui::test]
+    fn every_image_is_let_go(cx: &mut TestAppContext) {
+        for motion in [Motion::Reduced, Motion::Full] {
+            let (row, cx) = with_row(motion, cx);
+            row.update_in(cx, |row, window, cx| {
+                row.set_source(Arc::new(Pictures(400)), 0, window, cx);
+            });
+            let mut opened: Vec<Weak<RenderImage>> = Vec::new();
+            let alive = |opened: &[Weak<RenderImage>]| {
+                let mut alive: Vec<_> = opened.iter().filter_map(Weak::upgrade).collect();
+                alive.sort_unstable_by_key(Arc::as_ptr);
+                alive.dedup_by_key(|image| Arc::as_ptr(image));
+                alive.len()
+            };
+            for current in (0..60).chain([399, 120, 121]) {
+                row.update(cx, |row, cx| row.set_current(current, cx));
+                cx.run_until_parked();
+                cx.executor().advance_clock(Duration::from_millis(30));
+                opened.extend(
+                    row.read_with(cx, |row, _| images(row))
+                        .values()
+                        .map(Arc::downgrade),
+                );
+                assert!(alive(&opened) <= 30, "{motion:?}: {}", alive(&opened));
+            }
+            assert!(alive(&opened) > 0);
+            row.update_in(cx, |row, window, cx| {
+                row.set_source(Arc::new(Squares(9)), 0, window, cx);
+            });
+            cx.run_until_parked();
+            assert_eq!(alive(&opened), 0, "{motion:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn the_images_stay_when_the_list_is_rearranged(cx: &mut TestAppContext) {
+        let (row, cx) = with_row(Motion::Reduced, cx);
+        row.update_in(cx, |row, window, cx| {
+            row.set_source(Arc::new(Pictures(400)), 200, window, cx);
+        });
+        cx.run_until_parked();
+        let before = row.read_with(cx, |row, _| images(row));
+        let removed = *before.keys().min().expect("some have an image");
+        let where_it_was = move |new: usize| Some(new + usize::from(new >= removed));
+        let after = row.update_in(cx, |row, window, cx| {
+            row.rearrange(Arc::new(Pictures(399)), 199, where_it_was, window, cx);
+            assert!(row.moving.is_none());
+            images(row)
+        });
+        assert_eq!(after.len(), before.len() - 1);
+        for (new, image) in &after {
+            let old = where_it_was(*new).expect("every item was in the list");
+            assert!(Arc::ptr_eq(image, &before[&old]), "{new} was {old}");
+        }
+        let gone = Arc::downgrade(&before[&removed]);
+        drop((before, after));
+        cx.run_until_parked();
+        assert!(gone.upgrade().is_none());
     }
 
     #[gpui::test]

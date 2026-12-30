@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use rookery_macos::{Block, ModelVertex};
 use serde_json::Value;
@@ -17,7 +18,7 @@ const MAX_VISITS: usize = 1_000_000;
 const MAX_TRIANGLES: usize = 6_000_000;
 const CORNERS: usize = 3;
 const ROWS_BETWEEN_QUESTIONS: usize = 4_096;
-const HALF_OPAQUE: f32 = 0.5;
+pub(crate) const HALF_OPAQUE: f32 = 0.5;
 const COMPRESSIONS: [&str; 2] = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
 const TRIANGLE_STRIP: u64 = 5;
 const TRIANGLE_FAN: u64 = 6;
@@ -130,8 +131,8 @@ impl<'a> Document<'a> {
             (first_vertex, first_triangle) = (next_vertex, next_triangle);
         }
         Some(Model {
-            vertices,
-            triangles,
+            vertices: Arc::new(vertices),
+            triangles: Arc::new(triangles),
             parts,
             finishes: self.finishes(),
             textures: self.textures(),

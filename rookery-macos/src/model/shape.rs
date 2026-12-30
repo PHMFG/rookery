@@ -1,11 +1,14 @@
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
 use block2::RcBlock;
-use objc2_metal::{MTLBuffer, MTLDevice, MTLResourceOptions};
+use objc2_metal::{MTLBuffer, MTLDevice, MTLResourceOptions, MTLTexture};
 
 use super::gpu::{Gpu, Object, missing};
+use super::texture::{self, Opacity};
 use super::{ModelMesh, ModelPart};
 use crate::Failure;
 use crate::block::{Block, Plain};
@@ -13,7 +16,7 @@ use crate::block::{Block, Plain};
 pub(super) struct Shape {
     pub vertices: Object<dyn MTLBuffer>,
     pub triangles: Object<dyn MTLBuffer>,
-    pub parts: Vec<ModelPart>,
+    pub parts: Vec<(ModelPart, Object<dyn MTLTexture>)>,
 }
 
 impl Shape {
@@ -28,13 +31,30 @@ impl Shape {
                 "a triangle points outside the model".to_owned(),
             ));
         }
-        if !wanted() {
-            return Err(Failure::NotDrawable("it was given up".to_owned()));
+        let still_wanted = || {
+            let given_up = || Failure::NotDrawable("it was given up".to_owned());
+            wanted().then_some(()).ok_or_else(given_up)
+        };
+        still_wanted()?;
+        let white = texture::white(gpu).ok_or_else(|| missing("a texture"))?;
+        let mut opened = BTreeMap::new();
+        let mut parts = Vec::with_capacity(mesh.parts.len());
+        for part in &mesh.parts {
+            let data = part.texture.and_then(|number| *mesh.textures.get(number)?);
+            let opacity = part.hole_below.map_or(Opacity::Ignored, |_| Opacity::Kept);
+            let texture = match opened.entry((part.texture, opacity)) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(place) => {
+                    still_wanted()?;
+                    place.insert(data.and_then(|data| texture::read(gpu, data, opacity)))
+                }
+            };
+            parts.push((part.clone(), texture.as_ref().unwrap_or(&white).clone()));
         }
         Ok(Self {
             vertices: share(gpu, &mesh.vertices)?,
             triangles: share(gpu, &mesh.triangles)?,
-            parts: mesh.parts.clone(),
+            parts,
         })
     }
 }

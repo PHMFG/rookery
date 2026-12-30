@@ -69,9 +69,8 @@ impl ModelRenderer {
         autoreleasepool(|_| {
             self.collect();
             let scene = (camera, background);
-            let free =
-                self.targets.slots[self.next].work.is_none() && self.shown != Some(self.next);
-            if self.scene != Some(scene) && free && self.draw(scene).is_some() {
+            let free = self.free_slot().filter(|_| self.scene != Some(scene));
+            if free.is_some_and(|slot| self.draw(scene, slot).is_some()) {
                 self.scene = Some(scene);
             }
             self.shown
@@ -117,15 +116,22 @@ impl ModelRenderer {
         }
     }
 
-    fn draw(&mut self, (camera, background): Scene) -> Option<()> {
+    fn free_slot(&self) -> Option<usize> {
+        let count = self.targets.slots.len();
+        (0..count)
+            .map(|step| (self.next + step) % count)
+            .find(|slot| self.targets.slots[*slot].work.is_none() && self.shown != Some(*slot))
+    }
+
+    fn draw(&mut self, (camera, background): Scene, number: usize) -> Option<()> {
         let work = self.gpu.queue.commandBuffer()?;
         self.draw_model(&work, &camera, background)?;
-        let slot = &self.targets.slots[self.next];
+        let slot = &self.targets.slots[number];
         self.copy(&work, &slot.luma, &self.gpu.luma)?;
         self.copy(&work, &slot.chroma, &self.gpu.chroma)?;
         work.commit();
-        self.targets.slots[self.next].work = Some(work);
-        self.next = (self.next + 1) % self.targets.slots.len();
+        self.targets.slots[number].work = Some(work);
+        self.next = (number + 1) % self.targets.slots.len();
         Some(())
     }
 
@@ -163,8 +169,8 @@ impl ModelRenderer {
                 1,
             );
         }
-        for part in &self.shape.parts {
-            self.draw_part(&encoder, part);
+        for (part, texture) in &self.shape.parts {
+            self.draw_part(&encoder, part, texture);
         }
         encoder.endEncoding();
         Some(())
@@ -174,7 +180,12 @@ impl ModelRenderer {
         unsafe_code,
         reason = "`Shape` checked that the part is inside the list of triangles"
     )]
-    fn draw_part(&self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>, part: &ModelPart) {
+    fn draw_part(
+        &self,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        part: &ModelPart,
+        texture: &ProtocolObject<dyn MTLTexture>,
+    ) {
         const CORNERS: usize = 3;
         const NOWHERE: f32 = -1.0;
         if part.triangles.is_empty() {
@@ -187,6 +198,7 @@ impl ModelRenderer {
                 size_of_val(&part.color),
                 0,
             );
+            encoder.setFragmentTexture_atIndex(Some(texture), 0);
             encoder.setFragmentBytes_length_atIndex(
                 NonNull::from(&hole_below).cast(),
                 size_of_val(&hole_below),
@@ -231,4 +243,44 @@ impl ModelRenderer {
 #[expect(unsafe_code, reason = "every list of colors has a first place")]
 fn first_color(pass: &MTLRenderPassDescriptor) -> Retained<MTLRenderPassColorAttachmentDescriptor> {
     unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use objc2_metal::MTLCommandBuffer;
+
+    use super::ModelRenderer;
+    use crate::block::Block;
+    use crate::{ModelCamera, ModelMesh};
+
+    #[test]
+    fn errors_of_the_graphics_card_do_not_stop_the_next_frames() {
+        let mesh = ModelMesh {
+            vertices: Arc::new(Block::zeroed(1).unwrap()),
+            triangles: Arc::new(Block::zeroed(1).unwrap()),
+            parts: Vec::new(),
+            textures: Vec::new(),
+        };
+        let camera = |step: u8| ModelCamera {
+            place: [[f32::from(step); 4]; 3],
+            turn: [[0.0; 4]; 3],
+        };
+        for errors in 1..=4 {
+            let mut renderer = ModelRenderer::new(&mesh, (64, 64), || true).unwrap();
+            renderer.finished_frame(camera(0), [0; 3]).unwrap();
+            for error in 1..=errors {
+                renderer.frame(camera(error), [0; 3]);
+                for slot in &mut renderer.targets.slots {
+                    if let Some(lost) = slot.work.take() {
+                        lost.waitUntilCompleted();
+                    }
+                }
+                renderer.scene = None;
+            }
+            let after = renderer.finished_frame(camera(9), [0; 3]);
+            assert!(after.is_ok(), "{errors} errors: {after:?}");
+        }
+    }
 }
