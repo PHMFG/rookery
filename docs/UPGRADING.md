@@ -52,8 +52,14 @@
 **In video, sound, and 3D**, explained in the `macos.md` and `preview.md` guides:
 
 - `MovieFile` and `Movie`, in the `rookery-macos` package, play a video or a sound, as frames for the window.
+- `movie_frames`, in the same package, gives still frames of a video, each at its exact moment.
 - `ModelRenderer`, in the same package, draws a 3D model with the graphics card, and `Block` holds its data in memory that goes back to macOS at once.
 - `preview::Model` opens a 3D model that can be drawn more than once, or stopped halfway. The memory of a large one goes back to macOS after its preview.
+
+**In the command line of an app**, explained in the `cli.md` guide:
+
+- The name of a `Subcommand` can have two words, such as `db query`.
+- `Invocation::values` returns every value of an option typed more than once.
 
 **To measure an app**, the new `rookery-measure` package says how long each frame takes and how much memory is in use, in the app's own window. The `measure.md` guide explains it.
 

@@ -418,7 +418,7 @@ impl Mosaic {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaintFrame {
-        self.measure(area.size, UiScale::of(window));
+        self.measure(area.size);
         self.corner = area.origin;
         self.area = area;
         self.follow_marquee(window, cx);
@@ -472,17 +472,26 @@ impl Mosaic {
         }
     }
 
-    fn measure(&mut self, area: Size<Pixels>, scale: UiScale) {
-        if scale != self.scale {
-            self.set_anchor();
-            self.keep_selected_in_sight();
-            self.scale = scale;
+    fn follow_text_size(&mut self, window: &mut Window) {
+        let scale = UiScale::of(window);
+        if scale == self.scale {
+            return;
         }
-        self.window_height = f64::from(scale.points(area.height));
+        self.set_anchor();
+        self.keep_selected_in_sight();
+        self.scale = scale;
+        if self.arrangement.is_some() {
+            self.measure(self.area.size);
+        }
+        on_next_frame(window);
+    }
+
+    fn measure(&mut self, area: Size<Pixels>) {
+        self.window_height = f64::from(self.scale.points(area.height));
         let ready = self
             .arrangement
             .as_ref()
-            .is_some_and(|before| (before.width, before.scale) == (area.width, scale));
+            .is_some_and(|before| (before.width, before.scale) == (area.width, self.scale));
         if !ready {
             self.arrange(area.width);
         }
@@ -732,6 +741,7 @@ impl Mosaic {
 
 impl Render for Mosaic {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_text_size(window);
         let frame = div().relative().size_full().overflow_hidden();
         let announced = AnnouncedList::default();
         let to_announce = Rc::clone(&announced);
@@ -766,7 +776,7 @@ impl Render for Mosaic {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release));
         if let Some(phrase) = self.wait.clone() {
-            let column = column_at(self.min_column, UiScale::of(window));
+            let column = column_at(self.min_column, self.scale);
             let wait = PlaceholderGrid::new("waiting", column, phrase);
             let wait = match self.view {
                 ViewMode::Grid => wait.in_squares(),

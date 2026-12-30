@@ -9,12 +9,12 @@ use gpui::{
     Scene, Size, Styled, TextRenderingMode, Window, div, point, px, size,
 };
 use image::RgbaImage;
-use rookery_tokens::{Brand, ColorMode, space};
+use rookery_tokens::{Brand, ColorMode, neutral, space};
 use rookery_ui::{
-    EmptyState, Icon, IconButton, MenuAnchor, MenuCommand, Motion, NavItem, Notice, Notices,
-    Overlay, Plate, PopupMenu, ProgressBar, PropertyRow, SearchBox, SegmentedControl, Select,
-    Stage, Tabs, TextField, TextSize, Tooltip, WindowFrame, init, scaled, set_motion,
-    set_text_size,
+    EmptyState, Icon, IconButton, ListColumn, MenuAnchor, MenuCommand, Mosaic, Motion, NavItem,
+    Notice, Notices, Overlay, Plate, PopupMenu, ProgressBar, PropertyRow, SearchBox,
+    SegmentedControl, Select, Stage, Tabs, TextField, TextSize, Tile, TileSource, Tooltip,
+    ViewMode, WindowFrame, init, scaled, set_motion, set_text_size,
 };
 
 use crate::accessibility::CHECKS;
@@ -26,7 +26,14 @@ const SCREEN_SCALE: f32 = 2.0;
 const GLYPH_WIDTH: f32 = 0.5;
 const GLYPH_HEIGHT: f32 = 0.7;
 
-type Outside = Arc<Mutex<Vec<String>>>;
+#[derive(Clone, Default)]
+struct Seen {
+    outside: Vec<String>,
+    writing: Vec<String>,
+    surfaces: Vec<String>,
+}
+
+type LastSeen = Arc<Mutex<Seen>>;
 
 struct BlockText(NoopTextSystem);
 
@@ -87,7 +94,7 @@ impl PlatformTextSystem for BlockText {
 
 struct EdgeInspector {
     atlas: Arc<HeadlessAtlas>,
-    outside: Outside,
+    seen: LastSeen,
 }
 
 fn crosses(place: Bounds<ScaledPixels>, width: f32) -> (bool, bool) {
@@ -115,8 +122,17 @@ impl PlatformHeadlessRenderer for EdgeInspector {
             let (left, right) = crosses(place, width);
             (left != right).then(|| format!("surface at {place:?}"))
         });
-        let mut outside = self.outside.lock().unwrap_or_else(PoisonError::into_inner);
-        *outside = writing.chain(surfaces).collect();
+        let outside = writing.chain(surfaces).collect();
+        let places = |place: &Bounds<ScaledPixels>| format!("{place:?}");
+        let writing = scene.monochrome_sprites.iter();
+        let writing = writing.map(|sprite| places(&sprite.bounds)).collect();
+        let surfaces = scene.quads.iter();
+        let surfaces = surfaces.map(|quad| places(&quad.bounds)).collect();
+        *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Seen {
+            outside,
+            writing,
+            surfaces,
+        };
         Ok(RgbaImage::new(1, 1))
     }
 
@@ -148,7 +164,7 @@ impl Render for Page {
 struct Screen {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
-    outside: Outside,
+    seen: LastSeen,
 }
 
 impl Screen {
@@ -157,15 +173,15 @@ impl Screen {
         margin: f32,
         setup: impl FnOnce(&mut Window, &mut App) -> Drawing,
     ) -> Self {
-        let outside = Outside::default();
-        let seen = Arc::clone(&outside);
+        let seen = LastSeen::default();
+        let to_note = Arc::clone(&seen);
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(BlockText(NoopTextSystem)),
             Arc::new(()),
             move || {
                 Ok(Some(Box::new(EdgeInspector {
                     atlas: Arc::default(),
-                    outside: Arc::clone(&seen),
+                    seen: Arc::clone(&to_note),
                 })))
             },
         );
@@ -182,11 +198,7 @@ impl Screen {
             })
             .expect("the window with no screen opens")
             .into();
-        Self {
-            cx,
-            window,
-            outside,
-        }
+        Self { cx, window, seen }
     }
 
     fn press(&mut self, key: &'static str) {
@@ -198,13 +210,41 @@ impl Screen {
             .expect("the window is open");
     }
 
-    fn outside(&mut self) -> Vec<String> {
+    fn see(&mut self) -> Seen {
         self.cx.run_until_parked();
         self.cx
             .capture_screenshot(self.window)
             .expect("the scene is read");
-        let outside = self.outside.lock().unwrap_or_else(PoisonError::into_inner);
-        outside.clone()
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.clone()
+    }
+
+    fn outside(&mut self) -> Vec<String> {
+        self.see().outside
+    }
+
+    fn change_text_size(&mut self, percent: u16) {
+        self.cx
+            .update_window(self.window, |_, _, cx| {
+                set_text_size(cx, TextSize::from_percent(percent));
+            })
+            .expect("the window is open");
+    }
+
+    fn see_next_frame(&mut self) -> Seen {
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                window.simulate_next_frame(cx);
+            })
+            .expect("the window is open");
+        self.see()
+    }
+
+    fn see_again(&mut self) -> Seen {
+        self.cx
+            .update_window(self.window, |_, window, _| window.refresh())
+            .expect("the window is open");
+        self.see()
     }
 }
 
@@ -308,6 +348,58 @@ const CROWDED: &[(&str, Setup)] = &[
 
 fn live<V: Render>(element: Entity<V>) -> Drawing {
     Box::new(move |_, _| element.clone().into_any_element())
+}
+
+struct Files;
+
+impl TileSource for Files {
+    fn total(&self) -> usize {
+        40
+    }
+
+    fn tile(&self, _index: usize) -> Tile {
+        Tile {
+            width: 1.0,
+            height: 1.0,
+            color: neutral::N300,
+        }
+    }
+
+    fn thumbnail(&self, _index: usize) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn data(&self, _index: usize, _column: usize) -> String {
+        "3.2 MB".to_owned()
+    }
+}
+
+fn list_in_columns(_: &mut Window, cx: &mut App) -> Drawing {
+    let mosaic = cx.new(|cx| {
+        let mut mosaic = Mosaic::new(Arc::new(Files), cx);
+        let columns = ["Format", "Dimensions", "Size", "Modified"];
+        mosaic.show_columns(columns.map(|name| ListColumn::new(name, 100.0)), cx);
+        mosaic.set_view(ViewMode::List, cx);
+        mosaic
+    });
+    Box::new(move |_, _| div().size_full().child(mosaic.clone()).into_any_element())
+}
+
+#[test]
+fn a_new_text_size_is_right_in_the_first_frame_and_the_scroll_bar_in_the_next() {
+    let list: (&str, Setup) = ("Mosaic in columns", list_in_columns);
+    let audited = CHECKS.iter().map(|check| (check.component, check.setup));
+    for (component, setup) in audited.chain([list]) {
+        let mut screen = Screen::open(size(px(800.0), px(600.0)), space::S8, setup);
+        screen.see_next_frame();
+        for percent in [100, 150, 200] {
+            screen.change_text_size(percent);
+            let (first, next, settled) =
+                (screen.see(), screen.see_next_frame(), screen.see_again());
+            assert_eq!(first.writing, settled.writing, "{component} at {percent}%");
+            assert_eq!(next.surfaces, settled.surfaces, "{component} at {percent}%");
+        }
+    }
 }
 
 #[test]
