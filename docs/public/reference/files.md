@@ -10,6 +10,7 @@ pub struct Change {
     pub author: Option<String>,
     pub path: PathBuf,
     pub kind: ChangeKind,
+    pub undoes: Option<ChangeId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -28,6 +29,9 @@ pub enum ChangeKind {
     },
     Renamed {
         from: PathBuf,
+        content: Option<Revision>,
+    },
+    MovedToTrash {
         content: Option<Revision>,
     },
     Restored {
@@ -60,6 +64,7 @@ pub enum Error {
     OutsideFolder { path: PathBuf },
     ChangeNotFound,
     DamagedVersion,
+    UsedByNewerVersion,
 }
 impl Error {
     pub fn what_happened(&self) -> String;
@@ -80,6 +85,12 @@ impl FolderWatcher {
     pub fn wait(&mut self, limit: Duration) -> Result<Option<Changes>, Error>;
 }
 
+impl History {
+    pub fn move_to_trash(&mut self, path: impl AsRef<Path>, author: &str) -> Result<Change, Error>;
+    pub fn trash(&self) -> Result<Vec<Change>, Error>;
+    pub fn restore(&mut self, trashed: ChangeId, author: &str) -> Result<Change, Error>;
+    pub fn empty_trash(&mut self, older_than: Duration) -> Result<Vec<Change>, Error>;
+}
 pub struct History { .. }
 impl History {
     pub fn open(folder: impl AsRef<Path>, storage: impl AsRef<Path>) -> Result<Self, Error>;
@@ -90,6 +101,10 @@ impl History {
     pub fn changes(&mut self) -> Result<Vec<Change>, Error>;
     pub fn versions(&mut self, path: impl AsRef<Path>) -> Result<Vec<Change>, Error>;
     pub fn read_version(&self, revision: Revision) -> Result<Vec<u8>, Error>;
+}
+impl History {
+    pub fn last_to_undo(&mut self, author: &str) -> Result<Option<Change>, Error>;
+    pub fn undo(&mut self, change: ChangeId, author: &str) -> Result<Change, Error>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

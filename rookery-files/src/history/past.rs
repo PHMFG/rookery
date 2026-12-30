@@ -23,7 +23,9 @@ pub(super) fn of<'a>(changes: &'a [Change], path: &Path) -> Vec<&'a Change> {
             ChangeKind::Created { .. } => break,
             ChangeKind::Renamed { from, .. } => name = join(from, rest),
             ChangeKind::Restored { from, .. } => left_from = Some(*from),
-            ChangeKind::Written { .. } | ChangeKind::Deleted { .. } => {}
+            ChangeKind::Written { .. }
+            | ChangeKind::MovedToTrash { .. }
+            | ChangeKind::Deleted { .. } => {}
         }
     }
     past
@@ -32,7 +34,12 @@ pub(super) fn of<'a>(changes: &'a [Change], path: &Path) -> Vec<&'a Change> {
 pub(super) fn last_content(changes: &[Change], path: &Path) -> Option<Revision> {
     of(changes, path)
         .into_iter()
-        .take_while(|change| !matches!(change.kind, ChangeKind::Deleted { .. }))
+        .take_while(|change| {
+            !matches!(
+                change.kind,
+                ChangeKind::MovedToTrash { .. } | ChangeKind::Deleted { .. }
+            )
+        })
         .find_map(|change| change.kind.content_after())
 }
 

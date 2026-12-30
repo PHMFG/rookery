@@ -47,7 +47,11 @@
 - `Names::bytes` gives the file size of each item of a list, in the same reading as the names.
 - `Library::rename_document` and `Reader::documents_of` keep up with the documents of an app that use items.
 
-**For ordinary files**, explained in the `files.md` guide, the new `files` module comes turned on. `files::write` replaces a file only if it still has the content the app read, and answers `Error::Changed` if another program saved it in the meantime. `files::read` gives the content with its `Revision`.
+**For ordinary files**, explained in the `files.md` guide, the new `files` module comes turned on:
+
+- `files::write` replaces a file only if it still has the content the app read, and answers `Error::Changed` if another program saved it in the meantime. `files::read` gives the content with its `Revision`.
+- `FolderWatcher` says what changed in a folder and in the ones inside it, no matter which program made the change.
+- `History` keeps the versions of each file, with the author of each change, and has undo and a Trash. Undoing the change of one author never covers what someone else did later.
 
 **In video, sound, and 3D**, explained in the `macos.md` and `preview.md` guides:
 
@@ -60,6 +64,8 @@
 
 - The name of a `Subcommand` can have two words, such as `db query`.
 - `Invocation::values` returns every value of an option typed more than once.
+
+**In the command line**, explained in the `cli.md` guide, the name of a `Subcommand` can have two words, such as `db query`, and `Invocation::values` returns every value of an option typed more than once.
 
 **To measure an app**, the new `rookery-measure` package says how long each frame takes and how much memory is in use, in the app's own window. The `measure.md` guide explains it.
 

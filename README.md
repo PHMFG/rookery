@@ -29,7 +29,7 @@ A rook is a bird in the crow family and also the chess piece. A rookery is the c
 | [`rookery-indexer`](docs/public/indexer.md) | The separate program that reads the meaning of images |
 | [`rookery-update`](docs/public/update.md) | One-button updating |
 | [`rookery-report`](docs/public/report.md) | Crash reports, which stay on your Mac |
-| [`rookery-files`](docs/public/files.md) | Safe writes of ordinary files, which other programs also change, with versions, and what changed in a folder |
+| [`rookery-files`](docs/public/files.md) | Safe writes of ordinary files, which other programs also change, with versions, undo, and a Trash, and what changed in a folder |
 | [`rookery-cli`](docs/public/cli.md) | The maintenance command line and the base for the others |
 | [`rookery-measure`](docs/public/measure.md) | Measures an app in its own window: frames, thumbnails, and memory |
 | [`gallery`](docs/public/gallery.md) | A minimal app, to see the components and measure memory |

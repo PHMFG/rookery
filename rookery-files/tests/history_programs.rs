@@ -57,6 +57,8 @@ fn one_program() {
     }
     loop {
         add_a_line(&mut history, folder, "x");
+        let trashed = history.move_to_trash("page.md", "program").unwrap();
+        history.restore(trashed.id, "program").unwrap();
     }
 }
 
@@ -94,10 +96,13 @@ fn a_program_ended_by_force_loses_neither_the_file_nor_the_history() {
         .unwrap();
     let mut length = 0;
     for round in 0..TIMES_ENDED {
-        let mut child = program("lines", folder.path(), 0);
+        let mut child = program("trash", folder.path(), 0);
         sleep(Duration::from_micros(15_000 + round * 1_730));
         child.kill().unwrap();
         child.wait().unwrap();
+        for trashed in history.trash().unwrap() {
+            history.restore(trashed.id, "test").unwrap();
+        }
         history.notice("page.md").unwrap();
         let text = read(folder.path().join("page.md")).unwrap().bytes;
         assert!(text.starts_with(b"start") && text.len() >= length);

@@ -1,5 +1,6 @@
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
 use rustix::fs::fsync;
@@ -20,8 +21,12 @@ impl Versions {
         let place = self.place(revision);
         if self.read(revision).is_err() {
             let aside = place.with_extension("part");
-            fs::create_dir_all(&self.folder).map_err(Error::file(&self.folder))?;
-            File::create(&aside)
+            File::options()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&aside)
                 .and_then(|mut file| {
                     file.write_all(bytes)?;
                     fsync(&file)?;
