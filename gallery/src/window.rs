@@ -379,6 +379,7 @@ impl Render for Gallery {
                 div()
                     .flex()
                     .flex_none()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
                     .px(scaled(space::S12))
