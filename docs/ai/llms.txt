@@ -13,7 +13,7 @@ Components and functions have English names. macOS only. These guides are for ve
 ## Interface
 
 - [Components](https://phmfg.github.io/rookery/guides/ui.md): The interface components and the mosaic. This package doesn't read any database or disk: the app hands it the data.
-- [Video](https://phmfg.github.io/rookery/guides/media.md): Plays a video in the app's window, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen.
+- [Video and 3D](https://phmfg.github.io/rookery/guides/media.md): Plays a video in the app's window, and turns a 3D model, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen.
 - [Colors and sizes](https://phmfg.github.io/rookery/guides/tokens.md): Colors, radii, spacing, timing, and text styles of the by ph family.
 - [Gallery](https://phmfg.github.io/rookery/guides/gallery.md): Shows the Rookery components working together and measures memory and speed.
 
