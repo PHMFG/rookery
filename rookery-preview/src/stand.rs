@@ -6,6 +6,7 @@ use crate::model::Model;
 
 const DIRECTIONS: usize = 16;
 const ROOM_IN_DEPTH: f32 = 1.01;
+const THINNEST: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Angle {
@@ -60,10 +61,9 @@ impl ModelStand {
         let middle = [0, 1, 2].map(|axis| f32::midpoint(low[axis], high[axis]));
         let pivot = camera.transposed().point(middle);
         let from_pivot = |position: [f32; 3]| [0, 1, 2].map(|axis| position[axis] - pivot[axis]);
-        let outline = farthest_each_way(positions().map(from_pivot));
-        let radius = outline
-            .iter()
-            .map(|point| length(*point))
+        let outline = outline(|| positions().map(from_pivot));
+        let radius = positions()
+            .map(|position| length(from_pivot(position)))
             .fold(0.0, f32::max);
         (radius.is_finite() && radius > 0.0).then_some(Self {
             pivot,
@@ -115,11 +115,27 @@ fn limits(points: impl Iterator<Item = [f32; 3]>) -> ([f32; 3], [f32; 3]) {
     })
 }
 
-fn farthest_each_way(points: impl Iterator<Item = [f32; 3]>) -> Vec<[f32; 3]> {
+fn outline<Points>(points: impl Fn() -> Points) -> Vec<[f32; 3]>
+where
+    Points: Iterator<Item = [f32; 3]>,
+{
+    let mut outline = farthest_each_way(points(), |point| point);
+    let proportions = Proportions::of(&outline);
+    outline.extend(farthest_each_way(points(), |point| {
+        proportions.rounded(point)
+    }));
+    outline
+}
+
+fn farthest_each_way(
+    points: impl Iterator<Item = [f32; 3]>,
+    seen_as: impl Fn([f32; 3]) -> [f32; 3],
+) -> Vec<[f32; 3]> {
     let mut farthest = vec![(0.0, None); 6 * DIRECTIONS * DIRECTIONS];
     for point in points {
-        let distance = length(point);
-        let place = &mut farthest[direction(point)];
+        let seen = seen_as(point);
+        let distance = length(seen);
+        let place = &mut farthest[direction(seen)];
         if distance > place.0 {
             *place = (distance, Some(point));
         }
@@ -128,6 +144,47 @@ fn farthest_each_way(points: impl Iterator<Item = [f32; 3]>) -> Vec<[f32; 3]> {
         .into_iter()
         .filter_map(|(_, point)| point)
         .collect()
+}
+
+struct Proportions {
+    along: [f64; 3],
+    leaning: [f64; 3],
+}
+
+impl Proportions {
+    fn of(points: &[[f32; 3]]) -> Self {
+        let mut spread = [[0.0; 3]; 3];
+        for point in points {
+            let point = point.map(f64::from);
+            for (row, across) in spread.iter_mut().zip(point) {
+                for (sum, down) in row.iter_mut().zip(point) {
+                    *sum += across * down;
+                }
+            }
+        }
+        let [[xx, ..], [xy, yy, _], [xz, yz, zz]] = spread;
+        let thinnest = (xx + yy + zz) * THINNEST;
+        let x = (xx + thinnest).sqrt();
+        let (y_with_x, z_with_x) = (xy / x, xz / x);
+        let y = (yy + thinnest - y_with_x * y_with_x).max(thinnest).sqrt();
+        let z_with_y = (yz - z_with_x * y_with_x) / y;
+        let z = (zz + thinnest - z_with_x * z_with_x - z_with_y * z_with_y)
+            .max(thinnest)
+            .sqrt();
+        Self {
+            along: [x, y, z],
+            leaning: [y_with_x, z_with_x, z_with_y],
+        }
+    }
+
+    fn rounded(&self, point: [f32; 3]) -> [f32; 3] {
+        let [x, y, z] = point.map(f64::from);
+        let [y_with_x, z_with_x, z_with_y] = self.leaning;
+        let x = x / self.along[0];
+        let y = (y - y_with_x * x) / self.along[1];
+        let z = (z - z_with_x * x - z_with_y * y) / self.along[2];
+        [x, y, z].map(|value| value as f32)
+    }
 }
 
 fn direction(point: [f32; 3]) -> usize {
