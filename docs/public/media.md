@@ -46,20 +46,22 @@ fn open(path: PathBuf, cx: &mut App) -> Entity<Screen> {
 }
 ```
 
-The view takes the size of what is around it, and shows the whole video in the middle, with round corners. A click plays or pauses. The first argument is what the screen reader says.
-
 # Player
 
 - **`open` returns at once.** `play`, called before the file is ready, waits for it. From `PlayerEvent::Opened` on, `is_open` answers yes, and `duration`, `dimensions`, and `has_sound` can be read. Opening another file closes the one before.
 - **`close` gives back the memory** and stops the sound. Dropping the `Player` does the same. Call it when the person leaves the video, and keep only one `Player` open at a time.
 - **`play`, `pause`, and `toggle`** act at once, and `is_playing` says what the person chose. `position` is the time of now. At the end the player stops, sends `PlayerEvent::Ended`, and the next `play` starts from the beginning.
-- **`seek` goes to a time.** While the person drags, use `Precision::Nearby`, which is quick and may land seconds away. When they let go, use `Precision::Exact`, which lands on the frame of that time. Calls that arrive while it is still going to a place do not pile up: only the last one counts.
+- **`seek` goes to a time.** `Precision::Exact` lands on the frame of that time. `Precision::Nearby` is quicker, and may land seconds away. For a person dragging, use `hold`, `scrub`, and `let_go`, explained with the [playback bar](#playback-bar). Calls that arrive while it is still going to a place do not pile up: only the last one counts.
 - **`set_muted`** also works before the file is ready, and stays for the next file. `is_muted` says how it is.
 - **When it can't play**, `failure` has the reason, the player sends `PlayerEvent::Failed`, and the view says that the video can't play. The app keeps running.
 
 `Player` notifies whoever observes it ten times per second while it plays, which is enough for a clock or a bar.
 
-# Show an image while it opens
+# Video
+
+`VideoView` takes the size of what is around it, and shows the whole video in the middle, with round corners. A click plays or pauses. The first argument is what the screen reader says.
+
+## Show an image while it opens
 
 `placeholder` draws what the app wants until the first frame is ready. Use the preview the app already has, so that the change doesn't blink:
 
@@ -77,6 +79,30 @@ fn view(preview: Arc<RenderImage>, player: Entity<Player>, cx: &mut Context<Vide
 ```
 
 The round corners are made with the color around the video. If the view is not on the panel of the theme, say which color it is on, with `with_background(|theme| theme.background.window)`.
+
+# Playback bar
+
+`PlaybackBar` has the play button, the time, and the sound button, which only appears when the file has sound. It takes the width it is given, and fits in 344 points at the standard text size. Put it wherever the design asks, below the video or over the panel. While the file is not open, it stays in place, turned off.
+
+The app doesn't need to do anything else: the bar talks to the `Player`. To make another bar, tell the `Player` what the hand does:
+
+- **`hold`** when the person presses. The time stops, and `PlayerEvent::Ended` is not sent, even with the hand resting at the end.
+- **`scrub`** at each place. It follows the hand with quick jumps, and lands on the exact frame when the hand rests for a quarter of a second.
+- **`let_go`** when they release, also outside the bar. It lands on the exact frame, and plays again if it was playing. Call it too when the app hides a bar that it keeps, because the hand may be on it.
+
+`scrub` alone is for the keyboard: it lands by itself a quarter of a second after the last call.
+
+# Keys
+
+They work when the video or the bar has the focus:
+
+| Key | What it does |
+| :- | :- |
+| Space, K | Plays or pauses |
+| J | Goes back 10 seconds |
+| L | Goes forward 10 seconds |
+
+The arrows stay with the app, for going to the next item. Only the time of the bar uses them, when it has the focus: one second at a time, or ten with Shift. In a file of less than a minute, it is a tenth of a second, or one second.
 
 # What plays
 

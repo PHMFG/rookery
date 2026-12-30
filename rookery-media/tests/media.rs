@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -27,7 +27,7 @@ const TOLERANCE: u8 = 8;
 const WAITING: Color = [0x12, 0x34, 0x56];
 
 fn main() -> Checked {
-    let tests: [Test; 8] = [
+    let tests: [Test; 10] = [
         (
             "the_video_shows_its_colors_and_round_corners",
             the_video_shows_its_colors_and_round_corners,
@@ -48,6 +48,14 @@ fn main() -> Checked {
         (
             "the_end_is_told_once_and_playing_again_starts_over",
             the_end_is_told_once_and_playing_again_starts_over,
+        ),
+        (
+            "playing_right_after_a_jump_from_the_end_starts_there",
+            playing_right_after_a_jump_from_the_end_starts_there,
+        ),
+        (
+            "a_paused_player_that_expects_no_frame_is_quiet",
+            a_paused_player_that_expects_no_frame_is_quiet,
         ),
         (
             "a_file_that_does_not_play_tells_the_app",
@@ -172,6 +180,37 @@ fn the_end_is_told_once_and_playing_again_starts_over() -> Checked {
     screen.until(|screen| screen.position() > Duration::ZERO)?;
     assert!(screen.position() < Duration::from_millis(700));
     assert!(screen.is_playing());
+    Ok(())
+}
+
+fn playing_right_after_a_jump_from_the_end_starts_there() -> Checked {
+    let mut screen = Screen::open(VIEW, ColorMode::Light)?;
+    screen.show("steps.mp4")?;
+    screen.seek(Duration::from_millis(3_700), Precision::Exact);
+    screen.click()?;
+    screen.until(|screen| screen.events.borrow().contains(&PlayerEvent::Ended))?;
+    let player = screen.player.clone();
+    screen.cx.update(|cx| {
+        player.update(cx, |player, cx| {
+            player.seek(Duration::from_secs(2), Precision::Exact, cx);
+            player.play(cx);
+        });
+    });
+    screen.wait(Duration::from_millis(400));
+    assert!(screen.position() >= Duration::from_secs(2));
+    Ok(())
+}
+
+fn a_paused_player_that_expects_no_frame_is_quiet() -> Checked {
+    for name in ["tone.m4a", "steps.mp4"] {
+        let mut screen = Screen::open(VIEW, ColorMode::Light)?;
+        screen.show(name)?;
+        for to in [1, 1, 60, 60] {
+            screen.seek(Duration::from_secs(to), Precision::Exact);
+            screen.wait(Duration::from_millis(400));
+            assert_eq!(screen.notices(), 0, "{name}, at {to} s");
+        }
+    }
     Ok(())
 }
 
@@ -354,6 +393,16 @@ impl Screen {
         let player = self.player.clone();
         self.cx
             .update(|cx| player.update(cx, |player, cx| player.seek(to, precision, cx)));
+    }
+
+    fn notices(&mut self) -> usize {
+        let seen = Rc::new(Cell::new(0));
+        let (counter, player) = (Rc::clone(&seen), self.player.clone());
+        let _watching = self
+            .cx
+            .update(|cx| cx.observe(&player, move |_, _| counter.set(counter.get() + 1)));
+        self.wait(Duration::from_millis(400));
+        seen.get()
     }
 
     fn click(&mut self) -> Checked {

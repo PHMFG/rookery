@@ -7,8 +7,10 @@ use rookery_macos::{Failure, Movie, MovieFile, Precision, VideoFrame};
 const OPENING_LIMIT: Duration = Duration::from_secs(20);
 const BETWEEN_CHECKS: Duration = Duration::from_millis(100);
 const LAST_MOMENT: Duration = Duration::from_millis(100);
+const SAME_PLACE: Duration = Duration::from_millis(1);
 const SOON: Duration = Duration::from_secs(1);
 const FRAME_LIMIT: Duration = Duration::from_secs(20);
+const SCRUB_AT_REST: Duration = Duration::from_millis(250);
 const FIRST_SIDE: u32 = 1920;
 const SIZE_AT_REST: Duration = Duration::from_millis(150);
 
@@ -40,14 +42,31 @@ enum FrameWait {
 }
 
 impl FrameWait {
-    fn after(waited: Duration) -> Self {
+    fn after(waited: Duration, limit: Duration) -> Self {
         if waited < SOON {
             Self::EachDraw
-        } else if waited < FRAME_LIMIT {
+        } else if waited < limit {
             Self::EachCheck
         } else {
             Self::Over
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Jump {
+    from: Duration,
+    to: Duration,
+}
+
+impl Jump {
+    fn goes_somewhere_else(self) -> bool {
+        self.from.abs_diff(self.to) >= SAME_PLACE
+    }
+
+    fn brought(self, frame: &VideoFrame) -> bool {
+        let at = frame.shown_at();
+        at.abs_diff(self.to) < at.abs_diff(self.from)
     }
 }
 
@@ -58,6 +77,10 @@ struct Open {
     has_sound: bool,
     next_seek: Option<(Duration, Precision)>,
     going_to: Option<Duration>,
+    scrubbed_at: Option<Instant>,
+    held: bool,
+    plays_when_there: bool,
+    jump: Option<Jump>,
     frame: Option<VideoFrame>,
     frame_expected_since: Option<Instant>,
 }
@@ -107,10 +130,12 @@ impl Player {
     pub fn play(&mut self, cx: &mut Context<Self>) {
         self.wish = Wish::Play;
         if let Stage::Open(open) = &mut self.stage {
-            if open.is_at_the_end() {
-                open.seek(Duration::ZERO, Precision::Exact);
+            if !open.is_scrubbing() {
+                if open.is_at_the_end() {
+                    open.seek(Duration::ZERO, Precision::Exact);
+                }
+                open.play_when_there();
             }
-            open.movie.play();
             self.watch(cx);
         }
         cx.notify();
@@ -118,8 +143,8 @@ impl Player {
 
     pub fn pause(&mut self, cx: &mut Context<Self>) {
         self.wish = Wish::Hold;
-        if let Stage::Open(open) = &self.stage {
-            open.movie.pause();
+        if let Stage::Open(open) = &mut self.stage {
+            open.pause();
         }
         cx.notify();
     }
@@ -134,6 +159,36 @@ impl Player {
     pub fn seek(&mut self, to: Duration, precision: Precision, cx: &mut Context<Self>) {
         if let Stage::Open(open) = &mut self.stage {
             open.seek(to.min(open.duration), precision);
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn hold(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage {
+            open.held = true;
+            open.pause();
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn let_go(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage
+            && open.held
+        {
+            open.held = false;
+            open.settle(self.wish);
+            self.watch(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn scrub(&mut self, to: Duration, cx: &mut Context<Self>) {
+        if let Stage::Open(open) = &mut self.stage {
+            open.pause();
+            open.scrubbed_at = Some(Instant::now());
+            open.seek(to.min(open.duration), Precision::Nearby);
             self.watch(cx);
             cx.notify();
         }
@@ -167,9 +222,7 @@ impl Player {
     }
 
     pub fn position(&self) -> Duration {
-        self.opened().map_or(Duration::ZERO, |open| {
-            open.going_to.unwrap_or_else(|| open.movie.position())
-        })
+        self.opened().map_or(Duration::ZERO, |open| open.position())
     }
 
     pub fn duration(&self) -> Duration {
@@ -214,6 +267,7 @@ impl Player {
             open.dimensions.is_some()
                 && (self.side_changed_at.is_some()
                     || open.movie.is_playing()
+                    || open.plays_when_there
                     || open.movie.is_seeking()
                     || open.wait_for_a_frame() == FrameWait::EachDraw)
         })
@@ -278,15 +332,21 @@ impl Player {
             return false;
         }
         open.advance();
-        let seeking = open.movie.is_seeking();
-        if self.wish == Wish::Play && !seeking && !open.movie.is_playing() {
+        if open
+            .scrubbed_at
+            .is_some_and(|scrubbed_at| scrubbed_at.elapsed() >= SCRUB_AT_REST)
+        {
+            open.settle(self.wish);
+        }
+        let on_the_way = open.movie.is_seeking() || open.plays_when_there || open.is_scrubbing();
+        if self.wish == Wish::Play && !on_the_way && !open.movie.is_playing() {
             self.wish = Wish::Hold;
             if open.is_at_the_end() {
                 cx.emit(PlayerEvent::Ended);
             }
         }
         let going_on =
-            self.wish == Wish::Play || seeking || open.wait_for_a_frame() != FrameWait::Over;
+            self.wish == Wish::Play || on_the_way || open.wait_for_a_frame() != FrameWait::Over;
         if !going_on {
             self.watch = None;
         }
@@ -303,13 +363,21 @@ impl Open {
             has_sound: file.has_sound(),
             next_seek: None,
             going_to: None,
+            scrubbed_at: None,
+            held: false,
+            plays_when_there: false,
+            jump: None,
             frame: None,
-            frame_expected_since: Some(Instant::now()),
+            frame_expected_since: file.dimensions().map(|_| Instant::now()),
         })
     }
 
+    fn position(&self) -> Duration {
+        self.going_to.unwrap_or_else(|| self.movie.position())
+    }
+
     fn is_at_the_end(&self) -> bool {
-        !self.movie.is_playing() && self.movie.position() + LAST_MOMENT >= self.duration
+        !self.movie.is_playing() && self.position() + LAST_MOMENT >= self.duration
     }
 
     fn seek(&mut self, to: Duration, precision: Precision) {
@@ -318,29 +386,79 @@ impl Open {
         self.advance();
     }
 
+    fn settle(&mut self, wish: Wish) {
+        if self.scrubbed_at.take().is_some()
+            && let Some(to) = self.going_to
+        {
+            self.seek(to, Precision::Exact);
+        }
+        if wish == Wish::Play && !self.held {
+            self.play_when_there();
+        }
+    }
+
+    const fn is_scrubbing(&self) -> bool {
+        self.held || self.scrubbed_at.is_some()
+    }
+
+    fn play_when_there(&mut self) {
+        self.plays_when_there = true;
+        self.advance();
+    }
+
+    fn pause(&mut self) {
+        self.plays_when_there = false;
+        self.movie.pause();
+    }
+
     fn wait_for_a_frame(&self) -> FrameWait {
-        self.frame_expected_since
-            .map_or(FrameWait::Over, |since| FrameWait::after(since.elapsed()))
+        let limit = if self.jump.is_some() {
+            SOON
+        } else {
+            FRAME_LIMIT
+        };
+        self.frame_expected_since.map_or(FrameWait::Over, |since| {
+            FrameWait::after(since.elapsed(), limit)
+        })
     }
 
     fn expect_a_frame(&mut self) {
-        self.frame_expected_since = Some(Instant::now());
+        self.frame_expected_since = self.dimensions.map(|_| Instant::now());
     }
 
     fn advance(&mut self) {
         if !self.movie.is_seeking() {
             if let Some((to, precision)) = self.next_seek.take() {
-                self.movie.seek(to, precision);
-                self.expect_a_frame();
-            } else {
+                self.go(to, precision);
+            } else if self.scrubbed_at.is_none() {
                 self.going_to = None;
+                if std::mem::take(&mut self.plays_when_there) {
+                    self.movie.play();
+                }
             }
         }
+        let on_the_way = self.movie.is_seeking();
+        if on_the_way && self.frame_expected_since.is_some() {
+            self.expect_a_frame();
+        }
         if let Some(frame) = self.movie.next_frame() {
-            self.frame = Some(frame);
-            if !self.movie.is_seeking() {
+            if !on_the_way || self.jump.is_some_and(|jump| jump.brought(&frame)) {
                 self.frame_expected_since = None;
+                self.jump = None;
             }
+            self.frame = Some(frame);
+        }
+    }
+
+    fn go(&mut self, to: Duration, precision: Precision) {
+        let jump = Jump {
+            from: self.movie.position(),
+            to,
+        };
+        self.movie.seek(to, precision);
+        if jump.goes_somewhere_else() {
+            self.jump = self.frame.is_some().then_some(jump);
+            self.expect_a_frame();
         }
     }
 }
@@ -351,7 +469,8 @@ mod tests {
 
     #[test]
     fn a_frame_that_takes_seconds_is_still_looked_for_without_drawing_each_time() {
-        let waits = [0, 5, 60].map(|seconds| FrameWait::after(Duration::from_secs(seconds)));
+        let waits =
+            [0, 5, 60].map(|seconds| FrameWait::after(Duration::from_secs(seconds), FRAME_LIMIT));
         assert_eq!(
             waits,
             [FrameWait::EachDraw, FrameWait::EachCheck, FrameWait::Over]
