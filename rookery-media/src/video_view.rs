@@ -10,7 +10,7 @@ use rookery_macos::VideoFrame;
 use rookery_tokens::{Color, Theme, radius};
 use rookery_ui::{Icon, ThemeExt, scaled, to_hsla};
 
-use crate::failed::failed as cannot_play;
+use crate::failed::{NOT_PLAYED, failed as cannot_play};
 use crate::focus::ring;
 use crate::{Player, keys};
 
@@ -101,7 +101,7 @@ impl Render for VideoView {
                     })
             })
             .children(placeholder.map(|shown| div().absolute().inset_0().child(shown)))
-            .children(failed.then(|| cannot_play(Icon::Video, "This video can't play")))
+            .children(failed.then(|| cannot_play(Icon::Video, "This video can't play", NOT_PLAYED)))
             .child(screen(self.player.clone(), background))
             .children(ring(&self.focus, radius::CONTROL, window, cx))
     }

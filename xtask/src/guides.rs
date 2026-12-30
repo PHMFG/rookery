@@ -32,10 +32,7 @@ pub const GROUPS: [Group; 3] = [
         name: "Interface",
         guides: &[
             COMPONENTS,
-            Guide {
-                file: "media",
-                name: "Video",
-            },
+            MEDIA,
             Guide {
                 file: "tokens",
                 name: "Colors and sizes",
@@ -109,6 +106,11 @@ const COMPONENTS: Guide = Guide {
     name: "Components",
 };
 
+const MEDIA: Guide = Guide {
+    file: "media",
+    name: "Video and 3D",
+};
+
 const TESTING: Guide = Guide {
     file: "testing",
     name: "Testing",
@@ -124,11 +126,12 @@ const TERMINAL: Guide = Guide {
     name: "Command line",
 };
 
-const EXAMPLES: [(&Guide, &str); 9] = [
+const EXAMPLES: [(&Guide, &str); 10] = [
     (&MAIN, "rookery/examples/start.rs"),
     (&COMPLETE, "rookery/examples/album.rs"),
     (&COMPONENTS, "rookery/tests/keys/screen.rs"),
     (&COMPLETE, "rookery/tests/paste/arrival.rs"),
+    (&MEDIA, "rookery-media/examples/model.rs"),
     (&TESTING, "rookery/tests/screen.rs"),
     (&TESTING, "rookery/tests/right_click.rs"),
     (&TESTING, "rookery/examples/photo.rs"),

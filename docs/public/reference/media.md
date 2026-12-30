@@ -3,6 +3,36 @@ The names and types of `rookery::media`, taken from the code. The `media.md` gui
 In a `trait`, a function with `{ .. }` comes ready made, and the app only writes it to get a different answer. In a `struct`, `..` says that there are fields the app cannot reach.
 
 ```rust,ignore
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelEvent {
+    Ready,
+    Failed(SharedString),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelSource {
+    Model(PathBuf),
+    Texture(PathBuf),
+}
+impl ModelSource {
+    pub fn path(&self) -> &Path;
+}
+
+pub struct ModelViewer { .. }
+impl EventEmitter<ModelEvent> for ModelViewer {}
+impl Focusable for ModelViewer {}
+impl ModelViewer {
+    pub fn prepare(cx: &App);
+    pub fn new(name: impl Into<SharedString>, source: ModelSource, cx: &mut Context<Self>) -> Self;
+    pub fn turned_by(mut self, turned_by: TurnedBy) -> Self;
+    pub fn placeholder<E: IntoElement>(mut self, placeholder: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self;
+    pub fn with_background(mut self, background: fn(&Theme) -> Color) -> Self;
+    pub fn is_ready(&self) -> bool;
+    pub fn turn(&mut self, to_the_right: f32, down: f32, cx: &mut Context<Self>);
+    pub fn turn_back(&mut self, cx: &mut Context<Self>);
+    pub const fn angle(&self) -> Angle;
+}
+
 pub struct PlaybackBar { .. }
 impl PlaybackBar {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self;
@@ -37,6 +67,13 @@ pub enum PlayerEvent {
     Opened,
     Ended,
     Failed(SharedString),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TurnedBy {
+    #[default]
+    Dragging,
+    Moving,
 }
 
 pub struct VideoView { .. }

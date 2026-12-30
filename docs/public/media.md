@@ -1,4 +1,4 @@
-Plays a video in the app's window, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen.
+Plays a video in the app's window, and turns a 3D model, with what macOS already has. The app gives the path of the file, and this package reads it off the thread of the screen.
 
 It comes in the `rookery` package, turned on by the `media` feature.
 
@@ -92,6 +92,97 @@ The app doesn't need to do anything else: the bar talks to the `Player`. To make
 
 `scrub` alone is for the keyboard: it lands by itself a quarter of a second after the last call.
 
+# 3D models
+
+`ModelViewer` shows a GLB or glTF model that the person turns. It draws with the graphics card, and only when something changes. This is a whole app:
+
+```no_run
+use std::path::PathBuf;
+
+use gpui::{
+    App, AppContext, Context, Entity, IntoElement, ParentElement, QuitMode, Render, Styled, Window,
+    WindowOptions, div,
+};
+use rookery_media::{ModelSource, ModelViewer};
+use rookery_tokens::{Brand, ColorMode, space};
+use rookery_ui::{Stage, ThemeExt, init, scaled, to_hsla};
+
+struct Screen {
+    viewer: Entity<ModelViewer>,
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .p(scaled(space::S16))
+            .bg(to_hsla(cx.theme().background.panel))
+            .child(self.viewer.clone())
+    }
+}
+
+fn source(path: PathBuf) -> ModelSource {
+    let is_model = path
+        .extension()
+        .is_some_and(|extension| extension == "glb" || extension == "gltf");
+    if is_model {
+        ModelSource::Model(path)
+    } else {
+        ModelSource::Texture(path)
+    }
+}
+
+fn open(path: PathBuf, cx: &mut App) {
+    if let Err(failure) = init(cx, Brand::NEUTRAL, ColorMode::Light) {
+        eprintln!("{failure}");
+        return cx.quit();
+    }
+    cx.open_window(WindowOptions::default(), |window, cx| {
+        let viewer = cx.new(|cx| ModelViewer::new("The model", source(path), cx));
+        let screen = cx.new(|_| Screen { viewer });
+        cx.new(|cx| Stage::new(screen, window, cx))
+    })
+    .detach();
+}
+
+fn main() {
+    let Some(path) = std::env::args().nth(1) else {
+        return eprintln!("usage: model FILE");
+    };
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(move |cx| open(path.into(), cx));
+}
+```
+
+To see it: `cargo run --release -p rookery-media --example model -- FILE`.
+
+- **`ModelSource::Texture`** shows an image as the skin of a ball, to see how a texture looks on something round. The app decides which images are textures.
+- **It opens by itself**, off the thread of the screen, the first time it is drawn, and sends `ModelEvent::Ready` or `ModelEvent::Failed` with the reason. `is_ready` says how it is. Dropping it halfway stops the reading.
+- **`turn` and `turn_back`** are for the buttons and the menu of the app. `turn` takes radians, and `angle` says where it is now.
+- It takes the size of what is around it, and the whole model fits at any angle. If it is not on the panel of the theme, use `with_background`, as in the video.
+- `ModelViewer::prepare` gets the graphics card ready. Call it once when the app opens, so that the first model doesn't wait for it.
+
+## On a small card
+
+In a grid, show the still image that `Model::draw` of `rookery-preview` makes, and create a `ModelViewer` only when the mouse enters the card. Drop it when the mouse leaves. The first frame has the framing of the still image, so nothing jumps, and `TurnedBy::Moving` leaves the rest to the item: clicks, dragging, the keyboard, and the screen reader:
+
+```no_run
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{Context, ObjectFit, RenderImage, Styled, StyledImage, img};
+use rookery_media::{ModelSource, ModelViewer, TurnedBy};
+
+fn on_the_card(path: PathBuf, still: Arc<RenderImage>, cx: &mut Context<ModelViewer>) -> ModelViewer {
+    ModelViewer::new("Chair", ModelSource::Model(path), cx)
+        .turned_by(TurnedBy::Moving)
+        .placeholder(move |_, _| img(still.clone()).size_full().object_fit(ObjectFit::Contain))
+}
+```
+
+If the file doesn't open, the placeholder stays.
+
 # Keys
 
 They work when the video or the bar has the focus:
@@ -102,11 +193,21 @@ They work when the video or the bar has the focus:
 | J | Goes back 10 seconds |
 | L | Goes forward 10 seconds |
 
-The arrows stay with the app, for going to the next item. Only the time of the bar uses them, when it has the focus: one second at a time, or ten with Shift. In a file of less than a minute, it is a tenth of a second, or one second.
+And on a 3D model:
+
+| Key | What it does |
+| :- | :- |
+| Shift with an arrow | Turns it 15 degrees |
+| 0 | Goes back to the angle it opened with, like a double click |
+
+The arrows alone stay with the app, for going to the next item. Only the time of the bar uses them, when it has the focus: one second at a time, or ten with Shift. In a file of less than a minute, it is a tenth of a second, or one second.
 
 # What plays
 
-What macOS plays: MP4, MOV, and M4V, with H.264, HEVC, or ProRes, in HDR too. WebM, MKV, and AVI do not play.
+What macOS plays:
+
+- **Video:** MP4, MOV, and M4V, with H.264, HEVC, or ProRes, in HDR too. WebM, MKV, and AVI do not play.
+- **3D:** GLB and glTF, without animation, and without Draco or meshopt compression. A texture is any image that macOS opens.
 
 The colors are the ones macOS gives the video in sRGB. One limit is known: in old videos in standard definition, pure green and pure cyan come out stronger than macOS shows them.
 

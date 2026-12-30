@@ -9,7 +9,7 @@ rookery = { git = "https://github.com/PHMFG/rookery", tag = "v0.4.1" }
 | :- | :- |
 | `store` | The library: adds, organizes, backs up, repairs, and undoes changes |
 | `preview` | Any file as an image, to show an item large |
-| `media` | Video in the window. Brings `ui` along |
+| `media` | Video and 3D models in the window. Brings `ui` along |
 | `search` | Search by words, filters, and meaning, with the indexer client. The model lives in a separate program, `rookery-indexer` |
 | `ui` | The colors, the interface components, and the mosaic |
 | `update` | One-button updating |

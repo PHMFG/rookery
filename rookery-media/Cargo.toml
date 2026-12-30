@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 rookery-macos.workspace = true
+rookery-preview.workspace = true
 rookery-tokens.workspace = true
 rookery-ui.workspace = true
 
@@ -30,4 +31,8 @@ harness = false
 
 [[test]]
 name = "controls"
+harness = false
+
+[[test]]
+name = "models"
 harness = false
