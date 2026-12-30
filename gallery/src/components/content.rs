@@ -183,6 +183,7 @@ fn area() -> AnyElement {
 fn empty_state() -> AnyElement {
     div()
         .w(scaled(EMPTY_STATE_WIDTH))
+        .max_w_full()
         .child(EmptyState::new(
             Icon::Import,
             "Nothing here yet",

@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use gpui::prelude::FluentBuilder;
 use gpui::{App, IntoElement, ParentElement, SharedString, Styled, Window, canvas, div, px};
 use rookery_tokens::{curve, duration, space, text};
 
@@ -76,9 +77,11 @@ impl Warning {
             .gap(scaled(space::S4))
             .child(Icon::Alert.at_size(size::SMALL_ICON, color))
             .child(
-                Label::new(phrase, text::LABEL_SMALL)
-                    .id("error")
-                    .color(color),
+                div().when(size::is_cramped(window), Styled::min_w_0).child(
+                    Label::new(phrase, text::LABEL_SMALL)
+                        .id("error")
+                        .color(color),
+                ),
             );
         Some(fade_in(row, progress))
     }

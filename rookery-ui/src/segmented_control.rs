@@ -14,6 +14,7 @@ use crate::keyboard::{Direction, neighbor};
 use crate::motion::background::{Background, Tones};
 use crate::motion::leap::Leap;
 use crate::scale::scaled;
+use crate::size;
 use crate::tooltip::Tooltip;
 
 pub(crate) type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -135,7 +136,7 @@ impl RenderOnce for SegmentedControl {
                 .flex()
                 .flex_none()
                 .items_center()
-                .h_full()
+                .h(scaled(height::CONTROL))
                 .child(
                     div()
                         .flex()
@@ -168,6 +169,7 @@ impl RenderOnce for SegmentedControl {
                 })
         });
         let options: Vec<_> = options.collect();
+        let cramped = size::is_cramped(window);
         ControlParts::new(self.id, Role::RadioGroup, self.name, radius::CONTROL)
             .build(div(), &self.availability, window, cx)
             .flex()
@@ -176,6 +178,7 @@ impl RenderOnce for SegmentedControl {
             .px(scaled(space::S4))
             .rounded(scaled(radius::CONTROL))
             .bg(to_hsla(theme.background.control))
+            .when(cramped, |options| options.h_auto().flex_wrap().max_w_full())
             .child(leap.mark(selected, radius::CELL, theme.background.panel))
             .children(options)
             .when_some(action, |element, action| {

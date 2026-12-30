@@ -12,9 +12,9 @@ use crate::motion::bands::GridCell;
 use crate::motion::clock::{now, on_beat, still};
 use crate::motion::curve::between;
 use crate::motion::front::bayer;
-use crate::motion::painting::{paint_cells, paint_plain};
+use crate::motion::painting::{grid_of, paint_cells, paint_plain};
 use crate::motion::playback::Timeline;
-use crate::scale::scaled;
+use crate::scale::{UiScale, scaled};
 
 const COLUMNS: usize = 36;
 const ROWS: usize = 2;
@@ -94,6 +94,13 @@ fn in_columns(fraction: f32) -> f32 {
 }
 
 impl Cap {
+    fn lit_in(self, columns: usize, cell: GridCell) -> bool {
+        self.lit(GridCell {
+            column: cell.column * COLUMNS / columns.clamp(1, COLUMNS),
+            ..cell
+        })
+    }
+
     fn lit(self, cell: GridCell) -> bool {
         match self {
             Self::Closed(filled) => cell.column < filled,
@@ -121,6 +128,7 @@ impl RenderOnce for ProgressBar {
             .aria_max_numeric_value(100.0)
             .flex_none()
             .w(scaled(cell::MOTION * COLUMNS as f32))
+            .max_w_full()
             .h(scaled(cell::MOTION * ROWS as f32))
             .child(
                 canvas(
@@ -134,7 +142,8 @@ impl RenderOnce for ProgressBar {
                             (flight.tip(now, still), next_tick)
                         });
                         paint_plain(area, 0.0, theme.background.control_hover, window);
-                        let lit = |cell| tip.lit(cell);
+                        let (columns, _) = grid_of(area, UiScale::of(window));
+                        let lit = |cell| tip.lit_in(columns, cell);
                         paint_cells(area, 0.0, theme.accent_text, lit, window);
                         on_beat(next_tick, window, cx);
                     },
@@ -177,6 +186,27 @@ mod tests {
         assert!(tip(20.0).lit(GridCell { column: 15, row: 1 }));
         assert_eq!(lit_in_row(tip(COLUMNS as f32)), COLUMNS);
         assert_eq!(lit_in_row(tip(0.0)), 0);
+    }
+
+    #[test]
+    fn a_bar_without_room_shows_the_same_part_in_fewer_cells() {
+        let lit = |filled, columns| {
+            (0..columns)
+                .filter(|column| {
+                    Cap::Closed(filled).lit_in(
+                        columns,
+                        GridCell {
+                            column: *column,
+                            row: 0,
+                        },
+                    )
+                })
+                .count()
+        };
+        assert_eq!(lit(18, COLUMNS), 18);
+        assert_eq!(lit(18, 24), 12);
+        assert_eq!(lit(COLUMNS, 24), 24);
+        assert_eq!(lit(0, 24), 0);
     }
 
     #[test]

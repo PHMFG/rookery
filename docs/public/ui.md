@@ -76,6 +76,45 @@ fn open(appearance: usize, cx: &mut App) {
 - **More contrast:** with "Increase contrast" on in macOS, weak text and thin borders become darker, or lighter in the dark mode, and the panels get an outline. It needs nothing from the app: with `follow_system`, turning the setting on or off changes a window that is already open. `set_contrast`, with `Contrast::Standard` or `Contrast::Increased`, fixes the choice.
 - **An app that already followed macOS on its own:** with `observe_window_appearance` and `set_color_mode`, it keeps working. To move to `Appearance`, remove that code and add the two calls from the example. Don't use both together: the `set_color_mode` in the old code would count as the person's choice, and the app would stay in the current mode.
 
+# Text size
+
+⌘+ and ⌘− make everything on the screen larger or smaller, from 100% to 200%, and ⌘0 goes back to 100%, as in a browser. The text, the controls, the icons, and the space between them grow together. The keys come with `init`, and the screen has to be inside a `Stage`.
+
+Rookery applies the size and tells the app about it. The app keeps it:
+
+```no_run
+use gpui::{App, IntoElement};
+use rookery_ui::{SegmentedControl, TextSize, on_text_size, set_text_size, text_size};
+
+fn follow_text_size(kept: Option<u16>, save: impl Fn(u16) + 'static, cx: &mut App) {
+    if let Some(percent) = kept {
+        set_text_size(cx, TextSize::from_percent(percent));
+    }
+    on_text_size(cx, move |size, _| save(size.percent())).detach();
+}
+
+fn text_size_setting(cx: &App) -> impl IntoElement {
+    let current = text_size(cx);
+    let chosen = TextSize::ALL.iter().position(|size| *size == current);
+    TextSize::ALL
+        .into_iter()
+        .fold(
+            SegmentedControl::new("text-size", "Text size", chosen.unwrap_or_default()),
+            |sizes, size| sizes.option(format!("{}%", size.percent())),
+        )
+        .on_choose(|chosen, _, cx| set_text_size(cx, TextSize::ALL[chosen]))
+}
+```
+
+- **At launch:** call `follow_text_size` after `init` and before `open_window`, so that the window appears in the right size from the start.
+- **The sizes:** `TextSize::ALL` has the five, and `TextSize::STANDARD` is 100%. `from_percent` takes the closest one, so a number kept by another version of the app still works.
+- **The choice** applies to every window of the app. `on_text_size` runs when the size changes, by the keys or by `set_text_size`, and not when it stays the same.
+- **The measures of the app** follow when they use `scaled`, explained in the next part. A `px` stays the same at every size.
+- **The window** counts as narrower: at 200%, one 1440 wide arranges itself as one of 720. `WindowFrame` and `Breakpoint::of` already do that.
+- **Photos** in the `Mosaic` grow up to the widest column, of 320 points, and the item at the top stays in place.
+- **An open image** takes these keys for itself: with the focus on an `ImageViewer` that shows one, they change its zoom. Everywhere else, they change the size of the text.
+- **In the macOS menu,** use `actions::LargerText`, `actions::SmallerText`, and `actions::StandardText`.
+
 # Two ways to use components
 
 - **Simple component:** you create it on every render and pass it the state. The app keeps the value and changes it when the component says so. These are `Button`, `IconButton`, `Switch`, `SettingRow`, `Checkbox`, `SegmentedControl`, `Tabs`, `Slider`, `Meter`, `ColorSwatch`, `Palette`, `TagChip`, `NavItem`, `PropertyRow`, `Breadcrumbs`, `ProgressBar`, `ScrollBar`, `PlaceholderCard`, `ItemCard`, `DropArea`, `EmptyState`, `WindowFrame`, `Plate`, `Backdrop`, `Branch`, `AnimatedList`, `Label`, `Divider`, `GroupTitle`, and `FloatingSurface`.
@@ -455,6 +494,7 @@ impl Render for Screen {
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
 | `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`, unless the text is the option just chosen; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
 | `OpenItemMenu` | Shift-F10 or Control-Return in the mosaic | `Mosaic` with an item selected, which reports `MosaicEvent::MenuRequested` |
+| `LargerText`, `SmallerText`, `StandardText` | ⌘+, ⌘−, ⌘0 | `ImageViewer` with an image open, which changes the zoom, and Rookery everywhere else, which changes the size of the text |
 | `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
 | `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
 | `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
@@ -681,7 +721,7 @@ With a button in the plate's corner, use 19 instead of 15: the middle of the win
 
 `in_sidebar` and `tool` add up: call them once for each component. `inspector` keeps only the last call: put everything together in a `div`. `tool` puts the search and the buttons at the top of the panel, and `level` indents one folder inside another. There are two indents: from the third level on, folders line up with those of the second.
 
-The frame paints its own background, and the window is dragged by the `Plate`. It arranges itself by the width of the window. Below 1120, the inspector goes away. Below 800, the sidebar does too. Below 560, the plate moves to the top. What went away comes back over the panel with `overlay`, which takes `Overlay::Sidebar`, `Overlay::Inspector`, or `Overlay::Nothing`, and Esc or a click outside calls `on_collapse`. `Breakpoint::of` looks at the window and returns `Compact`, `Narrow`, `Medium`, or `Wide`.
+The frame paints its own background, and the window is dragged by the `Plate`. It arranges itself by the width of the window. Below 1120, the inspector goes away. Below 800, the sidebar does too. Below 560, the plate moves to the top. What went away comes back over the panel with `overlay`, which takes `Overlay::Sidebar`, `Overlay::Inspector`, or `Overlay::Nothing`, and Esc or a click outside calls `on_collapse`. `Breakpoint::of` looks at the window and returns `Compact`, `Narrow`, `Medium`, or `Wide`. With a larger text, these widths grow in the same proportion.
 
 # Mosaic
 
@@ -752,8 +792,8 @@ impl Library {
 - **Wait:** `show_waiting` shows empty cards in place until the next `set_source`, and the message appears after five seconds.
 - **Open:** `photo` returns the `Photo` of an item that's on screen, with its place in `origin`, for `Preview` and for `fly_to`. After you change the list, it answers again only when the screen redraws: to use the `Photo` of an item that's about to leave, ask for it first.
 - **Change what appears:** `set_source` takes the list in an `Arc`, the window, and the context, shows the new list, clears the selection, and keeps the scroll position. When you change folders, also call `scroll_to(0.0)`. `rearrange`, `remove`, and `highlight_matches` also clear the selection, and all four report `SelectionChanged`. To start before you have anything to show, create the mosaic with a `TileSource` whose total is zero and call `show_waiting`. To keep the selection, build the `Selection` with the new positions and pass it to `set_selection`.
-- **Position:** `reveal` brings an item onto the screen, and does nothing if it's already in sight. It also works right after the view or the list changes, or with the mosaic off the screen: it counts on the next draw, unless there is a `scroll_to` or another list first. `scroll_offset`, `max_scroll`, and `scroll_to` work with the position in points, and they also count right after a change. Between `reveal` and `scroll_to`, the last one called wins.
-- **Columns:** `set_column_width` changes the minimum width, from 120 to 320.
+- **Position:** `reveal` brings an item onto the screen, and does nothing if it's already in sight. It also works right after the view or the list changes, or with the mosaic off the screen: it counts on the next draw, unless there is a `scroll_to` or another list first. `scroll_offset`, `max_scroll`, and `scroll_to` work with the position in points at 100%, and they also count right after a change. Between `reveal` and `scroll_to`, the last one called wins.
+- **Columns:** `set_column_width` changes the minimum width, from 120 to 320. It is the width at 100%: with a larger text, the columns are wider on the screen, up to 320, and `column_width` stays the same.
 - **Name:** the screen reader reads `TileSource::name`. Without it, it reads the position of the item.
 
 The actions of an item appear when the pointer is over it or, from the keyboard, on the item in focus. The mosaic calls the function again on every render, so the button shows the current state. The function receives the position of the item in the list, and the position changes when the list changes. That's why the example keeps the number of each photo and uses the position only to find it:
@@ -1224,7 +1264,7 @@ impl Render for Album {
 - **Size:** the image is drawn in blocks, and only those that show go to the graphics card. An image larger than the card's limit, 16,384 pixels on a side, works the same.
 - **Zoom:** `zoom` returns 1 at actual size, and `None` while the image hasn't opened. It goes from the whole image up to four times actual size. An image smaller than the space appears enlarged until it fits, even past four times, and its smallest zoom is actual size. `set_zoom` changes it around the center, `fit` goes back to the start, and `ImageViewer::zoom_slider` builds a `Slider` already connected to the viewer. For the slider to follow a pinch, observe the viewer, as in the example.
 - **Mouse and trackpad:** pinching, and ⌘ with scrolling, zoom in where the pointer is. Scrolling and dragging move the image. A double-click switches between the whole image and actual size.
-- **Keyboard:** `+` and `-` change the zoom, `0` goes to actual size, and `9` shows the whole image, with or without ⌘. The arrow keys move the image, and with Shift they move it farther. When the image fits on screen, the viewer doesn't use the arrow keys: they reach the app, which can move to the next one.
+- **Keyboard:** `+` and `-` change the zoom, `0` goes to actual size, and `9` shows the whole image, with or without ⌘. With ⌘, they act on the image only while it has the focus: elsewhere, ⌘+, ⌘−, and ⌘0 change the size of the text. The arrow keys move the image, and with Shift they move it farther. When the image fits on screen, the viewer doesn't use the arrow keys: they reach the app, which can move to the next one.
 - **Attach to a point:** `attach` takes the function that returns what goes on top of the image, each component with an `ImagePoint`. The point goes from 0 to 1 across the width and the height, so it holds at any zoom and for any copy of the image. The component stays centered on that point, doesn't change size, and is drawn in the same frame as the image. Give it a name for the screen reader. When what's attached changes, tell the viewer with `cx.notify()`.
 - **Numbered mark:** `NumberedMark` is the mark to attach. It takes an id, the number, and a name for the screen reader, and reports the click. Give it `State::Active` while what it opens is on the screen: it swaps its two colors, and the screen reader says it is expanded. The square is 20 points, and the click counts 4 points around it. Two digits fit in the square, and from three on the mark gets wider, with the same height. If its color is close to white or black, it gets a thin edge, so that it does not disappear into the image. Tab follows the order of the list `attach` returns, so return the marks in the order of the numbers.
 - **Find the point:** `ViewerEvent::Clicked` carries the point of the click. The first click of a double-click sends it too, because the viewer doesn't wait to see whether another one is coming. If the click creates something, ask for the intent first, like the Annotate button in the example. `on_image` takes a place in the window and returns the point of the image, or `None` outside it. `on_screen` does the opposite.

@@ -9,7 +9,7 @@ use rookery_tokens::{height, radius, space, text};
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
-use crate::scale::scaled;
+use crate::scale::{UiScale, scaled};
 use crate::size;
 use crate::unfold::{Sheet, Unfold};
 
@@ -103,17 +103,19 @@ pub(crate) fn bubble(
     };
     let content = with_style(div(), text::LABEL_SMALL)
         .flex()
+        .min_w_0()
         .items_center()
         .gap(scaled(space::S8))
         .text_color(to_hsla(theme.text.inverse))
-        .whitespace_nowrap()
-        .child(name)
-        .children(shortcut);
+        .child(div().min_w_0().child(name))
+        .children(shortcut.map(|shortcut| div().flex_none().child(shortcut)));
     unfold
         .open(sheet, window, cx)
         .flex()
         .items_center()
-        .h(scaled(height::CONTROL))
+        .min_h(scaled(height::CONTROL))
+        .max_w(window.viewport_size().width - UiScale::of(window).draw(2.0 * space::S8))
         .px(scaled(space::S8))
+        .py(scaled(space::S4))
         .child(fade_in(content, unfold.row_arrival(0, now(cx))))
 }

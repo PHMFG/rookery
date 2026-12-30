@@ -12,7 +12,9 @@ use crate::motion::clock::{self, now, still};
 use crate::motion::front::Side;
 use crate::motion::playback::Timeline;
 use crate::scale::scaled;
-use crate::{editor, keyboard, mosaic, number_field, search_box, stage, suggest_field, system};
+use crate::{
+    editor, keyboard, mosaic, number_field, search_box, stage, suggest_field, system, text_size,
+};
 
 const FONTS: [&[u8]; 2] = [
     include_bytes!("../fonts/Sora-Regular.ttf"),
@@ -171,6 +173,7 @@ pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()> {
     cx.set_global(look);
     clock::register(cx);
     stage::register(cx);
+    text_size::register(cx);
     keyboard::register(cx);
     editor::register(cx);
     number_field::register(cx);

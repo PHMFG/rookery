@@ -15,6 +15,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::flight::Flight;
 use crate::motion::front::Side;
 use crate::scale::UiScale;
+use crate::text_size;
 
 #[derive(Default)]
 struct Backstage {
@@ -179,7 +180,8 @@ fn paint_flights(stage: &Entity<Stage>, window: &mut Window, cx: &mut App) {
 }
 
 impl Render for Stage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        text_size::apply(window, cx);
         let stage = cx.entity();
         let flights = (!self.flights.is_empty()).then(|| {
             let sky = canvas(

@@ -120,6 +120,7 @@ impl RenderOnce for Plate {
         let breakpoint = Breakpoint::of(window);
         let signature = div()
             .flex()
+            .min_w_0()
             .items_center()
             .h(scaled(height::CONTROL))
             .gap(scaled(space::S8))
@@ -140,7 +141,11 @@ impl RenderOnce for Plate {
                     .on_plate(),
             )
             .on_mouse_down(MouseButton::Left, drag_window);
-        let actions = div().flex().gap(scaled(space::S2)).children(self.actions);
+        let actions = div()
+            .flex()
+            .flex_none()
+            .gap(scaled(space::S2))
+            .children(self.actions);
         match breakpoint {
             Breakpoint::Compact => plate
                 .items_center()
@@ -263,7 +268,7 @@ impl RenderOnce for WindowFrame {
                 margin + (px(WINDOW_BUTTONS_WIDTH) - margin) * closed
             }
         };
-        let panel = panel(self.tools, self.panel, tools_inset, cx);
+        let panel = panel(self.tools, self.panel, tools_inset, window, cx);
         let inspector = self.inspector.map(|content| {
             let scroll = scroll_handle("inspector-scroll".into(), window, cx);
             inspector(content, &scroll, cx)
@@ -460,6 +465,7 @@ fn sidebar_panel(
                         .flex_1()
                         .min_h_0()
                         .w(scaled(size::SIDEBAR_WIDTH))
+                        .max_w_full()
                         .gap(scaled(space::S2))
                         .py(scaled(space::S8))
                         .overflow_y_scroll()
@@ -480,7 +486,13 @@ fn panel_outline(cx: &App) -> Option<Div> {
     })
 }
 
-fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: Pixels, cx: &App) -> Stateful<Div> {
+fn panel(
+    tools: Vec<AnyElement>,
+    content: AnyElement,
+    indent: Pixels,
+    window: &Window,
+    cx: &App,
+) -> Stateful<Div> {
     let tools = region("tools", Role::Toolbar, "Tools")
         .flex_none()
         .flex_row()
@@ -489,6 +501,13 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: Pixels, cx: &App) 
         .h(scaled(size::STRIP_HEIGHT))
         .pl(indent)
         .pr(scaled(space::S8))
+        .when(size::is_cramped(window), |tools| {
+            tools
+                .h_auto()
+                .min_h(scaled(size::STRIP_HEIGHT))
+                .py(scaled(space::S8))
+                .flex_wrap()
+        })
         .on_mouse_down(MouseButton::Left, drag_window)
         .children(tools);
     region("panel", Role::Main, "Content")
@@ -529,6 +548,7 @@ fn overlay(column: Stateful<Div>, scale: UiScale) -> impl IntoElement {
             .absolute()
             .top_0()
             .bottom_0()
+            .max_w_full()
             .occlude()
             .shadow(size::float_shadows(scale)),
     )

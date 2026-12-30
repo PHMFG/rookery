@@ -50,7 +50,7 @@ use crate::tile_layout::TileRect;
 
 use actions::{ActionOwner, Actions, actions_layer, badge_only};
 use announcements::{AnnouncedList, announce, listen_for_clicks};
-use arrangement::{Arrangement, MARGIN, Slot, Viewport};
+use arrangement::{Arrangement, MARGIN, Slot, Viewport, column_at};
 use columns::header;
 use dragged::Drag;
 use gestures::{Pressed, listen_for_marquee};
@@ -418,7 +418,7 @@ impl Mosaic {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaintFrame {
-        self.measure(area.size, UiScale::of(window));
+        self.measure(area.size);
         self.corner = area.origin;
         self.area = area;
         self.follow_marquee(window, cx);
@@ -472,13 +472,26 @@ impl Mosaic {
         }
     }
 
-    fn measure(&mut self, area: Size<Pixels>, scale: UiScale) {
+    fn follow_text_size(&mut self, window: &mut Window) {
+        let scale = UiScale::of(window);
+        if scale == self.scale {
+            return;
+        }
+        self.set_anchor();
+        self.keep_selected_in_sight();
         self.scale = scale;
-        self.window_height = f64::from(scale.points(area.height));
+        if self.arrangement.is_some() {
+            self.measure(self.area.size);
+        }
+        on_next_frame(window);
+    }
+
+    fn measure(&mut self, area: Size<Pixels>) {
+        self.window_height = f64::from(self.scale.points(area.height));
         let ready = self
             .arrangement
             .as_ref()
-            .is_some_and(|before| (before.width, before.scale) == (area.width, scale));
+            .is_some_and(|before| (before.width, before.scale) == (area.width, self.scale));
         if !ready {
             self.arrange(area.width);
         }
@@ -510,7 +523,7 @@ impl Mosaic {
             self.source.as_ref(),
             width,
             self.scale,
-            self.min_column,
+            column_at(self.min_column, self.scale),
             self.view,
             self.caption,
         )
@@ -728,6 +741,7 @@ impl Mosaic {
 
 impl Render for Mosaic {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_text_size(window);
         let frame = div().relative().size_full().overflow_hidden();
         let announced = AnnouncedList::default();
         let to_announce = Rc::clone(&announced);
@@ -762,7 +776,8 @@ impl Render for Mosaic {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release));
         if let Some(phrase) = self.wait.clone() {
-            let wait = PlaceholderGrid::new("waiting", self.min_column, phrase);
+            let column = column_at(self.min_column, self.scale);
+            let wait = PlaceholderGrid::new("waiting", column, phrase);
             let wait = match self.view {
                 ViewMode::Grid => wait.in_squares(),
                 ViewMode::Mosaic | ViewMode::List => wait,

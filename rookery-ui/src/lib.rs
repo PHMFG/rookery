@@ -71,6 +71,7 @@ mod tabs;
 mod tag_chip;
 mod text_area;
 mod text_field;
+mod text_size;
 mod thumbnail_row;
 mod tile_layout;
 mod tooltip;
@@ -142,6 +143,7 @@ pub use tabs::Tabs;
 pub use tag_chip::TagChip;
 pub use text_area::TextArea;
 pub use text_field::{TextField, TextFieldEvent};
+pub use text_size::{TextSize, on_text_size, set_text_size, text_size};
 pub use thumbnail_row::ThumbnailRow;
 pub use tile_layout::{TileLayout, TileRect};
 pub use tooltip::Tooltip;
@@ -154,4 +156,5 @@ pub mod actions {
     pub use crate::keyboard::{Close, Confirm, FocusNext, FocusPrevious};
     pub use crate::mosaic::OpenItemMenu;
     pub use crate::search_box::Find;
+    pub use crate::text_size::{LargerText, SmallerText, StandardText};
 }
