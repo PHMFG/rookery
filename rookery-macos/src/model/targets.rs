@@ -187,6 +187,14 @@ fn plane(
 }
 
 impl ModelFrame {
+    pub fn dimensions(&self) -> (u32, u32) {
+        let side = |pixels: usize| u32::try_from(pixels).unwrap_or(LARGEST_SIDE);
+        (
+            side(CVPixelBufferGetWidth(&self.0)),
+            side(CVPixelBufferGetHeight(&self.0)),
+        )
+    }
+
     #[expect(
         unsafe_code,
         reason = "the frame stays locked while it is read, and each row is inside its plane"

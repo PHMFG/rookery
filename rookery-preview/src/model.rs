@@ -1,18 +1,20 @@
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
 
 use image::RgbaImage;
-use rookery_macos::{Block, ModelVertex};
+use rookery_macos::{Block, ModelMesh, ModelPart, ModelVertex};
 
 use crate::bytes::Bytes;
+use crate::mesh::GRAY;
 use crate::preview::LARGEST_DRAWING;
-use crate::{Failure, gltf};
+use crate::{Failure, ModelStand, ball, gltf};
 
 pub(crate) type Wanted<'a> = &'a dyn Fn() -> bool;
 
 pub struct Model {
-    pub(crate) vertices: Block<ModelVertex>,
-    pub(crate) triangles: Block<[u32; 3]>,
+    pub(crate) vertices: Arc<Block<ModelVertex>>,
+    pub(crate) triangles: Arc<Block<[u32; 3]>>,
     pub(crate) parts: Vec<Part>,
     pub(crate) finishes: Vec<Finish>,
     pub(crate) textures: Vec<Option<Bytes>>,
@@ -36,6 +38,12 @@ impl Model {
             .ok_or(Failure::NoPreview)
     }
 
+    pub fn from_texture(path: &Path, wanted: impl Fn() -> bool) -> Result<Self, Failure> {
+        Bytes::read(path, &wanted)
+            .and_then(ball::with_texture)
+            .ok_or(Failure::NoPreview)
+    }
+
     pub fn draw(&self, side: u32) -> Result<RgbaImage, Failure> {
         if side == 0 {
             return Err(Failure::NoPreview);
@@ -43,6 +51,29 @@ impl Model {
         rookery_report::catch_panic(|| self.paint(side.min(LARGEST_DRAWING)))
             .flatten()
             .ok_or(Failure::NoPreview)
+    }
+
+    pub fn stand(&self) -> Result<ModelStand, Failure> {
+        ModelStand::new(self).ok_or(Failure::NoPreview)
+    }
+
+    pub fn mesh(&self) -> ModelMesh<'_> {
+        let part = |part: &Part| {
+            let finish = part.finish.and_then(|number| self.finishes.get(number));
+            let [red, green, blue] = GRAY;
+            ModelPart {
+                triangles: part.triangles.clone(),
+                color: finish.map_or([red, green, blue, 1.0], |finish| finish.color),
+                texture: finish.and_then(|finish| finish.texture),
+                hole_below: finish.and_then(|finish| finish.hole_below),
+            }
+        };
+        ModelMesh {
+            vertices: Arc::clone(&self.vertices),
+            triangles: Arc::clone(&self.triangles),
+            parts: self.parts.iter().map(part).collect(),
+            textures: self.textures.iter().map(Option::as_deref).collect(),
+        }
     }
 
     pub fn triangle_count(&self) -> usize {

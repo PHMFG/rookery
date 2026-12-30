@@ -35,19 +35,22 @@ pub struct ModelCamera {
 #[derive(Clone, Debug)]
 pub struct ModelFrame(CFRetained<CVPixelBuffer>);
 impl ModelFrame {
+    pub fn dimensions(&self) -> (u32, u32);
     pub fn to_bitmap(&self) -> Option<Bitmap>;
 }
 
-pub struct ModelMesh {
+pub struct ModelMesh<'a> {
     pub vertices: Arc<Block<ModelVertex>>,
     pub triangles: Arc<Block<[u32; 3]>>,
     pub parts: Vec<ModelPart>,
+    pub textures: Vec<Option<&'a [u8]>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelPart {
     pub triangles: Range<usize>,
     pub color: [f32; 4],
+    pub texture: Option<usize>,
     pub hole_below: Option<f32>,
 }
 
