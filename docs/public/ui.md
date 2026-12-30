@@ -1383,7 +1383,7 @@ fn empty() -> impl IntoElement {
 }
 ```
 
-What comes with ⌘V is in `read_clipboard`. It gives the same `ClipboardItem` as GPUI's `read_from_clipboard`, plus the image that came together with a text, which GPUI leaves out. It answers with a `Task`, so that image is read without holding the screen. The image comes before the text. The `example.md` guide shows how to add it to the library.
+What comes with ⌘V is in `read_clipboard`. It gives the same `ClipboardItem` as GPUI's `read_from_clipboard`, plus the image that came together with a text, which GPUI leaves out. The image comes before the text. It reads on the thread that draws, because macOS ends the program when two threads read the same clipboard. The screen waits about 2 ms for an image of 1 MB, 6 for one of 20, and 15 for one of 60. Call it once for each ⌘V, never while drawing, and open, shrink, or save the image on another thread. The `example.md` guide shows how to add it to the library.
 
 `ItemCard` shows an item outside the mosaic, with name, format, badge, and actions. One click selects, two call `on_open`, and the actions appear with the pointer or with focus.
 

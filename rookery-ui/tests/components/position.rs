@@ -8,7 +8,7 @@ use gpui::{
     TouchPhase, VisualTestContext, Window, div, point, px,
 };
 use rookery_tokens::{height, neutral};
-use rookery_ui::{Captions, ListColumn, Mosaic, Selection, Tile, TileSource, ViewMode};
+use rookery_ui::{Captions, ListColumn, Mosaic, Selection, Tile, TileSource, ViewMode, scaled};
 
 use crate::support::{build, place};
 
@@ -106,6 +106,12 @@ impl Screen<'_> {
         self.shows_inside(index, px(0.0))
     }
 
+    fn shows_a_part_of(&mut self, index: usize) -> bool {
+        self.cx
+            .update(|_, cx| self.mosaic.read(cx).photo(index))
+            .is_some()
+    }
+
     fn shows_with_margin(&mut self, index: usize) -> bool {
         self.shows_inside(index, px(MARGIN))
     }
@@ -126,6 +132,10 @@ fn on_screen(cx: &mut TestAppContext) -> Screen<'_> {
 }
 
 fn open(shown_at_first: bool, cx: &mut TestAppContext) -> Screen<'_> {
+    open_between_margins(0.0, shown_at_first, cx)
+}
+
+fn open_between_margins(margin: f32, shown_at_first: bool, cx: &mut TestAppContext) -> Screen<'_> {
     let on_screen = Rc::new(Cell::new(shown_at_first));
     let width = Rc::new(Cell::new(600.0));
     let painted = Painted::default();
@@ -143,6 +153,7 @@ fn open(shown_at_first: bool, cx: &mut TestAppContext) -> Screen<'_> {
                 .debug_selector(|| "mosaic".into())
                 .w(px(wide.get()))
                 .h(px(400.0))
+                .px(scaled(margin))
                 .children(shown.get().then(|| mosaic.clone()))
         })
     });
@@ -647,4 +658,23 @@ fn a_larger_text_keeps_the_chosen_item_in_sight(cx: &mut TestAppContext) {
         window.refresh();
     });
     assert!(screen.shows(chosen), "item {chosen}");
+}
+
+#[gpui::test]
+fn an_item_revealed_together_with_a_larger_text_ends_in_sight(cx: &mut TestAppContext) {
+    let mut screen = open_between_margins(20.0, true, cx);
+    for view in [ViewMode::Mosaic, ViewMode::Grid, ViewMode::List] {
+        for (index, points) in [(FAR, 32.0), (0, 16.0), (FAR, 20.0), (0, 16.0)] {
+            screen.change(|mosaic, window, cx| {
+                mosaic.set_view(view, cx);
+                mosaic.reveal(index, cx);
+                window.set_rem_size(px(points));
+                window.refresh();
+            });
+            assert!(
+                screen.shows_a_part_of(index),
+                "{view:?}: item {index} at {points}"
+            );
+        }
+    }
 }

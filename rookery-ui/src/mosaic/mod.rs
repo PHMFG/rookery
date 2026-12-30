@@ -419,6 +419,7 @@ impl Mosaic {
         cx: &mut Context<Self>,
     ) -> PaintFrame {
         self.measure(area.size);
+        self.apply_reveal();
         self.corner = area.origin;
         self.area = area;
         self.follow_marquee(window, cx);
@@ -496,7 +497,6 @@ impl Mosaic {
             self.arrange(area.width);
         }
         self.scroll_offset = self.scroll_offset.min(self.drawn_end());
-        self.apply_reveal();
     }
 
     fn apply_reveal(&mut self) {

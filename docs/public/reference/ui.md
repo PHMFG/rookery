@@ -973,7 +973,7 @@ pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
 
 pub fn on_text_size(cx: &mut App, action: impl Fn(TextSize, &mut App) + 'static) -> Subscription;
 
-pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>>;
+pub fn read_clipboard(cx: &App) -> Option<ClipboardItem>;
 
 pub fn scaled(points: f32) -> Rems;
 

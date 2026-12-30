@@ -10,7 +10,7 @@ use gpui::{
 use rookery_tokens::{Brand, ColorMode};
 use rookery_ui::{
     Breakpoint, Button, DropArea, Host, Icon, IconButton, ItemCard, Motion, NavItem, Overlay,
-    Plate, PropertyRow, Stage, TextField, WindowFrame,
+    Plate, PropertyRow, Stage, State, TextField, ThemeExt, WindowFrame, set_color_mode, to_hsla,
 };
 
 use crate::support::{
@@ -559,4 +559,45 @@ fn esc_still_works_after_a_click_on_an_empty_place_of_the_sidebar(cx: &mut TestA
     assert_eq!(state(&screen, cx).0, Overlay::Sidebar);
     press_key(cx, "escape");
     assert_eq!(state(&screen, cx), (NOWHERE, "Note".to_owned()));
+}
+
+#[gpui::test]
+fn the_focus_of_a_sidebar_item_is_inside_it_and_stands_out(cx: &mut TestAppContext) {
+    let cx = build(cx, |_, _| {
+        Box::new(|_, _| {
+            let item = |name: &'static str, state| {
+                let item = NavItem::new(name, Icon::Library, name).state(state);
+                div().debug_selector(|| name.into()).child(item)
+            };
+            div()
+                .w(px(200.0))
+                .child(item("selected", State::Active))
+                .child(item("at rest", State::Normal))
+        })
+    });
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        cx.update(|_, cx| set_color_mode(cx, mode));
+        for name in ["selected", "at rest"] {
+            press_key(cx, "tab");
+            let item = place(cx, name);
+            cx.update(|window, cx| {
+                let chrome = cx.theme().chrome;
+                let (background, gap) = match name {
+                    "selected" => (chrome.active, 2.0),
+                    _ => (chrome.background, 0.0),
+                };
+                let area = item.dilate(px(-gap)).scale(window.scale_factor());
+                let outline = window
+                    .painted_quads()
+                    .into_iter()
+                    .find(|quad| quad.bounds == area && quad.border_widths.top.0 > 0.0);
+                let color = outline.map(|quad| quad.border_color);
+                let visible = [cx.theme().accent_text, chrome.text]
+                    .into_iter()
+                    .filter(|color| color.contrast(background) >= 3.0)
+                    .any(|visible| color == Some(to_hsla(visible)));
+                assert!(visible, "{name}, {mode:?}: {color:?}");
+            });
+        }
+    }
 }

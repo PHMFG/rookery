@@ -55,6 +55,7 @@ pub(crate) struct ControlParts {
     pub radius: f32,
     pub on: Host,
     pub ring_inset: f32,
+    pub inner_ring: Option<Color>,
     pub tones: Option<Tones>,
 }
 
@@ -72,6 +73,7 @@ impl ControlParts {
             radius,
             on: Host::Panel,
             ring_inset: 0.0,
+            inner_ring: None,
             tones: None,
         }
     }
@@ -83,6 +85,11 @@ impl ControlParts {
 
     pub fn inset_ring(mut self, indent: f32) -> Self {
         self.ring_inset = indent;
+        self
+    }
+
+    pub fn ring_inside(mut self, color: Color) -> Self {
+        self.inner_ring = Some(color);
         self
     }
 
@@ -132,12 +139,11 @@ impl ControlParts {
                 element
                     .track_focus(focus)
                     .when(focus_visible(focus, window), |element| {
-                        element.child(
-                            div()
-                                .absolute()
-                                .inset(scaled(self.ring_inset))
-                                .child(outline(self.radius, self.on, window, cx)),
-                        )
+                        let ring = self.inner_ring.map_or_else(
+                            || outline(self.radius, self.on, window, cx),
+                            |color| inner_outline(self.radius - self.ring_inset, color),
+                        );
+                        element.child(div().absolute().inset(scaled(self.ring_inset)).child(ring))
                     })
             }
             Availability::Disabled(reason) => disable(element, reason.clone()),

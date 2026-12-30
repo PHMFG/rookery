@@ -9,7 +9,7 @@ use rookery_tokens::{height, radius, space, text};
 
 use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::button::OnClick;
-use crate::control::{Availability, ControlParts, Host, State, part};
+use crate::control::{Availability, ControlParts, State, part};
 use crate::icon::Icon;
 use crate::mosaic::DraggedItems;
 use crate::motion::background::Tones;
@@ -150,18 +150,20 @@ impl RenderOnce for NavItem {
         let landing = landing_of(&self.id, window, cx);
         let count = shown_count(&self.id, self.count, landing, window, cx);
         let (place, folder) = (mark_place(self.id.clone()), self.id.clone());
+        let outline_color = if active {
+            theme.accent_text
+        } else {
+            theme.chrome.text
+        };
         let border = Edge {
             radius: radius::CONTROL,
             dashed: None,
             depth: 1,
-            color: if active {
-                theme.accent_text
-            } else {
-                theme.chrome.text
-            },
+            color: outline_color,
         };
         ControlParts::new(self.id, Role::Button, self.name.clone(), radius::CONTROL)
-            .on(if active { Host::Panel } else { Host::Chrome })
+            .ring_inside(outline_color)
+            .inset_ring(if active { size::RING_GAP } else { 0.0 })
             .tones(tones)
             .build(with_style(div(), style), &Availability::Enabled, window, cx)
             .aria_selected(active)

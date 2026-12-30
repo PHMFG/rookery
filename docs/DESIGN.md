@@ -361,7 +361,7 @@ Sora everywhere, in weights 400 and 600. Use only these two and embed the font i
 - Numbers that change (count, size, progress) use digits of equal width, if the font has the `tnum` feature. If it does not, reserve the width of the largest value.
 - Text that does not fit on one line ends in an ellipsis, and the tooltip shows all of it. In a file name, cut in the middle to keep the extension.
 - Long reading: at most 70 characters per line.
-- The default text size is 13, the same as Apple's default for the Mac. The smallest is 12, and Apple's minimum is 10 ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)). The size goes from 100% to 200%, with Cmd +, Cmd − and Cmd 0, and the whole interface grows with it, as in a browser. On an open image, these keys change its zoom. The photos of the mosaic grow only up to the widest column, of 320 [ph]. There are five steps: 100, 125, 150, 175 and 200 [proposal].
+- The default text size is 13, the same as Apple's default for the Mac. The smallest is 12, and Apple's minimum is 10 ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)). The size goes from 100% to 200%, with Cmd +, Cmd − and Cmd 0, and the whole interface grows with it, as in a browser. On an open image, these keys change its zoom. The photos of the mosaic grow only up to the widest column, of 320. There are five steps: 100, 125, 150, 175 and 200. [proposal]
 
 ### Text next to an icon
 
@@ -487,7 +487,7 @@ Depth comes from the change of tone. There are three effects in the whole system
 | `float` | shadow 0 2 4 black at 8% and 0 16 40 −8 black at 18%, with a 1 outline in `border/subtle` | menu, select list, notice, dialog, extension |
 | dither | flat cells, in the "Dither" chapter | motion, brand image, drop border, tip of the progress bar |
 
-On the chrome, focus is a 2 inner outline in `chrome/text`, because the usual ring would disappear into the color.
+On the chrome, focus is a 2 inner outline in `chrome/text`, because the usual ring would disappear into the color. On the selected item of the sidebar, it is in `accent/text`, set off 2 from the edge by the color of the item. [proposal]
 
 Layer order, from bottom to top: chrome; panel; content; scroll bar; collapsed inspector; veil; dialog; menu; notice; tooltip.
 
