@@ -36,7 +36,7 @@ To show an error on screen, `what_happened` says what went wrong, and `next_step
 # What a write does
 
 - **The file is replaced whole.** If the program ends in the middle, what stays is the old file or the new one, never a part.
-- **Programs that use this package write one at a time in each folder.** A write waits up to 10 seconds for its turn, and then answers `FolderInUse`. Reading never waits. Some network disks have no locks, and there the programs don't take turns.
+- **Programs that use this package write one at a time in each folder.** A write waits up to 10 seconds for its turn, and then answers `FolderInUse`. Reading never waits. Some network disks have no locks. There, only the threads of one program take turns: if two programs write to the same file at the same moment, both can get `Ok`, and one of the writes can disappear.
 - **Permissions, Finder tags, and the creation date stay.** A link stays a link, and the file it points to is the one that changes. If the same file has two names, as a hard link does, only the name given to `write` gets the new content.
 - **Writing the same content doesn't touch the file**, not even its date.
 - **A read-only or locked file is refused**, and stays as it was.
