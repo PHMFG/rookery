@@ -11,6 +11,7 @@ use super::gestures::listen_for_drag;
 use crate::appearance::ThemeExt;
 use crate::card_frame::round_corners;
 use crate::preview::Photo;
+use crate::scale::UiScale;
 
 pub(super) struct Block {
     pub core: Bounds<Pixels>,
@@ -60,13 +61,14 @@ fn paint(scene: Scene, area: Bounds<Pixels>, background: Color, window: &mut Win
     let mask = Some(ContentMask { bounds: area });
     window.with_content_mask(mask, |window| {
         let photo_radius = if scene.fits { radius::CONTROL } else { 0.0 };
+        let corners = UiScale::of(window).draw(photo_radius);
         match scene.base {
             Some(base) => {
                 for part in scene.base_regions {
                     let _no_gpu_space = window.paint_image(
                         part,
                         scene.place,
-                        px(photo_radius).into(),
+                        corners.into(),
                         Arc::clone(&base),
                         0,
                         false,

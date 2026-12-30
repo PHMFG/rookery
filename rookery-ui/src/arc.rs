@@ -11,6 +11,7 @@ use crate::motion::clock::{birth, now, on_beat};
 use crate::motion::front::bayer;
 use crate::motion::painting::{grid_of, paint_cells};
 use crate::motion::playback::{Timeline, beats};
+use crate::scale::UiScale;
 
 const BANDS: usize = 4;
 const HEIGHT: f32 = 0.42;
@@ -46,7 +47,7 @@ impl Arc {
 }
 
 fn paint(area: Bounds<Pixels>, bands: [Color; BANDS], rises: [f32; BANDS], window: &mut Window) {
-    let rows = grid_of(area).1.max(1) as f32;
+    let rows = grid_of(area, UiScale::of(window)).1.max(1) as f32;
     let in_it = |index: usize, cell: GridCell| {
         let height = (cell.row as f32 + 0.5) / rows;
         in_band(index, height, cell, rises[index])

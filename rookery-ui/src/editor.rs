@@ -18,6 +18,7 @@ use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::control::Availability;
 use crate::editing::{Editing, Extent, Rows, Target};
 use crate::keyboard::Confirm;
+use crate::scale::{UiScale, scaled};
 use crate::shaped_text::{Lettering, ShapedText};
 
 const CONTEXT: &str = "Editor";
@@ -447,7 +448,7 @@ impl Editor {
             self.indent = Pixels::ZERO;
             return;
         }
-        let stroke = px(stroke::BRAND);
+        let stroke = UiScale::of(window).draw(stroke::BRAND);
         let max = (text.size().width + stroke - area.size.width).max(Pixels::ZERO);
         self.indent = self
             .indent
@@ -492,7 +493,7 @@ impl Editor {
         };
         let wrap = match self.rows {
             Rows::Single => None,
-            Rows::Multiple => Some((width - px(stroke::BRAND)).max(px(1.0))),
+            Rows::Multiple => Some((width - UiScale::of(window).draw(stroke::BRAND)).max(px(1.0))),
         };
         ShapedText::new(content, &runs, wrap, letter, window)
     }
@@ -522,7 +523,7 @@ impl Editor {
                 if composed.contains(&truncation[0]) {
                     run.underline = Some(UnderlineStyle {
                         color: Some(to_hsla(color)),
-                        thickness: px(stroke::THIN),
+                        thickness: UiScale::of(window).draw(stroke::THIN),
                         wavy: false,
                     });
                 }
@@ -697,11 +698,11 @@ impl Render for Editor {
             .flex()
             .flex_1()
             .min_w_0()
-            .px(px(space::S8))
+            .px(scaled(space::S8))
             .map(|element| match self.rows {
                 Rows::Single => element.h_full().items_center(),
                 Rows::Multiple => element
-                    .py(px(space::S4))
+                    .py(scaled(space::S4))
                     .track_scroll(&self.scroll)
                     .overflow_y_scroll(),
             })
@@ -876,7 +877,7 @@ impl Sheet {
         if focus.is_focused(window) && window.is_window_active() && selected.is_empty() {
             let stroke = Bounds::new(
                 point(cursor.x.floor(), cursor.y),
-                size(px(stroke::BRAND), text.line_height()),
+                size(UiScale::of(window).draw(stroke::BRAND), text.line_height()),
             );
             window.paint_quad(fill(stroke, to_hsla(theme.accent_text)));
         }

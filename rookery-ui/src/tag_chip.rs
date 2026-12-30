@@ -4,7 +4,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, ElementId, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
-    Window, div, px,
+    Window, div,
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
@@ -13,6 +13,7 @@ use crate::button::OnClick;
 use crate::control::{Availability, ControlParts, State};
 use crate::icon::Icon;
 use crate::motion::background::Tones;
+use crate::scale::scaled;
 use crate::size;
 
 type OnRemove = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -94,11 +95,11 @@ impl RenderOnce for TagChip {
             .flex()
             .flex_none()
             .items_center()
-            .h(px(height::CHIP))
-            .pl(px(space::S8))
-            .pr(px(right_padding))
-            .gap(px(space::S2))
-            .rounded(px(radius::CELL))
+            .h(scaled(height::CHIP))
+            .pl(scaled(space::S8))
+            .pr(scaled(right_padding))
+            .gap(scaled(space::S2))
+            .rounded(scaled(radius::CELL))
             .text_color(to_hsla(colors.text))
             .whitespace_nowrap();
         let name = self.name.clone();
@@ -111,8 +112,8 @@ impl RenderOnce for TagChip {
             )
             .build(div(), &Availability::Enabled, window, cx)
             .flex_none()
-            .p(px((size::MIN_TARGET - size::SMALL_ICON) / 2.0))
-            .m(px((size::SMALL_ICON - size::MIN_TARGET) / 2.0))
+            .p(scaled((size::MIN_TARGET - size::SMALL_ICON) / 2.0))
+            .m(scaled((size::SMALL_ICON - size::MIN_TARGET) / 2.0))
             .child(Icon::CloseSmall.at_size(size::SMALL_ICON, colors.text))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, window, cx| remove(window, cx))

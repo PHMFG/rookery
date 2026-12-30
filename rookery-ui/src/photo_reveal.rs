@@ -11,6 +11,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::front::{Advance, Origin};
 use crate::motion::painting::{grid_of, paint_cells};
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 
 const BEATS_BETWEEN_CARDS: u32 = 3;
 const CARDS_IN_QUEUE: u32 = 5;
@@ -41,7 +42,7 @@ pub(crate) fn paint_cover(
         width: front::MEDIUM,
         progress,
     };
-    let opened = advance.on_grid(grid_of(area));
+    let opened = advance.on_grid(grid_of(area, UiScale::of(window)));
     paint_cells(area, radius, color, |cell: GridCell| !opened(cell), window);
 }
 

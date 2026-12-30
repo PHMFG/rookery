@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{Color, height, neutral, radius, stroke};
 
@@ -12,6 +12,7 @@ use crate::control::{
 };
 use crate::control_place::control_focus;
 use crate::motion::background::{Background, Tones};
+use crate::scale::scaled;
 use crate::size;
 use crate::tooltip::Tooltip;
 
@@ -39,7 +40,7 @@ fn with_color(element: Div, color: Color, cx: &App) -> Div {
         .bg(to_hsla(color))
         .when(is_almost_black(color), |element| {
             element
-                .border(px(stroke::THIN))
+                .border(scaled(stroke::THIN))
                 .border_color(to_hsla(cx.theme().border.swatch))
         })
 }
@@ -74,8 +75,8 @@ impl RenderOnce for ColorSwatch {
         let swatch_fill = with_color(div(), color, cx)
             .relative()
             .flex_none()
-            .size(px(height::CHIP))
-            .rounded(px(radius::CELL))
+            .size(scaled(height::CHIP))
+            .rounded(scaled(radius::CELL))
             .child(Background::new(
                 part(&self.id, "press"),
                 radius::CELL,
@@ -126,7 +127,7 @@ fn piece(
     let feedback = feedback(&copy, color, window, cx);
     let focus = control_focus(&id, window, cx);
     let has_focus = focus_visible(&focus, window);
-    let curve = px(radius::CONTROL);
+    let curve = scaled(radius::CONTROL);
     with_color(div(), color, cx)
         .id(id.clone())
         .role(Role::Button)
@@ -168,7 +169,7 @@ impl RenderOnce for Palette {
                 .aria_label("Palette")
                 .flex()
                 .w_full()
-                .h(px(height::CONTROL))
+                .h(scaled(height::CONTROL))
                 .children(pieces)
         })
     }

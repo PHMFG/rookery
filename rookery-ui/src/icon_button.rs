@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+    StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 use rookery_tokens::{Color, height, radius};
 
@@ -10,6 +10,7 @@ use crate::button::OnClick;
 use crate::control::{Availability, ControlParts, Host, State, part};
 use crate::icon::Icon;
 use crate::motion::background::Tones;
+use crate::scale::scaled;
 use crate::sparkle::Sparkle;
 use crate::tooltip::Tooltip;
 
@@ -170,8 +171,8 @@ impl RenderOnce for IconButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(height::CONTROL))
-            .rounded(px(radius::CONTROL))
+            .size(scaled(height::CONTROL))
+            .rounded(scaled(radius::CONTROL))
             .child(icon.draw(color))
             .children(
                 sparkle.and_then(|sparkle| sparkle.sparks(theme.background.inverse, theme.accent)),

@@ -19,6 +19,7 @@ use crate::layer::Layer;
 use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::playback::Slide;
 use crate::popup_menu::scrim;
+use crate::scale::{UiScale, scaled};
 use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
 
@@ -38,12 +39,16 @@ pub enum Breakpoint {
 }
 
 impl Breakpoint {
-    pub fn from_width(width: Pixels) -> Self {
-        if width >= px(INSPECTOR_WIDTH) {
+    pub fn of(window: &Window) -> Self {
+        Self::from_width(UiScale::of(window).points(window.viewport_size().width))
+    }
+
+    fn from_width(width: f32) -> Self {
+        if width >= INSPECTOR_WIDTH {
             Self::Wide
-        } else if width >= px(SIDEBAR_WIDTH) {
+        } else if width >= SIDEBAR_WIDTH {
             Self::Medium
-        } else if width >= px(COMPACT_WIDTH) {
+        } else if width >= COMPACT_WIDTH {
             Self::Narrow
         } else {
             Self::Compact
@@ -112,12 +117,12 @@ impl Plate {
 impl RenderOnce for Plate {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let breakpoint = Breakpoint::of(window);
         let signature = div()
             .flex()
             .items_center()
-            .h(px(height::CONTROL))
-            .gap(px(space::S8))
+            .h(scaled(height::CONTROL))
+            .gap(scaled(space::S8))
             .child(PlateGlyph::new(theme.on_accent))
             .child(PlateName::new("plate-name".into(), self.name.clone()));
         let plate = div()
@@ -135,19 +140,19 @@ impl RenderOnce for Plate {
                     .on_plate(),
             )
             .on_mouse_down(MouseButton::Left, drag_window);
-        let actions = div().flex().gap(px(space::S2)).children(self.actions);
+        let actions = div().flex().gap(scaled(space::S2)).children(self.actions);
         match breakpoint {
             Breakpoint::Compact => plate
                 .items_center()
-                .h(px(size::STRIP_HEIGHT))
+                .h(scaled(size::STRIP_HEIGHT))
                 .pl(px(WINDOW_BUTTONS_WIDTH))
-                .pr(px(space::S8))
+                .pr(scaled(space::S8))
                 .child(signature)
                 .child(actions.children(self.corner)),
             Breakpoint::Narrow | Breakpoint::Medium | Breakpoint::Wide => plate
                 .items_end()
-                .h(px(size::PLATE_HEIGHT))
-                .p(px(space::S12))
+                .h(scaled(size::PLATE_HEIGHT))
+                .p(scaled(space::S12))
                 .children(self.corner.map(in_top_corner))
                 .child(signature)
                 .child(actions),
@@ -158,8 +163,8 @@ impl RenderOnce for Plate {
 fn in_top_corner(button: AnyElement) -> Div {
     div()
         .absolute()
-        .top(px(space::S4))
-        .right(px(space::S4))
+        .top(scaled(space::S4))
+        .right(scaled(space::S4))
         .child(button)
 }
 
@@ -243,17 +248,19 @@ impl WindowFrame {
 
 impl RenderOnce for WindowFrame {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let breakpoint = Breakpoint::of(window);
         let sidebar = (breakpoint >= Breakpoint::Medium)
             .then(|| Wing::of("side", self.sidebar, size::SIDEBAR_WIDTH, window, cx));
         let details = (breakpoint == Breakpoint::Wide && self.inspector.is_some())
             .then(|| Wing::of("details", self.details, size::INSPECTOR, window, cx));
+        let scale = UiScale::of(window);
+        let margin = scale.draw(space::S8);
         let tools_inset = match breakpoint {
-            Breakpoint::Narrow => WINDOW_BUTTONS_WIDTH,
-            Breakpoint::Compact => space::S8,
+            Breakpoint::Narrow => px(WINDOW_BUTTONS_WIDTH),
+            Breakpoint::Compact => margin,
             Breakpoint::Medium | Breakpoint::Wide => {
                 let closed = sidebar.map_or(0.0, |wing| 1.0 - wing.openness.clamp(0.0, 1.0));
-                space::S8 + (WINDOW_BUTTONS_WIDTH - space::S8) * closed
+                margin + (px(WINDOW_BUTTONS_WIDTH) - margin) * closed
             }
         };
         let panel = panel(self.tools, self.panel, tools_inset, cx);
@@ -272,7 +279,7 @@ impl RenderOnce for WindowFrame {
         } else {
             let shown = (self.overlay == Overlay::Sidebar).then(|| {
                 sidebar_panel
-                    .p(px(space::S8))
+                    .p(scaled(space::S8))
                     .bg(to_hsla(cx.theme().chrome.background))
             });
             (None, shown)
@@ -305,6 +312,7 @@ impl RenderOnce for WindowFrame {
                 column
                     .track_focus(&focus)
                     .on_mouse_down(MouseButton::Left, drag_window),
+                scale,
             )
         });
         let close = self
@@ -317,8 +325,8 @@ impl RenderOnce for WindowFrame {
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
-                .ml(px(sidebar.map_or(0.0, Wing::overlap)))
-                .mr(px(details.map_or(0.0, Wing::overlap)))
+                .ml(scaled(sidebar.map_or(0.0, Wing::overlap)))
+                .mr(scaled(details.map_or(0.0, Wing::overlap)))
                 .child(panel)
                 .children(close.clone().map(|collapse| {
                     scrim(Layer::Collapsed, move |window, cx| collapse(window, cx))
@@ -329,11 +337,11 @@ impl RenderOnce for WindowFrame {
             .size_full()
             .relative()
             .flex()
-            .p(px(space::S8))
+            .p(scaled(space::S8))
             .child(Backdrop::new(|theme| theme.chrome.background))
             .on_mouse_down(MouseButton::Left, drag_window)
             .when(breakpoint == Breakpoint::Compact, |frame| {
-                frame.flex_col().gap(px(space::S8))
+                frame.flex_col().gap(scaled(space::S8))
             })
             .when_some(close, |frame, collapse| {
                 frame.on_action(move |_: &Close, window, cx| collapse(window, cx))
@@ -421,8 +429,8 @@ impl Wing {
             div()
                 .flex_none()
                 .h_full()
-                .w(px(self.footprint().max(0.0)))
-                .child(column.h_full().ml(px(indent)).w(px(self.width)))
+                .w(scaled(self.footprint().max(0.0)))
+                .child(column.h_full().ml(scaled(indent)).w(scaled(self.width)))
         })
     }
 }
@@ -434,7 +442,7 @@ fn sidebar_panel(
 ) -> Stateful<Div> {
     region("sidebar", Role::Navigation, "Sidebar")
         .flex_none()
-        .rounded(px(radius::PANEL))
+        .rounded(scaled(radius::PANEL))
         .children(plate)
         .child(
             div()
@@ -451,9 +459,9 @@ fn sidebar_panel(
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        .w(px(size::SIDEBAR_WIDTH))
-                        .gap(px(space::S2))
-                        .py(px(space::S8))
+                        .w(scaled(size::SIDEBAR_WIDTH))
+                        .gap(scaled(space::S2))
+                        .py(scaled(space::S8))
                         .overflow_y_scroll()
                         .children(items),
                 )
@@ -466,21 +474,21 @@ fn panel_outline(cx: &App) -> Option<Div> {
         div()
             .absolute()
             .inset_0()
-            .rounded(px(radius::PANEL))
-            .border(px(stroke::THIN))
+            .rounded(scaled(radius::PANEL))
+            .border(scaled(stroke::THIN))
             .border_color(to_hsla(color))
     })
 }
 
-fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32, cx: &App) -> Stateful<Div> {
+fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: Pixels, cx: &App) -> Stateful<Div> {
     let tools = region("tools", Role::Toolbar, "Tools")
         .flex_none()
         .flex_row()
         .items_center()
-        .gap(px(space::S8))
-        .h(px(size::STRIP_HEIGHT))
-        .pl(px(indent))
-        .pr(px(space::S8))
+        .gap(scaled(space::S8))
+        .h(scaled(size::STRIP_HEIGHT))
+        .pl(indent)
+        .pr(scaled(space::S8))
         .on_mouse_down(MouseButton::Left, drag_window)
         .children(tools);
     region("panel", Role::Main, "Content")
@@ -498,8 +506,8 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32, cx: &App) -> 
 fn inspector(content: AnyElement, scroll: &ScrollHandle, cx: &App) -> Stateful<Div> {
     region("inspector", Role::Complementary, "Inspector")
         .flex_none()
-        .w(px(size::INSPECTOR))
-        .p(px(space::S16))
+        .w(scaled(size::INSPECTOR))
+        .p(scaled(space::S16))
         .relative()
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
         .children(panel_outline(cx))
@@ -515,14 +523,14 @@ fn inspector(content: AnyElement, scroll: &ScrollHandle, cx: &App) -> Stateful<D
         .child(ScrollBar::from_handle("scroll", scroll))
 }
 
-fn overlay(column: Stateful<Div>) -> impl IntoElement {
+fn overlay(column: Stateful<Div>, scale: UiScale) -> impl IntoElement {
     deferred(
         column
             .absolute()
             .top_0()
             .bottom_0()
             .occlude()
-            .shadow(size::float_shadows()),
+            .shadow(size::float_shadows(scale)),
     )
     .with_priority(Layer::Collapsed as usize)
 }
@@ -554,8 +562,8 @@ mod tests {
 
     #[test]
     fn each_width_range_has_its_breakpoint() {
-        let boundary_widths = [344.0, 559.0, 560.0, 799.0, 800.0, 1119.0, 1120.0, 1440.0]
-            .map(|width| Breakpoint::from_width(px(width)));
+        let boundary_widths =
+            [344.0, 559.0, 560.0, 799.0, 800.0, 1119.0, 1120.0, 1440.0].map(Breakpoint::from_width);
         assert_eq!(
             boundary_widths,
             [

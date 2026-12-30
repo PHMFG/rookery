@@ -1,7 +1,7 @@
 use gpui::{
     App, Bounds, IntoElement, Pixels, Point, RenderOnce, Styled, Window, canvas, point, px,
 };
-use rookery_tokens::{Color, ColorMode, Theme, cell, curve, front};
+use rookery_tokens::{Color, ColorMode, Theme, curve, front};
 
 use crate::appearance::{
     StagePart, ThemeExt, final_theme, glyph_flight, nightfall, nightfall_side, stage_part,
@@ -10,6 +10,7 @@ use crate::motion::bands::GridCell;
 use crate::motion::clock::{now, on_beat};
 use crate::motion::front::{Front, Side};
 use crate::motion::painting::{paint_cells, paint_plain};
+use crate::scale::UiScale;
 use crate::stage::glyph_position;
 
 type Shade = fn(&Theme) -> Color;
@@ -41,21 +42,16 @@ impl Backdrop {
     }
 }
 
-fn on_window_grid(area: Bounds<Pixels>, cell: GridCell) -> (GridCell, Point<f32>) {
-    let start = |side: Pixels| f32::from(side) / cell::MOTION;
+fn on_window_grid(area: Bounds<Pixels>, cell: GridCell, scale: UiScale) -> (GridCell, Point<f32>) {
     let (x, y) = (
-        start(area.left()) + cell.column as f32,
-        start(area.top()) + cell.row as f32,
+        scale.cells(area.left()) + cell.column as f32,
+        scale.cells(area.top()) + cell.row as f32,
     );
     let in_window = GridCell {
         column: x.max(0.0) as usize,
         row: y.max(0.0) as usize,
     };
     (in_window, Point { x, y })
-}
-
-fn to_cells(size: Pixels) -> f32 {
-    f32::from(size) / cell::MOTION
 }
 
 pub(crate) fn paint_backdrop(
@@ -66,18 +62,18 @@ pub(crate) fn paint_backdrop(
     window: &mut Window,
     cx: &App,
 ) {
-    let now = now(cx);
+    let (now, scale) = (now(cx), UiScale::of(window));
     let color = tone(&cx.theme());
     if stage_part(cx).is_some()
         && let Some(nightfall) = nightfall(cx)
     {
         let (before, after) = (tone(&nightfall.before), tone(&final_theme(cx)));
-        let height = to_cells(window.viewport_size().height);
+        let height = scale.cells(window.viewport_size().height);
         let front = Front::new(height, front::WINDOW);
         let progress = nightfall.timeline.progress(curve::S, now);
         let side = nightfall_side(&nightfall);
         let lit = |cell| {
-            let (in_window, place) = on_window_grid(area, cell);
+            let (in_window, place) = on_window_grid(area, cell, scale);
             let distance = match side {
                 Side::Down => height - place.y - 1.0,
                 _ => place.y,
@@ -97,13 +93,13 @@ pub(crate) fn paint_backdrop(
         return paint_plain(area, radius, tone(&after), window);
     }
     let middle = glyph_position(window, cx).unwrap_or_else(|| point(px(0.0), px(0.0)));
-    let (x, y) = (to_cells(middle.x), to_cells(middle.y));
+    let (x, y) = (scale.cells(middle.x), scale.cells(middle.y));
     let screen = window.viewport_size();
-    let largest = (to_cells(screen.width) - x).hypot(to_cells(screen.height) - y);
+    let largest = (scale.cells(screen.width) - x).hypot(scale.cells(screen.height) - y);
     let front = Front::new(largest, front::MEDIUM);
     let progress = glyph_flight.timeline.progress(curve::S, now);
     let lit = |cell| {
-        let (in_window, place) = on_window_grid(area, cell);
+        let (in_window, place) = on_window_grid(area, cell, scale);
         let distance = (place.x + 0.5 - x).hypot(place.y + 0.5 - y);
         front.has_passed(distance, in_window, progress)
     };

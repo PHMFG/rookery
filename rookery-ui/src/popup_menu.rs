@@ -8,7 +8,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    px,
 };
 use rookery_tokens::{Color, height, radius, space, text};
 
@@ -22,6 +21,7 @@ use crate::motion::background::{Background, Tones};
 use crate::motion::clip::Clip;
 use crate::motion::clock::now;
 use crate::motion::entrance::{Delayed, fade_in};
+use crate::scale::{UiScale, scaled};
 use crate::scroll_bar::{ScrollBar, scroll_handle};
 use crate::size;
 use crate::unfold::{Unfold, surface};
@@ -276,7 +276,7 @@ impl PopupMenu {
             unfold: open.unfold,
             place: open.place,
         };
-        self.phase = Exit::new(first, submenu, cx).map_or(Phase::Closed, Phase::Leaving);
+        self.phase = Exit::new(first, submenu, window, cx).map_or(Phase::Closed, Phase::Leaving);
         match open.before {
             Some(before) => before.focus(window, cx),
             None => window.blur(cx),
@@ -492,7 +492,7 @@ impl PopupMenu {
             Level::First => &self.focus,
             Level::Submenu => &self.submenu_focus,
         };
-        let limit = window.viewport_size().height - px(2.0 * space::S8);
+        let limit = window.viewport_size().height - UiScale::of(window).draw(2.0 * space::S8);
         let unfold = match level {
             Level::First => self.unfold(),
             Level::Submenu => Unfold::ready(),
@@ -524,7 +524,7 @@ impl PopupMenu {
                 }
             })
             .collect();
-        surface(unfold, cx)
+        surface(unfold, window, cx)
             .id(match level {
                 Level::First => "menu",
                 Level::Submenu => "submenu",
@@ -532,8 +532,8 @@ impl PopupMenu {
             .role(Role::Menu)
             .aria_label(name)
             .track_focus(focus)
-            .min_w(px(size::FLOATING_MIN))
-            .max_w(px(size::FLOATING_MAX))
+            .min_w(scaled(size::FLOATING_MIN))
+            .max_w(scaled(size::FLOATING_MAX))
             .max_h(limit)
             .on_key_down(cx.listener(Self::press_key))
             .on_action(cx.listener(Self::on_close))
@@ -646,10 +646,10 @@ impl PopupMenu {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .children(icon.map(|icon| clip.at(icon.draw(color))))
             .when(reserves_space, |row| {
-                row.child(div().flex_none().size(px(height::ICON)))
+                row.child(div().flex_none().size(scaled(height::ICON)))
             })
             .child(
                 div()
@@ -662,7 +662,7 @@ impl PopupMenu {
             .children(item.shortcut.clone().map(|shortcut| {
                 with_style(div(), text::LABEL_SMALL)
                     .flex_none()
-                    .pl(px(space::S12))
+                    .pl(scaled(space::S12))
                     .text_color(to_hsla(shortcut_color))
                     .child(clip.at(shortcut))
             }))
@@ -736,9 +736,9 @@ fn row_slot(cx: &App) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .h(px(height::CONTROL))
-        .pl(px(space::S4))
-        .pr(px(space::S8))
+        .h(scaled(height::CONTROL))
+        .pl(scaled(space::S4))
+        .pr(scaled(space::S8))
         .text_color(to_hsla(cx.theme().text.strong))
 }
 

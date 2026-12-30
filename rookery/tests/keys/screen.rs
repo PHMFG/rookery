@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use gpui::{
     App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyBinding, ParentElement,
-    Render, Styled, Window, actions, div, px,
+    Render, Styled, Window, actions, div,
 };
 use rookery::tokens::space;
-use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource};
+use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource, scaled};
 
 actions!(photos, [DeletePhotos, PastePhoto]);
 
@@ -70,7 +70,7 @@ impl Render for Screen {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .child(self.title.clone())
             .child(list);
         div()

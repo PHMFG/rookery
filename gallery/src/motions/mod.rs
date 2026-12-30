@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Window, div, px,
+    Render, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{radius, space, text};
 use rookery_ui::{
     Button, Label, LoadState, Mosaic, Notices, PopupMenu, Preview, SearchBox, TextField, ThemeExt,
-    to_hsla,
+    scaled, to_hsla,
 };
 
 pub(crate) use scenes::SCENES;
@@ -109,16 +109,16 @@ impl Render for Demo {
             .id(scene.name)
             .flex()
             .flex_col()
-            .w(px(WIDTH))
-            .h(px(HEIGHT))
-            .gap(px(space::S8))
+            .w(scaled(WIDTH))
+            .h(scaled(HEIGHT))
+            .gap(scaled(space::S8))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(radius::FLOATING))
-                    .border(px(rookery_tokens::stroke::THIN))
+                    .rounded(scaled(radius::FLOATING))
+                    .border(scaled(rookery_tokens::stroke::THIN))
                     .border_color(to_hsla(theme.border.subtle))
                     .child(drawing),
             )
@@ -128,11 +128,11 @@ impl Render for Demo {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .h(px(rookery_tokens::height::CONTROL))
+                    .h(scaled(rookery_tokens::height::CONTROL))
                     .child(
                         div()
                             .flex()
-                            .gap(px(space::S8))
+                            .gap(scaled(space::S8))
                             .child(Label::new(scene.name, text::LABEL_MEDIUM))
                             .child(
                                 Label::new(scene.family, text::BODY_MEDIUM)
@@ -165,10 +165,10 @@ impl Render for Motions {
             .id("motions")
             .size_full()
             .overflow_y_scroll()
-            .p(px(space::S24))
+            .p(scaled(space::S24))
             .flex()
             .flex_wrap()
-            .gap(px(space::S24))
+            .gap(scaled(space::S24))
             .children(self.demos.iter().cloned())
     }
 }

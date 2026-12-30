@@ -14,6 +14,7 @@ use rookery_tokens::{radius, space};
 use crate::appearance::ThemeExt;
 use crate::control::part;
 use crate::motion::painting::paint_plain;
+use crate::scale::{UiScale, scaled};
 
 const IDLE_WIDTH: f32 = 4.0;
 const HOVER_WIDTH: f32 = 8.0;
@@ -157,7 +158,8 @@ fn measure(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Drawing> {
-    let track = area.dilate(px(-SLACK));
+    let scale = UiScale::of(window);
+    let track = area.dilate(scale.draw(-SLACK));
     if scroll.max_position() < 1.0 || track.size.height <= px(0.0) {
         return None;
     }
@@ -172,11 +174,11 @@ fn measure(
     if !in_view {
         return None;
     }
-    let width = px(if is_wide { HOVER_WIDTH } else { IDLE_WIDTH });
-    let (top, thumb_length) = scroll.thumb(f32::from(track.size.height));
+    let width = scale.draw(if is_wide { HOVER_WIDTH } else { IDLE_WIDTH });
+    let (top, thumb_length) = scroll.thumb(scale.points(track.size.height));
     let thumb = Bounds::new(
-        point(track.right() - width, track.top() + px(top)),
-        size(width, px(thumb_length)),
+        point(track.right() - width, track.top() + scale.draw(top)),
+        size(width, scale.draw(thumb_length)),
     );
     let target = window.insert_hitbox(area, HitboxBehavior::BlockMouseExceptScroll);
     Some(Drawing {
@@ -188,10 +190,10 @@ fn measure(
 }
 
 impl Drawing {
-    fn position_at(&self, y: Pixels, grab_offset: Pixels) -> f64 {
+    fn position_at(&self, y: Pixels, grab_offset: Pixels, scale: UiScale) -> f64 {
         self.scroll.position_for_thumb(
-            f32::from(y - grab_offset - self.track.top()),
-            f32::from(self.track.size.height),
+            scale.points(y - grab_offset - self.track.top()),
+            scale.points(self.track.size.height),
         )
     }
 
@@ -219,7 +221,7 @@ impl Drawing {
             });
             if !on_thumb {
                 on_press(
-                    for_press.position_at(event.position.y, grab_offset),
+                    for_press.position_at(event.position.y, grab_offset, UiScale::of(window)),
                     window,
                     cx,
                 );
@@ -236,7 +238,7 @@ impl Drawing {
                 && event.pressed_button == Some(MouseButton::Left)
             {
                 action(
-                    for_press.position_at(event.position.y, grab_offset),
+                    for_press.position_at(event.position.y, grab_offset, UiScale::of(window)),
                     window,
                     cx,
                 );
@@ -309,7 +311,7 @@ impl RenderOnce for ScrollBar {
             .top_0()
             .right_0()
             .bottom_0()
-            .w(px(WIDTH))
+            .w(scaled(WIDTH))
             .child(drawing.size_full());
         if self.silent || scroll.max_position() < 1.0 {
             return element;

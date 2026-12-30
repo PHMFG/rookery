@@ -1,13 +1,14 @@
 use gpui::{
     App, AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 use rookery_tokens::{height, radius, space};
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::control::{Availability, ring, ring_color};
 use crate::editor::{Editor, EditorEvent};
+use crate::scale::scaled;
 use crate::size;
 use crate::tooltip::Tooltip;
 use crate::warning::Warning;
@@ -117,7 +118,7 @@ impl Render for TextField {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::S4))
+            .gap(scaled(space::S4))
             .child(
                 frame(&focus, &self.availability, window, cx)
                     .child(self.editor.clone())
@@ -140,8 +141,8 @@ pub(crate) fn frame(
         .flex()
         .items_center()
         .w_full()
-        .h(px(height::CONTROL))
-        .rounded(px(radius::CONTROL));
+        .h(scaled(height::CONTROL))
+        .rounded(scaled(radius::CONTROL));
     match availability {
         Availability::Disabled(reason) => base
             .bg(to_hsla(theme.background.control))

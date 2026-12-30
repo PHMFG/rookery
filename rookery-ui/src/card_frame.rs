@@ -14,6 +14,7 @@ use crate::motion::painting::{
     Stroke, clip, grid_of, paint_cells, paint_plain, paint_stroke, run_stroke,
 };
 use crate::motion::playback::Timeline;
+use crate::scale::{UiScale, scaled};
 use crate::size;
 use crate::switch::CheckState;
 
@@ -68,17 +69,21 @@ pub(crate) fn paint_box(
     if check_state == CheckState::Empty {
         return paint_stroke(area, &is_empty, window);
     }
-    let grid = grid_of(area);
+    let scale = UiScale::of(window);
+    let grid = grid_of(area, scale);
     let middle = (grid.0 as f32 / 2.0, grid.1 as f32 / 2.0);
     let elapsed = Advance::from_point(middle, front::SMALL, progress).on_grid(grid);
     if progress < 1.0 {
         paint_stroke(area, &is_empty, window);
     }
     paint_cells(area, radius::CELL, theme.accent, elapsed, window);
-    let drawing = area.dilate(px((GLYPH_SIDE - height::CHIP) / 2.0));
+    let drawing = area.dilate(scale.draw((GLYPH_SIDE - height::CHIP) / 2.0));
     let dash = Bounds::new(
-        point(drawing.left(), area.center().y - px(cell::ICON / 2.0)),
-        size(px(GLYPH_SIDE), px(cell::ICON)),
+        point(
+            drawing.left(),
+            area.center().y - scale.draw(cell::ICON / 2.0),
+        ),
+        size(scale.draw(GLYPH_SIDE), scale.draw(cell::ICON)),
     );
     let (glyph, color) = (glyph(cx), theme.on_accent);
     clip(area, elapsed, window, |window| match check_state {
@@ -101,7 +106,7 @@ pub(crate) fn paint_ring(
         thickness: size::RING,
         color: crate::control::ring_color(window, cx),
     };
-    let area = element.dilate(px(outside));
+    let area = element.dilate(UiScale::of(window).draw(outside));
     run_stroke(area, &ring, Departure::TopCorner, progress, window);
 }
 
@@ -128,7 +133,7 @@ pub(crate) fn round_corners(
     background: Color,
     window: &mut Window,
 ) {
-    let corner = px(radius);
+    let corner = UiScale::of(window).draw(radius);
     window.paint_quad(quad(
         area.dilate(corner),
         corner * 2.0,
@@ -140,8 +145,8 @@ pub(crate) fn round_corners(
 }
 
 pub(crate) fn paint_choice(photo: Bounds<Pixels>, progress: f32, window: &mut Window, cx: &App) {
-    let indent = px(size::CORNER_INSET);
-    let side = px(height::CHIP);
+    let scale = UiScale::of(window);
+    let (indent, side) = (scale.draw(size::CORNER_INSET), scale.draw(height::CHIP));
     let frame = Bounds::new(photo.origin + point(indent, indent), size(side, side));
     paint_ring(photo, radius::CONTROL, progress, window, cx);
     paint_box(frame, CheckState::Checked, progress, window, cx);
@@ -199,7 +204,7 @@ impl RenderOnce for Frame {
             },
         )
         .flex_none()
-        .size(px(height::CHIP))
+        .size(scaled(height::CHIP))
     }
 }
 

@@ -2,15 +2,15 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, Point, RenderOnce, Styled,
-    Window, div, point, px, relative,
+    Window, div, point, relative,
 };
 use rookery_tokens::{curve, duration, space};
 
 use crate::control::part;
 use crate::motion::clock::{birth, now, on_next_frame};
-use crate::motion::curve::between;
 use crate::motion::playback::Slide;
 use crate::motion::shift::Shift;
+use crate::scale::{UiScale, scaled};
 
 pub(crate) const BETWEEN_CARDS: Duration = Duration::from_millis(33);
 
@@ -42,12 +42,12 @@ fn offset(
     place: Point<Pixels>,
     index: usize,
     born_at: Instant,
+    scale: UiScale,
     now: Instant,
 ) -> Point<Pixels> {
     let slide = Slide::new(duration::SLIDE, born_at + BETWEEN_CARDS * index as u32);
     let progress = slide.progress(curve::SPRING, now);
-    let axis =
-        |from: Pixels, to: Pixels| px(between(f32::from(from), f32::from(to), progress)) - to;
+    let axis = |from: Pixels, to: Pixels| scale.between(from, to, progress) - to;
     point(axis(first.x, place.x), axis(first.y, place.y))
 }
 
@@ -62,16 +62,23 @@ impl RenderOnce for Brood {
             on_next_frame(window);
         }
         let width = relative(1.0 / self.columns as f32);
-        let half_gap = px(space::S12 / 2.0);
+        let half_gap = scaled(space::S12 / 2.0);
         let children = self.children.into_iter().enumerate().map(|(index, child)| {
             let first = first.clone();
             let element = div().w(width).p(half_gap).child(child);
-            Shift::new(element, move |area, _, cx| {
+            Shift::new(element, move |area, window, cx| {
                 if index == 0 {
                     first.update(cx, |first, _| *first = area.origin);
                 }
                 born_at.map_or(Point::default(), |born_at| {
-                    offset(*first.read(cx), area.origin, index, born_at, now)
+                    offset(
+                        *first.read(cx),
+                        area.origin,
+                        index,
+                        born_at,
+                        UiScale::of(window),
+                        now,
+                    )
                 })
             })
         });
@@ -82,6 +89,8 @@ impl RenderOnce for Brood {
 
 #[cfg(test)]
 mod tests {
+    use gpui::px;
+
     use super::*;
 
     #[test]
@@ -93,6 +102,7 @@ mod tests {
                 point(px(100.0), px(80.0)),
                 index,
                 born_at,
+                UiScale::default(),
                 born_at + Duration::from_millis(ms),
             )
         };

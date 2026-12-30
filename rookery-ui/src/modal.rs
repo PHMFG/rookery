@@ -1,8 +1,8 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyView, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    AbsoluteLength, AnyView, App, Context, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{radius, space};
 
@@ -10,6 +10,7 @@ use crate::keyboard::Close;
 use crate::layer::{Layer, Placement, suspend};
 use crate::motion::clock::now;
 use crate::motion::entrance::Delayed;
+use crate::scale::scaled;
 use crate::unfold::Sheet;
 use crate::veil::Veil;
 
@@ -20,8 +21,8 @@ pub struct ModalClosed;
 
 pub struct Modal {
     name: SharedString,
-    width: Pixels,
-    height: Option<Pixels>,
+    width: AbsoluteLength,
+    height: Option<AbsoluteLength>,
     content: AnyView,
     first_focus: Option<FocusHandle>,
     veil: Veil,
@@ -38,13 +39,13 @@ impl Focusable for Modal {
 impl Modal {
     pub fn new(
         name: impl Into<SharedString>,
-        width: Pixels,
+        width: impl Into<AbsoluteLength>,
         content: impl Into<AnyView>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
             name: name.into(),
-            width,
+            width: width.into(),
             height: None,
             content: content.into(),
             first_focus: None,
@@ -52,8 +53,8 @@ impl Modal {
         }
     }
 
-    pub fn height(mut self, height: Pixels) -> Self {
-        self.height = Some(height);
+    pub fn height(mut self, height: impl Into<AbsoluteLength>) -> Self {
+        self.height = Some(height.into());
         self
     }
 
@@ -88,7 +89,7 @@ impl Modal {
         unfold.follow(PARTS, window, cx);
         let arrived = unfold.row_arrival(0, now(cx)) > 0.0;
         unfold
-            .open(Sheet::floating(radius::PANEL, cx), cx)
+            .open(Sheet::floating(radius::PANEL, cx), window, cx)
             .id("modal")
             .role(Role::Dialog)
             .aria_label(self.name.clone())
@@ -104,7 +105,7 @@ impl Modal {
             .max_w_full()
             .when_some(self.height, |panel, height| panel.h(height))
             .max_h_full()
-            .p(px(space::S16))
+            .p(scaled(space::S16))
             .child(
                 div()
                     .flex()

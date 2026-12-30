@@ -11,6 +11,7 @@ use crate::motion::clock::{birth, now, on_beat};
 use crate::motion::front::{Advance, Side};
 use crate::motion::painting::{grid_of, paint_cells};
 use crate::motion::playback::Timeline;
+use crate::scale::{UiScale, scaled};
 
 #[derive(IntoElement)]
 pub struct Reveal {
@@ -54,8 +55,8 @@ impl RenderOnce for Reveal {
                     return;
                 };
                 let progress = timeline.progress(curve::S, now);
-                let opened =
-                    Advance::from_side(head, front::MEDIUM, progress).on_grid(grid_of(area));
+                let opened = Advance::from_side(head, front::MEDIUM, progress)
+                    .on_grid(grid_of(area, UiScale::of(window)));
                 paint_cells(
                     area,
                     0.0,
@@ -72,8 +73,8 @@ impl RenderOnce for Reveal {
             .items_center()
             .justify_center()
             .size_full()
-            .gap(px(space::S32))
-            .p(px(space::S32))
+            .gap(scaled(space::S32))
+            .p(scaled(space::S32))
             .bg(to_hsla(theme.accent))
             .child(
                 div()
