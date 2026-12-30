@@ -1,4 +1,4 @@
-use gpui::{App, ClipboardEntry, ClipboardItem, Image, ImageFormat, Task};
+use gpui::{App, ClipboardEntry, ClipboardItem, Image, ImageFormat};
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::NSString;
 
@@ -13,10 +13,9 @@ const IMAGES: [(ImageFormat, &str); 7] = [
     (ImageFormat::Tiff, "public.tiff"),
 ];
 
-pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>> {
-    let copied = cx.read_from_clipboard();
-    cx.background_executor()
-        .spawn(async move { Some(with_image(copied?, &NSPasteboard::generalPasteboard())) })
+pub fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
+    let copied = cx.read_from_clipboard()?;
+    Some(with_image(copied, &NSPasteboard::generalPasteboard()))
 }
 
 fn with_image(mut copied: ClipboardItem, pasteboard: &NSPasteboard) -> ClipboardItem {
@@ -48,6 +47,9 @@ fn bytes(pasteboard: &NSPasteboard, name: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Deref;
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
     use gpui::ExternalPaths;
     use objc2::rc::Retained;
     use objc2_foundation::NSData;
@@ -57,14 +59,35 @@ mod tests {
     const ADDRESS: &str = "https://example.com/jay.png";
     const PIXELS: &[u8] = b"the bytes of an image";
 
-    fn pasteboard_with(contents: &[(&str, &[u8])]) -> Retained<NSPasteboard> {
+    static ONE_THREAD_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    struct PrivatePasteboard {
+        pasteboard: Retained<NSPasteboard>,
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl Deref for PrivatePasteboard {
+        type Target = NSPasteboard;
+
+        fn deref(&self) -> &NSPasteboard {
+            &self.pasteboard
+        }
+    }
+
+    fn pasteboard_with(contents: &[(&str, &[u8])]) -> PrivatePasteboard {
+        let turn = ONE_THREAD_AT_A_TIME
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let pasteboard = NSPasteboard::pasteboardWithUniqueName();
         pasteboard.clearContents();
         for (name, bytes) in contents {
             let data = NSData::with_bytes(bytes);
             assert!(pasteboard.setData_forType(Some(&data), &NSString::from_str(name)));
         }
-        pasteboard
+        PrivatePasteboard {
+            pasteboard,
+            _turn: turn,
+        }
     }
 
     fn text() -> ClipboardItem {

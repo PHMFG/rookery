@@ -2,7 +2,7 @@ mod arrival;
 
 use std::path::Path;
 
-use arrival::{Arrival, add_image, copied};
+use arrival::{Arrival, add_image, arrival, copied};
 use gpui::{ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat, TestAppContext};
 use rookery::store::{Author, Library};
 
@@ -13,30 +13,29 @@ fn image() -> Image {
 }
 
 #[gpui::test]
-async fn a_copied_image_arrives_as_an_image(cx: &mut TestAppContext) {
+fn a_copied_image_arrives_as_an_image(cx: &mut TestAppContext) {
     let mut item = ClipboardItem::new_image(&image());
     item.entries
         .push(ClipboardItem::new_string("jay".into()).entries.remove(0));
     cx.write_to_clipboard(item);
-    let arrival = cx.update(|cx| copied(cx)).await;
+    let arrival = cx.update(|cx| copied(cx));
     assert!(matches!(arrival, Some(Arrival::Image(copied)) if copied == image()));
 }
 
 #[gpui::test]
-async fn copied_files_arrive_as_files(cx: &mut TestAppContext) {
+fn copied_files_arrive_as_files(cx: &mut TestAppContext) {
     let file = Path::new("/tmp/jay.png");
     let paths = ExternalPaths([file.to_owned()].into_iter().collect());
     cx.write_to_clipboard(ClipboardItem {
         entries: vec![ClipboardEntry::ExternalPaths(paths)],
     });
-    let arrival = cx.update(|cx| copied(cx)).await;
+    let arrival = cx.update(|cx| copied(cx));
     assert!(matches!(arrival, Some(Arrival::Files(files)) if files == [file]));
 }
 
-#[gpui::test]
-async fn copied_text_brings_nothing(cx: &mut TestAppContext) {
-    cx.write_to_clipboard(ClipboardItem::new_string("jay".into()));
-    assert!(cx.update(|cx| copied(cx)).await.is_none());
+#[test]
+fn copied_text_brings_nothing() {
+    assert!(arrival(ClipboardItem::new_string("jay".into())).is_none());
 }
 
 #[test]

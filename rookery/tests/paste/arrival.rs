@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::{App, ClipboardEntry, Image, Task};
+use gpui::{App, ClipboardEntry, ClipboardItem, Image};
 use rookery::store::{Error, ItemId, Library, format_day};
 use rookery::ui::read_clipboard;
 
@@ -10,18 +10,16 @@ pub enum Arrival {
     Image(Image),
 }
 
-pub fn copied(cx: &App) -> Task<Option<Arrival>> {
-    let reading = read_clipboard(cx);
-    cx.background_executor()
-        .spawn(async move { reading.await?.into_entries().find_map(arrival) })
+pub fn copied(cx: &App) -> Option<Arrival> {
+    arrival(read_clipboard(cx)?)
 }
 
-fn arrival(entry: ClipboardEntry) -> Option<Arrival> {
-    match entry {
+pub fn arrival(copied: ClipboardItem) -> Option<Arrival> {
+    copied.into_entries().find_map(|entry| match entry {
         ClipboardEntry::ExternalPaths(files) => Some(Arrival::Files(files.paths().to_vec())),
         ClipboardEntry::Image(image) => Some(Arrival::Image(image)),
         ClipboardEntry::String(_) => None,
-    }
+    })
 }
 
 pub fn add_image(library: &mut Library, image: &Image) -> Result<ItemId, Error> {
