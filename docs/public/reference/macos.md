@@ -35,19 +35,22 @@ pub struct ModelCamera {
 #[derive(Clone, Debug)]
 pub struct ModelFrame(CFRetained<CVPixelBuffer>);
 impl ModelFrame {
+    pub fn dimensions(&self) -> (u32, u32);
     pub fn to_bitmap(&self) -> Option<Bitmap>;
 }
 
-pub struct ModelMesh {
+pub struct ModelMesh<'a> {
     pub vertices: Arc<Block<ModelVertex>>,
     pub triangles: Arc<Block<[u32; 3]>>,
     pub parts: Vec<ModelPart>,
+    pub textures: Vec<Option<&'a [u8]>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelPart {
     pub triangles: Range<usize>,
     pub color: [f32; 4],
+    pub texture: Option<usize>,
     pub hole_below: Option<f32>,
 }
 
@@ -92,6 +95,12 @@ impl MovieFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovieFrame {
+    pub shown_at: Duration,
+    pub bitmap: Bitmap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {
     pub bitmap: Bitmap,
     pub width: u32,
@@ -111,6 +120,8 @@ impl VideoFrame {
 }
 
 pub fn draw(source: &Path, destination: &Path, side: u32, timeout: Duration) -> Result<(), Failure>;
+
+pub fn movie_frames(file: &MovieFile, moments: impl IntoIterator<Item = Duration>, side: u32, timeout: Duration) -> impl Iterator<Item = Result<MovieFrame, Failure>>;
 
 pub fn open_photo(source: &Path, side: u32, max_bytes: u64) -> Result<Photo, Failure>;
 

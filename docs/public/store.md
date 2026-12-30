@@ -29,7 +29,7 @@ The changes made before `LostJournal` are saved when an open `Library` or a wait
 
 After `LostJournal` and `ReplacedDatabase`, nobody opens the library again while someone still has it open as it was before. `Library::open`, `Reader::open`, and `Reader::watcher` answer the same error, in every program, until the last `Library`, `Reader`, and `Watcher` from before is dropped. Otherwise, the old and the new would write over each other and damage the database. A program that was closed by force doesn't count. The error can take up to two seconds to come, because a `Watcher` may still be saving the changes, or another program may be closing. In that time, openings wait one at a time: don't open the library on the thread of the screen, nor several times at once.
 
-With a very busy disk, an opening can rarely answer `LostJournal` or `LibraryInUse` with a healthy library, when someone else takes more than about a second to close it. Nothing is lost, and trying again works.
+An opening waits for whoever is opening or closing the library at the same moment. While someone else opens it, that's up to about 20 seconds, and then the answer is `LibraryInUse`. With a very busy disk, a healthy library can rarely answer `LostJournal`, when someone else is held for more than about 2 seconds while closing it. Nothing is lost, and trying again works.
 
 When the library opens again after `ReplacedDatabase`, the new database is used as it came. The journal of the old one goes to `backups/`, with a name that starts with `replaced-`, because SQLite would write it over the new database and damage it. A program that writes inside `rookery.db`, without changing the file for another, isn't noticed. To go back to a backup, use `restore`.
 
@@ -514,6 +514,8 @@ When the database comes back from a backup, there may be a leftover thumbnail of
 `back_up_today` backs up the database once a day and keeps the seven newest backups. It only deletes backups of this same library: if the database started over, the earlier ones stay. If all seven are empty, the last one with content also stays. `back_up_to` makes a complete library in another folder and checks every copied file. The database appears only at the end, so an interrupted backup doesn't open, and asking again for the same folder continues where it stopped.
 
 `restore` goes back to a full backup or to the database of a given day. First, it saves in `backups/` the current database and the folder of each app it's going to replace. `CopySummary` counts the files that were missing and the ones that were altered.
+
+If a newer version of Rookery made or updated the library, `restore`, `repair`, `rebuild_thumbnails`, and `rebuild_text_index` return `Error::AppTooOld` and change nothing, also with `Effect::DryRun`. This includes a newer format that this version can still open, because what they write could leave out what only the newer version knows. Use an up-to-date app. A library with its database damaged, empty, or missing can still be restored or repaired. If the database is damaged but its version can be read, the version counts. `require_known_format` gives the same answer without opening the library: `Library::open` records the visit of the app, so call it first when nothing may be written.
 
 # When something goes wrong
 

@@ -53,6 +53,7 @@ impl Invocation {
     pub fn argument(&self, position: usize) -> Option<&str>;
     pub fn has(&self, option: &str) -> bool;
     pub fn value(&self, option: &str) -> Option<&str>;
+    pub fn values(&self, option: &str) -> impl Iterator<Item = &str>;
     pub fn number(&self, option: &str, fallback: usize) -> Result<usize, Failure>;
     pub fn effect(&self) -> Effect;
     pub fn library(&self) -> Result<PathBuf, Failure>;

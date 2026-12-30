@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use rusqlite::config::DbConfig;
@@ -11,12 +12,13 @@ use crate::Error;
 use crate::connection::{database_path, journal_path};
 use crate::journal::{self, JournalFiles, JournalIdentity, Note};
 
-const TIME_TO_CLOSE: Duration = Duration::from_millis(500);
-const TIME_TO_PUT_THE_JOURNAL_BACK: Duration = Duration::from_secs(2);
+const TRIES_WHILE_SOMEONE_CLOSES: u32 = 80;
+const TRIES_WHILE_THE_JOURNAL_IS_GONE: u32 = 320;
+const TRIES_WHILE_SOMEONE_OPENS: u32 = 3200;
 const PAUSE: Duration = Duration::from_millis(5);
 const JOURNAL_MODE: &str = "wal";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Standing {
     InPlace,
     Changing,
@@ -84,34 +86,38 @@ impl Standing {
 }
 
 struct Patience {
-    since: Instant,
+    tries: BTreeMap<Standing, u32>,
     is_put_back: bool,
 }
 
 impl Patience {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
-            since: Instant::now(),
+            tries: BTreeMap::new(),
             is_put_back: false,
+        }
+    }
+
+    const fn most_tries(&self, standing: Standing) -> u32 {
+        match standing {
+            Standing::LostJournal if !self.is_put_back => TRIES_WHILE_THE_JOURNAL_IS_GONE,
+            Standing::Changing => TRIES_WHILE_SOMEONE_OPENS,
+            _ => TRIES_WHILE_SOMEONE_CLOSES,
         }
     }
 
     fn wait(&mut self, standing: Standing, folder: &Path) -> Result<(), Error> {
         let is_lost = standing == Standing::LostJournal;
         if is_lost && !self.is_put_back && journal::is_put_back(folder) {
-            *self = Self {
-                since: Instant::now(),
-                is_put_back: true,
-            };
+            self.is_put_back = true;
+            self.tries.clear();
         }
-        let limit = if is_lost && !self.is_put_back {
-            TIME_TO_PUT_THE_JOURNAL_BACK
-        } else {
-            TIME_TO_CLOSE
-        };
-        if self.since.elapsed() >= limit {
+        let most_tries = self.most_tries(standing);
+        let tries = self.tries.entry(standing).or_default();
+        if *tries >= most_tries {
             return Err(standing.error(folder));
         }
+        *tries += 1;
         thread::sleep(PAUSE);
         Ok(())
     }
@@ -123,6 +129,10 @@ fn is_taken(attempt: Result<(), TryLockError>) -> bool {
 
 fn is_someone_inside(folder: &Path) -> bool {
     File::open(folder).is_ok_and(|lock| is_taken(lock.try_lock()))
+}
+
+fn is_someone_opening(folder: &Path) -> bool {
+    File::open(folder).is_ok_and(|lock| is_taken(lock.try_lock_shared()))
 }
 
 fn note_of_those_inside(folder: &Path) -> Result<Note, Standing> {
@@ -143,6 +153,7 @@ pub(crate) fn require_in_place(folder: &Path) -> Result<Option<Note>, Error> {
             Ok(note) => return Ok(Some(note)),
             Err(Standing::NoDatabase) => return Ok(None),
             Err(_) if !is_someone_inside(folder) => return Ok(None),
+            Err(_) if is_someone_opening(folder) => patience.wait(Standing::Changing, folder)?,
             Err(standing) => patience.wait(standing, folder)?,
         }
     }
@@ -433,6 +444,50 @@ mod tests {
             fs::remove_file(journal_path(folder)).expect("the library is open");
         });
         assert_eq!(folders, BEFORE);
+    }
+
+    #[test]
+    fn an_opening_held_by_the_disk_tries_again() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        drop(library(folder));
+        let held = RefCell::new(Some(Reader::open(folder).expect("it is in place")));
+        let opened = SharedConnection::enter(folder, |folder| {
+            if let Some(held) = held.take() {
+                drop(held);
+                thread::sleep(Duration::from_millis(2100));
+            }
+            open_for_reading(folder)
+        });
+        assert!(opened.is_ok());
+    }
+
+    #[test]
+    fn whoever_arrives_waits_for_a_slow_opening_of_someone_else() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let folder = inside.path();
+        drop(library(folder));
+        let opening = File::open(folder).expect("it is in place");
+        opening.lock().expect("nobody else is in the library");
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(2600));
+                drop(opening);
+            });
+            let reply = Reader::open(folder).map(drop);
+            assert!(reply.is_ok(), "{reply:?}");
+        });
+    }
+
+    #[test]
+    fn the_wait_for_one_reason_does_not_shorten_the_wait_for_another() {
+        let inside = tempfile::tempdir().expect("the temporary folder accepts writes");
+        let mut patience = Patience::new();
+        for _ in 0..150 {
+            let reply = patience.wait(Standing::LostJournal, inside.path());
+            reply.expect("someone may be closing the library");
+        }
+        assert!(patience.wait(Standing::Changing, inside.path()).is_ok());
     }
 
     #[test]
