@@ -222,9 +222,7 @@ impl Player {
     }
 
     pub fn position(&self) -> Duration {
-        self.opened().map_or(Duration::ZERO, |open| {
-            open.going_to.unwrap_or_else(|| open.movie.position())
-        })
+        self.opened().map_or(Duration::ZERO, |open| open.position())
     }
 
     pub fn duration(&self) -> Duration {
@@ -374,8 +372,12 @@ impl Open {
         })
     }
 
+    fn position(&self) -> Duration {
+        self.going_to.unwrap_or_else(|| self.movie.position())
+    }
+
     fn is_at_the_end(&self) -> bool {
-        !self.movie.is_playing() && self.movie.position() + LAST_MOMENT >= self.duration
+        !self.movie.is_playing() && self.position() + LAST_MOMENT >= self.duration
     }
 
     fn seek(&mut self, to: Duration, precision: Precision) {

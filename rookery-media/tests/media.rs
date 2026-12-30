@@ -27,7 +27,7 @@ const TOLERANCE: u8 = 8;
 const WAITING: Color = [0x12, 0x34, 0x56];
 
 fn main() -> Checked {
-    let tests: [Test; 9] = [
+    let tests: [Test; 10] = [
         (
             "the_video_shows_its_colors_and_round_corners",
             the_video_shows_its_colors_and_round_corners,
@@ -48,6 +48,10 @@ fn main() -> Checked {
         (
             "the_end_is_told_once_and_playing_again_starts_over",
             the_end_is_told_once_and_playing_again_starts_over,
+        ),
+        (
+            "playing_right_after_a_jump_from_the_end_starts_there",
+            playing_right_after_a_jump_from_the_end_starts_there,
         ),
         (
             "a_paused_player_that_expects_no_frame_is_quiet",
@@ -176,6 +180,24 @@ fn the_end_is_told_once_and_playing_again_starts_over() -> Checked {
     screen.until(|screen| screen.position() > Duration::ZERO)?;
     assert!(screen.position() < Duration::from_millis(700));
     assert!(screen.is_playing());
+    Ok(())
+}
+
+fn playing_right_after_a_jump_from_the_end_starts_there() -> Checked {
+    let mut screen = Screen::open(VIEW, ColorMode::Light)?;
+    screen.show("steps.mp4")?;
+    screen.seek(Duration::from_millis(3_700), Precision::Exact);
+    screen.click()?;
+    screen.until(|screen| screen.events.borrow().contains(&PlayerEvent::Ended))?;
+    let player = screen.player.clone();
+    screen.cx.update(|cx| {
+        player.update(cx, |player, cx| {
+            player.seek(Duration::from_secs(2), Precision::Exact, cx);
+            player.play(cx);
+        });
+    });
+    screen.wait(Duration::from_millis(400));
+    assert!(screen.position() >= Duration::from_secs(2));
     Ok(())
 }
 
