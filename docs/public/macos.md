@@ -29,7 +29,7 @@ let opening = pdf_text("recipe.pdf".as_ref(), 12_000);
 
 `Block` is a list of numbers, such as the `ModelVertex` of a 3D model, whose memory goes back to macOS as soon as it is dropped. `Block::zeroed` starts it full of zeros, and returns `None` if there is no memory. Use it for tens of megabytes: a `Vec` that large stays counted against the app after it is gone.
 
-`ModelRenderer` draws a 3D model with the graphics card, as frames for `gpui::surface`. A `ModelMesh` has the corners, the triangles, and the parts with their colors. A `ModelCamera` says where each point lands, from -1 to 1 across the frame and from 0 to 1 in depth, in rows of four numbers, the `CameraRow`:
+`ModelRenderer` draws a 3D model with the graphics card, as frames for `gpui::surface`. A `ModelMesh` has the corners, the triangles, the parts with their colors, and the files of the textures. The `Model` of `rookery-preview` makes it, and the camera too. A `ModelCamera` says where each point lands, from -1 to 1 across the frame and from 0 to 1 in depth, in rows of four numbers, the `CameraRow`:
 
 ```no_run
 use rookery_macos::{ModelCamera, ModelMesh, ModelRenderer};
@@ -48,8 +48,9 @@ fn first_frame(mesh: &ModelMesh, camera: ModelCamera) -> Result<(), rookery_maco
 ```
 
 - **`ModelRenderer::prepare` gets the shader ready.** The first time on a Mac it takes about 100 ms, and a few after that. Call it outside the thread of the screen, before the first model.
-- **`ModelRenderer::new` checks the whole mesh**, so call it outside the thread of the screen, and then take it there. It asks the function along the way, and stops when the answer is no.
+- **`ModelRenderer::new` checks the whole mesh and opens the textures**, at 1,024 pixels at most, so call it outside the thread of the screen, and then take it there. It asks the function between textures, and stops when the answer is no. A texture that macOS does not read is left out, and the part keeps its color.
 - **`frame` never waits.** It asks for a drawing from this camera, and returns the last one that is ready. While `is_drawing` says yes, ask again in the next frame of the window. `finished_frame` waits for the exact one, and is for the first frame and for tests.
+- **Show a `ModelFrame` right away, and don't keep it.** The renderer has three, and draws over them in turns: a frame you kept changes its picture a few frames later. To keep one, use `to_bitmap`.
 - A part only has holes if it has `hole_below`: what is less opaque than that is not drawn, and the rest is solid. With `None`, the part is whole, whatever its color and its texture say.
 - The background is part of the frame, because `gpui::surface` has no transparency: give it the color of the panel.
 - `Failure::NotDrawable` has the reason, such as a mesh that points outside itself.
@@ -78,5 +79,25 @@ if let Some(frame) = movie.next_frame() {
 - **A `VideoFrame` turns into what `gpui::surface` draws**, with `into()`. The color is already converted: a video in HD or HDR shows the colors macOS gives it in sRGB. One limit is known: in old videos in standard definition, pure green and pure cyan come out stronger than macOS shows them.
 - **`seek` with `Precision::Nearby`** goes to a place where the video can start quickly, which may be seconds away, and is for while the person drags. `Precision::Exact` lands on the frame of that time, and takes longer.
 - A damaged video plays the parts that macOS can read. The others give no frame.
+
+`movie_frames` gets still frames of a video, as a `Bitmap`, for a strip that follows the mouse or for finding its colors:
+
+```no_run
+use std::time::Duration;
+
+use rookery_macos::{MovieFile, movie_frames};
+
+let patience = Duration::from_secs(20);
+let file = MovieFile::open("movie.mov".as_ref(), patience)?;
+let moments = (0..10).map(|tenth| file.duration() * tenth / 10);
+for frame in movie_frames(&file, moments, 400, patience).flatten() {
+    println!("{:?}: {} x {}", frame.shown_at, frame.bitmap.width, frame.bitmap.height);
+}
+# Ok::<(), rookery_macos::Failure>(())
+```
+
+- **Each `MovieFrame` is the exact frame of its moment**, upright, in sRGB, with no side longer than the one asked for. `shown_at` is when that frame starts. A moment after the picture ends brings the last frame, and one before it starts brings the first, even if the sound is longer.
+- **It reads one frame each time the loop asks**, and waits for it, so call it outside the thread of the screen, and stop whenever you want. A frame takes 10 to 100 ms, more in videos with few complete frames.
+- A frame that can't be read is a `Failure`, and the next ones still come. In a sound, all of them are.
 
 An app almost never uses this package directly. To open any file as an image, use `rookery-preview`.

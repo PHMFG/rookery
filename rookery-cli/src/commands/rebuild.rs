@@ -1,7 +1,7 @@
 use rookery_cli::{
     Argument, Code, CommandOption, Failure, Invocation, Reply, Subcommand, pluralize,
 };
-use rookery_store::{Author, Effect, Library, ThumbnailScope};
+use rookery_store::{Author, Effect, Library, ThumbnailScope, require_known_format};
 use serde_json::json;
 
 use crate::AUTHOR;
@@ -33,8 +33,9 @@ fn run_rebuild(invocation: &Invocation) -> Result<Reply, Failure> {
         }
     };
     let effect = invocation.effect();
-    let mut library =
-        Library::open(invocation.library()?, Author::maintenance(AUTHOR))?.with_effect(effect);
+    let folder = invocation.library()?;
+    require_known_format(&folder)?;
+    let mut library = Library::open(folder, Author::maintenance(AUTHOR))?.with_effect(effect);
     let thumbnails = thumbnails
         .then(|| {
             library.rebuild_thumbnails(

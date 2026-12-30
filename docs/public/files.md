@@ -1,4 +1,4 @@
-Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved.
+Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, and follows what changes in a folder.
 
 A library of `rookery-store` doesn't use this package: it takes care of its own files.
 
@@ -55,3 +55,46 @@ This is certain when the other editor replaces the file, as most do. There are t
 
 - **It writes over the file, or at the end of it**, instead of replacing it. Between opening the file and writing in it, nobody can tell that it's going to save. That usually lasts for microseconds: with both aimed at the same instant, on a busy Mac, about 1 in 1,000 was lost. If the editor keeps the file open for longer, the risk grows.
 - **The disk can't swap two files in a single step**, as some external and network disks can't. The content is checked right before the file is replaced, but there is an instant between the two.
+
+# Follow a folder
+
+`FolderWatcher` says what changed in a folder and in the folders inside it, no matter which program made the change:
+
+```no_run
+use std::time::Duration;
+
+use rookery_files::{Changes, FolderWatcher};
+
+let mut watcher = FolderWatcher::open("/Users/ana/Recipes")?;
+let stopper = watcher.stopper();
+let following = std::thread::spawn(move || {
+    while !watcher.stopper().is_stopped() {
+        match watcher.wait(Duration::MAX) {
+            Ok(Some(Changes::Paths(paths))) => println!("read these again: {paths:?}"),
+            Ok(Some(Changes::WholeFolder)) => println!("read the whole folder again"),
+            Ok(None) => {}
+            Err(error) => return println!("{error}"),
+        }
+    }
+});
+// When the app closes the folder:
+stopper.stop();
+following.join().expect("the thread doesn't panic");
+# Ok::<(), rookery_files::Error>(())
+```
+
+`wait` holds the thread until something changes, so give it a thread of its own. The answers:
+
+| Answer | What it means |
+| :- | :- |
+| `Changes::Paths` | These paths were created, changed, renamed, or deleted. Look at each one on disk to know which |
+| `Changes::WholeFolder` | macOS lost part of the changes, which happens when thousands of files change at once. List the whole folder again |
+| `None` | The time is over, or a `Stopper` ended the wait |
+| `Error::FolderGone` | The folder was moved, deleted, or replaced by another one. It comes in about a second. Open another `FolderWatcher` in the new place |
+
+- **Open the `FolderWatcher` first, and list the folder after.** That way, a change made in between isn't lost.
+- **A path can be a folder.** When a whole folder comes in, goes out, or changes its name, macOS mentions only the folder, and not the files inside it.
+- **The app's own writes arrive too.** To tell them apart, compare the `Revision` of the file with the one `write` returned.
+- **A path may arrive with nothing new in it**, such as when a file was saved with the same content. The paths start the way the folder was given to `open`, even if it goes through a link.
+
+A change arrives in about 25 ms, with 5,000 files in the folder. Changes that come together are delivered together, at most 200 ms after the first one. Waiting doesn't use the processor.

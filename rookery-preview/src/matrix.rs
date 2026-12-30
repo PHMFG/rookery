@@ -56,6 +56,17 @@ impl Matrix {
         tilt.times(turn)
     }
 
+    pub const fn rows(self) -> [[f32; 4]; 3] {
+        self.0
+    }
+
+    pub fn transposed(self) -> Self {
+        Self([0, 1, 2].map(|row| {
+            let [a, b, c] = [0, 1, 2].map(|column| self.0[column][row]);
+            [a, b, c, 0.0]
+        }))
+    }
+
     pub fn times(self, other: Self) -> Self {
         Self(self.0.map(|row| {
             let [mut a, mut b, mut c, mut d] = [0.0, 0.0, 0.0, row[3]];

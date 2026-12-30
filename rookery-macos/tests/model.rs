@@ -26,7 +26,7 @@ fn square(half: f32, depth: f32) -> [[f32; 3]; 4] {
     [[-half, -half], [half, -half], [half, half], [-half, half]].map(|[x, y]| [x, y, depth])
 }
 
-fn small_blue_over_large_red() -> ModelMesh {
+fn small_blue_over_large_red() -> ModelMesh<'static> {
     let mut vertices = Block::zeroed(8).expect("there is memory");
     let places = square(0.8, 0.0).into_iter().chain(square(0.3, 0.5));
     for (vertex, position) in vertices.iter_mut().zip(places) {
@@ -41,12 +41,14 @@ fn small_blue_over_large_red() -> ModelMesh {
     let part = |triangles: Range<usize>, color| ModelPart {
         triangles,
         color,
+        texture: None,
         hole_below: None,
     };
     ModelMesh {
         vertices: Arc::new(vertices),
         triangles: Arc::new(triangles),
         parts: vec![part(0..2, BLUE), part(2..4, RED)],
+        textures: Vec::new(),
     }
 }
 
@@ -95,8 +97,8 @@ fn a_new_size_and_a_new_background_come_in_the_next_frame() {
     assert_eq!(renderer.resize(SIZE), Ok(false));
     assert_eq!(renderer.resize((101, 0)), Ok(true));
     let frame = renderer.finished_frame(FROM_THE_FRONT, [0; 3]).unwrap();
+    assert_eq!(frame.dimensions(), (102, 2));
     let picture = frame.to_bitmap().unwrap();
-    assert_eq!((picture.width, picture.height), (102, 2));
     assert!(at(&picture, 0.0, 0.0)[0] < 3);
 }
 
