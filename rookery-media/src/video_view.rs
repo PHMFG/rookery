@@ -4,12 +4,11 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ContentMask, Context, Entity, InteractiveElement,
     IntoElement, ObjectFit, ParentElement, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, fill, px, quad, size,
-    transparent_black,
+    StatefulInteractiveElement, Styled, Window, canvas, div, fill, quad, size, transparent_black,
 };
 use rookery_macos::VideoFrame;
 use rookery_tokens::{Color, Theme, radius};
-use rookery_ui::{EmptyState, Icon, ThemeExt, to_hsla};
+use rookery_ui::{EmptyState, Icon, ThemeExt, scaled, to_hsla};
 
 use crate::Player;
 
@@ -134,7 +133,7 @@ fn paint(
     window: &mut Window,
 ) {
     let place = ObjectFit::Contain.get_bounds(area, size(width.into(), height.into()));
-    let corner = px(radius::CONTROL);
+    let corner = scaled(radius::CONTROL).to_pixels(window.rem_size());
     let background = to_hsla(background);
     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
         window.paint_quad(fill(area, background));
