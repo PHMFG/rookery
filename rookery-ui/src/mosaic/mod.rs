@@ -2,7 +2,9 @@ mod actions;
 mod announcements;
 mod arrangement;
 mod columns;
+mod dragged;
 mod gestures;
+mod live;
 mod marquee;
 mod menu;
 mod motions;
@@ -21,12 +23,14 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
-    Size, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, canvas, div, px,
+    Size, StatefulInteractiveElement, Styled, Task, Window, canvas, div, px,
 };
 use rookery_tokens::{Color, curve, radius, space};
 
 pub use arrangement::{Captions, ViewMode};
 pub use columns::ListColumn;
+pub use dragged::DraggedItems;
+pub use live::LiveCard;
 pub use menu::OpenItemMenu;
 
 use crate::appearance::ThemeExt;
@@ -47,7 +51,9 @@ use actions::{ActionOwner, Actions, actions_layer, badge_only};
 use announcements::{AnnouncedList, announce, listen_for_clicks};
 use arrangement::{Arrangement, MARGIN, Slot, Viewport};
 use columns::header;
+use dragged::Drag;
 use gestures::{Pressed, listen_for_marquee};
+use live::{Live, LiveContent, LivePainting};
 use marquee::Marquee;
 use motions::{Arrivals, Leaving, Transition};
 use painting::{
@@ -109,27 +115,6 @@ pub enum MosaicEvent {
     MenuRequested(Point<Pixels>),
 }
 
-#[derive(Clone, Debug)]
-pub struct DraggedItems {
-    at_start: Selection,
-    generation: usize,
-    mosaic: WeakEntity<Mosaic>,
-}
-
-impl DraggedItems {
-    pub fn selection(&self, cx: &App) -> Selection {
-        let Some(mosaic) = self.mosaic.upgrade() else {
-            return Selection::none();
-        };
-        let mosaic = mosaic.read(cx);
-        if mosaic.generation == self.generation {
-            self.at_start.clone()
-        } else {
-            mosaic.selection().clone()
-        }
-    }
-}
-
 type Paths = Rc<dyn Fn(&Selection, &mut App) -> Vec<PathBuf>>;
 
 enum ImageState {
@@ -155,6 +140,7 @@ struct Seen {
 struct PaintFrame {
     paintings: Vec<ItemPainting>,
     marquee: Option<Bounds<Pixels>>,
+    live: Option<LivePainting>,
 }
 
 pub struct Mosaic {
@@ -188,6 +174,7 @@ pub struct Mosaic {
     count: TileCount,
     first_visible: Option<usize>,
     choice: Choice,
+    drag: Option<Drag>,
     pressed: Option<Pressed>,
     paths: Option<Paths>,
     actions: Option<Actions>,
@@ -198,6 +185,8 @@ pub struct Mosaic {
     action_focus: Option<FocusHandle>,
     acting: bool,
     first_click: Option<ActionOwner>,
+    live_content: Option<LiveContent>,
+    live: Option<Live>,
 }
 
 impl EventEmitter<MosaicEvent> for Mosaic {}
@@ -241,6 +230,7 @@ impl Mosaic {
             count: TileCount::default(),
             first_visible: None,
             choice: Choice::default(),
+            drag: None,
             pressed: None,
             paths: None,
             actions: None,
@@ -251,6 +241,8 @@ impl Mosaic {
             action_focus: None,
             acting: false,
             first_click: None,
+            live_content: None,
+            live: None,
         }
     }
 
@@ -300,6 +292,7 @@ impl Mosaic {
 
     pub fn show_waiting(&mut self, phrase: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.wait = Some(phrase.into());
+        self.live = None;
         cx.notify();
     }
 
@@ -333,6 +326,9 @@ impl Mosaic {
                 .retain(|index, _| choice.selection().contains(*index));
             cx.emit(MosaicEvent::SelectionChanged);
         }
+        if let Some(drag) = &self.drag {
+            drag.follow(self.choice.selection(), self.generation);
+        }
         cx.notify();
     }
 
@@ -365,15 +361,12 @@ impl Mosaic {
     }
 
     pub fn photo(&self, index: usize) -> Option<Photo> {
-        let seen_item = self
-            .seen
-            .iter()
-            .find(|seen_item| seen_item.index == index)?;
+        let place = self.photo_of(index)?;
         let tile = self.source.tile(index);
         let photo = Photo::new(
             self.source.name(index),
             tile.color,
-            seen_item.photo,
+            place,
             tile.height / tile.width,
         );
         Some(match self.ready(index) {
@@ -427,6 +420,7 @@ impl Mosaic {
             return PaintFrame {
                 paintings: Vec::new(),
                 marquee: None,
+                live: None,
             };
         };
         let start = self.scroll_offset - MARGIN;
@@ -460,12 +454,14 @@ impl Mosaic {
             in_memory: self.images.len(),
         };
         self.note_seen(&paintings);
+        self.drop_live_if_the_card_moved(window, cx);
         PaintFrame {
             paintings,
             marquee: self
                 .marquee
                 .as_ref()
                 .map(|marquee| marquee.frame(self.corner, self.scroll_offset)),
+            live: None,
         }
     }
 
@@ -807,8 +803,9 @@ fn mosaic_canvas(mosaic: Entity<Mosaic>, announced: AnnouncedList) -> impl IntoE
     let (to_paint, to_announce) = (mosaic.clone(), Rc::clone(&announced));
     canvas(
         move |area, window, cx| {
-            let paint_frame =
+            let mut paint_frame =
                 mosaic.update(cx, |mosaic, cx| mosaic.prepare_frame(area, window, cx));
+            paint_frame.live = live::lay_out(&mosaic, window, cx);
             let current = announce(&mosaic, &paint_frame.paintings, &to_announce, window, cx);
             (paint_frame, current)
         },
@@ -840,7 +837,7 @@ fn request_frames(mosaic: &Entity<Mosaic>, window: &mut Window, cx: &App) {
     }
 }
 
-fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, cx: &mut App) {
+fn paint(mosaic: &Entity<Mosaic>, mut paint_frame: PaintFrame, window: &mut Window, cx: &mut App) {
     let (now, gray) = (now(cx), cx.theme().background.control);
     let mosaic = mosaic.read(cx);
     let (view, in_columns) = (mosaic.view, mosaic.in_columns());
@@ -854,7 +851,10 @@ fn paint(mosaic: &Entity<Mosaic>, paint_frame: PaintFrame, window: &mut Window, 
         if in_columns && painting.text.is_some() {
             underline_row(painting.slot.item, window, cx);
         }
-        paint_item(&painting, view, window, cx);
+        let live = paint_frame
+            .live
+            .take_if(|live| live.index == painting.index);
+        paint_item(&painting, live, view, window, cx);
         for overlay in [&mut painting.text, &mut painting.badge]
             .into_iter()
             .flatten()

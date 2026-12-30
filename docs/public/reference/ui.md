@@ -144,6 +144,14 @@ impl Connector {
     pub fn on_touch(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contrast {
+    #[default]
+    System,
+    Standard,
+    Increased,
+}
+
 pub struct Dialog { .. }
 impl EventEmitter<DialogAnswer> for Dialog {}
 impl Focusable for Dialog {}
@@ -166,9 +174,9 @@ pub enum DialogAnswer {
 pub struct Divider;
 
 #[derive(Clone, Debug)]
-pub struct DraggedItems { .. }
+pub struct DraggedItems(Weak<RefCell<Selection>>);
 impl DraggedItems {
-    pub fn selection(&self, cx: &App) -> Selection;
+    pub fn selection(&self) -> Selection;
 }
 
 #[derive(IntoElement)]
@@ -321,6 +329,12 @@ impl ListColumn {
     pub fn number(mut self) -> Self;
 }
 
+#[derive(Clone)]
+pub struct LiveCard { .. }
+impl LiveCard {
+    pub fn ready(&self, cx: &mut App);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadState {
     Loading,
@@ -361,11 +375,29 @@ impl Meter {
     pub fn on_change(mut self, action: impl Fn(u8, &mut Window, &mut App) + 'static) -> Self;
 }
 
+pub struct Modal { .. }
+impl EventEmitter<ModalClosed> for Modal {}
+impl Focusable for Modal {}
+impl Modal {
+    pub fn new(name: impl Into<SharedString>, width: Pixels, content: impl Into<AnyView>, cx: &mut Context<Self>) -> Self;
+    pub fn height(mut self, height: Pixels) -> Self;
+    pub fn first_focus(mut self, focus: &FocusHandle) -> Self;
+    pub fn is_open(&self) -> bool;
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModalClosed;
+
 impl Mosaic {
     pub fn with_actions(mut self, actions: impl Fn(usize, &mut App) -> Vec<IconButton> + 'static) -> Self;
 }
 impl Mosaic {
     pub fn show_columns(&mut self, columns: impl IntoIterator<Item = ListColumn>, cx: &mut Context<Self>);
+}
+impl Mosaic {
+    pub fn with_live_cards(mut self, content: impl Fn(usize, LiveCard, &mut App) -> Option<AnyView> + 'static) -> Self;
 }
 pub struct Mosaic { .. }
 impl EventEmitter<MosaicEvent> for Mosaic {}
@@ -926,11 +958,15 @@ pub fn follow_system(window: &Window, cx: &mut App);
 
 pub fn init(cx: &mut App, brand: Brand, mode: ColorMode) -> Result<()>;
 
+pub fn read_clipboard(cx: &App) -> Task<Option<ClipboardItem>>;
+
 pub fn set_appearance(cx: &mut App, appearance: Appearance);
 
 pub fn set_brand(cx: &mut App, brand: Brand, glyph: Glyph);
 
 pub fn set_color_mode(cx: &mut App, mode: ColorMode);
+
+pub fn set_contrast(cx: &mut App, contrast: Contrast);
 
 pub fn set_glyph(cx: &mut App, glyph: Glyph);
 

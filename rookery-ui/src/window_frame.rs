@@ -9,7 +9,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, deferred, div, px,
 };
-use rookery_tokens::{curve, duration, height, radius, space};
+use rookery_tokens::{curve, duration, height, radius, space, stroke};
 
 use crate::appearance::{ThemeExt, to_hsla};
 use crate::backdrop::Backdrop;
@@ -256,10 +256,10 @@ impl RenderOnce for WindowFrame {
                 space::S8 + (WINDOW_BUTTONS_WIDTH - space::S8) * closed
             }
         };
-        let panel = panel(self.tools, self.panel, tools_inset);
+        let panel = panel(self.tools, self.panel, tools_inset, cx);
         let inspector = self.inspector.map(|content| {
             let scroll = scroll_handle("inspector-scroll".into(), window, cx);
-            inspector(content, &scroll)
+            inspector(content, &scroll, cx)
         });
         let (at_top, at_side) = match breakpoint {
             Breakpoint::Compact => (Some(self.plate), None),
@@ -461,7 +461,18 @@ fn sidebar_panel(
         )
 }
 
-fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<Div> {
+fn panel_outline(cx: &App) -> Option<Div> {
+    cx.theme().border.panel.map(|color| {
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(radius::PANEL))
+            .border(px(stroke::THIN))
+            .border_color(to_hsla(color))
+    })
+}
+
+fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32, cx: &App) -> Stateful<Div> {
     let tools = region("tools", Role::Toolbar, "Tools")
         .flex_none()
         .flex_row()
@@ -479,17 +490,19 @@ fn panel(tools: Vec<AnyElement>, content: AnyElement, indent: f32) -> Stateful<D
         .min_h_0()
         .relative()
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+        .children(panel_outline(cx))
         .child(tools)
         .child(div().relative().flex_1().min_h_0().child(content))
 }
 
-fn inspector(content: AnyElement, scroll: &ScrollHandle) -> Stateful<Div> {
+fn inspector(content: AnyElement, scroll: &ScrollHandle, cx: &App) -> Stateful<Div> {
     region("inspector", Role::Complementary, "Inspector")
         .flex_none()
         .w(px(size::INSPECTOR))
         .p(px(space::S16))
         .relative()
         .child(Backdrop::new(|theme| theme.background.panel).radius(radius::PANEL))
+        .children(panel_outline(cx))
         .child(
             div()
                 .id("details")

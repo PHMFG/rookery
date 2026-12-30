@@ -73,12 +73,13 @@ fn open(appearance: usize, cx: &mut App) {
 - **The person's choice:** `Appearance::Light` and `Appearance::Dark` last until the next choice, even if macOS switches. After the first `set_appearance`, `set_color_mode` does the same with a `ColorMode`. Rookery doesn't store the choice: save it in the app and pass it again at launch.
 - **Without `follow_system`:** the app opens in the macOS mode and doesn't change again. In a fixed mode, the call does nothing, so you can always leave it in.
 - **What belongs to macOS:** after `set_appearance`, the window border and the open and save panels follow the app's mode.
+- **More contrast:** with "Increase contrast" on in macOS, weak text and thin borders become darker, or lighter in the dark mode, and the panels get an outline. It needs nothing from the app: with `follow_system`, turning the setting on or off changes a window that is already open. `set_contrast`, with `Contrast::Standard` or `Contrast::Increased`, fixes the choice.
 - **An app that already followed macOS on its own:** with `observe_window_appearance` and `set_color_mode`, it keeps working. To move to `Appearance`, remove that code and add the two calls from the example. Don't use both together: the `set_color_mode` in the old code would count as the person's choice, and the app would stay in the current mode.
 
 # Two ways to use components
 
 - **Simple component:** you create it on every render and pass it the state. The app keeps the value and changes it when the component says so. These are `Button`, `IconButton`, `Switch`, `SettingRow`, `Checkbox`, `SegmentedControl`, `Tabs`, `Slider`, `Meter`, `ColorSwatch`, `Palette`, `TagChip`, `NavItem`, `PropertyRow`, `Breadcrumbs`, `ProgressBar`, `ScrollBar`, `PlaceholderCard`, `ItemCard`, `DropArea`, `EmptyState`, `WindowFrame`, `Plate`, `Backdrop`, `Branch`, `AnimatedList`, `Label`, `Divider`, `GroupTitle`, and `FloatingSurface`.
-- **Component that remembers:** you create it once with `cx.new` and keep the `Entity`. It reports through events. These are `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Notices`, `Preview`, `ImageViewer`, `Stage`, and `Mosaic`.
+- **Component that remembers:** you create it once with `cx.new` and keep the `Entity`. It reports through events. These are `TextField`, `SuggestField`, `TextArea`, `NumberField`, `SearchBox`, `Select`, `PopupMenu`, `Dialog`, `Modal`, `Notices`, `Preview`, `ImageViewer`, `Stage`, and `Mosaic`.
 
 A component's callback runs outside your view. To change the view from inside it, use one of these, depending on what the callback receives:
 
@@ -254,10 +255,18 @@ impl Itinerary {
         cx.subscribe(&destination, |itinerary, _, event, cx| match event {
             SuggestFieldEvent::Changed(query) => itinerary.look_up(query.clone(), cx),
             SuggestFieldEvent::Chosen(key) => println!("city {key}"),
-            SuggestFieldEvent::Confirmed(name) => println!("new city: {name}"),
+            SuggestFieldEvent::Confirmed(name) => itinerary.add(name),
         })
         .detach();
         Self { destination, cities }
+    }
+
+    fn add(&self, name: &str) {
+        let is_same = |city: &&City| city.name.to_lowercase() == name.trim().to_lowercase();
+        match self.cities.iter().find(is_same) {
+            Some(city) => println!("city {}", city.key),
+            None => println!("new city: {name}"),
+        }
     }
 
     fn look_up(&mut self, query: SuggestionQuery, cx: &mut Context<Self>) {
@@ -291,6 +300,8 @@ fn matching(cities: &[City], text: &str) -> Vec<Suggestion<u32>> {
 - **Key:** it's your identifier for the option, and it comes back in `Chosen`. If the list changes while the person is choosing, the highlight and the click stay on the same option.
 - **After choosing,** the option's name stays in the field. To collect several, call `set_text("")` when you receive `Chosen`, and show the chosen ones in an `AnimatedList` of `TagChip`.
 - **Keyboard:** ↑ and ↓ move through the list, Return chooses, and Esc closes only the list. With no option highlighted, Return confirms the typed text.
+- **Return after choosing** reports nothing, because the text in the field is still the option. It counts as new text again when the person changes it, or when the app calls `set_text`.
+- **Before creating something in `Confirmed`,** look for the same name in what already exists, as `add` does in the example. The person can type the whole name of an option without choosing it.
 
 `Label` is text that can't be edited. `truncated` cuts off the end when it doesn't fit, `truncated_middle` keeps the end of the name, `silent` hides the text from the screen reader, for a label that the component next to it already says, `color` changes the color, as in `color(cx.theme().text.weak)`, and `id` helps when two identical texts sit side by side.
 
@@ -365,8 +376,68 @@ impl Render for Toolbar {
 - **Menu:** `checked` adds the checkmark, and `set_entries` changes the list. The arrow keys move, Return chooses, the first letter jumps to the item, and Esc closes one level at a time. `PopupMenu::open_at` opens at a point, for right-click. When the menu closes, `is_open` already returns `false`, focus comes back, and the action runs at once; only the picture takes a third of a second to dissolve, without receiving clicks or keys. So keep the `Entity<PopupMenu>` on screen at all times, not only while `is_open` is true.
 - **Dialog:** it holds focus while it's open and gives it back when it closes. With `Intent::Destructive`, it starts on Cancel, and Return in a field doesn't confirm. `Dialog::content` takes a field.
 - **A question that changes:** the text of a `Dialog` doesn't change after you create it. For "Delete 3 items?" with the right number, create the dialog at the moment you ask.
+- **Modal:** for anything that isn't a question, such as a search or a window to choose images. See the next part.
 - **Undo in a notice:** call the opposite function with the same items, as the `example.md` guide shows. Undoing "the last change" may undo another one, made later.
 - **Notice:** a regular one goes away after 5 seconds, and one that offers an action, after 10. The time stops while the pointer is over it or focus is inside it. `Notice::progress` stays until the app replaces it or calls `close`. The screen reader reads each notice once, with the name of the action it offers. For progress, it reads only the first step. `Notice::error` interrupts whatever is being spoken.
+
+# Your own content over the window
+
+`Dialog` asks a question. `Modal` opens any view of yours over the window, with the width you give it:
+
+```no_run
+use gpui::{
+    AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, Styled, Window, div,
+    px,
+};
+use rookery_ui::{Button, Modal, ModalClosed, SearchBox};
+
+struct Finder {
+    search: Entity<SearchBox>,
+}
+
+impl Render for Finder {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.search.clone())
+    }
+}
+
+struct Screen {
+    find: Entity<Modal>,
+}
+
+impl Screen {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| SearchBox::new("Search everything", cx));
+        let first = search.focus_handle(cx);
+        let finder = cx.new(|_| Finder { search });
+        let find = cx.new(|cx| {
+            Modal::new("Search", px(640.0), finder, cx)
+                .height(px(400.0))
+                .first_focus(&first)
+        });
+        cx.subscribe(&find, |_, _, _: &ModalClosed, _| println!("closed"))
+            .detach();
+        Self { find }
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let open = cx.listener(|screen, _, window, cx| {
+            screen.find.update(cx, |modal, cx| modal.open(window, cx));
+        });
+        div()
+            .child(Button::new("find", "Search").on_click(open))
+            .child(self.find.clone())
+    }
+}
+```
+
+- **The name** isn't drawn. The screen reader says it.
+- **The size** is the outside one, with 16 of padding on each side. Without `height`, the modal is as tall as the content. In a window that is too small, it shrinks, so content that can grow needs its own scrolling.
+- **Focus** starts on `first_focus`, stays inside while the modal is open, and goes back to where it was. If the element with the focus goes away, such as a result that leaves the list when it's chosen, the focus goes to the modal, and the keys still don't reach what is behind it. The same goes for the content of a `Dialog`.
+- **Closing:** Esc, a click outside, or `Modal::close`, which you call when the person chooses something. All three report `ModalClosed`. Esc goes first to what is inside: it closes an open list, or clears the search, before it closes the modal.
+- **Keys of the app** still reach the elements around the modal. Put it outside the element that listens to them.
 
 # Built-in keys
 
@@ -374,16 +445,115 @@ impl Render for Toolbar {
 
 | Action | Key | What already responds |
 | :- | :- | :- |
-| `Close` | Esc | `PopupMenu`, `Dialog`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
+| `Close` | Esc | `PopupMenu`, `Dialog`, `Modal`, `Preview`, `Select`, `SearchBox`, the `WindowFrame` with something over it, `SuggestField` with the list open, and `Mosaic` with items selected |
 | `Find` | ⌘F | Nothing: the app calls `SearchBox::focus` |
 | `FocusNext`, `FocusPrevious` | Tab, Shift-Tab | Rookery, which moves focus to the next or previous component |
-| `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
+| `Confirm` | Return in `TextField`, ⌘Return in `TextArea` | The field, which reports `TextFieldEvent::Confirmed`, and the `Dialog` around it. In `SuggestField`, the event is `SuggestFieldEvent::Confirmed`, unless the text is the option just chosen; with an option highlighted, Return only chooses the option, and the `Dialog` doesn't confirm |
 | `OpenItemMenu` | Shift-F10 or Control-Return in the mosaic | `Mosaic` with an item selected, which reports `MosaicEvent::MenuRequested` |
 | `SelectAll` | ⌘A in a field or in the mosaic | The field or the mosaic |
 | `CopyText`, `CutText`, `PasteText` | ⌘C, ⌘X, ⌘V in a field | The field |
 | `Undo`, `Redo` | ⌘Z, Shift-⌘Z in a field | The field |
 
 Outside a field, the keys in the last three rows are free for the app to bind to its own actions, except ⌘A in the mosaic.
+
+## Your own keys
+
+A key can already mean something else where the focus is: ⌫ deletes a letter in a field, and ⌘V pastes text there. Two rules keep your key from taking it away:
+
+- **Bind the key with a context,** not with `None`. A binding with `None` counts as much as the most specific one, and wins over the field because the app registers it later. With a context, the key only works inside the element with that `key_context`, and what is further inside, such as a field, wins.
+- **Listen in the element that wraps only the content,** with the menu, the dialog, and the preview outside it. A key that nobody uses in the dialog goes up to the root of the screen. If the root listens to the action, the key acts on the items behind the dialog.
+
+Here, ⌫ only works in the list, and ⌘V in the whole content, except in the field. With the question open, neither of them reaches the photos:
+
+```rust,ignore
+use std::sync::Arc;
+
+use gpui::{
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyBinding, ParentElement,
+    Render, Styled, Window, actions, div, px,
+};
+use rookery::tokens::space;
+use rookery::ui::{Dialog, DialogAnswer, Intent, Mosaic, TextField, TileSource};
+
+actions!(photos, [DeletePhotos, PastePhoto]);
+
+const CONTENT: &str = "PhotosContent";
+const LIST: &str = "PhotosList";
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("backspace", DeletePhotos, Some(LIST)),
+        KeyBinding::new("cmd-v", PastePhoto, Some(CONTENT)),
+    ]);
+}
+
+pub struct Screen {
+    pub title: Entity<TextField>,
+    pub mosaic: Entity<Mosaic>,
+    pub question: Entity<Dialog>,
+    pub deleted: usize,
+    pub pasted: usize,
+}
+
+impl Screen {
+    pub fn new(source: Arc<dyn TileSource>, cx: &mut Context<Self>) -> Self {
+        let question = cx.new(|cx| {
+            Dialog::new("Delete the photos?", "They go to Trash.", "Delete", cx)
+                .intent(Intent::Destructive)
+        });
+        cx.subscribe(&question, |screen, _, answer, _| {
+            screen.deleted += usize::from(*answer == DialogAnswer::Confirmed);
+        })
+        .detach();
+        Self {
+            title: cx.new(|cx| TextField::new("Title", cx)),
+            mosaic: cx.new(|cx| Mosaic::new(source, cx)),
+            question,
+            deleted: 0,
+            pasted: 0,
+        }
+    }
+
+    fn delete(&mut self, _: &DeletePhotos, window: &mut Window, cx: &mut Context<Self>) {
+        self.question
+            .update(cx, |question, cx| question.open(window, cx));
+    }
+
+    fn paste(&mut self, _: &PastePhoto, _: &mut Window, _: &mut Context<Self>) {
+        self.pasted += 1;
+    }
+}
+
+impl Render for Screen {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = div()
+            .key_context(LIST)
+            .on_action(cx.listener(Self::delete))
+            .flex_1()
+            .min_h_0()
+            .child(self.mosaic.clone());
+        let content = div()
+            .key_context(CONTENT)
+            .on_action(cx.listener(Self::paste))
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(space::S8))
+            .child(self.title.clone())
+            .child(list);
+        div()
+            .relative()
+            .size_full()
+            .child(content)
+            .child(self.question.clone())
+    }
+}
+```
+
+The tests in `rookery/tests/keys/main.rs` press these keys in the field, in the list, and with the question open.
+
+- **⌘ with a letter that no field uses,** such as ⌘Q, can keep `None`, because it has no other meaning on the screen.
+- **In the macOS menu,** the item takes the key of the action, and the key then works in the whole window. The menu prefers a binding without a context, but if every binding of the action has one, it takes the first anyway. So keep an action whose key has no ⌘ out of the menu, or give the menu item an action of its own.
 
 # Window frame
 
@@ -401,7 +571,7 @@ fn window(over: Overlay) -> impl IntoElement {
             NavItem::new("all", Icon::Library, "All")
                 .count("300")
                 .state(State::Active)
-                .on_receive(|items, _, cx| println!("{} items", items.selection(cx).len())),
+                .on_receive(|items, _, _| println!("{} items", items.selection().len())),
         )
         .inspector(PropertyRow::new("format", "Format", "PNG"))
         .overlay(over)
@@ -566,11 +736,12 @@ impl Library {
 
 - **Select:** click, ⌘ adds or removes, Shift extends, ⌘A selects everything, and Esc clears. Right-click selects the photo under the pointer before it reports `MenuRequested`, unless the photo is already among the selected ones: then the menu applies to all of them. Dragging from a gap draws a rectangle that selects everything it touches, and dragging past the edge scrolls the screen. `Selection` stores ranges, so selecting 100,000 items costs little.
 - **Keyboard:** the mosaic is a single Tab stop. The arrow keys move, Home and End go to the ends, Return opens, and Space asks for the preview, once each time the key is pressed. With no item selected, the two do nothing: the focus ring goes around the whole mosaic, the screen reader reads "Items", and the first arrow key selects an item. A double-click also opens. Shift-F10 or Control-Return asks for the menu of the selected items: `MenuRequested` comes as with the right button, with the point below the photo, and an item that was off the screen comes back to it.
-- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
+- **Drag:** inside the app, the receiver handles `DraggedItems`, like `NavItem::on_receive`, and `DraggedItems::selection` gives the items, also inside `Mosaic::update`. If the list changes during the drag, it gives what is selected in the new list: after `set_source`, `rearrange`, `remove`, or `highlight_matches`, call `set_selection` with the new positions, or the drop takes nothing. To drop on another app, `Mosaic::drag_files` gives the paths, with the same care.
 - **View:** `set_view` takes a `ViewMode`. `Mosaic` keeps the aspect ratio of each photo, `Grid` puts them all in equal tiles, and `List` gives each item a row. In the grid, the photo isn't distorted: whatever goes past the tile is cropped, with the center showing. Switching keeps the selection and the scroll point. A selected item that is on the screen stays on the screen; with several, it is the last one chosen, or the first one on the screen when that one is out of sight. Going back to the previous view, without scrolling in between, returns to exactly the same place. To remember the view of each folder, store what `view` returns with `set_data`: "Data for each app", in the `store.md` guide, has the example. `show_captions` takes a `Captions`, `Visible` or `Hidden`, and puts the name and `TileSource::format` below each photo. Pinching and `set_column_width` change the thumbnail size, and `column_width` gives the current one.
 - **Badge:** `TileSource::badge` writes on top of the photo what the person needs to know before opening it, such as "3D" or the length of a video. The screen reader reads the badge after the name. In the list, it doesn't appear.
 - **Item without an image:** `TileSource::icon` gives the `Icon` that appears in the middle of the tile when `thumbnail` answers `None`, such as `Icon::Audio` for a sound. It uses the colors of the theme, and not the color of the `Tile`. While the thumbnail is being read, the tile has only its color. Without an icon, it stays that way. The example is below.
 - **Actions:** `with_actions` puts buttons in the corner of the photo, as the example below shows.
+- **Live card:** `with_live_cards` puts content that moves in the place of the photo under the pointer, such as a video or a 3D model. The example is below.
 - **Data in the list:** `show_columns` takes the columns the app chose, in order. `TileSource::data` gives the text of each one, by the column's position. The example is below.
 - **Change with motion:** `rearrange` takes the new list and a function that says where each item was; the cards slide into place. `remove` takes the deleted items and the list without them: the photos dissolve and the neighbors close the gap. `highlight_matches` serves smart search: it covers what doesn't match in gray and only then rearranges. In all three, the new list takes effect right away, and a click hits the right item during the motion. `rearrange` and `remove` keep the scroll position, and `highlight_matches` goes back to the top. Called right after `set_view`, before the next draw, `rearrange` and `remove` keep the item that is at the top, or its closest neighbor if it left.
 - **Wait:** `show_waiting` shows empty cards in place until the next `set_source`, and the message appears after five seconds.
@@ -683,6 +854,59 @@ impl Render for Album {
 - The right-click menu also opens from the keyboard, with Shift-F10 or Control-Return, and in the list too. No extra code is needed: it is the same `MenuRequested`.
 - When an action changes something the button shows, tell the mosaic with `cx.notify()`, so that it draws again.
 - Two or three buttons fit. If there isn't enough width, they move down below the badge.
+
+To bring the card under the pointer to life, give the mosaic a view for that item, or `None` if the item only has its image:
+
+```no_run
+use std::sync::Arc;
+
+use gpui::{
+    AnyView, App, AppContext, Context, Entity, IntoElement, Render, Styled, Window, canvas, fill,
+};
+use rookery_tokens::{Color, neutral};
+use rookery_ui::{LiveCard, Mosaic, TileSource, to_hsla};
+
+struct Blink {
+    colors: [Color; 2],
+    turn: usize,
+}
+
+impl Render for Blink {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        window.request_animation_frame();
+        self.turn += 1;
+        let color = self.colors[self.turn / 30 % 2];
+        canvas(
+            |_, _, _| {},
+            move |area, _, window, _| window.paint_quad(fill(area, to_hsla(color))),
+        )
+        .size_full()
+    }
+}
+
+fn blinking(index: usize, card: LiveCard, cx: &mut App) -> Option<AnyView> {
+    if index % 2 == 1 {
+        return None;
+    }
+    let blink = cx.new(|_| Blink {
+        colors: [neutral::N300, neutral::N700],
+        turn: 0,
+    });
+    card.ready(cx);
+    Some(blink.into())
+}
+
+fn album(photos: Arc<dyn TileSource>, cx: &mut App) -> Entity<Mosaic> {
+    cx.new(|cx| Mosaic::new(photos, cx).with_live_cards(blinking))
+}
+```
+
+- **When it is asked for:** the pointer has to rest on the card for 0.2 s, so crossing the mosaic asks for nothing. There is one live card at a time. The list keeps the image, and so does "Reduce motion".
+- **Ready:** the image stays until you call `LiveCard::ready`. Content that has to load keeps the `LiveCard` and calls it when the first frame is there. Until then, the content is already laid out and painted at its place, but nothing of it shows, so it can find out its size and load. If it fails, don't call `ready`: the image stays.
+- **When it leaves:** the mosaic drops the view as soon as the pointer leaves, the list scrolls, the item is dragged or opened, or the list changes. Don't keep the view somewhere else, or its memory doesn't leave with it. After scrolling, the card comes alive again when the pointer moves.
+- **Clicks and keys** stay with the item: selecting, dragging, opening, and the menu work as on the image. Listeners on the elements of the content, such as `on_click` and `on_hover`, never run. To follow the pointer, use `window.on_mouse_event` with a `MouseMoveEvent` inside a `canvas`, and check whether the point is in its area.
+- **Only to look at:** don't give the content a Tab stop, a role, or a name. Tab would stop inside the mosaic, and the screen reader already reads the item.
+- **Shape:** the content gets the size of the photo, and the mosaic rounds its corners with the color of the panel. The badge, the actions, and the selection stay on top.
 
 To show an icon for the items without an image:
 
@@ -1111,6 +1335,8 @@ fn empty() -> impl IntoElement {
         )
 }
 ```
+
+What comes with ⌘V is in `read_clipboard`. It gives the same `ClipboardItem` as GPUI's `read_from_clipboard`, plus the image that came together with a text, which GPUI leaves out. It answers with a `Task`, so that image is read without holding the screen. The image comes before the text. The `example.md` guide shows how to add it to the library.
 
 `ItemCard` shows an item outside the mosaic, with name, format, badge, and actions. One click selects, two call `on_open`, and the actions appear with the pointer or with focus.
 

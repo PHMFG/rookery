@@ -3,11 +3,6 @@ use crate::{Code, table};
 
 impl Program {
     pub(crate) fn help(&self) -> String {
-        let commands: Vec<_> = self
-            .commands
-            .iter()
-            .map(|subcommand| (subcommand.name, subcommand.summary.to_owned()))
-            .collect();
         let codes: Vec<_> = Code::ALL
             .iter()
             .map(|code| (code.number().to_string(), code.meaning().to_owned()))
@@ -23,7 +18,7 @@ impl Program {
             self.version,
             self.summary,
             self.name,
-            table(&commands),
+            commands(self.commands.iter()),
             options(&GLOBAL_OPTIONS),
             table(&codes),
             self.example(),
@@ -38,6 +33,15 @@ impl Program {
             .next()
             .map(|example| (*example).to_owned())
             .unwrap_or_default()
+    }
+
+    pub(crate) fn group_help(&self, name: &str) -> String {
+        format!(
+            "Usage: {} {name} <command> [options]\n\nCommands\n{}\n\nSee a command with `{} {name} <command> --help`.",
+            self.name,
+            commands(self.group(name)),
+            self.name,
+        )
     }
 
     pub(crate) fn subcommand_help(&self, subcommand: &Subcommand) -> String {
@@ -66,6 +70,13 @@ impl Program {
             subcommand.examples.join("\n  "),
         )
     }
+}
+
+fn commands<'a>(list: impl Iterator<Item = &'a Subcommand>) -> String {
+    let rows: Vec<_> = list
+        .map(|subcommand| (subcommand.name, subcommand.summary.to_owned()))
+        .collect();
+    table(&rows)
 }
 
 fn format_argument(argument: &Argument) -> String {
