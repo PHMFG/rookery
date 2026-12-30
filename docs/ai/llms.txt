@@ -28,7 +28,7 @@ Components and functions have English names. macOS only. These guides are for ve
 - [Command line](https://phmfg.github.io/rookery/guides/cli.md): What the apps' command line tools have in common, and the `rookery` program, which takes care of the library.
 - [Testing](https://phmfg.github.io/rookery/guides/testing.md): How to test an app without opening a window: press the keys, read what is on screen, and take a picture.
 - [Measuring](https://phmfg.github.io/rookery/guides/measure.md): Measures an app in its own window: how long each frame took, how many thumbnails were ready when they appeared, and how much memory is in use.
-- [Files](https://phmfg.github.io/rookery/guides/files.md): Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved.
+- [Files](https://phmfg.github.io/rookery/guides/files.md): Writes ordinary files, such as text files the person also opens in other programs, without losing what someone else saved, and follows what changes in a folder.
 - [Updates](https://phmfg.github.io/rookery/guides/update.md): Looks for a new version of the app on GitHub, downloads it, checks who signed it, swaps the `.app`, and opens the new version.
 - [Crash reports](https://phmfg.github.io/rookery/guides/report.md): Records, on the Mac itself, where an app crashed. Nothing is sent.
 - [macOS](https://phmfg.github.io/rookery/guides/macos.md): The only package that calls macOS itself with `unsafe`. Everything that needs it stays here, so it is easy to review. The other packages forbid `unsafe`.

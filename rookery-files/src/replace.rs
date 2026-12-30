@@ -12,6 +12,7 @@ use rustix::io::Errno;
 
 use crate::{Error, Revision, read};
 
+pub(crate) const DRAFT_EXTENSION: &str = "rookery-draft";
 const TIME_TO_FINISH_SAVING: Duration = Duration::from_millis(5);
 static DRAFTS: AtomicU64 = AtomicU64::new(0);
 
@@ -26,7 +27,7 @@ impl<'a> Draft<'a> {
         let name = path.file_name().unwrap_or_default();
         let short_name = &blake3::hash(name.as_bytes()).to_hex()[..16];
         Self {
-            folder: folder.join(format!(".{short_name}.rookery-draft")),
+            folder: folder.join(format!(".{short_name}.{DRAFT_EXTENSION}")),
             path,
             time_to_finish_saving: TIME_TO_FINISH_SAVING,
         }
