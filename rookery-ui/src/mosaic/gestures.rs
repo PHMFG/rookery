@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Div, Entity, ExternalDragPayload, FileDragPaths, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
-    ScrollEvent, Stateful, StatefulInteractiveElement, Window, px,
+    ScrollEvent, Stateful, StatefulInteractiveElement, Window,
 };
 use rookery_tokens::{duration, space};
 
@@ -15,6 +15,7 @@ use crate::editor::SelectAll;
 use crate::keyboard::Close;
 use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::playback::Timeline;
+use crate::scale::UiScale;
 use crate::selection::{Choice, Selection};
 use crate::tile_layout::ArrowDirection;
 
@@ -59,8 +60,8 @@ impl Mosaic {
         }
         let layout = &self.arrangement.as_ref()?.layout;
         let inside = point - self.corner;
-        let x = f32::from(inside.x) - space::S12;
-        let y = f64::from(f32::from(inside.y)) - MARGIN + self.scroll_offset;
+        let x = self.scale.points(inside.x) - space::S12;
+        let y = f64::from(self.scale.points(inside.y)) - MARGIN + self.scroll_offset;
         layout.at_point(x, y).map(|place| place.index)
     }
 
@@ -81,6 +82,7 @@ impl Mosaic {
                 self.corner,
                 self.scroll_offset,
                 before,
+                self.scale,
             ));
             return;
         };
@@ -241,11 +243,12 @@ impl Mosaic {
     pub(super) fn on_wheel(
         &mut self,
         event: &ScrollEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let step = event.delta.pixel_delta(px(WHEEL_LINE)).y;
-        self.scroll_to(self.scroll_offset() - f64::from(f32::from(step)), cx);
+        let scale = UiScale::of(window);
+        let step = event.delta.pixel_delta(scale.draw(WHEEL_LINE)).y;
+        self.scroll_to(self.scroll_offset() - f64::from(scale.points(step)), cx);
     }
 
     pub(super) fn follow_marquee(&mut self, window: &Window, cx: &mut Context<Self>) {

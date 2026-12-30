@@ -8,6 +8,9 @@ pub enum Error {
     Changed { path: PathBuf },
     FolderInUse { path: PathBuf },
     FolderGone { path: PathBuf },
+    OutsideFolder { path: PathBuf },
+    ChangeNotFound,
+    DamagedVersion,
 }
 
 impl Error {
@@ -33,6 +36,11 @@ impl Error {
             Self::FolderGone { path } => {
                 format!("{} was moved, deleted, or replaced", path.display())
             }
+            Self::OutsideFolder { path } => {
+                format!("{} is not inside the folder of the files", path.display())
+            }
+            Self::ChangeNotFound => "the change is not in the history".to_owned(),
+            Self::DamagedVersion => "the saved version is damaged".to_owned(),
         }
     }
 
@@ -42,6 +50,9 @@ impl Error {
             Self::Changed { .. } => "read the file again before writing",
             Self::FolderInUse { .. } => "try again",
             Self::FolderGone { .. } => "connect the disk or choose the new folder",
+            Self::OutsideFolder { .. } => "choose a file inside the folder",
+            Self::ChangeNotFound => "refresh the list",
+            Self::DamagedVersion => "choose another version",
         }
     }
 }
@@ -56,7 +67,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::File { cause, .. } => Some(cause),
-            Self::Changed { .. } | Self::FolderInUse { .. } | Self::FolderGone { .. } => None,
+            _ => None,
         }
     }
 }

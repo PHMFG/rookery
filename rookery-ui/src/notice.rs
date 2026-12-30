@@ -5,7 +5,7 @@ use gpui::accesskit::{Live, Node};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, div,
 };
 use rookery_tokens::{curve, duration, radius, space, stroke, text};
 
@@ -17,6 +17,7 @@ use crate::motion::clock::{now, on_next_frame, still};
 use crate::motion::curve::between;
 use crate::motion::playback::Slide;
 use crate::progress_bar::ProgressBar;
+use crate::scale::{UiScale, scaled};
 use crate::size;
 
 const TRAVEL: f32 = size::STRIP_HEIGHT + space::S24;
@@ -245,6 +246,7 @@ impl Notices {
         &self,
         notice: &Notice,
         announcement: Announcement,
+        scale: UiScale,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let role = match notice.tone {
@@ -252,7 +254,7 @@ impl Notices {
             Tone::Normal | Tone::Progress(_) => Role::Status,
         };
         let spoken = notice.clone();
-        drawing(notice, cx)
+        drawing(notice, scale, cx)
             .id("notice")
             .role(role)
             .aria_label(notice.phrase.clone())
@@ -271,8 +273,8 @@ impl Notices {
             }))
     }
 
-    fn leaving_card(notice: &Notice, cx: &App) -> impl IntoElement + use<> {
-        drawing(notice, cx).id("leaving").children(
+    fn leaving_card(notice: &Notice, scale: UiScale, cx: &App) -> impl IntoElement + use<> {
+        drawing(notice, scale, cx).id("leaving").children(
             notice
                 .offer
                 .clone()
@@ -281,24 +283,24 @@ impl Notices {
     }
 }
 
-fn drawing(notice: &Notice, cx: &App) -> Div {
+fn drawing(notice: &Notice, scale: UiScale, cx: &App) -> Div {
     let theme = cx.theme();
     with_style(div(), text::BODY_MEDIUM)
         .flex()
         .items_center()
-        .gap(px(space::S8))
-        .h(px(size::STRIP_HEIGHT))
+        .gap(scaled(space::S8))
+        .h(scaled(size::STRIP_HEIGHT))
         .max_w_full()
-        .pl(px(space::S12))
-        .pr(px(match notice.offer {
+        .pl(scaled(space::S12))
+        .pr(scaled(match notice.offer {
             Some(_) => space::S8,
             None => space::S12,
         }))
-        .rounded(px(radius::FLOATING))
+        .rounded(scaled(radius::FLOATING))
         .bg(to_hsla(theme.background.floating))
-        .border(px(stroke::THIN))
+        .border(scaled(stroke::THIN))
         .border_color(to_hsla(theme.border.subtle))
-        .shadow(size::float_shadows())
+        .shadow(size::float_shadows(scale))
         .text_color(to_hsla(theme.text.strong))
         .when(notice.tone == Tone::Error, |card| {
             card.child(Icon::Alert.draw(theme.signal.error))
@@ -318,9 +320,15 @@ impl Render for Notices {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let descent = self.descent(window, cx);
         let announcement = self.announce(window);
+        let scale = UiScale::of(window);
         let card = match (self.current.clone(), &self.exit) {
-            (Some(notice), _) => Some(self.card(&notice, announcement, cx).into_any_element()),
-            (None, Some(exit)) => Some(Self::leaving_card(&exit.notice, cx).into_any_element()),
+            (Some(notice), _) => Some(
+                self.card(&notice, announcement, scale, cx)
+                    .into_any_element(),
+            ),
+            (None, Some(exit)) => {
+                Some(Self::leaving_card(&exit.notice, scale, cx).into_any_element())
+            }
             (None, None) => None,
         };
         div().absolute().inset_0().children(

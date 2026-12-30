@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{App, Bounds, Pixels, Window, px};
+use gpui::{App, Bounds, Pixels, Window};
 use rookery_tokens::{Color, curve, duration, front, radius};
 
 use super::arrangement::{Arrangement, Slot, Viewport, on_the_way};
@@ -12,6 +12,7 @@ use crate::motion::painting::{clip, grid_of, paint_cells};
 use crate::motion::playback::{Slide, Timeline};
 use crate::motion::unravel::Unravel;
 use crate::picture::Picture;
+use crate::scale::UiScale;
 
 const CARDS_IN_QUEUE: usize = 7;
 const BEATS_BETWEEN_PHOTOS: u32 = 3;
@@ -38,7 +39,14 @@ impl Transition {
         now >= last + duration::SLIDE + duration::TEXT
     }
 
-    pub fn slot(&self, index: usize, turn: usize, new: Slot, ratio: f32, now: Instant) -> Slot {
+    pub fn slot(
+        &self,
+        (index, turn): (usize, usize),
+        new: Slot,
+        ratio: f32,
+        scale: UiScale,
+        now: Instant,
+    ) -> Slot {
         let old = (self.where_it_was)(index)
             .and_then(|index| self.before.layout.rect_of(index))
             .map(|place| self.before.slot(&place, ratio, self.viewport));
@@ -47,8 +55,8 @@ impl Transition {
         };
         let progress = self.slide(turn).progress(curve::SPRING, now);
         Slot {
-            photo: on_the_way(old.photo, new.photo, progress),
-            item: on_the_way(old.item, new.item, progress),
+            photo: on_the_way(old.photo, new.photo, progress, scale),
+            item: on_the_way(old.item, new.item, progress, scale),
             radius: new.radius + (old.radius - new.radius) * (1.0 - progress).clamp(0.0, 1.0),
         }
     }
@@ -92,7 +100,7 @@ pub(super) struct Leaving {
 
 impl Leaving {
     pub fn paint(&self, scroll: f64, gray: Color, now: Instant, window: &mut Window, cx: &App) {
-        let shifted_up = px((self.scroll - scroll) as f32);
+        let shifted_up = UiScale::of(window).draw((self.scroll - scroll) as f32);
         for ghost in &self.ghosts {
             let mut photo = ghost.photo;
             photo.origin.y += shifted_up;
@@ -102,7 +110,7 @@ impl Leaving {
                     ghost.show(photo, window, cx);
                     let progress = self.timeline.progress(curve::EASE_OUT, now);
                     let covered = Advance::from_side(Side::Left, front::MEDIUM, progress)
-                        .on_grid(grid_of(photo));
+                        .on_grid(grid_of(photo, UiScale::of(window)));
                     paint_cells(photo, radius::CONTROL, gray, covered, window);
                 }
                 Farewell::Stay => ghost.show(photo, window, cx),
@@ -118,7 +126,7 @@ impl Ghost {
     }
 
     fn unravel(&self, photo: Bounds<Pixels>, beat: u32, window: &mut Window, cx: &App) {
-        let unravel = Unravel::new(photo, beat);
+        let unravel = Unravel::new(photo, beat, UiScale::of(window));
         clip(
             photo,
             |cell| unravel.remains(cell),

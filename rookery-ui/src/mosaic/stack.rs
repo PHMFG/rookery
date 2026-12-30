@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Bounds, Context, IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled,
-    Window, canvas, div, point, px, size,
+    Window, canvas, div, point, size,
 };
 use rookery_tokens::{Color, curve, duration, radius, space};
 
@@ -12,6 +12,7 @@ use crate::motion::clock::{now, on_next_frame};
 use crate::motion::entrance::fade_in;
 use crate::motion::playback::Slide;
 use crate::picture::Picture;
+use crate::scale::UiScale;
 use crate::tooltip::bubble;
 use crate::unfold::Unfold;
 
@@ -32,26 +33,31 @@ pub(super) struct Stack {
     pub since: Option<Instant>,
 }
 
-fn at_cursor(photo: Bounds<Pixels>, mouse: Point<Pixels>, level: usize) -> Bounds<Pixels> {
-    let largest = f32::from(photo.size.width.max(photo.size.height)).max(1.0);
-    let scale = (SIDE / largest).min(1.0);
-    let offset = px(STEP * (level + 1) as f32);
+fn at_cursor(
+    photo: Bounds<Pixels>,
+    mouse: Point<Pixels>,
+    level: usize,
+    scale: UiScale,
+) -> Bounds<Pixels> {
+    let largest = scale.points(photo.size.width.max(photo.size.height));
+    let shrink = (SIDE / largest.max(1.0)).min(1.0);
+    let offset = scale.draw(STEP * (level + 1) as f32);
     Bounds::new(
         mouse + point(offset, offset),
-        size(photo.size.width * scale, photo.size.height * scale),
+        size(photo.size.width * shrink, photo.size.height * shrink),
     )
 }
 
 impl Stack {
-    fn places(&self, mouse: Point<Pixels>, now: Instant) -> Vec<Bounds<Pixels>> {
+    fn places(&self, mouse: Point<Pixels>, scale: UiScale, now: Instant) -> Vec<Bounds<Pixels>> {
         self.cards
             .iter()
             .enumerate()
             .map(|(level, card)| {
-                let to = at_cursor(card.photo, mouse, level);
+                let to = at_cursor(card.photo, mouse, level, scale);
                 self.since.map_or(to, |since| {
                     let slide = Slide::new(duration::SLIDE, since + BETWEEN_CARDS * level as u32);
-                    on_the_way(card.photo, to, slide.progress(curve::SPRING, now))
+                    on_the_way(card.photo, to, slide.progress(curve::SPRING, now), scale)
                 })
             })
             .collect()
@@ -73,7 +79,7 @@ impl Render for Stack {
         }
         let mouse = window.mouse_position();
         let photos: Vec<_> = self
-            .places(mouse, now)
+            .places(mouse, UiScale::of(window), now)
             .into_iter()
             .zip(&self.cards)
             .map(|(place, card)| (place, card.color, card.picture.clone()))
@@ -86,9 +92,9 @@ impl Render for Stack {
                 }
             },
         );
-        let tag = bubble(self.total.clone(), None, Unfold::ready(), cx);
+        let tag = bubble(self.total.clone(), None, Unfold::ready(), window, cx);
         let several = self.cards.len() > 1;
-        let gap = px(STEP);
+        let gap = UiScale::of(window).draw(STEP);
         div()
             .child(stack.absolute().size_full())
             .children((several && count_opacity > 0.0).then(|| {
@@ -103,6 +109,8 @@ impl Render for Stack {
 #[cfg(test)]
 mod tests {
     use rookery_tokens::neutral;
+
+    use gpui::px;
 
     use super::*;
 
@@ -126,8 +134,15 @@ mod tests {
         let start = Instant::now();
         let stack = stack(3, Some(start));
         let mouse = point(px(50.0), px(60.0));
-        assert_eq!(stack.places(mouse, start)[0], stack.cards[0].photo);
-        let end = stack.places(mouse, start + Duration::from_millis(466));
+        assert_eq!(
+            stack.places(mouse, UiScale::default(), start)[0],
+            stack.cards[0].photo
+        );
+        let end = stack.places(
+            mouse,
+            UiScale::default(),
+            start + Duration::from_millis(466),
+        );
         assert_eq!(end[0].origin, point(px(58.0), px(68.0)));
         assert_eq!(end[2].origin, point(px(74.0), px(84.0)));
         assert_eq!(end[0].size, size(px(96.0), px(48.0)));
@@ -140,7 +155,7 @@ mod tests {
         let now = Instant::now();
         let mouse = point(px(50.0), px(60.0));
         assert_eq!(
-            stack(1, None).places(mouse, now)[0].origin,
+            stack(1, None).places(mouse, UiScale::default(), now)[0].origin,
             point(px(58.0), px(68.0))
         );
     }

@@ -1,7 +1,7 @@
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div};
 use rookery_tokens::{radius, space};
 use rookery_ui::{
-    Breadcrumbs, GroupTitle, Icon, NavItem, SidebarLevel, State, Tabs, ThemeExt, to_hsla,
+    Breadcrumbs, GroupTitle, Icon, NavItem, SidebarLevel, State, Tabs, ThemeExt, scaled, to_hsla,
 };
 
 use super::{group, row, with_width};
@@ -36,12 +36,12 @@ impl Navigation {
             })
             .collect();
         let chrome = div()
-            .p(px(space::S8))
-            .rounded(px(radius::PANEL))
+            .p(scaled(space::S8))
+            .rounded(scaled(radius::PANEL))
             .bg(to_hsla(cx.theme().chrome.background))
             .flex()
             .flex_col()
-            .gap(px(space::S2))
+            .gap(scaled(space::S2))
             .child(GroupTitle::new("Folders").on(rookery_ui::Host::Chrome))
             .children(items);
         with_width(chrome)

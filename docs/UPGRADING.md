@@ -6,6 +6,7 @@
 | :- | :- | :- |
 | `items.0`, in `DraggedItems` | `items.selection()` | The positions from the start of the drag could belong to other items if the list changed. `selection` gives the right ones, or none |
 | `rookery_macos::Failure` | Two new variants: `NotDrawable` and `NotPlayable` | A `match` that lists every variant, with no `_`, has to include them. Only the 3D model and the video return them |
+| `Breakpoint::from_width(width)` | `Breakpoint::of(window)` | It looks at the width of the window by itself |
 | `tokens::Borders` | A new field: `panel` | Only code that builds a `Borders` by itself has to include it. `None` is a panel without an outline, as before |
 
 ## What works in another way

@@ -6,6 +6,7 @@ use gpui::{
 use rookery_tokens::space;
 
 use crate::appearance::{StagePart, stage_part};
+use crate::scale::UiScale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layer {
@@ -49,12 +50,20 @@ pub(crate) fn land(content: impl IntoElement, position: Placement) -> Suspended 
 }
 
 impl Placement {
-    fn space(self, target: Bounds<Pixels>, screen: Size<Pixels>) -> Size<AvailableSpace> {
+    fn space(
+        self,
+        target: Bounds<Pixels>,
+        screen: Size<Pixels>,
+        scale: UiScale,
+    ) -> Size<AvailableSpace> {
         match self {
             Self::WholeWindow => screen.map(AvailableSpace::Definite),
-            Self::Around(outset) => target.dilate(px(outset)).size.map(AvailableSpace::Definite),
+            Self::Around(outset) => target
+                .dilate(scale.draw(outset))
+                .size
+                .map(AvailableSpace::Definite),
             Self::AtBottom { .. } => size(
-                AvailableSpace::Definite(target.size.width - px(2.0 * space::S16)),
+                AvailableSpace::Definite(target.size.width - scale.draw(2.0 * space::S16)),
                 AvailableSpace::MaxContent,
             ),
             Self::BelowSameWidth => size(
@@ -72,15 +81,16 @@ impl Placement {
         target: Bounds<Pixels>,
         size: Size<Pixels>,
         screen: Size<Pixels>,
+        scale: UiScale,
     ) -> Point<Pixels> {
-        let gap = px(space::S4);
+        let (gap, margin) = (scale.draw(space::S4), scale.draw(space::S8));
         let origin = match self {
             Self::WholeWindow => return Point::default(),
-            Self::Around(outset) => return target.dilate(px(outset)).origin,
+            Self::Around(outset) => return target.dilate(scale.draw(outset)).origin,
             Self::AtBottom { descent } => {
                 return point(
                     (target.center().x - size.width / 2.0).round(),
-                    target.bottom() - px(space::S16) - size.height + px(descent),
+                    target.bottom() - scale.draw(space::S16) - size.height + scale.draw(descent),
                 );
             }
             Self::Below | Self::BelowSameWidth => point(
@@ -89,7 +99,8 @@ impl Placement {
                     target.bottom() + gap,
                     target.top() - gap - size.height,
                     size.height,
-                    screen.height,
+                    screen.height - margin,
+                    margin,
                 ),
             ),
             Self::Beside => point(
@@ -97,15 +108,16 @@ impl Placement {
                     target.right() + gap,
                     target.left() - gap - size.width,
                     size.width,
-                    screen.width,
+                    screen.width - margin,
+                    margin,
                 ),
                 target.top() - gap,
             ),
             Self::Point(anchor_point) => anchor_point,
         };
         point(
-            inside(origin.x, size.width, screen.width),
-            inside(origin.y, size.height, screen.height),
+            inside(origin.x, size.width, screen.width, margin),
+            inside(origin.y, size.height, screen.height, margin),
         )
     }
 
@@ -117,23 +129,27 @@ impl Placement {
     }
 }
 
-fn side_that_fits(first: Pixels, opposite: Pixels, size: Pixels, limit: Pixels) -> Pixels {
-    let margin = px(space::S8);
-    if first + size > limit - margin && opposite >= margin {
+fn side_that_fits(
+    first: Pixels,
+    opposite: Pixels,
+    size: Pixels,
+    end: Pixels,
+    start: Pixels,
+) -> Pixels {
+    if first + size > end && opposite >= start {
         opposite
     } else {
         first
     }
 }
 
-pub(crate) fn room_beside(target: Bounds<Pixels>, screen: Size<Pixels>) -> Pixels {
+pub(crate) fn room_beside(target: Bounds<Pixels>, screen: Size<Pixels>, scale: UiScale) -> Pixels {
     let above = target.top();
     let below = screen.height - target.bottom();
-    above.max(below) - px(space::S4 + space::S8)
+    above.max(below) - scale.draw(space::S4 + space::S8)
 }
 
-fn inside(start: Pixels, size: Pixels, limit: Pixels) -> Pixels {
-    let margin = px(space::S8);
+fn inside(start: Pixels, size: Pixels, limit: Pixels, margin: Pixels) -> Pixels {
     start.min(limit - margin - size).max(margin).round()
 }
 
@@ -180,9 +196,10 @@ impl Element for Suspended {
         else {
             return;
         };
-        let screen = window.viewport_size();
-        let size = content.layout_as_root(self.position.space(target, screen), window, cx);
-        let origin = self.position.origin(target, size, screen);
+        let (screen, scale) = (window.viewport_size(), UiScale::of(window));
+        let space = self.position.space(target, screen, scale);
+        let size = content.layout_as_root(space, window, cx);
+        let origin = self.position.origin(target, size, screen, scale);
         let Some(layer) = self.layer else {
             content.prepaint_at(origin, window, cx);
             self.content = Some(content);
@@ -227,26 +244,31 @@ mod tests {
 
     #[test]
     fn opens_four_below_the_button() {
-        let origin = Placement::Below.origin(button(20.0, 20.0), menu(), SCREEN);
+        let origin =
+            Placement::Below.origin(button(20.0, 20.0), menu(), SCREEN, UiScale::default());
         assert_eq!(origin, point(px(20.0), px(52.0)));
     }
 
     #[test]
     fn flips_upward_when_it_does_not_fit_below() {
-        let origin = Placement::Below.origin(button(20.0, 250.0), menu(), SCREEN);
+        let origin =
+            Placement::Below.origin(button(20.0, 250.0), menu(), SCREEN, UiScale::default());
         assert_eq!(origin, point(px(20.0), px(146.0)));
     }
 
     #[test]
     fn submenu_flips_to_the_left_at_the_edge() {
-        let origin = Placement::Beside.origin(button(360.0, 20.0), menu(), SCREEN);
+        let origin =
+            Placement::Beside.origin(button(360.0, 20.0), menu(), SCREEN, UiScale::default());
         assert_eq!(origin.x, px(176.0));
     }
 
     #[test]
     fn at_the_bottom_it_sits_centered_sixteen_from_the_edge() {
         let panel = Bounds::new(point(px(100.0), px(0.0)), size(px(300.0), px(200.0)));
-        let at = |descent| Placement::AtBottom { descent }.origin(panel, menu(), SCREEN);
+        let at = |descent| {
+            Placement::AtBottom { descent }.origin(panel, menu(), SCREEN, UiScale::default())
+        };
         assert_eq!(at(0.0), point(px(160.0), px(84.0)));
         assert_eq!(at(60.0), point(px(160.0), px(144.0)));
         assert!(Placement::AtBottom { descent: 0.0 }.mask(panel).is_none());
@@ -256,7 +278,7 @@ mod tests {
     #[test]
     fn never_leaves_the_window() {
         let anchor_point = Placement::Point(point(px(390.0), px(290.0)));
-        let origin = anchor_point.origin(button(0.0, 0.0), menu(), SCREEN);
+        let origin = anchor_point.origin(button(0.0, 0.0), menu(), SCREEN, UiScale::default());
         assert_eq!(origin, point(px(212.0), px(192.0)));
     }
 }

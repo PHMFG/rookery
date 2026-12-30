@@ -42,7 +42,7 @@ impl Example {
 impl Render for Example {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let example = cx.entity();
-        let breakpoint = Breakpoint::from_width(window.viewport_size().width);
+        let breakpoint = Breakpoint::of(window);
         let mut plate =
             Plate::new("gallery").action(IconButton::new("new", Icon::Plus, "New").on(Host::Plate));
         let sidebar_button = IconButton::new("sidebar", Icon::Sidebar, "Sidebar").on_click(

@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Bounds, Div, IntoElement, ParentElement, Pixels, ScrollHandle, Styled, canvas,
-    div, px,
+    AnyElement, App, Bounds, Div, IntoElement, ParentElement, Pixels, ScrollHandle, Styled, Window,
+    canvas, div, px,
 };
 use rookery_tokens::{Color, radius, space};
 
@@ -18,6 +18,7 @@ use crate::motion::clip::Clip;
 use crate::motion::clock::now;
 use crate::motion::entrance::fade_in;
 use crate::motion::painting::paint_plain;
+use crate::scale::scaled;
 use crate::size;
 use crate::unfold::{Dissolve, Sheet, Unfold};
 
@@ -35,7 +36,7 @@ impl ScreenPlace {
             |_, (), _, _| {},
         )
         .absolute()
-        .inset(px(-rookery_tokens::stroke::THIN))
+        .inset(scaled(-rookery_tokens::stroke::THIN))
     }
 }
 
@@ -73,9 +74,11 @@ impl List {
 }
 
 impl Exit {
-    pub fn new(first: List, submenu: Option<List>, cx: &mut App) -> Option<Self> {
+    pub fn new(first: List, submenu: Option<List>, window: &Window, cx: &mut App) -> Option<Self> {
         let now = now(cx);
-        let dissolve = first.unfold.start_dissolve(first.place.area.get()?, cx)?;
+        let dissolve = first
+            .unfold
+            .start_dissolve(first.place.area.get()?, window, cx)?;
         let submenu = submenu.and_then(|list| Some((list.place.area.get()?, list)));
         let sheets = match submenu {
             None => vec![first.leave(dissolve, now)],
@@ -118,7 +121,7 @@ impl LeavingSheet {
             .close(Sheet::floating(radius::FLOATING, cx), &clip, cx)
             .flex()
             .flex_col()
-            .p(px(space::S4))
+            .p(scaled(space::S4))
             .child(
                 div().flex().flex_col().min_h_0().overflow_hidden().child(
                     div()

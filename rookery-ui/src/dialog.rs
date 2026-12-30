@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyView, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, px,
+    Window, div,
 };
 use rookery_tokens::{radius, space, text};
 
@@ -13,6 +13,7 @@ use crate::layer::{Layer, Placement, suspend};
 use crate::motion::clock::now;
 use crate::motion::entrance::{Delayed, fade_in};
 use crate::popup_menu::Intent;
+use crate::scale::scaled;
 use crate::size;
 use crate::unfold::Sheet;
 use crate::veil::Veil;
@@ -129,7 +130,7 @@ impl Dialog {
         div()
             .flex()
             .justify_end()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .child(
                 Button::new("cancel", "Cancel")
                     .size(ButtonSize::Large)
@@ -161,7 +162,7 @@ impl Dialog {
             Intent::Destructive => Role::AlertDialog,
         };
         unfold
-            .open(Sheet::floating(radius::PANEL, cx), cx)
+            .open(Sheet::floating(radius::PANEL, cx), window, cx)
             .id("dialog")
             .role(role)
             .aria_label(self.question.clone())
@@ -170,15 +171,15 @@ impl Dialog {
             .track_focus(self.veil.focus())
             .flex()
             .flex_col()
-            .gap(px(space::S16))
-            .w(px(size::DIALOG_WIDTH))
+            .gap(scaled(space::S16))
+            .w(scaled(size::DIALOG_WIDTH))
             .max_w_full()
-            .p(px(space::S16))
+            .p(scaled(space::S16))
             .child(fade_in(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(space::S8))
+                    .gap(scaled(space::S8))
                     .child(
                         with_style(div(), text::TITLE_MEDIUM)
                             .text_color(to_hsla(theme.text.strong))

@@ -10,6 +10,7 @@ use std::time::Duration;
 use rustix::fs::{CWD, RenameFlags, fsync, renameat_with};
 use rustix::io::Errno;
 
+use crate::move_file::{is_unsupported, move_without_replacing};
 use crate::{Error, Revision, read};
 
 pub(crate) const DRAFT_EXTENSION: &str = "rookery-draft";
@@ -236,8 +237,8 @@ impl Swap {
         let (old, new) = place.file_name()?.to_str()?.split_once('-')?;
         Some(Self {
             place: place.to_owned(),
-            old: Revision::from_text(old)?,
-            new: Revision::from_text(new)?,
+            old: old.to_owned().try_into().ok()?,
+            new: new.to_owned().try_into().ok()?,
         })
     }
 }
@@ -255,25 +256,11 @@ fn rename(from: &Path, to: &Path, how: RenameFlags) -> Result<(), Errno> {
     renameat_with(CWD, from, CWD, to, how)
 }
 
-fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
-    match rename(from, to, RenameFlags::NOREPLACE) {
-        Err(cause) if is_unsupported(cause) => match fs::symlink_metadata(to) {
-            Ok(_) => Err(ErrorKind::AlreadyExists.into()),
-            Err(_) => fs::rename(from, to),
-        },
-        moved => Ok(moved?),
-    }
-}
-
 fn discard(draft: &Path) -> Result<(), Error> {
     match fs::remove_file(draft) {
         Err(cause) if cause.kind() != ErrorKind::NotFound => Err(Error::file(draft)(cause)),
         _ => Ok(()),
     }
-}
-
-fn is_unsupported(cause: Errno) -> bool {
-    matches!(cause, Errno::NOTSUP | Errno::OPNOTSUPP | Errno::INVAL)
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -13,6 +13,7 @@ use crate::icon::Icon;
 use crate::keyboard::{Direction, neighbor};
 use crate::motion::background::{Background, Tones};
 use crate::motion::leap::Leap;
+use crate::scale::scaled;
 use crate::tooltip::Tooltip;
 
 pub(crate) type OnChoose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -140,9 +141,9 @@ impl RenderOnce for SegmentedControl {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .min_w(px(height::CONTROL))
-                        .h(px(height::CHIP))
-                        .px(px(padding))
+                        .min_w(scaled(height::CONTROL))
+                        .h(scaled(height::CHIP))
+                        .px(scaled(padding))
                         .relative()
                         .child(leap.measure_option(index))
                         .when(enabled && !active, |element| {
@@ -171,9 +172,9 @@ impl RenderOnce for SegmentedControl {
             .build(div(), &self.availability, window, cx)
             .flex()
             .flex_none()
-            .h(px(height::CONTROL))
-            .px(px(space::S4))
-            .rounded(px(radius::CONTROL))
+            .h(scaled(height::CONTROL))
+            .px(scaled(space::S4))
+            .rounded(scaled(radius::CONTROL))
             .bg(to_hsla(theme.background.control))
             .child(leap.mark(selected, radius::CELL, theme.background.panel))
             .children(options)

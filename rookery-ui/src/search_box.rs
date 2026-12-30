@@ -16,6 +16,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::front::in_band;
 use crate::motion::painting::{grid_of, paint_cells};
 use crate::motion::playback::Timeline;
+use crate::scale::{UiScale, scaled};
 use crate::size;
 use crate::text_field::frame;
 use crate::tooltip::Tooltip;
@@ -150,7 +151,7 @@ impl SearchBox {
             |_, _, _| (),
             move |area, (), window, cx| {
                 let now = now(cx);
-                let route = grid_of(area).0 as f32 + 2.0 * front::MEDIUM;
+                let route = grid_of(area, UiScale::of(window)).0 as f32 + 2.0 * front::MEDIUM;
                 let middle = timeline.progress(curve::S, now) * route - front::MEDIUM;
                 let color = cx.theme().background.control_hover;
                 let lit = |cell: GridCell| {
@@ -180,8 +181,8 @@ impl SearchBox {
             .on_click(cx.listener(|search, _, _, cx| search.toggle_mode(cx)))
             .child(
                 div()
-                    .size(px(height::CHIP))
-                    .rounded(px(radius::CELL))
+                    .size(scaled(height::CHIP))
+                    .rounded(scaled(radius::CELL))
                     .map(|button| {
                         if active {
                             button
@@ -210,9 +211,9 @@ impl Render for SearchBox {
         };
         frame(&focus, &Availability::Enabled, window, cx)
             .when(smart, |frame| frame.bg(to_hsla(theme.soft)))
-            .min_w(px(size::SEARCH_BOX_MIN))
-            .max_w(px(size::SEARCH_BOX_MAX))
-            .px(px(space::S4))
+            .min_w(scaled(size::SEARCH_BOX_MIN))
+            .max_w(scaled(size::SEARCH_BOX_MAX))
+            .px(scaled(space::S4))
             .on_action(cx.listener(Self::on_close))
             .children(self.band(cx))
             .child(icon.draw(color))

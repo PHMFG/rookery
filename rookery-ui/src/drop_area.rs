@@ -4,7 +4,7 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ElementId, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use rookery_tokens::{cell, radius};
 
@@ -12,6 +12,7 @@ use crate::appearance::ThemeExt;
 use crate::control::part;
 use crate::nav_item::OnDrop;
 use crate::nest::{Accepts, DEPTH, Edge, Nest, leave, listen_for_files, nest_border};
+use crate::scale::scaled;
 
 #[derive(IntoElement)]
 pub struct DropArea {
@@ -71,7 +72,7 @@ impl RenderOnce for DropArea {
             .items_center()
             .justify_center()
             .size_full()
-            .p(px(DEPTH as f32 * cell::MOTION))
+            .p(scaled(DEPTH as f32 * cell::MOTION))
             .child(nest_border(&nest, border, false))
             .children(self.content)
             .when_some(self.on_drop, |area, action| {

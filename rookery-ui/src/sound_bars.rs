@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, size,
+    Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, size,
 };
 use rookery_tokens::{Color, cell, curve, duration, height, space, text};
 
@@ -13,6 +13,7 @@ use crate::motion::clock::{now, on_beat, still};
 use crate::motion::curve::between;
 use crate::motion::painting::paint_plain;
 use crate::motion::playback::Timeline;
+use crate::scale::{UiScale, scaled};
 
 const RISE: Duration = Duration::from_millis(100);
 const DESCENT: Duration = duration::SLIDE;
@@ -88,14 +89,14 @@ fn to_cells(volume: f32, height: f32) -> f32 {
 }
 
 fn paint(area: Bounds<Pixels>, volumes: &[f32], color: Color, window: &mut Window) {
-    let step = cell::MOTION + space::S2;
+    let (step, scale) = (cell::MOTION + space::S2, UiScale::of(window));
     for (index, volume) in volumes.iter().enumerate() {
-        let bar_height = px(to_cells(*volume, f32::from(area.size.height)) * cell::MOTION);
+        let bar_height = scale.cell() * to_cells(*volume, scale.points(area.size.height));
         let origin = point(
-            area.left() + px(step * index as f32),
+            area.left() + scale.draw(step * index as f32),
             area.bottom() - bar_height,
         );
-        let bar = Bounds::new(origin, size(px(cell::MOTION), bar_height));
+        let bar = Bounds::new(origin, size(scale.cell(), bar_height));
         paint_plain(bar, 0.0, color, window);
     }
 }
@@ -166,8 +167,8 @@ impl RenderOnce for SoundBars {
             .aria_value(spoken)
             .flex()
             .items_center()
-            .gap(px(space::S8))
-            .child(bars.w(px(width)).h(px(height::CONTROL)))
+            .gap(scaled(space::S8))
+            .child(bars.w(scaled(width)).h(scaled(height::CONTROL)))
             .children(
                 self.time
                     .map(|time| Label::new(time, text::LABEL_SMALL).color(theme.text.medium)),

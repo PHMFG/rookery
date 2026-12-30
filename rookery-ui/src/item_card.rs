@@ -2,7 +2,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, IntoElement, KeyboardButton,
     MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, px,
+    Window, div,
 };
 use rookery_tokens::{height, radius, space, text};
 
@@ -10,6 +10,7 @@ use crate::appearance::{ThemeExt, to_hsla, with_style};
 use crate::card_frame::CardChoice;
 use crate::control::{Availability, ControlParts, State, part};
 use crate::control_place::control_focus;
+use crate::scale::scaled;
 use crate::size;
 
 const GROUP: &str = "card";
@@ -92,9 +93,9 @@ pub(crate) fn badge(describe: impl IntoElement, cx: &App) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .h(px(height::CHIP))
-        .px(px(space::S8))
-        .rounded(px(radius::CELL))
+        .h(scaled(height::CHIP))
+        .px(scaled(space::S8))
+        .rounded(scaled(radius::CELL))
         .bg(to_hsla(theme.badge.background))
         .text_color(to_hsla(theme.badge.text))
         .child(describe)
@@ -104,9 +105,9 @@ pub(crate) fn action_bar(cx: &App) -> Div {
     div()
         .flex()
         .flex_none()
-        .gap(px(space::S2))
-        .p(px(space::S2))
-        .rounded(px(radius::CONTROL))
+        .gap(scaled(space::S2))
+        .p(scaled(space::S2))
+        .rounded(scaled(radius::CONTROL))
         .bg(to_hsla(cx.theme().background.floating))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
@@ -115,14 +116,14 @@ pub(crate) fn top_corner(badge: Option<AnyElement>, actions: Option<AnyElement>)
     let after_the_mark = 2.0 * size::CORNER_INSET + height::CHIP;
     div()
         .absolute()
-        .top(px(size::CORNER_INSET))
-        .right(px(size::CORNER_INSET))
-        .left(px(after_the_mark))
+        .top(scaled(size::CORNER_INSET))
+        .right(scaled(size::CORNER_INSET))
+        .left(scaled(after_the_mark))
         .flex()
         .flex_wrap_reverse()
         .justify_end()
         .items_end()
-        .gap(px(space::S4))
+        .gap(scaled(space::S4))
         .children(actions)
         .children(badge)
 }
@@ -141,7 +142,7 @@ impl RenderOnce for ItemCard {
         let photo = div()
             .relative()
             .w_full()
-            .rounded(px(radius::CONTROL))
+            .rounded(scaled(radius::CONTROL))
             .child(self.photo)
             .child(CardChoice::new(part(&self.id, "choice"), active))
             .child(top_corner(
@@ -159,9 +160,9 @@ impl RenderOnce for ItemCard {
             ));
         let caption = with_style(div(), text::LABEL_SMALL)
             .flex()
-            .gap(px(space::S8))
+            .gap(scaled(space::S8))
             .justify_between()
-            .h(px(size::CAPTION_HEIGHT))
+            .h(scaled(size::CAPTION_HEIGHT))
             .child(
                 div()
                     .min_w_0()
@@ -189,7 +190,7 @@ impl RenderOnce for ItemCard {
         .aria_selected(active)
         .flex()
         .flex_col()
-        .gap(px(space::S4))
+        .gap(scaled(space::S4))
         .child(photo)
         .child(caption)
         .on_click(move |click, window, cx| {
